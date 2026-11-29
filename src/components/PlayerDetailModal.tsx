@@ -5,6 +5,7 @@ import {
   Briefcase,
   CalendarDays,
   Globe2,
+  Scale,
   Shield,
   TrendingUp,
   X,
@@ -81,6 +82,7 @@ interface PlayerDetailModalProps {
   playerId: string | null;
   onClose: () => void;
   onUpdateCareer?: (next: CareerSave) => void;
+  onComparePlayer?: (playerId: string) => void;
 }
 
 export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
@@ -88,6 +90,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   playerId,
   onClose,
   onUpdateCareer,
+  onComparePlayer,
 }) => {
   useEffect(() => {
     if (!playerId) return;
@@ -330,14 +333,27 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 shrink-0"
-            aria-label="닫기"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onComparePlayer && player.rosterTier !== '은퇴' && player.rosterTier !== '해외이적' && (
+              <button
+                type="button"
+                onClick={() => onComparePlayer(player.id)}
+                className="px-2.5 py-1.5 rounded text-xs font-bold border border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20 text-orange-700 dark:text-orange-300 inline-flex items-center gap-1 transition cursor-pointer"
+                title="다른 선수와 OVR·세부 능력치·시즌 성적을 1:1 비교"
+              >
+                <Scale className="w-3.5 h-3.5" />
+                <span>1:1 비교</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 shrink-0 cursor-pointer"
+              aria-label="닫기"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}

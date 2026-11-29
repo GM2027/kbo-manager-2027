@@ -24,6 +24,7 @@ import {
   Newspaper,
   Play,
   Save,
+  Scale,
   Search,
   Settings,
   ShieldCheck,
@@ -104,6 +105,7 @@ const StandingsAndScheduleView = lazy(() => import('./StandingsAndScheduleView')
 const TransactionsView = lazy(() => import('./TransactionsView').then((m) => ({ default: m.TransactionsView })));
 const AmateurAndOverseasView = lazy(() => import('./AmateurAndOverseasView').then((m) => ({ default: m.AmateurAndOverseasView })));
 const LeagueLifeHubSection = lazy(() => import('./LeagueLifeHubSection').then((m) => ({ default: m.LeagueLifeHubSection })));
+const PlayerComparisonModal = lazy(() => import('./PlayerComparisonModal').then((m) => ({ default: m.PlayerComparisonModal })));
 import {
   completeAndAdvanceOffseason8Step,
   getClubTitleCount,
@@ -344,6 +346,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
   } | null>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [compareModal, setCompareModal] = useState<{ open: boolean; leftId: string | null }>({
+    open: false,
+    leftId: null,
+  });
   const [seasonTransition, setSeasonTransition] = useState<{
     fromSeason: number;
     toSeason: number;
@@ -1219,11 +1225,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <button
             type="button"
             onClick={() => setGlobalSearchOpen(true)}
-            className="px-2.5 py-1.5 text-xs font-semibold rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
+            className="px-2.5 py-1.5 text-xs font-semibold rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer"
             title="전체 구단 선수 통합 검색 (Ctrl+K)"
           >
             <Search className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
             <span className="hidden md:inline">선수 검색</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCompareModal({ open: true, leftId: null })}
+            className="px-2.5 py-1.5 text-xs font-semibold rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer"
+            title="전체 구단 선수 1:1 정밀 비교"
+          >
+            <Scale className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+            <span className="hidden md:inline">1:1 비교</span>
           </button>
 
           <button
@@ -3085,7 +3101,27 @@ export const Dashboard: React.FC<DashboardProps> = ({
         playerId={selectedPlayerId}
         onClose={() => setSelectedPlayerId(null)}
         onUpdateCareer={onUpdateCareer}
+        onComparePlayer={(pid) => {
+          setSelectedPlayerId(null);
+          setCompareModal({ open: true, leftId: pid });
+        }}
       />
+
+      {/* Global Player 1:1 Comparison Modal */}
+      {compareModal.open && (
+        <Suspense fallback={null}>
+          <PlayerComparisonModal
+            career={career}
+            open={compareModal.open}
+            initialLeftPlayerId={compareModal.leftId}
+            onClose={() => setCompareModal({ open: false, leftId: null })}
+            onOpenPlayerDetail={(pid) => {
+              setCompareModal({ open: false, leftId: null });
+              setSelectedPlayerId(pid);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Global League-Wide Player Search Modal (#5 & #6) */}
       <GlobalPlayerSearchModal
