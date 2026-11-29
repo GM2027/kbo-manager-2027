@@ -33,6 +33,7 @@ import {
   PitcherGamePlan,
 } from './pitchingUsageEngine';
 import { computeEffectiveFieldingAtPosition } from './positionEngine';
+import { getEffectiveTeamStadium } from './stadiumCustomEngine';
 import { getRivalryEffectProfile } from './rivalryEngine';
 import { SeededRng } from './rng';
 import { addDaysIso } from './schedule';
@@ -1300,8 +1301,8 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
     { label: isMyTeamHome ? '홈 구장 이점' : '원정 부담', delta: Number(homeFieldFactor.toFixed(1)) },
   ];
 
-  const homeTeamInfo = KBO_TEAMS[homeTeam];
-  const parkFactor = homeTeamInfo.parkFactor ?? 1.0;
+  const effectiveHomeStadium = getEffectiveTeamStadium(career, homeTeam);
+  const parkFactor = effectiveHomeStadium.parkFactor ?? KBO_TEAMS[homeTeam].parkFactor ?? 1.0;
   const parkLabel: '타자 친화' | '투수 친화' | '중립' =
     parkFactor >= 1.03 ? '타자 친화' : parkFactor <= 0.97 ? '투수 친화' : '중립';
 
@@ -1328,7 +1329,7 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
     oppBullpenSummary,
     myPowers,
     oppPowers,
-    stadium: homeTeamInfo.stadium,
+    stadium: effectiveHomeStadium.stadiumName,
     parkLabel,
     winPct: myWinPct,
   });
@@ -1367,7 +1368,7 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
     postseasonLabel,
     seriesGameNumber,
     remainingSeriesGames,
-    stadium: homeTeamInfo.stadium,
+    stadium: effectiveHomeStadium.stadiumName,
     parkFactor,
     parkLabel,
     myTeamId,

@@ -11,14 +11,18 @@ import {
   getTeamRivalries,
   toggleUserFocusRivalry,
 } from '../engine/rivalryEngine';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
+import { getEffectiveTeamStadium } from '../engine/stadiumCustomEngine';
 import { computeStandings } from '../engine/stats';
 import { CareerSave, PostseasonRound, TeamId } from '../types/kbo';
 import { LeaderboardsView } from './LeaderboardsView';
 import { AnnualKboCalendarView } from './AnnualKboCalendarView';
+import { SeasonTrendsChart } from './SeasonTrendsChart';
 import { TeamLogo } from './TeamLogo';
 
 interface StandingsAndScheduleViewProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onSimulateNextSeries: () => void;
   onSimulatePostseasonGame: () => void;
   onUpdateCareer?: (next: CareerSave, backup?: CareerSave) => void;
@@ -36,6 +40,7 @@ const PS_ROUNDS: { round: PostseasonRound; title: string; rule: string }[] = [
 
 export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> = ({
   career,
+  fogOfWarScouting = false,
   onSimulateNextSeries,
   onSimulatePostseasonGame,
   onUpdateCareer,
@@ -307,16 +312,21 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
               {myNextMatchup && (() => {
                 const awayInfo = KBO_TEAMS[myNextMatchup.away];
                 const homeInfo = KBO_TEAMS[myNextMatchup.home];
+                const homeStadium = getEffectiveTeamStadium(career, myNextMatchup.home);
                 const awaySp = getProjectedStarter(myNextMatchup.away);
                 const homeSp = getProjectedStarter(myNextMatchup.home);
                 const awayRow = standingsMap[myNextMatchup.away];
                 const homeRow = standingsMap[myNextMatchup.home];
                 const parkLabel =
-                  homeInfo.parkFactor >= 1.04
+                  homeStadium.parkFactor >= 1.04
                     ? '타자 친화'
-                    : homeInfo.parkFactor <= 0.96
+                    : homeStadium.parkFactor <= 0.96
                     ? '투수 친화'
                     : '중립 구장';
+                const fmtSpOvr = (sp: typeof awaySp) =>
+                  sp
+                    ? `${sp.name}(${getScoutedRatingDisplay(career, sp, fogOfWarScouting).ovrText})`
+                    : '미정';
                 const nextRiv = getRivalryEffectProfile(career, myNextMatchup.away, myNextMatchup.home);
                 const nextRivRec = nextRiv
                   ? getRivalryRecordForTeam(nextRiv.rivalry, career.playerTeamId)
@@ -342,9 +352,8 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
                         </span>
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 font-mono-stats">
-                        1차전 예고 선발: {awaySp ? `${awaySp.name}(${awaySp.ability})` : '미정'} vs{' '}
-                        {homeSp ? `${homeSp.name}(${homeSp.ability})` : '미정'} · {homeInfo.stadium} ({parkLabel}{' '}
-                        PF {homeInfo.parkFactor.toFixed(2)})
+                        1차전 예고 선발: {fmtSpOvr(awaySp)} vs {fmtSpOvr(homeSp)} · {homeStadium.stadiumName} (
+                        {parkLabel} PF {homeStadium.parkFactor.toFixed(2)})
                         {nextSeries.travelDistanceKm
                           ? ` · 평균 원정 이동 ${nextSeries.travelDistanceKm}km`
                           : ''}
@@ -500,6 +509,9 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
           </table>
         </div>
       </div>
+
+      {/* Interactive Season Standings Bump Chart & Win-Loss Margin Trends */}
+      <SeasonTrendsChart career={career} />
 
       {/* KBO Club Rivalry System Center */}
       <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3.5">

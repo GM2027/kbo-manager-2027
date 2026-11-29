@@ -353,6 +353,14 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     {player.lastSeasonAwards.join(' · ')} 수상
                   </span>
                 )}
+                {player.allStarSelections && player.allStarSelections.length > 0 && (
+                  <span
+                    className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40"
+                    title={`KBO 올스타 선정 시즌: ${player.allStarSelections.join(', ')}`}
+                  >
+                    ★ 올스타 {player.allStarSelections.length}회
+                  </span>
+                )}
                 {onNationalDuty && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold px-1.5 py-0.5 rounded bg-blue-600 text-white">
                     <CountryFlag nationality="한국" size="xs" />

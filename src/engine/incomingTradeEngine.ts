@@ -616,10 +616,7 @@ export function acceptIncomingTradeOffer(
     }
   }
 
-  const dateStr =
-    next.phase === 'OFFSEASON'
-      ? `${next.season}-11-20`
-      : next.schedule[next.currentSeriesIndex]?.dates?.[0] ?? `${next.season}-06-01`;
+  const dateStr = getCurrentCareerDate(next).isoDate;
 
   const summary = `${KBO_TEAMS[fromTeamId].shortName} 트레이드 제안 수락: 영입 [${recvNames.join(', ')}${
     offer.offerCashBillion > 0 ? ` + 현금 ${offer.offerCashBillion}억` : ''

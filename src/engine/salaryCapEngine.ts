@@ -577,7 +577,7 @@ export function executeAtomicCareerMutation<T>(
   career: CareerSave,
   mutator: (draft: CareerSave) => T
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; result: T } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const working = structuredClone(career);
   const result = mutator(working);
 

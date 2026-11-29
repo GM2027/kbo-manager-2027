@@ -27,6 +27,7 @@ import {
   recordPositionAppearanceAndGrowProficiencyInPlace,
 } from './positionEngine';
 import { addDaysIso } from './schedule';
+import { maybeRunKboAllStarEventInPlace } from './allStarEngine';
 import { ensureAiPostseason30InPlace } from './postseasonRosterEngine';
 import { getEffectiveTeamStadium } from './stadiumCustomEngine';
 import {
@@ -2520,6 +2521,9 @@ function simulateRegularGames(
   if (completedWholeSeries) {
     simulateFuturesSeriesAndRehab(next, rng, seriesDate);
   }
+
+  // Mid-July KBO All-Star Game auto-trigger (once per season at 75G)
+  maybeRunKboAllStarEventInPlace(next, rng);
 
   const opponentTeam =
     playerTeamGames[0]?.awayTeam === next.playerTeamId

@@ -1864,7 +1864,7 @@ export function confirmAwardsCeremonyAndEnterOffseason(career: CareerSave): {
   nextCareer: CareerSave;
   backupSnapshot: CareerSave;
 } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
 
   const curAwards = next.awardsHistory.find((a) => a.season === next.season);

@@ -2838,6 +2838,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {activeTab === 'standings' && (
             <StandingsAndScheduleView
               career={career}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onSimulateNextSeries={handleSimulateNextSeries}
               onSimulatePostseasonGame={handleSimulatePostseason}
               onUpdateCareer={applyCareerUpdate}

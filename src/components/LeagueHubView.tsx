@@ -48,6 +48,7 @@ import {
   PlayerForeignFlag,
 } from './PlayerStatusCompact';
 import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
+import { AllStarGamePanel } from './AllStarGamePanel';
 import { FuturesTeamLogo, TeamLogo } from './TeamLogo';
 
 interface LeagueHubViewProps {
@@ -59,7 +60,7 @@ interface LeagueHubViewProps {
   onSelectPlayer?: (playerId: string) => void;
 }
 
-type HubTab = 'futures' | 'sangmu' | 'ulsan' | 'national' | 'history';
+type HubTab = 'futures' | 'sangmu' | 'ulsan' | 'national' | 'allstar' | 'history';
 
 export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
   career,
@@ -451,6 +452,10 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
               { id: 'sangmu' as const, label: `상무 피닉스 (${allSangmuServing.length})` },
               { id: 'ulsan' as const, label: `울산 웨일즈 (${ulsanActiveRoster.length})` },
               { id: 'national' as const, label: '국가대표 차출' },
+              {
+                id: 'allstar' as const,
+                label: `KBO 올스타전${(career.allStarHistory ?? []).some((a) => a.season === career.season) ? ' ★' : ''}`,
+              },
             ].map((t) => (
               <button
                 key={t.id}
@@ -1264,6 +1269,16 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* 3B. KBO ALL-STAR GAME (DREAM vs NANUM) */}
+      {effectiveTab === 'allstar' && (
+        <AllStarGamePanel
+          career={career}
+          onUpdateCareer={onUpdateCareer}
+          onNotify={onNotify}
+          onSelectPlayer={onSelectPlayer}
+        />
       )}
 
       {/* 3. NATIONAL TEAM TOURNAMENTS (Real Schedule & Auto Call-up) */}

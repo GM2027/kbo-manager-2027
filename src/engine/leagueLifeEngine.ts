@@ -2738,7 +2738,7 @@ export function completeAndAdvanceOffseason8Step(
   career: CareerSave,
   targetStep: OffseasonStep8
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; aiSummary: string[] } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
 
   const prevStep: OffseasonStep8 = next.offseasonStep8 ?? 'SETTLEMENT';

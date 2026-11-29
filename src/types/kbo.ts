@@ -537,6 +537,8 @@ export interface Player {
   markedForOffseasonRelease?: boolean;
   /** 직전 시즌 개인 주요 수상 효과 (MVP / 신인왕 / 골든글러브) */
   lastSeasonAwards?: ('MVP' | '신인왕' | '골든글러브')[];
+  /** KBO 올스타전 베스트12 선정 시즌 연도 목록 */
+  allStarSelections?: number[];
   /** 당해 시즌 개막 기준 공식 신인왕 자격 판정 스냅샷 (매 시즌 개막·종료 후 자동 재계산) */
   rookieEligibility?: RookieEligibilitySnapshot;
   /** 최근 이적 시 등번호 중복 재배정 메모 */
@@ -2990,6 +2992,52 @@ export interface CareerSave {
   lastPressConferenceKey?: string;
   /** KBO 공식 2차 드래프트 상태 (격년제 · 35인 보호선수 · 1~3R) */
   secondaryDraft?: SecondaryDraftState;
+  /** KBO 공식 올스타전 (드림 vs 나눔 베스트12 · 홈런더비 · 미스터 올스타) 역대 기록 */
+  allStarHistory?: AllStarGameRecord[];
+}
+
+export type AllStarSide = '드림' | '나눔';
+
+export interface AllStarSelectionEntry {
+  slotLabel: string;
+  playerId: string;
+  playerName: string;
+  teamId: TeamId;
+  position: Position;
+  side: AllStarSide;
+  voteScore: number;
+  statBrief: string;
+}
+
+export interface HomeRunDerbyParticipant {
+  playerId: string;
+  playerName: string;
+  teamId: TeamId;
+  side: AllStarSide;
+  seasonHr: number;
+  derbyHr: number;
+  isChampion: boolean;
+}
+
+export interface AllStarGameRecord {
+  season: number;
+  date: string;
+  venue: string;
+  dreamScore: number;
+  nanumScore: number;
+  winnerSide: AllStarSide | '무승부';
+  dreamBest12: AllStarSelectionEntry[];
+  nanumBest12: AllStarSelectionEntry[];
+  hrDerbyParticipants: HomeRunDerbyParticipant[];
+  hrDerbyChampion: HomeRunDerbyParticipant;
+  mrAllStar: {
+    playerId: string;
+    playerName: string;
+    teamId: TeamId;
+    side: AllStarSide;
+    position: Position;
+    gameLine: string;
+  };
 }
 
 export type PlayerLabProgramId =

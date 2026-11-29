@@ -896,7 +896,7 @@ export function setTeamCaptain(
   }
   next.transactionLogs.unshift({
     id: `tx-cap-${Date.now()}`,
-    date: `${next.season}-04-01`,
+    date: getCurrentCareerDate(next).isoDate,
     type: '엔트리',
     teamId: next.playerTeamId,
     summary: `선수단 주장 선임: ${p.name} (${p.position} · ${franchiseAssess.tier !== '일반' ? `${franchiseAssess.tier} · ` : ''}만 ${p.age}세)`,
@@ -960,7 +960,7 @@ export function repairFacility(
   };
   next.transactionLogs.unshift({
     id: `tx-maint-${Date.now()}`,
-    date: `${next.season}-05-01`,
+    date: getCurrentCareerDate(next).isoDate,
     type: '재정',
     teamId: next.playerTeamId,
     summary: `${labelMap[target]} 대보수 완료 (컨디션 100% 회복 · ${costBillion}억 원)`,
@@ -1207,7 +1207,7 @@ export function decideMedicalReturn(
     const msg = `${p.name} 조기 복귀 강행 승인 — 즉시 출장 가능하지만 재발 위험과 피로도(+28)가 상승했습니다.`;
     next.transactionLogs.unshift({
       id: `tx-med-early-${Date.now()}`,
-      date: `${next.season}-06-01`,
+      date: getCurrentCareerDate(next).isoDate,
       type: '엔트리',
       teamId: next.playerTeamId,
       summary: msg,
@@ -1237,7 +1237,7 @@ export function decideMedicalReturn(
   const msg = `${p.name} 의료진 완전 회복 최종 승인 — 안전하게 1군 복귀가 가능합니다.`;
   next.transactionLogs.unshift({
     id: `tx-med-full-${Date.now()}`,
-    date: `${next.season}-06-01`,
+    date: getCurrentCareerDate(next).isoDate,
     type: '엔트리',
     teamId: next.playerTeamId,
     summary: msg,
