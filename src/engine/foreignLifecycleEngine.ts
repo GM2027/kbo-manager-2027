@@ -13,6 +13,7 @@ import {
   TeamId,
 } from '../types/kbo';
 import { recordMlbExportPlayer } from './franchiseSystems';
+import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { ensurePlayerOotpRatingsInPlace } from './ootpRatingsEngine';
@@ -586,7 +587,9 @@ export function processAiClubsOffseasonForeignDecisionsInPlace(
         t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
         t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
         t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
+        if (t.lineupPositions) delete t.lineupPositions[p.id];
       }
+      resetPlayerDissatisfactionOnTransferInPlace(career, p, '방출');
       const rep = spawnAiReplacementForeignPlayerInPlace(
         career,
         originTeamId,

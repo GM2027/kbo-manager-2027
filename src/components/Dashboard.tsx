@@ -685,9 +685,20 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const pendingNewsBadge = useMemo(
     () =>
       (career.clubEvents ?? []).filter((e) => !e.resolved).length +
-      (career.complaints ?? []).filter((c) => !c.resolved).length +
+      (career.complaints ?? []).filter((c) => {
+        if (c.resolved) return false;
+        const pl = career.players[c.playerId];
+        return Boolean(
+          pl &&
+            pl.teamId === career.playerTeamId &&
+            pl.rosterTier !== '은퇴' &&
+            pl.rosterTier !== '해외이적' &&
+            pl.rosterTier !== 'FA' &&
+            pl.rosterTier !== '제외후보'
+        );
+      }).length +
       (career.coachSwapReports ?? []).filter((r) => !r.applied).length,
-    [career.clubEvents, career.complaints, career.coachSwapReports]
+    [career.clubEvents, career.complaints, career.coachSwapReports, career.players, career.playerTeamId]
   );
   const pendingIncomingTrades = useMemo(() => getPendingIncomingTradeOffers(career), [career]);
   const activeCoachSwap = useMemo(

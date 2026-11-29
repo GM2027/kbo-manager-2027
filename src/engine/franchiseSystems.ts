@@ -19,6 +19,10 @@ import {
 } from '../data/financesData';
 import { getRivalryEffectProfile, getTeamRivalries } from './rivalryEngine';
 import {
+  isInactiveRosterTier,
+  resetPlayerDissatisfactionOnTransferInPlace,
+} from './dissatisfactionEngine';
+import {
   applyCompetitiveBalanceDraftPenalties,
   computeSalaryCapSummary,
   ensureCompetitiveBalanceState,
@@ -535,6 +539,28 @@ export function ensureFranchiseState(career: CareerSave): void {
 
   // Ensure realistic waiver state & 6-role bullpen hierarchy for legacy saves
   ensureWaiverStateInPlace(career);
+
+  // 구 세이브 정리: 이미 교체/방출('제외후보')·FA·은퇴·해외이적 처리된 선수의 잔여 불만 및 미해결 불만 티켓 자동 해소
+  for (const p of Object.values(career.players)) {
+    if (isInactiveRosterTier(p.rosterTier)) {
+      if (
+        (p.dissatisfaction ?? 0) > 0 ||
+        p.tradeRequested ||
+        (p.activeDissatisfactionCauses && p.activeDissatisfactionCauses.length > 0) ||
+        p.pendingMeetingFollowUp
+      ) {
+        resetPlayerDissatisfactionOnTransferInPlace(career, p, '방출');
+      }
+    }
+  }
+  for (const c of career.complaints ?? []) {
+    if (c.resolved) continue;
+    const pl = career.players[c.playerId];
+    if (!pl || pl.teamId !== career.playerTeamId || isInactiveRosterTier(pl.rosterTier)) {
+      c.resolved = true;
+      c.resolutionNote = '구단 이탈/이적으로 불만 종료';
+    }
+  }
   for (const tid of TEAM_IDS) {
     const team = career.teams[tid];
     if (!team) continue;
@@ -1296,7 +1322,9 @@ export function processSeriesEventsAndComplaints(
   const unresolvedEvents = (next.clubEvents ?? []).filter((e) => !e.resolved);
   if (unresolvedEvents.length < 2 && rng.next() < 0.32) {
     const my1st = Object.values(next.players).filter((p) => p.teamId === myTeam && p.rosterTier === '1군' && !p.injury);
-    const myYouth = Object.values(next.players).filter((p) => p.teamId === myTeam && p.age <= 24 && p.rosterTier !== '은퇴');
+    const myYouth = Object.values(next.players).filter(
+      (p) => p.teamId === myTeam && p.age <= 24 && !isInactiveRosterTier(p.rosterTier)
+    );
     const roll = rng.next();
 
     if (roll < 0.25 && myYouth.length > 0) {
@@ -1381,6 +1409,14 @@ export function processSeriesEventsAndComplaints(
   }
 
   // 6. Player Complaints & Trade/Posting Demands (#9)
+  for (const c of next.complaints ?? []) {
+    if (c.resolved) continue;
+    const pl = next.players[c.playerId];
+    if (!pl || pl.teamId !== myTeam || isInactiveRosterTier(pl.rosterTier)) {
+      c.resolved = true;
+      c.resolutionNote = '구단 이탈/이적으로 불만 종료';
+    }
+  }
   const existingOpen = (next.complaints ?? []).filter((c) => !c.resolved);
   for (const c of existingOpen) {
     c.unresolvedSeries += 1;
@@ -1413,8 +1449,7 @@ export function processSeriesEventsAndComplaints(
         !alreadyIds.has(p.id) &&
         p.ability >= 74 &&
         !p.injury &&
-        p.rosterTier !== '은퇴' &&
-        p.rosterTier !== '해외이적' &&
+        !isInactiveRosterTier(p.rosterTier) &&
         !isMilitaryServing(p.militaryStatus) &&
         (p.rosterTier === '2군' || tState.benchOrder.includes(p.id))
     );
@@ -1423,6 +1458,7 @@ export function processSeriesEventsAndComplaints(
         p.teamId === myTeam &&
         !alreadyIds.has(p.id) &&
         p.category === '국내' &&
+        !isInactiveRosterTier(p.rosterTier) &&
         p.serviceYears >= 7 &&
         p.ability >= 82 &&
         p.age <= 30 &&
@@ -3483,10 +3519,14 @@ export function processLeagueManagerFiringsAndOtherClubGms(
           const t = next.teams[tid];
           badForeign.rosterTier = '제외후보';
           badForeign.gameDayActive = false;
+          badForeign.contract.status = '만료';
+          badForeign.contract.yearsRemaining = 0;
           t.rotationOrder = t.rotationOrder.filter((id) => id !== badForeign.id);
           t.bullpenOrder = t.bullpenOrder.filter((id) => id !== badForeign.id);
           t.lineupOrder = t.lineupOrder.filter((id) => id !== badForeign.id);
           t.benchOrder = t.benchOrder.filter((id) => id !== badForeign.id);
+          if (t.lineupPositions) delete t.lineupPositions[badForeign.id];
+          resetPlayerDissatisfactionOnTransferInPlace(next, badForeign, '방출');
 
           const newId = `${tid}-F-AUTO-${next.gamesPlayed}-${replacement.id}`;
           const isP = replacement.role === '투수';
@@ -3726,6 +3766,11 @@ export function processLeagueManagerFiringsAndOtherClubGms(
           p.teamId = toTid;
           p.rosterTier = promoteToFirst ? '1군' : '2군';
           p.gameDayActive = promoteToFirst;
+          p.clubTenureSeasons = 1;
+          p.acquiredRound = next.gamesPlayed;
+          p.acquiredSeason = next.season;
+          resetPlayerDissatisfactionOnTransferInPlace(next, p, '트레이드');
+          if (fromT.lineupPositions) delete fromT.lineupPositions[p.id];
           p.uniformNumber = allocateTeamUniformNumber(
             next.players,
             toTid,

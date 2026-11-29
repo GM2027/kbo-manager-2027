@@ -11,6 +11,7 @@ import {
   WaiverPlayerItem,
 } from '../types/kbo';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
+import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import {
   appendPlayerTeamHistoryInPlace,
   markReleasedPlayerSignedInPlace,
@@ -204,6 +205,8 @@ export function waiveDomesticPlayerInPlace(
   t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
   t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
   t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
+  if (t.lineupPositions) delete t.lineupPositions[p.id];
+  resetPlayerDissatisfactionOnTransferInPlace(career, p, '방출');
 
   if (p.ability >= 76 && teamId === career.playerTeamId) {
     t.fanSentiment = Math.max(15, (t.fanSentiment ?? 65) - 5);

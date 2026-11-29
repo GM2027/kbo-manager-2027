@@ -47,7 +47,18 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
   onNotify,
 }) => {
   const unresolvedEvents = (career.clubEvents ?? []).filter((e) => !e.resolved);
-  const unresolvedComplaints = (career.complaints ?? []).filter((c) => !c.resolved);
+  const unresolvedComplaints = (career.complaints ?? []).filter((c) => {
+    if (c.resolved) return false;
+    const pl = career.players[c.playerId];
+    return Boolean(
+      pl &&
+        pl.teamId === career.playerTeamId &&
+        pl.rosterTier !== '은퇴' &&
+        pl.rosterTier !== '해외이적' &&
+        pl.rosterTier !== 'FA' &&
+        pl.rosterTier !== '제외후보'
+    );
+  });
   const activeCoachReports = (career.coachSwapReports ?? []).filter((r) => !r.applied);
 
   const [subTab, setSubTab] = useState<SubTab>(
@@ -96,6 +107,7 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
           p.rosterTier !== '은퇴' &&
           p.rosterTier !== '해외이적' &&
           p.rosterTier !== 'FA' &&
+          p.rosterTier !== '제외후보' &&
           getPlayerDissatisfaction(p) >= 40
       )
       .sort((a, b) => getPlayerDissatisfaction(b) - getPlayerDissatisfaction(a));

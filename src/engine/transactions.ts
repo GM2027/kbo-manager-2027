@@ -182,6 +182,7 @@ import {
   getDissatisfactionLevel,
   getPlayerDissatisfaction,
   recordPlayerDemotionDissatisfactionInPlace,
+  resetPlayerDissatisfactionOnTransferInPlace,
   syncPlayerMoraleFromDissatisfaction,
 } from './dissatisfactionEngine';
 export {
@@ -1101,6 +1102,8 @@ export function releaseForeignPlayer(
   t.bullpenOrder = t.bullpenOrder.filter((id) => id !== playerId);
   t.lineupOrder = t.lineupOrder.filter((id) => id !== playerId);
   t.benchOrder = t.benchOrder.filter((id) => id !== playerId);
+  if (t.lineupPositions) delete t.lineupPositions[playerId];
+  resetPlayerDissatisfactionOnTransferInPlace(next, p, '방출');
 
   if (wasInLineup && t.lineupOrder.length < 9) {
     reconcileTeamLineupPositionsInPlace(next, teamId);
@@ -1203,11 +1206,14 @@ export function signForeignCandidate(
         }
         oldP.rosterTier = '제외후보';
         oldP.gameDayActive = false;
+        oldP.contract.status = '만료';
         oldP.contract.yearsRemaining = 0;
         next.teams[teamId].rotationOrder = next.teams[teamId].rotationOrder.filter((id) => id !== oldP.id);
         next.teams[teamId].bullpenOrder = next.teams[teamId].bullpenOrder.filter((id) => id !== oldP.id);
         next.teams[teamId].lineupOrder = next.teams[teamId].lineupOrder.filter((id) => id !== oldP.id);
         next.teams[teamId].benchOrder = next.teams[teamId].benchOrder.filter((id) => id !== oldP.id);
+        if (next.teams[teamId].lineupPositions) delete next.teams[teamId].lineupPositions[oldP.id];
+        resetPlayerDissatisfactionOnTransferInPlace(next, oldP, '방출');
       }
     }
 
@@ -2159,7 +2165,9 @@ export function executeTradeProposal(
     const tradeDateIso = getCurrentCareerDate(next).isoDate;
     p.teamId = toTeam;
     p.clubTenureSeasons = 1;
-    p.tradeRequested = false;
+    p.acquiredRound = next.gamesPlayed;
+    p.acquiredSeason = next.season;
+    resetPlayerDissatisfactionOnTransferInPlace(next, p, '트레이드');
     appendPlayerTeamHistoryInPlace(p, toTeam, next.season, `${fromTeam}→${toTeam} 트레이드`, {
       transferDate: tradeDateIso,
       moveType: '트레이드',
@@ -2180,6 +2188,7 @@ export function executeTradeProposal(
     next.teams[fromTeam].benchOrder = next.teams[fromTeam].benchOrder.filter((id) => id !== pid);
     next.teams[fromTeam].rotationOrder = next.teams[fromTeam].rotationOrder.filter((id) => id !== pid);
     next.teams[fromTeam].bullpenOrder = next.teams[fromTeam].bullpenOrder.filter((id) => id !== pid);
+    if (next.teams[fromTeam].lineupPositions) delete next.teams[fromTeam].lineupPositions[pid];
 
     if (p.rosterTier === '1군') {
       if (p.role === '투수') {

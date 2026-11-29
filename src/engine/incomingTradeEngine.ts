@@ -17,6 +17,7 @@ import {
 } from './franchiseStarEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { recordDraftPickTradeInPlace } from './leagueLifeEngine';
+import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { getCurrentCareerDate } from './salaryCapEngine';
 
 function getClubStance(career: CareerSave, teamId: TeamId): '우승도전' | '리빌딩' | '균형운영' {
@@ -471,8 +472,10 @@ export function acceptIncomingTradeOffer(
 
     p.teamId = fromTeamId;
     p.clubTenureSeasons = 1;
-    p.tradeRequested = false;
-    p.morale = '만족';
+    p.acquiredRound = next.gamesPlayed;
+    p.acquiredSeason = next.season;
+    resetPlayerDissatisfactionOnTransferInPlace(next, p, '트레이드');
+    if (next.teams[myTeamId].lineupPositions) delete next.teams[myTeamId].lineupPositions[pid];
     reassignNonConflictingUniformNumber(next, p, fromTeamId);
 
     recordLeagueAcquisitionInPlace(
@@ -523,10 +526,10 @@ export function acceptIncomingTradeOffer(
 
     p.teamId = myTeamId;
     p.clubTenureSeasons = 1;
-    p.tradeRequested = false;
-    p.morale = '만족';
     p.acquiredRound = next.gamesPlayed;
     p.acquiredSeason = next.season;
+    resetPlayerDissatisfactionOnTransferInPlace(next, p, '트레이드');
+    if (next.teams[fromTeamId].lineupPositions) delete next.teams[fromTeamId].lineupPositions[pid];
     reassignNonConflictingUniformNumber(next, p, myTeamId);
 
     recordLeagueAcquisitionInPlace(

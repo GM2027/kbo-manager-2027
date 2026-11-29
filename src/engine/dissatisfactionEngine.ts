@@ -84,6 +84,19 @@ export function getPlayerDissatisfaction(p: Player): number {
 }
 
 /**
+ * 현재 구단 현역 로스터(1군·2군·육성)에서 이탈한 비활성 상태 여부
+ * - 은퇴 · 해외이적 · FA · 제외후보(방출/교체된 외국인·아시아쿼터·웨이버 방출자)는 불만도 평가 대상에서 제외
+ */
+export function isInactiveRosterTier(tier: Player['rosterTier']): boolean {
+  return (
+    tier === '은퇴' ||
+    tier === '해외이적' ||
+    tier === 'FA' ||
+    tier === '제외후보'
+  );
+}
+
+/**
  * 불만도(0~100)를 기존 morale 상태와 일관되게 동기화
  */
 export function syncPlayerMoraleFromDissatisfaction(p: Player): void {
@@ -95,6 +108,60 @@ export function syncPlayerMoraleFromDissatisfaction(p: Player): void {
     p.morale = '보통';
   } else {
     p.morale = '불만';
+  }
+}
+
+/**
+ * 트레이드 이적 또는 계약 해지/교체 방출 시 선수의 불만도·이적 요청·미해결 불만 티켓 초기화
+ * - 트레이드 이적: 기존 구단 불만과 이적 요청이 해소되고 새 팀에서 신선하게 출발(만족)
+ * - 방출/교체('제외후보'): 팀 이탈 처리에 맞춰 모든 불만·이적 요청·면담 상태 완전 제거
+ */
+export function resetPlayerDissatisfactionOnTransferInPlace(
+  career: CareerSave,
+  player: Player,
+  reason: '트레이드' | '방출' = '트레이드'
+): void {
+  const wasHigh = Boolean(
+    player.tradeRequested || getPlayerDissatisfaction(player) >= 40
+  );
+  player.tradeRequested = false;
+  player.activeDissatisfactionCauses = [];
+  player.pendingMeetingFollowUp = undefined;
+  player.roleChangeDissatisfactionNote = undefined;
+  player.lastDemotedRound = undefined;
+
+  if (reason === '방출') {
+    player.dissatisfaction = 0;
+    player.morale = '보통';
+  } else {
+    player.dissatisfaction = wasHigh
+      ? 12
+      : Math.min(getPlayerDissatisfaction(player), 18);
+    syncPlayerMoraleFromDissatisfaction(player);
+  }
+
+  if (career.complaints && career.complaints.length > 0) {
+    for (const c of career.complaints) {
+      if (c.playerId === player.id && !c.resolved) {
+        c.resolved = true;
+        c.resolutionNote =
+          reason === '방출'
+            ? '계약 해지/교체 방출로 불만 종료'
+            : '트레이드 이적으로 기존 구단 불만 해소';
+      }
+    }
+  }
+
+  if (career.clubEvents && career.clubEvents.length > 0) {
+    for (const ev of career.clubEvents) {
+      if (
+        !ev.resolved &&
+        ev.type === '스타이적요청' &&
+        ev.targetPlayerId === player.id
+      ) {
+        ev.resolved = true;
+      }
+    }
   }
 }
 
@@ -253,9 +320,7 @@ export function diagnosePlayerDissatisfaction(
 } {
   if (
     !p.teamId ||
-    p.rosterTier === '은퇴' ||
-    p.rosterTier === '해외이적' ||
-    p.rosterTier === 'FA' ||
+    isInactiveRosterTier(p.rosterTier) ||
     isMilitaryServing(p.militaryStatus) ||
     p.injury
   ) {
@@ -270,9 +335,14 @@ export function diagnosePlayerDissatisfaction(
 
   const isStarterCaliber = p.ability >= 76;
   const isFirstTeamCaliber = p.ability >= 72 && p.age >= 23;
+  // 시즌 중 트레이드·영입 직후 12경기는 새 구단 적응 유예(이전 소속팀에서의 결장으로 즉시 불만 재발 방지)
+  const recentlyAcquiredThisSeason =
+    p.acquiredSeason === career.season &&
+    typeof p.acquiredRound === 'number' &&
+    gamesPlayedSeason - p.acquiredRound < 12;
 
   // 1. 출전 기회 부족 (실제 경기 출전 수 반영)
-  if (gamesPlayedSeason >= 12 && p.rosterTier === '1군') {
+  if (gamesPlayedSeason >= 12 && p.rosterTier === '1군' && !recentlyAcquiredThisSeason) {
     const playRate = actualG / Math.max(1, gamesPlayedSeason);
     const inLineupOrRot =
       teamState.lineupOrder.includes(p.id) || teamState.rotationOrder.includes(p.id);
@@ -436,6 +506,13 @@ export function canHoldPlayerMeeting(
   nextAvailableDate?: string;
   reason?: string;
 } {
+  if (isInactiveRosterTier(player.rosterTier)) {
+    return {
+      allowed: false,
+      daysRemaining: 0,
+      reason: '현재 팀 로스터에서 제외(방출·FA·은퇴)된 선수와는 면담할 수 없습니다.',
+    };
+  }
   const score = getPlayerDissatisfaction(player);
   if (score < MEETING_MIN_DISSATISFACTION) {
     return {
@@ -688,16 +765,34 @@ export function evaluateLeagueWeeklyDissatisfactionInPlace(
   if (!career.complaints) career.complaints = [];
   if (!career.newsFeed) career.newsFeed = [];
 
+  // 구 세이브 포함: 이미 방출/교체('제외후보')·FA·은퇴·해외이적 상태인 선수의 잔여 불만 및 미해결 불만 티켓 정리
+  for (const p of Object.values(career.players)) {
+    if (isInactiveRosterTier(p.rosterTier)) {
+      if (
+        (p.dissatisfaction ?? 0) > 0 ||
+        p.tradeRequested ||
+        (p.activeDissatisfactionCauses && p.activeDissatisfactionCauses.length > 0) ||
+        p.pendingMeetingFollowUp
+      ) {
+        resetPlayerDissatisfactionOnTransferInPlace(career, p, '방출');
+      }
+    }
+  }
+  for (const c of career.complaints) {
+    if (c.resolved) continue;
+    const pl = career.players[c.playerId];
+    if (!pl || pl.teamId !== career.playerTeamId || isInactiveRosterTier(pl.rosterTier)) {
+      c.resolved = true;
+      c.resolutionNote = '구단 이탈/이적으로 불만 종료';
+    }
+  }
+
   let evaluatedPlayers = 0;
   const newTradeRequests: string[] = [];
 
   for (const teamId of TEAM_IDS) {
     const teamPlayers = Object.values(career.players).filter(
-      (p) =>
-        p.teamId === teamId &&
-        p.rosterTier !== '은퇴' &&
-        p.rosterTier !== '해외이적' &&
-        p.rosterTier !== 'FA'
+      (p) => p.teamId === teamId && !isInactiveRosterTier(p.rosterTier)
     );
 
     for (const p of teamPlayers) {
