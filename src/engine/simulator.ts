@@ -2065,17 +2065,28 @@ function runTenGameGrowthEvaluation(
         // 2군 훈련은 시즌 최대 +2~3 완만 성장 (과도한 2군 폭풍 성장 및 리그 인플레이션 방지)
         if (combined >= 1.35 && p.seasonRatingDelta < 3 && p.ability < 66) delta = 1;
       } else {
-        if (combined >= 2.75 && p.age <= 25 && headroom >= 5) delta = 2;
-        else if (combined >= 1.30 && p.age <= 34) delta = 1;
-        else if (combined >= 1.95 && p.age >= 35) delta = 1;
+        // OVR 80+ 최상위 구간일수록 추가 상승 기준을 높여 다시즌 리그 엘리트 인플레이션 방지
+        const posThreshold =
+          p.ability >= 88 ? 2.65 : p.ability >= 84 ? 2.20 : p.ability >= 80 ? 1.65 : 1.30;
+        if (combined >= 2.75 && p.age <= 25 && p.ability < 82 && headroom >= 5) delta = 2;
+        else if (combined >= posThreshold && p.age <= 34) delta = 1;
+        else if (combined >= Math.max(1.95, posThreshold + 0.35) && p.age >= 35) delta = 1;
         else if (combined <= -2.10 && p.age >= 33) delta = -2;
-        else if (combined <= -1.05) delta = -1;
+        else if (combined <= -1.05 || (p.age >= 32 && combined <= -0.95)) delta = -1;
       }
 
       if (delta === 0) continue;
 
-      // 시즌당 최대 변동 폭 제한 (신인 과도 성장 및 인플레이션 방지: +4 기본, 1군 특급 활약 시 +5)
-      const maxPosCap = !isFuturesOnly && perfScore >= 2.2 && p.age <= 24 ? 5 : 4;
+      // 시즌당 최대 변동 폭 제한 (고오버롤 구간일수록 연간 상한 축소: 88+ 최대 +1, 84+ 최대 +2)
+      const basePosCap = !isFuturesOnly && perfScore >= 2.2 && p.age <= 24 ? 5 : 4;
+      const maxPosCap =
+        p.ability >= 88
+          ? Math.min(basePosCap, 1)
+          : p.ability >= 84
+          ? Math.min(basePosCap, 2)
+          : p.ability >= 80
+          ? Math.min(basePosCap, 3)
+          : basePosCap;
       const maxNegCap = p.age >= 35 ? -5 : -4;
       if (p.seasonRatingDelta + delta > maxPosCap) delta = Math.max(0, maxPosCap - p.seasonRatingDelta);
       if (p.seasonRatingDelta + delta < maxNegCap) delta = Math.min(0, maxNegCap - p.seasonRatingDelta);
@@ -2390,6 +2401,9 @@ function simulateRegularGames(
 
       if (res.newInjuries.length > 0) {
         next.injuryLogs.push(...res.newInjuries);
+        if (next.injuryLogs.length > 200) {
+          next.injuryLogs = next.injuryLogs.slice(-200);
+        }
         newInjuries.push(...res.newInjuries);
       }
 
@@ -2461,6 +2475,9 @@ function simulateRegularGames(
     const gLogs = runTenGameGrowthEvaluation(next, rng, gamesByTeam, round, rawDate);
     if (gLogs.length > 0) {
       next.growthLogs.push(...gLogs);
+      if (next.growthLogs.length > 300) {
+        next.growthLogs = next.growthLogs.slice(-300);
+      }
       newGrowths.push(...gLogs);
     }
   }
@@ -2925,6 +2942,9 @@ export function simulateNextPostseasonGame(
   series.games.push(res.game);
   if (res.newInjuries.length > 0) {
     next.injuryLogs.push(...res.newInjuries);
+    if (next.injuryLogs.length > 200) {
+      next.injuryLogs = next.injuryLogs.slice(-200);
+    }
   }
 
   if (res.game.winner === series.higherSeedTeam) series.higherWins += 1;

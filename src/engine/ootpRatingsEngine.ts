@@ -1370,8 +1370,8 @@ export function evolvePlayerOotpSubRatingsInPlace(params: {
   };
   if (!o.growthHistory) o.growthHistory = [];
   o.growthHistory.unshift(entry);
-  if (o.growthHistory.length > 30) {
-    o.growthHistory = o.growthHistory.slice(0, 30);
+  if (o.growthHistory.length > 12) {
+    o.growthHistory = o.growthHistory.slice(0, 12);
   }
   return entry;
 }

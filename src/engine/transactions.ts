@@ -4759,18 +4759,30 @@ export function advanceToNextSeason(career: CareerSave): {
     const injHist = p.injuryHistoryCount ?? 0;
     const curve = p.growthCurveProfile ?? '표준';
     const growthMaxAge = curve === '대기만성' ? 27 : curve === '조기개화' ? 22 : 24;
-    const growthProb =
+    const baseGrowthProb =
       curve === '조기개화'
-        ? 0.62
+        ? 0.56
         : curve === '대기만성'
         ? p.age >= 23
-          ? 0.56
-          : 0.36
-        : 0.48;
+          ? 0.50
+          : 0.34
+        : 0.44;
+    // OVR 80+ 최상위 구간 인플레이션 방지: 고구간일수록 비시즌 자연 상승 확률 완만 축소
+    const growthProb =
+      p.ability >= 86
+        ? baseGrowthProb * 0.22
+        : p.ability >= 82
+        ? baseGrowthProb * 0.45
+        : p.ability >= 78
+        ? baseGrowthProb * 0.70
+        : baseGrowthProb;
     const agingOffset = curve === '철강왕' ? 2 : curve === '대기만성' ? 1 : curve === '조기개화' ? -1 : 0;
 
     if (p.age <= growthMaxAge && p.potential - p.ability >= 3 && rng.next() < growthProb) {
-      const gain = curve === '조기개화' && p.potential - p.ability >= 7 && rng.next() < 0.32 ? 2 : 1;
+      const gain =
+        p.ability < 80 && curve === '조기개화' && p.potential - p.ability >= 7 && rng.next() < 0.28
+          ? 2
+          : 1;
       evolvePlayerOotpSubRatingsInPlace({
         player: p,
         season: nextSeasonNum,
@@ -4793,7 +4805,7 @@ export function advanceToNextSeason(career: CareerSave): {
       });
       p.potentialTrend = '정체';
     } else if (p.age >= 37 + agingOffset || (p.age >= 35 + agingOffset && injHist >= 2)) {
-      const drop = curve === '철강왕' ? 1 : rng.next() < 0.62 ? 2 : 1;
+      const drop = curve === '철강왕' ? 1 : rng.next() < 0.65 ? 2 : 1;
       evolvePlayerOotpSubRatingsInPlace({
         player: p,
         season: nextSeasonNum,
@@ -4805,7 +4817,7 @@ export function advanceToNextSeason(career: CareerSave): {
       });
       p.potentialTrend = '하락';
       offseasonDeclinedCount++;
-    } else if (p.age >= 33 + agingOffset && rng.next() < (curve === '철강왕' ? 0.4 : 0.58) + injHist * 0.08) {
+    } else if (p.age >= 32 + agingOffset && rng.next() < (curve === '철강왕' ? 0.36 : 0.56) + injHist * 0.08) {
       evolvePlayerOotpSubRatingsInPlace({
         player: p,
         season: nextSeasonNum,
@@ -4970,6 +4982,29 @@ export function advanceToNextSeason(career: CareerSave): {
     } else if (p.contract.status === '확정') {
       if (p.teamId !== next.playerTeamId) {
         p.previousAnnualSalary = p.contract.annualSalary;
+        // AI 구단 국내 선수 1년 연봉 재계약 시 OVR·연차 기반 현실적 연봉 조정 (다시즌 샐러리캡 하한 붕괴 방지)
+        if (p.category === '국내' && p.contract.currency === 'KRW') {
+          const minSal = getKboMinSalaryBillion(nextSeasonNum);
+          const prevSal = Math.max(minSal, p.contract.annualSalary || minSal);
+          const sy = Math.max(0, p.serviceYears);
+          let targetSal = minSal;
+          if (p.ability >= 86) targetSal = 7.5 + (p.ability - 86) * 1.15;
+          else if (p.ability >= 80) targetSal = 4.2 + (p.ability - 80) * 0.55;
+          else if (p.ability >= 73) targetSal = 1.9 + (p.ability - 73) * 0.32;
+          else if (p.ability >= 65) targetSal = 0.75 + (p.ability - 65) * 0.14;
+          else targetSal = minSal + Math.max(0, p.ability - 54) * 0.035;
+          // 1군 연차 가중치 (저연차 신인 상한 제한 + 베테랑 연차 보상)
+          const syFactor = sy <= 1 ? 0.42 : sy === 2 ? 0.62 : sy === 3 ? 0.78 : sy <= 5 ? 0.94 : 1.08;
+          const tierMult = p.rosterTier === '1군' ? 1.0 : 0.65;
+          const desired = Math.max(minSal, targetSal * syFactor * tierMult);
+          const blended = prevSal * 0.38 + desired * 0.62;
+          const nextSal = Number(
+            Math.max(minSal, Math.min(18.0, Math.max(prevSal * 0.72, Math.min(prevSal * 2.15 + 0.5, blended)))).toFixed(2)
+          );
+          p.contract.annualSalary = nextSal;
+          p.contract.signingBonus = 0;
+          p.contract.totalValue = nextSal;
+        }
         p.contract.yearsRemaining = 1;
         p.contract.startSeason = nextSeasonNum;
         p.contract.endSeason = nextSeasonNum;
@@ -5549,6 +5584,74 @@ export function advanceToNextSeason(career: CareerSave): {
         }
       }
       assignTeamBullpenRolesInPlace(next, tid, { forceReassign: false });
+    }
+  }
+
+  // 전 10개 구단 개막전 등번호 중복 일괄 정리 (프랜차이즈 1군 주전 기존 번호 우선 유지, 영구결번 회피)
+  for (const tid of TEAM_IDS) {
+    const retiredNums = getTeamRetiredNumbers(next, tid);
+    const usedNums = new Set<number>(retiredNums);
+    const activeRoster = Object.values(next.players)
+      .filter(
+        (p) =>
+          p.teamId === tid &&
+          p.rosterTier !== '은퇴' &&
+          p.rosterTier !== '해외이적' &&
+          p.rosterTier !== 'FA' &&
+          p.rosterTier !== '제외후보'
+      )
+      .sort((a, b) => {
+        const tierScore = (x: Player) => (x.rosterTier === '1군' ? 3 : x.rosterTier === '2군' ? 2 : 1);
+        const diffTier = tierScore(b) - tierScore(a);
+        if (diffTier !== 0) return diffTier;
+        const diffTenure = (b.clubTenureSeasons ?? 0) - (a.clubTenureSeasons ?? 0);
+        if (diffTenure !== 0) return diffTenure;
+        return b.ability - a.ability;
+      });
+    for (const pl of activeRoster) {
+      const curNum = pl.uniformNumber;
+      if (typeof curNum === 'number' && curNum >= 0 && !usedNums.has(curNum)) {
+        usedNums.add(curNum);
+        continue;
+      }
+      // 1군/2군 정식선수는 1~99, 육성선수는 100~129 우선 탐색
+      const start = pl.rosterTier === '육성' ? 100 : 1;
+      const end = pl.rosterTier === '육성' ? 140 : 99;
+      let picked: number | null = null;
+      for (let n = start; n <= end; n++) {
+        if (!usedNums.has(n)) {
+          picked = n;
+          break;
+        }
+      }
+      if (picked === null) {
+        for (let n = 1; n <= 199; n++) {
+          if (!usedNums.has(n)) {
+            picked = n;
+            break;
+          }
+        }
+      }
+      if (picked !== null) {
+        pl.uniformNumber = picked;
+        usedNums.add(picked);
+      }
+    }
+  }
+
+  // 장기 왕조 세이브 용량 폭증 방지: 롤링 로그 상한 정리
+  if (next.growthLogs.length > 300) {
+    next.growthLogs = next.growthLogs.slice(-300);
+  }
+  if (next.injuryLogs.length > 200) {
+    next.injuryLogs = next.injuryLogs.slice(-200);
+  }
+  if (next.transactionLogs.length > 400) {
+    next.transactionLogs = next.transactionLogs.slice(0, 400);
+  }
+  for (const pl of Object.values(next.players)) {
+    if (pl.ootpRatings?.growthHistory && pl.ootpRatings.growthHistory.length > 12) {
+      pl.ootpRatings.growthHistory = pl.ootpRatings.growthHistory.slice(0, 12);
     }
   }
 
