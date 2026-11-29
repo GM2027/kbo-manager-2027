@@ -50,6 +50,7 @@ import {
 import { computeFaQualification } from '../engine/deepFranchise';
 import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { AllStarGamePanel } from './AllStarGamePanel';
+import { ClubTrophyHallShowcase } from './ClubTrophyHallShowcase';
 import { FuturesTeamLogo, TeamLogo } from './TeamLogo';
 
 interface LeagueHubViewProps {
@@ -1769,6 +1770,12 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
 
           {historySubTab === 'overview' && (
           <div className="space-y-4">
+          {/* Club Dark-Glass Trophy Showcase & Retired Numbers Jersey Hall of Fame */}
+          <ClubTrophyHallShowcase
+            career={career}
+            onSelectPlayer={onSelectPlayer}
+          />
+
           {/* Permanent Multi-Season Championship Tally & Season Archive (#12) */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
