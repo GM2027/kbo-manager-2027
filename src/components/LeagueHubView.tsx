@@ -47,11 +47,13 @@ import {
   PlayerCompactTag,
   PlayerForeignFlag,
 } from './PlayerStatusCompact';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { FuturesTeamLogo, TeamLogo } from './TeamLogo';
 
 interface LeagueHubViewProps {
   career: CareerSave;
   section?: 'operations' | 'history';
+  fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
   onSelectPlayer?: (playerId: string) => void;
@@ -62,6 +64,7 @@ type HubTab = 'futures' | 'sangmu' | 'ulsan' | 'national' | 'history';
 export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
   career,
   section = 'operations',
+  fogOfWarScouting = false,
   onUpdateCareer,
   onNotify,
   onSelectPlayer,
@@ -769,7 +772,14 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                           </td>
                           <td className="py-2 px-2 text-center font-mono-stats">{row.player.position}</td>
                           <td className="py-2 px-2 text-right font-mono-stats text-orange-600 dark:text-orange-400 font-bold">
-                            {row.player.ability}/{row.player.potential}
+                            {(() => {
+                              const sv = getScoutedRatingDisplay(career, row.player, fogOfWarScouting);
+                              return (
+                                <span className={sv.isFogged ? 'text-amber-600 dark:text-amber-400' : ''}>
+                                  {sv.ovrText}/{sv.potText}
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td className="py-2 px-2 text-right font-mono-stats">{row.g}</td>
                           <td className={`py-2 px-2 text-right font-mono-stats ${futuresBatSort === 'AVG' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>
@@ -855,7 +865,14 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                           </td>
                           <td className="py-2 px-2 text-center font-mono-stats">{row.player.position}</td>
                           <td className="py-2 px-2 text-right font-mono-stats text-orange-600 dark:text-orange-400 font-bold">
-                            {row.player.ability}/{row.player.potential}
+                            {(() => {
+                              const sv = getScoutedRatingDisplay(career, row.player, fogOfWarScouting);
+                              return (
+                                <span className={sv.isFogged ? 'text-amber-600 dark:text-amber-400' : ''}>
+                                  {sv.ovrText}/{sv.potText}
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td className="py-2 px-2 text-right font-mono-stats">{row.g}</td>
                           <td className={`py-2 px-2 text-right font-mono-stats ${futuresPitSort === 'IP' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>

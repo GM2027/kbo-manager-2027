@@ -27,6 +27,7 @@ import {
   recordPositionAppearanceAndGrowProficiencyInPlace,
 } from './positionEngine';
 import { addDaysIso } from './schedule';
+import { ensureAiPostseason30InPlace } from './postseasonRosterEngine';
 import { getEffectiveTeamStadium } from './stadiumCustomEngine';
 import {
   BatterStats,
@@ -2943,6 +2944,10 @@ export function simulateNextPostseasonGame(
   }
 
   advanceDailyRecoveryAndInjuries(next);
+
+  // AI 가을야구 진출 구단도 시리즈 진입 시 30인 출장자 명단 + 4선발 체제로 자동 전환
+  ensureAiPostseason30InPlace(next, series.round, awayTeam);
+  ensureAiPostseason30InPlace(next, series.round, homeTeam);
 
   const res = simulateSingleGame(next, rng, {
     round: roundNum,

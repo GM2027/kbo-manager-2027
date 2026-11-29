@@ -1,18 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { audioManager } from './audio/audioManager';
-import { ClubIntroAnimation } from './components/ClubIntroAnimation';
-import { Dashboard } from './components/Dashboard';
 import { TitleScreen } from './components/TitleScreen';
 
-// 에디터 및 새 게임 마법사를 온디맨드 청크로 분리 (GameEditorView 중복 번들 경고 제거 + 초기 타이틀 로딩 단축)
+// 타이틀 첫 화면 로딩 최적화를 위해 대시보드 · 인트로 · 에디터 · 새 게임 마법사를 온디맨드 청크로 분리
+const Dashboard = lazy(() =>
+  import('./components/Dashboard').then((m) => ({ default: m.Dashboard }))
+);
+const ClubIntroAnimation = lazy(() =>
+  import('./components/ClubIntroAnimation').then((m) => ({ default: m.ClubIntroAnimation }))
+);
 const GameEditorView = lazy(() =>
   import('./components/GameEditorView').then((m) => ({ default: m.GameEditorView }))
 );
 const NewGameWizard = lazy(() =>
   import('./components/NewGameWizard').then((m) => ({ default: m.NewGameWizard }))
 );
-import { createNewCareer } from './data/newGameTemplate';
 import { TEAM_UI_THEMES } from './data/realKboHistories';
 import {
   archiveExistingCareersBeforeNewGame,
@@ -97,19 +100,24 @@ export default function App() {
     saveSettings(next);
   };
 
-  const handleConfirmNewGame = (
+  const handleConfirmNewGame = async (
     teamId: TeamId,
     gmName: string,
     difficulty: GameDifficulty = '어려움',
     editorEnabled = false
   ) => {
-    archiveExistingCareersBeforeNewGame();
-    const created = createNewCareer({ teamId, gmName, difficulty, editorEnabled });
-    saveCareer(created);
-    setActiveCareer(created);
-    setScreen('CLUB_INTRO');
-    setRefreshTick((t) => t + 1);
-    setGlobalError(null);
+    try {
+      archiveExistingCareersBeforeNewGame();
+      const { createNewCareer } = await import('./data/newGameTemplate');
+      const created = createNewCareer({ teamId, gmName, difficulty, editorEnabled });
+      saveCareer(created);
+      setActiveCareer(created);
+      setScreen('CLUB_INTRO');
+      setRefreshTick((t) => t + 1);
+      setGlobalError(null);
+    } catch (err) {
+      setGlobalError(err instanceof Error ? err.message : '새 게임 생성 중 오류가 발생했습니다.');
+    }
   };
 
   const handleOpenPreGameEditor = (returnTo: 'TITLE' | 'NEW_GAME') => {
@@ -268,11 +276,19 @@ export default function App() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
           >
-            <ClubIntroAnimation
-              teamId={activeCareer.playerTeamId}
-              gmName={activeCareer.gmName}
-              onComplete={() => setScreen('CAREER')}
-            />
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center bg-slate-950 text-xs font-semibold text-slate-300">
+                  구단 단장실 입장 준비 중...
+                </div>
+              }
+            >
+              <ClubIntroAnimation
+                teamId={activeCareer.playerTeamId}
+                gmName={activeCareer.gmName}
+                onComplete={() => setScreen('CAREER')}
+              />
+            </Suspense>
           </motion.div>
         )}
 
@@ -284,22 +300,30 @@ export default function App() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
           >
-            <Dashboard
-              career={activeCareer}
-              savedCareers={continueOptions.savedCareers}
-              settings={settings}
-              onUpdateCareer={handleUpdateCareer}
-              onUpdateSettings={handleUpdateSettings}
-              onImportJson={handleImportJson}
-              onSaveAsNewSlot={handleSaveAsNewSlot}
-              onSwitchCareer={handleContinueCareer}
-              onRenameCareer={handleRenameCareer}
-              onDeleteCareer={handleDeleteCareer}
-              onExitToTitle={() => {
-                setScreen('TITLE');
-                setRefreshTick((t) => t + 1);
-              }}
-            />
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  단장실 대시보드 불러오는 중...
+                </div>
+              }
+            >
+              <Dashboard
+                career={activeCareer}
+                savedCareers={continueOptions.savedCareers}
+                settings={settings}
+                onUpdateCareer={handleUpdateCareer}
+                onUpdateSettings={handleUpdateSettings}
+                onImportJson={handleImportJson}
+                onSaveAsNewSlot={handleSaveAsNewSlot}
+                onSwitchCareer={handleContinueCareer}
+                onRenameCareer={handleRenameCareer}
+                onDeleteCareer={handleDeleteCareer}
+                onExitToTitle={() => {
+                  setScreen('TITLE');
+                  setRefreshTick((t) => t + 1);
+                }}
+              />
+            </Suspense>
           </motion.div>
         )}
       </AnimatePresence>

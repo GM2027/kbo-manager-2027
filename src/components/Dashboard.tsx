@@ -2828,6 +2828,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {activeTab === 'offseason' && (
             <OffseasonHubView
               career={career}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onUpdateCareer={applyCareerUpdate}
               onNavigateTab={(t) => setActiveTab(t)}
               onSelectPlayer={setSelectedPlayerId}
@@ -2892,6 +2893,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <TransactionsView
               career={career}
               initialSubTab={contractsSubTab}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onUpdateCareer={applyCareerUpdate}
               onSelectPlayer={setSelectedPlayerId}
               onOpenLeagueAcquisitions={() => setActiveTab('acquisitions')}
@@ -2930,6 +2932,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <LeagueHubView
               career={career}
               section="operations"
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onUpdateCareer={applyCareerUpdate}
               onNotify={handleNotify}
               onSelectPlayer={setSelectedPlayerId}

@@ -8,6 +8,7 @@ import {
 } from '../types/kbo';
 import { getCareerCurrentIsoDate } from './ageEngine';
 import { pushNews } from './franchiseSystems';
+import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { isMilitaryServing } from './militaryEngine';
 
 export const POSTSEASON_ROSTER_LIMIT = 30;
@@ -289,6 +290,7 @@ export function submitPostseasonRoster(
     teamState.lineupOrder = keptLineup.slice(0, 9);
     const lineupSet = new Set(teamState.lineupOrder);
     teamState.benchOrder = submittedBatters.filter((id) => !lineupSet.has(id));
+    reconcileTeamLineupPositionsInPlace(next, tid);
   }
 
   const submission: PostseasonRosterSubmission = {
@@ -331,4 +333,69 @@ export function getSubmittedPostseasonRoster(
   teamId: TeamId
 ): PostseasonRosterSubmission | null {
   return career.postseason?.rostersByRound?.[round]?.[teamId] ?? null;
+}
+
+/**
+ * AI 포스트시즌 진출 구단도 시리즈 진입 시 자동으로 30인 출장자 명단 + 단기전 4선발 체제로 전환합니다.
+ * (유저 구단은 직접 제출한 엔트리를 존중하므로 건드리지 않습니다.)
+ */
+export function ensureAiPostseason30InPlace(
+  career: CareerSave,
+  round: PostseasonRound,
+  teamId: TeamId
+): void {
+  if (teamId === career.playerTeamId) return;
+  if (round === 'NONE' || round === 'FINISHED') return;
+  if (career.postseason?.rostersByRound?.[round]?.[teamId]) return;
+
+  const rec = buildRecommendedPostseason30(career, teamId);
+  if (rec.playerIds.length < 20 || rec.starterRotationIds.length < 2) return;
+
+  const chosenSet = new Set(rec.playerIds);
+  const starterSet = new Set(rec.starterRotationIds);
+  for (const p of Object.values(career.players)) {
+    if (p.teamId !== teamId) continue;
+    if (p.rosterTier !== '1군' && p.rosterTier !== '2군') continue;
+    if (chosenSet.has(p.id)) {
+      p.rosterTier = '1군';
+      p.gameDayActive = true;
+    } else {
+      p.rosterTier = '2군';
+      p.gameDayActive = false;
+    }
+  }
+
+  const ts = career.teams[teamId];
+  if (ts) {
+    ts.rotationOrder = [...rec.starterRotationIds];
+    ts.bullpenOrder = rec.playerIds
+      .filter((id) => career.players[id]?.role === '투수' && !starterSet.has(id))
+      .sort((a, b) => {
+        const pa = career.players[a];
+        const pb = career.players[b];
+        const clA = pa.pitchRole === '마무리' || pa.position === 'CL' ? 10 : 0;
+        const clB = pb.pitchRole === '마무리' || pb.position === 'CL' ? 10 : 0;
+        return pb.ability + clB - (pa.ability + clA);
+      });
+    const batters = rec.playerIds.filter((id) => career.players[id]?.role === '타자');
+    const keptLineup = ts.lineupOrder.filter((id) => chosenSet.has(id));
+    for (const bid of batters) {
+      if (keptLineup.length >= 9) break;
+      if (!keptLineup.includes(bid)) keptLineup.push(bid);
+    }
+    ts.lineupOrder = keptLineup.slice(0, 9);
+    const lSet = new Set(ts.lineupOrder);
+    ts.benchOrder = batters.filter((id) => !lSet.has(id));
+    reconcileTeamLineupPositionsInPlace(career, teamId);
+  }
+
+  if (!career.postseason.rostersByRound) career.postseason.rostersByRound = {};
+  if (!career.postseason.rostersByRound[round]) career.postseason.rostersByRound[round] = {};
+  career.postseason.rostersByRound[round]![teamId] = {
+    round,
+    teamId,
+    playerIds: rec.playerIds,
+    starterRotationIds: rec.starterRotationIds,
+    submittedAt: getCareerCurrentIsoDate(career),
+  };
 }

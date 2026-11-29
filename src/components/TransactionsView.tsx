@@ -115,7 +115,8 @@ import {
 } from '../engine/franchiseStarEngine';
 import { findRivalryBetween } from '../engine/rivalryEngine';
 import { isMilitaryServing } from '../engine/militaryEngine';
-import { CareerSave, ScoutDispatchMission, TeamId, VirtualForeignPoolItem } from '../types/kbo';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
+import { CareerSave, Player, ScoutDispatchMission, TeamId, VirtualForeignPoolItem } from '../types/kbo';
 import { CoachesManagementPanel } from './CoachesManagementPanel';
 import { ContractApprovalModal } from './ContractApprovalModal';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
@@ -132,6 +133,7 @@ export type TransactionsSubTab = 'contracts' | 'fa' | 'foreign' | 'coaches' | 't
 interface TransactionsViewProps {
   career: CareerSave;
   initialSubTab?: TransactionsSubTab;
+  fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onSelectPlayer?: (playerId: string) => void;
   onOpenLeagueAcquisitions?: () => void;
@@ -140,6 +142,7 @@ interface TransactionsViewProps {
 interface FaMarketOfferRowProps {
   mode: 'own' | 'external';
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   salaryCap: ReturnType<typeof computeSalaryCapSummary>;
   item: ReturnType<typeof getExternalFaMarket>[number];
   neg: NonNullable<CareerSave['faCompetition']>['negotiations'][string] | undefined;
@@ -158,6 +161,7 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
   ({
     mode,
     career,
+    fogOfWarScouting = false,
     salaryCap,
     item,
     neg,
@@ -271,7 +275,10 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
               </span>
             )}
             <span className="font-mono-stats text-slate-500 dark:text-slate-400 shrink-0">
-              {p.position} · 만 {p.age}세 · OVR {p.ability}
+              {p.position} · 만 {p.age}세 · OVR{' '}
+              {mode === 'external'
+                ? getScoutedRatingDisplay(career, p, fogOfWarScouting).ovrText
+                : p.ability}
             </span>
             {mode === 'external' && (
               <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -477,10 +484,15 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
 export const TransactionsView: React.FC<TransactionsViewProps> = ({
   career,
   initialSubTab = 'contracts',
+  fogOfWarScouting = false,
   onUpdateCareer,
   onSelectPlayer,
   onOpenLeagueAcquisitions,
 }) => {
+  const fmtScoutOvrPot = (pl: Player) => {
+    const sv = getScoutedRatingDisplay(career, pl, fogOfWarScouting);
+    return `${sv.ovrText}/${sv.potText}`;
+  };
   const [subTab, setSubTab] = useState<TransactionsSubTab>(initialSubTab);
   const [franYearsMap, setFranYearsMap] = useState<Record<string, number>>({});
   const [franAnnualMap, setFranAnnualMap] = useState<Record<string, string>>({});
@@ -1692,7 +1704,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                       </span>
                                     )}
                                     <span className="font-mono-stats font-bold text-indigo-600 dark:text-indigo-400">
-                                      {cand.ability}/{cand.potential}
+                                      {fmtScoutOvrPot(cand)}
                                     </span>
                                   </span>
                                 </div>
@@ -1814,6 +1826,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     key={item.player.id}
                     mode="external"
                     career={career}
+                    fogOfWarScouting={fogOfWarScouting}
                     salaryCap={salaryCap}
                     item={item}
                     neg={faComp?.negotiations[item.player.id]}
@@ -3135,7 +3148,10 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 </span>
                               </button>
                               <span className="font-mono-stats text-slate-700 dark:text-slate-300">
-                                {p.ability}/{p.potential} (지수 {computePlayerTradeValue(p).index})
+                                {fmtScoutOvrPot(p)}{' '}
+                                {getScoutedRatingDisplay(career, p, fogOfWarScouting).isFogged
+                                  ? ''
+                                  : `(지수 ${computePlayerTradeValue(p).index})`}
                               </span>
                             </div>
                           ))}
@@ -3168,7 +3184,10 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 </span>
                               </button>
                               <span className="font-mono-stats text-slate-700 dark:text-slate-300">
-                                {p.ability}/{p.potential} (지수 {computePlayerTradeValue(p).index})
+                                {fmtScoutOvrPot(p)}{' '}
+                                {getScoutedRatingDisplay(career, p, fogOfWarScouting).isFogged
+                                  ? ''
+                                  : `(지수 ${computePlayerTradeValue(p).index})`}
                               </span>
                             </div>
                           ))}
@@ -3370,10 +3389,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           </span>
                         </span>
                         <span className="font-mono-stats text-right shrink-0 whitespace-nowrap">
-                          <span>{p.ability}/{p.potential}</span>
-                          <span className="ml-1.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-                            가치 {tv.index}
-                          </span>
+                          <span>{fmtScoutOvrPot(p)}</span>
+                          {!getScoutedRatingDisplay(career, p, fogOfWarScouting).isFogged && (
+                            <span className="ml-1.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                              가치 {tv.index}
+                            </span>
+                          )}
                         </span>
                       </div>
                       {locked && (
@@ -3711,7 +3732,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             )}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            원소속 {KBO_TEAMS[w.fromTeamId]?.shortName ?? w.fromTeamId} · OVR {w.player.ability}/{w.player.potential} · 이적료{' '}
+                            원소속 {KBO_TEAMS[w.fromTeamId]?.shortName ?? w.fromTeamId} · OVR {fmtScoutOvrPot(w.player)} · 이적료{' '}
                             <span className="font-mono-stats font-semibold text-slate-900 dark:text-white">
                               {w.claimFeeManwon ?? KBO_WAIVER_FEE_MANWON}만 원
                             </span>{' '}
@@ -3864,7 +3885,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           )}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          전 {KBO_TEAMS[fa.formerTeamId]?.shortName ?? fa.formerTeamId} · OVR {fa.player.ability}/{fa.player.potential} · {fa.statusNote}
+                          전 {KBO_TEAMS[fa.formerTeamId]?.shortName ?? fa.formerTeamId} · OVR {fmtScoutOvrPot(fa.player)} · {fa.statusNote}
                         </div>
                       </div>
                       {fa.status !== '은퇴' && fa.status !== '재계약완료' && (

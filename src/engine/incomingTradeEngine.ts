@@ -384,7 +384,7 @@ export function solicitIncomingTradeOffers(career: CareerSave): {
   if (!isIncomingTradeWindowOpen(career)) {
     throw new Error('현재 트레이드 마감 이후이거나 포스트시즌 기간이어서 타 구단 제안을 받을 수 없습니다.');
   }
-  const backupSnapshot: CareerSave = structuredClone(career);
+  const backupSnapshot: CareerSave = career;
   const next: CareerSave = structuredClone(career);
   ensureDeepFranchiseState(next);
   if (!next.incomingTradeOffers) next.incomingTradeOffers = [];
@@ -427,7 +427,7 @@ export function acceptIncomingTradeOffer(
   career: CareerSave,
   offerId: string
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; summary: string } {
-  const backupSnapshot: CareerSave = structuredClone(career);
+  const backupSnapshot: CareerSave = career;
   const next: CareerSave = structuredClone(career);
   ensureDeepFranchiseState(next);
 
@@ -656,7 +656,7 @@ export function rejectIncomingTradeOffer(
   career: CareerSave,
   offerId: string
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
-  const backupSnapshot: CareerSave = structuredClone(career);
+  const backupSnapshot: CareerSave = career;
   const next: CareerSave = structuredClone(career);
   const offer = (next.incomingTradeOffers ?? []).find((o) => o.id === offerId);
   if (!offer) throw new Error('해당 트레이드 제안을 찾을 수 없습니다.');
@@ -744,7 +744,7 @@ export function solicitTradeBlockCompetingOffers(
     throw new Error('트레이드 블록에 최소 1명 이상의 선수를 먼저 등록하세요.');
   }
 
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   if (!next.incomingTradeOffers) next.incomingTradeOffers = [];

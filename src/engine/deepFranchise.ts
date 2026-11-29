@@ -865,7 +865,7 @@ export function setTeamCaptain(
   career: CareerSave,
   playerId: string
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   const p = next.players[playerId];
@@ -931,7 +931,7 @@ export function repairFacility(
   career: CareerSave,
   target: keyof Omit<FacilityConditionState, 'lastMaintSeason'>
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; costBillion: number } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   const fc = next.finances.facilityCondition!;
@@ -1186,7 +1186,7 @@ export function decideMedicalReturn(
   playerId: string,
   mode: 'early' | 'full'
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; message: string } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   const p = next.players[playerId];
@@ -1611,7 +1611,7 @@ export function confirmFaProtectionList(
   cashOnlyChosen: boolean;
   summary: string;
 } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   const res = applyConfirmFaProtectionInPlace(next, protectedIds);
   return {
@@ -1784,7 +1784,7 @@ export function resolveUserFaCompensationPick(
   cashOnlyChosen: boolean;
   summary: string;
 } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   const res = applyUserFaCompensationPickInPlace(next, pendingPickId, decision);
   return { nextCareer: next, backupSnapshot, ...res };
@@ -2030,7 +2030,7 @@ export function changePlayerUniformNumber(
   playerId: string,
   newNumber: number
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   const p = next.players[playerId];
@@ -2066,7 +2066,7 @@ export function changePlayerUniformNumber(
   p.uniformNumber = newNumber;
   next.transactionLogs.unshift({
     id: `tx-num-${Date.now()}`,
-    date: `${next.season}-04-01`,
+    date: getCurrentCareerDate(next).isoDate,
     type: '엔트리',
     teamId: next.playerTeamId,
     summary: `등번호 변경: ${p.name} (#${prevNum ?? '미배정'} → #${newNumber})`,
@@ -2581,7 +2581,7 @@ export function runSpringCamp(
   intensity: SpringCampState['intensity'],
   invitedProspectIds: string[]
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   const loc = SPRING_CAMP_LOCATIONS.find((l) => l.id === location)!;
@@ -2655,7 +2655,7 @@ export function playExhibitionGames(
   career: CareerSave,
   count = 4
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   const rng = new SeededRng((next.rngState + 31337) >>> 0);
@@ -2741,7 +2741,7 @@ export function acceptGmJobOffer(
   career: CareerSave,
   offerId: string
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   const offer = (next.gmJobOffers ?? []).find((o) => o.id === offerId);
@@ -2811,7 +2811,7 @@ export function acknowledgeRetirementCeremony(
   ceremonyId: string,
   retireUniformNumber: boolean
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   const cer = (next.retirementCeremonies ?? []).find((c) => c.id === ceremonyId);
@@ -3560,7 +3560,7 @@ export function resolveDeepClubEvent(
     return null; // Let legacy handler handle older event types
   }
 
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   const ev = (next.clubEvents ?? []).find((e) => e.id === eventId)!;
@@ -4756,7 +4756,7 @@ export function setOffseasonStep12(
   career: CareerSave,
   step: OffseasonStep12
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
-  const backupSnapshot = structuredClone(career);
+  const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   const prevStep = next.offseasonStep12;

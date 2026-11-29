@@ -18,6 +18,7 @@ import { TeamLogo } from './TeamLogo';
 
 interface OffseasonHubViewProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onNavigateTab: (tab: 'roster' | 'contracts' | 'draft' | 'finances' | 'analytics' | 'awards' | 'home') => void;
   onSelectPlayer?: (playerId: string) => void;
@@ -25,6 +26,7 @@ interface OffseasonHubViewProps {
 
 export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
   career,
+  fogOfWarScouting = false,
   onUpdateCareer,
   onNavigateTab,
   onSelectPlayer,
@@ -214,6 +216,7 @@ export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
       {/* 격년제 KBO 공식 2차 드래프트 (35인 보호명단 & 1~3R) */}
       <SecondaryDraftPanel
         career={career}
+        fogOfWarScouting={fogOfWarScouting}
         onUpdateCareer={onUpdateCareer}
         onSelectPlayer={onSelectPlayer}
       />

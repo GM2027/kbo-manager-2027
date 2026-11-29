@@ -15,17 +15,20 @@ import {
   startSecondaryDraft,
   toggleSecondaryDraftProtection,
 } from '../engine/secondaryDraftEngine';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { CareerSave, PlayerRole } from '../types/kbo';
 import { TeamLogo } from './TeamLogo';
 
 interface SecondaryDraftPanelProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onSelectPlayer?: (playerId: string) => void;
 }
 
 export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
   career,
+  fogOfWarScouting = false,
   onUpdateCareer,
   onSelectPlayer,
 }) => {
@@ -353,7 +356,14 @@ export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
                     <td className="py-1.5 px-2 text-center font-mono-stats">{cand.position}</td>
                     <td className="py-1.5 px-2 text-right font-mono-stats">{cand.age}세</td>
                     <td className="py-1.5 px-2 text-right font-mono-stats font-bold text-orange-600 dark:text-orange-400">
-                      {cand.ability}/{cand.potential}
+                      {(() => {
+                        const sv = getScoutedRatingDisplay(career, cand, fogOfWarScouting);
+                        return (
+                          <span className={sv.isFogged ? 'text-amber-600 dark:text-amber-400' : ''}>
+                            {sv.ovrText}/{sv.potText}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="py-1.5 px-2.5 text-right">
                       <button
