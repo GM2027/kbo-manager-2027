@@ -13,12 +13,14 @@ import {
   TeamId,
 } from '../types/kbo';
 import { getClubTitleCount } from '../engine/leagueLifeEngine';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { KboOfficialTrophySvg, KoreanSeriesTrophyLogo } from './KoreanSeriesTrophyLogo';
 import { PostseasonRosterPanel } from './PostseasonRosterPanel';
 import { TeamLogo } from './TeamLogo';
 
 interface PostseasonViewProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onPlayNextPostseasonGame: () => void;
   onUpdateCareer?: (next: CareerSave, backup?: CareerSave) => void;
   onSelectPlayer?: (playerId: string) => void;
@@ -74,6 +76,7 @@ const STAGE_META: {
 
 export const PostseasonView: React.FC<PostseasonViewProps> = ({
   career,
+  fogOfWarScouting = false,
   onPlayNextPostseasonGame,
   onUpdateCareer,
   onSelectPlayer,
@@ -580,7 +583,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
                           <div className="text-xs font-black text-slate-900 dark:text-white">
                             {pitcher.name}{' '}
                             <span className="font-mono-stats text-indigo-600 dark:text-indigo-400">
-                              OVR {pitcher.ability}
+                              OVR {getScoutedRatingDisplay(career, pitcher, fogOfWarScouting).ovrText}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500">

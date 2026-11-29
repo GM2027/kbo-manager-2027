@@ -26,6 +26,7 @@ import {
   PreGameStarterComparison,
   SplitRecord,
 } from '../engine/preGameAnalysisEngine';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { formatRate2, formatRate3 } from '../engine/stats';
 import { CareerSave, LockedGameLineupPlan } from '../types/kbo';
 import { TeamLogo } from './TeamLogo';
@@ -33,6 +34,7 @@ import { TeamLogo } from './TeamLogo';
 interface PreGameAnalysisViewProps {
   career: CareerSave;
   pendingMode: 'game' | 'series' | 'postseason';
+  fogOfWarScouting?: boolean;
   onStartSingleGame: (lockedPlan: LockedGameLineupPlan) => void;
   onStartSeries: (lockedPlan: LockedGameLineupPlan) => void;
   onSkipAnalysis: (lockedPlan: LockedGameLineupPlan) => void;
@@ -64,12 +66,14 @@ function getBullpenBadgeClass(avail: BullpenAvailability): string {
 }
 
 const StarterCard: React.FC<{
+  career: CareerSave;
+  fogOfWarScouting: boolean;
   title: string;
   teamId: CareerSave['playerTeamId'];
   starter: PreGameStarterComparison;
   isMyTeam: boolean;
   onSelectPlayer: (id: string) => void;
-}> = ({ title, teamId, starter, isMyTeam, onSelectPlayer }) => {
+}> = ({ career, fogOfWarScouting, title, teamId, starter, isMyTeam, onSelectPlayer }) => {
   const formCls =
     starter.form >= 2
       ? 'text-emerald-600 dark:text-emerald-400'
@@ -109,7 +113,7 @@ const StarterCard: React.FC<{
         </div>
         <div className="text-right shrink-0 font-mono-stats">
           <div className="px-2 py-0.5 rounded bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-black">
-            OVR {starter.ability}
+            OVR {getScoutedRatingDisplay(career, starter.player, fogOfWarScouting).ovrText}
           </div>
           <div className={`text-[11px] font-bold mt-0.5 ${formCls}`}>
             컨디션 {starter.form >= 0 ? `+${starter.form}` : starter.form}
@@ -203,6 +207,8 @@ const StarterCard: React.FC<{
 };
 
 const LineupTable: React.FC<{
+  career: CareerSave;
+  fogOfWarScouting: boolean;
   title: string;
   teamId: CareerSave['playerTeamId'];
   rows: PreGameBatterRow[];
@@ -210,7 +216,7 @@ const LineupTable: React.FC<{
   isMyTeam: boolean;
   onSelectPlayer: (id: string) => void;
   onEditMyLineup?: () => void;
-}> = ({ title, teamId, rows, notes, isMyTeam, onSelectPlayer, onEditMyLineup }) => (
+}> = ({ career, fogOfWarScouting, title, teamId, rows, notes, isMyTeam, onSelectPlayer, onEditMyLineup }) => (
   <div className="gm-card overflow-hidden">
     <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/80">
       <div className="flex items-center gap-2 min-w-0">
@@ -300,7 +306,7 @@ const LineupTable: React.FC<{
                 </span>
               </td>
               <td className="py-2 px-1.5 text-right font-bold text-slate-900 dark:text-white">
-                {row.ability}
+                {getScoutedRatingDisplay(career, row.player, fogOfWarScouting).ovrText}
               </td>
               <td className="py-2 px-1.5 text-right text-slate-700 dark:text-slate-300">
                 {formatRate3(row.avg)}
@@ -340,6 +346,7 @@ const LineupTable: React.FC<{
 export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
   career,
   pendingMode,
+  fogOfWarScouting = false,
   onStartSingleGame,
   onStartSeries,
   onSkipAnalysis,
@@ -634,6 +641,8 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <StarterCard
+              career={career}
+              fogOfWarScouting={fogOfWarScouting}
               title={`${myTeamInfo.shortName} 선발`}
               teamId={analysis.myTeamId}
               starter={analysis.myStarter}
@@ -641,6 +650,8 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
               onSelectPlayer={onSelectPlayer}
             />
             <StarterCard
+              career={career}
+              fogOfWarScouting={fogOfWarScouting}
               title={`${oppTeamInfo.shortName} 선발`}
               teamId={analysis.oppTeamId}
               starter={analysis.oppStarter}
@@ -707,6 +718,8 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
       {/* Both Teams' 1~9 Starting Lineups */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <LineupTable
+          career={career}
+          fogOfWarScouting={fogOfWarScouting}
           title={`${myTeamInfo.shortName} 선발 라인업 (1~9번)`}
           teamId={analysis.myTeamId}
           rows={analysis.myLineup}
@@ -716,6 +729,8 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
           onEditMyLineup={onEditMyLineup}
         />
         <LineupTable
+          career={career}
+          fogOfWarScouting={fogOfWarScouting}
           title={`${oppTeamInfo.shortName} AI 예상 선발 라인업 (1~9번)`}
           teamId={analysis.oppTeamId}
           rows={analysis.oppLineup}
@@ -787,7 +802,9 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
                           {bp.player.name}
                         </button>
                       </td>
-                      <td className="py-2 px-2 text-right font-bold">{bp.ability}</td>
+                      <td className="py-2 px-2 text-right font-bold">
+                        {getScoutedRatingDisplay(career, bp.player, fogOfWarScouting).ovrText}
+                      </td>
                       <td className="py-2 px-2 text-right">{formatRate2(bp.era)}</td>
                       <td className="py-2 px-2 text-right">{formatRate2(bp.whip)}</td>
                       <td className="py-2 px-2">
@@ -857,7 +874,7 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
                           {inj.player.name}
                         </button>
                         <span className="px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-800 text-[10px] font-bold">
-                          {inj.position} · {inj.ability}
+                          {inj.position} · {getScoutedRatingDisplay(career, inj.player, fogOfWarScouting).ovrText}
                         </span>
                         {inj.isCore && (
                           <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[10px] font-bold">
@@ -909,7 +926,7 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
                         {kp.player.name}
                       </button>
                       <span className="text-[10px] font-mono-stats text-slate-500">
-                        OVR {kp.player.ability}
+                        OVR {getScoutedRatingDisplay(career, kp.player, fogOfWarScouting).ovrText}
                       </span>
                     </div>
                     <div className="text-[11px] font-mono-stats text-slate-600 dark:text-slate-400 mt-0.5 truncate">

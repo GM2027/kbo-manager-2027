@@ -406,6 +406,37 @@ export function sanitizeCareerForStorage(career: CareerSave): CareerSave {
     next.coachSwapReports = career.coachSwapReports.slice(0, 30);
   }
 
+  // 다년차 장기 세이브 비대화 방지 (미해결 사건/불만은 100% 보존, 처리 완료된 오래된 로그만 상한 정리)
+  if (Array.isArray(career.clubEvents) && career.clubEvents.length > 80) {
+    const unresolved = career.clubEvents.filter((e) => !e.resolved);
+    const resolved = career.clubEvents.filter((e) => e.resolved).slice(0, Math.max(20, 80 - unresolved.length));
+    next.clubEvents = [...unresolved, ...resolved];
+  }
+
+  if (Array.isArray(career.complaints) && career.complaints.length > 80) {
+    const unresolved = career.complaints.filter((c) => !c.resolved);
+    const resolved = career.complaints.filter((c) => c.resolved).slice(0, Math.max(20, 80 - unresolved.length));
+    next.complaints = [...unresolved, ...resolved];
+  }
+
+  if (Array.isArray(career.meetingHistory) && career.meetingHistory.length > 60) {
+    next.meetingHistory = career.meetingHistory.slice(0, 60);
+  }
+
+  if (Array.isArray(career.benchCoachReports) && career.benchCoachReports.length > 40) {
+    next.benchCoachReports = career.benchCoachReports.slice(0, 40);
+  }
+
+  if (Array.isArray(career.incomingTradeOffers) && career.incomingTradeOffers.length > 24) {
+    const pending = career.incomingTradeOffers.filter((o) => o.status === '대기');
+    const done = career.incomingTradeOffers.filter((o) => o.status !== '대기').slice(0, Math.max(6, 24 - pending.length));
+    next.incomingTradeOffers = [...pending, ...done];
+  }
+
+  if (Array.isArray(career.releasedPlayersTracker) && career.releasedPlayersTracker.length > 150) {
+    next.releasedPlayersTracker = career.releasedPlayersTracker.slice(0, 150);
+  }
+
   if (career.teams) {
     const cleanedTeams = { ...career.teams };
     for (const [tid, ts] of Object.entries(cleanedTeams)) {

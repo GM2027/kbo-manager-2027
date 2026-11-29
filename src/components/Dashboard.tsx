@@ -2768,6 +2768,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <PreGameAnalysisView
               career={career}
               pendingMode={pendingMatchMode}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onStartSingleGame={(lockedPlan) => {
                 if (career.phase === 'POSTSEASON') runPostseasonGameNow(career, lockedPlan);
                 else runRegularGameNow(career, lockedPlan);
@@ -2809,6 +2810,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {activeTab === 'postseason' && (
             <PostseasonView
               career={career}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onPlayNextPostseasonGame={handleSimulatePostseason}
               onUpdateCareer={applyCareerUpdate}
               onSelectPlayer={setSelectedPlayerId}
