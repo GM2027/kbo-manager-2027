@@ -314,7 +314,8 @@ export const REAL_2026_POSTSEASON: Real2026PostseasonSeries[] = [
 
 /**
  * 2026 KBO 주요 시상 현황
- * - 공식 발표 전인 MVP, 신인왕, 골든글러브는 임의로 생성하지 않고 반드시 '미확정' 상태로 유지합니다.
+ * - 확정된 한국시리즈 MVP(구자욱)·정규시즌 MVP(김도영)·신인왕(허인서)을 반영하며,
+ *   공식 발표 전인 골든글러브는 미확정 상태로 유지합니다.
  */
 export const REAL_2026_MAJOR_AWARDS: Real2026AwardRecord[] = [
   {
@@ -327,13 +328,19 @@ export const REAL_2026_MAJOR_AWARDS: Real2026AwardRecord[] = [
   },
   {
     category: '정규시즌 MVP',
-    status: '미확정',
-    pendingNote: '공식 시상식 발표 전 미확정 상태 (유력 후보: 김도영·곽빈 등)',
+    status: '확정',
+    playerName: '김도영',
+    kboPlayerId: '52605',
+    teamId: 'KIA',
+    statSummary: '135G 타율 .308 (153안타) 45HR 118RBI 120R · 홈런왕·장타율왕',
   },
   {
     category: '신인왕',
-    status: '미확정',
-    pendingNote: '공식 시상식 발표 전 미확정 상태',
+    status: '확정',
+    playerName: '허인서',
+    kboPlayerId: '52764',
+    teamId: '한화',
+    statSummary: '130G 타율 .283 (115안타) 20HR 79RBI 59R · 한화 주전 포수 신인왕',
   },
   {
     category: '골든글러브 (10개 부문)',
@@ -533,7 +540,7 @@ export function buildReal2026SeasonHistorySummary(playerTeamId: TeamId): SeasonH
     playerTeamId,
     playerTeamRank: myRow.finalRank,
     playerTeamRecord: `${myRow.wins}승 ${myRow.losses}패 ${myRow.draws}무 (${myRow.winPct.toFixed(3)})`,
-    seasonMvpName: '미확정 (발표 전)',
+    seasonMvpName: '김도영 (KIA)',
     ksMvpName: '구자욱 (삼성)',
     hrLeader: '김도영 45HR',
     avgLeader: '구자욱 .371',

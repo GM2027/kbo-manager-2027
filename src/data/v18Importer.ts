@@ -1767,6 +1767,45 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       career.databaseVersion = 'v34_ha_hyeonseung_two_way';
     }
 
+    // 2026 공식 확정 수상(MVP 김도영 · 신인왕 허인서) 기존 세이브 상시 동기화
+    if (career.seasonHistory) {
+      const h2026 = career.seasonHistory.find((s) => s.season === 2026);
+      if (h2026 && (!h2026.seasonMvpName || h2026.seasonMvpName.includes('미확정'))) {
+        h2026.seasonMvpName = '김도영 (KIA)';
+      }
+    }
+    for (const p of Object.values(career.players)) {
+      if (p.kboOfficialId === '52605' || (p.name === '김도영' && p.birthYear === 2003)) {
+        const honors = p.awardHonors ?? [];
+        if (!honors.some((h) => h.season === 2026 && h.awardType === 'MVP')) {
+          p.awardHonors = [
+            ...honors,
+            {
+              season: 2026,
+              awardType: 'MVP',
+              label: '정규시즌 MVP',
+              teamId: 'KIA',
+              statSummary: '135G 타율 .308 (153안타) 45홈런 118타점 120득점 · 홈런왕·장타율왕',
+            },
+          ];
+        }
+      } else if (p.kboOfficialId === '52764' || (p.name === '허인서' && p.birthYear === 2003)) {
+        const honors = p.awardHonors ?? [];
+        if (!honors.some((h) => h.season === 2026 && h.awardType === '신인왕')) {
+          p.awardHonors = [
+            ...honors,
+            {
+              season: 2026,
+              awardType: '신인왕',
+              label: 'KBO 신인왕',
+              teamId: '한화',
+              statSummary: '130G 타율 .283 (115안타) 20홈런 79타점 59득점 · 한화 주전 포수 신인왕',
+            },
+          ];
+        }
+      }
+    }
+
     // KBO 현역 선수단과 해외파 목록 간 중복 등록 상시 방지
     if (career.amateurAndOverseas?.overseasPlayers) {
       const activeKboKey = new Set<string>();
@@ -2168,7 +2207,7 @@ export function buildAll10TeamsFromV18Dataset(): {
     const jerseyNum = raw.jersey && /^\d+$/.test(raw.jersey) ? Number(raw.jersey) : undefined;
     const seedH = hashStr(pid + raw.name);
 
-    // 2026 공식 확정 주요 수상 이력 (발표 전 MVP/신인왕/골든글러브는 미확정이므로 부여하지 않음)
+    // 2026 공식 확정 주요 수상 이력 (한국시리즈 MVP 구자욱 · 정규시즌 MVP 김도영 · 신인왕 허인서)
     const awardHonors2026: Player['awardHonors'] =
       kboOfficialId === '62404' || (raw.name === '구자욱' && teamId === '삼성')
         ? [
@@ -2180,7 +2219,27 @@ export function buildAll10TeamsFromV18Dataset(): {
               statSummary: '5G 타율 .500 (20타수 10안타) 1홈런 6타점 5득점 · 삼성 통산 9회 우승',
             },
           ]
-        : undefined;
+        : kboOfficialId === '52605' || (raw.name === '김도영' && teamId === 'KIA')
+          ? [
+              {
+                season: 2026,
+                awardType: 'MVP',
+                label: '정규시즌 MVP',
+                teamId: 'KIA',
+                statSummary: '135G 타율 .308 (153안타) 45홈런 118타점 120득점 · 홈런왕·장타율왕',
+              },
+            ]
+          : kboOfficialId === '52764' || (raw.name === '허인서' && teamId === '한화')
+            ? [
+                {
+                  season: 2026,
+                  awardType: '신인왕',
+                  label: 'KBO 신인왕',
+                  teamId: '한화',
+                  statSummary: '130G 타율 .283 (115안타) 20홈런 79타점 59득점 · 한화 주전 포수 신인왕',
+                },
+              ]
+            : undefined;
 
     const milVer = raw.military_verified;
     const verifiedMilStatus: MilitaryStatus =

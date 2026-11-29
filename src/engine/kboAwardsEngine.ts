@@ -72,6 +72,7 @@ export const KBO_2026_AWARDS_RULES = {
  * 실존 KBO 역대 신인왕 기수상자 기준표 (동명이인 오판 방지 위해 출생연도 병기)
  */
 const REAL_PRIOR_KBO_ROOKIE_WINNERS: Record<string, { wonSeason: number; birthYear: number }> = {
+  허인서: { wonSeason: 2026, birthYear: 2003 },
   안현민: { wonSeason: 2025, birthYear: 2003 },
   김택연: { wonSeason: 2024, birthYear: 2005 },
   문동주: { wonSeason: 2023, birthYear: 2003 },
