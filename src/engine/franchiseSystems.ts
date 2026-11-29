@@ -1,3 +1,4 @@
+import { getCareerCurrentIsoDate } from './ageEngine';
 import {
   buildCoachSubRatings,
   COACH_ROLE_METADATA,
@@ -175,7 +176,7 @@ import {
 } from './stats';
 
 function cloneCareer(c: CareerSave): CareerSave {
-  return JSON.parse(JSON.stringify(c)) as CareerSave;
+  return structuredClone(c);
 }
 
 function bumpVersion(v: string): string {
@@ -1271,7 +1272,7 @@ export function applyCoachSwapRecommendation(
 
   next.transactionLogs.unshift({
     id: `tx-coach-swap-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '엔트리',
     teamId: next.playerTeamId,
     summary: `코칭스태프 건의 수용: ${slump.name} ↔ ${rec.name} 교체`,
@@ -1836,7 +1837,7 @@ export function resolveClubEventChoice(
       next,
       myTeam,
       '성적 부진에 따른 단장 결단 감독 경질',
-      new Date().toISOString().slice(0, 10),
+      getCareerCurrentIsoDate(next),
       myRow?.rank ?? 9,
       myRow?.pct ?? 0.38,
       false
@@ -1856,7 +1857,7 @@ export function resolveClubEventChoice(
   ev.resolutionSummary = summary;
   next.transactionLogs.unshift({
     id: `tx-ev-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '면담',
     teamId: myTeam,
     summary: `[구단 사건 처리] ${ev.title}`,
@@ -1962,7 +1963,7 @@ export function resolvePlayerComplaint(
   cmp.resolutionNote = note;
   next.transactionLogs.unshift({
     id: `tx-cmp-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '면담',
     teamId: myTeam,
     summary: `[선수 면담] ${cmp.playerName} (${action})`,
@@ -2667,7 +2668,7 @@ export function dispatchOverseasScout(
     id: `sm-${Date.now()}`,
     region,
     costBillion: cfg.cost,
-    dispatchedDate: new Date().toISOString().slice(0, 10),
+    dispatchedDate: getCareerCurrentIsoDate(next),
     completedRound: immediate ? next.gamesPlayed : next.gamesPlayed + 6,
     status: immediate ? '완료' : '진행중',
     discoveredCandidate: cand,
@@ -2992,7 +2993,7 @@ export function applyToNewTeamAsGm(
   next.coachSwapReports = [];
 
   pushNews(next, {
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     category: '이적·계약',
     headline: `[단장 부임] ${next.gmName} 단장, ${KBO_TEAMS[oldTeam].shortName} 떠나 ${KBO_TEAMS[newTeamId].name} 신임 단장 취임`,
     body: `${KBO_TEAMS[newTeamId].name}이(가) 새 시즌 도약을 위해 ${next.gmName} 단장을 영입했습니다. 새 목표: ${next.ownerEval.targetRankLabel}`,
@@ -3002,7 +3003,7 @@ export function applyToNewTeamAsGm(
 
   next.transactionLogs.unshift({
     id: `tx-gm-move-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '계약',
     teamId: newTeamId,
     summary: `단장 구단 이적: ${KBO_TEAMS[oldTeam].name} → ${KBO_TEAMS[newTeamId].name}`,
@@ -3104,7 +3105,7 @@ export function retirePlayerUniformNumber(
   );
 
   pushNews(next, {
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     category: '수상·이달의선수',
     headline: `[영구결번] ${KBO_TEAMS[next.playerTeamId].name}, No.${uniformNumber} ${playerName} 영구결번 헌정`,
     body: `${finalSummary}. 구단 역사에 큰 발자취를 남긴 ${playerName} 선수의 등번호 ${uniformNumber}번이 단장 결재로 영구결번으로 지정되었습니다.`,
@@ -3261,7 +3262,7 @@ export function exercisePlayerOption(
 
   next.transactionLogs.unshift({
     id: `tx-opt-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '계약',
     teamId: next.playerTeamId,
     summary: `${p.name} 계약 옵션 ${
@@ -3380,7 +3381,7 @@ export function sendPlayerToOverseasTraining(
     next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + prog.costBillion).toFixed(2));
   }
 
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = getCareerCurrentIsoDate(next);
   const isImmediate = next.phase !== 'REGULAR_SEASON';
   const rec: OverseasTrainingRecord = {
     id: `ost-${Date.now()}-${p.id}`,
@@ -4332,7 +4333,7 @@ export function scoutVirtualCoaches(
   next.rngState = (next.rngState + 7919) % 2147483647;
   next.transactionLogs.unshift({
     id: `tx-scout-coach-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '계약',
     teamId: next.playerTeamId,
     summary: `한국·일본·미국 가상 코칭스태프 ${added.length}명 스카우팅 완료`,
@@ -5720,7 +5721,7 @@ export function recruitDevelopmentalCandidate(
 
   next.transactionLogs.unshift({
     id: `tx-dev-recruit-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '육성',
     teamId,
     summary: `육성선수 신규 영입: ${newPlayer.name} (${newPlayer.position} · #${devNum} · ${cand.originNote})`,
@@ -5728,7 +5729,7 @@ export function recruitDevelopmentalCandidate(
   });
 
   pushNews(next, {
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     category: '이적·계약',
     headline: `[육성선수 영입] ${KBO_TEAMS[teamId].shortName}, ${cand.originNote} 출신 ${newPlayer.name}(${newPlayer.position}) 영입`,
     body: `코칭스태프 추천으로 육성선수 ${newPlayer.name}(${newPlayer.age}세, 잠재력 ${newPlayer.potential}, 등번호 #${devNum}) 선수가 입단했습니다.`,

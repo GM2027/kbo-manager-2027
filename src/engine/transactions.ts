@@ -1,4 +1,4 @@
-import { resolveAgeAtDate, syncAllAgesToDateInPlace } from './ageEngine';
+import { getCareerCurrentIsoDate, resolveAgeAtDate, syncAllAgesToDateInPlace } from './ageEngine';
 import { getRookieDraftScheduleInfo } from './calendarEngine';
 import { isMilitaryServing } from './militaryEngine';
 import {
@@ -226,7 +226,7 @@ import {
 } from './stats';
 
 function cloneCareer(c: CareerSave): CareerSave {
-  return JSON.parse(JSON.stringify(c)) as CareerSave;
+  return structuredClone(c);
 }
 
 function bumpVersion(v: string): string {
@@ -348,7 +348,7 @@ export function terminateCoachContract(
 
   next.transactionLogs.unshift({
     id: `tx-coach-fire-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '계약',
     teamId,
     summary: `코칭스태프 계약 해지: ${target.role} ${target.name} → FA 시장 전환`,
@@ -443,7 +443,7 @@ export function hireFaCoach(
 
   next.transactionLogs.unshift({
     id: `tx-coach-hire-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '계약',
     teamId,
     summary: `FA ${signedCoach.role} ${signedCoach.name} 영입 확정 (${years}년 총액 ${totalBillion.toFixed(1)}억 원)`,
@@ -638,7 +638,7 @@ export function recruitOtherClubCoach(
     paidAmount: 0,
   });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getCareerCurrentIsoDate(next);
   next.transactionLogs.unshift({
     id: `tx-coach-recruit-${Date.now()}`,
     date: today,
@@ -1030,7 +1030,7 @@ export function refreshVirtualForeignMarket(
   next.rngState = nextSeed;
   next.transactionLogs.unshift({
     id: `tx-for-refresh-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '엔트리',
     teamId: next.playerTeamId,
     summary: `해외 스카우트 마켓 갱신 완료 (가상 외국인·아시아쿼터 ${next.virtualForeignMarket.length}명 리포트 접수)`,
@@ -2518,7 +2518,7 @@ function finalizeDraftIfDoneInPlace(next: CareerSave): void {
       const bonusSum = myPicks.reduce((s, p) => s + p.signingBonusBillion, 0);
       next.transactionLogs.unshift({
         id: `tx-draft-done-${Date.now()}`,
-        date: new Date().toISOString().slice(0, 10),
+        date: getCareerCurrentIsoDate(next),
         type: '드래프트',
         teamId: next.playerTeamId,
         summary: `${ds.season} 신인 드래프트 11라운드(${ds.picks.length}픽) 완료 · ${next.playerTeamId} ${myPicks.length}명 지명`,
@@ -2722,7 +2722,7 @@ export function autoCompleteRemainingDraft(career: CareerSave): {
 
   next.transactionLogs.unshift({
     id: `tx-draft-done-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '드래프트',
     teamId: next.playerTeamId,
     summary: `특별 신인 드래프트 11라운드(110픽) 완료 · ${next.playerTeamId} ${myPicks.length}명 지명`,
@@ -2887,7 +2887,7 @@ export function callUpPlayer(career: CareerSave, playerId: string): CareerSave {
 
   next.transactionLogs.unshift({
     id: `tx-callup-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '엔트리',
     teamId,
     summary: `1군 콜업: ${p.name} (${p.position} · 능력치 ${p.ability}/${p.potential})`,
@@ -2932,7 +2932,7 @@ export function demotePlayer(career: CareerSave, playerId: string): CareerSave {
 
   next.transactionLogs.unshift({
     id: `tx-demote-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '엔트리',
     teamId,
     summary: `2군 강등(엔트리 말소): ${p.name} (${p.position} · 능력치 ${p.ability})`,
@@ -3214,7 +3214,7 @@ export function applyRecommendedTrainingBatch(
   if (changedCount > 0) {
     next.transactionLogs.unshift({
       id: `tx-train-batch-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: getCareerCurrentIsoDate(next),
       type: '육성',
       teamId,
       summary: `추천 훈련 일괄 적용 (${changedCount}명 배정)`,
@@ -3916,7 +3916,7 @@ export function claimPostingFeeToCash(
 
   next.transactionLogs.unshift({
     id: `tx-post-cash-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '재정',
     teamId: next.playerTeamId,
     summary: `MLB 포스팅 이적료 자금 편입: ${rec.playerName} (+${convertedBillion.toFixed(2)}억 원)`,
@@ -3954,7 +3954,7 @@ export function initializeStartingFunds(career: CareerSave): {
 
   next.transactionLogs.unshift({
     id: `tx-fund-init-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '재정',
     teamId: next.playerTeamId,
     summary: `구단 기본 운영자금 편성 완료 (+${baseCash.toFixed(1)}억 원)`,
@@ -4064,7 +4064,7 @@ export function negotiateCorporateSponsor(
     Number((next.finances.seasonRevenueBillion + bonusDelta).toFixed(2))
   );
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getCareerCurrentIsoDate(next);
   next.finances.sponsor = {
     ...negotiated,
     signedDate: today,
@@ -4136,7 +4136,7 @@ export function upgradeClubFacility(
 
   next.transactionLogs.unshift({
     id: `tx-invest-${facilityKey}-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '재정',
     teamId: next.playerTeamId,
     summary: `시설 투자 실행: ${def.name} Lv.${currentLevel} → Lv.${nextLevel} (-${cost}억 원)`,
@@ -4158,7 +4158,7 @@ export function setTicketPricePolicy(
   next.finances.ticketPricePolicy = policy;
   next.transactionLogs.unshift({
     id: `tx-ticket-pol-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '재정',
     teamId: next.playerTeamId,
     summary: `홈 구장 티켓 가격 정책 변경: [${policy}]`,
@@ -4333,7 +4333,7 @@ export function executeOneTimeClubSpend(
   const repDef = ONE_TIME_SPEND_OPTIONS.find((o) => o.id === replacement);
   next.transactionLogs.unshift({
     id: `tx-spend-${spendId}-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '재정',
     teamId: myTeam,
     summary: `구단 자금 집행: ${def.name} (-${def.costBillion}억 원)`,
@@ -4385,7 +4385,7 @@ export function payUnpaidObligation(
 
   next.transactionLogs.unshift({
     id: `tx-pay-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: getCareerCurrentIsoDate(next),
     type: '재정',
     teamId: next.playerTeamId,
     summary: `현금 지급 실행: ${ob.label} (${ob.currency === 'KRW' ? `${remaining.toFixed(2)}억 원` : `$${remaining.toLocaleString()} / 환산 ${krwCostBillion.toFixed(2)}억`})`,

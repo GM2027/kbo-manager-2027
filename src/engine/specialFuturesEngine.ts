@@ -581,8 +581,8 @@ export function transferPlayerFromUlsanWhales(
   ulsanPlayerId: string,
   offeredTransferFeeBillion?: number
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; player: Player; transferFeeBillion: number } {
-  const backupSnapshot: CareerSave = JSON.parse(JSON.stringify(career));
-  const next: CareerSave = JSON.parse(JSON.stringify(career));
+  const backupSnapshot: CareerSave = career;
+  const next: CareerSave = structuredClone(career);
   ensureSpecialFuturesRosters(next);
 
   const check = evaluateUlsanTransferEligibility(next, ulsanPlayerId, next.playerTeamId);

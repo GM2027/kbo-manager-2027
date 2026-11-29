@@ -534,7 +534,7 @@ export function applyOverseasPlayerForDraft(
   career: CareerSave,
   permanentId: string
 ): { nextCareer: CareerSave; approved: boolean; message: string } {
-  const next = JSON.parse(JSON.stringify(career)) as CareerSave;
+  const next = structuredClone(career);
   const state = ensureAmateurAndOverseasStateInPlace(next);
   const ov = state.overseasPlayers.find((o) => o.permanentId === permanentId);
   if (!ov) throw new Error('대상 해외파 선수를 찾을 수 없습니다.');
@@ -926,7 +926,7 @@ export function signEligibleKboAlumniReturnee(
   career: CareerSave,
   permanentId: string
 ): { nextCareer: CareerSave; message: string } {
-  const next = JSON.parse(JSON.stringify(career)) as CareerSave;
+  const next = structuredClone(career);
   const state = ensureAmateurAndOverseasStateInPlace(next);
   const ov = state.overseasPlayers.find((o) => o.permanentId === permanentId);
   if (!ov) throw new Error('대상 해외파 선수를 찾을 수 없습니다.');
@@ -1661,7 +1661,7 @@ export function toggleAmateurProspectWatchlist(
   career: CareerSave,
   permanentId: string
 ): CareerSave {
-  const next = JSON.parse(JSON.stringify(career)) as CareerSave;
+  const next = structuredClone(career);
   const state = ensureAmateurAndOverseasStateInPlace(next);
   const target = state.prospects.find((p) => p.permanentId === permanentId);
   if (target) {

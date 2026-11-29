@@ -1157,7 +1157,7 @@ export function togglePlayerOffseasonReleaseMark(
   career: CareerSave,
   playerId: string
 ): { nextCareer: CareerSave; marked: boolean; error?: string } {
-  const next = JSON.parse(JSON.stringify(career)) as CareerSave;
+  const next = structuredClone(career);
   const p = next.players[playerId];
   if (!p) return { nextCareer: career, marked: false, error: '선수를 찾을 수 없습니다.' };
   if (p.teamId !== next.playerTeamId) {
@@ -1173,7 +1173,7 @@ export function togglePlayerOffseasonReleaseMark(
 export function executeMarkedOffseasonReleases(
   career: CareerSave
 ): { nextCareer: CareerSave; releasedNames: string[]; error?: string } {
-  const next = JSON.parse(JSON.stringify(career)) as CareerSave;
+  const next = structuredClone(career);
   const markedPlayers = Object.values(next.players).filter(
     (p) =>
       p.teamId === next.playerTeamId &&

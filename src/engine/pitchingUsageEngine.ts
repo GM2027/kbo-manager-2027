@@ -1523,7 +1523,7 @@ export function setTeamBullpenPitcherRole(
   playerId: string,
   newRole: BullpenRoleType
 ): CareerSave {
-  const next = JSON.parse(JSON.stringify(career)) as CareerSave;
+  const next = structuredClone(career);
   const p = next.players[playerId];
   if (!p || p.teamId !== next.playerTeamId || p.role !== '투수') {
     throw new Error('보직을 변경할 투수를 찾을 수 없습니다.');

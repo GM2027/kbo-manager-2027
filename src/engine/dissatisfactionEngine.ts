@@ -33,7 +33,7 @@ export const GM_MEETING_ACTIONS: GmMeetingAction[] = [
 ];
 
 function cloneCareer(career: CareerSave): CareerSave {
-  return JSON.parse(JSON.stringify(career)) as CareerSave;
+  return structuredClone(career);
 }
 
 function clamp(v: number, min: number, max: number): number {

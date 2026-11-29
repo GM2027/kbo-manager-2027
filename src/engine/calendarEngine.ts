@@ -298,7 +298,7 @@ export function advanceGameDateByDays(
   days: number
 ): { nextCareer: CareerSave; eventsTriggered: string[] } {
   const safeDays = Math.max(1, Math.min(14, Math.round(days)));
-  let next: CareerSave = JSON.parse(JSON.stringify(career));
+  let next: CareerSave = structuredClone(career);
   const startInfo = getCurrentCareerDate(next);
   const startIso = startInfo.isoDate;
   const endIso = addDaysIso(startIso, safeDays);

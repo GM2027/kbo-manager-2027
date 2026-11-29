@@ -219,7 +219,7 @@ function clamp(v: number, min: number, max: number): number {
 }
 
 function cloneObj<T>(val: T): T {
-  return JSON.parse(JSON.stringify(val)) as T;
+  return structuredClone(val);
 }
 
 export function playerToEditorDraft(p: Player): PlayerEditorDraft {

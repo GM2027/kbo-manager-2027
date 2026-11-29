@@ -523,8 +523,8 @@ export function fixMyTeamLineupPositions(career: CareerSave): {
   report: StartingLineupValidationReport;
   changed: boolean;
 } {
-  const backupSnapshot: CareerSave = JSON.parse(JSON.stringify(career));
-  const next: CareerSave = JSON.parse(JSON.stringify(career));
+  const backupSnapshot: CareerSave = career;
+  const next: CareerSave = structuredClone(career);
   const { changed, report } = reconcileTeamLineupPositionsInPlace(next, next.playerTeamId, {
     forceResolveIfValid: false,
   });

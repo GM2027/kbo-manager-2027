@@ -892,8 +892,8 @@ export function applyOptimizedBattingLineup(
   teamId: TeamId = career.playerTeamId,
   options?: OptimizeLineupOptions
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; result: LineupOptimizationResult } {
-  const backupSnapshot: CareerSave = JSON.parse(JSON.stringify(career));
-  const next: CareerSave = JSON.parse(JSON.stringify(career));
+  const backupSnapshot: CareerSave = career;
+  const next: CareerSave = structuredClone(career);
   const result = optimizeBattingLineup(next, teamId, options);
 
   if (result.lineupOrder.length === 0) {

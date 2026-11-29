@@ -133,7 +133,7 @@ import {
 } from './stats';
 
 function cloneCareer(career: CareerSave): CareerSave {
-  return JSON.parse(JSON.stringify(career)) as CareerSave;
+  return structuredClone(career);
 }
 
 function bumpVersion(version: string): string {

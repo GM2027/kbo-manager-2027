@@ -39,7 +39,7 @@ const INDEPENDENT_LEAGUE_CLUBS = [
 ];
 
 function cloneCareer<T>(obj: T): T {
-  return JSON.parse(JSON.stringify(obj)) as T;
+  return structuredClone(obj);
 }
 
 export function addCalendarDaysIso(isoDate: string, days: number): string {

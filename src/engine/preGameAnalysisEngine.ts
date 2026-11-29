@@ -287,7 +287,7 @@ function projectPreGameSnapshot(
   career: CareerSave,
   params: { isPostseason: boolean; startOffset: number; hasMondayRestBefore?: boolean; isAllStarBreakBefore?: boolean }
 ): CareerSave {
-  const snap = JSON.parse(JSON.stringify(career)) as CareerSave;
+  const snap = structuredClone(career);
 
   if (!params.isPostseason && params.startOffset === 0) {
     if (params.isAllStarBreakBefore) {

@@ -335,7 +335,7 @@ export interface RealisticFaValuation {
 export const MAX_EXTERNAL_FA_PER_CLUB = 2;
 
 function cloneCareer(career: CareerSave): CareerSave {
-  return JSON.parse(JSON.stringify(career)) as CareerSave;
+  return structuredClone(career);
 }
 
 function clamp(v: number, min: number, max: number): number {

@@ -41,7 +41,7 @@ function clamp(v: number, min: number, max: number): number {
 }
 
 function cloneCareer(career: CareerSave): CareerSave {
-  return JSON.parse(JSON.stringify(career)) as CareerSave;
+  return structuredClone(career);
 }
 
 export function getClubBenchCoach(career: CareerSave, teamId: TeamId): Coach | null {
