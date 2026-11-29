@@ -180,81 +180,81 @@ export function ensureSeasonPlayerArcsInPlace(career: CareerSave): void {
     let arc: PlayerSeasonArc;
 
     if (p.ability >= 80) {
-      // 스타/주전 선수도 제한된 슬럼프·후반기 반등 가능 (능력치 지배력은 유지)
-      if (roll < 14) {
+      // 스타/주전 선수도 제한된 슬럼프·후반기 반등 가능 (능력치 지배력은 확고히 유지)
+      if (roll < 10) {
         arc = {
           season,
           kind: '슬럼프',
-          firstHalfDelta: Number((-1.8 - mag).toFixed(2)),
-          secondHalfDelta: Number((-1.2 - mag * 0.6).toFixed(2)),
+          firstHalfDelta: Number((-1.05 - mag * 0.6).toFixed(2)),
+          secondHalfDelta: Number((-0.65 - mag * 0.4).toFixed(2)),
+        };
+      } else if (roll < 22) {
+        arc = {
+          season,
+          kind: '후반기반등',
+          firstHalfDelta: Number((-0.9 - mag * 0.4).toFixed(2)),
+          secondHalfDelta: Number((1.35 + mag * 0.6).toFixed(2)),
+        };
+      } else if (roll < 36) {
+        arc = {
+          season,
+          kind: '깜짝활약',
+          firstHalfDelta: Number((1.15 + mag * 0.7).toFixed(2)),
+          secondHalfDelta: Number((1.0 + mag * 0.6).toFixed(2)),
+        };
+      } else {
+        arc = {
+          season,
+          kind: '평온',
+          firstHalfDelta: Number((((ah >>> 12) % 9) - 4) * 0.12),
+          secondHalfDelta: Number((((ah >>> 16) % 9) - 4) * 0.12),
+        };
+      }
+    } else if (p.ability >= 66) {
+      // 평범한/준주전 선수의 깜짝 활약 또는 후반기 급성장 가능 (과도한 OVR 역전 방지)
+      if (roll < 14) {
+        arc = {
+          season,
+          kind: '깜짝활약',
+          firstHalfDelta: Number((1.35 + mag * 0.7).toFixed(2)),
+          secondHalfDelta: Number((1.2 + mag * 0.6).toFixed(2)),
         };
       } else if (roll < 26) {
         arc = {
           season,
           kind: '후반기반등',
-          firstHalfDelta: Number((-1.5 - mag * 0.5).toFixed(2)),
-          secondHalfDelta: Number((1.7 + mag * 0.8).toFixed(2)),
+          firstHalfDelta: Number((-0.35 - mag * 0.3).toFixed(2)),
+          secondHalfDelta: Number((1.3 + mag * 0.7).toFixed(2)),
         };
       } else if (roll < 38) {
         arc = {
           season,
-          kind: '깜짝활약',
-          firstHalfDelta: Number((1.4 + mag).toFixed(2)),
-          secondHalfDelta: Number((1.2 + mag * 0.8).toFixed(2)),
-        };
-      } else {
-        arc = {
-          season,
-          kind: '평온',
-          firstHalfDelta: Number((((ah >>> 12) % 9) - 4) * 0.15),
-          secondHalfDelta: Number((((ah >>> 16) % 9) - 4) * 0.15),
-        };
-      }
-    } else if (p.ability >= 66) {
-      // 평범한/준주전 선수의 깜짝 활약 또는 후반기 급성장 가능
-      if (roll < 16) {
-        arc = {
-          season,
-          kind: '깜짝활약',
-          firstHalfDelta: Number((1.9 + mag).toFixed(2)),
-          secondHalfDelta: Number((1.7 + mag * 0.9).toFixed(2)),
-        };
-      } else if (roll < 28) {
-        arc = {
-          season,
-          kind: '후반기반등',
-          firstHalfDelta: Number((-0.4 - mag * 0.4).toFixed(2)),
-          secondHalfDelta: Number((1.8 + mag).toFixed(2)),
-        };
-      } else if (roll < 40) {
-        arc = {
-          season,
           kind: '슬럼프',
-          firstHalfDelta: Number((-1.6 - mag).toFixed(2)),
-          secondHalfDelta: Number((-1.1 - mag * 0.6).toFixed(2)),
+          firstHalfDelta: Number((-1.25 - mag * 0.7).toFixed(2)),
+          secondHalfDelta: Number((-0.9 - mag * 0.5).toFixed(2)),
         };
       } else {
         arc = {
           season,
           kind: '평온',
-          firstHalfDelta: Number((((ah >>> 12) % 9) - 4) * 0.15),
-          secondHalfDelta: Number((((ah >>> 16) % 9) - 4) * 0.15),
+          firstHalfDelta: Number((((ah >>> 12) % 9) - 4) * 0.12),
+          secondHalfDelta: Number((((ah >>> 16) % 9) - 4) * 0.12),
         };
       }
     } else {
-      if (roll < 15) {
+      if (roll < 12) {
         arc = {
           season,
           kind: '깜짝활약',
-          firstHalfDelta: Number((1.6 + mag).toFixed(2)),
-          secondHalfDelta: Number((1.5 + mag * 0.8).toFixed(2)),
+          firstHalfDelta: Number((1.2 + mag * 0.6).toFixed(2)),
+          secondHalfDelta: Number((1.1 + mag * 0.5).toFixed(2)),
         };
       } else {
         arc = {
           season,
           kind: '평온',
-          firstHalfDelta: Number((((ah >>> 12) % 7) - 3) * 0.15),
-          secondHalfDelta: Number((((ah >>> 16) % 7) - 3) * 0.15),
+          firstHalfDelta: Number((((ah >>> 12) % 7) - 3) * 0.12),
+          secondHalfDelta: Number((((ah >>> 16) % 7) - 3) * 0.12),
         };
       }
     }
@@ -430,17 +430,17 @@ export function computePlayerGameDayPerformanceDelta(
   round: number
 ): number {
   const seed = career.seed ?? 2026;
-  // 1. 컨디션 영향
-  const formDelta = player.form * 0.42;
+  // 1. 컨디션 영향 (일시적 슬럼프·상승세가 본래 능력치를 과도하게 역전시키지 않도록 완만 적용)
+  const formDelta = player.form * 0.28;
 
-  // 2. 최근/시즌 경기력 모멘텀 (표본 충분 시 제한 반영)
+  // 2. 최근/시즌 경기력 모멘텀 (표본 충분 시 제한 반영 · 악순환 피드백 방지)
   let recentPerfDelta = 0;
   if (player.role === '타자') {
     const bs = player.stats as BatterStats;
     if (bs && (bs.PA ?? 0) >= 45) {
       const ops = calcOPS(bs);
       if (ops !== null && Number.isFinite(ops)) {
-        recentPerfDelta = Math.max(-1.05, Math.min(1.05, (ops - 0.755) * 4.5));
+        recentPerfDelta = Math.max(-0.55, Math.min(0.55, (ops - 0.755) * 3.0));
       }
     }
   } else if (player.role === '투수') {
@@ -448,7 +448,7 @@ export function computePlayerGameDayPerformanceDelta(
     if (ps && (ps.outs ?? 0) >= 30) {
       const era = calcERA(ps.ER, ps.outs);
       if (era !== null && Number.isFinite(era)) {
-        recentPerfDelta = Math.max(-1.05, Math.min(1.05, (4.35 - era) * 0.42));
+        recentPerfDelta = Math.max(-0.55, Math.min(0.55, (4.35 - era) * 0.28));
       }
     }
   }
@@ -1691,6 +1691,17 @@ function advanceDailyRecoveryAndInjuries(career: CareerSave): void {
       const baseRec = p.role === '타자' ? 5 : p.pitchRole === '선발' ? 16 : 22;
       const bonus = p.teamId === career.playerTeamId ? (p.role === '타자' ? Math.round(medicalBonus * 0.4) : medicalBonus) : 0;
       p.fatigue = Math.max(0, p.fatigue - (baseRec + bonus));
+    }
+    // 극단적 컨디션(-5 / +5) 고착 방지: 매일 점진적 평균 회귀로 고오버롤 장기 슬럼프·저오버롤 장기 폭주 차단
+    if (p.form >= 3) {
+      p.form -= 1;
+    } else if (p.form <= -3) {
+      p.form += 1;
+    } else if (
+      (p.form === 2 || p.form === -2) &&
+      hashSeasonDiversity(`form-revert-${career.gamesPlayed}-${p.id}`) % 3 === 0
+    ) {
+      p.form += p.form > 0 ? -1 : 1;
     }
     if (p.injury) {
       p.injury.daysRemaining -= 1;

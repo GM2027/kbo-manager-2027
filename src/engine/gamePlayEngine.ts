@@ -59,15 +59,16 @@ function getBatterSkills(p: Player, formDelta: number, coachEdge: number): Batte
   const b = p.v18Ratings?.batting;
   const ob = p.ootpRatings?.batting;
   const orun = p.ootpRatings?.baserunning;
-  const fatiguePen = Math.max(0, num(p.fatigue, 0) - 52) * 0.11;
+  const fatiguePen = Math.min(3.5, Math.max(0, num(p.fatigue, 0) - 58) * 0.06);
   // 부상 복귀 직후 재활·경기 감각 보정(기본 능력치와 별도 관리: rehabGamesLeft 감소에 따라 자연 회복)
-  const rehabSharpnessPen = Math.min(6, Math.max(0, num(p.rehabGamesLeft, 0)) * 0.9);
+  const rehabSharpnessPen = Math.min(5, Math.max(0, num(p.rehabGamesLeft, 0)) * 0.75);
   const adaptPen =
-    p.category !== '국내' && num(p.kboAdaptation, 90) < 80
-      ? (80 - num(p.kboAdaptation, 80)) * 0.14
+    p.category !== '국내' && num(p.kboAdaptation, 90) < 76
+      ? Math.min(3.2, (76 - num(p.kboAdaptation, 76)) * 0.08)
       : 0;
+  // 컨디션·아크·코치 보정이 본래 OVR 서열을 역전시키지 않도록 ±4.5 범위로 현실적 제어
   const formAdj =
-    clamp(num(p.form, 0) * 1.1 + formDelta * 0.45 + coachEdge, -8, 8) -
+    clamp(num(p.form, 0) * 0.55 + formDelta * 0.35 + coachEdge * 0.85, -4.5, 4.5) -
     fatiguePen -
     rehabSharpnessPen -
     adaptPen;
@@ -76,14 +77,17 @@ function getBatterSkills(p: Player, formDelta: number, coachEdge: number): Batte
   const batsHand: '우타' | '좌타' | '양타' =
     p.bats === 'L' ? '좌타' : p.bats === 'S' ? '양타' : p.bats === 'R' ? '우타' : (p.battingProfile?.bats ?? '우타');
 
+  // OOTP 세부 능력치 개성은 76% 유지하되, 선수 종합 OVR(ability)과 24% 앵커링해 OVR·성적 정합성 보장
+  const anchorOvr = (rawSub: number): number => rawSub * 0.76 + base * 0.24;
+
   return {
-    babip: clamp(num(ob?.babip.cur, num(b?.contact, base)) + formAdj + focusBat, 22, 99),
-    avoidK: clamp(num(ob?.avoidK.cur, num(b?.avoid_k, base)) + formAdj * 0.75 + focusBat * 0.5, 22, 99),
-    gapPower: clamp(num(ob?.gapPower.cur, num(b?.power, base)) + formAdj * 0.75 + focusBat * 0.6, 20, 99),
-    hrPower: clamp(num(ob?.hrPower.cur, num(b?.power, base)) + formAdj * 0.85 + focusBat, 20, 99),
-    eye: clamp(num(ob?.eye.cur, num(b?.discipline, base)) + formAdj * 0.7, 22, 99),
-    vsLHP: clamp(num(ob?.vsLHP.cur, base), 22, 99),
-    vsRHP: clamp(num(ob?.vsRHP.cur, base), 22, 99),
+    babip: clamp(anchorOvr(num(ob?.babip.cur, num(b?.contact, base))) + formAdj + focusBat, 22, 99),
+    avoidK: clamp(anchorOvr(num(ob?.avoidK.cur, num(b?.avoid_k, base))) + formAdj * 0.75 + focusBat * 0.5, 22, 99),
+    gapPower: clamp(anchorOvr(num(ob?.gapPower.cur, num(b?.power, base))) + formAdj * 0.75 + focusBat * 0.6, 20, 99),
+    hrPower: clamp(anchorOvr(num(ob?.hrPower.cur, num(b?.power, base))) + formAdj * 0.8 + focusBat, 20, 99),
+    eye: clamp(anchorOvr(num(ob?.eye.cur, num(b?.discipline, base))) + formAdj * 0.7, 22, 99),
+    vsLHP: clamp(anchorOvr(num(ob?.vsLHP.cur, base)), 22, 99),
+    vsRHP: clamp(anchorOvr(num(ob?.vsRHP.cur, base)), 22, 99),
     sacBunt: clamp(num(ob?.sacBunt, 55), 15, 99),
     buntForHit: clamp(num(ob?.buntForHit, 45), 15, 99),
     speed: clamp(num(orun?.speed, num(b?.speed, base)) + focusRun - fatiguePen * 0.4, 20, 99),
@@ -104,12 +108,16 @@ function getPitcherSkills(
   const base = num(p.ability, 64);
   const pt = p.v18Ratings?.pitching;
   const opt = p.ootpRatings?.pitching;
-  const preFatiguePen = num(p.fatigue, 0) * 0.12 + Math.max(0, num(p.fatigue, 0) - 50) * 0.1;
+  // 핵심 에이스·필승조가 잦은 등판 피로만으로 저오버롤 투수보다 무너지지 않도록 피로 페널티 상한 현실화
+  const preFatiguePen = Math.min(
+    5.0,
+    num(p.fatigue, 0) * 0.065 + Math.max(0, num(p.fatigue, 0) - 55) * 0.06
+  );
   // 부상 복귀 직후 재활·경기 감각 보정(기본 능력치와 별도 관리: 경기 등판/시간 경과로 자동 회복)
-  const rehabSharpnessPen = Math.min(6, Math.max(0, num(p.rehabGamesLeft, 0)) * 0.9);
+  const rehabSharpnessPen = Math.min(5, Math.max(0, num(p.rehabGamesLeft, 0)) * 0.75);
   const adaptPen =
-    p.category !== '국내' && num(p.kboAdaptation, 90) < 80
-      ? (80 - num(p.kboAdaptation, 80)) * 0.15
+    p.category !== '국내' && num(p.kboAdaptation, 90) < 76
+      ? Math.min(3.2, (76 - num(p.kboAdaptation, 76)) * 0.08)
       : 0;
   const stamina = clamp(
     num(opt?.stamina, num(pt?.stamina_proxy, num(p.pitchRepertoire?.stamina, isStarter ? 68 : 48))),
@@ -118,14 +126,14 @@ function getPitcherSkills(
   );
   // 실시간 투구 수 누적에 따른 경기 중 체력 저하 (선발 78~104구, 불펜 18~34구 이후 구위·제구 자연 저하)
   const freshLimit = isStarter
-    ? clamp(72 + (stamina - 50) * 0.55 - num(p.fatigue, 0) * 0.25, 62, 102)
-    : clamp(18 + (stamina - 45) * 0.25 - num(p.fatigue, 0) * 0.12, 14, 34);
-  const liveFatiguePen = Math.max(0, livePitchCount - freshLimit) * (isStarter ? 0.32 : 0.55);
+    ? clamp(74 + (stamina - 50) * 0.55 - num(p.fatigue, 0) * 0.2, 64, 104)
+    : clamp(19 + (stamina - 45) * 0.25 - num(p.fatigue, 0) * 0.1, 15, 34);
+  const liveFatiguePen = Math.min(8, Math.max(0, livePitchCount - freshLimit) * (isStarter ? 0.28 : 0.45));
 
   const focusStuff = p.trainingFocus === '구위' ? 1.5 : 0;
   const focusCtrl = p.trainingFocus === '제구' ? 1.5 : 0;
   const formAdj =
-    clamp(num(p.form, 0) * 1.05 + formDelta * 0.45 + coachEdge, -8, 8) -
+    clamp(num(p.form, 0) * 0.5 + formDelta * 0.35 + coachEdge * 0.85, -4.5, 4.5) -
     preFatiguePen -
     rehabSharpnessPen -
     adaptPen -
@@ -141,18 +149,21 @@ function getPitcherSkills(
         : sorted.length >= 2
         ? sorted[0] * 0.58 + sorted[1] * 0.42
         : sorted[0];
-    arsenalEdge = clamp((topAvg - opt.stuff.cur) * 0.25, -4, 4);
+    arsenalEdge = clamp((topAvg - opt.stuff.cur) * 0.22, -3.5, 3.5);
   }
   const throwsLeft =
     p.pitchRepertoire?.throws === '좌투' || p.throws === 'L';
 
+  // OOTP 세부 투구 능력치 76% + 종합 OVR(ability) 24% 앵커링
+  const anchorOvr = (rawSub: number): number => rawSub * 0.76 + base * 0.24;
+
   return {
-    stuff: clamp(num(opt?.stuff.cur, num(pt?.stuff, base)) + arsenalEdge + formAdj + focusStuff, 22, 99),
-    control: clamp(num(opt?.control.cur, num(pt?.control, num(p.pitchRepertoire?.command, base))) + formAdj + focusCtrl, 22, 99),
-    hrPrevent: clamp(num(opt?.hrPrevent.cur, num(pt?.hr_prevention, base)) + formAdj * 0.85, 22, 99),
-    hitPrevent: clamp(num(opt?.hitPrevent.cur, num(pt?.run_prevention, base)) + formAdj * 0.9, 22, 99),
-    vsLHB: clamp(num(opt?.vsLHB.cur, base), 22, 99),
-    vsRHB: clamp(num(opt?.vsRHB.cur, base), 22, 99),
+    stuff: clamp(anchorOvr(num(opt?.stuff.cur, num(pt?.stuff, base))) + arsenalEdge + formAdj + focusStuff, 22, 99),
+    control: clamp(anchorOvr(num(opt?.control.cur, num(pt?.control, num(p.pitchRepertoire?.command, base)))) + formAdj + focusCtrl, 22, 99),
+    hrPrevent: clamp(anchorOvr(num(opt?.hrPrevent.cur, num(pt?.hr_prevention, base))) + formAdj * 0.85, 22, 99),
+    hitPrevent: clamp(anchorOvr(num(opt?.hitPrevent.cur, num(pt?.run_prevention, base))) + formAdj * 0.9, 22, 99),
+    vsLHB: clamp(anchorOvr(num(opt?.vsLHB.cur, base)), 22, 99),
+    vsRHB: clamp(anchorOvr(num(opt?.vsRHB.cur, base)), 22, 99),
     stamina,
     holdRunner: clamp(num(opt?.holdRunner, 60), 20, 99),
     groundballRate: clamp(num(opt?.groundballRate, 49), 28, 72),
@@ -958,28 +969,34 @@ export function simulateRealisticBaseballGame(
       // 포수 프레이밍(스트라이크 존 보정: 삼진 미세 상승, 볼넷 미세 감소 — 1회 반영)
       const framingDelta = (teamDefMetrics.catcherFraming - 64) * 0.00024;
 
-      // KBO 최근 3시즌 실측 분포 기반 타석 결과 확률 계산 (각 세부 능력치 직교 1회 반영 — 컨택 중복 반영 금지!)
+      // KBO 최근 3시즌 실측 분포 기반 타석 결과 확률 계산 (각 세부 능력치 직교 1회 반영 · OVR 변별력 강화)
       // 1) 삼진(SO): 투수 구위 vs 타자 삼진 회피 (BABIP/컨택 미중복)
       const pSO = clamp(
-        0.194 + (pSkill.stuff - bSkill.avoidK - splitEdge * 0.5) * 0.0022 + framingDelta,
-        0.055,
-        0.43
+        0.194 + (pSkill.stuff - bSkill.avoidK - splitEdge * 0.45) * 0.0029 + framingDelta,
+        0.048,
+        0.44
       );
       // 2) 볼넷(BB) / 사구(HBP): 타자 선구안 vs 투수 제구력
       const pBB = clamp(
-        (0.088 + (bSkill.eye - pSkill.control) * 0.00165 - framingDelta * 0.8) * (0.94 + safeEnv * 0.06),
-        0.025,
-        0.21
+        (0.088 + (bSkill.eye - pSkill.control) * 0.0022 - framingDelta * 0.8) * (0.94 + safeEnv * 0.06),
+        0.022,
+        0.22
       );
-      const pHBP = clamp(0.012 + (64 - pSkill.control) * 0.00022, 0.005, 0.022);
-      // 3) 홈런(HR): 타자 홈런 파워 vs 투수 피홈런 억제
+      const pHBP = clamp(0.012 + (68 - pSkill.control) * 0.00022, 0.005, 0.022);
+      // 3) 홈런(HR): 비선형 파워 곡선 — 저파워 타자의 과도한 홈런을 억제하고 고파워 거포(OVR 85+) 변별력 강화
+      const hrEdge = bSkill.hrPower - pSkill.hrPrevent + splitEdge * 0.3;
+      const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 32) / 42, 0.16, 1.78), 1.38);
+      const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.0155, 0.5, 1.58);
       const pHR = clamp(
-        (0.0215 + (bSkill.hrPower - pSkill.hrPrevent + splitEdge * 0.35) * 0.00052) *
+        0.0205 *
+          batterPowerScale *
+          pitcherHrSuppress *
+          clamp(1 + hrEdge * 0.0075, 0.55, 1.55) *
           safePark *
           safeHrMult *
           safeEnv,
-        0.0025,
-        0.092
+        0.0015,
+        0.098
       );
 
       const nonBipTotal = pSO + pBB + pHBP + pHR;
@@ -991,12 +1008,12 @@ export function simulateRealisticBaseballGame(
         teamDefMetrics.infieldRange * gbShare + teamDefMetrics.outfieldRange * (1 - gbShare);
       const babip = clamp(
         (0.312 +
-          (bSkill.babip - pSkill.hitPrevent + splitEdge * 0.55) * 0.00165 -
+          (bSkill.babip - pSkill.hitPrevent + splitEdge * 0.48) * 0.00245 -
           (weightedRangeDef - 64) * 0.0012) *
           (0.95 + safePark * 0.05) *
           (0.94 + safeEnv * 0.06),
-        0.19,
-        0.41
+        0.175,
+        0.42
       );
 
       const pHitBip = bipProb * babip;
@@ -1178,13 +1195,13 @@ export function simulateRealisticBaseballGame(
         pitcherLine.PC += rng.int(2, 5);
 
         const doubleShare = clamp(
-          0.195 +
-            (bSkill.gapPower - 64) * 0.0024 +
-            (bSkill.speed - 64) * 0.0008 +
-            (bSkill.baserunning - 64) * 0.0005 +
+          0.185 +
+            (bSkill.gapPower - 70) * 0.003 +
+            (bSkill.speed - 66) * 0.0008 +
+            (bSkill.baserunning - 66) * 0.0005 +
             (safePark - 1) * 0.08,
-          0.1,
-          0.36
+          0.09,
+          0.37
         );
         const tripleShare = clamp(
           0.017 + (bSkill.speed - 64) * 0.00085 + (bSkill.gapPower - 64) * 0.00045,
