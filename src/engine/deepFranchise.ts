@@ -747,6 +747,11 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
       (cand) => cand.signed || !activeKboPlayerNames.has(cand.playerName)
     );
     for (const cand of career.overseasReturnPool) {
+      if (cand.playerName === '박효준' && !cand.permanentId) {
+        cand.permanentId = 'KBO-OVR-0010';
+      } else if (cand.playerName === '배지환' && !cand.permanentId) {
+        cand.permanentId = 'KBO-OVR-0005';
+      }
       if (cand.signed) continue;
       if (cand.playerName === '박효준' || cand.playerName === '배지환') {
         cand.originalKboTeamId = null;
@@ -767,6 +772,7 @@ function buildInitialOverseasReturnPool(season: number): OverseasReturnCandidate
   return [
     {
       id: `ovr-ret-2-${season}`,
+      permanentId: 'KBO-OVR-0010',
       playerName: '박효준',
       originalKboTeamId: null,
       returnPath: '해외직행(원소속없음)',
@@ -782,6 +788,7 @@ function buildInitialOverseasReturnPool(season: number): OverseasReturnCandidate
     },
     {
       id: `ovr-ret-3-${season}`,
+      permanentId: 'KBO-OVR-0005',
       playerName: '배지환',
       originalKboTeamId: null,
       returnPath: '해외직행(원소속없음)',

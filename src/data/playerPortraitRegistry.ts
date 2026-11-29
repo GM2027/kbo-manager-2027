@@ -236,6 +236,18 @@ export const LICENSED_REAL_PLAYER_PORTRAITS: Record<string, LicensedRealPortrait
   BUNDLED_REAL_PLAYER_PORTRAITS;
 
 /**
+ * 해외파·해외직행 주요 실존 선수의 영구 ID 보조 매핑 (기존 세이브 호환성 보장)
+ */
+const VERIFIED_OVERSEAS_NAME_TO_PORTRAIT_PID: Record<string, string> = {
+  이정후: 'KBO-OVR-0001',
+  김하성: 'KBO-OVR-0002',
+  김혜성: 'KBO-OVR-0003',
+  배지환: 'KBO-OVR-0005',
+  송성문: 'KBO-OVR-0009',
+  박효준: 'KBO-OVR-0010',
+};
+
+/**
  * 실존 선수의 사용 권한 확보된 공식/등록 프로필 사진 URL 조회 (없으면 null 반환)
  * - 지원 식별자 우선순위: licensedPhotoUrl → permanentId → kboOfficialId → v18SourceId → id
  * - 향후 public/portraits/kbo/{구단폴더}/{선수명}.png 파일을 추가/교체하고
@@ -271,24 +283,46 @@ export function resolveLicensedRealPlayerPhoto(player: Player): LicensedRealPort
       };
     }
   }
+
+  // 기존 세이브에서 동적 permanentId로 영입된 해외 복귀/직행 선수도 이름 매핑으로 사진 보장
+  const overseasPid = VERIFIED_OVERSEAS_NAME_TO_PORTRAIT_PID[player.name?.trim() ?? ''];
+  if (overseasPid && LICENSED_REAL_PLAYER_PORTRAITS[overseasPid]) {
+    const entry = LICENSED_REAL_PLAYER_PORTRAITS[overseasPid];
+    return {
+      ...entry,
+      url: resolvePublicAssetUrl(entry.url),
+    };
+  }
   return null;
 }
 
 /**
- * 영구 ID(permanentId)만으로 등록된 실존/해외파 프로필 사진 조회 (해외파 현황 · 통합 검색 공용)
+ * 영구 ID(permanentId) 또는 해외파 선수명으로 등록된 프로필 사진 조회 (해외파 현황 · 해외 복귀 시장 · 통합 검색 공용)
  */
 export function resolveLicensedPortraitByPermanentId(
-  permanentId?: string | null
+  permanentId?: string | null,
+  playerName?: string | null
 ): LicensedRealPortraitEntry | null {
-  if (!permanentId || !permanentId.trim()) return null;
-  const key = permanentId.trim();
-  const mappedPid = KBO_OFFICIAL_ID_TO_PORTRAIT_PID[key];
-  const entry =
-    LICENSED_REAL_PLAYER_PORTRAITS[key] ??
-    (mappedPid ? LICENSED_REAL_PLAYER_PORTRAITS[mappedPid] : undefined);
-  if (!entry) return null;
-  return {
-    ...entry,
-    url: resolvePublicAssetUrl(entry.url),
-  };
+  const trimmedId = permanentId?.trim() ?? '';
+  if (trimmedId) {
+    const mappedPid = KBO_OFFICIAL_ID_TO_PORTRAIT_PID[trimmedId];
+    const entry =
+      LICENSED_REAL_PLAYER_PORTRAITS[trimmedId] ??
+      (mappedPid ? LICENSED_REAL_PLAYER_PORTRAITS[mappedPid] : undefined);
+    if (entry) {
+      return {
+        ...entry,
+        url: resolvePublicAssetUrl(entry.url),
+      };
+    }
+  }
+  const overseasPid = VERIFIED_OVERSEAS_NAME_TO_PORTRAIT_PID[playerName?.trim() ?? ''];
+  if (overseasPid && LICENSED_REAL_PLAYER_PORTRAITS[overseasPid]) {
+    const entry = LICENSED_REAL_PLAYER_PORTRAITS[overseasPid];
+    return {
+      ...entry,
+      url: resolvePublicAssetUrl(entry.url),
+    };
+  }
+  return null;
 }

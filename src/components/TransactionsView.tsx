@@ -77,6 +77,7 @@ import {
   scoreCompensationCandidateForTeam,
 } from '../engine/faCompensationEngine';
 import { formatCompactPlayerPosition } from '../engine/positionEngine';
+import { resolveLicensedPortraitByPermanentId } from '../data/playerPortraitRegistry';
 import { getMlbClubMeta, MlbTeamLogo } from './MlbTeamLogo';
 import {
   advanceOverseasReturneeMarketRound,
@@ -1884,12 +1885,22 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 {overseasReturnees.map((cand) => {
                   const terms = getOverseasReturneeContractTerms(cand, career.playerTeamId);
                   const { hasOriginalClub: hasOrig, isOriginalClub: isOrig, years, finalTotal, signingBonus: bonus, annualSalary: annual } = terms;
+                  const candPortrait = resolveLicensedPortraitByPermanentId(cand.permanentId, cand.playerName);
                   return (
                     <div key={cand.id} className="p-3 rounded border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2">
                       <div>
-                        <div className="flex items-center justify-between font-bold">
-                          <span>{cand.playerName} ({cand.position} · {cand.age}세)</span>
-                          <span className="font-mono-stats text-indigo-600 dark:text-indigo-400">OVR {cand.ability}</span>
+                        <div className="flex items-center justify-between gap-2 font-bold">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {candPortrait && (
+                              <img
+                                src={candPortrait.url}
+                                alt={`${cand.playerName} 프로필`}
+                                className="w-10 h-11 rounded-md object-cover object-top bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
+                              />
+                            )}
+                            <span className="truncate">{cand.playerName} ({cand.position} · {cand.age}세)</span>
+                          </div>
+                          <span className="font-mono-stats text-indigo-600 dark:text-indigo-400 shrink-0">OVR {cand.ability}</span>
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           {cand.overseasClub} ·{' '}

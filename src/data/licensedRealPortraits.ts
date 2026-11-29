@@ -45,6 +45,13 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "sourceUrl": "local://portraits/kbo/OVERSEAS/송성문.png",
     "teamFolder": "OVERSEAS"
   },
+  "KBO-OVR-0010": {
+    "url": "/portraits/kbo/OVERSEAS/박효준.png",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/OVERSEAS/박효준.png",
+    "teamFolder": "OVERSEAS"
+  },
   "KBO-PL-100850": {
     "url": "/portraits/kbo/LG/이민호.png",
     "credit": "사용자 등록 공식 프로필",
