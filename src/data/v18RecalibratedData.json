@@ -123369,20 +123369,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 90,
-        "potential": 95,
+        "overall": 94,
+        "potential": 99,
         "batting": {
           "contact": 99,
           "power": 99,
           "discipline": 99,
           "avoid_k": 99,
-          "steal_production": 48,
+          "steal_production": 82,
           "availability": 94,
           "fielding": 83,
-          "arm": 60,
-          "speed": 56,
-          "injury_resistance": 59,
-          "overall_offense": 90
+          "arm": 82,
+          "speed": 86,
+          "injury_resistance": 64,
+          "overall_offense": 94
         },
         "pitching": null,
         "fitness": 100,
@@ -123391,8 +123391,8 @@
       "evaluation_v18": {
         "previous_ovr": 83,
         "previous_pot": 98,
-        "ovr": 90,
-        "pot": 95,
+        "ovr": 94,
+        "pot": 99,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 23,
@@ -123405,8 +123405,8 @@
           "avoid_k": 64
         },
         "potential_range": [
-          93,
-          95
+          94,
+          99
         ],
         "records": [
           {
@@ -123604,13 +123604,13 @@
       "rebalance_v27": {
         "prev_ovr": 93,
         "prev_pot": 95,
-        "new_ovr": 90,
-        "new_pot": 95,
-        "ovr_delta": -3,
-        "pot_delta": 0,
+        "new_ovr": 94,
+        "new_pot": 99,
+        "ovr_delta": 1,
+        "pot_delta": 4,
         "tier": "리그 최정상급",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 다년 성적 대비 과대평가 현실화"
+        "reason": "2024 MVP(38HR-40SB) · 2026 45HR 리그 최정상급 5툴 슈퍼스타 상향 반영"
       }
     },
     {
