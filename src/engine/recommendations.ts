@@ -1,4 +1,5 @@
 import { getRookieDraftScheduleInfo } from './calendarEngine';
+import { evaluateFuturesCallupCandidate } from './franchiseSystems';
 import { isMilitaryServing } from './militaryEngine';
 import { getTeamSponsorChoices } from '../data/financesData';
 import { KBO_TEAMS } from '../data/kboTeams';
@@ -83,6 +84,29 @@ export function getClubGmRecommendations(career: CareerSave): GmRecommendationIt
         ctaLabel: '2군 콜업 이동',
       });
     }
+  }
+
+  // 2.5) Hot 2군 Futures League performer callup recommendation
+  const hot2g = myPlayers
+    .filter(
+      (p) =>
+        p.rosterTier === '2군' &&
+        !p.injury &&
+        !isMilitaryServing(p.militaryStatus)
+    )
+    .map((p) => evaluateFuturesCallupCandidate(p))
+    .filter((e) => e.isHot)
+    .sort((a, b) => b.score - a.score)[0];
+  if (hot2g) {
+    recs.push({
+      id: `rec-futures-hot-${hot2g.player.id}`,
+      priority: '추천',
+      category: '2군·엔트리',
+      title: `2군 호성적 콜업 추천: ${hot2g.player.name} (${hot2g.player.position})`,
+      description: `${hot2g.statLine}로 퓨처스리그에서 맹활약 중입니다. 로스터 탭에서 1군 콜업을 검토하세요.`,
+      targetTab: 'roster',
+      ctaLabel: '1군 콜업 이동',
+    });
   }
 
   // 3) Foreigner slot vacancy
@@ -207,28 +231,26 @@ export function getRecommendedRosterMoves(career: CareerSave): RosterMoveRecomme
     }
   }
 
-  // Recommend calling up top healthy 2군 prospects (excluding Sangmu military service players)
-  const futuresHealthy = teamPlayers
+  // Recommend calling up healthy 2군 players — prioritize hot Futures League performers first!
+  const futuresEvaluated = teamPlayers
     .filter(
       (p) =>
         (p.rosterTier === '2군' || p.rosterTier === '대기') &&
         !p.injury &&
         !isMilitaryServing(p.militaryStatus)
     )
-    .sort((a, b) => b.ability * 0.7 + b.potential * 0.3 - (a.ability * 0.7 + a.potential * 0.3));
+    .map((p) => evaluateFuturesCallupCandidate(p))
+    .sort((a, b) => Number(b.isHot) - Number(a.isHot) || b.score - a.score);
 
-  for (const p of futuresHealthy.slice(0, 2)) {
+  for (const ev of futuresEvaluated.slice(0, 3)) {
     moves.push({
-      player: p,
+      player: ev.player,
       action: '콜업',
-      reason:
-        p.potential >= 82
-          ? `핵심 유망주(${p.age}세 · ${p.ability}/${p.potential}) 1군 실전 콜업 추천`
-          : `2군 즉시전력(${p.position} · 능력치 ${p.ability}) 1군 백업 보강`,
+      reason: ev.reason,
     });
   }
 
-  return moves.slice(0, 4);
+  return moves.slice(0, 5);
 }
 
 /**

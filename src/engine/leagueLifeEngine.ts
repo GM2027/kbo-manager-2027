@@ -1,6 +1,6 @@
 import { buildCoachSubRatings } from '../data/coachesData';
 import { calculateKoreanFullAge, parseIsoDate } from './ageEngine';
-import { computeLiveRookieRace } from './kboAwardsEngine';
+import { computeLiveMvpRace, computeLiveRookieRace } from './kboAwardsEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import {
   BASELINE_2026_ROOKIE_BONUS_TOP10,
@@ -922,21 +922,25 @@ export function computeLiveAwardRaces(career: CareerSave): LiveAwardRaces {
     return { player: p, ...res };
   });
 
-  // MVP Top 10
-  const mvpSorted = [...evaluated]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 10)
-    .map<LiveAwardCandidate>((item, idx) => ({
-      rank: idx + 1,
-      playerId: item.player.id,
-      playerName: item.player.name,
-      teamId: item.player.teamId,
-      position: item.player.position,
-      role: item.player.role,
-      score: item.score,
-      statSummary: item.statSummary,
-      tag: idx === 0 ? '유력 후보' : idx < 3 ? '상위 경쟁' : undefined,
-    }));
+  // MVP Top 10 (정규시즌 진행 중에는 WAR·타이틀·기자단 100인 투표 기반 공식 MVP 레이스 적용)
+  const officialMvpRace = computeLiveMvpRace(career, 10);
+  const mvpSorted: LiveAwardCandidate[] =
+    officialMvpRace.length > 0
+      ? officialMvpRace
+      : [...evaluated]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 10)
+          .map<LiveAwardCandidate>((item, idx) => ({
+            rank: idx + 1,
+            playerId: item.player.id,
+            playerName: item.player.name,
+            teamId: item.player.teamId,
+            position: item.player.position,
+            role: item.player.role,
+            score: item.score,
+            statSummary: item.statSummary,
+            tag: idx === 0 ? '유력 후보' : idx < 3 ? '상위 경쟁' : undefined,
+          }));
 
   // 신인왕 Top 10 (KBO 공식 규정: 입단 6년 차 이내 · 이전 1군 ≤30IP/≤60PA · 비해외파 · 기수상 제외 · 나이 무관 · WAR+기자단 예상)
   const rookieSorted = computeLiveRookieRace(career, 10);

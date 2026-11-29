@@ -18,6 +18,7 @@ import {
   TICKET_PRICE_CONFIG,
 } from '../data/financesData';
 import { getRivalryEffectProfile, getTeamRivalries } from './rivalryEngine';
+import { ensurePlayerOotpRatingsInPlace } from './ootpRatingsEngine';
 import {
   isInactiveRosterTier,
   resetPlayerDissatisfactionOnTransferInPlace,
@@ -542,6 +543,30 @@ export function ensureFranchiseState(career: CareerSave): void {
 
   // 구 세이브 정리: 이미 교체/방출('제외후보')·FA·은퇴·해외이적 처리된 선수의 잔여 불만 및 미해결 불만 티켓 자동 해소
   for (const p of Object.values(career.players)) {
+    // 기존 세이브 능력치 보정: 안우진 포텐 현실화(94) 및 라일리 과평가 보정(84/85)
+    if (p.name === '안우진' && p.role === '투수' && p.category === '국내' && p.age <= 30 && p.potential < 94) {
+      p.potential = 94;
+      if (p.ootpRatings?.pitching) {
+        const pt = p.ootpRatings.pitching;
+        pt.stuff.pot = Math.max(pt.stuff.pot, 97);
+        pt.control.pot = Math.max(pt.control.pot, 91);
+        pt.hrPrevent.pot = Math.max(pt.hrPrevent.pot, 92);
+        pt.hitPrevent.pot = Math.max(pt.hitPrevent.pot, 94);
+        pt.stamina = Math.max(pt.stamina, 78);
+      }
+    } else if (
+      p.name === '라일리' &&
+      p.role === '투수' &&
+      p.category === '외국인' &&
+      p.ability === 92 &&
+      p.potential === 92
+    ) {
+      p.ability = 84;
+      p.potential = 85;
+      p.ootpRatings = undefined;
+      ensurePlayerOotpRatingsInPlace(p);
+    }
+
     if (isInactiveRosterTier(p.rosterTier)) {
       if (
         (p.dissatisfaction ?? 0) > 0 ||
@@ -841,9 +866,18 @@ export function simulateFuturesSeriesAndRehab(
           else if (wins === 0 && er >= 3 && rng.next() < 0.35) fs.L += 1;
         }
 
-        // Slump recovery in 2군
+        // Slump recovery & hot-streak boost in 2군
         if (p.form < 0 && rng.next() < 0.65) {
           p.form = Math.min(2, p.form + 1);
+        } else if (p.role === '타자' && fs.G >= 4 && fs.AB >= 14 && fs.H / fs.AB >= 0.325) {
+          p.form = Math.min(4, Math.max(p.form, 2) + (rng.next() < 0.4 ? 1 : 0));
+        } else if (
+          p.role === '투수' &&
+          fs.G >= 3 &&
+          fs.outs >= 15 &&
+          (fs.ER * 27) / Math.max(1, fs.outs) <= 2.6
+        ) {
+          p.form = Math.min(4, Math.max(p.form, 2) + (rng.next() < 0.4 ? 1 : 0));
         }
         // Youth experience gain in Futures
         if (p.age <= 23 && p.potential - p.ability >= 5 && rng.next() < 0.06) {
@@ -860,6 +894,96 @@ export function simulateFuturesSeriesAndRehab(
 
   // Check 1.5-year (216G) Sangmu military discharges during the regular season
   processSangmuDischarges(next, rng, dateStr);
+}
+
+export interface FuturesCallupCandidateEval {
+  player: Player;
+  score: number;
+  isHot: boolean;
+  statLine: string;
+  reason: string;
+}
+
+/**
+ * 2군(퓨처스리그) 실전 성적을 평가하여 1군 콜업 추천 점수·요약 문구 산출
+ * - 2군에서 뛰어난 타율/장타(타자) 또는 ERA/탈삼진(투수)을 기록하면 콜업 추천 최우선으로 반영
+ */
+export function evaluateFuturesCallupCandidate(p: Player): FuturesCallupCandidateEval {
+  const fs = p.futuresStats;
+  const baseScore = p.ability * 0.65 + p.potential * 0.25 + p.form * 2.2;
+
+  if (p.role === '타자') {
+    if (fs && fs.G >= 5 && fs.AB >= 16) {
+      const avg = fs.H / Math.max(1, fs.AB);
+      const hrPer10G = (fs.HR / Math.max(1, fs.G)) * 10;
+      const rbiPer10G = (fs.RBI / Math.max(1, fs.G)) * 10;
+      const statLine = `퓨처스 ${fs.G}G 타율 ${avg.toFixed(3)} · ${fs.HR}홈런 ${fs.RBI}타점`;
+      const isHot =
+        avg >= 0.315 ||
+        (avg >= 0.285 && fs.HR >= 3) ||
+        (avg >= 0.28 && fs.RBI >= 12 && fs.G >= 8);
+      const perfBonus =
+        (avg - 0.26) * 85 +
+        Math.min(10, hrPer10G * 2.4) +
+        Math.min(8, rbiPer10G * 0.55) +
+        (isHot ? 14 : 0);
+      return {
+        player: p,
+        score: Number((baseScore + perfBonus).toFixed(2)),
+        isHot,
+        statLine,
+        reason: isHot
+          ? `${statLine} 맹타 (OVR ${p.ability}) → 1군 콜업 강력 추천`
+          : `${statLine} · ${p.position} 백업 보강 검토`,
+      };
+    }
+    return {
+      player: p,
+      score: Number(baseScore.toFixed(2)),
+      isHot: false,
+      statLine: fs && fs.G > 0 ? `퓨처스 ${fs.G}G 출전` : '퓨처스 대기',
+      reason:
+        p.potential >= 82
+          ? `핵심 유망주(${p.age}세 · ${p.ability}/${p.potential}) 1군 실전 콜업 검토`
+          : `2군 즉시전력(${p.position} · 능력치 ${p.ability}) 1군 백업 보강`,
+    };
+  }
+
+  if (fs && fs.G >= 3 && fs.outs >= 15) {
+    const era = (fs.ER * 27) / Math.max(1, fs.outs);
+    const kPer9 = (fs.SO * 27) / Math.max(1, fs.outs);
+    const ipText = `${Math.floor(fs.outs / 3)}.${fs.outs % 3}`;
+    const statLine = `퓨처스 ${fs.G}G ${ipText}이닝 ERA ${era.toFixed(2)} · ${fs.SO}K`;
+    const isHot =
+      era <= 2.75 ||
+      (era <= 3.3 && kPer9 >= 9.0 && fs.outs >= 24) ||
+      (fs.W >= 3 && era <= 3.15);
+    const perfBonus =
+      (3.8 - era) * 7.5 +
+      Math.max(0, kPer9 - 7.5) * 1.6 +
+      Math.min(6, fs.W * 1.4) +
+      (isHot ? 14 : 0);
+    return {
+      player: p,
+      score: Number((baseScore + perfBonus).toFixed(2)),
+      isHot,
+      statLine,
+      reason: isHot
+        ? `${statLine} 호투 (OVR ${p.ability}) → 1군 콜업 강력 추천`
+        : `${statLine} · 마운드 뎁스 보강 검토`,
+    };
+  }
+
+  return {
+    player: p,
+    score: Number(baseScore.toFixed(2)),
+    isHot: false,
+    statLine: fs && fs.G > 0 ? `퓨처스 ${fs.G}G 등판` : '퓨처스 대기',
+    reason:
+      p.potential >= 82
+        ? `핵심 유망주(${p.age}세 · ${p.ability}/${p.potential}) 1군 실전 콜업 검토`
+        : `2군 즉시전력(${p.position} · 능력치 ${p.ability}) 1군 마운드 보강`,
+  };
 }
 
 /**
@@ -931,14 +1055,18 @@ export function generatePostSeriesCoachFeedbackAndReports(
         : undefined,
   };
 
-  // Detect slumping 1군 starters/pitchers (form <= -2 or fatigue >= 70) and suggest hot replacements
+  // Detect slumping 1군 starters/pitchers (form <= -2 or fatigue >= 70) and hot 2군 Futures League performers
   const reports: CoachSwapReport[] = [];
   const tState = next.teams[myTeam];
   const teamPlayers = Object.values(next.players).filter(
-    (p) => p.teamId === myTeam && !p.injury && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적' && p.rosterTier !== '제외후보' && !isMilitaryServing(p.militaryStatus)
+    (p) =>
+      p.teamId === myTeam &&
+      !p.injury &&
+      !isInactiveRosterTier(p.rosterTier) &&
+      !isMilitaryServing(p.militaryStatus)
   );
 
-  // Check slumping hitters in lineup
+  // Check slumping hitters in lineup (rank candidates by 2군 Futures performance + form + ability)
   const slumpingLineup = tState.lineupOrder
     .map((id) => next.players[id])
     .filter((p): p is Player => Boolean(p && !p.injury && (p.form <= -2 || p.fatigue >= 68)))
@@ -946,11 +1074,27 @@ export function generatePostSeriesCoachFeedbackAndReports(
 
   const hotHitterPool = teamPlayers
     .filter((p) => p.role === '타자' && !tState.lineupOrder.includes(p.id) && p.form >= 0)
-    .sort((a, b) => b.form * 4 + b.ability - (a.form * 4 + a.ability));
+    .map((p) => ({
+      player: p,
+      eval2g: p.rosterTier === '2군' ? evaluateFuturesCallupCandidate(p) : null,
+      rankScore:
+        p.rosterTier === '2군'
+          ? evaluateFuturesCallupCandidate(p).score
+          : p.form * 4 + p.ability,
+    }))
+    .sort((a, b) => b.rankScore - a.rankScore);
+
+  const hotFuturesHitters = teamPlayers
+    .filter((p) => p.role === '타자' && p.rosterTier === '2군')
+    .map((p) => evaluateFuturesCallupCandidate(p))
+    .filter((e) => e.isHot)
+    .sort((a, b) => b.score - a.score);
 
   if (slumpingLineup[0] && hotHitterPool[0]) {
     const slump = slumpingLineup[0];
-    const rec = hotHitterPool[0];
+    const picked = hotHitterPool[0];
+    const rec = picked.player;
+    const futuresTag = picked.eval2g ? ` · ${picked.eval2g.statLine}` : '';
     reports.push({
       id: `cr-hit-${next.gamesPlayed}-${slump.id}`,
       coachName: hitCoach?.name ?? manager?.name ?? '타격코치',
@@ -961,22 +1105,56 @@ export function generatePostSeriesCoachFeedbackAndReports(
       recommendedPlayerId: rec.id,
       recommendedPlayerName: rec.name,
       recommendedForm: rec.form,
-      reason: `${slump.name}(컨디션 ${slump.form}, 피로 ${slump.fatigue}%)의 타격감이 저하되어 ${rec.rosterTier} ${rec.name}(컨디션 ${rec.form >= 0 ? `+${rec.form}` : rec.form}, OVR ${rec.ability}) 선발 투입을 추천합니다.`,
+      reason: `${slump.name}(컨디션 ${slump.form}, 피로 ${slump.fatigue}%)의 타격감이 저하되어 ${rec.rosterTier} ${rec.name}(OVR ${rec.ability}${futuresTag}) 선발 투입을 추천합니다.`,
       applied: false,
     });
+  } else if (hotFuturesHitters[0]) {
+    // 1군 부진자가 없더라도 2군 퓨처스 맹타 타자가 있으면 선제적 콜업 추천 생성
+    const top2g = hotFuturesHitters[0];
+    const swapOutBatter = teamPlayers
+      .filter(
+        (p) =>
+          p.role === '타자' &&
+          p.rosterTier === '1군' &&
+          p.category === '국내' &&
+          p.id !== top2g.player.id
+      )
+      .sort((a, b) => {
+        const aBench = tState.benchOrder.includes(a.id) ? -12 : 0;
+        const bBench = tState.benchOrder.includes(b.id) ? -12 : 0;
+        return a.ability + a.form * 2 + aBench - (b.ability + b.form * 2 + bBench);
+      })[0];
+    if (swapOutBatter) {
+      reports.push({
+        id: `cr-2g-hit-${next.gamesPlayed}-${top2g.player.id}`,
+        coachName: hitCoach?.name ?? manager?.name ?? '타격코치',
+        coachRole: hitCoach ? '타격코치' : '감독',
+        slumpingPlayerId: swapOutBatter.id,
+        slumpingPlayerName: swapOutBatter.name,
+        slumpingForm: swapOutBatter.form,
+        recommendedPlayerId: top2g.player.id,
+        recommendedPlayerName: top2g.player.name,
+        recommendedForm: top2g.player.form,
+        reason: `[2군 맹타 콜업 추천] ${top2g.player.name}(${top2g.statLine} · OVR ${top2g.player.ability})의 타격감이 절정입니다. 1군 ${swapOutBatter.name}(OVR ${swapOutBatter.ability})과 교체 콜업을 추천합니다.`,
+        applied: false,
+      });
+    }
   }
 
-  // Check slumping/fatigued pitchers in 1군
+  // Check slumping/fatigued pitchers in 1군 + hot 2군 Futures pitchers
   const slumpingPitcher = [...tState.rotationOrder, ...tState.bullpenOrder]
     .map((id) => next.players[id])
     .filter((p): p is Player => Boolean(p && !p.injury && (p.form <= -2 || p.fatigue >= 72)))
     .sort((a, b) => a.form - b.form)[0];
 
-  const hotPitcher = teamPlayers
-    .filter((p) => p.role === '투수' && p.rosterTier === '2군' && p.form >= 0 && p.fatigue <= 25)
-    .sort((a, b) => b.form * 4 + b.ability - (a.form * 4 + a.ability))[0];
+  const hotPitchers2g = teamPlayers
+    .filter((p) => p.role === '투수' && p.rosterTier === '2군' && p.fatigue <= 25)
+    .map((p) => evaluateFuturesCallupCandidate(p))
+    .sort((a, b) => b.score - a.score);
 
-  if (slumpingPitcher && hotPitcher) {
+  if (slumpingPitcher && hotPitchers2g[0]) {
+    const picked = hotPitchers2g[0];
+    const hotPitcher = picked.player;
     reports.push({
       id: `cr-pit-${next.gamesPlayed}-${slumpingPitcher.id}`,
       coachName: pitchCoach?.name ?? manager?.name ?? '투수코치',
@@ -987,9 +1165,30 @@ export function generatePostSeriesCoachFeedbackAndReports(
       recommendedPlayerId: hotPitcher.id,
       recommendedPlayerName: hotPitcher.name,
       recommendedForm: hotPitcher.form,
-      reason: `${slumpingPitcher.name}(컨디션 ${slumpingPitcher.form}, 피로 ${slumpingPitcher.fatigue}%)의 구위 저하가 뚜렷합니다. 2군 ${hotPitcher.name}(컨디션 ${hotPitcher.form >= 0 ? `+${hotPitcher.form}` : hotPitcher.form}, OVR ${hotPitcher.ability})와 엔트리 교체를 건의합니다.`,
+      reason: `${slumpingPitcher.name}(컨디션 ${slumpingPitcher.form}, 피로 ${slumpingPitcher.fatigue}%)의 구위 저하가 뚜렷합니다. 2군 ${hotPitcher.name}(${picked.statLine} · OVR ${hotPitcher.ability})와 엔트리 교체를 건의합니다.`,
       applied: false,
     });
+  } else if (hotPitchers2g[0]?.isHot) {
+    const top2gPit = hotPitchers2g[0];
+    const swapOutPitcher = [...tState.bullpenOrder, ...tState.rotationOrder]
+      .map((id) => next.players[id])
+      .filter((p): p is Player => Boolean(p && p.rosterTier === '1군' && p.category === '국내' && !p.injury))
+      .sort((a, b) => a.ability + a.form * 2 - (b.ability + b.form * 2))[0];
+    if (swapOutPitcher) {
+      reports.push({
+        id: `cr-2g-pit-${next.gamesPlayed}-${top2gPit.player.id}`,
+        coachName: pitchCoach?.name ?? manager?.name ?? '투수코치',
+        coachRole: pitchCoach ? '투수코치' : '감독',
+        slumpingPlayerId: swapOutPitcher.id,
+        slumpingPlayerName: swapOutPitcher.name,
+        slumpingForm: swapOutPitcher.form,
+        recommendedPlayerId: top2gPit.player.id,
+        recommendedPlayerName: top2gPit.player.name,
+        recommendedForm: top2gPit.player.form,
+        reason: `[2군 호투 콜업 추천] ${top2gPit.player.name}(${top2gPit.statLine} · OVR ${top2gPit.player.ability})이 퓨처스리그에서 압도적 투구를 보이고 있습니다. 1군 ${swapOutPitcher.name}(OVR ${swapOutPitcher.ability})과 교체 콜업을 추천합니다.`,
+        applied: false,
+      });
+    }
   }
 
   next.coachSwapReports = reports;

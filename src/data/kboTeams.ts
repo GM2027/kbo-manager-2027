@@ -393,7 +393,7 @@ export const MASTER_40_FOREIGN_EVALS: ForeignEvaluationEntry[] = [
   { teamId: '삼성', name: '잭 오러클린', rosterShortName: '오러클린', category: '외국인', role: '투수', ability: 77, potential: 81, status: '제안' },
   { teamId: '삼성', name: '르윈 디아즈', rosterShortName: '디아즈', category: '외국인', role: '타자', ability: 90, potential: 91, status: '제안' },
 
-  { teamId: 'NC', name: '라일리 톰슨', rosterShortName: '라일리', category: '외국인', role: '투수', ability: 88, potential: 91, status: '제안' },
+  { teamId: 'NC', name: '라일리 톰슨', rosterShortName: '라일리', category: '외국인', role: '투수', ability: 84, potential: 85, status: '제안' },
   { teamId: 'NC', name: '커티스 테일러', rosterShortName: '테일러', category: '외국인', role: '투수', ability: 76, potential: 81, status: '제안' },
   { teamId: 'NC', name: '맷 데이비슨', rosterShortName: '데이비슨', category: '외국인', role: '타자', ability: 78, potential: 81, status: '제안' },
 

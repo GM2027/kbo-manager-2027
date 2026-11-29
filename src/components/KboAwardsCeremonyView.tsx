@@ -16,6 +16,7 @@ import {
   computeNormalizedRegularAwardScore,
   computeOfficialRegularTitles,
   confirmAwardsCeremonyAndEnterOffseason,
+  runMvpPressVote,
   runRookieOfYearPressVote,
 } from '../engine/kboAwardsEngine';
 import { computeLiveAwardRaces, getClubTitleCount } from '../engine/leagueLifeEngine';
@@ -89,7 +90,12 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score);
 
-    const topMvp = scored.slice(0, 5);
+    const topMvp = runMvpPressVote(career, { limit: 5 })
+      .entries.map((e) => {
+        const player = career.players[e.playerId];
+        return player ? { player, score: e.normalizedScore } : null;
+      })
+      .filter((x): x is { player: (typeof active)[number]; score: number } => Boolean(x));
     const topRookies = runRookieOfYearPressVote(career, { limit: 5 }).entries;
 
     const { battingTitleHolderMap, pitchingTitleHolderMap } = computeOfficialRegularTitles(career);
