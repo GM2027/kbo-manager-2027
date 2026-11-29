@@ -1366,14 +1366,20 @@ export function computeFaQualification(
   p: Player
 ): {
   registrationDays: number;
+  nationalTeamBonusDays: number;
+  shortenedSeasonsByNt: number;
   creditedSeasons: number;
   requiredSeasons: number;
   isFaEligible: boolean;
   grade: 'A' | 'B' | 'C' | null;
   compensationRule: string;
 } {
-  const regDays = p.registrationDays ?? p.serviceYears * 145;
+  const bonusDays = p.nationalTeamBonusDays ?? 0;
+  const regDays = p.registrationDays ?? p.serviceYears * 145 + bonusDays;
+  const baseRegDays = Math.max(0, regDays - bonusDays);
   const creditedSeasons = Math.floor(regDays / 145);
+  const baseSeasons = Math.floor(baseRegDays / 145);
+  const shortenedSeasonsByNt = Math.max(0, creditedSeasons - baseSeasons);
   const isCollege = p.rookieInfo?.originType === '대학';
   const requiredSeasons = isCollege ? 7 : 8;
   const isFaEligible =
@@ -1382,11 +1388,13 @@ export function computeFaQualification(
   if (!isFaEligible) {
     return {
       registrationDays: regDays,
+      nationalTeamBonusDays: bonusDays,
+      shortenedSeasonsByNt,
       creditedSeasons,
       requiredSeasons,
       isFaEligible: false,
       grade: null,
-      compensationRule: `FA 취득까지 약 ${Math.max(1, requiredSeasons - creditedSeasons)}시즌 필요 (연 145일 등록 기준)`,
+      compensationRule: `FA 취득까지 약 ${Math.max(1, requiredSeasons - creditedSeasons)}시즌 필요 (연 145일 등록 기준${bonusDays > 0 ? ` · 국대 포상 +${bonusDays}pt 반영` : ''})`,
     };
   }
 
@@ -1422,6 +1430,8 @@ export function computeFaQualification(
 
   return {
     registrationDays: regDays,
+    nationalTeamBonusDays: bonusDays,
+    shortenedSeasonsByNt,
     creditedSeasons,
     requiredSeasons,
     isFaEligible: true,

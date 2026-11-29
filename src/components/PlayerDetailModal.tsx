@@ -1327,10 +1327,29 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     {faQual.grade ? ` · FA ${faQual.grade}등급` : ''}
                     {(player.nationalTeamBonusDays ?? 0) > 0 && (
                       <span className="ml-1.5 font-mono-stats font-bold text-indigo-600 dark:text-indigo-400">
-                        (국대 보상 +{player.nationalTeamBonusDays}일 포함)
+                        (국대 포상 +{player.nationalTeamBonusDays}pt
+                        {faQual.shortenedSeasonsByNt > 0 ? ` · FA ${faQual.shortenedSeasonsByNt}시즌 단축!` : ''})
                       </span>
                     )}
                   </div>
+                  {(player.nationalTeamBonusDays ?? 0) > 0 && (
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold shrink-0">
+                        국대 포상 포인트
+                      </span>
+                      <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden max-w-[140px]">
+                        <div
+                          className="h-full bg-indigo-500 rounded-full"
+                          style={{
+                            width: `${Math.min(100, Math.round((((player.nationalTeamBonusDays ?? 0) % 145) / 145) * 100) || 100)}%`,
+                          }}
+                        />
+                      </div>
+                      <span className="text-[10px] font-mono-stats text-slate-500">
+                        {player.nationalTeamBonusDays}pt / 145pt(1시즌)
+                      </span>
+                    </div>
+                  )}
                   {player.nationalTeamBonusLog && player.nationalTeamBonusLog.length > 0 && (
                     <div className="text-[10px] font-mono-stats text-indigo-700 dark:text-indigo-300">
                       국대 보상 이력:{' '}

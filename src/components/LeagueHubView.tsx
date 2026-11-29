@@ -47,6 +47,7 @@ import {
   PlayerCompactTag,
   PlayerForeignFlag,
 } from './PlayerStatusCompact';
+import { computeFaQualification } from '../engine/deepFranchise';
 import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { AllStarGamePanel } from './AllStarGamePanel';
 import { FuturesTeamLogo, TeamLogo } from './TeamLogo';
@@ -1383,31 +1384,140 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
             {/* Official KBO International Tournament FA Registration Compensation Days Table (#8) */}
             <div className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-2 text-xs">
               <div className="font-bold text-slate-800 dark:text-slate-200">
-                KBO 규약 국가대표 국제대회별 FA 등록일수 보상 기준 (145일 = 1시즌)
+                KBO 규약 국가대표 포상 포인트 기준 (1pt = FA 등록일수 1일 · 누적 145pt = FA 1시즌 단축)
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 font-mono-stats text-[11px]">
                 <div className="p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <div className="font-sans font-bold text-slate-900 dark:text-white">WBC</div>
-                  <div className="text-slate-600 dark:text-slate-400">기본 10일 · 8강 20 · 4강 30 · 준우승 40 · 우승 60일</div>
+                  <div className="text-slate-600 dark:text-slate-400">기본 10pt · 8강 20 · 4강 30 · 준우승 40 · 우승 60pt</div>
                 </div>
                 <div className="p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <div className="font-sans font-bold text-slate-900 dark:text-white">올림픽</div>
-                  <div className="text-slate-600 dark:text-slate-400">기본 10일 · 동 30 · 은 40 · 금 60일 (+병역특례)</div>
+                  <div className="text-slate-600 dark:text-slate-400">기본 10pt · 동 30 · 은 40 · 금 60pt (+병역특례)</div>
                 </div>
                 <div className="p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <div className="font-sans font-bold text-slate-900 dark:text-white">프리미어12</div>
-                  <div className="text-slate-600 dark:text-slate-400">기본 10일 · 4강 20 · 준우승 30 · 우승 40일</div>
+                  <div className="text-slate-600 dark:text-slate-400">기본 10pt · 4강 20 · 준우승 30 · 우승 40pt</div>
                 </div>
                 <div className="p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <div className="font-sans font-bold text-slate-900 dark:text-white">아시안게임</div>
-                  <div className="text-slate-600 dark:text-slate-400">기본 10일 · 은 15 · 금 25일 (+병역특례)</div>
+                  <div className="text-slate-600 dark:text-slate-400">기본 10pt · 은 15 · 금 25pt (+병역특례)</div>
                 </div>
                 <div className="p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <div className="font-sans font-bold text-slate-900 dark:text-white">APBC</div>
-                  <div className="text-slate-600 dark:text-slate-400">기본 5일 · 준우승 10 · 우승 15일</div>
+                  <div className="text-slate-600 dark:text-slate-400">기본 5pt · 준우승 10 · 우승 15pt</div>
                 </div>
               </div>
             </div>
+
+            {/* Active Players National Team FA Reward Points Leaderboard */}
+            {(() => {
+              const pointHolders = Object.values(career.players)
+                .filter(
+                  (p) =>
+                    p.category === '국내' &&
+                    p.rosterTier !== '은퇴' &&
+                    p.rosterTier !== '해외이적' &&
+                    (p.nationalTeamBonusDays ?? 0) > 0
+                )
+                .map((p) => ({
+                  player: p,
+                  pts: p.nationalTeamBonusDays ?? 0,
+                  fa: computeFaQualification(career, p),
+                }))
+                .sort((a, b) => b.pts - a.pts || b.fa.registrationDays - a.fa.registrationDays)
+                .slice(0, 20);
+
+              if (pointHolders.length === 0) return null;
+              return (
+                <div className="border border-indigo-200 dark:border-indigo-900/60 rounded-lg overflow-hidden">
+                  <div className="px-3.5 py-2 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-indigo-200 dark:border-indigo-900/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-extrabold text-indigo-900 dark:text-indigo-200">
+                      국가대표 FA 포상 포인트 누적 랭킹 TOP {pointHolders.length} (145pt 달성 시 FA 1시즌 단축)
+                    </span>
+                    <span className="text-[11px] font-mono-stats text-indigo-700 dark:text-indigo-300">
+                      우리 구단 보유자 {pointHolders.filter((x) => x.player.teamId === myTeam).length}명
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                        <tr>
+                          <th className="py-1.5 px-3 text-left">선수</th>
+                          <th className="py-1.5 px-2 text-left">구단</th>
+                          <th className="py-1.5 px-2 text-right">누적 포인트</th>
+                          <th className="py-1.5 px-2 text-left w-36">145pt (1시즌 단축)</th>
+                          <th className="py-1.5 px-2 text-right">FA 등록 현황</th>
+                          <th className="py-1.5 px-3 text-left">최근 포상 이력</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {pointHolders.map(({ player: pl, pts, fa }) => {
+                          const isMine = pl.teamId === myTeam;
+                          const pctTo145 = Math.min(100, Math.round(((pts % 145) / 145) * 100));
+                          const fullSeasonsSaved = Math.floor(pts / 145);
+                          const latestLog = pl.nationalTeamBonusLog?.[0];
+                          return (
+                            <tr
+                              key={pl.id}
+                              className={isMine ? 'bg-orange-500/[0.06]' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}
+                            >
+                              <td className="py-1.5 px-3 font-bold whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectPlayer?.(pl.id)}
+                                  className="hover:text-indigo-600 hover:underline cursor-pointer"
+                                >
+                                  {pl.name}
+                                </button>
+                                <span className="text-[10px] text-slate-400 ml-1">({pl.position})</span>
+                              </td>
+                              <td className="py-1.5 px-2 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1 text-[11px]">
+                                  <TeamLogo teamId={pl.teamId} size="xs" />
+                                  <span>{KBO_TEAMS[pl.teamId].shortName}</span>
+                                </span>
+                              </td>
+                              <td className="py-1.5 px-2 text-right font-mono-stats font-extrabold text-indigo-600 dark:text-indigo-400">
+                                +{pts}pt
+                              </td>
+                              <td className="py-1.5 px-2">
+                                <div className="flex items-center gap-1.5">
+                                  <div className="flex-1 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                                    <div
+                                      className="h-full bg-indigo-500 rounded-full"
+                                      style={{ width: `${fullSeasonsSaved > 0 && pctTo145 === 0 ? 100 : pctTo145}%` }}
+                                    />
+                                  </div>
+                                  <span className="font-mono-stats text-[10px] text-slate-500 shrink-0">
+                                    {fullSeasonsSaved > 0 ? `${fullSeasonsSaved}시즌 단축` : `${pts}/145`}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-1.5 px-2 text-right font-mono-stats whitespace-nowrap">
+                                <span>
+                                  {fa.creditedSeasons}/{fa.requiredSeasons}시즌
+                                </span>
+                                {fa.shortenedSeasonsByNt > 0 && (
+                                  <span className="ml-1 px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold">
+                                    FA 단축
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-1.5 px-3 text-[11px] text-slate-500 truncate max-w-[200px]">
+                                {latestLog
+                                  ? `${latestLog.tournamentName} ${latestLog.resultTitle} (+${latestLog.daysAwarded}pt)`
+                                  : '대표팀 포상 적립'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {(career.nationalTeamEvents ?? []).length === 0 ? (

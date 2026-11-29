@@ -2324,13 +2324,21 @@ function executeNationalTeamTournament(
   const dutyEndRound = Math.min(next.totalRegularGames, dutyStartRound + dutyDurationGames);
   const returnDateLabel = `${next.season} R${dutyEndRound} 종료 후`;
 
+  const earlyFaUnlockedNames: string[] = [];
   for (const pl of squad) {
     const ref = next.players[pl.id];
     if (!ref) continue;
     ref.fatigue = Math.min(82, ref.fatigue + 10);
-    // KBO 국제대회 보상일수 실제 FA 등록일수에 가산
-    ref.registrationDays = (ref.registrationDays ?? ref.serviceYears * 145) + compInfo.days;
+    // KBO 국제대회 포상 포인트(1pt = FA 등록일수 1일) 실제 FA 등록일수에 가산
+    const prevReg = ref.registrationDays ?? ref.serviceYears * 145;
+    const nextReg = prevReg + compInfo.days;
+    ref.registrationDays = nextReg;
     ref.nationalTeamBonusDays = (ref.nationalTeamBonusDays ?? 0) + compInfo.days;
+    const reqSeasons = ref.rookieInfo?.originType === '대학' ? 7 : 8;
+    if (prevReg < reqSeasons * 145 && nextReg >= reqSeasons * 145 && !ref.contract.isFAEligible) {
+      ref.contract.isFAEligible = true;
+      earlyFaUnlockedNames.push(`${ref.name}(${ref.teamId})`);
+    }
     if (!ref.nationalTeamBonusLog) ref.nationalTeamBonusLog = [];
     ref.nationalTeamBonusLog.unshift({
       season: next.season,
@@ -2425,7 +2433,7 @@ function executeNationalTeamTournament(
     })),
     resultTitle,
     mvpName: mvp ? `${mvp.name} (${mvp.teamId})` : '대표팀 주장',
-    summary: `[${spec.monthLabel} ${isAutoCalledUp ? '자동 차출' : '차출 완료'}] 대한민국 대표팀이 ${spec.tournamentName}에서 [${resultTitle}] 성적을 거뒀습니다. 우리 구단 ${mySelected.length}명 차출 · 대표 전원 FA 보상일수 +${compInfo.days}일(${compInfo.ruleLabel})${overseasText}${dutyDurationGames > 0 ? ` · 소집 기간(${dutyDurationGames}경기, R${dutyEndRound}까지) 정규시즌 출장 제외 후 자동 복귀` : ''}${militaryExemptionGranted ? ' · 미필 대표 선수 병역 특례(면제) 획득!' : ''}`,
+    summary: `[${spec.monthLabel} ${isAutoCalledUp ? '자동 차출' : '차출 완료'}] 대한민국 대표팀이 ${spec.tournamentName}에서 [${resultTitle}] 성적을 거뒀습니다. 우리 구단 ${mySelected.length}명 차출 · 대표 전원 FA 포상 포인트 +${compInfo.days}pt(${compInfo.ruleLabel})${earlyFaUnlockedNames.length > 0 ? ` · 포상 포인트로 FA 조기 자격 달성: ${earlyFaUnlockedNames.join(', ')}` : ''}${overseasText}${dutyDurationGames > 0 ? ` · 소집 기간(${dutyDurationGames}경기, R${dutyEndRound}까지) 정규시즌 출장 제외 후 자동 복귀` : ''}${militaryExemptionGranted ? ' · 미필 대표 선수 병역 특례(면제) 획득!' : ''}`,
     militaryExemptionGranted,
     compensationDaysAwarded: compInfo.days,
     compensationRuleLabel: compInfo.ruleLabel,
@@ -3233,7 +3241,9 @@ export function exercisePlayerOption(
     p.contract.optionType = '없음';
     p.contract.status = '만료';
     p.contract.yearsRemaining = 0;
-    const isFa = p.serviceYears >= 8 || (p.registrationDays ?? 0) >= 145 * 8;
+    const reqSeasons = p.rookieInfo?.originType === '대학' ? 7 : 8;
+    const effRegDays = p.registrationDays ?? p.serviceYears * 145 + (p.nationalTeamBonusDays ?? 0);
+    const isFa = p.serviceYears >= reqSeasons || effRegDays >= 145 * reqSeasons;
     if (isFa) {
       p.formerTeamId = p.teamId;
       p.rosterTier = 'FA';
