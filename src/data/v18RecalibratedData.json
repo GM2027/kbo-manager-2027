@@ -466,19 +466,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 77,
-        "potential": 77,
+        "overall": 72,
+        "potential": 72,
         "batting": null,
         "pitching": {
-          "stuff": 76,
-          "control": 64,
-          "hr_prevention": 84,
+          "stuff": 72,
+          "control": 60,
+          "hr_prevention": 80,
           "stamina_proxy": 49,
-          "run_prevention": 86,
-          "traffic_control": 77,
-          "clutch": 80,
+          "run_prevention": 82,
+          "traffic_control": 73,
+          "clutch": 76,
           "injury_resistance": 65,
-          "overall_pitching": 77
+          "overall_pitching": 72
         },
         "fitness": 100,
         "morale": 70
@@ -486,8 +486,8 @@
       "evaluation_v18": {
         "previous_ovr": 57,
         "previous_pot": 57,
-        "ovr": 77,
-        "pot": 77,
+        "ovr": 72,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 38,
@@ -501,8 +501,8 @@
           "traffic_control": 61
         },
         "potential_range": [
-          71,
-          71
+          72,
+          72
         ],
         "records": [
           {
@@ -923,13 +923,13 @@
       "rebalance_v27": {
         "prev_ovr": 71,
         "prev_pot": 71,
-        "new_ovr": 77,
-        "new_pot": 77,
-        "ovr_delta": 6,
-        "pot_delta": 6,
+        "new_ovr": 72,
+        "new_pot": 72,
+        "ovr_delta": 1,
+        "pot_delta": 1,
         "tier": "1군 확고한 주전",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 71→77, POT 71→77)"
+        "reason": "만 38세 베테랑 불펜 과대평가 현실화"
       }
     },
     {
@@ -5513,19 +5513,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 85,
-        "potential": 85,
+        "overall": 81,
+        "potential": 82,
         "batting": null,
         "pitching": {
-          "stuff": 90,
-          "control": 72,
-          "hr_prevention": 85,
+          "stuff": 86,
+          "control": 68,
+          "hr_prevention": 81,
           "stamina_proxy": 53,
-          "run_prevention": 90,
-          "traffic_control": 84,
-          "clutch": 87,
+          "run_prevention": 86,
+          "traffic_control": 80,
+          "clutch": 83,
           "injury_resistance": 72,
-          "overall_pitching": 85
+          "overall_pitching": 81
         },
         "fitness": 100,
         "morale": 70
@@ -5533,8 +5533,8 @@
       "evaluation_v18": {
         "previous_ovr": 64,
         "previous_pot": 67,
-        "ovr": 85,
-        "pot": 85,
+        "ovr": 81,
+        "pot": 82,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 29,
@@ -5548,8 +5548,8 @@
           "traffic_control": 66
         },
         "potential_range": [
-          84,
-          85
+          81,
+          82
         ],
         "records": [
           {
@@ -5735,13 +5735,13 @@
       "rebalance_v27": {
         "prev_ovr": 84,
         "prev_pot": 85,
-        "new_ovr": 85,
-        "new_pot": 85,
-        "ovr_delta": 1,
-        "pot_delta": 0,
+        "new_ovr": 81,
+        "new_pot": 82,
+        "ovr_delta": -3,
+        "pot_delta": -3,
         "tier": "올스타 핵심",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 84→85, POT 85→85)"
+        "reason": "정상급 마무리 OVR 선발 에이스 대비 현실화"
       }
     },
     {
@@ -11231,20 +11231,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 78,
-        "potential": 87,
+        "overall": 82,
+        "potential": 89,
         "batting": {
-          "contact": 80,
-          "power": 84,
-          "discipline": 88,
-          "avoid_k": 81,
+          "contact": 84,
+          "power": 88,
+          "discipline": 92,
+          "avoid_k": 85,
           "steal_production": 47,
           "availability": 94,
-          "fielding": 66,
+          "fielding": 70,
           "arm": 56,
           "speed": 62,
           "injury_resistance": 60,
-          "overall_offense": 78
+          "overall_offense": 82
         },
         "pitching": null,
         "fitness": 100,
@@ -11253,8 +11253,8 @@
       "evaluation_v18": {
         "previous_ovr": 68,
         "previous_pot": 74,
-        "ovr": 78,
-        "pot": 87,
+        "ovr": 82,
+        "pot": 89,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 26,
@@ -11267,8 +11267,8 @@
           "avoid_k": 66
         },
         "potential_range": [
-          77,
-          87
+          82,
+          89
         ],
         "records": [
           {
@@ -11482,13 +11482,13 @@
       "rebalance_v27": {
         "prev_ovr": 77,
         "prev_pot": 87,
-        "new_ovr": 78,
-        "new_pot": 87,
-        "ovr_delta": 1,
-        "pot_delta": 0,
+        "new_ovr": 82,
+        "new_pot": 89,
+        "ovr_delta": 5,
+        "pot_delta": 2,
         "tier": "1군 확고한 주전",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 77→78, POT 87→87)"
+        "reason": "국대 주전 3루수·3할-20홈런 타자 위상 반영 상향"
       }
     },
     {
@@ -15992,20 +15992,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 74,
-        "potential": 74,
+        "overall": 82,
+        "potential": 82,
         "batting": {
-          "contact": 79,
-          "power": 63,
-          "discipline": 94,
-          "avoid_k": 81,
+          "contact": 90,
+          "power": 70,
+          "discipline": 97,
+          "avoid_k": 90,
           "steal_production": 52,
           "availability": 99,
-          "fielding": 58,
+          "fielding": 65,
           "arm": 66,
           "speed": 63,
           "injury_resistance": 51,
-          "overall_offense": 74
+          "overall_offense": 82
         },
         "pitching": null,
         "fitness": 100,
@@ -16014,8 +16014,8 @@
       "evaluation_v18": {
         "previous_ovr": 60,
         "previous_pot": 60,
-        "ovr": 74,
-        "pot": 74,
+        "ovr": 82,
+        "pot": 82,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 33,
@@ -16028,8 +16028,8 @@
           "avoid_k": 68
         },
         "potential_range": [
-          69,
-          69
+          82,
+          82
         ],
         "records": [
           {
@@ -16311,13 +16311,13 @@
       "rebalance_v27": {
         "prev_ovr": 69,
         "prev_pot": 69,
-        "new_ovr": 74,
-        "new_pot": 74,
-        "ovr_delta": 5,
-        "pot_delta": 5,
+        "new_ovr": 82,
+        "new_pot": 82,
+        "ovr_delta": 13,
+        "pot_delta": 13,
         "tier": "1군 확고한 주전",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 69→74, POT 69→74)"
+        "reason": "KBO 최고 출루 머신(출루율왕 3회) 저평가 해소"
       }
     },
     {
@@ -17612,19 +17612,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 70,
-        "potential": 86,
+        "overall": 79,
+        "potential": 91,
         "batting": null,
         "pitching": {
-          "stuff": 82,
-          "control": 51,
-          "hr_prevention": 76,
+          "stuff": 90,
+          "control": 59,
+          "hr_prevention": 84,
           "stamina_proxy": 54,
-          "run_prevention": 70,
-          "traffic_control": 64,
-          "clutch": 72,
+          "run_prevention": 78,
+          "traffic_control": 72,
+          "clutch": 80,
           "injury_resistance": 62,
-          "overall_pitching": 70
+          "overall_pitching": 79
         },
         "fitness": 100,
         "morale": 70
@@ -17632,8 +17632,8 @@
       "evaluation_v18": {
         "previous_ovr": 58,
         "previous_pot": 76,
-        "ovr": 70,
-        "pot": 86,
+        "ovr": 79,
+        "pot": 91,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 22,
@@ -17647,8 +17647,8 @@
           "traffic_control": 55
         },
         "potential_range": [
-          62,
-          86
+          79,
+          91
         ],
         "records": [
           {
@@ -17834,13 +17834,13 @@
       "rebalance_v27": {
         "prev_ovr": 62,
         "prev_pot": 86,
-        "new_ovr": 70,
-        "new_pot": 86,
-        "ovr_delta": 8,
-        "pot_delta": 0,
+        "new_ovr": 79,
+        "new_pot": 91,
+        "ovr_delta": 17,
+        "pot_delta": 5,
         "tier": "1군 주전·필승조",
         "bounce_back_eligible": true,
-        "reason": "단일 시즌 부진 과도 반영 완화 · 과거 핵심 활약(2025시즌) 기준 바닥 보호"
+        "reason": "160km/h 국대 차세대 마무리 현실화 상향"
       }
     },
     {
@@ -18514,19 +18514,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 73,
-        "potential": 88,
+        "overall": 80,
+        "potential": 93,
         "batting": null,
         "pitching": {
-          "stuff": 76,
-          "control": 75,
-          "hr_prevention": 74,
+          "stuff": 82,
+          "control": 81,
+          "hr_prevention": 80,
           "stamina_proxy": 62,
-          "run_prevention": 71,
-          "traffic_control": 72,
-          "clutch": 72,
+          "run_prevention": 77,
+          "traffic_control": 78,
+          "clutch": 78,
           "injury_resistance": 72,
-          "overall_pitching": 73
+          "overall_pitching": 80
         },
         "fitness": 100,
         "morale": 70
@@ -18534,8 +18534,8 @@
       "evaluation_v18": {
         "previous_ovr": 65,
         "previous_pot": 80,
-        "ovr": 73,
-        "pot": 88,
+        "ovr": 80,
+        "pot": 93,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 23,
@@ -18549,8 +18549,8 @@
           "traffic_control": 64
         },
         "potential_range": [
-          70,
-          88
+          80,
+          93
         ],
         "records": [
           {
@@ -18754,13 +18754,13 @@
       "rebalance_v27": {
         "prev_ovr": 70,
         "prev_pot": 88,
-        "new_ovr": 73,
-        "new_pot": 88,
-        "ovr_delta": 3,
-        "pot_delta": 0,
+        "new_ovr": 80,
+        "new_pot": 93,
+        "ovr_delta": 10,
+        "pot_delta": 5,
         "tier": "1군 확고한 주전",
         "bounce_back_eligible": true,
-        "reason": "2026 소표본/결장(24.3IP) 과도 하락 방지 · 통산·과거 활약 반영"
+        "reason": "160km/h 국대 에이스·신인왕 잠재력 현실화 상향"
       }
     },
     {
@@ -21501,19 +21501,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 69,
-        "potential": 87,
+        "overall": 74,
+        "potential": 91,
         "batting": null,
         "pitching": {
-          "stuff": 86,
-          "control": 57,
-          "hr_prevention": 67,
+          "stuff": 91,
+          "control": 62,
+          "hr_prevention": 72,
           "stamina_proxy": 54,
-          "run_prevention": 61,
-          "traffic_control": 62,
-          "clutch": 66,
+          "run_prevention": 66,
+          "traffic_control": 67,
+          "clutch": 71,
           "injury_resistance": 45,
-          "overall_pitching": 69
+          "overall_pitching": 74
         },
         "fitness": 100,
         "morale": 70
@@ -21521,8 +21521,8 @@
       "evaluation_v18": {
         "previous_ovr": 58,
         "previous_pot": 80,
-        "ovr": 69,
-        "pot": 87,
+        "ovr": 74,
+        "pot": 91,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 20,
@@ -21536,8 +21536,8 @@
           "traffic_control": 55
         },
         "potential_range": [
-          61,
-          87
+          74,
+          91
         ],
         "records": [
           {
@@ -21663,13 +21663,13 @@
       "rebalance_v27": {
         "prev_ovr": 61,
         "prev_pot": 87,
-        "new_ovr": 69,
-        "new_pot": 87,
-        "ovr_delta": 8,
-        "pot_delta": 0,
+        "new_ovr": 74,
+        "new_pot": 91,
+        "ovr_delta": 13,
+        "pot_delta": 4,
         "tier": "1군 주전·필승조",
         "bounce_back_eligible": true,
-        "reason": "단일 시즌 부진 과도 반영 완화 · 과거 핵심 활약(2025시즌) 기준 바닥 보호"
+        "reason": "2025 드래프트 전체 2순위 파이어볼러 잠재력 상향"
       }
     },
     {
@@ -25120,20 +25120,20 @@
       "salary_krw": 1000000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 80,
-        "potential": 88,
+        "overall": 84,
+        "potential": 90,
         "batting": {
-          "contact": 82,
-          "power": 98,
-          "discipline": 85,
-          "avoid_k": 81,
+          "contact": 86,
+          "power": 99,
+          "discipline": 89,
+          "avoid_k": 85,
           "steal_production": 46,
           "availability": 94,
-          "fielding": 68,
+          "fielding": 72,
           "arm": 52,
           "speed": 57,
           "injury_resistance": 59,
-          "overall_offense": 80
+          "overall_offense": 84
         },
         "pitching": null,
         "fitness": 100,
@@ -25142,8 +25142,8 @@
       "evaluation_v18": {
         "previous_ovr": 71,
         "previous_pot": 77,
-        "ovr": 80,
-        "pot": 88,
+        "ovr": 84,
+        "pot": 90,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 26,
@@ -25156,8 +25156,8 @@
           "avoid_k": 61
         },
         "potential_range": [
-          82,
-          88
+          84,
+          90
         ],
         "records": [
           {
@@ -25408,13 +25408,13 @@
       "rebalance_v27": {
         "prev_ovr": 82,
         "prev_pot": 88,
-        "new_ovr": 80,
-        "new_pot": 88,
-        "ovr_delta": -2,
-        "pot_delta": 0,
+        "new_ovr": 84,
+        "new_pot": 90,
+        "ovr_delta": 2,
+        "pot_delta": 2,
         "tier": "올스타 핵심",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 82→80, POT 88→88)"
+        "reason": "KBO 대표 20대 거포 3루수 위상 반영 상향"
       }
     },
     {
@@ -38091,19 +38091,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 90,
-        "potential": 95,
+        "overall": 85,
+        "potential": 92,
         "batting": null,
         "pitching": {
-          "stuff": 94,
-          "control": 83,
-          "hr_prevention": 87,
+          "stuff": 90,
+          "control": 79,
+          "hr_prevention": 83,
           "stamina_proxy": 52,
-          "run_prevention": 93,
-          "traffic_control": 93,
-          "clutch": 92,
+          "run_prevention": 89,
+          "traffic_control": 89,
+          "clutch": 88,
           "injury_resistance": 57,
-          "overall_pitching": 90
+          "overall_pitching": 85
         },
         "fitness": 100,
         "morale": 70
@@ -38111,8 +38111,8 @@
       "evaluation_v18": {
         "previous_ovr": 72,
         "previous_pot": 82,
-        "ovr": 90,
-        "pot": 95,
+        "ovr": 85,
+        "pot": 92,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 24,
@@ -38126,8 +38126,8 @@
           "traffic_control": 78
         },
         "potential_range": [
-          88,
-          88
+          85,
+          92
         ],
         "records": [
           {
@@ -38313,13 +38313,13 @@
       "rebalance_v27": {
         "prev_ovr": 88,
         "prev_pot": 88,
-        "new_ovr": 90,
-        "new_pot": 95,
-        "ovr_delta": 2,
-        "pot_delta": 7,
+        "new_ovr": 85,
+        "new_pot": 92,
+        "ovr_delta": -3,
+        "pot_delta": 4,
         "tier": "리그 최정상급",
         "bounce_back_eligible": false,
-        "reason": "만 24세 성장 가능 연령대 OVR-POT 격차 재평가 (+5)"
+        "reason": "정상급 마무리 위상 유지하되 리그 투수 1위 과대평가 현실화"
       }
     },
     {
@@ -49924,19 +49924,19 @@
       "salary_krw": 800000000,
       "contract_end_year": 2027,
       "game_ratings": {
-        "overall": 82,
-        "potential": 82,
+        "overall": 76,
+        "potential": 76,
         "batting": null,
         "pitching": {
-          "stuff": 82,
-          "control": 82,
-          "hr_prevention": 78,
+          "stuff": 77,
+          "control": 77,
+          "hr_prevention": 73,
           "stamina_proxy": 53,
-          "run_prevention": 82,
-          "traffic_control": 86,
-          "clutch": 85,
+          "run_prevention": 77,
+          "traffic_control": 81,
+          "clutch": 80,
           "injury_resistance": 58,
-          "overall_pitching": 82
+          "overall_pitching": 76
         },
         "fitness": 100,
         "morale": 70
@@ -49944,8 +49944,8 @@
       "evaluation_v18": {
         "previous_ovr": 66,
         "previous_pot": 66,
-        "ovr": 82,
-        "pot": 82,
+        "ovr": 76,
+        "pot": 76,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 36,
@@ -49959,8 +49959,8 @@
           "traffic_control": 74
         },
         "potential_range": [
-          80,
-          80
+          76,
+          76
         ],
         "records": [
           {
@@ -50306,13 +50306,13 @@
       "rebalance_v27": {
         "prev_ovr": 80,
         "prev_pot": 80,
-        "new_ovr": 82,
-        "new_pot": 82,
-        "ovr_delta": 2,
-        "pot_delta": 2,
+        "new_ovr": 76,
+        "new_pot": 76,
+        "ovr_delta": -4,
+        "pot_delta": -4,
         "tier": "올스타 핵심",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 80→82, POT 80→82)"
+        "reason": "만 36세 베테랑 불펜 OVR 현실화"
       }
     },
     {
@@ -50790,19 +50790,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 74,
-        "potential": 87,
+        "overall": 76,
+        "potential": 90,
         "batting": null,
         "pitching": {
-          "stuff": 81,
-          "control": 56,
-          "hr_prevention": 76,
+          "stuff": 83,
+          "control": 58,
+          "hr_prevention": 78,
           "stamina_proxy": 54,
-          "run_prevention": 82,
-          "traffic_control": 68,
-          "clutch": 77,
+          "run_prevention": 84,
+          "traffic_control": 70,
+          "clutch": 79,
           "injury_resistance": 55,
-          "overall_pitching": 74
+          "overall_pitching": 76
         },
         "fitness": 100,
         "morale": 70
@@ -50810,8 +50810,8 @@
       "evaluation_v18": {
         "previous_ovr": 58,
         "previous_pot": 80,
-        "ovr": 74,
-        "pot": 87,
+        "ovr": 76,
+        "pot": 90,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 21,
@@ -50825,8 +50825,8 @@
           "traffic_control": 53
         },
         "potential_range": [
-          73,
-          87
+          76,
+          90
         ],
         "records": [
           {
@@ -50955,13 +50955,13 @@
       "rebalance_v27": {
         "prev_ovr": 73,
         "prev_pot": 87,
-        "new_ovr": 74,
-        "new_pot": 87,
-        "ovr_delta": 1,
-        "pot_delta": 0,
+        "new_ovr": 76,
+        "new_pot": 90,
+        "ovr_delta": 3,
+        "pot_delta": 3,
         "tier": "1군 확고한 주전",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 73→74, POT 87→87)"
+        "reason": "2025 드래프트 전체 3순위 좌완 파이어볼러 잠재력 상향"
       }
     },
     {
@@ -52212,19 +52212,19 @@
       "salary_krw": 1000000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 81,
-        "potential": 87,
+        "overall": 86,
+        "potential": 90,
         "batting": null,
         "pitching": {
-          "stuff": 76,
-          "control": 87,
-          "hr_prevention": 81,
+          "stuff": 81,
+          "control": 92,
+          "hr_prevention": 86,
           "stamina_proxy": 79,
-          "run_prevention": 81,
-          "traffic_control": 82,
-          "clutch": 79,
+          "run_prevention": 86,
+          "traffic_control": 87,
+          "clutch": 84,
           "injury_resistance": 49,
-          "overall_pitching": 81
+          "overall_pitching": 86
         },
         "fitness": 100,
         "morale": 70
@@ -52232,8 +52232,8 @@
       "evaluation_v18": {
         "previous_ovr": 69,
         "previous_pot": 75,
-        "ovr": 81,
-        "pot": 87,
+        "ovr": 86,
+        "pot": 90,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 26,
@@ -52247,8 +52247,8 @@
           "traffic_control": 73
         },
         "potential_range": [
-          79,
-          87
+          86,
+          90
         ],
         "records": [
           {
@@ -52519,13 +52519,13 @@
       "rebalance_v27": {
         "prev_ovr": 79,
         "prev_pot": 87,
-        "new_ovr": 81,
-        "new_pot": 87,
-        "ovr_delta": 2,
-        "pot_delta": 0,
+        "new_ovr": 86,
+        "new_pot": 90,
+        "ovr_delta": 7,
+        "pot_delta": 3,
         "tier": "올스타 핵심",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 79→81, POT 87→87)"
+        "reason": "KBO 토종 에이스·국대 1선발 위상 반영 상향"
       }
     },
     {
@@ -58767,20 +58767,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 66,
-        "potential": 85,
+        "overall": 77,
+        "potential": 88,
         "batting": {
-          "contact": 61,
-          "power": 75,
-          "discipline": 69,
-          "avoid_k": 62,
+          "contact": 71,
+          "power": 85,
+          "discipline": 79,
+          "avoid_k": 72,
           "steal_production": 48,
           "availability": 86,
-          "fielding": 67,
+          "fielding": 77,
           "arm": 63,
           "speed": 57,
           "injury_resistance": 48,
-          "overall_offense": 66
+          "overall_offense": 77
         },
         "pitching": null,
         "fitness": 100,
@@ -58789,8 +58789,8 @@
       "evaluation_v18": {
         "previous_ovr": 59,
         "previous_pot": 77,
-        "ovr": 66,
-        "pot": 85,
+        "ovr": 77,
+        "pot": 88,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 23,
@@ -58803,8 +58803,8 @@
           "avoid_k": 44
         },
         "potential_range": [
-          65,
-          85
+          77,
+          88
         ],
         "records": [
           {
@@ -59004,13 +59004,13 @@
       "rebalance_v27": {
         "prev_ovr": 65,
         "prev_pot": 85,
-        "new_ovr": 66,
-        "new_pot": 85,
-        "ovr_delta": 1,
-        "pot_delta": 0,
+        "new_ovr": 77,
+        "new_pot": 88,
+        "ovr_delta": 12,
+        "pot_delta": 3,
         "tier": "1군 주전·필승조",
         "bounce_back_eligible": true,
-        "reason": "단일 시즌 부진 과도 반영 완화 · 과거 핵심 활약(2024시즌) 기준 바닥 보호"
+        "reason": "28홈런 삼성 주전 거포 3루수 저평가 해소"
       }
     },
     {
@@ -64446,20 +64446,20 @@
       "salary_krw": 400000000,
       "contract_end_year": 2027,
       "game_ratings": {
-        "overall": 84,
-        "potential": 84,
+        "overall": 79,
+        "potential": 79,
         "batting": {
-          "contact": 92,
-          "power": 98,
-          "discipline": 94,
-          "avoid_k": 89,
+          "contact": 88,
+          "power": 94,
+          "discipline": 90,
+          "avoid_k": 85,
           "steal_production": 48,
           "availability": 97,
-          "fielding": 62,
+          "fielding": 58,
           "arm": 63,
           "speed": 50,
           "injury_resistance": 56,
-          "overall_offense": 84
+          "overall_offense": 79
         },
         "pitching": null,
         "fitness": 100,
@@ -64468,8 +64468,8 @@
       "evaluation_v18": {
         "previous_ovr": 73,
         "previous_pot": 73,
-        "ovr": 84,
-        "pot": 84,
+        "ovr": 79,
+        "pot": 79,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 43,
@@ -64482,8 +64482,8 @@
           "avoid_k": 66
         },
         "potential_range": [
-          84,
-          84
+          79,
+          79
         ],
         "records": [
           {
@@ -64675,13 +64675,13 @@
       "rebalance_v27": {
         "prev_ovr": 84,
         "prev_pot": 84,
-        "new_ovr": 84,
-        "new_pot": 84,
-        "ovr_delta": 0,
-        "pot_delta": 0,
+        "new_ovr": 79,
+        "new_pot": 79,
+        "ovr_delta": -5,
+        "pot_delta": -5,
         "tier": "올스타 핵심",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "reason": "만 43세 베테랑 지명타자 연령·OVR 현실화"
       }
     },
     {
@@ -65243,19 +65243,19 @@
       "salary_krw": 900000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 85,
+        "overall": 81,
         "potential": 85,
         "batting": null,
         "pitching": {
-          "stuff": 84,
-          "control": 88,
-          "hr_prevention": 82,
+          "stuff": 80,
+          "control": 84,
+          "hr_prevention": 78,
           "stamina_proxy": 76,
-          "run_prevention": 86,
-          "traffic_control": 85,
-          "clutch": 84,
+          "run_prevention": 82,
+          "traffic_control": 81,
+          "clutch": 80,
           "injury_resistance": 60,
-          "overall_pitching": 85
+          "overall_pitching": 81
         },
         "fitness": 100,
         "morale": 70
@@ -65263,7 +65263,7 @@
       "evaluation_v18": {
         "previous_ovr": 66,
         "previous_pot": 69,
-        "ovr": 85,
+        "ovr": 81,
         "pot": 85,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
@@ -65279,7 +65279,7 @@
         },
         "potential_range": [
           81,
-          82
+          85
         ],
         "records": [
           {
@@ -65538,13 +65538,13 @@
       "rebalance_v27": {
         "prev_ovr": 81,
         "prev_pot": 82,
-        "new_ovr": 85,
+        "new_ovr": 81,
         "new_pot": 85,
-        "ovr_delta": 4,
+        "ovr_delta": 0,
         "pot_delta": 3,
         "tier": "올스타 핵심",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 81→85, POT 82→85)"
+        "reason": "장기 부상 공백 반영 현재 OVR 현실화(포텐 85 유지)"
       }
     },
     {
@@ -74578,20 +74578,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 87,
-        "potential": 87,
+        "overall": 82,
+        "potential": 82,
         "batting": {
-          "contact": 95,
-          "power": 99,
-          "discipline": 91,
-          "avoid_k": 87,
+          "contact": 91,
+          "power": 95,
+          "discipline": 87,
+          "avoid_k": 83,
           "steal_production": 47,
           "availability": 93,
-          "fielding": 70,
+          "fielding": 66,
           "arm": 67,
           "speed": 57,
           "injury_resistance": 72,
-          "overall_offense": 87
+          "overall_offense": 82
         },
         "pitching": null,
         "fitness": 100,
@@ -74600,8 +74600,8 @@
       "evaluation_v18": {
         "previous_ovr": 77,
         "previous_pot": 77,
-        "ovr": 87,
-        "pot": 87,
+        "ovr": 82,
+        "pot": 82,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 35,
@@ -74614,8 +74614,8 @@
           "avoid_k": 50
         },
         "potential_range": [
-          86,
-          86
+          82,
+          82
         ],
         "records": [
           {
@@ -74839,13 +74839,13 @@
       "rebalance_v27": {
         "prev_ovr": 86,
         "prev_pot": 86,
-        "new_ovr": 87,
-        "new_pot": 87,
-        "ovr_delta": 1,
-        "pot_delta": 1,
+        "new_ovr": 82,
+        "new_pot": 82,
+        "ovr_delta": -4,
+        "pot_delta": -4,
         "tier": "리그 최정상급",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 86→87, POT 86→87)"
+        "reason": "만 35세 외국인 1루수 OVR 현실화"
       }
     },
     {
@@ -82292,19 +82292,19 @@
       "salary_krw": 300000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 86,
+        "overall": 84,
         "potential": 91,
         "batting": null,
         "pitching": {
-          "stuff": 91,
-          "control": 80,
-          "hr_prevention": 80,
+          "stuff": 89,
+          "control": 78,
+          "hr_prevention": 78,
           "stamina_proxy": 54,
-          "run_prevention": 89,
-          "traffic_control": 84,
-          "clutch": 88,
+          "run_prevention": 87,
+          "traffic_control": 82,
+          "clutch": 86,
           "injury_resistance": 48,
-          "overall_pitching": 86
+          "overall_pitching": 84
         },
         "fitness": 100,
         "morale": 70
@@ -82312,7 +82312,7 @@
       "evaluation_v18": {
         "previous_ovr": 67,
         "previous_pot": 82,
-        "ovr": 86,
+        "ovr": 84,
         "pot": 91,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
@@ -82328,7 +82328,7 @@
         },
         "potential_range": [
           84,
-          88
+          91
         ],
         "records": [
           {
@@ -82535,13 +82535,13 @@
       "rebalance_v27": {
         "prev_ovr": 84,
         "prev_pot": 88,
-        "new_ovr": 86,
+        "new_ovr": 84,
         "new_pot": 91,
-        "ovr_delta": 2,
+        "ovr_delta": 0,
         "pot_delta": 3,
         "tier": "리그 최정상급",
         "bounce_back_eligible": false,
-        "reason": "만 23세 성장 가능 연령대 OVR-POT 격차 재평가 (+5)"
+        "reason": "정상급 마무리 라인 OVR 균형 정렬"
       }
     },
     {
@@ -84411,19 +84411,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 80,
-        "potential": 80,
+        "overall": 73,
+        "potential": 73,
         "batting": null,
         "pitching": {
-          "stuff": 68,
-          "control": 91,
-          "hr_prevention": 81,
+          "stuff": 62,
+          "control": 85,
+          "hr_prevention": 75,
           "stamina_proxy": 54,
-          "run_prevention": 85,
-          "traffic_control": 83,
-          "clutch": 80,
+          "run_prevention": 79,
+          "traffic_control": 77,
+          "clutch": 74,
           "injury_resistance": 53,
-          "overall_pitching": 80
+          "overall_pitching": 73
         },
         "fitness": 100,
         "morale": 70
@@ -84431,8 +84431,8 @@
       "evaluation_v18": {
         "previous_ovr": 66,
         "previous_pot": 66,
-        "ovr": 80,
-        "pot": 80,
+        "ovr": 73,
+        "pot": 73,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 42,
@@ -84446,8 +84446,8 @@
           "traffic_control": 71
         },
         "potential_range": [
-          75,
-          75
+          73,
+          73
         ],
         "records": [
           {
@@ -84973,13 +84973,13 @@
       "rebalance_v27": {
         "prev_ovr": 75,
         "prev_pot": 75,
-        "new_ovr": 80,
-        "new_pot": 80,
-        "ovr_delta": 5,
-        "pot_delta": 5,
+        "new_ovr": 73,
+        "new_pot": 73,
+        "ovr_delta": -2,
+        "pot_delta": -2,
         "tier": "올스타 핵심",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 75→80, POT 75→80)"
+        "reason": "만 41세 베테랑 불펜 과대평가 현실화"
       }
     },
     {
@@ -94549,7 +94549,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 88,
-        "potential": 93,
+        "potential": 95,
         "batting": {
           "contact": 99,
           "power": 99,
@@ -94571,7 +94571,7 @@
         "previous_ovr": 76,
         "previous_pot": 91,
         "ovr": 88,
-        "pot": 93,
+        "pot": 95,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 23,
@@ -94584,8 +94584,8 @@
           "avoid_k": 68
         },
         "potential_range": [
-          86,
-          91
+          88,
+          95
         ],
         "records": [
           {
@@ -94752,12 +94752,12 @@
         "prev_ovr": 86,
         "prev_pot": 91,
         "new_ovr": 88,
-        "new_pot": 93,
+        "new_pot": 95,
         "ovr_delta": 2,
-        "pot_delta": 2,
+        "pot_delta": 4,
         "tier": "리그 최정상급",
         "bounce_back_eligible": false,
-        "reason": "만 23세 성장 가능 연령대 OVR-POT 격차 재평가 (+5)"
+        "reason": "2025 신인왕·KBO 차세대 거포 외야수 잠재력 상향"
       }
     },
     {
@@ -117765,19 +117765,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 66,
-        "potential": 85,
+        "overall": 75,
+        "potential": 89,
         "batting": null,
         "pitching": {
-          "stuff": 79,
-          "control": 58,
-          "hr_prevention": 66,
+          "stuff": 87,
+          "control": 66,
+          "hr_prevention": 74,
           "stamina_proxy": 57,
-          "run_prevention": 60,
-          "traffic_control": 58,
-          "clutch": 65,
+          "run_prevention": 68,
+          "traffic_control": 66,
+          "clutch": 73,
           "injury_resistance": 54,
-          "overall_pitching": 66
+          "overall_pitching": 75
         },
         "fitness": 100,
         "morale": 70
@@ -117785,8 +117785,8 @@
       "evaluation_v18": {
         "previous_ovr": 50,
         "previous_pot": 60,
-        "ovr": 66,
-        "pot": 85,
+        "ovr": 75,
+        "pot": 89,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 24,
@@ -117800,8 +117800,8 @@
           "traffic_control": 45
         },
         "potential_range": [
-          52,
-          85
+          75,
+          89
         ],
         "records": [
           {
@@ -118024,13 +118024,13 @@
       "rebalance_v27": {
         "prev_ovr": 52,
         "prev_pot": 85,
-        "new_ovr": 66,
-        "new_pot": 85,
-        "ovr_delta": 14,
-        "pot_delta": 0,
+        "new_ovr": 75,
+        "new_pot": 89,
+        "ovr_delta": 23,
+        "pot_delta": 4,
         "tier": "1군 주전·필승조",
         "bounce_back_eligible": true,
-        "reason": "단일 시즌 부진 과도 반영 완화 · 과거 핵심 활약(2022시즌) 기준 바닥 보호"
+        "reason": "신인왕·국대 좌완 선발 저평가 해소"
       }
     },
     {
@@ -119415,19 +119415,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 85,
-        "potential": 85,
+        "overall": 80,
+        "potential": 81,
         "batting": null,
         "pitching": {
-          "stuff": 79,
-          "control": 89,
-          "hr_prevention": 83,
+          "stuff": 75,
+          "control": 85,
+          "hr_prevention": 79,
           "stamina_proxy": 54,
-          "run_prevention": 88,
-          "traffic_control": 90,
-          "clutch": 87,
+          "run_prevention": 84,
+          "traffic_control": 86,
+          "clutch": 83,
           "injury_resistance": 56,
-          "overall_pitching": 85
+          "overall_pitching": 80
         },
         "fitness": 100,
         "morale": 70
@@ -119435,8 +119435,8 @@
       "evaluation_v18": {
         "previous_ovr": 69,
         "previous_pot": 72,
-        "ovr": 85,
-        "pot": 85,
+        "ovr": 80,
+        "pot": 81,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 30,
@@ -119450,8 +119450,8 @@
           "traffic_control": 78
         },
         "potential_range": [
-          83,
-          83
+          80,
+          81
         ],
         "records": [
           {
@@ -119751,13 +119751,13 @@
       "rebalance_v27": {
         "prev_ovr": 83,
         "prev_pot": 83,
-        "new_ovr": 85,
-        "new_pot": 85,
-        "ovr_delta": 2,
-        "pot_delta": 2,
+        "new_ovr": 80,
+        "new_pot": 81,
+        "ovr_delta": -3,
+        "pot_delta": -2,
         "tier": "올스타 핵심",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 83→85, POT 83→85)"
+        "reason": "핵심 셋업맨 OVR 선발 에이스 대비 현실화"
       }
     },
     {
@@ -127821,20 +127821,20 @@
       "salary_krw": 800000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 84,
-        "potential": 84,
+        "overall": 79,
+        "potential": 79,
         "batting": {
-          "contact": 91,
-          "power": 99,
-          "discipline": 93,
-          "avoid_k": 85,
+          "contact": 87,
+          "power": 95,
+          "discipline": 89,
+          "avoid_k": 81,
           "steal_production": 46,
           "availability": 90,
-          "fielding": 69,
+          "fielding": 65,
           "arm": 58,
           "speed": 55,
           "injury_resistance": 51,
-          "overall_offense": 84
+          "overall_offense": 79
         },
         "pitching": null,
         "fitness": 100,
@@ -127843,8 +127843,8 @@
       "evaluation_v18": {
         "previous_ovr": 73,
         "previous_pot": 73,
-        "ovr": 84,
-        "pot": 84,
+        "ovr": 79,
+        "pot": 79,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 37,
@@ -127857,8 +127857,8 @@
           "avoid_k": 53
         },
         "potential_range": [
-          84,
-          84
+          79,
+          79
         ],
         "records": [
           {
@@ -128203,13 +128203,13 @@
       "rebalance_v27": {
         "prev_ovr": 84,
         "prev_pot": 84,
-        "new_ovr": 84,
-        "new_pot": 84,
-        "ovr_delta": 0,
-        "pot_delta": 0,
+        "new_ovr": 79,
+        "new_pot": 79,
+        "ovr_delta": -5,
+        "pot_delta": -5,
         "tier": "올스타 핵심",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "reason": "만 37세·부상 이력 반영 베테랑 OVR 현실화"
       }
     },
     {
@@ -131077,19 +131077,19 @@
       "salary_krw": 220000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 88,
-        "potential": 95,
+        "overall": 84,
+        "potential": 93,
         "batting": null,
         "pitching": {
-          "stuff": 97,
-          "control": 77,
-          "hr_prevention": 84,
+          "stuff": 93,
+          "control": 73,
+          "hr_prevention": 80,
           "stamina_proxy": 54,
-          "run_prevention": 91,
-          "traffic_control": 87,
-          "clutch": 86,
+          "run_prevention": 87,
+          "traffic_control": 83,
+          "clutch": 82,
           "injury_resistance": 55,
-          "overall_pitching": 88
+          "overall_pitching": 84
         },
         "fitness": 100,
         "morale": 70
@@ -131097,8 +131097,8 @@
       "evaluation_v18": {
         "previous_ovr": 69,
         "previous_pot": 91,
-        "ovr": 88,
-        "pot": 95,
+        "ovr": 84,
+        "pot": 93,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 21,
@@ -131112,8 +131112,8 @@
           "traffic_control": 72
         },
         "potential_range": [
-          83,
-          90
+          84,
+          93
         ],
         "records": [
           {
@@ -131280,13 +131280,13 @@
       "rebalance_v27": {
         "prev_ovr": 83,
         "prev_pot": 90,
-        "new_ovr": 88,
-        "new_pot": 95,
-        "ovr_delta": 5,
-        "pot_delta": 5,
+        "new_ovr": 84,
+        "new_pot": 93,
+        "ovr_delta": 1,
+        "pot_delta": 3,
         "tier": "리그 최정상급",
         "bounce_back_eligible": false,
-        "reason": "만 21세 성장 가능 연령대 OVR-POT 격차 재평가 (+7)"
+        "reason": "정상급 마무리·선발 에이스 간 OVR 균형 현실화"
       }
     },
     {
@@ -151016,19 +151016,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 49,
-        "potential": 86,
+        "overall": 65,
+        "potential": 90,
         "batting": null,
         "pitching": {
-          "stuff": 49,
-          "control": 47,
-          "hr_prevention": 50,
+          "stuff": 63,
+          "control": 61,
+          "hr_prevention": 64,
           "stamina_proxy": 54,
-          "run_prevention": 49,
-          "traffic_control": 47,
-          "clutch": 49,
+          "run_prevention": 63,
+          "traffic_control": 61,
+          "clutch": 63,
           "injury_resistance": 72,
-          "overall_pitching": 49
+          "overall_pitching": 65
         },
         "fitness": 100,
         "morale": 70
@@ -151036,8 +151036,8 @@
       "evaluation_v18": {
         "previous_ovr": 51,
         "previous_pot": 73,
-        "ovr": 49,
-        "pot": 86,
+        "ovr": 65,
+        "pot": 90,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 20,
@@ -151051,8 +151051,8 @@
           "traffic_control": 49
         },
         "potential_range": [
-          48,
-          86
+          65,
+          90
         ],
         "records": [
           {
@@ -151178,13 +151178,13 @@
       "rebalance_v27": {
         "prev_ovr": 48,
         "prev_pot": 86,
-        "new_ovr": 49,
-        "new_pot": 86,
-        "ovr_delta": 1,
-        "pot_delta": 0,
+        "new_ovr": 65,
+        "new_pot": 90,
+        "ovr_delta": 17,
+        "pot_delta": 4,
         "tier": "핵심 특급 유망주",
         "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 48→49, POT 86→86)"
+        "reason": "2025 드래프트 전체 1순위 초특급 좌완 저평가 해소"
       }
     },
     {
