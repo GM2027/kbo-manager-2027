@@ -595,26 +595,119 @@ function computeRookieTeamContribution(
   teamRank: number,
   teamPct: number
 ): number {
-  // 팀 성적 가중 (가을야구권 1~5위 + 승률 반영)
-  const teamStandingPts =
-    (teamRank <= 5 ? 24 + (6 - teamRank) * 3.5 : 14 + (11 - teamRank) * 1.4) +
-    Math.max(0, (teamPct - 0.4) * 38);
+  // 팀 성적 보너스(최대 ~22점)는 반드시 선수의 실제 1군 출장·기여 비중(participationWeight)에 비례 적용
+  // (1위 팀 벤치/소표본 선수가 공짜 점수로 신인왕을 타는 왜곡 원천 차단)
+  const rawTeamBonus =
+    (teamRank <= 5 ? 9 + (6 - teamRank) * 1.4 : 4 + (11 - teamRank) * 0.6) +
+    Math.max(0, (teamPct - 0.42) * 24);
 
   if (player.role === '타자') {
     const b = getRegularBatterStats(player);
-    const prod = (b.RBI ?? 0) * 0.42 + (b.R ?? 0) * 0.36 + (b.HR ?? 0) * 0.95 + (b.H ?? 0) * 0.12;
-    return Number(Math.max(0, Math.min(100, teamStandingPts + Math.min(62, prod * 0.62))).toFixed(1));
+    const pa = b.PA ?? 0;
+    const g = b.G ?? 0;
+    const ops = calcOPS(b) ?? 0.6;
+    const participationWeight = Math.min(1, (pa / 360) * 0.75 + (g / 105) * 0.25);
+    const qualityMult = Math.max(0.45, Math.min(1.25, 0.55 + Math.max(0, ops - 0.62) * 2.1));
+    const prod =
+      ((b.RBI ?? 0) * 0.48 +
+        (b.R ?? 0) * 0.42 +
+        (b.HR ?? 0) * 1.35 +
+        (b.H ?? 0) * 0.2 +
+        (b.SB ?? 0) * 0.35 +
+        pa * 0.03) *
+      qualityMult;
+    const teamPts = rawTeamBonus * participationWeight;
+    return Number(Math.max(0, Math.min(100, teamPts + Math.min(78, prod * 0.68))).toFixed(1));
   }
 
   const ps = getRegularPitcherStats(player);
   const ip = (ps.outs ?? 0) / 3;
-  const prod = (ps.W ?? 0) * 3.8 + (ps.SV ?? 0) * 1.65 + (ps.HLD ?? 0) * 1.45 + ip * 0.16;
-  return Number(Math.max(0, Math.min(100, teamStandingPts + Math.min(62, prod * 0.72))).toFixed(1));
+  const g = ps.G ?? 0;
+  const gs = ps.GS ?? 0;
+  const era = calcERA(ps.ER, ps.outs) ?? 5.5;
+  const isReliever = (ps.SV ?? 0) >= 6 || (ps.HLD ?? 0) >= 6 || (gs <= 5 && ip < 90);
+  const participationWeight = isReliever
+    ? Math.min(1, (ip / 50) * 0.6 + (g / 45) * 0.4)
+    : Math.min(1, (ip / 115) * 0.78 + (gs / 20) * 0.22);
+  const qualityMult = Math.max(0.4, Math.min(1.3, 0.6 + Math.max(0, 4.9 - era) * 0.24));
+  const prod =
+    ((ps.W ?? 0) * 4.4 +
+      (ps.SV ?? 0) * 2.25 +
+      (ps.HLD ?? 0) * 1.9 +
+      ip * 0.24 +
+      (ps.SO ?? 0) * 0.12) *
+    qualityMult;
+  const teamPts = rawTeamBonus * participationWeight;
+  return Number(Math.max(0, Math.min(100, teamPts + Math.min(78, prod * 0.78))).toFixed(1));
+}
+
+function getRookiePlayingTimeTier(
+  player: Player,
+  seasonProgress: number
+): { tier: 'primary' | 'secondary' | 'tiny'; volumeMultiplier: number } {
+  const prog = Math.max(0.18, Math.min(1, seasonProgress));
+  if (player.role === '타자') {
+    const b = getRegularBatterStats(player);
+    const pa = b.PA ?? 0;
+    const g = b.G ?? 0;
+    const primaryMinPa = Math.round(180 * prog);
+    const primaryMinG = Math.round(60 * prog);
+    const secondaryMinPa = Math.round(80 * prog);
+    const secondaryMinG = Math.round(25 * prog);
+    // 풀타임 주전급(380+ PA / 110+ G)에 높은 신뢰도 부여, 소표본은 강하게 감점
+    const effRate = Math.max(pa / (380 * prog), g / (110 * prog));
+    const volumeMultiplier = Number(
+      Math.max(0.32, Math.min(1.08, 0.32 + Math.pow(Math.min(1.15, effRate), 0.85) * 0.72)).toFixed(3)
+    );
+    if (pa >= primaryMinPa || g >= primaryMinG) {
+      return { tier: 'primary', volumeMultiplier };
+    }
+    if (pa >= secondaryMinPa || g >= secondaryMinG) {
+      return { tier: 'secondary', volumeMultiplier: Math.min(volumeMultiplier, 0.76) };
+    }
+    return { tier: 'tiny', volumeMultiplier: Math.min(volumeMultiplier, 0.45) };
+  }
+
+  const ps = getRegularPitcherStats(player);
+  const outs = ps.outs ?? 0;
+  const ip = outs / 3;
+  const g = ps.G ?? 0;
+  const gs = ps.GS ?? 0;
+  const w = ps.W ?? 0;
+  const sv = ps.SV ?? 0;
+  const hld = ps.HLD ?? 0;
+  const isReliever = sv >= 5 || hld >= 5 || (gs <= 4 && ip < 85);
+
+  const primaryMinOuts = Math.round(120 * prog); // 40.0 IP at 144G
+  const primaryMinG = Math.round(30 * prog); // 30G bullpen at 144G
+  const secondaryMinOuts = Math.round(45 * prog); // 15.0 IP at 144G
+  const secondaryMinG = Math.round(12 * prog);
+
+  const effRate = isReliever
+    ? Math.max(ip / (55 * prog), g / (48 * prog), (sv + hld) / (18 * prog))
+    : Math.max(ip / (115 * prog), gs / (20 * prog));
+  const volumeMultiplier = Number(
+    Math.max(0.32, Math.min(1.08, 0.32 + Math.pow(Math.min(1.15, effRate), 0.85) * 0.72)).toFixed(3)
+  );
+
+  if (
+    outs >= primaryMinOuts ||
+    g >= primaryMinG ||
+    w >= Math.max(3, Math.round(5 * prog)) ||
+    sv >= Math.max(3, Math.round(6 * prog)) ||
+    hld >= Math.max(4, Math.round(8 * prog))
+  ) {
+    return { tier: 'primary', volumeMultiplier };
+  }
+  if (outs >= secondaryMinOuts || g >= secondaryMinG) {
+    return { tier: 'secondary', volumeMultiplier: Math.min(volumeMultiplier, 0.76) };
+  }
+  return { tier: 'tiny', volumeMultiplier: Math.min(volumeMultiplier, 0.45) };
 }
 
 /**
  * 한국야구기자회 기자단 AI 투표 (100명 · 1위 5점 / 2위 3점 / 3위 1점)
- * - WAR, 타격 성적, 투구 성적, 팀 기여도를 기자단 성향별로 종합 평가하여 최종 수상자 선정
+ * - WAR, 타격 성적, 투구 성적, 팀 기여도 및 1군 출장 비중을 기자단 성향별로 종합 평가하여 최종 수상자 선정
  */
 export function runRookieOfYearPressVote(
   career: CareerSave,
@@ -626,6 +719,9 @@ export function runRookieOfYearPressVote(
   const season = options?.season ?? career.season;
   const voterCount = options?.voterCount ?? KBO_2026_AWARDS_RULES.ROOKIE_PRESS_VOTER_COUNT;
   const validTeamSet = new Set<string>(TEAM_IDS);
+  // 시즌 진행률 (정규시즌 완료 또는 수동 픽스처(gamesPlayed=0)에서는 1.0 기준 적용)
+  const seasonProgress =
+    career.gamesPlayed <= 0 ? 1 : Math.max(0.18, Math.min(1, career.gamesPlayed / 144));
 
   const standings = computeStandings(career.gamesLedger);
   const standingByTeam = new Map<TeamId, { rank: number; pct: number }>();
@@ -634,10 +730,15 @@ export function runRookieOfYearPressVote(
   });
 
   const activeKboPlayers = Object.values(career.players).filter(
-    (p) => validTeamSet.has(p.teamId) && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적'
+    (p) =>
+      validTeamSet.has(p.teamId) &&
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== 'FA' &&
+      p.rosterTier !== '제외후보'
   );
 
-  const pool = activeKboPlayers
+  const rawPool = activeKboPlayers
     .map((p) => {
       const elig = checkRookieOfYearEligibility(p, season, {
         career,
@@ -649,20 +750,39 @@ export function runRookieOfYearPressVote(
       const war = estimatePlayerSeasonWar(p);
       const st = standingByTeam.get(p.teamId) ?? { rank: 5, pct: 0.5 };
       const teamContribution = computeRookieTeamContribution(p, st.rank, st.pct);
+      const ptInfo = getRookiePlayingTimeTier(p, seasonProgress);
+      // WAR(0~100 환산): 음수 WAR은 크게 감점, WAR 0 -> 14, WAR 3 -> 64, WAR 5 -> 97
+      const warScore =
+        war < 0
+          ? Math.max(0, 14 + war * 14)
+          : Math.max(0, Math.min(100, 14 + war * 16.5));
       return {
         player: p,
         elig,
         war,
         statScore,
         teamContribution,
-        // WAR(0~100 환산): WAR 0 -> 20, WAR 5 -> 88
-        warScore: Math.max(0, Math.min(100, 20 + war * 13.6)),
+        warScore,
+        tier: ptInfo.tier,
+        volumeMultiplier: ptInfo.volumeMultiplier,
       };
     })
     .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
-  if (pool.length === 0) {
+  if (rawPool.length === 0) {
     return { voterCount, entries: [] };
+  }
+
+  // 현실적인 KBO 신인왕 후보군 필터링:
+  // 1군 실질 출장 기준(144G 기준 타자 60G/180PA · 투수 40IP/30G/5승/6세이브/8홀드) 충족 후보를 최우선
+  const primaryPool = rawPool.filter((c) => c.tier === 'primary');
+  const secondaryPool = rawPool.filter((c) => c.tier === 'secondary');
+  let pool = primaryPool;
+  if (pool.length === 0) {
+    pool = secondaryPool.length > 0 ? secondaryPool : rawPool;
+  } else if (pool.length < 3 && secondaryPool.length > 0) {
+    // 1위 후보는 실질 출장 기준 충족자 중에서 나오되, 투표지 2~3위 칸 구성을 위해 보조 후보 보강
+    pool = [...primaryPool, ...secondaryPool];
   }
 
   // 결정론적 기자단 AI 100명 투표 (4개 기자단 성향: 세이버/WAR 35명 · 클래식 성적 30명 · 팀기여/임팩트 20명 · 균형파 15명)
@@ -693,19 +813,21 @@ export function runRookieOfYearPressVote(
     } else if (v < Math.round(voterCount * 0.85)) {
       // 팀 성적·임팩트·기여도 중시 기자단
       wWar = 0.32;
-      wStat = 0.30;
-      wTeam = 0.38;
+      wStat = 0.34;
+      wTeam = 0.34;
     } else {
       // 종합 균형형 기자단
-      wWar = 0.42;
+      wWar = 0.44;
       wStat = 0.38;
-      wTeam = 0.20;
+      wTeam = 0.18;
     }
 
     const ballot = pool
       .map((c) => {
-        const jitter = (rng.next() - 0.5) * 6.5;
-        const val = c.warScore * wWar + c.statScore * wStat + c.teamContribution * wTeam + jitter;
+        const jitter = (rng.next() - 0.5) * 5.2;
+        const baseVal = c.warScore * wWar + c.statScore * wStat + c.teamContribution * wTeam;
+        const tierPenalty = primaryPool.length > 0 && c.tier !== 'primary' ? 0.68 : 1;
+        const val = baseVal * c.volumeMultiplier * tierPenalty + jitter;
         return { id: c.player.id, val };
       })
       .sort((a, b) => b.val - a.val);
@@ -731,8 +853,13 @@ export function runRookieOfYearPressVote(
   const ranked: RookiePressVoteEntry[] = pool
     .map((c) => {
       const t = voteTallies.get(c.player.id)!;
+      const tierPenalty = primaryPool.length > 0 && c.tier !== 'primary' ? 0.68 : 1;
       const combinedScore = Number(
-        (c.warScore * 0.42 + c.statScore * 0.38 + c.teamContribution * 0.20).toFixed(1)
+        (
+          (c.warScore * 0.44 + c.statScore * 0.38 + c.teamContribution * 0.18) *
+          c.volumeMultiplier *
+          tierPenalty
+        ).toFixed(1)
       );
       return {
         rank: 0,
@@ -816,8 +943,12 @@ export function computeNormalizedBatterScore(player: Player): number {
   const sb = b.SB ?? 0;
   const bb = b.BB ?? 0;
 
-  // 규정타석(446타석) 대비 출장 비중 계수 (소표본 왜곡 방지)
-  const volumeFactor = Math.min(1.06, 0.32 + (Math.min(pa, 560) / 446) * 0.68);
+  // 규정타석(446타석) 대비 출장 비중 계수 + 극소표본(150타석 미만) 왜곡 방지 램프
+  const sampleRamp = Math.min(1, pa / 150);
+  const volumeFactor = Math.min(
+    1.06,
+    (0.32 + (Math.min(pa, 560) / 446) * 0.68) * (0.2 + 0.8 * Math.pow(sampleRamp, 0.85))
+  );
 
   // KBO 역사적 최정상 MVP 타자(.350 / 1.080 OPS / 40HR / 125RBI / 185H / 115R) ≈ 95~99점
   // 준수한 주전 타자(.280 / .800 OPS / 15HR / 65RBI / 135H / 65R) ≈ 58~68점
@@ -856,8 +987,12 @@ export function computeNormalizedPitcherScore(player: Player): number {
   const isRelieverDominant = sv >= 12 || hld >= 12 || ((ps.GS ?? 0) <= 5 && ip < 100);
 
   if (isRelieverDominant) {
-    // 마무리/필승조: 40세이브 1.80 ERA 70IP 85K ≈ 82~90점
-    const relVolume = Math.min(1.04, 0.35 + (Math.min(ip, 80) / 60) * 0.65);
+    // 마무리/필승조: 40세이브 1.80 ERA 70IP 85K ≈ 82~90점 (32이닝 미만 소표본 왜곡 방지)
+    const relSampleRamp = Math.min(1, ip / 32);
+    const relVolume = Math.min(
+      1.04,
+      (0.35 + (Math.min(ip, 80) / 60) * 0.65) * (0.2 + 0.8 * Math.pow(relSampleRamp, 0.85))
+    );
     const eraPts = Math.max(0, 4.6 - era) * 11.2;
     const whipPts = Math.max(0, 1.55 - whip) * 16;
     const countPts = sv * 0.92 + hld * 0.78 + w * 1.4 + so * 0.16 - l * 0.8;
@@ -866,8 +1001,12 @@ export function computeNormalizedPitcherScore(player: Player): number {
   }
 
   // 선발 투수: 17승 2.15 ERA 185IP 200K 1.02 WHIP ≈ 92~97점
-  // 준수한 3선발: 10승 3.70 ERA 150IP 125K 1.28 WHIP ≈ 60~68점
-  const starterVolume = Math.min(1.06, 0.28 + (Math.min(ip, 200) / 144) * 0.72);
+  // 준수한 3선발: 10승 3.70 ERA 150IP 125K 1.28 WHIP ≈ 60~68점 (65이닝 미만 소표본 왜곡 방지)
+  const starterSampleRamp = Math.min(1, ip / 65);
+  const starterVolume = Math.min(
+    1.06,
+    (0.28 + (Math.min(ip, 200) / 144) * 0.72) * (0.2 + 0.8 * Math.pow(starterSampleRamp, 0.85))
+  );
   const eraPts = Math.max(0, 5.2 - era) * 10.5;
   const whipPts = Math.max(0, 1.6 - whip) * 15;
   const countPts = w * 1.95 + so * 0.115 + ip * 0.085 + sv * 0.7 + hld * 0.5 - l * 0.55;

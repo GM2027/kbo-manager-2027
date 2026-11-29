@@ -99,7 +99,10 @@ import { canPlayerAppearInFirstTeam } from './developmentalEngine';
 import { computeClubFranchiseMerchandise } from './franchiseStarEngine';
 import { processMonthlyAmateurAndOverseasInPlace } from './amateurOverseasEngine';
 import { evaluateLeagueWeeklyDissatisfactionInPlace } from './dissatisfactionEngine';
-import { runOfficialSeasonAwardsCeremonyInPlace } from './kboAwardsEngine';
+import {
+  runOfficialSeasonAwardsCeremonyInPlace,
+  syncSeasonRookieEligibilityInPlace,
+} from './kboAwardsEngine';
 import {
   computePitcherBatterMatchupEdge,
   degradeFacilitiesPerSeries,
@@ -259,6 +262,157 @@ export function ensureSeasonPlayerArcsInPlace(career: CareerSave): void {
     p.seasonArc = arc;
   }
 
+  // KBO 현실적 신인왕 레이스 보장: 매 시즌 개막 시점 신인왕 자격 보유 유망주 중 5~6명(타자/투수 균형, 구단당 최대 1명)이
+  // 스프링캠프 개화('깜짝활약')로 1군 실전 경쟁력을 확보하여 풀타임(100G+/350PA+ 또는 90IP+/45G+) 신인왕 후보군을 형성
+  if (needsSeasonInit) {
+    const hasSeasonEligibility = Object.values(career.players).some(
+      (p) => p.rookieEligibility?.season === season
+    );
+    if (!hasSeasonEligibility) {
+      syncSeasonRookieEligibilityInPlace(career);
+    }
+
+    const validTeams = new Set<TeamId>(TEAM_IDS);
+    const eligibleRookies = Object.values(career.players).filter(
+      (p) =>
+        validTeams.has(p.teamId) &&
+        p.category === '국내' &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+        !p.injury &&
+        !isMilitaryServing(p.militaryStatus) &&
+        p.rookieEligibility?.season === season &&
+        p.rookieEligibility.eligible &&
+        p.potential >= 74 &&
+        p.ability >= 52
+    );
+
+    const scoreRookieProspect = (p: Player): number => {
+      const h = hashSeasonDiversity(`roy-breakout-${seed}-${season}-${p.id}`) % 100;
+      const tierBonus = p.rosterTier === '1군' ? 8 : 0;
+      const potScore = (p.potential - 70) * 1.15;
+      const ovrScore = (p.ability - 50) * 0.9;
+      return potScore + ovrScore + tierBonus + h * 0.14;
+    };
+
+    const usedBreakoutTeams = new Set<TeamId>();
+    const pickRoleBreakouts = (role: '타자' | '투수', targetCount: number): Player[] => {
+      const picked: Player[] = [];
+      const sorted = eligibleRookies
+        .filter((p) => p.role === role)
+        .sort((a, b) => scoreRookieProspect(b) - scoreRookieProspect(a));
+      for (const p of sorted) {
+        if (picked.length >= targetCount) break;
+        if (usedBreakoutTeams.has(p.teamId)) continue;
+        usedBreakoutTeams.add(p.teamId);
+        picked.push(p);
+      }
+      return picked;
+    };
+
+    const breakoutRookies = [
+      ...pickRoleBreakouts('타자', 3),
+      ...pickRoleBreakouts('투수', 3),
+    ];
+
+    for (const p of breakoutRookies) {
+      const bh = hashSeasonDiversity(`roy-arc-${seed}-${season}-${p.id}`);
+      const delta = Number((2.6 + ((bh % 7) * 0.12)).toFixed(2));
+      p.seasonArc = {
+        season,
+        kind: '깜짝활약',
+        firstHalfDelta: delta,
+        secondHalfDelta: Number((delta - 0.15).toFixed(2)),
+      };
+
+      // 사용자 구단의 로스터·능력치는 단장 통제권을 존중해 직접 변경하지 않음 (시즌 개화 아크만 적용)
+      if (p.teamId === career.playerTeamId) continue;
+
+      const t = career.teams[p.teamId];
+      if (!t) continue;
+
+      // AI 구단 개화 신인: 스프링캠프 급성장으로 1군 주전/핵심 불펜 경쟁력(OVR 72~76, 잠재력 상한 내) 확보
+      const targetOvr = Math.min(p.potential, 72 + (bh % 5));
+      if (p.ability < targetOvr) {
+        p.ability = targetOvr;
+        p.ootpRatings = undefined;
+        ensurePlayerOotpRatingsInPlace(p);
+      }
+
+      if (p.rosterTier !== '1군') {
+        p.rosterTier = '1군';
+        p.gameDayActive = true;
+        // 1군 인원 균형 유지: 같은 역할의 최약체 비신인 1군 선수를 2군으로 조정
+        const demoteCandidate = Object.values(career.players)
+          .filter(
+            (x) =>
+              x.teamId === p.teamId &&
+              x.id !== p.id &&
+              x.role === p.role &&
+              x.rosterTier === '1군' &&
+              x.category === '국내' &&
+              !x.rookieEligibility?.eligible
+          )
+          .sort((a, b) => a.ability - b.ability)[0];
+        if (demoteCandidate) {
+          demoteCandidate.rosterTier = '2군';
+          demoteCandidate.gameDayActive = false;
+          t.lineupOrder = t.lineupOrder.filter((id) => id !== demoteCandidate.id);
+          t.benchOrder = t.benchOrder.filter((id) => id !== demoteCandidate.id);
+          t.rotationOrder = t.rotationOrder.filter((id) => id !== demoteCandidate.id);
+          t.bullpenOrder = t.bullpenOrder.filter((id) => id !== demoteCandidate.id);
+          if (t.lineupPositions) delete t.lineupPositions[demoteCandidate.id];
+        }
+      }
+
+      if (p.role === '타자') {
+        const opt = optimizeBattingLineup(career, p.teamId);
+        if (opt.lineupOrder.length === 9) {
+          const starterSet = new Set(opt.lineupOrder);
+          t.lineupOrder = [...opt.lineupOrder];
+          t.lineupPositions = { ...opt.lineupPositions };
+          t.benchOrder = Object.values(career.players)
+            .filter(
+              (x) =>
+                x.teamId === p.teamId &&
+                x.role === '타자' &&
+                x.rosterTier === '1군' &&
+                !starterSet.has(x.id)
+            )
+            .sort((a, b) => b.ability - a.ability)
+            .map((x) => x.id);
+        }
+      } else {
+        const wantsStarter = p.position === 'SP' || p.pitchRole === '선발';
+        if (wantsStarter) {
+          p.pitchRole = '선발';
+          if (!t.rotationOrder.includes(p.id)) {
+            t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
+            if (t.rotationOrder.length < 5) {
+              t.rotationOrder.push(p.id);
+            } else {
+              // 5선발 중 최약체와 교체
+              const weakestIdx = t.rotationOrder
+                .map((id, idx) => ({ id, idx, ovr: career.players[id]?.ability ?? 99 }))
+                .sort((a, b) => a.ovr - b.ovr)[0]?.idx;
+              if (weakestIdx !== undefined) {
+                const displacedId = t.rotationOrder[weakestIdx];
+                t.rotationOrder[weakestIdx] = p.id;
+                if (displacedId && !t.bullpenOrder.includes(displacedId)) {
+                  t.bullpenOrder.push(displacedId);
+                }
+              }
+            }
+          }
+        } else {
+          p.pitchRole = p.ability >= 74 ? '셋업맨' : '필승조';
+          if (!t.bullpenOrder.includes(p.id) && !t.rotationOrder.includes(p.id)) {
+            t.bullpenOrder.unshift(p.id);
+          }
+        }
+      }
+    }
+  }
+
   career.seasonArcInitializedSeason = season;
 }
 
@@ -350,7 +504,15 @@ export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): voi
       const bs = p.stats as BatterStats;
       const ops = bs && (bs.PA ?? 0) >= 45 ? calcOPS(bs) : null;
       const opsBonus = ops !== null && Number.isFinite(ops) ? Math.max(-3, Math.min(3.5, (ops - 0.74) * 14)) : 0;
-      return p.ability + p.form * 1.45 + opsBonus + arc * 0.65 - Math.max(0, p.fatigue - 55) * 0.12;
+      const rookieDevBonus =
+        p.rookieEligibility?.season === career.season &&
+        p.rookieEligibility.eligible &&
+        p.ability >= 68
+          ? p.seasonArc?.kind === '깜짝활약'
+            ? 3.4
+            : 2.0
+          : 0;
+      return p.ability + p.form * 1.45 + opsBonus + arc * 0.65 + rookieDevBonus - Math.max(0, p.fatigue - 55) * 0.12;
     };
 
     // 1) AI 감독 멀티 포지션 기반 최적 라인업 주기 재구성 + 핫한 벤치 타자 <-> 부진한 주전(주/보조 포지션·DH) 교체
@@ -430,7 +592,15 @@ export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): voi
       const ps = p.stats as PitcherStats;
       const era = ps && (ps.outs ?? 0) >= 60 ? calcERA(ps.ER, ps.outs) : null;
       const eraBonus = era !== null && Number.isFinite(era) ? Math.max(-3.5, Math.min(3.5, (4.35 - era) * 1.1)) : 0;
-      return p.ability + p.form * 1.4 + eraBonus + arc * 0.65 - Math.max(0, p.fatigue - 55) * 0.14;
+      const rookieDevBonus =
+        p.rookieEligibility?.season === career.season &&
+        p.rookieEligibility.eligible &&
+        p.ability >= 68
+          ? p.seasonArc?.kind === '깜짝활약'
+            ? 3.4
+            : 2.0
+          : 0;
+      return p.ability + p.form * 1.4 + eraBonus + arc * 0.65 + rookieDevBonus - Math.max(0, p.fatigue - 55) * 0.14;
     };
 
     const rotPlayers = t.rotationOrder
