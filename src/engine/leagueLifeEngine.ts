@@ -1901,12 +1901,14 @@ export function applyKoreanSeriesChampionshipRewardsInPlace(
       if (career.ownerEval) {
         career.ownerEval.ownerTrust = Math.min(100, (career.ownerEval.ownerTrust ?? 70) + 18);
       }
-      // 타 구단의 우승 구단 코칭스태프 영입 시도 이벤트 추가 (#18)
+      // 오프시즌(시즌 종료 후 우승 확정 시)에만 타 구단 코칭스태프 승격 영입 문의 이벤트 생성 (시즌 중 유출 없음)
       const userCoaches = (career.coaches[championTeamId] ?? []).filter((c) => c.role !== '감독');
       const topCoach = [...userCoaches].sort((a, b) => b.ability - a.ability)[0];
       if (topCoach) {
         if (!career.staffPoachingOffers) career.staffPoachingOffers = [];
+        if (!career.clubEvents) career.clubEvents = [];
         const rivalTeam = TEAM_IDS.find((t) => t !== championTeamId) ?? 'LG';
+        const retainCost = Number(Math.max(1.2, topCoach.annualSalaryBillion * 0.55).toFixed(2));
         career.staffPoachingOffers.unshift({
           id: `poach-champ-${career.season}-${topCoach.id}`,
           date,
@@ -1915,9 +1917,26 @@ export function applyKoreanSeriesChampionshipRewardsInPlace(
           staffName: topCoach.name,
           currentRole: topCoach.role,
           poachingTeamId: rivalTeam,
-          offeredPosition: '수석코치 / 차기 감독 후보',
-          retainCostBillion: Number(Math.max(1.2, topCoach.annualSalaryBillion * 0.55).toFixed(2)),
+          offeredPosition: topCoach.role === '수석코치' ? '정식 감독' : '수석코치',
+          retainCostBillion: retainCost,
         });
+        const alreadyEv = career.clubEvents.some((e) => e.id === `ev-poach-off-${career.season}-${topCoach.id}`);
+        if (!alreadyEv) {
+          career.clubEvents.unshift({
+            id: `ev-poach-off-${career.season}-${topCoach.id}`,
+            date,
+            type: '코치스카우트',
+            title: `[오프시즌 코치 영입 문의] ${KBO_TEAMS[rivalTeam].shortName}, ${topCoach.name} ${topCoach.role} 승격 영입 타진`,
+            description: `우승을 이끈 우리 구단 ${topCoach.name} ${topCoach.role}(능력 ${topCoach.ability})에게 ${KBO_TEAMS[rivalTeam].name}이 오프시즌 정식 승격 조건으로 영입을 문의했습니다. (이적 허용 시 실제로 ${KBO_TEAMS[rivalTeam].shortName} 코칭스태프로 합류합니다.)`,
+            targetCoachId: topCoach.id,
+            targetTeamId: rivalTeam,
+            metaCostBillion: retainCost,
+            choices: [
+              { id: 'retain_coach', label: `연봉 인상으로 잔류 설득 (${retainCost}억 원)`, effectPreview: `${topCoach.name} 잔류 · 지도력 유지 · 구단 자금 -${retainCost}억` },
+              { id: 'release_promote', label: `${KBO_TEAMS[rivalTeam].shortName} 승격 이적 허용`, effectPreview: `${topCoach.name} → ${KBO_TEAMS[rivalTeam].shortName} 합류 · 구단 여론 +4 · FA 대체 코치 충원` },
+            ],
+          });
+        }
       }
     }
     career.transactionLogs.unshift({

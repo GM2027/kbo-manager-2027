@@ -32,11 +32,14 @@ import {
 } from '../engine/franchiseSystems';
 import { computeStandings } from '../engine/stats';
 import {
+  canRecruitOtherClubCoachPhase,
   getAvailableFaCoaches,
+  getOtherClubCoachBuyoutBillion,
   hireFaCoach,
+  recruitOtherClubCoach,
   terminateCoachContract,
 } from '../engine/transactions';
-import { CareerSave, Coach, CoachRole } from '../types/kbo';
+import { CareerSave, Coach, CoachRole, TeamId } from '../types/kbo';
 import { CountryFlag, NationalityBadge } from './CountryFlag';
 import { TeamLogo } from './TeamLogo';
 
@@ -91,7 +94,17 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
   const [hireYears, setHireYears] = useState(2);
   const [hireSalary, setHireSalary] = useState(2);
   const [hireBonus, setHireBonus] = useState(0.5);
+  const [recruitingRival, setRecruitingRival] = useState<{
+    sourceTeamId: TeamId;
+    coach: Coach;
+  } | null>(null);
+  const [rivalTargetRole, setRivalTargetRole] = useState<CoachRole>('수석코치');
+  const [rivalYears, setRivalYears] = useState(2);
+  const [rivalSalary, setRivalSalary] = useState(2);
+  const [rivalBonus, setRivalBonus] = useState(0.5);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const canRecruitRival = canRecruitOtherClubCoachPhase(career.phase);
 
   const myTeam = career.playerTeamId;
   const myCoaches = career.coaches[myTeam] ?? [];
@@ -209,6 +222,74 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
   const occupiedTarget = hiringTarget
     ? myCoaches.find((c) => c.role === hiringTarget.role)
     : undefined;
+
+  const openRecruitRivalModal = (sourceTeamId: TeamId, coach: Coach) => {
+    setRecruitingRival({ sourceTeamId, coach });
+    setRivalTargetRole(coach.role);
+    setRivalYears(Math.max(2, coach.contractYears || 2));
+    setRivalSalary(Number(Math.max(coach.annualSalaryBillion + 0.3, 1.5).toFixed(1)));
+    setRivalBonus(Number(Math.max(coach.signingBonusBillion || 0.3, 0.3).toFixed(1)));
+    setNotice(null);
+  };
+
+  const handleRivalRoleChange = (nextRole: CoachRole) => {
+    setRivalTargetRole(nextRole);
+    if (!recruitingRival) return;
+    const base = recruitingRival.coach;
+    if (nextRole === '감독') {
+      setRivalYears(3);
+      setRivalSalary(Number(Math.max(base.annualSalaryBillion + 1.2, 3.0).toFixed(1)));
+      setRivalBonus(1.0);
+    } else if (nextRole === '수석코치' && base.role !== '수석코치') {
+      setRivalYears(2);
+      setRivalSalary(Number(Math.max(base.annualSalaryBillion + 0.5, 2.0).toFixed(1)));
+      setRivalBonus(0.5);
+    } else {
+      setRivalYears(2);
+      setRivalSalary(Number(Math.max(base.annualSalaryBillion + 0.3, 1.5).toFixed(1)));
+      setRivalBonus(0.3);
+    }
+  };
+
+  const handleConfirmRecruitRival = () => {
+    if (!recruitingRival) return;
+    try {
+      setNotice(null);
+      const occupied = myCoaches.some((c) => c.role === rivalTargetRole);
+      const { nextCareer, backupSnapshot, buyoutBillion } = recruitOtherClubCoach(
+        career,
+        recruitingRival.sourceTeamId,
+        recruitingRival.coach.id,
+        {
+          targetRole: rivalTargetRole,
+          years: rivalYears,
+          annualSalaryBillion: rivalSalary,
+          signingBonusBillion: rivalBonus,
+          replaceExisting: occupied,
+        }
+      );
+      onUpdateCareer(nextCareer, backupSnapshot);
+      const total = (rivalYears * rivalSalary + rivalBonus).toFixed(1);
+      setNotice(
+        `${KBO_TEAMS[recruitingRival.sourceTeamId].shortName} ${recruitingRival.coach.name} 코치를 ${rivalTargetRole} 보직으로 영입했습니다 (총액 ${total}억 원${
+          buyoutBillion > 0 ? ` · 원 구단 합의금 ${buyoutBillion.toFixed(1)}억 원` : ''
+        }).`
+      );
+      setRecruitingRival(null);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : '타 구단 코치 영입 오류');
+    }
+  };
+
+  const rivalOccupiedTarget = recruitingRival
+    ? myCoaches.find((c) => c.role === rivalTargetRole)
+    : undefined;
+  const rivalAllowedRoles: CoachRole[] = recruitingRival
+    ? Array.from(new Set<CoachRole>([recruitingRival.coach.role, '수석코치', '감독']))
+    : [];
+  const rivalBuyoutBillion = recruitingRival
+    ? getOtherClubCoachBuyoutBillion(recruitingRival.coach, rivalTargetRole)
+    : 0;
 
   return (
     <div className="space-y-4">
@@ -679,11 +760,22 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
         </div>
       </div>
 
-      {/* 3. All 10 KBO Teams Coaching Staff Directory (5 Roles) */}
+      {/* 3. All 10 KBO Teams Coaching Staff Directory (6 Roles) + Offseason Rival Recruitment */}
       <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-bold">
-          <Users className="w-4 h-4 team-accent-text" />
-          <span>KBO 10개 구단 코칭스태프 현황 (5개 보직)</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-bold">
+            <Users className="w-4 h-4 team-accent-text" />
+            <span>KBO 10개 구단 코칭스태프 현황 ({COACH_ROLES.length}개 보직)</span>
+          </div>
+          {canRecruitRival ? (
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+              오프시즌 · 타 구단 코치 영입 가능 (동일 보직·수석/감독 승격)
+            </span>
+          ) : (
+            <span className="text-[11px] font-medium px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+              시즌 중 타 구단 코치 빼오기 금지 · 오프시즌에 영입 가능
+            </span>
+          )}
         </div>
 
         <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded">
@@ -719,16 +811,30 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
                     </td>
                     {COACH_ROLES.map((r) => {
                       const c = staff.find((x) => x.role === r);
+                      const canRecruitCell = Boolean(
+                        c && !isMine && c.role !== '감독' && canRecruitRival
+                      );
                       return (
                         <td key={r} className="py-2 px-2.5 whitespace-nowrap">
                           {c ? (
-                            <span className="inline-flex items-center gap-1">
-                              {c.nationality && c.nationality !== '한국' && (
-                                <CountryFlag nationality={c.nationality} size="xs" />
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1">
+                                {c.nationality && c.nationality !== '한국' && (
+                                  <CountryFlag nationality={c.nationality} size="xs" />
+                                )}
+                                <span>{c.name}</span>
+                                <span className="font-mono-stats text-slate-400">({c.ability})</span>
+                              </span>
+                              {canRecruitCell && (
+                                <button
+                                  type="button"
+                                  onClick={() => openRecruitRivalModal(tid, c)}
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-bold border border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20"
+                                >
+                                  영입
+                                </button>
                               )}
-                              <span>{c.name}</span>
-                              <span className="font-mono-stats text-slate-400">({c.ability})</span>
-                            </span>
+                            </div>
                           ) : (
                             <span className="text-amber-600">공석</span>
                           )}
@@ -893,6 +999,160 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>{occupiedTarget ? '교체 영입 확정' : '영입 계약 확정'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Recruit Other Club Coach Modal (Offseason Only) */}
+      {recruitingRival && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border team-accent-border rounded-md overflow-hidden">
+            <div className="team-banner-grad px-5 py-3.5 flex items-center justify-between">
+              <div>
+                <div className="text-xs font-bold text-white/90 flex items-center gap-1.5">
+                  <span>
+                    타 구단 코치 영입 · {KBO_TEAMS[recruitingRival.sourceTeamId].shortName}{' '}
+                    {recruitingRival.coach.role}
+                  </span>
+                  <NationalityBadge
+                    nationality={
+                      getNationalityDisplay(recruitingRival.coach.nationality ?? '한국').label
+                    }
+                    size="xs"
+                  />
+                </div>
+                <h3 className="text-base font-extrabold text-white">
+                  {recruitingRival.coach.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRecruitingRival(null)}
+                className="p-1 text-white/80 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <div className="p-3 rounded bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="font-semibold">
+                  현 소속: {KBO_TEAMS[recruitingRival.sourceTeamId].name}{' '}
+                  {recruitingRival.coach.role} · OVR {recruitingRival.coach.ability} · 잔여{' '}
+                  {recruitingRival.coach.contractYears}년
+                </div>
+                <div className="text-slate-500 dark:text-slate-400">
+                  전술 {recruitingRival.coach.tacticalStyle ?? '밸런스'} · 육성{' '}
+                  {recruitingRival.coach.devSpecialty ?? '팀케미·관리'}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-slate-600 dark:text-slate-300 font-semibold">
+                  영입 보직 선택 (동일 보직 또는 승격 영입)
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {rivalAllowedRoles.map((roleOpt) => {
+                    const isPromo =
+                      roleOpt === '감독' ||
+                      (roleOpt === '수석코치' && recruitingRival.coach.role !== '수석코치');
+                    const active = rivalTargetRole === roleOpt;
+                    return (
+                      <button
+                        key={roleOpt}
+                        type="button"
+                        onClick={() => handleRivalRoleChange(roleOpt)}
+                        className={`py-1.5 px-2 rounded border font-bold text-center ${
+                          active
+                            ? 'team-accent-bg border-transparent'
+                            : 'border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {roleOpt}
+                        {isPromo ? ' 승격' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {rivalOccupiedTarget && (
+                <div className="p-3 rounded border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300">
+                  현재 {rivalTargetRole} 보직의 <strong>{rivalOccupiedTarget.name}</strong> 코치는 FA 시장으로 전환되고 교체 선임됩니다.
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-slate-500 mb-1">기간(년)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={5}
+                    value={rivalYears}
+                    onChange={(e) =>
+                      setRivalYears(Math.max(1, Math.min(5, Number(e.target.value) || 1)))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">연봉(억)</label>
+                  <input
+                    type="number"
+                    min={0.5}
+                    step={0.5}
+                    value={rivalSalary}
+                    onChange={(e) =>
+                      setRivalSalary(Math.max(0.5, Number(e.target.value) || 0.5))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">계약금(억)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    value={rivalBonus}
+                    onChange={(e) => setRivalBonus(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 rounded bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono-stats space-y-1">
+                <div>
+                  계약 총액:{' '}
+                  <strong>{(rivalYears * rivalSalary + rivalBonus).toFixed(1)}억 원</strong> (미지급 의무 기장)
+                </div>
+                <div>
+                  원 구단 합의금:{' '}
+                  <strong className={rivalBuyoutBillion > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                    {rivalBuyoutBillion > 0 ? `${rivalBuyoutBillion.toFixed(1)}억 원 (즉시 현금 지출)` : '0원 (잔여 1년 이하 자유 이적)'}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRecruitingRival(null)}
+                  className="px-4 py-2 rounded border border-slate-300 dark:border-slate-700 font-semibold"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmRecruitRival}
+                  className="px-4 py-2 rounded team-accent-btn font-bold flex items-center gap-1"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{rivalOccupiedTarget ? '교체 영입 확정' : '타 구단 코치 영입 확정'}</span>
                 </button>
               </div>
             </div>

@@ -1428,12 +1428,25 @@ export function processSeriesEventsAndComplaints(
         p.age <= 30 &&
         !p.postingRequested
     );
+    const resolvedSalaryIdsThisSeason = new Set(
+      (next.complaints ?? [])
+        .filter(
+          (c) =>
+            c.resolved &&
+            (c.reason === '연봉불만' || c.reason === '계약문제') &&
+            (c.createdDate ?? '').startsWith(`${next.season}`)
+        )
+        .map((c) => c.playerId)
+    );
     const underpaidStar = Object.values(next.players).find(
       (p) =>
         p.teamId === myTeam &&
         !alreadyIds.has(p.id) &&
+        !resolvedSalaryIdsThisSeason.has(p.id) &&
         p.category === '국내' &&
         p.rosterTier === '1군' &&
+        p.serviceYears >= 4 &&
+        p.salaryNegotiationStatus !== '협상완료' &&
         p.ability >= 80 &&
         p.contract.annualSalary <= 2.5
     );
@@ -1659,6 +1672,10 @@ export function resolvePlayerComplaint(
         reconcileTeamLineupPositionsInPlace(next, myTeam);
       }
       p.morale = '만족';
+      p.dissatisfaction = Math.max(8, (p.dissatisfaction ?? 30) - 25);
+      p.activeDissatisfactionCauses = (p.activeDissatisfactionCauses ?? []).filter(
+        (c) => c !== '출전 기회 부족' && c !== '2군 강등'
+      );
       p.form = Math.min(5, p.form + 1);
       p.tradeRequested = false;
       note = `${p.name} 1군 선발/출전 기회 보장 약속 → 사기 [만족]`;
@@ -1673,13 +1690,20 @@ export function resolvePlayerComplaint(
       }
       p.contract.annualSalary = Number((p.contract.annualSalary + raise).toFixed(2));
       p.contract.totalValue = Number((p.contract.totalValue + raise).toFixed(2));
+      p.salaryNegotiationStatus = '협상완료';
+      p.demandedSalaryBillion = undefined;
       p.morale = '만족';
+      p.dissatisfaction = Math.max(6, (p.dissatisfaction ?? 35) - 32);
+      p.activeDissatisfactionCauses = (p.activeDissatisfactionCauses ?? []).filter(
+        (c) => c !== '연봉 불만' && c !== '계약 문제'
+      );
       p.form = Math.min(5, p.form + 1);
       p.tradeRequested = false;
       note = `${p.name} 연봉 인상 보전 (+${raise}억 원) 합의 → 사기 [만족]`;
     } else if (action === '포스팅지원') {
       p.postingRequested = true;
       p.morale = '만족';
+      p.dissatisfaction = Math.max(8, (p.dissatisfaction ?? 30) - 20);
       p.form = Math.min(5, p.form + 2);
       p.tradeRequested = false;
       tState.fanSentiment = Math.min(100, (tState.fanSentiment ?? 65) + 3);
@@ -1690,6 +1714,10 @@ export function resolvePlayerComplaint(
       note = `${p.name} 이적 요청 수용 — 트레이드 탭에서 타 구단 협상을 진행하세요.`;
     } else {
       p.morale = '보통';
+      p.dissatisfaction = Math.max(15, (p.dissatisfaction ?? 45) - 18);
+      p.activeDissatisfactionCauses = (p.activeDissatisfactionCauses ?? []).filter(
+        (c) => c !== '감독 갈등' && c !== '보직/역할 변경'
+      );
       p.tradeRequested = false;
       note = `${p.name}에게 팀 내 역할을 성실히 설명해 불만을 진정시켰습니다.`;
     }

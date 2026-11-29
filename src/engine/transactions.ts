@@ -455,6 +455,216 @@ export function hireFaCoach(
   return { nextCareer: next, backupSnapshot };
 }
 
+export function canRecruitOtherClubCoachPhase(phase: CareerSave['phase']): boolean {
+  return phase !== 'REGULAR_SEASON' && phase !== 'POSTSEASON';
+}
+
+export function getOtherClubCoachBuyoutBillion(
+  coach: Pick<Coach, 'role' | 'contractYears'>,
+  targetRole: Coach['role']
+): number {
+  if ((coach.contractYears ?? 1) <= 1) return 0;
+  const isPromotion =
+    targetRole === '감독' || (targetRole === '수석코치' && coach.role !== '수석코치');
+  return isPromotion ? 0.8 : 1.5;
+}
+
+/**
+ * 오프시즌 / 시즌 개막 준비 단계에서 타 KBO 구단 코치(감독 제외)를 공정한 조건으로 영입
+ * - 시즌 중(REGULAR_SEASON / POSTSEASON)에는 AI와 동일하게 타 구단 코치 빼오기 금지
+ * - 동일 보직 영입 또는 수석코치/감독 승격 영입 모두 지원
+ * - 영입된 코치는 원 구단에서 제거되고(원 구단은 FA 풀에서 자동 충원) 플레이어 구단에 영구 반영
+ */
+export function recruitOtherClubCoach(
+  career: CareerSave,
+  sourceTeamId: TeamId,
+  coachId: string,
+  params: {
+    targetRole: Coach['role'];
+    years: number;
+    annualSalaryBillion: number;
+    signingBonusBillion: number;
+    replaceExisting?: boolean;
+  }
+): { nextCareer: CareerSave; backupSnapshot: CareerSave; buyoutBillion: number } {
+  if (!canRecruitOtherClubCoachPhase(career.phase)) {
+    throw new Error('정규시즌 및 포스트시즌 중에는 타 구단 코치를 영입할 수 없습니다. 오프시즌에 영입을 진행해 주세요.');
+  }
+
+  const teamId = career.playerTeamId;
+  if (sourceTeamId === teamId) {
+    throw new Error('우리 구단 소속 코치는 타 구단 영입 대상이 아닙니다.');
+  }
+
+  const sourceStaff = career.coaches[sourceTeamId] ?? [];
+  const target = sourceStaff.find((c) => c.id === coachId);
+  if (!target) {
+    throw new Error('영입할 타 구단 코치를 찾을 수 없습니다.');
+  }
+  if (target.role === '감독') {
+    throw new Error('타 구단 현직 1군 감독은 계약 중 영입할 수 없습니다. FA 시장에 나온 감독만 영입 가능합니다.');
+  }
+
+  const targetRole = params.targetRole;
+  const allowedRoles: Coach['role'][] = Array.from(
+    new Set<Coach['role']>([target.role, '수석코치', '감독'])
+  );
+  if (!allowedRoles.includes(targetRole)) {
+    throw new Error(`${target.role} 코치는 동일 보직 또는 수석코치·감독 승격으로만 영입할 수 있습니다.`);
+  }
+
+  const currentRoleCoach = (career.coaches[teamId] ?? []).find((c) => c.role === targetRole);
+  if (currentRoleCoach && !params.replaceExisting) {
+    throw new Error(
+      `현재 ${targetRole} 보직에 ${currentRoleCoach.name} 코치가 계약 중입니다. 교체 영입을 선택하거나 먼저 계약을 해지하세요.`
+    );
+  }
+
+  const buyoutBillion = getOtherClubCoachBuyoutBillion(target, targetRole);
+  if (
+    buyoutBillion > 0 &&
+    career.finances.cashBalanceBillion !== null &&
+    career.finances.cashBalanceBillion < buyoutBillion
+  ) {
+    throw new Error(
+      `타 구단 코치 영입 합의금(${buyoutBillion.toFixed(1)}억 원)에 필요한 보유 현금이 부족합니다.`
+    );
+  }
+
+  const backupSnapshot = cloneCareer(career);
+  const next = cloneCareer(career);
+
+  const roleOrder: Record<Coach['role'], number> = {
+    감독: 0,
+    수석코치: 1,
+    투수코치: 2,
+    타격코치: 3,
+    배터리코치: 4,
+    수비코치: 5,
+  };
+
+  let nextFa = getAvailableFaCoaches(next);
+  const prevRole = target.role;
+  const isPromotion =
+    targetRole === '감독' || (targetRole === '수석코치' && prevRole !== '수석코치');
+
+  // 1. Remove from source club & backfill vacated role from FA pool
+  const nextSourceStaff = (next.coaches[sourceTeamId] ?? []).filter((c) => c.id !== coachId);
+  const backfillIdx = nextFa
+    .map((c, idx) => ({ c, idx }))
+    .filter(({ c }) => c.role === prevRole && c.id !== target.id)
+    .sort((a, b) => b.c.ability - a.c.ability)[0]?.idx;
+
+  if (backfillIdx !== undefined) {
+    const [backfill] = nextFa.splice(backfillIdx, 1);
+    nextSourceStaff.push({
+      ...backfill,
+      teamId: sourceTeamId,
+      contractYears: Math.max(1, backfill.contractYears || 2),
+      confirmed: true,
+      isIncumbent: false,
+      careerNote: `${KBO_TEAMS[sourceTeamId].shortName} ${prevRole} 보강 선임`,
+    });
+  }
+  nextSourceStaff.sort((a, b) => roleOrder[a.role] - roleOrder[b.role]);
+  next.coaches[sourceTeamId] = nextSourceStaff;
+
+  // 2. Replace user's existing coach in targetRole (if any) → FA
+  let nextTeamCoaches = [...(next.coaches[teamId] ?? [])];
+  if (currentRoleCoach) {
+    nextTeamCoaches = nextTeamCoaches.filter((c) => c.id !== currentRoleCoach.id);
+    if (!nextFa.some((fc) => fc.id === currentRoleCoach.id || fc.name === currentRoleCoach.name)) {
+      nextFa.unshift({
+        ...currentRoleCoach,
+        teamId: 'FA',
+        confirmed: false,
+        isIncumbent: false,
+        isActingManager: false,
+        careerNote: `FA · 전 ${KBO_TEAMS[teamId].shortName} ${currentRoleCoach.role}`,
+      });
+    }
+  }
+
+  // 3. Install recruited coach on player's club
+  const years = Math.max(1, Math.min(5, Math.round(params.years)));
+  const annual = Math.max(0.5, Number(params.annualSalaryBillion));
+  const bonus = Math.max(0, Number(params.signingBonusBillion));
+  const totalBillion = Number((years * annual + bonus).toFixed(2));
+  const nextAbility = isPromotion ? Math.min(92, target.ability + 1) : target.ability;
+
+  const recruitedCoach: Coach = {
+    ...target,
+    teamId,
+    role: targetRole,
+    ability: nextAbility,
+    contractYears: years,
+    annualSalaryBillion: annual,
+    signingBonusBillion: bonus,
+    totalBillion,
+    confirmed: true,
+    isIncumbent: false,
+    isActingManager: false,
+    roleSummary: COACH_ROLE_METADATA[targetRole].duties,
+    subRatings: buildCoachSubRatings(targetRole, nextAbility, target.name),
+    careerNote: isPromotion
+      ? `${KBO_TEAMS[teamId].shortName} ${targetRole} (전 ${KBO_TEAMS[sourceTeamId].shortName} ${prevRole} 승격 영입)`
+      : `${KBO_TEAMS[teamId].shortName} ${targetRole} (전 ${KBO_TEAMS[sourceTeamId].shortName} ${prevRole} 영입)`,
+  };
+
+  nextTeamCoaches.push(recruitedCoach);
+  nextTeamCoaches.sort((a, b) => roleOrder[a.role] - roleOrder[b.role]);
+  next.coaches[teamId] = nextTeamCoaches;
+  next.faCoaches = nextFa;
+
+  // 4. Financial accounting (buyout cash + contract obligation)
+  if (buyoutBillion > 0) {
+    if (next.finances.cashBalanceBillion !== null) {
+      next.finances.cashBalanceBillion = Number(
+        (next.finances.cashBalanceBillion - buyoutBillion).toFixed(2)
+      );
+    }
+    next.finances.seasonExpenseBillion = Number(
+      (next.finances.seasonExpenseBillion + buyoutBillion).toFixed(2)
+    );
+  }
+  next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + totalBillion).toFixed(2));
+  next.finances.obligations.push({
+    id: `ob-coach-recruit-${recruitedCoach.id}-${Date.now()}`,
+    label: `타 구단 코치 영입 · ${recruitedCoach.role} ${recruitedCoach.name} ${years}년 (연 ${annual}억 + 계약금 ${bonus}억)`,
+    currency: 'KRW',
+    amount: totalBillion,
+    paidAmount: 0,
+  });
+
+  const today = new Date().toISOString().slice(0, 10);
+  next.transactionLogs.unshift({
+    id: `tx-coach-recruit-${Date.now()}`,
+    date: today,
+    type: '계약',
+    teamId,
+    summary: `[코치 영입] ${KBO_TEAMS[sourceTeamId].shortName} ${prevRole} ${recruitedCoach.name} → ${KBO_TEAMS[teamId].shortName} ${targetRole} 영입 (${years}년 ${totalBillion.toFixed(1)}억)`,
+    detail:
+      `${isPromotion ? '승격 영입' : '동일 보직 영입'} · 원 구단 합의금 ${buyoutBillion.toFixed(1)}억 원` +
+      (currentRoleCoach ? ` · 기존 ${currentRoleCoach.name} FA 전환` : ''),
+  });
+
+  if (!next.newsFeed) next.newsFeed = [];
+  next.newsFeed.unshift({
+    id: `news-coach-recruit-${Date.now()}-${recruitedCoach.id}`,
+    date: today,
+    season: next.season,
+    category: '이적·계약',
+    headline: `[코칭스태프 영입] ${KBO_TEAMS[teamId].shortName}, ${KBO_TEAMS[sourceTeamId].shortName} ${recruitedCoach.name} ${prevRole} ${isPromotion ? `${targetRole} 승격 영입` : '영입 확정'}`,
+    body: `${KBO_TEAMS[teamId].name}이(가) 오프시즌 코칭스태프 개편을 통해 ${KBO_TEAMS[sourceTeamId].name} 소속 ${recruitedCoach.name} ${prevRole}를 ${targetRole}(${years}년 총액 ${totalBillion.toFixed(1)}억 원${buyoutBillion > 0 ? `, 원 구단 합의금 ${buyoutBillion.toFixed(1)}억 원` : ''})으로 영입했습니다.`,
+    teamId,
+    isHighlight: isPromotion,
+  });
+
+  next.version = bumpVersion(next.version);
+  next.updatedAt = new Date().toISOString();
+  return { nextCareer: next, backupSnapshot, buyoutBillion };
+}
+
 export const USD_TO_KRW_BILLION_RATE = 1350 / 100_000_000;
 
 export function usdToKrwBillion(usd: number): number {

@@ -770,6 +770,99 @@ export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
     signingBonusBillion: 0.3,
     careerNote: 'FA · 선수단 심리 케어 및 코칭스태프 협업 조율 전문 수석코치',
   },
+  {
+    role: '수석코치',
+    name: '박종훈',
+    ability: 83,
+    contractYears: 2,
+    annualSalaryBillion: 2.0,
+    signingBonusBillion: 0.5,
+    careerNote: 'FA · 전 LG 감독 · 한화/두산 육성 총괄 및 수석코치 경력 베테랑',
+  },
+  {
+    role: '수석코치',
+    name: '김평호',
+    ability: 81,
+    contractYears: 2,
+    annualSalaryBillion: 1.8,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 삼성·NC·키움 수석/작전주루 총괄 · 선수단 결속력 최고 수준',
+  },
+  {
+    role: '수석코치',
+    name: '강성우',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 삼성·두산 수석/배터리 참모 · 투수 교체 및 경기 운영 보좌',
+  },
+  {
+    role: '수석코치',
+    name: '전형도',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.6,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 두산·SK·NC 작전·수석코치 · 세밀한 벤치 작전 및 선수 소통 강점',
+  },
+  {
+    role: '수석코치',
+    name: '정경배',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 한화·SSG 수석코치 · 타선 운영 보좌 및 라커룸 리더십',
+  },
+  {
+    role: '수석코치',
+    name: '사사키 타카시',
+    ability: 84,
+    contractYears: 2,
+    annualSalaryBillion: 2.2,
+    signingBonusBillion: 0.6,
+    nationality: '일본',
+    isVirtual: true,
+    careerNote: '가상(일본) · NPB 1군 수석코치 출신 데이터·작전 보좌 및 코칭스태프 총괄',
+    subOverrides: { leadership: 84, playerManagement: 83, tacticalUnderstanding: 88 },
+  },
+  {
+    role: '수석코치',
+    name: '데이빗 윌슨',
+    ability: 83,
+    contractYears: 2,
+    annualSalaryBillion: 2.3,
+    signingBonusBillion: 0.6,
+    nationality: '미국',
+    isVirtual: true,
+    careerNote: '가상(미국) · MLB 벤치코치 출신 매치업 전략·클럽하우스 관리 전문가',
+    subOverrides: { leadership: 85, playerManagement: 84, tacticalUnderstanding: 86 },
+  },
+  {
+    role: '수석코치',
+    name: '이태준',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.3,
+    nationality: '한국',
+    isVirtual: true,
+    careerNote: '가상(한국) · 젊은 선수단 소통과 멘탈 케어에 특화된 신진 수석코치',
+    subOverrides: { leadership: 80, playerManagement: 84, tacticalUnderstanding: 77 },
+  },
+  {
+    role: '수석코치',
+    name: '오승민',
+    ability: 81,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.4,
+    nationality: '한국',
+    isVirtual: true,
+    careerNote: '가상(한국) · 퓨처스 감독 및 1군 전력분석 총괄 출신 전략형 수석코치',
+    subOverrides: { leadership: 81, playerManagement: 80, tacticalUnderstanding: 85 },
+  },
   // FA 감독
   {
     role: '감독',
@@ -1735,13 +1828,13 @@ export function ensureBenchCoachesInPlace(career: CareerSave): void {
     career.coaches[tid] = list;
   }
 
-  // FA 수석코치 풀이 비어 있으면 기존 FA 코치 유지 + 수석코치 FA 시드 보충
+  // FA 수석코치 풀이 부족하면(10명 미만) 기존 FA 코치 유지 + 추가 수석코치 FA 시드 보충 (기존 세이브 즉시 반영)
   if (!Array.isArray(career.faCoaches)) {
     career.faCoaches = [];
   }
   const existingFaNames = new Set(career.faCoaches.map((c) => c.name));
-  const hasBenchFa = career.faCoaches.some((c) => c.role === '수석코치');
-  if (!hasBenchFa) {
+  const benchFaCount = career.faCoaches.filter((c) => c.role === '수석코치').length;
+  if (benchFaCount < 10) {
     for (const seed of REAL_FA_COACH_SEEDS.filter((s) => s.role === '수석코치')) {
       if (activeNames.has(seed.name) || existingFaNames.has(seed.name)) continue;
       career.faCoaches.push(toCoach(seed, 'FA', `fa-bench-${seed.name}`, false, false));

@@ -1,4 +1,5 @@
 import { isMilitaryServing } from './militaryEngine';
+import { buildCoachSubRatings } from '../data/coachesData';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { REAL_KBO_BATTER_PROFILES, REAL_KBO_PITCHER_PROFILES } from '../data/kboRealMetrics';
 import { getLiveCareerStats, REAL_KBO_RETIRED_NUMBERS } from '../data/playerMetadata';
@@ -21,6 +22,7 @@ import {
   BattingProfile,
   CareerSave,
   ClubEventRecord,
+  Coach,
   ExhibitionGameRecord,
   FacilityConditionState,
   GameDifficulty,
@@ -3414,55 +3416,24 @@ export function maybeTriggerDeepFrontOfficeEvent(
     return;
   }
 
-  // Scenario 2: 코치/인재 유출 스카우트 (#22, #36)
-  const alreadyPoach = career.clubEvents.some(
-    (e) => e.type === '코치스카우트' && e.date.startsWith(`${career.season}`)
-  );
-  if (!alreadyPoach && career.gamesPlayed >= 54 && myRank <= 4 && rng.next() < 0.32) {
-    const topCoach = (career.coaches[career.playerTeamId] ?? [])
-      .filter((c) => c.role !== '감독')
-      .sort((a, b) => b.ability - a.ability)[0];
-    if (topCoach) {
-      const poachingTeam = TEAM_IDS.filter((t) => t !== career.playerTeamId)[rng.int(0, 8)];
-      career.clubEvents.unshift({
-        id: `ev-poach-${career.season}-${career.gamesPlayed}`,
-        date: dateStr,
-        type: '코치스카우트',
-        title: `인재 유출 경보: ${KBO_TEAMS[poachingTeam].shortName}, ${topCoach.name} ${topCoach.role}에게 감독/수석직 제안`,
-        description: `상위권 성적을 이끈 우리 구단 ${topCoach.name} ${topCoach.role}(능력 ${topCoach.ability})에게 ${KBO_TEAMS[poachingTeam].name}이 파격적인 승격 조건으로 접촉했습니다.`,
-        targetCoachId: topCoach.id,
-        targetTeamId: poachingTeam,
-        metaCostBillion: 2.5,
-        choices: [
-          { id: 'retain_coach', label: '연봉 인상 및 재계약으로 잔류 설득 (2.5억 원)', effectPreview: `${topCoach.name} 잔류 · 지도력 유지 · 구단 자금 -2.5억` },
-          { id: 'release_promote', label: '이적 허용 후 내부 육성 코치 승격', effectPreview: '구단 평판·여론 +4 · 내부 신임 코치 승격 (예산 절감)' },
-        ],
-      });
-      career.staffPoachingOffers = [
-        ...(career.staffPoachingOffers ?? []),
-        {
-          id: `poach-${career.season}-${topCoach.id}`,
-          date: dateStr,
-          staffType: '코치',
-          staffId: topCoach.id,
-          staffName: topCoach.name,
-          currentRole: topCoach.role,
-          poachingTeamId: poachingTeam,
-          offeredPosition: '차기 감독 후보 / 수석코치',
-          retainCostBillion: 2.5,
-        },
-      ];
-      return;
-    }
-  }
+  // Scenario 2: 시즌 중 타 구단 코치 빼가기는 현실 KBO에 맞지 않으므로 오프시즌 코칭스태프 개편 시에만 발생하도록 제거.
 
-  // Scenario 3: 프랜차이즈 스타 이적 요청 (#36)
+  // Scenario 3: 프랜차이즈 스타 장기계약/이적 요청 (#36) — 5년차 이상 & 잔여 계약 1년 이하 핵심 선수만 현실적으로 대상
   const alreadyStarReq = career.clubEvents.some(
     (e) => e.type === '스타이적요청' && e.date.startsWith(`${career.season}`)
   );
   if (!alreadyStarReq && career.gamesPlayed >= 66 && rng.next() < 0.22) {
     const star = Object.values(career.players)
-      .filter((p) => p.teamId === career.playerTeamId && p.category === '국내' && p.rosterTier === '1군' && p.ability >= 81)
+      .filter(
+        (p) =>
+          p.teamId === career.playerTeamId &&
+          p.category === '국내' &&
+          p.rosterTier === '1군' &&
+          p.ability >= 81 &&
+          p.serviceYears >= 5 &&
+          (p.contract.yearsRemaining ?? 1) <= 1 &&
+          p.salaryNegotiationStatus !== '협상완료'
+      )
       .sort((a, b) => b.ability - a.ability)[0];
     if (star) {
       career.clubEvents.unshift({
@@ -3470,7 +3441,7 @@ export function maybeTriggerDeepFrontOfficeEvent(
         date: dateStr,
         type: '스타이적요청',
         title: `프랜차이즈 스타 ${star.name}, 거취 면담 및 장기계약/이적 요청`,
-        description: `${star.name}(${star.position} · OVR ${star.ability}) 측 에이전트가 구단 비전과 대우를 확인하고자 하며, 장기 연장 계약이 어려울 경우 트레이드를 고려해 달라고 요청했습니다.`,
+        description: `${star.name}(${star.position} · OVR ${star.ability} · ${star.serviceYears}년차) 측 에이전트가 구단 비전과 대우를 확인하고자 하며, 장기 연장 계약이 어려울 경우 트레이드를 고려해 달라고 요청했습니다.`,
         targetPlayerId: star.id,
         metaCostBillion: 14,
         choices: [
@@ -3607,16 +3578,63 @@ export function resolveDeepClubEvent(
     } else {
       const leaving = (next.coaches[next.playerTeamId] ?? []).find((c) => c.id === ev.targetCoachId);
       if (leaving && ev.targetTeamId) {
+        const destTeamId = ev.targetTeamId;
         next.coaches[next.playerTeamId] = (next.coaches[next.playerTeamId] ?? []).filter((c) => c.id !== leaving.id);
         const replacement = (next.faCoaches ?? []).find((c) => c.role === leaving.role);
         if (replacement) {
           next.coaches[next.playerTeamId].push({ ...replacement, teamId: next.playerTeamId, confirmed: true });
           next.faCoaches = (next.faCoaches ?? []).filter((c) => c.id !== replacement.id);
         }
+
+        // 실제 영입 구단 코칭스태프에 영구 배치 (시즌 종료 후에도 소속 유지!)
+        const destStaff = [...(next.coaches[destTeamId] ?? [])];
+        const hasDestMgr = destStaff.some((c) => c.role === '감독');
+        const promotedRole: Coach['role'] =
+          !hasDestMgr || leaving.role === '수석코치' ? '감독' : '수석코치';
+        const displaced = destStaff.find((c) => c.role === promotedRole);
+        const filteredDest = destStaff.filter((c) => c.role !== promotedRole && c.name !== leaving.name);
+        if (displaced) {
+          if (!next.faCoaches) next.faCoaches = [];
+          if (!next.faCoaches.some((fc) => fc.name === displaced.name)) {
+            next.faCoaches.unshift({
+              ...displaced,
+              teamId: 'FA',
+              confirmed: false,
+              isIncumbent: false,
+              careerNote: `FA · 전 ${KBO_TEAMS[destTeamId].shortName} ${displaced.role}`,
+            });
+          }
+        }
+        const transferredCoach: Coach = {
+          ...leaving,
+          teamId: destTeamId,
+          role: promotedRole,
+          contractYears: 2,
+          annualSalaryBillion: Number(
+            Math.max(leaving.annualSalaryBillion + 0.6, promotedRole === '감독' ? 3.2 : 1.9).toFixed(1)
+          ),
+          confirmed: true,
+          isIncumbent: false,
+          isActingManager: false,
+          subRatings: buildCoachSubRatings(promotedRole, leaving.ability, leaving.name),
+          careerNote: `${KBO_TEAMS[destTeamId].shortName} ${promotedRole} (전 ${KBO_TEAMS[next.playerTeamId].shortName} ${leaving.role} 승격 이적)`,
+        };
+        filteredDest.push(transferredCoach);
+        const roleOrder: Record<Coach['role'], number> = {
+          감독: 0,
+          수석코치: 1,
+          투수코치: 2,
+          타격코치: 3,
+          배터리코치: 4,
+          수비코치: 5,
+        };
+        filteredDest.sort((a, b) => roleOrder[a.role] - roleOrder[b.role]);
+        next.coaches[destTeamId] = filteredDest;
+
         next.teams[next.playerTeamId].fanSentiment = Math.min(100, (next.teams[next.playerTeamId].fanSentiment ?? 65) + 4);
-        summary = `${leaving.name} ${leaving.role}의 ${KBO_TEAMS[ev.targetTeamId].shortName} 이적을 허락하고 ${
+        summary = `${leaving.name} ${leaving.role}이(가) ${KBO_TEAMS[destTeamId].shortName} ${promotedRole}(으)로 정식 승격 이적했습니다. 빈 자리에 ${
           replacement?.name ?? '내부 코치'
-        }를 승격 배치했습니다.`;
+        }를 배치했습니다.`;
       }
     }
     const po = (next.staffPoachingOffers ?? []).find((o) => o.staffId === ev.targetCoachId && !o.resolved);
@@ -3637,7 +3655,13 @@ export function resolveDeepClubEvent(
       p.contract.yearsRemaining = 4;
       p.contract.endSeason = next.season + 3;
       p.contract.status = '확정';
+      p.salaryNegotiationStatus = '협상완료';
+      p.demandedSalaryBillion = undefined;
       p.morale = '만족';
+      p.dissatisfaction = Math.max(5, (p.dissatisfaction ?? 30) - 35);
+      p.activeDissatisfactionCauses = (p.activeDissatisfactionCauses ?? []).filter(
+        (c) => c !== '연봉 불만' && c !== '계약 문제'
+      );
       p.tradeRequested = false;
       next.teams[next.playerTeamId].fanSentiment = Math.min(100, (next.teams[next.playerTeamId].fanSentiment ?? 65) + 8);
       summary = `${p.name} 선수와 4년 장기 연장 계약(계약금 ${bonus}억)을 체결해 팬덤과 선수단을 안정시켰습니다.`;
@@ -3647,6 +3671,7 @@ export function resolveDeepClubEvent(
       summary = `${p.name} 선수의 트레이드 검토를 수용했습니다. 계약·트레이드 화면에서 타 구단과 협상할 수 있습니다.`;
     } else if (p) {
       p.morale = '보통';
+      p.dissatisfaction = Math.max(15, (p.dissatisfaction ?? 40) - 12);
       summary = `${p.name} 선수와 시즌 종료 후 우선 협상을 약속하고 당장의 이적 요청을 진정시켰습니다.`;
     }
   } else if (ev.type === '핵심해외진출') {

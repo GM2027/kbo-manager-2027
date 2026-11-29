@@ -287,14 +287,18 @@ export function diagnosePlayerDissatisfaction(
       const expectedRate =
         p.pitchRole === '선발'
           ? 0.12
-          : isStarterCaliber
-          ? 0.24
-          : isFirstTeamCaliber
+          : p.pitchRole === '마무리'
           ? 0.14
+          : p.pitchRole === '셋업맨' || p.pitchRole === '필승조'
+          ? 0.18
+          : isStarterCaliber
+          ? 0.2
+          : isFirstTeamCaliber
+          ? 0.13
           : 0.04;
       if (playRate < expectedRate && p.ability >= 74) {
         causes.push('출전 기회 부족');
-        rawIncrease += isStarterCaliber ? 9 : 6;
+        rawIncrease += isStarterCaliber ? 8 : 5;
       }
     }
   }
@@ -310,12 +314,17 @@ export function diagnosePlayerDissatisfaction(
     }
   }
 
-  // 3. 연봉 불만 (능력치·실적 대비 현 연봉 격차)
-  if (p.category === '국내' && p.serviceYears >= 3 && p.ability >= 77) {
+  // 3. 연봉 불만 (4년차 이상 & 당해 연봉 협상 미타결 상태에서 능력치 대비 현 연봉 격차가 큰 경우만)
+  if (
+    p.category === '국내' &&
+    p.serviceYears >= 4 &&
+    p.ability >= 77 &&
+    p.salaryNegotiationStatus !== '협상완료'
+  ) {
     const fair = estimateFairAnnualSalary(p);
     if (p.contract.annualSalary > 0 && p.contract.annualSalary < fair * 0.55) {
       causes.push('연봉 불만');
-      rawIncrease += p.contract.annualSalary < fair * 0.38 ? 9 : 6;
+      rawIncrease += p.contract.annualSalary < fair * 0.38 ? 8 : 5;
     }
   }
 
@@ -330,15 +339,17 @@ export function diagnosePlayerDissatisfaction(
     rawIncrease += lowAtmosphere && highStress ? 9 : 5;
   }
 
-  // 5. 계약 문제 (계약 만료 임박/조정신청/미확정 상태)
+  // 5. 계약 문제 (오프시즌 계약 만료 / 조정신청 / 6년차+ FA 임박 저평가 주전)
   const expiringCore =
     p.category === '국내' &&
     p.contract.yearsRemaining <= 1 &&
     p.ability >= 78 &&
     gamesPlayedSeason >= 36 &&
-    p.serviceYears >= 6;
+    p.serviceYears >= 6 &&
+    p.salaryNegotiationStatus !== '협상완료';
   const negotiationFriction =
-    p.salaryNegotiationStatus === '조정신청' || p.contract.status === '만료';
+    p.salaryNegotiationStatus === '조정신청' ||
+    (career.phase === 'OFFSEASON' && p.contract.status === '만료');
   if (negotiationFriction || (expiringCore && p.contract.annualSalary < estimateFairAnnualSalary(p) * 0.78)) {
     causes.push('계약 문제');
     rawIncrease += negotiationFriction ? 10 : 6;
@@ -363,13 +374,15 @@ export function diagnosePlayerDissatisfaction(
     rawIncrease += teamStanding!.rank >= 9 ? 3 : 2;
   }
 
-  // 자연 완화 조건: 원인이 없거나 출전 기회를 꾸준히 얻고 있으면 점진적 감소
+  // 자연 완화 조건: 원인이 없거나 1군 핵심 보직(선발·타순·마무리/필승조)으로 꾸준히 기용 중이면 점진적 감소
   let rawDecay = 0;
   if (causes.length === 0) {
     const inActivePlay =
       p.rosterTier === '1군' &&
       (teamState.lineupOrder.includes(p.id) ||
         teamState.rotationOrder.includes(p.id) ||
+        (teamState.bullpenOrder.includes(p.id) &&
+          (p.pitchRole === '마무리' || p.pitchRole === '셋업맨' || p.pitchRole === '필승조')) ||
         (gamesPlayedSeason >= 6 && actualG / Math.max(1, gamesPlayedSeason) >= 0.4));
     rawDecay = inActivePlay ? 9 : 6;
     if (teamState.atmosphere === '좋음') rawDecay += 2;
