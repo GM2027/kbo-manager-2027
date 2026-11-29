@@ -155,7 +155,11 @@ function getPitcherSkills(
     p.pitchRepertoire?.throws === '좌투' || p.throws === 'L';
 
   // OOTP 세부 투구 능력치 76% + 종합 OVR(ability) 24% 앵커링
-  const anchorOvr = (rawSub: number): number => rawSub * 0.76 + base * 0.24;
+  // 84 이상 최상위 에이스 구간에는 완만한 체감 곡선(0.60x)을 적용해 순위 역전 없이 현실적인 KBO 에이스 ERA(1.95~2.55) 구현
+  const anchorOvr = (rawSub: number): number => {
+    const anchored = rawSub * 0.76 + base * 0.24;
+    return anchored > 84 ? 84 + (anchored - 84) * 0.60 : anchored;
+  };
 
   return {
     stuff: clamp(anchorOvr(num(opt?.stuff.cur, num(pt?.stuff, base))) + arsenalEdge + formAdj + focusStuff, 22, 99),
@@ -344,23 +348,46 @@ function selectNextReliever(
   if (available.length === 0) return null;
 
   const diff = ownScore - oppScore;
-  const pickByRole = (roles: string[]): Player | undefined =>
-    available.find((r) => roles.includes(r.pitchRole ?? '') || (roles.includes('마무리') && r.position === 'CL'));
+  // 동일 보직 내 연투·피로·누적 이닝이 적은 신선한 투수 우선 기용 (특정 셋업/마무리 130+이닝 혹사 방지)
+  const freshnessScore = (r: Player): number => {
+    const seasonOuts = (r.stats as { outs?: number } | undefined)?.outs ?? 0;
+    return (
+      (r.consecutivePitchDays ?? 0) * 28 +
+      (r.fatigue ?? 0) * 0.9 +
+      seasonOuts * 0.08 -
+      r.ability * 0.12
+    );
+  };
+  const pickByRole = (roles: string[]): Player | undefined => {
+    const matches = available.filter(
+      (r) => roles.includes(r.pitchRole ?? '') || (roles.includes('마무리') && r.position === 'CL')
+    );
+    if (matches.length === 0) return undefined;
+    return [...matches].sort((a, b) => freshnessScore(a) - freshnessScore(b))[0];
+  };
+  const nonCloserFallback = (): Player => {
+    const nonClosers = available.filter((r) => r.pitchRole !== '마무리' && r.position !== 'CL');
+    const pool = nonClosers.length > 0 ? nonClosers : available;
+    return [...pool].sort((a, b) => freshnessScore(a) - freshnessScore(b))[0];
+  };
 
-  // 9회+ 리드 1~3점 또는 동점: 마무리 우선 투입
+  // 9회+ 세이브 상황(1~3점 리드) 또는 동점: 마무리 우선 투입
   if (inning >= 9 && diff >= 0 && diff <= 3) {
-    return pickByRole(['마무리']) ?? pickByRole(['필승조', '셋업맨']) ?? available[0];
+    return pickByRole(['마무리']) ?? pickByRole(['셋업맨', '필승조']) ?? nonCloserFallback();
   }
-  // 7~8회 3점 이내 접전: 필승조/셋업맨 투입
-  if (inning >= 7 && Math.abs(diff) <= 3) {
-    return pickByRole(['필승조', '셋업맨']) ?? pickByRole(['중간', '중간계투']) ?? available[0];
+  // 7~8회 3점 이내 접전: 셋업맨·필승조 분업 투입 (8회는 셋업맨 우선, 7회는 필승조 우선)
+  if (inning === 8 && Math.abs(diff) <= 3) {
+    return pickByRole(['셋업맨', '필승조']) ?? pickByRole(['중간계투', '중간']) ?? nonCloserFallback();
   }
-  // 5회 이전 조기 강판: 롱릴리프 우선 투입
+  if (inning === 7 && Math.abs(diff) <= 3) {
+    return pickByRole(['필승조', '셋업맨']) ?? pickByRole(['중간계투', '중간']) ?? nonCloserFallback();
+  }
+  // 5회 이전 조기 강판: 롱릴리프 우선 투입 (마무리·셋업맨 보호)
   if (inning <= 5) {
-    return pickByRole(['롱릴리프']) ?? pickByRole(['추격조', '중간', '중간계투']) ?? available[0];
+    return pickByRole(['롱릴리프']) ?? pickByRole(['추격조', '중간계투', '중간']) ?? nonCloserFallback();
   }
-  // 점수 차 큰 경기: 추격조/중간계투 투입 (필승조·마무리 아낌)
-  return pickByRole(['추격조', '중간', '중간계투', '롱릴리프']) ?? available[available.length - 1];
+  // 점수 차 큰 경기(4점 이상) 또는 6회: 추격조/중간계투/롱릴리프 투입 (마무리·셋업맨 철저 보호)
+  return pickByRole(['추격조', '중간계투', '중간', '롱릴리프']) ?? nonCloserFallback();
 }
 
 function shouldHookCurrentPitcher(
@@ -377,37 +404,39 @@ function shouldHookCurrentPitcher(
   const pc = pitcherRt.line.PC;
   const opt = pitcherRt.player.ootpRatings?.pitching;
   const stamina = num(opt?.stamina, num(pitcherRt.player.v18Ratings?.pitching?.stamina_proxy, isStarter ? 68 : 48));
-  const starterFitAdj = isStarter && opt ? clamp((opt.starterFit - 68) * 0.18, -8, 5) : 0;
+  const starterFitAdj = isStarter && opt ? clamp((opt.starterFit - 68) * 0.16, -7, 4) : 0;
   const preFatigue = num(pitcherRt.player.fatigue, 0);
   const diff = ownScore - oppScore;
 
   if (isStarter) {
+    // 현대 KBO 선발 투구수 현실화 (정규시즌 최대 104구 · 포스트시즌 110구 → 에이스 연간 180~195이닝 분포)
     const pitchCap = clamp(
-      Math.round(88 + (stamina - 50) * 0.45 + starterFitAdj - preFatigue * 0.25 + (isPostseason ? 6 : 0)),
+      Math.round(85 + (stamina - 50) * 0.38 + starterFitAdj - preFatigue * 0.25 + (isPostseason ? 6 : 0)),
       72,
-      114
+      isPostseason ? 110 : 104
     );
     // 이닝 종료 시점 (outs === 0, 다음 이닝 시작 전 판단)
     if (outs === 0) {
-      if (pc >= pitchCap - 6) return true;
-      if (inning >= 7 && Math.abs(diff) <= 3 && pc >= pitchCap - 16) return true;
-      if (inning >= 8 && Math.abs(diff) <= 3 && pc >= 78) return true;
+      if (pc >= pitchCap - 5) return true;
+      if (inning >= 7 && pc >= 88) return true;
+      if (inning >= 7 && Math.abs(diff) <= 3 && pc >= pitchCap - 14) return true;
+      if (inning >= 8 && pc >= 78) return true;
       if (pitcherRt.line.R >= 5 && inning >= 5) return true;
       if (pitcherRt.line.R >= 6) return true;
       return false;
     }
     // 이닝 도중 강판 조건
-    if (pc >= pitchCap + 8) return true;
+    if (pc >= pitchCap + 7) return true;
     if (pitcherRt.runsInCurrentInning >= 4 && pc >= 50) return true;
     if (pitcherRt.line.R >= 6 && pc >= 55) return true;
     return false;
   }
 
-  // 불펜 투수 교체 판단
+  // 불펜 투수 교체 판단 (마무리·셋업맨·필승조 1이닝 분업 원칙: 3아웃 완료 시 교체 → 연간 55~72이닝 현실화)
   const isLong = pitcherRt.player.pitchRole === '롱릴리프';
   const isCloser = pitcherRt.player.pitchRole === '마무리' || pitcherRt.player.position === 'CL';
-  const relieverMaxPitches = isLong ? 48 : isCloser ? 30 : 28;
-  const maxOuts = isLong ? 7 : isCloser ? 4 : 4;
+  const relieverMaxPitches = isLong ? 46 : isCloser ? 26 : 24;
+  const maxOuts = isLong ? 6 : 3;
 
   if (outs === 0) {
     // 9회 세이브 상황에서 비마무리 투수가 올라와 있다면 마무리로 교체
@@ -969,33 +998,33 @@ export function simulateRealisticBaseballGame(
       // 포수 프레이밍(스트라이크 존 보정: 삼진 미세 상승, 볼넷 미세 감소 — 1회 반영)
       const framingDelta = (teamDefMetrics.catcherFraming - 64) * 0.00024;
 
-      // KBO 최근 3시즌 실측 분포 기반 타석 결과 확률 계산 (각 세부 능력치 직교 1회 반영 · OVR 변별력 강화)
+      // KBO 최근 3시즌 실측 분포 기반 타석 결과 확률 계산 (각 세부 능력치 직교 1회 반영 · OVR 변별력 + 에이스 ERA 현실화)
       // 1) 삼진(SO): 투수 구위 vs 타자 삼진 회피 (BABIP/컨택 미중복)
       const pSO = clamp(
-        0.194 + (pSkill.stuff - bSkill.avoidK - splitEdge * 0.45) * 0.0029 + framingDelta,
+        0.194 + (pSkill.stuff - bSkill.avoidK - splitEdge * 0.45) * 0.00265 + framingDelta,
         0.048,
-        0.44
+        0.42
       );
       // 2) 볼넷(BB) / 사구(HBP): 타자 선구안 vs 투수 제구력
       const pBB = clamp(
-        (0.088 + (bSkill.eye - pSkill.control) * 0.0022 - framingDelta * 0.8) * (0.94 + safeEnv * 0.06),
-        0.022,
+        (0.088 + (bSkill.eye - pSkill.control) * 0.0020 - framingDelta * 0.8) * (0.94 + safeEnv * 0.06),
+        0.024,
         0.22
       );
       const pHBP = clamp(0.012 + (68 - pSkill.control) * 0.00022, 0.005, 0.022);
-      // 3) 홈런(HR): 비선형 파워 곡선 — 저파워 타자의 과도한 홈런을 억제하고 고파워 거포(OVR 85+) 변별력 강화
+      // 3) 홈런(HR): 비선형 파워 곡선 — 저파워 타자 억제 + 고파워 거포 변별력 + 최상위 에이스 피홈런 하한 현실화
       const hrEdge = bSkill.hrPower - pSkill.hrPrevent + splitEdge * 0.3;
       const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 32) / 42, 0.16, 1.78), 1.38);
-      const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.0155, 0.5, 1.58);
+      const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.013, 0.70, 1.55);
       const pHR = clamp(
-        0.0205 *
+        0.0208 *
           batterPowerScale *
           pitcherHrSuppress *
-          clamp(1 + hrEdge * 0.0075, 0.55, 1.55) *
+          clamp(1 + hrEdge * 0.0068, 0.68, 1.52) *
           safePark *
           safeHrMult *
           safeEnv,
-        0.0015,
+        0.0018,
         0.098
       );
 
@@ -1008,12 +1037,12 @@ export function simulateRealisticBaseballGame(
         teamDefMetrics.infieldRange * gbShare + teamDefMetrics.outfieldRange * (1 - gbShare);
       const babip = clamp(
         (0.312 +
-          (bSkill.babip - pSkill.hitPrevent + splitEdge * 0.48) * 0.00245 -
-          (weightedRangeDef - 64) * 0.0012) *
+          (bSkill.babip - pSkill.hitPrevent + splitEdge * 0.48) * 0.00215 -
+          (weightedRangeDef - 64) * 0.00115) *
           (0.95 + safePark * 0.05) *
           (0.94 + safeEnv * 0.06),
-        0.175,
-        0.42
+        0.20,
+        0.415
       );
 
       const pHitBip = bipProb * babip;

@@ -248,6 +248,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     if (!target) return;
     const preview = previewContractSalaryCapImpact(career, {
       title: `${target.name} 차기 시즌 연봉 협상 승인 (연봉 ${amt.toFixed(2)}억 원)`,
+      beforeOverride: cap,
       items: [
         {
           existingPlayerId: target.id,
@@ -896,6 +897,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                               onClick={() => {
                                 const preview = previewContractSalaryCapImpact(career, {
                                   title: `${fp.name} ${quote.targetSeason}시즌 계약 유지(재계약) 승인`,
+                                  beforeOverride: cap,
                                   items: [
                                     {
                                       playerName: fp.name,
@@ -1134,6 +1136,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                           onClick={() => {
                             const preview = previewContractSalaryCapImpact(career, {
                               title: `${cand.playerName} 해외 복귀 영입 승인 (${years}년 총액 ${estTotal}억 원)`,
+                              beforeOverride: cap,
                               items: [
                                 {
                                   playerName: cand.playerName,

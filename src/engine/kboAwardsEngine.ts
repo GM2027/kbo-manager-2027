@@ -7,6 +7,7 @@ import {
   CareerSave,
   LiveAwardCandidate,
   ManagerOfYearAward,
+  MvpPressVoteEntry,
   PitcherStats,
   Player,
   PlayerAwardHonor,
@@ -1015,24 +1016,7 @@ export function computeNormalizedPitcherScore(player: Player): number {
   return Number(Math.max(0, Math.min(100, raw)).toFixed(1));
 }
 
-export interface MvpPressVoteEntry {
-  rank: number;
-  playerId: string;
-  playerName: string;
-  teamId: TeamId;
-  position: Position;
-  role: '투수' | '타자';
-  war: number;
-  statScore: number;
-  titleLabels: string[];
-  teamRank: number;
-  statSummary: string;
-  normalizedScore: number;
-  totalVotePoints: number;
-  firstPlaceVotes: number;
-  voteSharePct: number;
-  eligibilityNote: string;
-}
+export type { MvpPressVoteEntry };
 
 /**
  * 한국야구기자회 공식 정규시즌 MVP 투표 시뮬레이션 (100인 · KBO 공식 5순위 배점: 1위 8점 / 2위 4점 / 3위 3점 / 4위 2점 / 5위 1점)
@@ -1751,14 +1735,18 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
           teamId: mvpWinner.teamId,
           statSummary: `WAR ${mvpWinner.war.toFixed(1)} · ${mvpWinner.statSummary}`,
           normalizedScore: mvpWinner.normalizedScore,
+          war: mvpWinner.war,
           eligibilityNote: mvpWinner.eligibilityNote,
           candidateCount: mvpVoteResult.entries.length,
           votes: Math.min(100, Math.max(45, Math.round(mvpWinner.voteSharePct))),
           votePoints: mvpWinner.totalVotePoints,
+          voteSharePct: mvpWinner.voteSharePct,
           firstPlaceVotes: mvpWinner.firstPlaceVotes,
           voterCount: mvpVoteResult.voterCount,
         }
       : null,
+    mvpPressVotes: mvpVoteResult.entries.slice(0, 5),
+    mvpPressVoterCount: mvpVoteResult.voterCount,
     rookieOfYear: royVoteWinner
       ? {
           category: '신인왕',

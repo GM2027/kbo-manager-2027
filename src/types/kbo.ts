@@ -2022,6 +2022,25 @@ export interface ManagerOfYearAward {
   votes?: number;
 }
 
+export interface MvpPressVoteEntry {
+  rank: number;
+  playerId: string;
+  playerName: string;
+  teamId: TeamId;
+  position: Position;
+  role: '투수' | '타자';
+  war: number;
+  statScore: number;
+  titleLabels: string[];
+  teamRank: number;
+  statSummary: string;
+  normalizedScore: number;
+  totalVotePoints: number;
+  firstPlaceVotes: number;
+  voteSharePct: number;
+  eligibilityNote: string;
+}
+
 export interface SeasonAwards {
   season: number;
   championTeamId?: TeamId | null;
@@ -2029,6 +2048,10 @@ export interface SeasonAwards {
   koreanSeriesMvp?: AwardEntry | null;
   managerOfTheYear?: ManagerOfYearAward | null;
   mvp: AwardEntry | null;
+  /** 정규시즌 MVP 기자단 100인 투표 상위 결과 (1위 8점 · 2위 4점 · 3위 3점 · 4위 2점 · 5위 1점) */
+  mvpPressVotes?: MvpPressVoteEntry[];
+  /** 정규시즌 MVP 기자단 투표 참여 기자 수 */
+  mvpPressVoterCount?: number;
   rookieOfYear: AwardEntry | null;
   /** 신인왕 기자단 AI 투표 상위 결과 (1위 5점 · 2위 3점 · 3위 1점) */
   rookiePressVotes?: RookiePressVoteEntry[];

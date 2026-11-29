@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -67,18 +67,9 @@ import { getRookieDraftScheduleInfo } from '../engine/calendarEngine';
 import { getCurrentCareerDate, getDraftPickingTeamForSlot } from '../engine/salaryCapEngine';
 import { CareerSummaryItem, getLastSaveError, saveManualCareer } from '../storage/careerStorage';
 import { AppSettings, CareerSave, GameRecord, LockedGameLineupPlan, OffseasonStep, TeamId } from '../types/kbo';
-import { AnalyticsCenterView } from './AnalyticsCenterView';
 import { GameEventAnimationPayload, GameEventAnimations } from './GameEventAnimations';
-import { LeagueAcquisitionsView } from './LeagueAcquisitionsView';
 import { SeasonOpeningTransitionModal } from './SeasonOpeningTransitionModal';
 import { getPendingIncomingTradeOffers } from '../engine/incomingTradeEngine';
-import { DraftPostingAwardsView } from './DraftPostingAwardsView';
-import { FinancesSavesView } from './FinancesSavesView';
-import { GameEditorView } from './GameEditorView';
-import { KboAwardsCeremonyView } from './KboAwardsCeremonyView';
-import { LeagueHubView } from './LeagueHubView';
-import { NewsAndEventsView } from './NewsAndEventsView';
-import { OffseasonHubView } from './OffseasonHubView';
 import { OnboardingFlow } from './OnboardingFlow';
 import {
   FranchiseStarIcon,
@@ -87,19 +78,32 @@ import {
   PlayerForeignFlag,
 } from './PlayerStatusCompact';
 import { PlayerDetailModal } from './PlayerDetailModal';
-import { PostseasonView } from './PostseasonView';
-import { PreGameAnalysisView } from './PreGameAnalysisView';
-import { RosterLineupView } from './RosterLineupView';
 import { SeriesProgressModal } from './SeriesProgressModal';
-import { SeriesReportView } from './SeriesReportView';
 import { SoundSettingsModal } from './SoundSettingsPanel';
-import { StandingsAndScheduleView } from './StandingsAndScheduleView';
 import { TeamLogo } from './TeamLogo';
-import { TransactionsSubTab, TransactionsView } from './TransactionsView';
-import { AmateurAndOverseasView, AmateurSubTab } from './AmateurAndOverseasView';
+import type { TransactionsSubTab } from './TransactionsView';
+import type { AmateurSubTab } from './AmateurAndOverseasView';
 import { GlobalPlayerSearchModal } from './GlobalPlayerSearchModal';
 import { KoreanSeriesTrophyLogo } from './KoreanSeriesTrophyLogo';
-import { LeagueLifeHubSection } from './LeagueLifeHubSection';
+
+// Secondary tabs loaded on demand to shrink initial JS bundle and keep tab switching snappy.
+const AnalyticsCenterView = lazy(() => import('./AnalyticsCenterView').then((m) => ({ default: m.AnalyticsCenterView })));
+const LeagueAcquisitionsView = lazy(() => import('./LeagueAcquisitionsView').then((m) => ({ default: m.LeagueAcquisitionsView })));
+const DraftPostingAwardsView = lazy(() => import('./DraftPostingAwardsView').then((m) => ({ default: m.DraftPostingAwardsView })));
+const FinancesSavesView = lazy(() => import('./FinancesSavesView').then((m) => ({ default: m.FinancesSavesView })));
+const GameEditorView = lazy(() => import('./GameEditorView').then((m) => ({ default: m.GameEditorView })));
+const KboAwardsCeremonyView = lazy(() => import('./KboAwardsCeremonyView').then((m) => ({ default: m.KboAwardsCeremonyView })));
+const LeagueHubView = lazy(() => import('./LeagueHubView').then((m) => ({ default: m.LeagueHubView })));
+const NewsAndEventsView = lazy(() => import('./NewsAndEventsView').then((m) => ({ default: m.NewsAndEventsView })));
+const OffseasonHubView = lazy(() => import('./OffseasonHubView').then((m) => ({ default: m.OffseasonHubView })));
+const PostseasonView = lazy(() => import('./PostseasonView').then((m) => ({ default: m.PostseasonView })));
+const PreGameAnalysisView = lazy(() => import('./PreGameAnalysisView').then((m) => ({ default: m.PreGameAnalysisView })));
+const RosterLineupView = lazy(() => import('./RosterLineupView').then((m) => ({ default: m.RosterLineupView })));
+const SeriesReportView = lazy(() => import('./SeriesReportView').then((m) => ({ default: m.SeriesReportView })));
+const StandingsAndScheduleView = lazy(() => import('./StandingsAndScheduleView').then((m) => ({ default: m.StandingsAndScheduleView })));
+const TransactionsView = lazy(() => import('./TransactionsView').then((m) => ({ default: m.TransactionsView })));
+const AmateurAndOverseasView = lazy(() => import('./AmateurAndOverseasView').then((m) => ({ default: m.AmateurAndOverseasView })));
+const LeagueLifeHubSection = lazy(() => import('./LeagueLifeHubSection').then((m) => ({ default: m.LeagueLifeHubSection })));
 import {
   completeAndAdvanceOffseason8Step,
   getClubTitleCount,
@@ -2726,6 +2730,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           )}
 
+          <Suspense
+            fallback={
+              <div className="gm-card p-8 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
+                화면 불러오는 중...
+              </div>
+            }
+          >
           {activeTab === 'pregame' && (
             <PreGameAnalysisView
               career={career}
@@ -3062,6 +3073,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               )}
             </div>
           )}
+          </Suspense>
             </motion.div>
           </AnimatePresence>
         </main>

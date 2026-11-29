@@ -360,8 +360,7 @@ export function buildRealisticPitchingPlan(
                 !rotIds.has(p.id) &&
                 p.id !== freshLongReliever?.id &&
                 (normalizeBullpenRole(p.pitchRole) === '중간계투' ||
-                  normalizeBullpenRole(p.pitchRole) === '추격조' ||
-                  normalizeBullpenRole(p.pitchRole) === '필승조') &&
+                  normalizeBullpenRole(p.pitchRole) === '추격조') &&
                 getPitcherRestDays(p, date, round) >= 2 &&
                 (p.consecutivePitchDays ?? 0) === 0 &&
                 p.fatigue < 35
@@ -395,7 +394,7 @@ export function buildRealisticPitchingPlan(
     }
   }
 
-  // Emergency fallback if rotation had 0 healthy starters
+  // Emergency fallback if rotation had 0 healthy starters (never pull closer/setup into starting role if any other arm exists)
   if (!starter) {
     const rotSet = new Set(tState.rotationOrder);
     const subSp = Object.values(career.players)
@@ -406,7 +405,16 @@ export function buildRealisticPitchingPlan(
           !rotSet.has(p.id) &&
           isPitcherEligibleForGame(career, p, isPostseason, isOnNationalDuty)
       )
-      .sort((a, b) => (b.position === 'SP' ? 12 : 0) + b.ability - ((a.position === 'SP' ? 12 : 0) + a.ability))[0];
+      .sort((a, b) => {
+        const aCloserPen = normalizeBullpenRole(a.pitchRole) === '마무리' || normalizeBullpenRole(a.pitchRole) === '셋업맨' ? -30 : 0;
+        const bCloserPen = normalizeBullpenRole(b.pitchRole) === '마무리' || normalizeBullpenRole(b.pitchRole) === '셋업맨' ? -30 : 0;
+        return (
+          (b.position === 'SP' ? 16 : 0) +
+          b.ability +
+          bCloserPen -
+          ((a.position === 'SP' ? 16 : 0) + a.ability + aCloserPen)
+        );
+      })[0];
     starter =
       subSp ??
       eligibleFirstTeam[0] ??
@@ -420,8 +428,8 @@ export function buildRealisticPitchingPlan(
     throw new Error(`No available pitcher for team ${teamId}`);
   }
 
-  // Build available bullpen pool
-  const bullpenPool = tState.bullpenOrder
+  // Build available bullpen pool (정규시즌 3연투·과피로 불펜 보호: 2연투 이상이거나 피로 44+ 투수는 가용 인원 충분 시 휴식 부여)
+  const rawBullpenPool = tState.bullpenOrder
     .map((id) => career.players[id])
     .filter(
       (p): p is Player =>
@@ -433,6 +441,14 @@ export function buildRealisticPitchingPlan(
             isPitcherEligibleForGame(career, p, isPostseason, isOnNationalDuty)
         )
     );
+
+  const restedBullpen = !isPostseason
+    ? rawBullpenPool.filter(
+        (p) => (p.consecutivePitchDays ?? 0) < 2 && (p.fatigue ?? 0) < 44
+      )
+    : rawBullpenPool;
+
+  const bullpenPool = restedBullpen.length >= 3 ? [...restedBullpen] : [...rawBullpenPool];
 
   // Postseason flexible bullpen: rested 4th/5th starters not pitching today can join bullpen as multi-inning weapons
   if (isPostseason) {

@@ -272,8 +272,17 @@ export function generate150DraftCandidates(
       continue;
     }
 
+    // 1라운드 상위권에도 즉시전력감 대졸 유망주(예: 4·8·14·20순위권) 현실 배치
     const originType: '고졸' | '대학' | '독립리그' =
-      id <= 88 ? '고졸' : id <= 132 ? '대학' : '독립리그';
+      id <= 25
+        ? id === 4 || id === 8 || id === 14 || id === 20 || id === 24
+          ? '대학'
+          : '고졸'
+        : id <= 88
+        ? '고졸'
+        : id <= 132
+        ? '대학'
+        : '독립리그';
 
     // 현실적인 신인 나이 다양화: 고졸(18~19), 대학 얼리/졸업(20~24), 독립리그(21~26)
     const age =
@@ -316,8 +325,9 @@ export function generate150DraftCandidates(
     const slot = POSITIONS_POOL[rng.int(0, POSITIONS_POOL.length - 1)];
     // 기존 실제 KBO 선수와 동일한 통합 능력치 평가 엔진(ratingEvaluationEngine) 적용
     const rawRoll = rng.next();
-    const tierScore = id <= 12 ? 0.66 + rawRoll * 0.34 : id <= 35 ? 0.35 + rawRoll * 0.45 : rawRoll * 0.68;
-    const isSuperRareElite = id <= 8 && elite90PotCount < 2 && rng.next() < 0.16;
+    const tierScore = id <= 12 ? 0.68 + rawRoll * 0.32 : id <= 35 ? 0.35 + rawRoll * 0.45 : rawRoll * 0.68;
+    const isSuperRareElite =
+      id <= 6 && elite90PotCount < 2 && (id === 1 || rng.next() < 0.28);
     if (isSuperRareElite) elite90PotCount += 1;
     const unifiedRookie = evaluateUnifiedRookieDraftRatings({
       originType,
@@ -348,8 +358,8 @@ export function generate150DraftCandidates(
         ? slot.role === '투수'
           ? '초특급 에이스감'
           : '초특급 5툴 거포'
-        : ability >= 56 && originType !== '고졸'
-        ? '즉시전력감'
+        : ability >= 60
+        ? '1군 즉시전력감'
         : potential >= 88
         ? '최상위 잠재력'
         : slot.role === '투수'
@@ -378,7 +388,7 @@ export function generate150DraftCandidates(
     // Scouting uncertainty: top 12 candidates are well-scouted ('보통'), deeper prospects have wider fog-of-war ('미확인')
     const scoutAccuracy: DraftCandidate['scoutAccuracy'] = id <= 15 ? '보통' : '미확인';
     const errRange = scoutAccuracy === '보통' ? 3 : 7;
-    const scoutedAbility = Math.max(35, Math.min(70, ability + rng.int(-errRange, errRange)));
+    const scoutedAbility = Math.max(35, Math.min(74, ability + rng.int(-errRange, errRange)));
     const scoutedPotential = Math.max(
       scoutedAbility + 6,
       Math.min(96, potential + rng.int(-errRange, errRange))

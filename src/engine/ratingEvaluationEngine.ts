@@ -323,21 +323,32 @@ export function evaluateUnifiedRookieDraftRatings(params: {
   jitter: number; // 0..1
 }): { ability: number; potential: number; tier: string } {
   const collegeBoost =
-    params.originType === '대학' ? 3 : params.originType === '독립리그' ? 2 : 0;
-  const ability = Math.round(clamp(38 + params.tierScore * 15 + collegeBoost, 39, 57));
+    params.originType === '대학' ? 4 : params.originType === '독립리그' ? 3 : 0;
+
+  // 현실적인 KBO 1라운드 즉시전력감 반영 (최상위 1R: OVR 58~68 / 2~3R: 50~59 / 하위 라운드: 40~53 육성형)
+  let ability: number;
+  if (params.isSuperRareElite) {
+    ability = Math.round(clamp(63 + params.tierScore * 4 + (params.originType === '대학' ? 2 : 0), 63, 68));
+  } else if (params.rankIndex <= 10) {
+    ability = Math.round(clamp(54 + params.tierScore * 9 + collegeBoost, 56, 66));
+  } else if (params.rankIndex <= 35) {
+    ability = Math.round(clamp(46 + params.tierScore * 10 + collegeBoost, 48, 59));
+  } else {
+    ability = Math.round(clamp(38 + params.tierScore * 13 + collegeBoost, 39, 54));
+  }
 
   let potential: number;
   if (params.isSuperRareElite) {
-    potential = Math.round(clamp(88 + params.jitter * 4, 88, 92));
+    potential = Math.round(clamp(89 + params.jitter * 4, 89, 93));
   } else if (params.rankIndex <= 12) {
-    potential = Math.round(clamp(80 + params.jitter * 7, 80, 87));
+    potential = Math.round(clamp(81 + params.jitter * 7, 81, 88));
   } else if (params.rankIndex <= 35) {
-    potential = Math.round(clamp(73 + params.jitter * 8, 73, 81));
+    potential = Math.round(clamp(74 + params.jitter * 8, 74, 82));
   } else {
     const baseGap = params.originType === '고졸' ? 20 : params.originType === '대학' ? 14 : 11;
-    potential = Math.round(clamp(ability + baseGap + params.jitter * 8, Math.max(63, ability + 8), 75));
+    potential = Math.round(clamp(ability + baseGap + params.jitter * 8, Math.max(63, ability + 8), 76));
   }
-  potential = Math.max(ability + 8, Math.min(92, potential));
+  potential = Math.max(ability + 8, Math.min(93, potential));
 
   return {
     ability,

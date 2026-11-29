@@ -2088,9 +2088,14 @@ function simulateRegularGames(
         t.rotationOrder = t.rotationOrder.filter((id) => id !== injP.id);
         t.bullpenOrder = t.bullpenOrder.filter((id) => id !== injP.id);
 
+        const needsSp = injP.role === '투수' && t.rotationOrder.length < 5;
         const replacement = teamPlayers
           .filter((c) => c.rosterTier === '2군' && c.role === injP.role && !c.injury)
-          .sort((a, b) => b.ability - a.ability)[0];
+          .sort((a, b) => {
+            const aSpBonus = needsSp && a.position === 'SP' ? 14 : 0;
+            const bSpBonus = needsSp && b.position === 'SP' ? 14 : 0;
+            return b.ability + bSpBonus - (a.ability + aSpBonus);
+          })[0];
         if (replacement) {
           replacement.rosterTier = '1군';
           replacement.gameDayActive = true;
