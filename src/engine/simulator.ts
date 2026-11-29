@@ -342,6 +342,8 @@ export function ensureSeasonPlayerArcsInPlace(career: CareerSave): void {
         p.rosterTier = '1군';
         p.gameDayActive = true;
         // 1군 인원 균형 유지: 같은 역할의 최약체 비신인 1군 선수를 2군으로 조정
+        // (불펜 신인 승격 시 선발 로테이션 투수를 강등해 4인 로테이션이 되는 버그 방지)
+        const rookieIsStarter = p.role === '투수' && (p.position === 'SP' || p.pitchRole === '선발');
         const demoteCandidate = Object.values(career.players)
           .filter(
             (x) =>
@@ -350,7 +352,8 @@ export function ensureSeasonPlayerArcsInPlace(career: CareerSave): void {
               x.role === p.role &&
               x.rosterTier === '1군' &&
               x.category === '국내' &&
-              !x.rookieEligibility?.eligible
+              !x.rookieEligibility?.eligible &&
+              !(p.role === '투수' && !rookieIsStarter && t.rotationOrder.includes(x.id))
           )
           .sort((a, b) => a.ability - b.ability)[0];
         if (demoteCandidate) {
@@ -603,6 +606,9 @@ export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): voi
       return p.ability + p.form * 1.4 + eraBonus + arc * 0.65 + rookieDevBonus - Math.max(0, p.fatigue - 55) * 0.14;
     };
 
+    // AI 구단 5인 선발 로테이션 자동 복구 (부상·강등으로 3~4인 로테이션 고착 및 35+선발/롱릴리프 20선발 방지)
+    ensureAiFiveManRotationInPlace(career, tid);
+
     const rotPlayers = t.rotationOrder
       .map((id) => career.players[id])
       .filter((p): p is Player => Boolean(p && p.teamId === tid && !p.injury));
@@ -630,14 +636,73 @@ export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): voi
         if (rotIdx >= 0) {
           bestAltSp.rosterTier = '1군';
           bestAltSp.gameDayActive = true;
+          bestAltSp.pitchRole = '선발';
           t.bullpenOrder = t.bullpenOrder.filter((id) => id !== bestAltSp.id);
           t.rotationOrder[rotIdx] = bestAltSp.id;
+          strugglingSp.pitchRole = '롱릴리프';
           if (!t.bullpenOrder.includes(strugglingSp.id)) {
             t.bullpenOrder.push(strugglingSp.id);
           }
         }
       }
     }
+  }
+}
+
+/**
+ * AI 구단의 5인 선발 로테이션 정원을 상시 유지 (결원 발생 시 1군 롱릴리프/2군 SP 우선 보충)
+ */
+function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
+  if (tid === career.playerTeamId) return;
+  const t = career.teams[tid];
+  if (!t) return;
+
+  // 부상·2군·이적 등으로 비활성화된 선발 ID 정리
+  t.rotationOrder = t.rotationOrder.filter((id) => {
+    const sp = career.players[id];
+    return Boolean(
+      sp &&
+        sp.teamId === tid &&
+        sp.role === '투수' &&
+        sp.rosterTier === '1군' &&
+        !sp.injury &&
+        canPlayerAppearInFirstTeam(sp)
+    );
+  });
+
+  if (t.rotationOrder.length >= 5) return;
+
+  const rotSet = new Set(t.rotationOrder);
+  const candidates = Object.values(career.players)
+    .filter(
+      (p) =>
+        p.teamId === tid &&
+        p.role === '투수' &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+        !p.injury &&
+        !rotSet.has(p.id) &&
+        p.pitchRole !== '마무리' &&
+        p.pitchRole !== '셋업맨' &&
+        canPlayerAppearInFirstTeam(p)
+    )
+    .sort((a, b) => {
+      const spScore = (x: Player): number => {
+        const isSp = x.position === 'SP' || x.pitchRole === '선발' ? 22 : 0;
+        const isLong = x.pitchRole === '롱릴리프' ? 10 : 0;
+        const stamina = x.ootpRatings?.pitching?.stamina ?? x.v18Ratings?.pitching?.stamina_proxy ?? 52;
+        return x.ability + isSp + isLong + (stamina - 50) * 0.25 + x.form * 0.8;
+      };
+      return spScore(b) - spScore(a);
+    });
+
+  for (const cand of candidates) {
+    if (t.rotationOrder.length >= 5) break;
+    cand.rosterTier = '1군';
+    cand.gameDayActive = true;
+    cand.pitchRole = '선발';
+    t.bullpenOrder = t.bullpenOrder.filter((id) => id !== cand.id);
+    t.rotationOrder.push(cand.id);
+    rotSet.add(cand.id);
   }
 }
 
@@ -2100,8 +2165,12 @@ function simulateRegularGames(
           replacement.rosterTier = '1군';
           replacement.gameDayActive = true;
           if (replacement.role === '투수') {
-            if (t.rotationOrder.length < 5) t.rotationOrder.push(replacement.id);
-            else t.bullpenOrder.push(replacement.id);
+            if (t.rotationOrder.length < 5) {
+              replacement.pitchRole = '선발';
+              t.rotationOrder.push(replacement.id);
+            } else {
+              t.bullpenOrder.push(replacement.id);
+            }
           } else if (t.lineupOrder.length < 9) {
             t.lineupOrder.push(replacement.id);
             t.lineupPositions[replacement.id] = replacement.position;
@@ -2110,6 +2179,8 @@ function simulateRegularGames(
           }
         }
       }
+      // 매 라운드 부상·복귀 이후 AI 5선발 정원 보장
+      ensureAiFiveManRotationInPlace(next, tid);
     }
 
     // AI 감독 경기력·컨디션 기반 주기적 라인업/선발 로테이션 조정 (매 9경기)

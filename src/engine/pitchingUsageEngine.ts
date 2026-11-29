@@ -169,10 +169,11 @@ export function assignTeamBullpenRolesInPlace(
 
   const remaining = () => bullpen.filter((p) => !assigned.has(p.id));
 
-  // 1) 마무리 (CL 우선 -> 최고 레버리지)
+  // 1) 마무리 (지정 pitchRole='마무리' 최우선 -> CL 포지션 -> 최고 레버리지)
   if (!hasRole('마무리')) {
     const closer =
-      remaining().find((p) => p.pitchRole === '마무리' || p.position === 'CL') ??
+      remaining().find((p) => p.pitchRole === '마무리') ??
+      remaining().find((p) => p.position === 'CL') ??
       [...remaining()].sort((a, b) => scoreLeverage(b) - scoreLeverage(a))[0];
     if (closer) {
       closer.pitchRole = '마무리';
@@ -1444,6 +1445,12 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
           suEra !== null &&
           suEra <= 3.1
         ) {
+          // 단일 마무리 보직 보장: 기존 마무리와 다른 중복 마무리 후보를 정리 후 셋업맨 승격
+          for (const bp of bullpen) {
+            if (bp.id !== setup.id && bp.pitchRole === '마무리') {
+              bp.pitchRole = '필승조';
+            }
+          }
           closer.pitchRole = '필승조';
           closer.dissatisfaction = Math.min(100, (closer.dissatisfaction ?? 20) + 12);
           setup.pitchRole = '마무리';

@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { audioManager } from './audio/audioManager';
 import { ClubIntroAnimation } from './components/ClubIntroAnimation';
 import { Dashboard } from './components/Dashboard';
-import { GameEditorView } from './components/GameEditorView';
-import { NewGameWizard } from './components/NewGameWizard';
 import { TitleScreen } from './components/TitleScreen';
+
+// 에디터 및 새 게임 마법사를 온디맨드 청크로 분리 (GameEditorView 중복 번들 경고 제거 + 초기 타이틀 로딩 단축)
+const GameEditorView = lazy(() =>
+  import('./components/GameEditorView').then((m) => ({ default: m.GameEditorView }))
+);
+const NewGameWizard = lazy(() =>
+  import('./components/NewGameWizard').then((m) => ({ default: m.NewGameWizard }))
+);
 import { createNewCareer } from './data/newGameTemplate';
 import { TEAM_UI_THEMES } from './data/realKboHistories';
 import {
@@ -206,13 +212,21 @@ export default function App() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
           >
-            <NewGameWizard
-              defaultEditorEnabled={settings.editorDefaultEnabled ?? false}
-              onCancel={() => setScreen('TITLE')}
-              onOpenPreGameEditor={() => handleOpenPreGameEditor('NEW_GAME')}
-              onConfirmStart={handleConfirmNewGame}
-              onPreviewTeamColor={setPreviewTeamId}
-            />
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center text-xs font-semibold text-slate-500">
+                  새 커리어 준비 중...
+                </div>
+              }
+            >
+              <NewGameWizard
+                defaultEditorEnabled={settings.editorDefaultEnabled ?? false}
+                onCancel={() => setScreen('TITLE')}
+                onOpenPreGameEditor={() => handleOpenPreGameEditor('NEW_GAME')}
+                onConfirmStart={handleConfirmNewGame}
+                onPreviewTeamColor={setPreviewTeamId}
+              />
+            </Suspense>
           </motion.div>
         )}
 
@@ -227,13 +241,21 @@ export default function App() {
           >
             <div className="h-1 w-full team-banner-grad" />
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
-              <GameEditorView
-                mode="PREGAME"
-                onClose={() => {
-                  setScreen(preGameEditorReturnTo);
-                  setRefreshTick((t) => t + 1);
-                }}
-              />
+              <Suspense
+                fallback={
+                  <div className="gm-card p-8 text-center text-xs font-semibold text-slate-500">
+                    에디터 불러오는 중...
+                  </div>
+                }
+              >
+                <GameEditorView
+                  mode="PREGAME"
+                  onClose={() => {
+                    setScreen(preGameEditorReturnTo);
+                    setRefreshTick((t) => t + 1);
+                  }}
+                />
+              </Suspense>
             </div>
           </motion.div>
         )}

@@ -359,21 +359,33 @@ function selectNextReliever(
     );
   };
   const pickByRole = (roles: string[]): Player | undefined => {
-    const matches = available.filter(
-      (r) => roles.includes(r.pitchRole ?? '') || (roles.includes('마무리') && r.position === 'CL')
-    );
+    const matches = available.filter((r) => roles.includes(r.pitchRole ?? ''));
     if (matches.length === 0) return undefined;
     return [...matches].sort((a, b) => freshnessScore(a) - freshnessScore(b))[0];
   };
+  // 현재 보직이 '마무리'로 지정된 투수를 최우선 기용 (보직 변경된 과거 CL 포지션 투수의 세이브 탈취 방지)
+  const pickCloser = (): Player | undefined => {
+    const designated = available.filter((r) => r.pitchRole === '마무리');
+    if (designated.length > 0) {
+      return [...designated].sort((a, b) => freshnessScore(a) - freshnessScore(b))[0];
+    }
+    const clFallback = available.filter((r) => !r.pitchRole && r.position === 'CL');
+    if (clFallback.length > 0) {
+      return [...clFallback].sort((a, b) => freshnessScore(a) - freshnessScore(b))[0];
+    }
+    return undefined;
+  };
   const nonCloserFallback = (): Player => {
-    const nonClosers = available.filter((r) => r.pitchRole !== '마무리' && r.position !== 'CL');
+    const nonClosers = available.filter(
+      (r) => r.pitchRole !== '마무리' && !(!r.pitchRole && r.position === 'CL')
+    );
     const pool = nonClosers.length > 0 ? nonClosers : available;
     return [...pool].sort((a, b) => freshnessScore(a) - freshnessScore(b))[0];
   };
 
-  // 9회+ 세이브 상황(1~3점 리드) 또는 동점: 마무리 우선 투입
+  // 9회+ 세이브 상황(1~3점 리드) 또는 동점: 지정 마무리 최우선 투입
   if (inning >= 9 && diff >= 0 && diff <= 3) {
-    return pickByRole(['마무리']) ?? pickByRole(['셋업맨', '필승조']) ?? nonCloserFallback();
+    return pickCloser() ?? pickByRole(['셋업맨', '필승조']) ?? nonCloserFallback();
   }
   // 7~8회 3점 이내 접전: 셋업맨·필승조 분업 투입 (8회는 셋업맨 우선, 7회는 필승조 우선)
   if (inning === 8 && Math.abs(diff) <= 3) {
@@ -434,7 +446,9 @@ function shouldHookCurrentPitcher(
 
   // 불펜 투수 교체 판단 (마무리·셋업맨·필승조 1이닝 분업 원칙: 3아웃 완료 시 교체 → 연간 55~72이닝 현실화)
   const isLong = pitcherRt.player.pitchRole === '롱릴리프';
-  const isCloser = pitcherRt.player.pitchRole === '마무리' || pitcherRt.player.position === 'CL';
+  const isCloser =
+    pitcherRt.player.pitchRole === '마무리' ||
+    (!pitcherRt.player.pitchRole && pitcherRt.player.position === 'CL');
   const relieverMaxPitches = isLong ? 46 : isCloser ? 26 : 24;
   const maxOuts = isLong ? 6 : 3;
 
@@ -492,26 +506,30 @@ function maybePinchHit(
 
   // 접전 후반(7~9회+, -3..+1점, 주자 있음) 하위 타선 또는 피로한 타자 대타 교체
   const isCloseClutch = Math.abs(diff) <= 3 && diff <= 1 && (runnersCount > 0 || inning >= 8) && slotIdx >= 5;
-  // 대량 점수차(7점 이상, 8회+) 후보 선수 실전 기회 부여
-  const isBlowout = Math.abs(diff) >= 7 && inning >= 8;
+  // 대량 점수차(6점 이상, 8회+) 후보 선수 실전 기회 부여
+  const isBlowout = Math.abs(diff) >= 6 && inning >= 8;
 
   if (!isCloseClutch && !isBlowout) return;
   if (isCloseClutch && rng.next() > 0.34) return;
-  if (isBlowout && rng.next() > 0.25) return;
+  if (isBlowout && rng.next() > 0.30) return;
 
   const candidates = batSide.benchPool.filter((b) => !batSide.removedIds.has(b.id) && !b.injury);
   if (candidates.length === 0) return;
 
-  // 수비 이닝을 이어받아야 하므로 주/보조 포지션 숙련도와 타격력을 함께 고려해 대타 후보 선정
+  // 수비 이닝을 이어받아야 하므로 주/보조 포지션 숙련도·컨디션·타격력을 함께 고려해 대타 후보 선정
   candidates.sort((a, b) => {
     const profA = curSlot.pos === 'DH' ? 88 : getPositionProficiency(a, curSlot.pos);
     const profB = curSlot.pos === 'DH' ? 88 : getPositionProficiency(b, curSlot.pos);
     const penA = curSlot.pos === 'C' && profA < 45 ? -40 : profA < 45 ? -10 : 0;
     const penB = curSlot.pos === 'C' && profB < 45 ? -40 : profB < 45 ? -10 : 0;
     if (isBlowout) {
-      return (a.age - penA * 0.25) - (b.age - penB * 0.25);
+      const gA = ((a.stats as { G?: number } | undefined)?.G ?? 0) * 0.4;
+      const gB = ((b.stats as { G?: number } | undefined)?.G ?? 0) * 0.4;
+      return (a.age + gA - penA * 0.25) - (b.age + gB - penB * 0.25);
     }
-    return (b.ability + penB + profB * 0.08) - (a.ability + penA + profA * 0.08);
+    const scoreA = a.ability + a.form * 0.9 - a.fatigue * 0.08 + penA + profA * 0.08;
+    const scoreB = b.ability + b.form * 0.9 - b.fatigue * 0.08 + penB + profB * 0.08;
+    return scoreB - scoreA;
   });
   const sub = candidates[0];
   if (curSlot.pos === 'C' && getPositionProficiency(sub, 'C') < 45) return;
@@ -535,6 +553,77 @@ function maybePinchHit(
   );
 }
 
+function maybePinchRun(
+  batSide: SideRuntime,
+  runner: RunnerOnBase | null,
+  baseNum: 1 | 2,
+  inning: number,
+  ownScore: number,
+  oppScore: number,
+  rng: SeededRng
+): RunnerOnBase | null {
+  if (!runner || inning < 7 || batSide.benchPool.length === 0) return runner;
+  const diff = ownScore - oppScore;
+  // 7~9회+ 2점 차 이내 접전(동점/역전/쐐기 득점이 중요한 상황)에서 발 느린 주자를 빠른 대주자로 교체
+  if (Math.abs(diff) > 2 || diff > 1) return runner;
+  if (runner.speed > 58) return runner;
+
+  const triggerProb = inning >= 8 ? 0.42 : 0.24;
+  if (rng.next() > triggerProb) return runner;
+
+  const runnerSlotIdx = batSide.activeLineup.findIndex((s) => s.player.id === runner.batterId);
+  if (runnerSlotIdx < 0) return runner;
+  const runnerSlot = batSide.activeLineup[runnerSlotIdx];
+  const oldPlayer = runnerSlot.player;
+
+  const candidates = batSide.benchPool
+    .filter((b) => {
+      if (batSide.removedIds.has(b.id) || b.injury) return false;
+      const bSkills = getBatterSkills(b, 0, 0);
+      if (bSkills.speed < Math.max(58, runner.speed + 8)) return false;
+      // 포수 자리 대주자는 포수 수비가 가능한 백업이 있을 때만 교체 (무포수 사고 방지)
+      if (runnerSlot.pos === 'C' && getPositionProficiency(b, 'C') < 55) return false;
+      if (runnerSlot.pos !== 'DH' && runnerSlot.pos !== 'C' && getPositionProficiency(b, runnerSlot.pos) < 40) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const sa = getBatterSkills(a, 0, 0);
+      const sb = getBatterSkills(b, 0, 0);
+      return sb.speed * 0.65 + sb.stealAbility * 0.35 - (sa.speed * 0.65 + sa.stealAbility * 0.35);
+    });
+
+  const sub = candidates[0];
+  if (!sub) return runner;
+
+  const subSkills = getBatterSkills(sub, 0, 0);
+  batSide.removedIds.add(oldPlayer.id);
+  batSide.benchPool = batSide.benchPool.filter((b) => b.id !== sub.id);
+  batSide.activeLineup[runnerSlotIdx] = {
+    player: sub,
+    pos: runnerSlot.pos,
+    slotIndex: runnerSlotIdx,
+  };
+  if (!batSide.batterMap.has(sub.id)) {
+    const line = createEmptyBatterLine(sub, runnerSlot.pos, runnerSlotIdx + 1, false, inning, '대주자', oldPlayer);
+    batSide.batterMap.set(sub.id, line);
+    batSide.batterOrder.push(sub.id);
+  }
+  batSide.substitutionNotes.push(
+    `${inning}회 대주자: ${oldPlayer.name} → ${sub.name} (${baseNum}루)`
+  );
+  // 야구 규칙 준수: 원래 출루를 허용한 투수(responsiblePitcherId)와 자책 여부(isEarned)는 그대로 승계
+  return {
+    ...runner,
+    batterId: sub.id,
+    speed: subSkills.speed,
+    stealTendency: subSkills.stealTendency,
+    stealAbility: subSkills.stealAbility,
+    baserunning: subSkills.baserunning,
+  };
+}
+
 function maybeDefensiveSub(
   defSide: SideRuntime,
   inning: number,
@@ -545,7 +634,7 @@ function maybeDefensiveSub(
   if (inning < 8 || defSide.benchPool.length === 0) return;
   const diff = ownScore - oppScore;
   if (diff < 1 || diff > 3) return;
-  if (rng.next() > 0.22) return;
+  if (rng.next() > 0.34) return;
 
   // 수비력이 가장 낮은 주전(DH 제외 · 포지션 숙련도 페널티 반영) 1명을 주/보조 포지션 수비형 벤치 선수로 교체
   const fieldSlots = defSide.activeLineup.filter((s) => s.pos !== 'DH');
@@ -563,7 +652,7 @@ function maybeDefensiveSub(
       (b) =>
         !defSide.removedIds.has(b.id) &&
         !b.injury &&
-        getPositionProficiency(b, weakSlot.pos) >= (weakSlot.pos === 'C' ? 60 : 55)
+        getPositionProficiency(b, weakSlot.pos) >= (weakSlot.pos === 'C' ? 60 : 52)
     )
     .sort(
       (a, b) =>
@@ -572,7 +661,7 @@ function maybeDefensiveSub(
     )[0];
   if (!sub) return;
   const subDef = computeEffectiveFieldingAtPosition(sub, weakSlot.pos).effectiveFielding;
-  if (subDef < weakDef + 4) return;
+  if (subDef < weakDef + 2) return;
 
   defSide.removedIds.add(weakSlot.player.id);
   defSide.benchPool = defSide.benchPool.filter((b) => b.id !== sub.id);
@@ -925,6 +1014,16 @@ export function simulateRealisticBaseballGame(
       const pitcherRt = defSide.currentPitcher;
       const pitcher = pitcherRt.player;
       const pitcherLine = pitcherRt.line;
+
+      // 승부처 후반 대주자 점검 (득점권 2루 우선 → 1루 순)
+      if (inning >= 7 && (base2 || base1)) {
+        if (base2) {
+          base2 = maybePinchRun(batSide, base2, 2, inning, batScoreNow, defScoreNow, rng);
+        }
+        if (base1) {
+          base1 = maybePinchRun(batSide, base1, 1, inning, batScoreNow, defScoreNow, rng);
+        }
+      }
 
       // 도루 시도 판정 (OOTP 도루 시도 성향 vs 투수 주자 견제 + 포수 송구/도루 저지)
       const pitcherHold = num(pitcher.ootpRatings?.pitching?.holdRunner, 60);
