@@ -20,8 +20,10 @@ import {
   buildBattingProfile,
   buildPitchRepertoire,
   buildPlayerAgent,
+  changePlayerUniformNumber,
   computeFaQualification,
   computePlayerTradeValue,
+  getAvailableUniformNumbers,
 } from '../engine/deepFranchise';
 import {
   evaluateFranchiseStar,
@@ -100,9 +102,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   onComparePlayer,
 }) => {
   const [scoutNotice, setScoutNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [editingNumber, setEditingNumber] = useState(false);
+  const [numberInput, setNumberInput] = useState('');
 
   useEffect(() => {
     setScoutNotice(null);
+    setEditingNumber(false);
+    setNumberInput('');
   }, [playerId]);
   useEffect(() => {
     if (!playerId) return;
@@ -180,6 +186,35 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     }
   };
 
+  const canEditUniformNumber =
+    Boolean(onUpdateCareer) &&
+    player.teamId === career.playerTeamId &&
+    player.rosterTier !== '은퇴' &&
+    player.rosterTier !== '해외이적' &&
+    player.rosterTier !== 'FA';
+
+  const availableUniformNums = canEditUniformNumber && editingNumber
+    ? getAvailableUniformNumbers(career, player.id)
+    : [];
+
+  const handleSaveUniformNumber = (targetNum: number) => {
+    if (!onUpdateCareer) return;
+    try {
+      const { nextCareer } = changePlayerUniformNumber(career, player.id, targetNum);
+      onUpdateCareer(nextCareer);
+      setEditingNumber(false);
+      setScoutNotice({
+        type: 'ok',
+        text: `${player.name} 선수의 등번호를 #${targetNum}번으로 변경했습니다.`,
+      });
+    } catch (err) {
+      setScoutNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '등번호 변경 오류',
+      });
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-4"
@@ -199,6 +234,19 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   <span className="font-mono-stats text-sm font-extrabold text-orange-600 dark:text-orange-400">
                     #{player.uniformNumber}
                   </span>
+                )}
+                {canEditUniformNumber && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingNumber((v) => !v);
+                      setNumberInput(String(player.uniformNumber ?? ''));
+                    }}
+                    className="px-1.5 py-0.5 rounded text-[10px] font-bold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-orange-500 text-slate-600 dark:text-slate-300 cursor-pointer"
+                    title="우리 구단 선수의 등번호를 빈 번호로 자유 변경 (영구결번·중복 자동 차단)"
+                  >
+                    {editingNumber ? '취소' : '등번호 변경'}
+                  </button>
                 )}
                 <h2 className="text-lg font-extrabold text-slate-900 dark:text-white truncate">
                   {player.name}
@@ -385,6 +433,47 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
+          {editingNumber && canEditUniformNumber && (
+            <div className="p-3 rounded-lg border border-orange-500/40 bg-orange-50/60 dark:bg-orange-950/20 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-orange-800 dark:text-orange-300">
+                  등번호 변경 ({player.rosterTier === '육성' ? '육성 100~149번' : '정식 0~99번'} · 영구결번/사용 중 자동 제외)
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={player.rosterTier === '육성' ? 100 : 0}
+                    max={player.rosterTier === '육성' ? 149 : 99}
+                    value={numberInput}
+                    onChange={(e) => setNumberInput(e.target.value)}
+                    className="w-20 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats text-xs"
+                    placeholder="번호"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleSaveUniformNumber(Number(numberInput))}
+                    className="px-2.5 py-1 rounded bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    적용
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[10px] text-slate-500 mr-1">추천 빈 번호:</span>
+                {availableUniformNums.slice(0, 14).map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => handleSaveUniformNumber(num)}
+                    className="px-2 py-0.5 rounded text-[11px] font-mono-stats font-bold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-orange-600 hover:text-white hover:border-orange-600 transition cursor-pointer"
+                  >
+                    #{num}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {scoutNotice && (
             <div
               className={`px-3 py-2 rounded border text-xs font-semibold ${

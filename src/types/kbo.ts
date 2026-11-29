@@ -2970,6 +2970,87 @@ export interface CareerSave {
   customStadiums?: Partial<Record<TeamId, CustomStadiumState>>;
   /** 리얼 스카우팅(안개) 모드에서 스카우트 정밀 파견을 완료한 타 구단/FA 선수 ID 맵 */
   scoutedPlayerIds?: Record<string, { scoutedSeason: number; accuracy: number; date: string }>;
+  /** 투수·타자 1:1 피칭랩 · 히팅랩 집중 특훈 이력 (시즌당 최대 3명) */
+  playerLabRecords?: PlayerLabRecord[];
+  /** 우리 구단 트레이드 블록(매물 공개) 상태 */
+  tradeBlock?: TradeBlockState;
+  /** 라커룸 팀 미팅 · 단장 긴급 기자회견 이력 및 쿨다운 */
+  moraleMediaLog?: MoraleMediaActionRecord[];
+  lastLockerRoomMeetingKey?: string;
+  lastPressConferenceKey?: string;
+  /** KBO 공식 2차 드래프트 상태 (격년제 · 35인 보호선수 · 1~3R) */
+  secondaryDraft?: SecondaryDraftState;
+}
+
+export type PlayerLabProgramId =
+  | 'NEW_PITCH'
+  | 'DRIVELINE_VELO'
+  | 'COMMAND_CLINIC'
+  | 'BULK_UP_POWER'
+  | 'PLATE_DISCIPLINE'
+  | 'CONTACT_MECHANICS';
+
+export interface PlayerLabRecord {
+  id: string;
+  season: number;
+  date: string;
+  playerId: string;
+  playerName: string;
+  position: Position;
+  programId: PlayerLabProgramId;
+  programLabel: string;
+  pitchAdded?: string;
+  costBillion: number;
+  resultSummary: string;
+}
+
+export type TradeBlockPreference =
+  | '유망주 패키지'
+  | '즉시전력 선발'
+  | '필승 불펜'
+  | '타선 보강'
+  | '지명권 포함';
+
+export interface TradeBlockState {
+  playerIds: string[];
+  preference: TradeBlockPreference;
+  updatedDate?: string;
+}
+
+export interface MoraleMediaActionRecord {
+  id: string;
+  season: number;
+  round: number;
+  date: string;
+  kind: 'LOCKER_MEETING' | 'PRESS_CONFERENCE';
+  actionId: string;
+  title: string;
+  effectSummary: string;
+}
+
+export interface SecondaryDraftPickRecord {
+  round: 1 | 2 | 3;
+  overall: number;
+  pickingTeamId: TeamId;
+  fromTeamId?: TeamId;
+  playerId?: string;
+  playerName?: string;
+  position?: Position;
+  ability?: number;
+  potential?: number;
+  transferFeeBillion: number;
+  passed?: boolean;
+}
+
+export interface SecondaryDraftState {
+  season: number;
+  stage: 'PROTECT' | 'DRAFTING' | 'COMPLETED';
+  draftOrder: TeamId[];
+  protectedByTeam: Partial<Record<TeamId, string[]>>;
+  currentRound: 1 | 2 | 3;
+  currentPickIdx: number;
+  picks: SecondaryDraftPickRecord[];
+  lostCountByTeam: Partial<Record<TeamId, number>>;
 }
 
 export type StadiumFenceProfile =

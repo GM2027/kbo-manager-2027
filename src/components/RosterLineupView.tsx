@@ -104,12 +104,21 @@ import {
   getPositionProficiency,
 } from '../engine/positionEngine';
 import {
+  getLearnablePitchesForPitcher,
+  getSeasonLabUsage,
+  MAX_PLAYER_LAB_SESSIONS_PER_SEASON,
+  PLAYER_LAB_PROGRAMS,
+  runPlayerLabProgram,
+} from '../engine/playerLabEngine';
+import {
   BatterStats,
   CareerSave,
   GmMeetingAction,
   OverseasTrainingRecord,
   PitcherStats,
+  PitchTypeName,
   Player,
+  PlayerLabProgramId,
   Position,
   RosterTier,
   TrainingFocus,
@@ -153,6 +162,9 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
     kind: 'lineup' | 'rotation' | 'bullpen';
     index: number;
   } | null>(null);
+  const [labPlayerId, setLabPlayerId] = useState<string>('');
+  const [labProgramId, setLabProgramId] = useState<PlayerLabProgramId>('NEW_PITCH');
+  const [labPitchType, setLabPitchType] = useState<PitchTypeName>('스위퍼');
 
   const handleReorderList = (
     kind: 'lineup' | 'rotation' | 'bullpen',
@@ -2246,6 +2258,172 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
       {/* TAB 3: Growth, Overseas Training & Training Report */}
       {subTab === 'growth' && (
         <div className="space-y-4">
+          {/* 1:1 Pitching Lab & Hitting Lab Intensive Training */}
+          {(() => {
+            const labUsage = getSeasonLabUsage(career);
+            const eligibleLabPlayers = myPlayers
+              .filter(
+                (p) =>
+                  (p.rosterTier === '1군' || p.rosterTier === '2군' || p.rosterTier === '육성') &&
+                  !labUsage.trainedPlayerIdsThisSeason.has(p.id)
+              )
+              .sort((a, b) => b.potential - a.potential || b.ability - a.ability);
+            const selectedLabPlayer =
+              eligibleLabPlayers.find((p) => p.id === labPlayerId) ?? eligibleLabPlayers[0];
+            const rolePrograms = selectedLabPlayer
+              ? PLAYER_LAB_PROGRAMS.filter((pr) => pr.role === selectedLabPlayer.role)
+              : [];
+            const activeProgram =
+              rolePrograms.find((pr) => pr.id === labProgramId) ?? rolePrograms[0];
+            const learnablePitches = selectedLabPlayer
+              ? getLearnablePitchesForPitcher(selectedLabPlayer)
+              : [];
+            const activePitchChoice = learnablePitches.includes(labPitchType)
+              ? labPitchType
+              : learnablePitches[0];
+
+            return (
+              <div className="border border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 text-sm font-extrabold">
+                      <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                      <span>1:1 피칭랩 · 히팅랩 집중 특훈 (신규 구종 · 구속 · 벌크업 · 선구안)</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      시즌당 핵심 육성 선수 최대 {MAX_PLAYER_LAB_SESSIONS_PER_SEASON}명에게 전담 랩을 배정해 신규 변화구 장착·구속 증진·타격 메커닉을 집중 개조합니다.
+                    </p>
+                  </div>
+                  <span
+                    className={`text-xs font-mono-stats font-bold px-2.5 py-0.5 rounded ${
+                      labUsage.remainingCount > 0
+                        ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                    }`}
+                  >
+                    {career.season} 시즌 잔여 {labUsage.remainingCount}/{MAX_PLAYER_LAB_SESSIONS_PER_SEASON}명
+                  </span>
+                </div>
+
+                {selectedLabPlayer && activeProgram && (
+                  <div className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-2.5 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-slate-500">1. 대상 선수 선택</label>
+                        <select
+                          value={selectedLabPlayer.id}
+                          onChange={(e) => {
+                            const nextPl = eligibleLabPlayers.find((x) => x.id === e.target.value);
+                            setLabPlayerId(e.target.value);
+                            if (nextPl) {
+                              const firstProg = PLAYER_LAB_PROGRAMS.find((pr) => pr.role === nextPl.role);
+                              if (firstProg) setLabProgramId(firstProg.id);
+                            }
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                        >
+                          {eligibleLabPlayers.map((pl) => (
+                            <option key={pl.id} value={pl.id}>
+                              [{pl.rosterTier}] {pl.name} ({pl.position} · {pl.age}세 · {pl.ability}/{pl.potential})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-slate-500">2. 전담 특훈 프로그램</label>
+                        <select
+                          value={activeProgram.id}
+                          onChange={(e) => setLabProgramId(e.target.value as PlayerLabProgramId)}
+                          className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                        >
+                          {rolePrograms.map((pr) => (
+                            <option key={pr.id} value={pr.id}>
+                              {pr.label} ({pr.costBillion}억)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-slate-500">
+                          {activeProgram.requiresPitchChoice ? '3. 습득할 신규 변화구' : '3. 실행'}
+                        </label>
+                        <div className="flex items-center gap-2">
+                          {activeProgram.requiresPitchChoice && (
+                            <select
+                              value={activePitchChoice ?? ''}
+                              onChange={(e) => setLabPitchType(e.target.value as PitchTypeName)}
+                              disabled={learnablePitches.length === 0}
+                              className="flex-1 px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                            >
+                              {learnablePitches.length === 0 ? (
+                                <option value="">장착 가능 구종 없음</option>
+                              ) : (
+                                learnablePitches.map((pt) => (
+                                  <option key={pt} value={pt}>
+                                    {pt}
+                                  </option>
+                                ))
+                              )}
+                            </select>
+                          )}
+                          <button
+                            type="button"
+                            disabled={
+                              labUsage.remainingCount <= 0 ||
+                              (activeProgram.requiresPitchChoice && !activePitchChoice)
+                            }
+                            onClick={() => {
+                              try {
+                                const { nextCareer, backupSnapshot, record } = runPlayerLabProgram(
+                                  career,
+                                  selectedLabPlayer.id,
+                                  activeProgram.id,
+                                  activePitchChoice
+                                );
+                                onUpdateCareer(nextCareer, backupSnapshot);
+                                setNotice(`1:1 집중 랩 수료 — ${record.playerName}: ${record.resultSummary}`);
+                              } catch (err) {
+                                setNotice(err instanceof Error ? err.message : '집중 특훈 오류');
+                              }
+                            }}
+                            className={`px-3 py-1.5 rounded text-xs font-extrabold shrink-0 transition ${
+                              labUsage.remainingCount > 0 &&
+                              (!activeProgram.requiresPitchChoice || Boolean(activePitchChoice))
+                                ? 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'
+                                : 'border border-slate-300 dark:border-slate-700 text-slate-400 opacity-60 cursor-not-allowed'
+                            }`}
+                          >
+                            특훈 실행 ({activeProgram.costBillion}억)
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-indigo-700 dark:text-indigo-300 font-medium">
+                      효과: {activeProgram.summary}
+                    </div>
+                  </div>
+                )}
+
+                {labUsage.seasonRecords.length > 0 && (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded text-xs">
+                    {labUsage.seasonRecords.map((rec) => (
+                      <div key={rec.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold">
+                          {rec.playerName} ({rec.position}) · {rec.programLabel}
+                        </span>
+                        <span className="text-[11px] font-mono-stats text-emerald-700 dark:text-emerald-400">
+                          {rec.resultSummary}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* Overseas Training Program Panel (#7) */}
           <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

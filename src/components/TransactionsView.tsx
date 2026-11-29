@@ -91,8 +91,13 @@ import {
 import {
   acceptIncomingTradeOffer,
   getPendingIncomingTradeOffers,
+  MAX_TRADE_BLOCK_PLAYERS,
   rejectIncomingTradeOffer,
+  setTradeBlockPreference,
   solicitIncomingTradeOffers,
+  solicitTradeBlockCompetingOffers,
+  togglePlayerOnTradeBlock,
+  TRADE_BLOCK_PREFERENCES,
 } from '../engine/incomingTradeEngine';
 import {
   ContractCapPreviewResult,
@@ -2832,6 +2837,145 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               </div>
             </div>
           </div>
+
+          {/* 우리 구단 트레이드 블록 (매물 공개 & 경쟁 오퍼 모집) */}
+          {(() => {
+            const blockIds = (career.tradeBlock?.playerIds ?? []).filter(
+              (id) => career.players[id]?.teamId === career.playerTeamId
+            );
+            const blockPref = career.tradeBlock?.preference ?? '유망주 패키지';
+            const myBlockEligible = Object.values(career.players)
+              .filter(
+                (p) =>
+                  p.teamId === career.playerTeamId &&
+                  p.category === '국내' &&
+                  (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+                  !p.injury &&
+                  !isMilitaryServing(p.militaryStatus)
+              )
+              .sort((a, b) => b.ability - a.ability || b.potential - a.potential);
+
+            return (
+              <div className="border border-amber-500/40 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-extrabold flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-500" />
+                      <span>트레이드 블록 (매물 공개 · {blockIds.length}/{MAX_TRADE_BLOCK_PLAYERS}명)</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      이적 가능 선수를 매물로 공개하고 원하는 대가를 지정하면, 관심 있는 AI 구단 2~4곳의 경쟁 오퍼를 즉시 수신함으로 받아볼 수 있습니다.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <select
+                      value={blockPref}
+                      onChange={(e) => {
+                        onUpdateCareer(
+                          setTradeBlockPreference(
+                            career,
+                            e.target.value as (typeof TRADE_BLOCK_PREFERENCES)[number]
+                          )
+                        );
+                      }}
+                      className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold"
+                    >
+                      {TRADE_BLOCK_PREFERENCES.map((pref) => (
+                        <option key={pref} value={pref}>
+                          희망 대가: {pref}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={isTradeClosed || blockIds.length === 0}
+                      onClick={() => {
+                        try {
+                          setNotice(null);
+                          const res = solicitTradeBlockCompetingOffers(career);
+                          onUpdateCareer(res.nextCareer, res.backupSnapshot);
+                          setNotice({
+                            type: 'ok',
+                            text: `트레이드 블록 매물에 대해 타 구단 경쟁 오퍼 ${res.newOffers.length}건이 수신함에 도착했습니다!`,
+                          });
+                        } catch (err) {
+                          setNotice({
+                            type: 'err',
+                            text: err instanceof Error ? err.message : '경쟁 오퍼 모집 오류',
+                          });
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white font-extrabold whitespace-nowrap cursor-pointer"
+                    >
+                      경쟁 오퍼 모집 ({blockIds.length}명)
+                    </button>
+                  </div>
+                </div>
+
+                {/* Selected Block Players */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {blockIds.length === 0 ? (
+                    <span className="text-[11px] text-slate-400">
+                      아래 드롭다운에서 매물로 공개할 선수를 추가하세요.
+                    </span>
+                  ) : (
+                    blockIds.map((pid) => {
+                      const pl = career.players[pid];
+                      if (!pl) return null;
+                      return (
+                        <span
+                          key={pid}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 font-bold text-[11px]"
+                        >
+                          <span>
+                            {pl.name} ({pl.position} · {pl.ability}/{pl.potential})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const { nextCareer } = togglePlayerOnTradeBlock(career, pid);
+                              onUpdateCareer(nextCareer);
+                            }}
+                            className="text-rose-600 dark:text-rose-400 hover:underline font-extrabold cursor-pointer"
+                            title="트레이드 블록에서 제외"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      );
+                    })
+                  )}
+                  {blockIds.length < MAX_TRADE_BLOCK_PLAYERS && (
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        if (!e.target.value) return;
+                        try {
+                          const { nextCareer } = togglePlayerOnTradeBlock(career, e.target.value);
+                          onUpdateCareer(nextCareer);
+                        } catch (err) {
+                          setNotice({
+                            type: 'err',
+                            text: err instanceof Error ? err.message : '매물 등록 오류',
+                          });
+                        }
+                      }}
+                      className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-semibold"
+                    >
+                      <option value="">+ 매물 선수 등록...</option>
+                      {myBlockEligible
+                        .filter((p) => !blockIds.includes(p.id))
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            [{p.rosterTier}] {p.name} ({p.position} · {p.age}세 · {p.ability}/{p.potential})
+                          </option>
+                        ))}
+                    </select>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* 타 구단 트레이드 제안 수신함 */}
           <div className="border border-indigo-500/40 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3 text-xs">

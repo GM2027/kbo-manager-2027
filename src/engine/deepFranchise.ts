@@ -2075,6 +2075,36 @@ export function changePlayerUniformNumber(
   return { nextCareer: next, backupSnapshot };
 }
 
+export function getAvailableUniformNumbers(career: CareerSave, playerId: string): number[] {
+  const p = career.players[playerId];
+  if (!p) return [];
+  const tid = p.teamId;
+  const minNum = p.rosterTier === '육성' ? 100 : 0;
+  const maxNum = p.rosterTier === '육성' ? 149 : 99;
+  const blocked = new Set<number>([
+    ...(REAL_KBO_RETIRED_NUMBERS[tid] ?? []),
+    ...(career.leagueHistory?.retiredNumbers ?? [])
+      .filter((r) => r.teamId === tid)
+      .map((r) => r.number),
+  ]);
+  for (const x of Object.values(career.players)) {
+    if (
+      x.teamId === tid &&
+      x.id !== p.id &&
+      x.rosterTier !== '은퇴' &&
+      x.rosterTier !== '해외이적' &&
+      x.uniformNumber !== undefined
+    ) {
+      blocked.add(x.uniformNumber);
+    }
+  }
+  const available: number[] = [];
+  for (let n = minNum; n <= maxNum; n++) {
+    if (!blocked.has(n)) available.push(n);
+  }
+  return available;
+}
+
 export interface TradeWindowStatus {
   isOpen: boolean;
   currentIsoDate: string;

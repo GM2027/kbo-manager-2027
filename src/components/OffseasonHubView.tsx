@@ -13,6 +13,7 @@ import { getOffseason8StepReadiness, OFFSEASON_8_STEPS } from '../engine/leagueL
 import { getCurrentCareerDate } from '../engine/salaryCapEngine';
 import { CareerSave } from '../types/kbo';
 import { OffseasonFlowPanel } from './OffseasonFlowPanel';
+import { SecondaryDraftPanel } from './SecondaryDraftPanel';
 import { TeamLogo } from './TeamLogo';
 
 interface OffseasonHubViewProps {
@@ -209,6 +210,13 @@ export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
           </button>
         </div>
       )}
+
+      {/* 격년제 KBO 공식 2차 드래프트 (35인 보호명단 & 1~3R) */}
+      <SecondaryDraftPanel
+        career={career}
+        onUpdateCareer={onUpdateCareer}
+        onSelectPlayer={onSelectPlayer}
+      />
 
       {/* 8단계 오프시즌 단장 업무 패널 */}
       <OffseasonFlowPanel

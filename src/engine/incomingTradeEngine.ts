@@ -1,6 +1,6 @@
 import { isMilitaryServing } from './militaryEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
-import { CareerSave, IncomingTradeOffer, Player, TeamId } from '../types/kbo';
+import { CareerSave, IncomingTradeOffer, Player, TeamId, TradeBlockPreference } from '../types/kbo';
 import {
   ensureDeepFranchiseState,
   getTradeWindowStatus,
@@ -663,4 +663,193 @@ export function rejectIncomingTradeOffer(
   offer.status = '거절';
   next.updatedAt = new Date().toISOString();
   return { nextCareer: next, backupSnapshot };
+}
+
+export const MAX_TRADE_BLOCK_PLAYERS = 5;
+
+export const TRADE_BLOCK_PREFERENCES: TradeBlockPreference[] = [
+  '유망주 패키지',
+  '즉시전력 선발',
+  '필승 불펜',
+  '타선 보강',
+  '지명권 포함',
+];
+
+export function togglePlayerOnTradeBlock(
+  career: CareerSave,
+  playerId: string
+): { nextCareer: CareerSave; added: boolean } {
+  const p = career.players[playerId];
+  if (!p || p.teamId !== career.playerTeamId) {
+    throw new Error('우리 구단 소속 선수만 트레이드 블록에 등록할 수 있습니다.');
+  }
+  const curIds = (career.tradeBlock?.playerIds ?? []).filter(
+    (id) => career.players[id]?.teamId === career.playerTeamId
+  );
+  const exists = curIds.includes(playerId);
+  if (!exists) {
+    if (curIds.length >= MAX_TRADE_BLOCK_PLAYERS) {
+      throw new Error(`트레이드 블록에는 최대 ${MAX_TRADE_BLOCK_PLAYERS}명까지 등록할 수 있습니다.`);
+    }
+    if (p.category !== '국내' || p.rosterTier === '육성' || p.rosterTier === '은퇴' || p.rosterTier === 'FA') {
+      throw new Error('트레이드 가능한 국내 정식 선수만 블록에 등록할 수 있습니다.');
+    }
+  }
+
+  const next = structuredClone(career);
+  const dateStr = getCurrentCareerDate(next).isoDate;
+  const nextIds = exists ? curIds.filter((id) => id !== playerId) : [...curIds, playerId];
+  next.tradeBlock = {
+    playerIds: nextIds,
+    preference: next.tradeBlock?.preference ?? '유망주 패키지',
+    updatedDate: dateStr,
+  };
+  next.updatedAt = new Date().toISOString();
+  return { nextCareer: next, added: !exists };
+}
+
+export function setTradeBlockPreference(
+  career: CareerSave,
+  preference: TradeBlockPreference
+): CareerSave {
+  const next = structuredClone(career);
+  next.tradeBlock = {
+    playerIds: (next.tradeBlock?.playerIds ?? []).filter(
+      (id) => next.players[id]?.teamId === next.playerTeamId
+    ),
+    preference,
+    updatedDate: getCurrentCareerDate(next).isoDate,
+  };
+  next.updatedAt = new Date().toISOString();
+  return next;
+}
+
+/**
+ * 트레이드 블록에 공개한 우리 선수들을 대상으로 타 구단 2~4곳의 경쟁 오퍼를 즉시 생성합니다.
+ */
+export function solicitTradeBlockCompetingOffers(
+  career: CareerSave
+): { nextCareer: CareerSave; backupSnapshot: CareerSave; newOffers: IncomingTradeOffer[] } {
+  const dateStr = getCurrentCareerDate(career).isoDate;
+  const tradeWin = getTradeWindowStatus(career, dateStr);
+  if (!tradeWin.isOpen) {
+    throw new Error('현재 트레이드 마감 기간으로 트레이드 블록 오퍼를 받을 수 없습니다.');
+  }
+
+  const blockIds = (career.tradeBlock?.playerIds ?? []).filter((id) => {
+    const p = career.players[id];
+    return p && p.teamId === career.playerTeamId && p.category === '국내' && !p.injury && !isMilitaryServing(p.militaryStatus);
+  });
+  if (blockIds.length === 0) {
+    throw new Error('트레이드 블록에 최소 1명 이상의 선수를 먼저 등록하세요.');
+  }
+
+  const backupSnapshot = structuredClone(career);
+  const next = structuredClone(career);
+  ensureDeepFranchiseState(next);
+  if (!next.incomingTradeOffers) next.incomingTradeOffers = [];
+
+  const pref: TradeBlockPreference = next.tradeBlock?.preference ?? '유망주 패키지';
+  const rng = new SeededRng(
+    (next.seed ^ (next.gamesPlayed * 2654435761) ^ Date.now()) >>> 0
+  );
+
+  const rivals = TEAM_IDS.filter((t) => t !== next.playerTeamId).sort(() => rng.next() - 0.5);
+  const usedTeams = new Set<TeamId>();
+  const newOffers: IncomingTradeOffer[] = [];
+
+  for (const fromTeamId of rivals) {
+    if (newOffers.length >= 4) break;
+    if (usedTeams.has(fromTeamId)) continue;
+
+    // Pick a block target player
+    const targetId = blockIds[newOffers.length % blockIds.length];
+    const targetPlayer = next.players[targetId];
+    if (!targetPlayer) continue;
+    const reqVal = evaluatePlayerTradeValuationDetailed(next, targetPlayer).homeClubValue;
+
+    const rivalPool = Object.values(next.players)
+      .filter((p) => p.teamId === fromTeamId && isPlayerTradeable(next, p))
+      .map((p) => {
+        const val = evaluatePlayerTradeValuationDetailed(next, p).marketClubValue;
+        let prefBonus = 0;
+        if (pref === '유망주 패키지' && p.age <= 24 && p.potential >= 76) prefBonus = 24;
+        else if (pref === '즉시전력 선발' && p.role === '투수' && (p.position === 'SP' || p.pitchRole === '선발')) prefBonus = 26;
+        else if (pref === '필승 불펜' && p.role === '투수' && p.position !== 'SP' && p.pitchRole !== '선발') prefBonus = 26;
+        else if (pref === '타선 보강' && p.role === '타자') prefBonus = 22;
+        else if (pref === '지명권 포함' && p.age <= 25) prefBonus = 14;
+        return { p, val, sortScore: prefBonus - Math.abs(val - reqVal) * 0.65 };
+      })
+      .sort((a, b) => b.sortScore - a.sortScore);
+
+    if (rivalPool.length === 0) continue;
+
+    let offerPlayers: Player[] = [];
+    let offerCash = 0;
+    let offerDraftPickRound: 1 | 2 | 3 | null = null;
+
+    // Try 1:1 or 2:1 package matching requested value cleanly
+    const primary = rivalPool.find((x) => x.val >= reqVal * 0.72 && x.val <= reqVal * 1.28) ?? rivalPool[0];
+    offerPlayers = [primary.p];
+    let pkgVal = primary.val;
+
+    if (pkgVal < reqVal * 0.88) {
+      const secondary = rivalPool.find(
+        (x) => x.p.id !== primary.p.id && pkgVal + x.val >= reqVal * 0.86 && pkgVal + x.val <= reqVal * 1.32
+      );
+      if (secondary) {
+        offerPlayers.push(secondary.p);
+        pkgVal += secondary.val;
+      }
+    }
+
+    if (pref === '지명권 포함' || (pkgVal < reqVal * 0.95 && reqVal >= 55)) {
+      offerDraftPickRound = reqVal >= 76 ? 2 : 3;
+      pkgVal += offerDraftPickRound === 2 ? 14 : 9;
+    }
+
+    if (pkgVal < reqVal * 0.98) {
+      offerCash = Math.min(5, Math.max(0.5, Number(((reqVal - pkgVal) * 0.16).toFixed(1))));
+    }
+
+    const compliance = validateTradeCompliance(next, {
+      targetTeamId: fromTeamId,
+      myPlayerIds: [targetPlayer.id],
+      theirPlayerIds: offerPlayers.map((x) => x.id),
+    });
+    if (!compliance.valid) continue;
+
+    const stance = getClubStance(next, fromTeamId);
+    const expiresRound =
+      next.phase === 'OFFSEASON'
+        ? 144
+        : Math.min(next.tradeDeadlineRound ?? 106, next.gamesPlayed + 9);
+    const pickNote = offerDraftPickRound ? ` + 차기 ${offerDraftPickRound}R 지명권` : '';
+
+    const offer: IncomingTradeOffer = {
+      id: `tb-offer-${next.season}-${next.gamesPlayed}-${fromTeamId}-${rng.int(1000, 9999)}`,
+      fromTeamId,
+      createdDate: dateStr,
+      expiresRound,
+      offerPlayerIds: offerPlayers.map((x) => x.id),
+      requestPlayerIds: [targetPlayer.id],
+      offerCashBillion: offerCash,
+      offerDraftPickRound,
+      reason: `[트레이드 블록 경쟁 오퍼 · ${KBO_TEAMS[fromTeamId].shortName}] 매물 공개된 ${targetPlayer.name} 영입을 위해 '${pref}' 조건에 맞춘 패키지(${offerPlayers.map((x) => x.name).join('+')}${pickNote})를 제시합니다.`,
+      aiStance: stance,
+      status: '대기',
+    };
+
+    usedTeams.add(fromTeamId);
+    newOffers.push(offer);
+    next.incomingTradeOffers.unshift(offer);
+  }
+
+  if (newOffers.length === 0) {
+    throw new Error('현재 트레이드 블록 매물에 대해 조건이 맞는 타 구단 오퍼가 형성되지 않았습니다. 희망 대가나 매물을 조정해 보세요.');
+  }
+
+  next.incomingTradeOffers = next.incomingTradeOffers.slice(0, 24);
+  next.updatedAt = new Date().toISOString();
+  return { nextCareer: next, backupSnapshot, newOffers };
 }

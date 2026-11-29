@@ -29,6 +29,15 @@ import {
   getReSignResistanceAssessment,
   GM_MEETING_ACTIONS,
 } from '../engine/dissatisfactionEngine';
+import {
+  getMoraleMediaCooldownStatus,
+  holdGmPressConference,
+  holdLockerRoomTeamMeeting,
+  LOCKER_ROOM_MEETINGS,
+  LockerRoomMeetingId,
+  PRESS_CONFERENCES,
+  PressConferenceId,
+} from '../engine/teamMoraleMediaEngine';
 import { CareerSave, GmMeetingAction, NewsArticle, TeamId } from '../types/kbo';
 import { MlbTeamLogo } from './MlbTeamLogo';
 import { TeamLogo } from './TeamLogo';
@@ -112,6 +121,28 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
       )
       .sort((a, b) => getPlayerDissatisfaction(b) - getPlayerDissatisfaction(a));
   }, [career.players, career.playerTeamId]);
+
+  const moraleCooldown = useMemo(() => getMoraleMediaCooldownStatus(career), [career]);
+
+  const handleLockerMeeting = (actionId: LockerRoomMeetingId) => {
+    try {
+      const { nextCareer, backupSnapshot, record } = holdLockerRoomTeamMeeting(career, actionId);
+      onUpdateCareer(nextCareer, backupSnapshot);
+      onNotify(`[라커룸 미팅] ${record.title} 완료 — ${record.effectSummary}`, 'success');
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : '라커룸 미팅 진행 오류', 'error');
+    }
+  };
+
+  const handlePressConference = (actionId: PressConferenceId) => {
+    try {
+      const { nextCareer, backupSnapshot, record } = holdGmPressConference(career, actionId);
+      onUpdateCareer(nextCareer, backupSnapshot);
+      onNotify(`[단장 기자회견] ${record.title} 완료 — ${record.effectSummary}`, 'success');
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : '기자회견 진행 오류', 'error');
+    }
+  };
 
   const handleGmMeeting = (playerId: string, action: GmMeetingAction) => {
     try {
@@ -410,9 +441,144 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: CLUB EVENTS & PLAYER COMPLAINTS */}
+      {/* TAB 2: CLUB EVENTS, LOCKER ROOM MEETING, PRESS CONFERENCE & PLAYER COMPLAINTS */}
       {subTab === 'events' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="space-y-4">
+          {/* Locker Room Team Meeting & GM Press Conference */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    라커룸 팀 미팅 (선수단 전체 소집)
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    연패 탈출·피로 회복·불만 진화를 위해 단장이 직접 라커룸 미팅을 소집합니다 (12경기 쿨다운).
+                  </p>
+                </div>
+                <span
+                  className={`text-[11px] font-mono-stats font-bold px-2 py-0.5 rounded shrink-0 ${
+                    moraleCooldown.canHoldMeeting
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                  }`}
+                >
+                  {moraleCooldown.canHoldMeeting
+                    ? '소집 가능'
+                    : career.phase === 'OFFSEASON'
+                    ? '오프시즌 완료'
+                    : `${moraleCooldown.meetingRemainingGames}G 후 가능`}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {LOCKER_ROOM_MEETINGS.map((opt) => (
+                  <div
+                    key={opt.id}
+                    className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                        {opt.title}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {opt.effectsLabel}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!moraleCooldown.canHoldMeeting}
+                      onClick={() => handleLockerMeeting(opt.id)}
+                      className={`px-2.5 py-1.5 rounded text-xs font-bold shrink-0 transition ${
+                        moraleCooldown.canHoldMeeting
+                          ? 'bg-orange-600 hover:bg-orange-700 text-white cursor-pointer'
+                          : 'border border-slate-300 dark:border-slate-700 text-slate-400 opacity-60 cursor-not-allowed'
+                      }`}
+                    >
+                      소집
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    단장 긴급 기자회견 (미디어 브리핑)
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    구단 방향성을 공식 천명해 팬 여론·구단주 신뢰도·선수단 사기에 개입합니다 (24경기 쿨다운).
+                  </p>
+                </div>
+                <span
+                  className={`text-[11px] font-mono-stats font-bold px-2 py-0.5 rounded shrink-0 ${
+                    moraleCooldown.canHoldPress
+                      ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                  }`}
+                >
+                  {moraleCooldown.canHoldPress
+                    ? '개최 가능'
+                    : career.phase === 'OFFSEASON'
+                    ? '오프시즌 완료'
+                    : `${moraleCooldown.pressRemainingGames}G 후 가능`}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {PRESS_CONFERENCES.map((opt) => (
+                  <div
+                    key={opt.id}
+                    className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                        {opt.title}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {opt.effectsLabel}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!moraleCooldown.canHoldPress}
+                      onClick={() => handlePressConference(opt.id)}
+                      className={`px-2.5 py-1.5 rounded text-xs font-bold shrink-0 transition ${
+                        moraleCooldown.canHoldPress
+                          ? 'bg-sky-600 hover:bg-sky-700 text-white cursor-pointer'
+                          : 'border border-slate-300 dark:border-slate-700 text-slate-400 opacity-60 cursor-not-allowed'
+                      }`}
+                    >
+                      회견 개최
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {(career.moraleMediaLog ?? []).length > 0 && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-1.5">
+              <div className="text-[11px] font-bold text-slate-500">최근 라커룸 미팅 · 기자회견 이력</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 text-[11px]">
+                {(career.moraleMediaLog ?? []).slice(0, 4).map((log) => (
+                  <div
+                    key={log.id}
+                    className="px-2.5 py-1.5 rounded bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2"
+                  >
+                    <span className="font-bold text-slate-800 dark:text-slate-200 truncate">
+                      [{log.kind === 'LOCKER_MEETING' ? '미팅' : '기자회견'}] {log.title}
+                    </span>
+                    <span className="font-mono-stats text-[10px] text-slate-500 shrink-0">
+                      {log.date}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Club Events */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
@@ -630,6 +796,7 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
                 ))}
               </div>
             )}
+          </div>
           </div>
         </div>
       )}
