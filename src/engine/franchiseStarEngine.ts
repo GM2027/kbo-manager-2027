@@ -1171,7 +1171,7 @@ export function evaluateLegendTradeAvailability(
 ): LegendTradeAvailability {
   const assess = evaluateFranchiseStar(career, player);
 
-  // 프랜차이즈 지수 95+ 상징 선수는 자동 트레이드/AI 제안 영구 제외 (본인 트레이드 요청 시에만 예외)
+  // 프랜차이즈 지수 95+ 상징 선수는 자동 트레이드/AI 제안 영구 제외 (본인 트레이드 요청 또는 0.5% 희귀 트레이드 블록 출현 시에만 예외)
   if (assess.score >= 95 || assess.isHardTradeLocked) {
     if (player.tradeRequested) {
       return {
@@ -1179,6 +1179,17 @@ export function evaluateLegendTradeAvailability(
         available: true,
         probabilityPct: 100,
         reason: `[프랜차이즈 스타 · 지수 ${assess.score}] 본인 트레이드 요청으로 예외 검토 개방`,
+      };
+    }
+    if (
+      Array.isArray(career.legendTradeBlockPlayerIds) &&
+      career.legendTradeBlockPlayerIds.includes(player.id)
+    ) {
+      return {
+        isLegend: true,
+        available: true,
+        probabilityPct: LEGEND_TRADE_APPEARANCE_PROBABILITY * 100,
+        reason: `[프랜차이즈 스타 · 지수 ${assess.score}] 0.5% 희귀 트레이드 블록 출현으로 예외 협상 개방`,
       };
     }
     return {
