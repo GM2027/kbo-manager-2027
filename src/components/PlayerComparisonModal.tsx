@@ -663,7 +663,7 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
               선수 1:1 정밀 비교
             </h2>
             <span className="hidden sm:inline text-[11px] text-slate-500">
-              OVR · POT · OOTP 세부 능력치 · 시즌/통산 성적 · 연봉 비교
+              OVR · POT · 세부능력치 · 시즌/통산 성적 · 연봉 비교
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -842,7 +842,7 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
                   {getScoutedRatingDisplay(career, leftPlayer, fogOfWarScouting).isFogged ||
                   getScoutedRatingDisplay(career, rightPlayer, fogOfWarScouting).isFogged ? (
                     <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                      안개 스카우팅 ON — 미확인 선수 상세에서 정밀 스카우트 파견 시 세부 OOTP 비교 해금
+                      안개 스카우팅 ON — 미확인 선수 상세에서 정밀 스카우트 파견 시 세부능력치 비교 해금
                     </span>
                   ) : (
                     <>
@@ -876,14 +876,14 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
                 getScoutedRatingDisplay(career, leftPlayer, fogOfWarScouting).isFogged ||
                 getScoutedRatingDisplay(career, rightPlayer, fogOfWarScouting).isFogged ? (
                   <div className="p-3.5 rounded-lg border border-amber-500/40 bg-amber-50/50 dark:bg-amber-950/20 text-xs text-amber-800 dark:text-amber-300">
-                    리얼 스카우팅(안개) 모드 활성화 중: 미스카우팅 선수의 OOTP 세부 능력치 비교는 숨겨집니다. 선수 이름을 클릭해 상세 창에서 정밀 스카우트 파견(0.2억) 후 정밀 비교를 확인하세요.
+                    리얼 스카우팅(안개) 모드 활성화 중: 미스카우팅 선수의 세부능력치 비교는 숨겨집니다. 선수 이름을 클릭해 상세 창에서 정밀 스카우트 파견(0.2억) 후 정밀 비교를 확인하세요.
                   </div>
                 ) : (
                 <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 space-y-2">
                   <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                     <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
                     <span>
-                      OOTP 세부 {leftPlayer.role === '타자' ? '타격 · 주루 · 수비' : '투구 · 구속'} 능력치 비교
+                      세부능력치 비교 ({leftPlayer.role === '타자' ? '타격 · 주루 · 수비' : '투구 · 구속'})
                     </span>
                   </div>
                   <div>{comparisonData.ratingRows.map(renderMetricRow)}</div>

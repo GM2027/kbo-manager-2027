@@ -587,7 +587,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   현재 추정 OVR <strong className="font-mono-stats">{scoutView.ovrText}</strong> · POT{' '}
                   <strong className="font-mono-stats">{scoutView.potText}</strong> ({scoutView.statusLabel}).
-                  정밀 스카우트를 파견하면 정확한 OVR/POT와 OOTP 20~80 세부 능력치 6탭이 즉시 해금됩니다.
+                  정밀 스카우트를 파견하면 정확한 OVR/POT와 세부능력치 6탭이 즉시 해금됩니다.
                 </p>
               </div>
               {onUpdateCareer && (
