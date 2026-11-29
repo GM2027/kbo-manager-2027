@@ -1,0 +1,255 @@
+import { KBO_TEAMS } from '../data/kboTeams';
+import { DEFAULT_INVESTMENTS } from '../data/financesData';
+import {
+  CareerSave,
+  CustomStadiumState,
+  StadiumFenceProfile,
+  TeamId,
+} from '../types/kbo';
+import { getCareerCurrentIsoDate } from './ageEngine';
+import { pushNews } from './franchiseSystems';
+
+export interface StadiumFencePreset {
+  profile: StadiumFenceProfile;
+  label: string;
+  parkFactor: number;
+  costBillion: number;
+  summary: string;
+  badgeColor: string;
+}
+
+export const STADIUM_FENCE_PRESETS: StadiumFencePreset[] = [
+  {
+    profile: '극단투수친화',
+    label: '극단 투수친화 (광활 외야 · 4.5m 펜스)',
+    parkFactor: 0.90,
+    costBillion: 8.0,
+    summary: '홈런 억제 극대화 · 투수진 ERA 대폭 개선 (투수 왕국 특화)',
+    badgeColor: 'text-sky-600 dark:text-sky-400',
+  },
+  {
+    profile: '투수친화',
+    label: '투수친화 (외야 담장 2.5m 후퇴)',
+    parkFactor: 0.95,
+    costBillion: 5.0,
+    summary: '피홈런·장타 억제 · 선발·불펜 안정성 강화',
+    badgeColor: 'text-cyan-600 dark:text-cyan-400',
+  },
+  {
+    profile: '표준',
+    label: 'KBO 표준 규격 (균형)',
+    parkFactor: 1.00,
+    costBillion: 3.0,
+    summary: '투·타 균형 잡힌 표준 구장 규격',
+    badgeColor: 'text-slate-600 dark:text-slate-300',
+  },
+  {
+    profile: '타자친화',
+    label: '타자친화 (외야 담장 전진)',
+    parkFactor: 1.06,
+    costBillion: 5.0,
+    summary: '장타·홈런 증가 · 강타선 화력 극대화',
+    badgeColor: 'text-amber-600 dark:text-amber-400',
+  },
+  {
+    profile: '극단타자친화',
+    label: '극단 타자친화 (짧은 좌우 펜스 · 거포 특화)',
+    parkFactor: 1.12,
+    costBillion: 8.0,
+    summary: '홈런 폭증 · 거포 군단 화력쇼 (관중 흥행 시너지)',
+    badgeColor: 'text-rose-600 dark:text-rose-400',
+  },
+];
+
+export const DOME_STADIUM_BUILD_COST_BILLION = 45.0;
+
+function inferDefaultFenceProfile(parkFactor: number): StadiumFenceProfile {
+  if (parkFactor <= 0.92) return '극단투수친화';
+  if (parkFactor <= 0.97) return '투수친화';
+  if (parkFactor >= 1.10) return '극단타자친화';
+  if (parkFactor >= 1.04) return '타자친화';
+  return '표준';
+}
+
+/**
+ * 구단의 현재 유효 홈 구장 정보 반환 (커스텀 리모델링/돔구장 신축 반영, 구 세이브 100% 호환)
+ */
+export function getEffectiveTeamStadium(
+  career: CareerSave,
+  teamId: TeamId
+): CustomStadiumState {
+  const base = KBO_TEAMS[teamId];
+  const custom = career.customStadiums?.[teamId];
+  if (custom) {
+    return custom;
+  }
+  const basePf = base?.parkFactor ?? 1.0;
+  return {
+    stadiumName: base?.stadium ?? `${teamId} 홈 구장`,
+    isDome: teamId === '키움' || (base?.stadium ?? '').includes('돔'),
+    capacity: base?.capacity ?? 20000,
+    fenceProfile: inferDefaultFenceProfile(basePf),
+    parkFactor: basePf,
+  };
+}
+
+/**
+ * 홈 구장 외야 담장 리모델링 (파크팩터 커스터마이징)
+ */
+export function remodelHomeStadiumFence(
+  career: CareerSave,
+  profile: StadiumFenceProfile
+): { nextCareer: CareerSave; backupSnapshot: CareerSave; message: string } {
+  const preset = STADIUM_FENCE_PRESETS.find((p) => p.profile === profile);
+  if (!preset) {
+    throw new Error('유효하지 않은 구장 담장 프리셋입니다.');
+  }
+
+  const tid = career.playerTeamId;
+  const cur = getEffectiveTeamStadium(career, tid);
+  if (cur.fenceProfile === profile) {
+    throw new Error(`이미 '${preset.profile}' 규격으로 운영 중인 구장입니다.`);
+  }
+  if (
+    career.finances.cashBalanceBillion !== null &&
+    career.finances.cashBalanceBillion < preset.costBillion
+  ) {
+    throw new Error(
+      `보유 현금이 부족합니다. (필요 ${preset.costBillion}억 원 / 현재 ${career.finances.cashBalanceBillion.toFixed(1)}억 원)`
+    );
+  }
+
+  const backupSnapshot = career;
+  const next = structuredClone(career);
+  const dateStr = getCareerCurrentIsoDate(next);
+
+  if (next.finances.cashBalanceBillion !== null) {
+    next.finances.cashBalanceBillion = Number(
+      (next.finances.cashBalanceBillion - preset.costBillion).toFixed(2)
+    );
+  }
+  next.finances.operatingExpenseBillion = Number(
+    ((next.finances.operatingExpenseBillion ?? 0) + preset.costBillion).toFixed(2)
+  );
+
+  if (!next.customStadiums) next.customStadiums = {};
+  next.customStadiums[tid] = {
+    ...cur,
+    fenceProfile: preset.profile,
+    parkFactor: preset.parkFactor,
+    lastRemodeledSeason: next.season,
+  };
+
+  next.transactionLogs.unshift({
+    id: `tx-stadium-fence-${Date.now()}`,
+    date: dateStr,
+    type: '재정',
+    teamId: tid,
+    summary: `[홈 구장 담장 리모델링] ${cur.stadiumName} → ${preset.profile} (구장계수 ${preset.parkFactor.toFixed(2)} · ${preset.costBillion}억 원)`,
+  });
+
+  pushNews(next, {
+    date: dateStr,
+    category: '구단사건',
+    headline: `[구장 리모델링] ${KBO_TEAMS[tid].shortName}, ${cur.stadiumName} 외야 담장 '${preset.profile}' 개조 완료`,
+    body: `${KBO_TEAMS[tid].name}가 ${preset.costBillion}억 원을 투입해 홈 구장 외야 규격을 ${preset.label}(구장계수 ${preset.parkFactor.toFixed(2)})으로 개조했습니다. ${preset.summary}.`,
+    teamId: tid,
+    isHighlight: true,
+  });
+
+  next.updatedAt = new Date().toISOString();
+  return {
+    nextCareer: next,
+    backupSnapshot,
+    message: `${cur.stadiumName} 외야 담장을 '${preset.profile}'(구장계수 ${preset.parkFactor.toFixed(2)})으로 리모델링했습니다 (-${preset.costBillion}억 원).`,
+  };
+}
+
+/**
+ * 신축 돔구장 건설 (우천취소 0% · 수용 인원 대폭 확대 · 홈 구장 시설 Lv+1 & 컨디션 100% · 팬덤 +8)
+ */
+export function buildNewDomeStadium(
+  career: CareerSave,
+  customStadiumName?: string
+): { nextCareer: CareerSave; backupSnapshot: CareerSave; message: string } {
+  const tid = career.playerTeamId;
+  const cur = getEffectiveTeamStadium(career, tid);
+  if (cur.isDome) {
+    throw new Error(`${cur.stadiumName}은(는) 이미 돔구장입니다.`);
+  }
+  if (
+    career.finances.cashBalanceBillion !== null &&
+    career.finances.cashBalanceBillion < DOME_STADIUM_BUILD_COST_BILLION
+  ) {
+    throw new Error(
+      `돔구장 신축 자금이 부족합니다. (필요 ${DOME_STADIUM_BUILD_COST_BILLION}억 원 / 현재 ${career.finances.cashBalanceBillion.toFixed(1)}억 원)`
+    );
+  }
+
+  const backupSnapshot = career;
+  const next = structuredClone(career);
+  const dateStr = getCareerCurrentIsoDate(next);
+  const defaultDomeName =
+    tid === 'SSG'
+      ? '청라 스타필드 돔구장'
+      : tid === 'LG' || tid === '두산'
+      ? '잠실 신축 돔구장'
+      : `${KBO_TEAMS[tid].shortName} 스카이 돔파크`;
+  const finalName = customStadiumName?.trim() ? customStadiumName.trim() : defaultDomeName;
+  const newCapacity = Math.max(25500, Math.min(34000, cur.capacity + 5500));
+
+  if (next.finances.cashBalanceBillion !== null) {
+    next.finances.cashBalanceBillion = Number(
+      (next.finances.cashBalanceBillion - DOME_STADIUM_BUILD_COST_BILLION).toFixed(2)
+    );
+  }
+  next.finances.operatingExpenseBillion = Number(
+    ((next.finances.operatingExpenseBillion ?? 0) + DOME_STADIUM_BUILD_COST_BILLION).toFixed(2)
+  );
+
+  // 시설 레벨 +1 (최대 5) & 홈구장 컨디션 100% + 구단 인기도 상승
+  const inv = { ...(next.finances.investments ?? DEFAULT_INVESTMENTS) };
+  inv.stadiumLevel = Math.min(5, (inv.stadiumLevel ?? 1) + 1);
+  next.finances.investments = inv;
+  if (next.finances.facilityCondition) {
+    next.finances.facilityCondition.stadium = 100;
+  }
+  if (next.teams[tid]) {
+    next.teams[tid].popularity = Math.min(100, (next.teams[tid].popularity ?? 70) + 8);
+    next.teams[tid].fanSentiment = Math.min(100, (next.teams[tid].fanSentiment ?? 65) + 10);
+  }
+
+  if (!next.customStadiums) next.customStadiums = {};
+  next.customStadiums[tid] = {
+    ...cur,
+    stadiumName: finalName,
+    isDome: true,
+    domeBuiltSeason: next.season,
+    capacity: newCapacity,
+    lastRemodeledSeason: next.season,
+  };
+
+  next.transactionLogs.unshift({
+    id: `tx-stadium-dome-${Date.now()}`,
+    date: dateStr,
+    type: '재정',
+    teamId: tid,
+    summary: `[신축 돔구장 개장] ${finalName} 완공 (수용 ${newCapacity.toLocaleString()}석 · 우천취소 0% · ${DOME_STADIUM_BUILD_COST_BILLION}억 원)`,
+  });
+
+  pushNews(next, {
+    date: dateStr,
+    category: '구단사건',
+    headline: `[신축 돔구장 개장] ${KBO_TEAMS[tid].name}, 최첨단 '${finalName}' 개장!`,
+    body: `${KBO_TEAMS[tid].name}가 ${DOME_STADIUM_BUILD_COST_BILLION}억 원을 투입해 ${newCapacity.toLocaleString()}석 규모의 최첨단 돔구장 '${finalName}'을 개장했습니다. 앞으로 홈 경기 우천취소가 사라지고 관중 수입과 구단 인기가 크게 상승합니다.`,
+    teamId: tid,
+    isHighlight: true,
+  });
+
+  next.updatedAt = new Date().toISOString();
+  return {
+    nextCareer: next,
+    backupSnapshot,
+    message: `최첨단 돔구장 '${finalName}'(${newCapacity.toLocaleString()}석 · 우천취소 0%)을 개장했습니다 (-${DOME_STADIUM_BUILD_COST_BILLION}억 원).`,
+  };
+}

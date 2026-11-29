@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
   Award,
@@ -69,6 +69,11 @@ import {
   formatCompactPlayerPosition,
 } from '../engine/positionEngine';
 import { switchTwoWayPlayerRole } from '../engine/transactions';
+import {
+  dispatchScoutForPlayer,
+  getScoutedRatingDisplay,
+  SCOUT_DISPATCH_COST_BILLION,
+} from '../engine/scoutingFogEngine';
 import { BatterStats, CareerSave, PitcherStats, Player } from '../types/kbo';
 import { CountryFlag, NationalityBadge } from './CountryFlag';
 import { MlbTeamLogo } from './MlbTeamLogo';
@@ -80,6 +85,7 @@ import { FuturesTeamLogo, TeamLogo } from './TeamLogo';
 interface PlayerDetailModalProps {
   career: CareerSave;
   playerId: string | null;
+  fogOfWarScouting?: boolean;
   onClose: () => void;
   onUpdateCareer?: (next: CareerSave) => void;
   onComparePlayer?: (playerId: string) => void;
@@ -88,10 +94,16 @@ interface PlayerDetailModalProps {
 export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   career,
   playerId,
+  fogOfWarScouting = false,
   onClose,
   onUpdateCareer,
   onComparePlayer,
 }) => {
+  const [scoutNotice, setScoutNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    setScoutNotice(null);
+  }, [playerId]);
   useEffect(() => {
     if (!playerId) return;
     const onKey = (e: KeyboardEvent) => {
@@ -152,6 +164,21 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const fs = player.futuresStats;
   const bStats = player.role === '타자' ? (player.stats as BatterStats) : null;
   const pStats = player.role === '투수' ? (player.stats as PitcherStats) : null;
+  const scoutView = getScoutedRatingDisplay(career, player, fogOfWarScouting);
+
+  const handleDispatchScout = () => {
+    if (!onUpdateCareer) return;
+    try {
+      const { nextCareer, message } = dispatchScoutForPlayer(career, player.id);
+      onUpdateCareer(nextCareer);
+      setScoutNotice({ type: 'ok', text: message });
+    } catch (err) {
+      setScoutNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '스카우트 파견 오류',
+      });
+    }
+  };
 
   return (
     <div
@@ -358,17 +385,64 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
+          {scoutNotice && (
+            <div
+              className={`px-3 py-2 rounded border text-xs font-semibold ${
+                scoutNotice.type === 'ok'
+                  ? 'border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
+                  : 'border-rose-500/40 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              {scoutNotice.text}
+            </div>
+          )}
+
           {/* Top KPI Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
-              <div className="text-[11px] text-slate-500">능력치 / 잠재력</div>
-              <div className="text-base font-extrabold font-mono-stats text-orange-600 dark:text-orange-400 mt-0.5">
-                {player.ability}{' '}
-                <span className="text-xs font-semibold text-slate-500">/ {player.potential}</span>
+              <div className="text-[11px] text-slate-500 flex items-center justify-between gap-1">
+                <span>능력치 / 잠재력</span>
+                {scoutView.isFogged && (
+                  <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                    정확도 {scoutView.accuracyPct}%
+                  </span>
+                )}
               </div>
-              <div className="text-[10px] text-slate-400 mt-0.5">
-                성장잠재 +{Math.max(0, player.potential - player.ability)}
+              <div
+                className={`text-base font-extrabold font-mono-stats mt-0.5 ${
+                  scoutView.isFogged
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-orange-600 dark:text-orange-400'
+                }`}
+              >
+                {scoutView.ovrText}{' '}
+                <span className="text-xs font-semibold text-slate-500">/ {scoutView.potText}</span>
               </div>
+              {scoutView.isFogged ? (
+                <div className="mt-1 flex items-center justify-between gap-1">
+                  <span className="text-[10px] text-amber-700 dark:text-amber-300 truncate">
+                    {scoutView.statusLabel}
+                  </span>
+                  {onUpdateCareer && (
+                    <button
+                      type="button"
+                      onClick={handleDispatchScout}
+                      className="px-1.5 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold shrink-0 cursor-pointer"
+                    >
+                      파견 {SCOUT_DISPATCH_COST_BILLION}억
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="text-[10px] text-slate-400 mt-0.5">
+                  성장잠재 +{Math.max(0, player.potential - player.ability)}
+                  {fogOfWarScouting && player.teamId !== career.playerTeamId && (
+                    <span className="ml-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                      · 스카우트 완료
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
@@ -504,13 +578,37 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           })()}
 
           {/* OOTP 스타일 6탭 세부 능력치 패널 (타격 · 투구 · 수비 · 주루 · 성향 · 성장 기록) */}
-          <OotpRatingsPanel
-            career={career}
-            player={player}
-            batProf={batProf}
-            pitchRep={pitchRep}
-            playerGrowthLogs={playerGrowthLogs}
-          />
+          {scoutView.isFogged ? (
+            <div className="p-4 rounded-lg border border-amber-500/40 bg-amber-50/60 dark:bg-amber-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                  리얼 스카우팅(안개) 모드 — 정밀 리포트 미확보 (추정 정확도 {scoutView.accuracyPct}%)
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  현재 추정 OVR <strong className="font-mono-stats">{scoutView.ovrText}</strong> · POT{' '}
+                  <strong className="font-mono-stats">{scoutView.potText}</strong> ({scoutView.statusLabel}).
+                  정밀 스카우트를 파견하면 정확한 OVR/POT와 OOTP 20~80 세부 능력치 6탭이 즉시 해금됩니다.
+                </p>
+              </div>
+              {onUpdateCareer && (
+                <button
+                  type="button"
+                  onClick={handleDispatchScout}
+                  className="px-3 py-2 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold shrink-0 cursor-pointer"
+                >
+                  정밀 스카우트 파견 ({SCOUT_DISPATCH_COST_BILLION}억 원)
+                </button>
+              )}
+            </div>
+          ) : (
+            <OotpRatingsPanel
+              career={career}
+              player={player}
+              batProf={batProf}
+              pitchRep={pitchRep}
+              playerGrowthLogs={playerGrowthLogs}
+            />
+          )}
 
           {/* 공식 확인 선수 기본 프로필 (생년월일 · 신장/체중 · 투타 · 출신학교 · 입단/드래프트 · 등번호) */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/40 text-[11px]">

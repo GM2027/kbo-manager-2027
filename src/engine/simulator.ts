@@ -27,6 +27,7 @@ import {
   recordPositionAppearanceAndGrowProficiencyInPlace,
 } from './positionEngine';
 import { addDaysIso } from './schedule';
+import { getEffectiveTeamStadium } from './stadiumCustomEngine';
 import {
   BatterStats,
   BoxscoreBatterLine,
@@ -1286,8 +1287,21 @@ function simulateSingleGame(
   const homeLineup = homeBatPlan.starters.map((s) => s.player);
 
   const homeTeamInfo = KBO_TEAMS[homeTeam];
-  const parkFactor = homeTeamInfo.parkFactor ?? 1.0;
-  const weather = generateGameWeather(homeTeam, date, rng);
+  const effectiveHomeStadium = getEffectiveTeamStadium(career, homeTeam);
+  const parkFactor = effectiveHomeStadium.parkFactor ?? homeTeamInfo.parkFactor ?? 1.0;
+  const rawWeather = generateGameWeather(homeTeam, date, rng);
+  const weather = effectiveHomeStadium.isDome
+    ? {
+        condition: '돔구장' as const,
+        tempC: 22,
+        windDir: '무풍' as const,
+        windKmh: 0,
+        hrMult: 1.0,
+        xbhMult: 1.0,
+        pitchControlDelta: 0.4,
+        summary: `${effectiveHomeStadium.stadiumName} · 22°C · 실내 무풍 (기상 변수 없음)`,
+      }
+    : rawWeather;
   const leagueEnv = career.leagueEnv;
 
   const awayCoach = getTeamCoachingProfile(career, awayTeam);
@@ -1800,7 +1814,7 @@ function simulateSingleGame(
       `[${rivalryProfile.rivalry.name} · 열기 ${rivalryProfile.rivalry.intensity}] 양 팀 투지 +${rivalryProfile.spiritPowerBonus.toFixed(1)} 발동 · 혈투 피로 +${rivalryProfile.extraFatigue}`
     );
   }
-  const isDome = homeTeam === '키움';
+  const isDome = effectiveHomeStadium.isDome;
   const isRainoutRescheduled = !isPostseason && !isDome && rng.next() < 0.04;
   if (isRainoutRescheduled) {
     // Rainout gives both clubs extra bullpen/starter rest recovery before makeup
@@ -1894,7 +1908,7 @@ function simulateSingleGame(
   const integrity = verifyGameBoxscoreIntegrity(game);
   game.verified = integrity.valid;
   game.validationNote = integrity.valid
-    ? `박스스코어 자동 검증 완료 (${homeTeamInfo.stadium.split(' ')[0]} · 구장계수 ${parkFactor.toFixed(2)} · ${weather.condition} ${weather.tempC}°C${extraInnings ? ` · 연장 ${extraInnings}회` : ''})`
+    ? `박스스코어 자동 검증 완료 (${effectiveHomeStadium.stadiumName.split(' ')[0]} · 구장계수 ${parkFactor.toFixed(2)} · ${weather.condition} ${weather.tempC}°C${extraInnings ? ` · 연장 ${extraInnings}회` : ''})`
     : integrity.issues.join(' / ');
 
   return { game, newInjuries };
@@ -2355,7 +2369,7 @@ function simulateRegularGames(
 
     for (const matchup of series.matchups) {
       const mKey = `${matchup.away}-${matchup.home}`;
-      const isOutdoor = matchup.home !== '키움';
+      const isOutdoor = !getEffectiveTeamStadium(next, matchup.home).isDome;
       if (offset === 1 && isOutdoor && rng.next() < 0.045) {
         doubleheaderMatchupKeys.add(mKey);
       }
@@ -2435,7 +2449,8 @@ function simulateRegularGames(
               (inv.stadiumLevel - 1) * 0.025
           )
         );
-        const spectators = Math.round(teamInfo.capacity * attendanceRatio);
+        const effectiveStadium = getEffectiveTeamStadium(next, next.playerTeamId);
+        const spectators = Math.round(effectiveStadium.capacity * attendanceRatio);
         // Net ticket share (~56% after stadium rental, security, ticketing agency fees)
         const ticketBillion = Number(
           (
@@ -2522,8 +2537,9 @@ function simulateRegularGames(
       : null;
 
   const myTeamInfo = KBO_TEAMS[next.playerTeamId];
+  const myEffectiveStadium = getEffectiveTeamStadium(next, next.playerTeamId);
   const avgHomeOcc =
-    seriesSpectators > 0 ? seriesSpectators / (myTeamInfo.capacity * Math.max(1, gamesToRunNow)) : 0;
+    seriesSpectators > 0 ? seriesSpectators / (myEffectiveStadium.capacity * Math.max(1, gamesToRunNow)) : 0;
   const attendanceBonusBillion =
     activeSponsor && avgHomeOcc >= 0.75
       ? Number(((activeSponsor.attendanceBonusBillion ?? 0) * seriesFraction).toFixed(3))
@@ -2974,7 +2990,7 @@ export function simulateNextPostseasonGame(
     let psSpectators = 0;
     let psTicket = 0;
     if (homeTeam === next.playerTeamId) {
-      psSpectators = myTeamInfo.capacity;
+      psSpectators = getEffectiveTeamStadium(next, next.playerTeamId).capacity;
       psTicket = Number(((psSpectators * 25000 * stadiumMult) / 100_000_000).toFixed(3));
     }
     const psUnits = Math.round(

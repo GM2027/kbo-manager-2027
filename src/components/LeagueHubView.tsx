@@ -75,6 +75,10 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
   const [retireNote, setRetireNote] = useState('');
   const [ulsanFilter, setUlsanFilter] = useState<'ALL' | 'FOREIGN' | 'DRAFTED' | 'UNDRAFTED'>('ALL');
   const [sangmuScope, setSangmuScope] = useState<'ALL' | 'MINE'>('ALL');
+  const [futuresLbRole, setFuturesLbRole] = useState<'타자' | '투수'>('타자');
+  const [futuresLbDiv, setFuturesLbDiv] = useState<'ALL' | '북부' | '남부' | 'MINE'>('ALL');
+  const [futuresBatSort, setFuturesBatSort] = useState<'AVG' | 'HR' | 'OPS' | 'RBI' | 'SB'>('OPS');
+  const [futuresPitSort, setFuturesPitSort] = useState<'ERA' | 'W' | 'SO' | 'IP' | 'SVH'>('ERA');
   const [historySubTab, setHistorySubTab] = useState<'overview' | 'uniforms' | 'rookies'>('overview');
   const rookieSeasons = useMemo(() => {
     const keys = Object.keys(career.rookieBonusRankingsBySeason ?? {})
@@ -169,6 +173,118 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
         .sort((a, b) => b.potential - a.potential),
     [myPlayers]
   );
+
+  // 퓨처스리그 전체 구단(상무 포함) 타격/투구 TOP 15 리더보드 집계
+  const futuresLeaderboardRows = useMemo(() => {
+    const northSet = new Set<string>(FUTURES_NORTH_TEAMS);
+    const southSet = new Set<string>(FUTURES_SOUTH_TEAMS);
+    const allPool = Object.values(career.players).filter(
+      (p) =>
+        p.rosterTier !== '은퇴' &&
+        p.rosterTier !== '해외이적' &&
+        p.rosterTier !== '제외후보' &&
+        p.futuresStats &&
+        p.futuresStats.G > 0
+    );
+
+    const resolveFuturesTeamId = (p: typeof allPool[number]): FuturesTeamId => {
+      if (isMilitaryServing(p.militaryStatus)) return '상무';
+      return p.teamId as FuturesTeamId;
+    };
+
+    const filtered = allPool.filter((p) => {
+      if (p.role !== futuresLbRole) return false;
+      const ftid = resolveFuturesTeamId(p);
+      if (futuresLbDiv === '북부') return northSet.has(ftid);
+      if (futuresLbDiv === '남부') return southSet.has(ftid);
+      if (futuresLbDiv === 'MINE') return p.teamId === myTeam;
+      return true;
+    });
+
+    if (futuresLbRole === '타자') {
+      const minAb = Math.min(35, Math.max(8, Math.floor(career.gamesPlayed * 0.45)));
+      return filtered
+        .map((p) => {
+          const fs = p.futuresStats!;
+          const ab = fs.AB ?? 0;
+          const h = fs.H ?? 0;
+          const hr = fs.HR ?? 0;
+          const b2 = fs.B2 ?? 0;
+          const b3 = fs.B3 ?? 0;
+          const bb = fs.BB ?? Math.round(ab * 0.09);
+          const pa = fs.PA ?? ab + bb;
+          const avg = ab > 0 ? h / ab : 0;
+          const obp = pa > 0 ? (h + bb) / pa : avg;
+          const singles = Math.max(0, h - b2 - b3 - hr);
+          const tb = singles + b2 * 2 + b3 * 3 + hr * 4;
+          const slg = ab > 0 ? tb / ab : 0;
+          const ops = obp + slg;
+          return {
+            player: p,
+            ftid: resolveFuturesTeamId(p),
+            g: fs.G,
+            ab,
+            pa,
+            h,
+            hr,
+            rbi: fs.RBI ?? 0,
+            sb: fs.SB ?? 0,
+            avg,
+            ops,
+            qual: ab >= minAb,
+          };
+        })
+        .filter((r) => (futuresBatSort === 'AVG' || futuresBatSort === 'OPS' ? r.qual : r.ab >= 4))
+        .sort((a, b) => {
+          if (futuresBatSort === 'AVG') return b.avg - a.avg || b.h - a.h;
+          if (futuresBatSort === 'HR') return b.hr - a.hr || b.ops - a.ops;
+          if (futuresBatSort === 'RBI') return b.rbi - a.rbi || b.ops - a.ops;
+          if (futuresBatSort === 'SB') return b.sb - a.sb || b.avg - a.avg;
+          return b.ops - a.ops || b.hr - a.hr;
+        })
+        .slice(0, 15);
+    }
+
+    const minOuts = Math.min(45, Math.max(9, Math.floor(career.gamesPlayed * 0.55)));
+    return filtered
+      .map((p) => {
+        const fs = p.futuresStats!;
+        const outs = fs.outs ?? 0;
+        const era = outs > 0 ? (fs.ER * 27) / outs : 99;
+        const sv = fs.SV ?? 0;
+        const hld = fs.HLD ?? 0;
+        return {
+          player: p,
+          ftid: resolveFuturesTeamId(p),
+          g: fs.G,
+          outs,
+          w: fs.W ?? 0,
+          l: fs.L ?? 0,
+          sv,
+          hld,
+          so: fs.SO ?? 0,
+          era,
+          qual: outs >= minOuts,
+        };
+      })
+      .filter((r) => (futuresPitSort === 'ERA' ? r.qual : r.outs >= 3))
+      .sort((a, b) => {
+        if (futuresPitSort === 'ERA') return a.era - b.era || b.outs - a.outs;
+        if (futuresPitSort === 'W') return b.w - a.w || a.era - b.era;
+        if (futuresPitSort === 'SO') return b.so - a.so || a.era - b.era;
+        if (futuresPitSort === 'SVH') return b.sv + b.hld - (a.sv + a.hld) || a.era - b.era;
+        return b.outs - a.outs || a.era - b.era;
+      })
+      .slice(0, 15);
+  }, [
+    career.players,
+    career.gamesPlayed,
+    futuresLbRole,
+    futuresLbDiv,
+    futuresBatSort,
+    futuresPitSort,
+    myTeam,
+  ]);
 
   const sangmuEligible = useMemo(
     () =>
@@ -483,6 +599,286 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                   })}
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          {/* 퓨처스리그 전체 12구단 타격 · 투구 TOP 15 리더보드 */}
+          <div className="lg:col-span-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Trophy className="w-4 h-4 text-orange-500" />
+                  <span>{career.season} 퓨처스리그 타격 · 투구 TOP 15 리더보드</span>
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  북부·남부 12개 구단(상무·울산 포함) 2군 실전 성적 순위 — 타 구단 숨은 유망주 발굴 및 콜업 지표
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <div className="inline-flex rounded border border-slate-200 dark:border-slate-700 overflow-hidden">
+                  {(['타자', '투수'] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setFuturesLbRole(r)}
+                      className={`px-2.5 py-1 font-bold cursor-pointer ${
+                        futuresLbRole === r
+                          ? 'bg-orange-600 text-white'
+                          : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {r} TOP 15
+                    </button>
+                  ))}
+                </div>
+
+                <div className="inline-flex rounded border border-slate-200 dark:border-slate-700 overflow-hidden">
+                  {(
+                    [
+                      ['ALL', '전체 12구단'],
+                      ['북부', '북부'],
+                      ['남부', '남부'],
+                      ['MINE', '우리 구단'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setFuturesLbDiv(id)}
+                      className={`px-2 py-1 font-semibold cursor-pointer ${
+                        futuresLbDiv === id
+                          ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+                          : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {futuresLbRole === '타자' ? (
+                  <div className="inline-flex rounded border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    {(['OPS', 'AVG', 'HR', 'RBI', 'SB'] as const).map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setFuturesBatSort(k)}
+                        className={`px-2 py-1 font-mono-stats font-bold cursor-pointer ${
+                          futuresBatSort === k
+                            ? 'bg-sky-600 text-white'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {k}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="inline-flex rounded border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    {(
+                      [
+                        ['ERA', 'ERA'],
+                        ['W', '다승'],
+                        ['SO', '탈삼진'],
+                        ['IP', '이닝'],
+                        ['SVH', 'SV+HLD'],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setFuturesPitSort(k)}
+                        className={`px-2 py-1 font-bold cursor-pointer ${
+                          futuresPitSort === k
+                            ? 'bg-sky-600 text-white'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              {futuresLeaderboardRows.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  시즌 경기가 진행되면 퓨처스리그(2군) 타격·투구 TOP 15 리더보드가 자동으로 집계됩니다.
+                </div>
+              ) : futuresLbRole === '타자' ? (
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th className="py-2 px-3 text-left w-10">순위</th>
+                      <th className="py-2 px-2 text-left">선수</th>
+                      <th className="py-2 px-2 text-left">소속 (2군)</th>
+                      <th className="py-2 px-2 text-center">포지션</th>
+                      <th className="py-2 px-2 text-right">OVR/POT</th>
+                      <th className="py-2 px-2 text-right">G</th>
+                      <th className="py-2 px-2 text-right">타율</th>
+                      <th className="py-2 px-2 text-right">OPS</th>
+                      <th className="py-2 px-2 text-right">HR</th>
+                      <th className="py-2 px-2 text-right">RBI</th>
+                      <th className="py-2 px-3 text-right">SB</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {(futuresLeaderboardRows as Array<{
+                      player: typeof myFuturesPlayers[number];
+                      ftid: FuturesTeamId;
+                      g: number;
+                      ab: number;
+                      hr: number;
+                      rbi: number;
+                      sb: number;
+                      avg: number;
+                      ops: number;
+                    }>).map((row, idx) => {
+                      const isMine = row.player.teamId === myTeam;
+                      const isHotCallup = isMine && row.ops >= 0.88 && row.player.rosterTier === '2군';
+                      return (
+                        <tr
+                          key={row.player.id}
+                          className={isMine ? 'bg-orange-500/[0.06]' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}
+                        >
+                          <td className="py-2 px-3 font-mono-stats font-bold text-slate-500">{idx + 1}</td>
+                          <td className="py-2 px-2 font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onSelectPlayer?.(row.player.id)}
+                                className="hover:text-orange-600 hover:underline cursor-pointer"
+                              >
+                                {row.player.name}
+                              </button>
+                              <span className="text-[10px] text-slate-400 font-normal">({row.player.age}세)</span>
+                              {isHotCallup && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                                  🔥 콜업 추천
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2 px-2 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                              <FuturesTeamLogo teamId={row.ftid} size="xs" />
+                              <span>{FUTURES_TEAMS_META[row.ftid]?.officialName ?? row.ftid}</span>
+                            </span>
+                          </td>
+                          <td className="py-2 px-2 text-center font-mono-stats">{row.player.position}</td>
+                          <td className="py-2 px-2 text-right font-mono-stats text-orange-600 dark:text-orange-400 font-bold">
+                            {row.player.ability}/{row.player.potential}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono-stats">{row.g}</td>
+                          <td className={`py-2 px-2 text-right font-mono-stats ${futuresBatSort === 'AVG' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>
+                            {row.avg.toFixed(3).replace(/^0/, '')}
+                          </td>
+                          <td className={`py-2 px-2 text-right font-mono-stats ${futuresBatSort === 'OPS' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>
+                            {row.ops.toFixed(3)}
+                          </td>
+                          <td className={`py-2 px-2 text-right font-mono-stats ${futuresBatSort === 'HR' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>
+                            {row.hr}
+                          </td>
+                          <td className={`py-2 px-2 text-right font-mono-stats ${futuresBatSort === 'RBI' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>
+                            {row.rbi}
+                          </td>
+                          <td className={`py-2 px-3 text-right font-mono-stats ${futuresBatSort === 'SB' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>
+                            {row.sb}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              ) : (
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th className="py-2 px-3 text-left w-10">순위</th>
+                      <th className="py-2 px-2 text-left">선수</th>
+                      <th className="py-2 px-2 text-left">소속 (2군)</th>
+                      <th className="py-2 px-2 text-center">포지션</th>
+                      <th className="py-2 px-2 text-right">OVR/POT</th>
+                      <th className="py-2 px-2 text-right">G</th>
+                      <th className="py-2 px-2 text-right">이닝</th>
+                      <th className="py-2 px-2 text-right">ERA</th>
+                      <th className="py-2 px-2 text-right">승-패</th>
+                      <th className="py-2 px-2 text-right">SV/HLD</th>
+                      <th className="py-2 px-3 text-right">탈삼진</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {(futuresLeaderboardRows as Array<{
+                      player: typeof myFuturesPlayers[number];
+                      ftid: FuturesTeamId;
+                      g: number;
+                      outs: number;
+                      w: number;
+                      l: number;
+                      sv: number;
+                      hld: number;
+                      so: number;
+                      era: number;
+                    }>).map((row, idx) => {
+                      const isMine = row.player.teamId === myTeam;
+                      const isHotCallup = isMine && row.era <= 2.6 && row.outs >= 24 && row.player.rosterTier === '2군';
+                      return (
+                        <tr
+                          key={row.player.id}
+                          className={isMine ? 'bg-orange-500/[0.06]' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}
+                        >
+                          <td className="py-2 px-3 font-mono-stats font-bold text-slate-500">{idx + 1}</td>
+                          <td className="py-2 px-2 font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onSelectPlayer?.(row.player.id)}
+                                className="hover:text-orange-600 hover:underline cursor-pointer"
+                              >
+                                {row.player.name}
+                              </button>
+                              <span className="text-[10px] text-slate-400 font-normal">({row.player.age}세)</span>
+                              {isHotCallup && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                                  🔥 콜업 추천
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2 px-2 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                              <FuturesTeamLogo teamId={row.ftid} size="xs" />
+                              <span>{FUTURES_TEAMS_META[row.ftid]?.officialName ?? row.ftid}</span>
+                            </span>
+                          </td>
+                          <td className="py-2 px-2 text-center font-mono-stats">{row.player.position}</td>
+                          <td className="py-2 px-2 text-right font-mono-stats text-orange-600 dark:text-orange-400 font-bold">
+                            {row.player.ability}/{row.player.potential}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono-stats">{row.g}</td>
+                          <td className={`py-2 px-2 text-right font-mono-stats ${futuresPitSort === 'IP' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>
+                            {formatIP(row.outs)}
+                          </td>
+                          <td className={`py-2 px-2 text-right font-mono-stats ${futuresPitSort === 'ERA' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>
+                            {row.era.toFixed(2)}
+                          </td>
+                          <td className={`py-2 px-2 text-right font-mono-stats ${futuresPitSort === 'W' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>
+                            {row.w}-{row.l}
+                          </td>
+                          <td className={`py-2 px-2 text-right font-mono-stats ${futuresPitSort === 'SVH' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>
+                            {row.sv}/{row.hld}
+                          </td>
+                          <td className={`py-2 px-3 text-right font-mono-stats ${futuresPitSort === 'SO' ? 'font-extrabold text-sky-600 dark:text-sky-400' : ''}`}>
+                            {row.so}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
             </div>
           </div>
         </div>

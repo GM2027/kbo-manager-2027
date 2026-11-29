@@ -1242,6 +1242,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <span className="hidden md:inline">1:1 비교</span>
           </button>
 
+          {settings.fogOfWarScouting && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('editor')}
+              className="px-2 py-1.5 text-[11px] font-bold rounded border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 flex items-center gap-1 cursor-pointer"
+              title="리얼 스카우팅(안개) 모드 활성화 중 — 클릭하여 설정 이동"
+            >
+              <span>안개 스카우팅 ON</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -3014,6 +3025,34 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       />
                       <span>세부 스탯 컬럼 기본 표시</span>
                     </label>
+                    <label
+                      className={`px-2.5 py-1 rounded border inline-flex items-center gap-1.5 font-semibold cursor-pointer ${
+                        settings.fogOfWarScouting
+                          ? 'border-amber-500/60 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                          : 'border-slate-200 dark:border-slate-700'
+                      }`}
+                      title="ON 시 타 구단·FA 선수의 OVR/POT가 추정 범위로 표시되며, 선수 상세에서 정밀 스카우트 파견(0.2억)으로 정확한 수치를 해금할 수 있습니다."
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(settings.fogOfWarScouting)}
+                        onChange={(e) => {
+                          const enabled = e.target.checked;
+                          onUpdateSettings({
+                            ...settings,
+                            fogOfWarScouting: enabled,
+                          });
+                          handleNotify(
+                            enabled
+                              ? '리얼 스카우팅(안개) 모드를 켰습니다. 타 구단·FA 선수 능력치가 추정 범위로 표시되며 정밀 스카우트 파견(0.2억)으로 해금할 수 있습니다.'
+                              : '리얼 스카우팅(안개) 모드를 껐습니다. 모든 선수의 정확한 능력치가 표시됩니다.',
+                            'info'
+                          );
+                        }}
+                        className="w-3.5 h-3.5 accent-amber-600"
+                      />
+                      <span>리얼 스카우팅(안개) 모드</span>
+                    </label>
                     <button
                       type="button"
                       onClick={() => {
@@ -3099,6 +3138,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <PlayerDetailModal
         career={career}
         playerId={selectedPlayerId}
+        fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
         onClose={() => setSelectedPlayerId(null)}
         onUpdateCareer={onUpdateCareer}
         onComparePlayer={(pid) => {
@@ -3114,6 +3154,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             career={career}
             open={compareModal.open}
             initialLeftPlayerId={compareModal.leftId}
+            fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
             onClose={() => setCompareModal({ open: false, leftId: null })}
             onOpenPlayerDetail={(pid) => {
               setCompareModal({ open: false, leftId: null });
@@ -3127,6 +3168,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <GlobalPlayerSearchModal
         career={career}
         open={globalSearchOpen}
+        fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
         onClose={() => setGlobalSearchOpen(false)}
         onSelectKboPlayer={(pid) => setSelectedPlayerId(pid)}
         onJumpToOverseas={(permId) => {

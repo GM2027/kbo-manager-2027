@@ -1,0 +1,177 @@
+import { getLiveCareerStats } from '../data/playerMetadata';
+import { BatterStats, CareerSave, PitcherStats, Player } from '../types/kbo';
+import { getCareerCurrentIsoDate } from './ageEngine';
+
+export const SCOUT_DISPATCH_COST_BILLION = 0.2;
+
+export interface ScoutedRatingView {
+  isFogged: boolean;
+  accuracyPct: number;
+  ovrText: string;
+  potText: string;
+  minOvr: number;
+  maxOvr: number;
+  minPot: number;
+  maxPot: number;
+  statusLabel: string;
+}
+
+function stableHashInt(key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+/**
+ * 리얼 스카우팅(안개) 모드에서 선수의 능력치 표시 범위를 계산합니다.
+ * - 모드 OFF, 우리 구단 소속, 은퇴 선수, 또는 정밀 스카우트 파견 완료 선수는 100% 정확한 수치 반환.
+ * - 타 구단/FA 선수는 1군 노출도와 서비스 타임에 따라 ±2 ~ ±6 범위로 표시.
+ */
+export function getScoutedRatingDisplay(
+  career: CareerSave,
+  player: Player,
+  fogEnabled: boolean
+): ScoutedRatingView {
+  const exactOvr = Math.round(player.ability);
+  const exactPot = Math.round(player.potential);
+
+  const isOwnClub = player.teamId === career.playerTeamId;
+  const isRetired = player.rosterTier === '은퇴';
+  const scoutRec = career.scoutedPlayerIds?.[player.id];
+  const isScouted = Boolean(scoutRec && scoutRec.accuracy >= 100);
+
+  if (!fogEnabled || isOwnClub || isRetired || isScouted) {
+    return {
+      isFogged: false,
+      accuracyPct: 100,
+      ovrText: `${exactOvr}`,
+      potText: `${exactPot}`,
+      minOvr: exactOvr,
+      maxOvr: exactOvr,
+      minPot: exactPot,
+      maxPot: exactPot,
+      statusLabel: isOwnClub
+        ? '우리 구단 (정밀 파악)'
+        : isScouted
+        ? `정밀 스카우팅 완료 (${scoutRec?.scoutedSeason ?? career.season})`
+        : '정확 수치',
+    };
+  }
+
+  // 타 구단/FA 선수의 1군 노출도에 따라 스카우팅 정확도 산출
+  const liveCareer = getLiveCareerStats(player);
+  const seasonG =
+    player.role === '타자'
+      ? (player.stats as BatterStats)?.G ?? 0
+      : (player.stats as PitcherStats)?.G ?? 0;
+  const g1 = seasonG + (liveCareer?.G ?? 0);
+  const svc = player.serviceYears ?? 0;
+
+  let margin = 6;
+  let accuracyPct = 58;
+  let statusLabel = '미확인 유망주/2군 (오차 큼)';
+
+  if (player.rosterTier === '1군' && (svc >= 5 || g1 >= 250)) {
+    margin = 2;
+    accuracyPct = 86;
+    statusLabel = '1군 베테랑 (높은 노출도)';
+  } else if (player.rosterTier === '1군' || svc >= 2 || g1 >= 60) {
+    margin = 4;
+    accuracyPct = 72;
+    statusLabel = '일반 스카우팅 (표본 보통)';
+  }
+
+  // 결정론적 해시 오프셋으로 매 렌더마다 숫자가 흔들리지 않으면서 실제 수치를 항상 포함
+  const ovrSeed = stableHashInt(`${career.careerId}:${career.season}:ovr:${player.id}`);
+  const potSeed = stableHashInt(`${career.careerId}:${career.season}:pot:${player.id}`);
+
+  const ovrSkew = (ovrSeed % (margin + 1)) - Math.floor(margin / 2);
+  const potSkew = (potSeed % (margin + 1)) - Math.floor(margin / 2);
+
+  const rawMinOvr = Math.min(exactOvr, exactOvr - margin + ovrSkew);
+  const rawMaxOvr = Math.max(exactOvr, rawMinOvr + margin * 2);
+  const minOvr = Math.max(30, Math.min(99, rawMinOvr));
+  const maxOvr = Math.max(minOvr, Math.min(99, rawMaxOvr));
+
+  const rawMinPot = Math.min(exactPot, exactPot - margin + potSkew);
+  const rawMaxPot = Math.max(exactPot, rawMinPot + margin * 2);
+  const minPot = Math.max(minOvr, Math.min(99, rawMinPot));
+  const maxPot = Math.max(minPot, Math.min(99, rawMaxPot));
+
+  return {
+    isFogged: true,
+    accuracyPct,
+    ovrText: `${minOvr}~${maxOvr}`,
+    potText: `${minPot}~${maxPot}`,
+    minOvr,
+    maxOvr,
+    minPot,
+    maxPot,
+    statusLabel,
+  };
+}
+
+/**
+ * 타 구단/FA 선수 1인에게 정밀 스카우트를 파견하여 OVR/POT 및 세부 툴을 100% 해금합니다 (0.2억 원).
+ */
+export function dispatchScoutForPlayer(
+  career: CareerSave,
+  playerId: string
+): { nextCareer: CareerSave; backupSnapshot: CareerSave; message: string } {
+  const target = career.players[playerId];
+  if (!target) {
+    throw new Error('해당 선수를 찾을 수 없습니다.');
+  }
+  if (target.teamId === career.playerTeamId) {
+    throw new Error('우리 구단 소속 선수는 이미 정밀 스카우팅이 완료되어 있습니다.');
+  }
+  if (career.scoutedPlayerIds?.[playerId]?.accuracy === 100) {
+    throw new Error(`${target.name} 선수는 이미 정밀 스카우팅 보고서가 확보되어 있습니다.`);
+  }
+  if (
+    career.finances.cashBalanceBillion !== null &&
+    career.finances.cashBalanceBillion < SCOUT_DISPATCH_COST_BILLION
+  ) {
+    throw new Error(
+      `스카우트 파견 비용(${SCOUT_DISPATCH_COST_BILLION}억 원)이 부족합니다.`
+    );
+  }
+
+  const backupSnapshot = career;
+  const next = structuredClone(career);
+  const dateStr = getCareerCurrentIsoDate(next);
+
+  if (next.finances.cashBalanceBillion !== null) {
+    next.finances.cashBalanceBillion = Number(
+      (next.finances.cashBalanceBillion - SCOUT_DISPATCH_COST_BILLION).toFixed(2)
+    );
+  }
+  next.finances.operatingExpenseBillion = Number(
+    ((next.finances.operatingExpenseBillion ?? 0) + SCOUT_DISPATCH_COST_BILLION).toFixed(2)
+  );
+
+  if (!next.scoutedPlayerIds) next.scoutedPlayerIds = {};
+  next.scoutedPlayerIds[playerId] = {
+    scoutedSeason: next.season,
+    accuracy: 100,
+    date: dateStr,
+  };
+
+  next.transactionLogs.unshift({
+    id: `tx-scout-${Date.now()}-${playerId}`,
+    date: dateStr,
+    type: '재정',
+    teamId: next.playerTeamId,
+    summary: `[정밀 스카우트 파견] ${target.teamId} ${target.name} (${target.position}) 스카우팅 리포트 확보 (OVR ${target.ability}/POT ${target.potential} · ${SCOUT_DISPATCH_COST_BILLION}억 원)`,
+  });
+
+  next.updatedAt = new Date().toISOString();
+  return {
+    nextCareer: next,
+    backupSnapshot,
+    message: `${target.name} 정밀 스카우팅 리포트 확보 완료! (실제 OVR ${target.ability} / POT ${target.potential} · -${SCOUT_DISPATCH_COST_BILLION}억 원)`,
+  };
+}

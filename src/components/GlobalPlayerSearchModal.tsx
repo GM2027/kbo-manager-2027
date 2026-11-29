@@ -7,6 +7,7 @@ import {
   searchAllLeaguePlayers,
 } from '../engine/playerRegistry';
 import { formatCompactPlayerPosition } from '../engine/positionEngine';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { CareerSave, PlayerRole, Position, TeamId } from '../types/kbo';
 import { CountryFlag } from './CountryFlag';
 import { PlayerPortrait } from './PlayerPortrait';
@@ -16,6 +17,7 @@ import { FuturesTeamLogo, TeamLogo } from './TeamLogo';
 interface GlobalPlayerSearchModalProps {
   career: CareerSave;
   open: boolean;
+  fogOfWarScouting?: boolean;
   onClose: () => void;
   onSelectKboPlayer: (playerId: string) => void;
   onJumpToOverseas?: (permanentId: string) => void;
@@ -40,6 +42,7 @@ const POSITIONS: ('전체' | Position)[] = [
 export const GlobalPlayerSearchModal: React.FC<GlobalPlayerSearchModalProps> = ({
   career,
   open,
+  fogOfWarScouting = false,
   onClose,
   onSelectKboPlayer,
   onJumpToOverseas,
@@ -361,10 +364,34 @@ export const GlobalPlayerSearchModal: React.FC<GlobalPlayerSearchModalProps> = (
                         <span className="text-[10px] text-slate-400 ml-1">({entry.birthYear})</span>
                       </td>
 
-                      <td className="py-2 px-2 text-right font-mono-stats font-bold">
-                        <span className="text-orange-600 dark:text-orange-400">{entry.ability}</span>
-                        <span className="text-slate-400 mx-0.5">/</span>
-                        <span className="text-slate-700 dark:text-slate-300">{entry.potential}</span>
+                      <td className="py-2 px-2 text-right font-mono-stats font-bold whitespace-nowrap">
+                        {(() => {
+                          const kboPl = entry.kboPlayerId ? career.players[entry.kboPlayerId] : undefined;
+                          const scoutView = kboPl
+                            ? getScoutedRatingDisplay(career, kboPl, fogOfWarScouting)
+                            : null;
+                          if (scoutView?.isFogged) {
+                            return (
+                              <span
+                                className="text-amber-600 dark:text-amber-400"
+                                title={`리얼 스카우팅 추정 범위 (정확도 ${scoutView.accuracyPct}% · 선수 상세에서 정밀 스카우트 파견 가능)`}
+                              >
+                                {scoutView.ovrText}
+                                <span className="text-slate-400 mx-0.5">/</span>
+                                <span className="text-slate-600 dark:text-slate-400">
+                                  {scoutView.potText}
+                                </span>
+                              </span>
+                            );
+                          }
+                          return (
+                            <>
+                              <span className="text-orange-600 dark:text-orange-400">{entry.ability}</span>
+                              <span className="text-slate-400 mx-0.5">/</span>
+                              <span className="text-slate-700 dark:text-slate-300">{entry.potential}</span>
+                            </>
+                          );
+                        })()}
                       </td>
 
                       <td className="py-2 px-2 text-right font-mono-stats text-slate-700 dark:text-slate-300">

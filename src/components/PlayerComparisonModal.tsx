@@ -23,6 +23,7 @@ import {
   computeEffectiveFieldingAtPosition,
   formatCompactPlayerPosition,
 } from '../engine/positionEngine';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import {
   calcAVG,
   calcERA,
@@ -52,6 +53,7 @@ interface PlayerComparisonModalProps {
   open: boolean;
   initialLeftPlayerId: string | null;
   initialRightPlayerId?: string | null;
+  fogOfWarScouting?: boolean;
   onClose: () => void;
   onOpenPlayerDetail?: (playerId: string) => void;
 }
@@ -142,6 +144,7 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
   open,
   initialLeftPlayerId,
   initialRightPlayerId = null,
+  fogOfWarScouting = false,
   onClose,
   onOpenPlayerDetail,
 }) => {
@@ -267,30 +270,33 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
     const leftSalKrw = getSalaryKrwBillion(leftPlayer);
     const rightSalKrw = getSalaryKrwBillion(rightPlayer);
     const sameRole = leftPlayer.role === rightPlayer.role;
+    const leftScout = getScoutedRatingDisplay(career, leftPlayer, fogOfWarScouting);
+    const rightScout = getScoutedRatingDisplay(career, rightPlayer, fogOfWarScouting);
+    const anyFogged = leftScout.isFogged || rightScout.isFogged;
 
     const coreRows: CompareMetricRow[] = [
       {
         label: '종합 능력치 (OVR)',
-        leftVal: leftPlayer.ability,
-        rightVal: rightPlayer.ability,
-        leftText: String(leftPlayer.ability),
-        rightText: String(rightPlayer.ability),
-        maxScale: 99,
+        leftVal: leftScout.isFogged ? null : leftPlayer.ability,
+        rightVal: rightScout.isFogged ? null : rightPlayer.ability,
+        leftText: leftScout.ovrText,
+        rightText: rightScout.ovrText,
+        maxScale: anyFogged ? undefined : 99,
       },
       {
         label: '잠재력 (POT)',
-        leftVal: leftPlayer.potential,
-        rightVal: rightPlayer.potential,
-        leftText: String(leftPlayer.potential),
-        rightText: String(rightPlayer.potential),
-        maxScale: 99,
+        leftVal: leftScout.isFogged ? null : leftPlayer.potential,
+        rightVal: rightScout.isFogged ? null : rightPlayer.potential,
+        leftText: leftScout.potText,
+        rightText: rightScout.potText,
+        maxScale: anyFogged ? undefined : 99,
       },
       {
         label: '성장 여력',
-        leftVal: Math.max(0, leftPlayer.potential - leftPlayer.ability),
-        rightVal: Math.max(0, rightPlayer.potential - rightPlayer.ability),
-        leftText: `+${Math.max(0, leftPlayer.potential - leftPlayer.ability)}`,
-        rightText: `+${Math.max(0, rightPlayer.potential - rightPlayer.ability)}`,
+        leftVal: leftScout.isFogged ? null : Math.max(0, leftPlayer.potential - leftPlayer.ability),
+        rightVal: rightScout.isFogged ? null : Math.max(0, rightPlayer.potential - rightPlayer.ability),
+        leftText: leftScout.isFogged ? '스카우트 필요' : `+${Math.max(0, leftPlayer.potential - leftPlayer.ability)}`,
+        rightText: rightScout.isFogged ? '스카우트 필요' : `+${Math.max(0, rightPlayer.potential - rightPlayer.ability)}`,
       },
       {
         label: '트레이드 가치',
@@ -455,7 +461,7 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
       leftWins,
       rightWins,
     };
-  }, [career, isoDate, leftPlayer, rightPlayer]);
+  }, [career, fogOfWarScouting, isoDate, leftPlayer, rightPlayer]);
 
   if (!open) return null;
 
@@ -552,12 +558,25 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800/70 text-[11px]">
-          <div className="font-mono-stats">
-            <span className="text-slate-500">OVR </span>
-            <strong className="text-sm text-orange-600 dark:text-orange-400">{p.ability}</strong>
-            <span className="text-slate-400"> / POT </span>
-            <strong className="text-slate-800 dark:text-slate-200">{p.potential}</strong>
-          </div>
+          {(() => {
+            const sv = getScoutedRatingDisplay(career, p, fogOfWarScouting);
+            return (
+              <div className="font-mono-stats">
+                <span className="text-slate-500">OVR </span>
+                <strong
+                  className={`text-sm ${
+                    sv.isFogged
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-orange-600 dark:text-orange-400'
+                  }`}
+                >
+                  {sv.ovrText}
+                </strong>
+                <span className="text-slate-400"> / POT </span>
+                <strong className="text-slate-800 dark:text-slate-200">{sv.potText}</strong>
+              </div>
+            );
+          })()}
           <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate" title={contractLine}>
             {p.rosterTier} · {p.serviceYears}년차 · {formatAnnualSalaryShort(p)}
           </div>
@@ -786,7 +805,10 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
                         </span>
                       </div>
                       <span className="font-mono-stats text-[11px] font-bold text-orange-600 dark:text-orange-400 shrink-0">
-                        {cand.ability}/{cand.potential}
+                        {(() => {
+                          const sv = getScoutedRatingDisplay(career, cand, fogOfWarScouting);
+                          return `${sv.ovrText}/${sv.potText}`;
+                        })()}
                       </span>
                     </button>
                   );
@@ -817,17 +839,26 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {leftPlayer.ability > rightPlayer.ability
-                    ? `즉시 전력: ${leftPlayer.name} (+${leftPlayer.ability - rightPlayer.ability})`
-                    : rightPlayer.ability > leftPlayer.ability
-                    ? `즉시 전력: ${rightPlayer.name} (+${rightPlayer.ability - leftPlayer.ability})`
-                    : '즉시 전력 동급'}
-                  {' · '}
-                  {leftPlayer.potential > rightPlayer.potential
-                    ? `장기 잠재력: ${leftPlayer.name} (+${leftPlayer.potential - rightPlayer.potential})`
-                    : rightPlayer.potential > leftPlayer.potential
-                    ? `장기 잠재력: ${rightPlayer.name} (+${rightPlayer.potential - leftPlayer.potential})`
-                    : '잠재력 동급'}
+                  {getScoutedRatingDisplay(career, leftPlayer, fogOfWarScouting).isFogged ||
+                  getScoutedRatingDisplay(career, rightPlayer, fogOfWarScouting).isFogged ? (
+                    <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                      안개 스카우팅 ON — 미확인 선수 상세에서 정밀 스카우트 파견 시 세부 OOTP 비교 해금
+                    </span>
+                  ) : (
+                    <>
+                      {leftPlayer.ability > rightPlayer.ability
+                        ? `즉시 전력: ${leftPlayer.name} (+${leftPlayer.ability - rightPlayer.ability})`
+                        : rightPlayer.ability > leftPlayer.ability
+                        ? `즉시 전력: ${rightPlayer.name} (+${rightPlayer.ability - leftPlayer.ability})`
+                        : '즉시 전력 동급'}
+                      {' · '}
+                      {leftPlayer.potential > rightPlayer.potential
+                        ? `장기 잠재력: ${leftPlayer.name} (+${leftPlayer.potential - rightPlayer.potential})`
+                        : rightPlayer.potential > leftPlayer.potential
+                        ? `장기 잠재력: ${rightPlayer.name} (+${rightPlayer.potential - leftPlayer.potential})`
+                        : '잠재력 동급'}
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -842,6 +873,12 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
 
               {/* Section 2: OOTP Detailed Ratings */}
               {comparisonData.sameRole ? (
+                getScoutedRatingDisplay(career, leftPlayer, fogOfWarScouting).isFogged ||
+                getScoutedRatingDisplay(career, rightPlayer, fogOfWarScouting).isFogged ? (
+                  <div className="p-3.5 rounded-lg border border-amber-500/40 bg-amber-50/50 dark:bg-amber-950/20 text-xs text-amber-800 dark:text-amber-300">
+                    리얼 스카우팅(안개) 모드 활성화 중: 미스카우팅 선수의 OOTP 세부 능력치 비교는 숨겨집니다. 선수 이름을 클릭해 상세 창에서 정밀 스카우트 파견(0.2억) 후 정밀 비교를 확인하세요.
+                  </div>
+                ) : (
                 <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 space-y-2">
                   <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                     <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
@@ -887,6 +924,7 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
                       </div>
                     )}
                 </div>
+                )
               ) : (
                 <div className="p-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500">
                   타자와 투수를 교차 비교 중입니다. 세부 타격/투구 지표와 시즌 성적 비교는 같은 포지션 군(타자 vs 타자, 투수 vs 투수) 선택 시 표시됩니다.

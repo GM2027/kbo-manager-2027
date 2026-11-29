@@ -2966,6 +2966,27 @@ export interface CareerSave {
     overseas?: Record<string, OverseasPlayerRecord>;
     finances?: CareerSave['finances'];
   };
+  /** 구단별 홈 구장 리모델링 · 돔구장 신축 · 외야 담장 파크팩터 커스터마이징 상태 */
+  customStadiums?: Partial<Record<TeamId, CustomStadiumState>>;
+  /** 리얼 스카우팅(안개) 모드에서 스카우트 정밀 파견을 완료한 타 구단/FA 선수 ID 맵 */
+  scoutedPlayerIds?: Record<string, { scoutedSeason: number; accuracy: number; date: string }>;
+}
+
+export type StadiumFenceProfile =
+  | '극단투수친화'
+  | '투수친화'
+  | '표준'
+  | '타자친화'
+  | '극단타자친화';
+
+export interface CustomStadiumState {
+  stadiumName: string;
+  isDome: boolean;
+  domeBuiltSeason?: number;
+  capacity: number;
+  fenceProfile: StadiumFenceProfile;
+  parkFactor: number;
+  lastRemodeledSeason?: number;
 }
 
 export interface BenchCoachMeetingReport {
@@ -3262,4 +3283,6 @@ export interface AppSettings {
   showDetailedColumnsByDefault: boolean;
   /** 새 게임 시작 시 인게임 에디터 기본 허용 여부 */
   editorDefaultEnabled?: boolean;
+  /** 하드코어 단장용 리얼 스카우팅(안개) 모드: 타 구단·FA 선수 능력치를 추정 범위로 표시 */
+  fogOfWarScouting?: boolean;
 }
