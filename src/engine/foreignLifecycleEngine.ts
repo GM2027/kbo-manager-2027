@@ -10,6 +10,7 @@ import {
   CareerSave,
   PitcherStats,
   Player,
+  Position,
   TeamId,
 } from '../types/kbo';
 import { recordMlbExportPlayer } from './franchiseSystems';
@@ -84,14 +85,16 @@ export function evaluateForeignPlayerSeasonOutcome(player: Player): ForeignSeaso
       ? `${wins}승 ${losses}패${saves > 0 ? ` ${saves}세이브` : ''}${holds > 0 && saves === 0 ? ` ${holds}홀드` : ''} · ${ip.toFixed(1)}이닝 · ERA ${era?.toFixed(2) ?? '-'} · ${so}K`
       : '시즌 실전 기록 대기';
 
+    // 현실적 KBO 외국인 투수 MLB 역수출 기준: 만 32세 이하 + 리그 지배적 커리어하이 성적(150IP ERA≤2.45 또는 135IP ERA≤2.15)
+    const pitcherAgeOk = player.age <= 31 || (player.age === 32 && era !== null && era <= 2.15);
     const qualifiedForMlb =
-      (ip >= 110 &&
-        ((era !== null && era <= 3.15) ||
-          wins >= 14 ||
-          so >= 160)) ||
-      (ip >= 90 && era !== null && era <= 2.6 && whip !== null && whip <= 1.05) ||
-      (ip >= 45 && saves >= 28 && era !== null && era <= 2.65) ||
-      (ip >= 45 && holds >= 28 && era !== null && era <= 2.4);
+      pitcherAgeOk &&
+      ((ip >= 150 &&
+        era !== null &&
+        era <= 2.45 &&
+        (so >= 175 || wins >= 16 || (whip !== null && whip <= 1.02))) ||
+        (ip >= 135 && era !== null && era <= 2.15 && whip !== null && whip <= 1.0) ||
+        (ip >= 55 && saves >= 35 && era !== null && era <= 1.95));
 
     if (qualifiedForMlb) {
       return {
@@ -167,12 +170,18 @@ export function evaluateForeignPlayerSeasonOutcome(player: Player): ForeignSeaso
     ? `타율 ${avg?.toFixed(3) ?? '-'} · ${hr}홈런 ${rbi}타점 · OPS ${ops?.toFixed(3) ?? '-'}`
     : '시즌 실전 기록 대기';
 
+  // 현실적 KBO 외국인 타자 MLB 역수출 기준: 만 32세 이하(33~34세는 37HR+·OPS 1.035+ 역사급 시즌 한정, 35세 이상 제외)
+  const isHistoricAge33 =
+    player.age <= 34 && pa >= 480 && hr >= 37 && ops !== null && ops >= 1.035;
+  const batterAgeOk =
+    player.age <= 31 || (player.age === 32 && ops !== null && ops >= 1.04 && hr >= 34);
   const qualifiedForMlb =
-    pa >= 350 &&
-    ((ops !== null && ops >= 0.895) ||
-      hr >= 26 ||
-      (avg !== null && avg >= 0.32) ||
-      (hr >= 22 && ops !== null && ops >= 0.865));
+    isHistoricAge33 ||
+    (batterAgeOk &&
+      pa >= 440 &&
+      ((ops !== null && ops >= 1.01 && hr >= 30) ||
+        (hr >= 36 && ops !== null && ops >= 0.96) ||
+        (avg !== null && avg >= 0.345 && ops !== null && ops >= 0.99)));
 
   if (qualifiedForMlb) {
     return {
@@ -445,15 +454,34 @@ export function processForeignPlayersMlbExportInPlace(
   const dateStr = options?.dateStr ?? `${nextSeasonNum - 1}-12-08`;
   const exportedSummaries: string[] = [];
   const exportedUserNames: string[] = [];
+  const MAX_LEAGUE_FOREIGN_MLB_EXPORTS_PER_SEASON = 3;
 
-  for (const p of Object.values(career.players)) {
-    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') {
-      continue;
-    }
-    if (p.category !== '외국인' && p.category !== '아시아쿼터') continue;
+  // 같은 오프시즌에 이미 MLB 역수출된 외국인 인원을 합산해 리그 연간 최대 3명 상한 준수
+  const alreadyExportedCount = (career.newsFeed ?? []).filter(
+    (n) => n.season === nextSeasonNum && n.id.startsWith(`news-for-mlb-${nextSeasonNum}-`)
+  ).length;
+  const remainingSlots = Math.max(0, MAX_LEAGUE_FOREIGN_MLB_EXPORTS_PER_SEASON - alreadyExportedCount);
+  if (remainingSlots <= 0) {
+    return { exportedSummaries, exportedUserNames };
+  }
 
-    const ev = evaluateForeignPlayerSeasonOutcome(p);
-    if (!ev.qualifiedForMlb) continue;
+  const eligibleCandidates = Object.values(career.players)
+    .filter((p) => {
+      if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') {
+        return false;
+      }
+      if (p.category !== '외국인' && p.category !== '아시아쿼터') return false;
+      return evaluateForeignPlayerSeasonOutcome(p).qualifiedForMlb;
+    })
+    .map((p) => ({
+      player: p,
+      ev: evaluateForeignPlayerSeasonOutcome(p),
+      score: p.ability * 1.4 + Math.max(0, 33 - p.age) * 3.5 + (p.category === '외국인' ? 4 : 0),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, remainingSlots);
+
+  for (const { player: p, ev } of eligibleCandidates) {
 
     ensurePlayerRichMetadata(p);
     commitSeasonStatsToCareer(p);
@@ -637,6 +665,139 @@ export function processAiClubsOffseasonForeignDecisionsInPlace(
   }
 
   return { mlbExports: mlbRes.exportedSummaries, renewedCount, replacedCount, logs };
+}
+
+/**
+ * 새 시즌 개막 전 AI 9개 구단의 외국인(정확히 3명: 투수 최대 2명 + 타자 최소 1명) 및 아시아쿼터(정확히 1명) 정원 정합성 보정
+ */
+export function reconcileAiForeignSlotsInPlace(
+  career: CareerSave,
+  rng: SeededRng,
+  nextSeasonNum: number,
+  dateStr: string
+): void {
+  const isActiveForeign = (p: Player, tid: TeamId, cat: '외국인' | '아시아쿼터'): boolean =>
+    p.teamId === tid &&
+    p.category === cat &&
+    p.rosterTier !== '은퇴' &&
+    p.rosterTier !== '해외이적' &&
+    p.rosterTier !== '제외후보' &&
+    p.rosterTier !== 'FA';
+
+  const makeTemplateDeparted = (
+    tid: TeamId,
+    cat: '외국인' | '아시아쿼터',
+    role: '투수' | '타자',
+    pos: Position
+  ): Player => ({
+    id: `tpl-${tid}-${cat}-${role}`,
+    name: '결원 슬롯',
+    teamId: tid,
+    category: cat,
+    role,
+    position: pos,
+    pitchRole: role === '투수' ? '선발' : undefined,
+    age: 29,
+    ability: 78,
+    potential: 80,
+    abilityStatus: '확정',
+    form: 0,
+    fatigue: 0,
+    lastPitchedRound: -5,
+    consecutiveAppearances: 0,
+    rosterTier: '제외후보',
+    gameDayActive: false,
+    contract: {
+      status: '만료',
+      currency: 'USD',
+      years: 1,
+      yearsRemaining: 0,
+      annualSalary: 600_000,
+      signingBonus: 100_000,
+      totalValue: 700_000,
+    },
+    injury: null,
+    morale: '보통',
+    trainingFocus: role === '투수' ? '구위' : '타격',
+    serviceYears: 0,
+    seasonRatingDelta: 0,
+    lastEvaluatedAtTeamGames: 0,
+    stats: role === '투수' ? emptyPitcherStats(false) : emptyBatterStats(false),
+    postseasonStats: role === '투수' ? emptyPitcherStats(false) : emptyBatterStats(false),
+  });
+
+  for (const tid of TEAM_IDS) {
+    if (tid === career.playerTeamId) continue;
+    const t = career.teams[tid];
+    if (!t) continue;
+
+    // 1) 외국인 선수 정원 3명 정합성 보정
+    let foreigns = Object.values(career.players)
+      .filter((p) => isActiveForeign(p, tid, '외국인'))
+      .sort((a, b) => b.ability - a.ability);
+
+    while (foreigns.length > 3) {
+      const cut = foreigns.pop()!;
+      cut.rosterTier = '제외후보';
+      cut.gameDayActive = false;
+      cut.contract = { ...cut.contract, status: '만료', yearsRemaining: 0 };
+      t.lineupOrder = t.lineupOrder.filter((id) => id !== cut.id);
+      t.benchOrder = t.benchOrder.filter((id) => id !== cut.id);
+      t.rotationOrder = t.rotationOrder.filter((id) => id !== cut.id);
+      t.bullpenOrder = t.bullpenOrder.filter((id) => id !== cut.id);
+      if (t.lineupPositions) delete t.lineupPositions[cut.id];
+      resetPlayerDissatisfactionOnTransferInPlace(career, cut, '방출');
+    }
+
+    while (foreigns.length < 3) {
+      const pCount = foreigns.filter((f) => f.role === '투수').length;
+      const bCount = foreigns.filter((f) => f.role === '타자').length;
+      // KBO 표준 2투수 + 1타자 구성 우선
+      const needBatter = bCount === 0 || pCount >= 2;
+      const tpl = makeTemplateDeparted(tid, '외국인', needBatter ? '타자' : '투수', needBatter ? 'RF' : 'SP');
+      const rep = spawnAiReplacementForeignPlayerInPlace(
+        career,
+        tid,
+        tpl,
+        nextSeasonNum,
+        dateStr,
+        rng,
+        '개막 전 외국인 슬롯 보강'
+      );
+      foreigns.push(rep);
+    }
+
+    // 2) 아시아쿼터 정원 1명 정합성 보정
+    let aqs = Object.values(career.players)
+      .filter((p) => isActiveForeign(p, tid, '아시아쿼터'))
+      .sort((a, b) => b.ability - a.ability);
+
+    while (aqs.length > 1) {
+      const cut = aqs.pop()!;
+      cut.rosterTier = '제외후보';
+      cut.gameDayActive = false;
+      cut.contract = { ...cut.contract, status: '만료', yearsRemaining: 0 };
+      t.lineupOrder = t.lineupOrder.filter((id) => id !== cut.id);
+      t.benchOrder = t.benchOrder.filter((id) => id !== cut.id);
+      t.rotationOrder = t.rotationOrder.filter((id) => id !== cut.id);
+      t.bullpenOrder = t.bullpenOrder.filter((id) => id !== cut.id);
+      if (t.lineupPositions) delete t.lineupPositions[cut.id];
+      resetPlayerDissatisfactionOnTransferInPlace(career, cut, '방출');
+    }
+
+    if (aqs.length === 0) {
+      const tpl = makeTemplateDeparted(tid, '아시아쿼터', '투수', 'SP');
+      spawnAiReplacementForeignPlayerInPlace(
+        career,
+        tid,
+        tpl,
+        nextSeasonNum,
+        dateStr,
+        rng,
+        '개막 전 아시아쿼터 보강'
+      );
+    }
+  }
 }
 
 /**

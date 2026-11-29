@@ -140,8 +140,8 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
 
   const handleImmediateFireManager = () => {
     if (!currentManager) return;
-    const backupSnapshot = JSON.parse(JSON.stringify(career)) as CareerSave;
-    const next = JSON.parse(JSON.stringify(career)) as CareerSave;
+    const backupSnapshot = career;
+    const next = structuredClone(career);
     const rec = fireAndReplaceClubManager(
       next,
       myTeam,

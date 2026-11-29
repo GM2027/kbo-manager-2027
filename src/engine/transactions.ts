@@ -169,6 +169,7 @@ import {
   evaluateForeignPlayerSeasonOutcome,
   processForeignPlayersMlbExportInPlace,
   quoteForeignPlayerRenewal,
+  reconcileAiForeignSlotsInPlace,
   renewForeignPlayerContract,
 } from './foreignLifecycleEngine';
 export {
@@ -4858,18 +4859,44 @@ export function advanceToNextSeason(career: CareerSave): {
     }
 
     // 오프시즌 미계약 FA 선수(소속팀 이탈 상태)는 타 구단 또는 원소속 구단과 개막 전 최종 계약 체결
-    // 타 구단도 동일한 경쟁균형세 상한·하한 및 연속 초과 리스크를 반영해 영입 판단
+    // 타 구단도 동일한 경쟁균형세 상한·하한 및 연속 초과 리스크·구단 선수단 정원(68명)을 반영해 영입 판단
     if (p.rosterTier === 'FA') {
+      // 외국인·아시아쿼터 계약 만료 선수는 국내 FA 스윕으로 재영입하지 않음 (외국인 4명 위반 방지)
+      if (p.category !== '국내') {
+        p.rosterTier = '제외후보';
+        p.gameDayActive = false;
+        continue;
+      }
+      // 저기량 고령 미계약 FA는 구단 비대화 방지를 위해 현역 은퇴 처리
+      if (p.ability <= 62 && p.age >= 33) {
+        p.rosterTier = '은퇴';
+        p.gameDayActive = false;
+        retiredPlayers.push(p);
+        assignRetiredPlayerCareerInPlace(next, p, rng);
+        continue;
+      }
       const originTeam = p.formerTeamId ?? p.teamId;
       const aiCandidates = TEAM_IDS.filter((t) => t !== next.playerTeamId);
+      const countActiveClubRoster = (tid: TeamId): number =>
+        Object.values(next.players).filter(
+          (pl) =>
+            pl.teamId === tid &&
+            pl.rosterTier !== '은퇴' &&
+            pl.rosterTier !== '해외이적' &&
+            pl.rosterTier !== 'FA' &&
+            pl.rosterTier !== '제외후보'
+        ).length;
       const scoredClubs = aiCandidates
         .map((tid) => {
           const cap = computeSalaryCapSummary(next, tid);
           const room = cap.capBillion - cap.teamTop40PayrollBillion;
-          // 2027+ 하한 미달 구단은 적극 영입, 2년 연속 초과 상태 구단은 1R 9단계 하락 회피 성향 반영
+          const clubCount = countActiveClubRoster(tid);
+          // 2027+ 하한 미달 구단은 적극 영입, 2년 연속 초과 구단 및 68명 정원 포화 구단은 영입 억제
           let score = room * 1.4 + (tid === originTeam ? 16 : 0) + rng.int(-6, 6);
-          if (cap.floorEnabled && cap.underFloorBillion > 0) score += 30;
+          if (cap.floorEnabled && cap.underFloorBillion > 0) score += 24;
           if (cap.currentStreak >= 2 && cap.overCapBillion >= -4) score -= 35;
+          if (clubCount >= 68) score -= 50 + (clubCount - 68) * 12;
+          else if (clubCount >= 65) score -= 18;
           return { tid, score };
         })
         .sort((a, b) => b.score - a.score);
@@ -5157,6 +5184,9 @@ export function advanceToNextSeason(career: CareerSave): {
     });
   }
 
+  // AI 9개 구단 새 시즌 개막 외국인(정확히 3명)·아시아쿼터(정확히 1명) 정원 정합성 보정
+  reconcileAiForeignSlotsInPlace(next, rng, nextSeasonNum, `${nextSeasonNum}-03-10`);
+
   // Ensure every team starts the new season with a complete 9-man lineup, 5-man rotation, and healthy bullpen (deduplicated)
   const fallbackHitterPositions: Position[] = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'];
   const minSalForRepl = getKboMinSalaryBillion(nextSeasonNum);
@@ -5433,6 +5463,92 @@ export function advanceToNextSeason(career: CareerSave): {
       bpCand.gameDayActive = true;
       if (bpCand.pitchRole === '선발') bpCand.pitchRole = '중간계투';
       t.bullpenOrder.push(bpCand.id);
+    }
+
+    // AI 구단 개막전 KBO 공식 1군 엔트리 28명(타자 14 / 투수 14) 및 불펜 보직 자동 정비
+    if (tid !== next.playerTeamId) {
+      assignTeamBullpenRolesInPlace(next, tid, { forceReassign: false });
+      const openingCap = 28;
+      const getActiveFirst = () =>
+        Object.values(next.players).filter(
+          (p) =>
+            p.teamId === tid &&
+            p.rosterTier === '1군' &&
+            !isMilitaryServing(p.militaryStatus)
+        );
+
+      // 1) 개막 28명 초과분 자동 2군 말소 (주전 9인·5선발·마무리·셋업맨·외국인 보호)
+      let trimGuard = 0;
+      while (trimGuard < 24) {
+        trimGuard++;
+        const act = getActiveFirst();
+        if (act.length <= openingCap) break;
+        const actBat = act.filter((p) => p.role === '타자');
+        const actPit = act.filter((p) => p.role === '투수');
+        const preferPitcher = actPit.length > 14 || (actBat.length <= 13 && actPit.length > 11);
+        const protectedIds = new Set<string>([...t.lineupOrder, ...t.rotationOrder]);
+        const pickDemote = (pool: Player[]) =>
+          pool
+            .filter(
+              (p) =>
+                !protectedIds.has(p.id) &&
+                p.pitchRole !== '마무리' &&
+                p.pitchRole !== '셋업맨'
+            )
+            .sort((a, b) => {
+              const forPenA = a.category !== '국내' ? 20 : 0;
+              const forPenB = b.category !== '국내' ? 20 : 0;
+              return a.ability + forPenA - (b.ability + forPenB);
+            })[0];
+        const demote =
+          (preferPitcher ? pickDemote(actPit) : pickDemote(actBat)) ??
+          (preferPitcher ? pickDemote(actBat) : pickDemote(actPit));
+        if (!demote) break;
+        demote.rosterTier = '2군';
+        demote.gameDayActive = false;
+        t.benchOrder = t.benchOrder.filter((id) => id !== demote.id);
+        t.bullpenOrder = t.bullpenOrder.filter((id) => id !== demote.id);
+      }
+
+      // 2) 개막 28명 미만일 경우 건강한 2군 상위 선수 콜업 (14타자/14투수 균형)
+      let fillGuard = 0;
+      while (fillGuard < 15) {
+        fillGuard++;
+        const act = getActiveFirst();
+        if (act.length >= openingCap) break;
+        const actPit = act.filter((p) => p.role === '투수').length;
+        const wantRole: '투수' | '타자' = actPit < 14 ? '투수' : '타자';
+        const callup =
+          Object.values(next.players)
+            .filter(
+              (p) =>
+                p.teamId === tid &&
+                p.rosterTier === '2군' &&
+                p.role === wantRole &&
+                !isMilitaryServing(p.militaryStatus)
+            )
+            .sort((a, b) => b.ability - a.ability)[0] ??
+          Object.values(next.players)
+            .filter(
+              (p) =>
+                p.teamId === tid &&
+                p.rosterTier === '2군' &&
+                !isMilitaryServing(p.militaryStatus)
+            )
+            .sort((a, b) => b.ability - a.ability)[0];
+        if (!callup) break;
+        callup.rosterTier = '1군';
+        callup.gameDayActive = true;
+        if (callup.role === '투수') {
+          if (!t.rotationOrder.includes(callup.id) && !t.bullpenOrder.includes(callup.id)) {
+            if (callup.pitchRole === '선발') callup.pitchRole = '중간계투';
+            t.bullpenOrder.push(callup.id);
+          }
+        } else if (!t.lineupOrder.includes(callup.id) && !t.benchOrder.includes(callup.id)) {
+          t.benchOrder.push(callup.id);
+        }
+      }
+      assignTeamBullpenRolesInPlace(next, tid, { forceReassign: false });
     }
   }
 
