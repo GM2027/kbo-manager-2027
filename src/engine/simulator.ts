@@ -650,6 +650,160 @@ export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): voi
 }
 
 /**
+ * KBO 공식 1군 엔트리 정원 (정규 28명, 9월 1일 이후 확대엔트리 33명)
+ */
+function getKboFirstTeamCapForDate(dateStr?: string): number {
+  if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const month = Number(dateStr.slice(5, 7));
+    if (month >= 9) return 33;
+  }
+  return 28;
+}
+
+/**
+ * AI 구단의 부상 완치 핵심·외국인 선수 1군 자동 복귀 + 5선발 보장 + KBO 1군 엔트리 정원(28명 / 9월 33명) 준수
+ */
+function reconcileAiFirstTeamRosterInPlace(
+  career: CareerSave,
+  tid: TeamId,
+  dateStr?: string
+): void {
+  if (tid === career.playerTeamId) return;
+  const t = career.teams[tid];
+  if (!t) return;
+
+  const allTeamPlayers = Object.values(career.players).filter((p) => p.teamId === tid);
+
+  // 1) 부상 완치된 2군 핵심·외국인 선수를 1군으로 자동 복귀 (부상 말소 후 2군 영구 고착 방지)
+  const firstBatters = allTeamPlayers.filter(
+    (p) => p.rosterTier === '1군' && p.role === '타자' && !p.injury
+  );
+  const firstPitchers = allTeamPlayers.filter(
+    (p) => p.rosterTier === '1군' && p.role === '투수' && !p.injury
+  );
+  const minFirstBatOvr =
+    firstBatters.length > 0 ? Math.min(...firstBatters.map((p) => p.ability)) : 60;
+  const minFirstPitOvr =
+    firstPitchers.length > 0 ? Math.min(...firstPitchers.map((p) => p.ability)) : 60;
+
+  const recallCandidates = allTeamPlayers
+    .filter((p) => {
+      if (p.rosterTier !== '2군' || p.injury || !canPlayerAppearInFirstTeam(p)) return false;
+      const isForeign = p.category !== '국내';
+      const minSameRole = p.role === '타자' ? minFirstBatOvr : minFirstPitOvr;
+      if (isForeign && p.ability >= 66) return true;
+      if (p.ability >= 73) return true;
+      return p.ability >= minSameRole + 4;
+    })
+    .sort((a, b) => b.ability - a.ability)
+    .slice(0, 2);
+
+  let recalledBatter = false;
+  for (const rc of recallCandidates) {
+    rc.rosterTier = '1군';
+    rc.gameDayActive = true;
+    if (rc.role === '투수') {
+      const wantsSp = rc.position === 'SP' || rc.pitchRole === '선발';
+      if (wantsSp) {
+        if (t.rotationOrder.length < 5 && !t.rotationOrder.includes(rc.id)) {
+          rc.pitchRole = '선발';
+          t.bullpenOrder = t.bullpenOrder.filter((id) => id !== rc.id);
+          t.rotationOrder.push(rc.id);
+        } else if (!t.rotationOrder.includes(rc.id)) {
+          // 기존 5선발 중 최약체보다 명확히 우위(+3)이면 로테이션 복귀
+          const weakestIdx = t.rotationOrder
+            .map((id, idx) => ({ id, idx, ovr: career.players[id]?.ability ?? 99 }))
+            .sort((a, b) => a.ovr - b.ovr)[0];
+          if (weakestIdx && rc.ability >= weakestIdx.ovr + 3) {
+            const displaced = career.players[weakestIdx.id];
+            rc.pitchRole = '선발';
+            t.bullpenOrder = t.bullpenOrder.filter((id) => id !== rc.id);
+            t.rotationOrder[weakestIdx.idx] = rc.id;
+            if (displaced) {
+              displaced.pitchRole = '롱릴리프';
+              if (!t.bullpenOrder.includes(displaced.id)) t.bullpenOrder.push(displaced.id);
+            }
+          } else {
+            rc.pitchRole = '롱릴리프';
+            if (!t.bullpenOrder.includes(rc.id)) t.bullpenOrder.push(rc.id);
+          }
+        }
+      } else {
+        if (rc.pitchRole === '선발' || !rc.pitchRole) {
+          rc.pitchRole = rc.ability >= 76 ? '필승조' : '중간계투';
+        }
+        if (!t.bullpenOrder.includes(rc.id) && !t.rotationOrder.includes(rc.id)) {
+          t.bullpenOrder.unshift(rc.id);
+        }
+      }
+    } else {
+      if (!t.lineupOrder.includes(rc.id) && !t.benchOrder.includes(rc.id)) {
+        t.benchOrder.unshift(rc.id);
+      }
+      recalledBatter = true;
+    }
+  }
+
+  if (recalledBatter) {
+    const opt = optimizeBattingLineup(career, tid);
+    if (opt.lineupOrder.length === 9) {
+      const starterSet = new Set(opt.lineupOrder);
+      t.lineupOrder = [...opt.lineupOrder];
+      t.lineupPositions = { ...opt.lineupPositions };
+      t.benchOrder = allTeamPlayers
+        .filter((p) => p.role === '타자' && p.rosterTier === '1군' && !p.injury && !starterSet.has(p.id))
+        .sort((a, b) => b.ability - a.ability)
+        .map((p) => p.id);
+    }
+  }
+
+  // 2) 5인 선발 로테이션 정원 보장
+  ensureAiFiveManRotationInPlace(career, tid);
+
+  // 3) KBO 공식 1군 엔트리 정원(28명 / 9월 확대 33명) 초과분 자동 2군 말소
+  const cap = getKboFirstTeamCapForDate(dateStr);
+  const targetMaxPitchers = cap >= 33 ? 16 : 14;
+  const targetMaxBatters = cap >= 33 ? 17 : 15;
+
+  let guard = 0;
+  while (guard < 20) {
+    guard++;
+    const activeFirst = allTeamPlayers.filter((p) => p.rosterTier === '1군');
+    if (activeFirst.length <= cap) break;
+
+    const actBat = activeFirst.filter((p) => p.role === '타자');
+    const actPit = activeFirst.filter((p) => p.role === '투수');
+    const preferPitcher =
+      actPit.length > targetMaxPitchers || (actBat.length <= targetMaxBatters - 2 && actPit.length > 11);
+
+    const protectedIds = new Set<string>([...t.lineupOrder, ...t.rotationOrder]);
+    const pickDemote = (pool: Player[]): Player | undefined =>
+      pool
+        .filter((p) => !protectedIds.has(p.id) && p.pitchRole !== '마무리' && p.pitchRole !== '셋업맨')
+        .sort((a, b) => {
+          const foreignPenA = a.category !== '국내' ? 18 : 0;
+          const foreignPenB = b.category !== '국내' ? 18 : 0;
+          const rookiePenA = a.rookieEligibility?.eligible && a.seasonArc?.kind === '깜짝활약' ? 8 : 0;
+          const rookiePenB = b.rookieEligibility?.eligible && b.seasonArc?.kind === '깜짝활약' ? 8 : 0;
+          return a.ability + foreignPenA + rookiePenA - (b.ability + foreignPenB + rookiePenB);
+        })[0];
+
+    const demote =
+      (preferPitcher ? pickDemote(actPit) : pickDemote(actBat)) ??
+      (preferPitcher ? pickDemote(actBat) : pickDemote(actPit));
+    if (!demote) break;
+
+    demote.rosterTier = '2군';
+    demote.gameDayActive = false;
+    t.benchOrder = t.benchOrder.filter((id) => id !== demote.id);
+    t.bullpenOrder = t.bullpenOrder.filter((id) => id !== demote.id);
+    t.lineupOrder = t.lineupOrder.filter((id) => id !== demote.id);
+    t.rotationOrder = t.rotationOrder.filter((id) => id !== demote.id);
+    if (t.lineupPositions) delete t.lineupPositions[demote.id];
+  }
+}
+
+/**
  * AI 구단의 5인 선발 로테이션 정원을 상시 유지 (결원 발생 시 1군 롱릴리프/2군 SP 우선 보충)
  */
 function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
@@ -2179,8 +2333,8 @@ function simulateRegularGames(
           }
         }
       }
-      // 매 라운드 부상·복귀 이후 AI 5선발 정원 보장
-      ensureAiFiveManRotationInPlace(next, tid);
+      // 매 라운드 부상·복귀 이후 AI 핵심/외국인 복귀 + 5선발 보장 + KBO 1군 정원(28명/9월 33명) 준수
+      reconcileAiFirstTeamRosterInPlace(next, tid, rawDate);
     }
 
     // AI 감독 경기력·컨디션 기반 주기적 라인업/선발 로테이션 조정 (매 9경기)

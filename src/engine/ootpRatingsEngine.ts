@@ -422,15 +422,30 @@ function extractBatterRecentSignals(p: Player): {
   gapDelta: number;
   hrDelta: number;
   eyeDelta: number;
-  sbSignal: number;
+  sbSignal: number | null;
 } {
+  // 통산 144G 환산 도루 페이스를 폴백으로 활용 (최근 기록에 SB 컬럼이 누락된 KBO 준족 선수 보호)
+  const careerBat = p.careerStats as { G?: number; SB?: number } | undefined;
+  const careerSbSignal =
+    careerBat && (careerBat.G ?? 0) >= 30 && typeof careerBat.SB === 'number'
+      ? clamp((careerBat.SB / Math.max(1, careerBat.G ?? 1)) * 144, 0, 45)
+      : null;
+
   const hist = [...(p.historicalSeasons ?? [])]
     .filter((r) => (r.season ?? 0) >= 2024 && (r.PA ?? r.AB ?? 0) >= 40)
     .sort((a, b) => (b.season ?? 0) - (a.season ?? 0))
     .slice(0, 3);
 
   if (hist.length === 0) {
-    return { hasRecentStats: false, babipDelta: 0, avoidKDelta: 0, gapDelta: 0, hrDelta: 0, eyeDelta: 0, sbSignal: 0 };
+    return {
+      hasRecentStats: false,
+      babipDelta: 0,
+      avoidKDelta: 0,
+      gapDelta: 0,
+      hrDelta: 0,
+      eyeDelta: 0,
+      sbSignal: careerSbSignal,
+    };
   }
 
   let paSum = 0;
@@ -442,6 +457,7 @@ function extractBatterRecentSignals(p: Player): {
   let bbSum = 0;
   let soSum = 0;
   let sbSum = 0;
+  let hasHistSb = false;
   for (const r of hist) {
     const ab = r.AB ?? 0;
     const pa = r.PA ?? ab;
@@ -453,11 +469,22 @@ function extractBatterRecentSignals(p: Player): {
     hrSum += r.HR ?? 0;
     bbSum += r.BB ?? 0;
     soSum += r.SO ?? 0;
-    sbSum += r.SB ?? 0;
+    if (typeof r.SB === 'number') {
+      sbSum += r.SB;
+      hasHistSb = true;
+    }
   }
 
   if (paSum < 50 || abSum < 40) {
-    return { hasRecentStats: false, babipDelta: 0, avoidKDelta: 0, gapDelta: 0, hrDelta: 0, eyeDelta: 0, sbSignal: 0 };
+    return {
+      hasRecentStats: false,
+      babipDelta: 0,
+      avoidKDelta: 0,
+      gapDelta: 0,
+      hrDelta: 0,
+      eyeDelta: 0,
+      sbSignal: careerSbSignal,
+    };
   }
 
   const reliability = clamp(paSum / 450, 0.25, 1.0);
@@ -468,6 +495,7 @@ function extractBatterRecentSignals(p: Player): {
   const denomBabip = Math.max(20, abSum - soSum - hrSum);
   const babipVal = (hSum - hrSum) / denomBabip; // KBO avg ~0.305
   const sbPer500 = (sbSum / paSum) * 500;
+  const resolvedSbSignal = hasHistSb ? clamp(sbPer500 * reliability, 0, 45) : careerSbSignal;
 
   return {
     hasRecentStats: true,
@@ -476,7 +504,7 @@ function extractBatterRecentSignals(p: Player): {
     gapDelta: clamp((xbhNonHrRate - 0.050) * 340 * reliability, -10, 12),
     hrDelta: clamp((hrRate - 0.022) * 380 * reliability, -14, 15),
     eyeDelta: clamp((bbRate - 0.090) * 185 * reliability, -11, 13),
-    sbSignal: clamp(sbPer500 * reliability, 0, 45),
+    sbSignal: resolvedSbSignal,
   };
 }
 
@@ -653,8 +681,11 @@ export function buildOotpRatingsForPlayer(p: Player): OotpPlayerRatings {
       : batPos === 'C' || batPos === '1B' || batPos === 'DH'
       ? Math.max(28, rookieToolBase - 16)
       : rookieToolBase - 3);
+  const sbSigVal = batSig?.sbSignal ?? null;
   const speed = rInt(
-    rawSpeed + (batSig && batSig.sbSignal >= 14 ? Math.min(10, (batSig.sbSignal - 12) * 0.4) : 0) - Math.max(0, p.age - 32) * 1.4,
+    rawSpeed +
+      (sbSigVal !== null && sbSigVal >= 12 ? Math.min(20, (sbSigVal - 10) * 0.72) : 0) -
+      Math.max(0, p.age - 33) * 1.2,
     20,
     98
   );
@@ -664,7 +695,7 @@ export function buildOotpRatingsForPlayer(p: Player): OotpPlayerRatings {
       : rInt(
           speed * 0.65 +
             (p.v18Ratings?.batting?.steal_production ?? speed) * 0.35 +
-            (batSig ? clamp((batSig.sbSignal - 8) * 0.45, -6, 12) : 0) +
+            (sbSigVal !== null ? clamp((sbSigVal - 7) * 0.72, -5, 22) : 0) +
             hashOffset(hKey + 'sta', 5),
           15,
           98
@@ -675,8 +706,8 @@ export function buildOotpRatingsForPlayer(p: Player): OotpPlayerRatings {
       : rInt(
           stealAbility * 0.62 +
             speed * 0.38 +
-            (batSig ? clamp((batSig.sbSignal - 5) * 0.85, -10, 20) : hashOffset(hKey + 'stt', 8)) -
-            (p.age >= 33 ? 8 : 0) +
+            (sbSigVal !== null ? clamp((sbSigVal - 5) * 1.05, -8, 28) : hashOffset(hKey + 'stt', 8)) -
+            (p.age >= 34 ? 6 : 0) +
             hashOffset(hKey + 'stt2', 5),
           12,
           98

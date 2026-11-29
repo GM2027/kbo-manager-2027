@@ -79,9 +79,12 @@ function getBatterSkills(p: Player, formDelta: number, coachEdge: number): Batte
 
   // OOTP 세부 능력치 개성은 76% 유지하되, 선수 종합 OVR(ability)과 24% 앵커링해 OVR·성적 정합성 보장
   const anchorOvr = (rawSub: number): number => rawSub * 0.76 + base * 0.24;
+  // 최상위 슈퍼스타 타자 BABIP 구간(86+)에만 완만한 체감 곡선(0.56x) 적용 → OVR 서열은 보존하되 타격왕 .340~.362 현실화
+  const rawBabip = anchorOvr(num(ob?.babip.cur, num(b?.contact, base))) + formAdj + focusBat;
+  const tunedBabip = rawBabip > 86 ? 86 + (rawBabip - 86) * 0.56 : rawBabip;
 
   return {
-    babip: clamp(anchorOvr(num(ob?.babip.cur, num(b?.contact, base))) + formAdj + focusBat, 22, 99),
+    babip: clamp(tunedBabip, 22, 99),
     avoidK: clamp(anchorOvr(num(ob?.avoidK.cur, num(b?.avoid_k, base))) + formAdj * 0.75 + focusBat * 0.5, 22, 99),
     gapPower: clamp(anchorOvr(num(ob?.gapPower.cur, num(b?.power, base))) + formAdj * 0.75 + focusBat * 0.6, 20, 99),
     hrPower: clamp(anchorOvr(num(ob?.hrPower.cur, num(b?.power, base))) + formAdj * 0.8 + focusBat, 20, 99),
@@ -1025,28 +1028,58 @@ export function simulateRealisticBaseballGame(
         }
       }
 
-      // 도루 시도 판정 (OOTP 도루 시도 성향 vs 투수 주자 견제 + 포수 송구/도루 저지)
+      // 도루 시도 판정 (OOTP 도루 성향 + 주력 기반 KBO 준족 20~40도루 현실화 + 3루 도루 지원)
       const pitcherHold = num(pitcher.ootpRatings?.pitching?.holdRunner, 60);
-      if (base1 && !base2 && (outs < 2 || base1.stealTendency >= 62) && base1.stealTendency >= 42) {
-        const attemptProb = clamp(
-          (base1.stealTendency - 34) * 0.0068 - (pitcherHold - 62) * 0.0005,
-          0.02,
-          0.25
+      if (base1 && !base2) {
+        const effectiveStealDrive = Math.max(
+          base1.stealTendency,
+          base1.speed * 0.85 + base1.baserunning * 0.15
         );
-        if (rng.next() < attemptProb) {
-          const runnerStealSkill = base1.stealAbility * 0.72 + base1.speed * 0.28;
-          const defenseThrowSkill = pitcherHold * 0.44 + teamDefMetrics.catcherArm * 0.56;
-          const successProb = clamp(0.70 + (runnerStealSkill - defenseThrowSkill) * 0.0048, 0.48, 0.89);
+        if (
+          base1.speed >= 52 &&
+          effectiveStealDrive >= 48 &&
+          (outs < 2 || effectiveStealDrive >= 62)
+        ) {
+          const attemptProb = clamp(
+            (effectiveStealDrive - 40) * 0.0092 - (pitcherHold - 62) * 0.0005,
+            0.025,
+            0.30
+          );
+          if (rng.next() < attemptProb) {
+            const runnerStealSkill = base1.stealAbility * 0.68 + base1.speed * 0.32;
+            const defenseThrowSkill = pitcherHold * 0.44 + teamDefMetrics.catcherArm * 0.56;
+            const successProb = clamp(0.71 + (runnerStealSkill - defenseThrowSkill) * 0.0048, 0.50, 0.89);
+            if (rng.next() < successProb) {
+              const rLine = batSide.batterMap.get(base1.batterId);
+              if (rLine) rLine.SB += 1;
+              base2 = base1;
+              base1 = null;
+            } else {
+              outs += 1;
+              virtualOutsWithoutError += 1;
+              pitcherLine.outs += 1;
+              base1 = null;
+              if (outs >= 3) break;
+            }
+          }
+        }
+      } else if (base2 && !base3 && outs < 2 && base2.speed >= 66 && base2.stealAbility >= 62) {
+        // 준족 주자의 승부처 3루 도루 시도
+        const steal3Prob = clamp((base2.stealTendency - 52) * 0.0038, 0.02, 0.10);
+        if (rng.next() < steal3Prob) {
+          const runnerStealSkill = base2.stealAbility * 0.65 + base2.speed * 0.35;
+          const defenseThrowSkill = pitcherHold * 0.42 + teamDefMetrics.catcherArm * 0.58;
+          const successProb = clamp(0.66 + (runnerStealSkill - defenseThrowSkill) * 0.0046, 0.45, 0.86);
           if (rng.next() < successProb) {
-            const rLine = batSide.batterMap.get(base1.batterId);
+            const rLine = batSide.batterMap.get(base2.batterId);
             if (rLine) rLine.SB += 1;
-            base2 = base1;
-            base1 = null;
+            base3 = base2;
+            base2 = null;
           } else {
             outs += 1;
             virtualOutsWithoutError += 1;
             pitcherLine.outs += 1;
-            base1 = null;
+            base2 = null;
             if (outs >= 3) break;
           }
         }
