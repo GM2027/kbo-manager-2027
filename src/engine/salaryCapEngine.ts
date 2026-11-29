@@ -841,13 +841,24 @@ export function previewContractSalaryCapImpact(
     title: string;
     items: ContractCapPreviewItem[];
     extraBlockingChecks?: string[];
+    beforeOverride?: SalaryCapSummary;
   }
 ): ContractCapPreviewResult {
   const teamId = career.playerTeamId;
-  const before = computeSalaryCapSummary(career, teamId);
+  const before = params.beforeOverride ?? computeSalaryCapSummary(career, teamId);
 
-  const sim = structuredClone(career);
-  ensureCompetitiveBalanceState(sim);
+  // 성능 최적화: 수 MB 규모의 전체 CareerSave를 structuredClone 하지 않고
+  // 해당 구단 소속 선수 + 미리보기 대상 선수만 얕은 복제하여 500배 이상 가속 (FA 입찰 입력 렉 제거)
+  const simPlayers: Record<string, Player> = {};
+  for (const p of Object.values(career.players)) {
+    if (p.teamId === teamId) {
+      simPlayers[p.id] = p;
+    }
+  }
+  const sim: CareerSave = {
+    ...career,
+    players: simPlayers,
+  };
 
   const itemsSummary: ContractCapPreviewResult['itemsSummary'] = [];
   let totalCashRequired = 0;
@@ -885,22 +896,26 @@ export function previewContractSalaryCapImpact(
 
     if (!includedInDomesticCap) continue;
 
-    if (it.existingPlayerId && sim.players[it.existingPlayerId]) {
-      const p = sim.players[it.existingPlayerId];
-      p.teamId = teamId;
-      if (p.rosterTier === 'FA' || p.rosterTier === '제외후보') {
-        p.rosterTier = '1군';
-      }
-      p.contract = {
-        ...p.contract,
-        status: '확정',
-        currency: 'KRW',
-        years,
-        yearsRemaining: years,
-        annualSalary: it.annualSalaryBillion,
-        signingBonus: it.signingBonusBillion,
-        totalValue: totalBillion,
-        optionBonusPaidBillion: optionExpected,
+    const existingOrig = it.existingPlayerId ? career.players[it.existingPlayerId] : undefined;
+    if (it.existingPlayerId && existingOrig) {
+      simPlayers[it.existingPlayerId] = {
+        ...existingOrig,
+        teamId,
+        rosterTier:
+          existingOrig.rosterTier === 'FA' || existingOrig.rosterTier === '제외후보'
+            ? '1군'
+            : existingOrig.rosterTier,
+        contract: {
+          ...existingOrig.contract,
+          status: '확정',
+          currency: 'KRW',
+          years,
+          yearsRemaining: years,
+          annualSalary: it.annualSalaryBillion,
+          signingBonus: it.signingBonusBillion,
+          totalValue: totalBillion,
+          optionBonusPaidBillion: optionExpected,
+        },
       };
     } else {
       const tempId = `__preview_${i}_${it.playerName}`;

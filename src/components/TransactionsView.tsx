@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Clock,
@@ -132,6 +132,343 @@ interface TransactionsViewProps {
   onOpenLeagueAcquisitions?: () => void;
 }
 
+interface FaMarketOfferRowProps {
+  mode: 'own' | 'external';
+  career: CareerSave;
+  salaryCap: ReturnType<typeof computeSalaryCapSummary>;
+  item: ReturnType<typeof getExternalFaMarket>[number];
+  neg: NonNullable<CareerSave['faCompetition']>['negotiations'][string] | undefined;
+  isFranchiseStar: boolean;
+  onSelectPlayer?: (playerId: string) => void;
+  onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
+  onNotice: (notice: { type: 'ok' | 'err'; text: string } | null) => void;
+  onOpenPendingContract: (pending: {
+    preview: ContractCapPreviewResult;
+    confirmLabel?: string;
+    execute: () => void;
+  }) => void;
+}
+
+const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
+  ({
+    mode,
+    career,
+    salaryCap,
+    item,
+    neg,
+    isFranchiseStar,
+    onSelectPlayer,
+    onUpdateCareer,
+    onNotice,
+    onOpenPendingContract,
+  }) => {
+    const p = item.player;
+    const [years, setYears] = useState<number>(() =>
+      Math.min(item.maxRealisticYears, item.fairYears)
+    );
+    const [totalStr, setTotalStr] = useState<string>(() => item.fairTotalBillion.toFixed(1));
+
+    const effectiveYears = Math.min(item.maxRealisticYears, Math.max(1, years));
+    const amtNum = Number(totalStr);
+    const validAmt = Number.isFinite(amtNum) && amtNum > 0 ? amtNum : item.fairTotalBillion;
+
+    const exactOffer = useMemo(
+      () =>
+        calculateExactFaContractBreakdown(validAmt, effectiveYears, {
+          age: p.age,
+          injuryHistoryCount: p.injuryHistoryCount,
+          season: career.season,
+        }),
+      [validAmt, effectiveYears, p.age, p.injuryHistoryCount, career.season]
+    );
+
+    const livePreview = useMemo(() => {
+      const estSigningBonus = exactOffer.signingBonusBillion;
+      const estAnnual = exactOffer.annualSalaryBillion;
+      const estFirstYearCash = Number((estSigningBonus + estAnnual).toFixed(2));
+      if (mode === 'own') {
+        return previewContractSalaryCapImpact(career, {
+          title: `${p.name} 원소속 FA 재계약 승인 (${effectiveYears}년 총액 ${exactOffer.totalBillion.toFixed(1)}억 원)`,
+          beforeOverride: salaryCap,
+          items: [
+            {
+              existingPlayerId: p.id,
+              playerName: p.name,
+              category: '국내',
+              years: effectiveYears,
+              annualSalaryBillion: estAnnual,
+              signingBonusBillion: estSigningBonus,
+              cashRequiredNowBillion: estFirstYearCash,
+            },
+          ],
+        });
+      }
+      return previewContractSalaryCapImpact(career, {
+        title: `${p.name} 외부 FA ${item.grade}등급 공식 제안 (${effectiveYears}년 총액 ${exactOffer.totalBillion.toFixed(1)}억 원)`,
+        beforeOverride: salaryCap,
+        items: [
+          {
+            existingPlayerId: p.id,
+            playerName: p.name,
+            category: '국내',
+            years: effectiveYears,
+            annualSalaryBillion: estAnnual,
+            signingBonusBillion: estSigningBonus,
+            cashRequiredNowBillion: estFirstYearCash,
+            extraCompensationBillion: item.cashCompBillion,
+            isNewIncomingPlayer: true,
+          },
+        ],
+        extraBlockingChecks: career.pendingFaProtection
+          ? ['미제출 FA 보상선수 보호명단을 먼저 제출해야 추가 외부 FA 계약이 가능합니다.']
+          : [],
+      });
+    }, [
+      mode,
+      career,
+      salaryCap,
+      p.id,
+      p.name,
+      effectiveYears,
+      exactOffer,
+      item.grade,
+      item.cashCompBillion,
+    ]);
+
+    const logoTeamId = mode === 'own' ? career.playerTeamId : p.teamId;
+
+    return (
+      <div
+        className={`${
+          mode === 'own' ? 'py-2.5' : 'py-3'
+        } flex flex-col lg:flex-row lg:items-center justify-between gap-3`}
+      >
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-1.5 whitespace-nowrap min-w-0">
+            <TeamLogo teamId={logoTeamId} size="xs" />
+            <button
+              type="button"
+              onClick={() => onSelectPlayer?.(p.id)}
+              className="font-extrabold text-slate-900 dark:text-white hover:underline truncate"
+            >
+              {p.name}
+            </button>
+            <FranchiseStarIcon active={isFranchiseStar} />
+            {item.isMegaFranchise ? (
+              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/50 text-[10px] font-extrabold text-amber-800 dark:text-amber-300 shrink-0">
+                {mode === 'own' ? `FA · ${item.tierLabel}` : `FA ${item.grade}등급 · ${item.tierLabel}`}
+              </span>
+            ) : (
+              <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 shrink-0">
+                {mode === 'own'
+                  ? `· FA (${item.tierLabel})`
+                  : `· FA ${item.grade}등급 (${item.tierLabel})`}
+              </span>
+            )}
+            <span className="font-mono-stats text-slate-500 dark:text-slate-400 shrink-0">
+              {p.position} · 만 {p.age}세 · OVR {p.ability}
+            </span>
+            {mode === 'external' && (
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                · 에이전트 {p.agent?.persona ?? '표준'}
+              </span>
+            )}
+          </div>
+          <div className="text-[11px] text-slate-500">
+            {mode === 'own'
+              ? `원소속팀 재계약 보상 없음 · 적정 기준 ${item.fairYears}년 ${item.fairTotalBillion.toFixed(1)}억 (최대 ${item.maxRealisticYears}년) · ${item.valuationSummary}`
+              : `${item.compensationRule} · 기준 ${item.fairYears}년 ${item.fairTotalBillion.toFixed(1)}억 (최대 ${item.maxRealisticYears}년) · ${item.valuationSummary}`}
+          </div>
+          <div className="text-[10px] font-mono-stats text-slate-500 dark:text-slate-400">
+            제안 구성: 계약금 {exactOffer.signingBonusBillion.toFixed(2)}억 + 연봉{' '}
+            {exactOffer.annualSalaryBillion.toFixed(2)}억×{effectiveYears}년 + 옵션{' '}
+            {exactOffer.optionTotalBillion.toFixed(2)}억 = 총{' '}
+            {formatBillionExactKorean(exactOffer.totalBillion)}
+          </div>
+          {neg &&
+            (neg.bids.length > 0 ||
+              Boolean(neg.mlbOffer) ||
+              neg.mlbStatus === 'MLB협상결렬') && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px]">
+                {neg.bids.length > 0 && (
+                  <>
+                    <span className="font-bold text-orange-600 dark:text-amber-400">
+                      경쟁 입찰 ({neg.bids.length}개 구단):
+                    </span>
+                    {neg.bids.map((b) => (
+                      <span
+                        key={b.teamId}
+                        className={`px-1.5 py-0.5 rounded border font-mono-stats ${
+                          b.teamId === career.playerTeamId
+                            ? 'border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold'
+                            : mode === 'own'
+                            ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/70 text-slate-600 dark:text-slate-300'
+                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {KBO_TEAMS[b.teamId].shortName} {b.years}년 {b.totalBillion.toFixed(1)}억
+                        {b.isOriginalClub ? ' (원소속)' : ''}
+                        {b.teamId === career.playerTeamId && b.isAutoBid ? ' · 자동' : ''}
+                      </span>
+                    ))}
+                  </>
+                )}
+                {neg.mlbOffer && neg.mlbStatus === 'MLB제안접수' && (
+                  <span
+                    title={neg.mlbOffer.evaluationNote}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-500/60 bg-sky-500/15 text-sky-800 dark:text-sky-200 font-mono-stats font-bold"
+                  >
+                    <MlbTeamLogo teamName={neg.mlbOffer.mlbTeam} size="xs" />
+                    <span>
+                      MLB {getMlbClubMeta(neg.mlbOffer.mlbTeam).koreanName} {neg.mlbOffer.years}년 $
+                      {neg.mlbOffer.guaranteedUsdMillions}M
+                    </span>
+                  </span>
+                )}
+                {mode === 'external' && neg.mlbStatus === 'MLB협상결렬' && (
+                  <span className="px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold">
+                    MLB 협상 결렬 · KBO FA 잔류 협상 중
+                  </span>
+                )}
+              </div>
+            )}
+          <div className="text-[11px] font-mono-stats text-slate-600 dark:text-slate-300">
+            {mode === 'own' ? '사전 샐러리캡 검사:' : 'FA 사전 샐러리캡 검사:'}{' '}
+            {livePreview.after.overCapBillion > 0 ? (
+              <span className="text-rose-600 dark:text-rose-400 font-bold">
+                초과 예상 +{formatBillionExactKorean(livePreview.after.overCapBillion)} · 제재금{' '}
+                {formatBillionExactKorean(livePreview.after.luxuryTaxBillion)} (
+                {livePreview.after.luxuryTaxRatePct}%)
+                {livePreview.willTriggerDraftPenalty ? ' · 1R -9단계 경고' : ''}
+              </span>
+            ) : (
+              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                상한 이내 (반영 후 {livePreview.after.teamTop40PayrollBillion.toFixed(2)}억 /{' '}
+                {livePreview.after.capBillion.toFixed(2)}억)
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <select
+            value={effectiveYears}
+            onChange={(e) => setYears(Number(e.target.value))}
+            className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
+          >
+            {Array.from({ length: item.maxRealisticYears }, (_, idx) => idx + 1).map((y) => (
+              <option key={y} value={y}>
+                {y}년
+              </option>
+            ))}
+          </select>
+          <input
+            type="number"
+            step="0.5"
+            min="0.5"
+            value={totalStr}
+            onChange={(e) => setTotalStr(e.target.value)}
+            className="w-24 px-2 py-1 text-right font-mono-stats rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+          />
+          <span className="text-slate-500">억</span>
+
+          {mode === 'own' ? (
+            <button
+              type="button"
+              onClick={() => {
+                const amt = Number(totalStr);
+                if (!Number.isFinite(amt) || amt <= 0) {
+                  onNotice({ type: 'err', text: '올바른 계약 총액을 입력해 주세요.' });
+                  return;
+                }
+                onOpenPendingContract({
+                  preview: livePreview,
+                  confirmLabel: '단장 승인 · 원소속 FA 재계약 제안',
+                  execute: () => {
+                    try {
+                      onNotice(null);
+                      const res = signExternalFaPlayer(career, p.id, effectiveYears, amt);
+                      onUpdateCareer(res.nextCareer, res.backupSnapshot);
+                      onNotice({ type: res.accepted ? 'ok' : 'err', text: res.message });
+                    } catch (err) {
+                      onNotice({
+                        type: 'err',
+                        text: err instanceof Error ? err.message : 'FA 재계약 오류',
+                      });
+                    }
+                  },
+                });
+              }}
+              className="px-3 py-1.5 rounded bg-orange-600 hover:bg-orange-700 text-white font-bold"
+            >
+              원소속 재계약 제안
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={Boolean(career.pendingFaProtection)}
+                onClick={() => {
+                  const amt = Number(totalStr);
+                  if (!Number.isFinite(amt) || amt <= 0) {
+                    onNotice({ type: 'err', text: '올바른 FA 입찰 총액을 입력해 주세요.' });
+                    return;
+                  }
+                  try {
+                    onNotice(null);
+                    const res = submitUserClubFaBid(career, p.id, effectiveYears, amt);
+                    onUpdateCareer(res.nextCareer, res.backupSnapshot);
+                    onNotice({ type: 'ok', text: res.message });
+                  } catch (err) {
+                    onNotice({
+                      type: 'err',
+                      text: err instanceof Error ? err.message : 'FA 입찰 오류',
+                    });
+                  }
+                }}
+                className="px-2.5 py-1.5 rounded border border-indigo-500/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10 disabled:opacity-40 font-bold"
+              >
+                입찰 참여
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(career.pendingFaProtection)}
+                onClick={() => {
+                  const amt = Number(totalStr);
+                  if (!Number.isFinite(amt) || amt <= 0) {
+                    onNotice({ type: 'err', text: '올바른 FA 제안 총액을 입력해 주세요.' });
+                    return;
+                  }
+                  onOpenPendingContract({
+                    preview: livePreview,
+                    confirmLabel: '단장 승인 · 외부 FA 공식 제안',
+                    execute: () => {
+                      try {
+                        onNotice(null);
+                        const res = signExternalFaPlayer(career, p.id, effectiveYears, amt);
+                        onUpdateCareer(res.nextCareer, res.backupSnapshot);
+                        onNotice({ type: res.accepted ? 'ok' : 'err', text: res.message });
+                      } catch (err) {
+                        onNotice({
+                          type: 'err',
+                          text: err instanceof Error ? err.message : 'FA 제안 오류',
+                        });
+                      }
+                    },
+                  });
+                }}
+                className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-bold"
+              >
+                공식 제안
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+);
+
 export const TransactionsView: React.FC<TransactionsViewProps> = ({
   career,
   initialSubTab = 'contracts',
@@ -169,8 +506,6 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const [cashInclude, setCashInclude] = useState<number>(0);
   const [draftPickRound, setDraftPickRound] = useState<1 | 2 | 3 | null>(null);
   const [tradeEval, setTradeEval] = useState<TradeEvaluationResult | null>(null);
-  const [faOfferTotal, setFaOfferTotal] = useState<Record<string, string>>({});
-  const [faOfferYears, setFaOfferYears] = useState<Record<string, number>>({});
   const [protectedSelection, setProtectedSelection] = useState<string[]>([]);
   const [pendingContract, setPendingContract] = useState<{
     preview: ContractCapPreviewResult;
@@ -178,10 +513,41 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     execute: () => void;
   } | null>(null);
 
+  const handleSetNotice = useCallback(
+    (nextNotice: { type: 'ok' | 'err'; text: string } | null) => setNotice(nextNotice),
+    []
+  );
+  const handleOpenPendingContract = useCallback(
+    (pending: {
+      preview: ContractCapPreviewResult;
+      confirmLabel?: string;
+      execute: () => void;
+    }) => setPendingContract(pending),
+    []
+  );
+
   const cashBalance = career.finances.cashBalanceBillion;
-  const salaryCap = computeSalaryCapSummary(career, career.playerTeamId);
-  const myDepartedFa = getMyDepartedFaPlayers(career);
-  const externalFaMarket = getExternalFaMarket(career);
+  const salaryCap = useMemo(
+    () => computeSalaryCapSummary(career, career.playerTeamId),
+    [career]
+  );
+  const myDepartedFa = useMemo(() => getMyDepartedFaPlayers(career), [career]);
+  const externalFaMarket = useMemo(() => getExternalFaMarket(career), [career]);
+  const faFranchiseStarIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of myDepartedFa) {
+      if (isFranchiseStarPlayer(career, item.player)) ids.add(item.player.id);
+    }
+    for (const item of externalFaMarket) {
+      if (isFranchiseStarPlayer(career, item.player)) ids.add(item.player.id);
+    }
+    return ids;
+  }, [career, myDepartedFa, externalFaMarket]);
+  const clubBidSummaries = useMemo(() => getClubFaBidSummary(career), [career]);
+  const myExternalFaCount = useMemo(
+    () => getTeamExternalFaSigningCount(career, career.playerTeamId),
+    [career]
+  );
   const autoFaSyncKeyRef = useRef<string>('');
 
   // FA 탭 진입 시 미초기화·미동기화 FA가 있으면 전 구단 자동 입찰을 즉시 실행 (기존 세이브 호환)
@@ -203,21 +569,34 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     const res = syncAllClubsAutoFaBids(career);
     onUpdateCareer(res.nextCareer);
   }, [subTab, career, myDepartedFa, externalFaMarket, onUpdateCareer]);
-  const overseasReturnees = (career.overseasReturnPool ?? []).filter((r) => !r.signed);
-  const signedOverseasReturnees = (career.overseasReturnPool ?? []).filter((r) => Boolean(r.signed));
-  const pendingIncomingTrades = getPendingIncomingTradeOffers(career);
-  const tradeWindow = getTradeWindowStatus(career);
+  const overseasReturnees = useMemo(
+    () => (career.overseasReturnPool ?? []).filter((r) => !r.signed),
+    [career.overseasReturnPool]
+  );
+  const signedOverseasReturnees = useMemo(
+    () => (career.overseasReturnPool ?? []).filter((r) => Boolean(r.signed)),
+    [career.overseasReturnPool]
+  );
+  const pendingIncomingTrades = useMemo(() => getPendingIncomingTradeOffers(career), [career]);
+  const tradeWindow = useMemo(() => getTradeWindowStatus(career), [career]);
   const isTradeClosed = !tradeWindow.isOpen;
-  const releaseRecommendations = getRecommendedReleaseCandidates(career, 5);
-  const domesticReleasable = Object.values(career.players)
-    .filter(
-      (p) =>
-        p.teamId === career.playerTeamId &&
-        p.category === '국내' &&
-        (p.rosterTier === '2군' || p.rosterTier === '1군') &&
-        !isMilitaryServing(p.militaryStatus)
-    )
-    .sort((a, b) => a.ability - b.ability);
+  const releaseRecommendations = useMemo(
+    () => getRecommendedReleaseCandidates(career, 5),
+    [career]
+  );
+  const domesticReleasable = useMemo(
+    () =>
+      Object.values(career.players)
+        .filter(
+          (p) =>
+            p.teamId === career.playerTeamId &&
+            p.category === '국내' &&
+            (p.rosterTier === '2군' || p.rosterTier === '1군') &&
+            !isMilitaryServing(p.militaryStatus)
+        )
+        .sort((a, b) => a.ability - b.ability),
+    [career.players, career.playerTeamId]
+  );
 
   const matchesQuery = (query: string, ...fields: (string | number | undefined | null)[]) => {
     const q = query.trim().toLowerCase();
@@ -225,38 +604,56 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     return fields.some((f) => f !== undefined && f !== null && String(f).toLowerCase().includes(q));
   };
 
-  const myPlayers = Object.values(career.players)
-    .filter(
-      (p) =>
-        p.teamId === career.playerTeamId &&
-        p.rosterTier !== 'FA' &&
-        p.rosterTier !== '은퇴' &&
-        p.rosterTier !== '해외이적'
-    )
-    .sort((a, b) => b.ability - a.ability);
+  const myPlayers = useMemo(
+    () =>
+      Object.values(career.players)
+        .filter(
+          (p) =>
+            p.teamId === career.playerTeamId &&
+            p.rosterTier !== 'FA' &&
+            p.rosterTier !== '은퇴' &&
+            p.rosterTier !== '해외이적'
+        )
+        .sort((a, b) => b.ability - a.ability),
+    [career.players, career.playerTeamId]
+  );
 
-  const myDomestic = myPlayers.filter((p) => p.category === '국내');
-  const pendingDomestic = myDomestic.filter(
-    (p) => p.contract.status === '미확인' || p.contract.status === '만료'
+  const myDomestic = useMemo(() => myPlayers.filter((p) => p.category === '국내'), [myPlayers]);
+  const pendingDomestic = useMemo(
+    () => myDomestic.filter((p) => p.contract.status === '미확인' || p.contract.status === '만료'),
+    [myDomestic]
   );
   const visibleDomestic = domesticFilter === 'pending' ? pendingDomestic : myDomestic;
 
-  const recommendedDomesticIds = new Set(getRecommendedDomesticContractIds(career));
+  const recommendedDomesticIds = useMemo(
+    () => new Set(getRecommendedDomesticContractIds(career)),
+    [career]
+  );
 
-  const targetDomestic = Object.values(career.players)
-    .filter(
-      (p) =>
-        p.teamId === targetTeam &&
-        p.category === '국내' &&
-        p.rosterTier !== 'FA' &&
-        p.rosterTier !== '은퇴' &&
-        p.rosterTier !== '해외이적'
-    )
-    .sort((a, b) => b.ability - a.ability);
+  const targetDomestic = useMemo(
+    () =>
+      Object.values(career.players)
+        .filter(
+          (p) =>
+            p.teamId === targetTeam &&
+            p.category === '국내' &&
+            p.rosterTier !== 'FA' &&
+            p.rosterTier !== '은퇴' &&
+            p.rosterTier !== '해외이적'
+        )
+        .sort((a, b) => b.ability - a.ability),
+    [career.players, targetTeam]
+  );
 
-  const foreignSlots = getForeignSlotCounts(career, career.playerTeamId);
-  const asiaQuotaLimit = getActiveKboRuleModifiers(career).asiaQuotaLimit;
-  const fullForeignMarket = getForeignScoutMarket(career);
+  const foreignSlots = useMemo(
+    () => getForeignSlotCounts(career, career.playerTeamId),
+    [career]
+  );
+  const asiaQuotaLimit = useMemo(
+    () => getActiveKboRuleModifiers(career).asiaQuotaLimit,
+    [career]
+  );
+  const fullForeignMarket = useMemo(() => getForeignScoutMarket(career), [career]);
   const visibleForeignMarket = fullForeignMarket.filter(
     (c) => foreignMarketFilter === '전체' || c.category === foreignMarketFilter
   );
@@ -712,10 +1109,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         const faCycleSeason = getFaMarketCycleSeason(career);
         const faComp = career.faCompetition?.season === faCycleSeason ? career.faCompetition : undefined;
         const userAutoBidOn = faComp?.autoBidForUserClub !== false;
-        const clubBidSummaries = getClubFaBidSummary(career);
         const activeBiddingClubCount = clubBidSummaries.filter((c) => c.activeBidCount > 0).length;
         const totalOpenBids = clubBidSummaries.reduce((sum, c) => sum + c.activeBidCount, 0);
-        const myExternalFaCount = getTeamExternalFaSigningCount(career, career.playerTeamId);
         const pendingUserApprovals = Object.values(faComp?.negotiations ?? {}).filter(
           (n) => n.status === '단장승인대기' && n.pendingWinnerTeamId === career.playerTeamId
         );
@@ -1344,176 +1739,21 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 </div>
               </div>
               <div className="max-h-[380px] overflow-y-auto overscroll-contain pr-1.5 divide-y divide-orange-200/70 dark:divide-orange-900/40">
-                {myDepartedFa.map((item) => {
-                  const p = item.player;
-                  const years = Math.min(item.maxRealisticYears, faOfferYears[p.id] ?? item.fairYears);
-                  const totalStr = faOfferTotal[p.id] ?? item.fairTotalBillion.toFixed(1);
-                  const amtNum = Number(totalStr);
-                  const validAmt = Number.isFinite(amtNum) && amtNum > 0 ? amtNum : item.fairTotalBillion;
-                  const exactOffer = calculateExactFaContractBreakdown(validAmt, years, {
-                    age: p.age,
-                    injuryHistoryCount: p.injuryHistoryCount,
-                    season: career.season,
-                  });
-                  const estSigningBonus = exactOffer.signingBonusBillion;
-                  const estAnnual = exactOffer.annualSalaryBillion;
-                  const estFirstYearCash = Number((estSigningBonus + estAnnual).toFixed(2));
-                  const livePreview = previewContractSalaryCapImpact(career, {
-                    title: `${p.name} 원소속 FA 재계약 승인 (${years}년 총액 ${exactOffer.totalBillion.toFixed(1)}억 원)`,
-                    items: [
-                      {
-                        existingPlayerId: p.id,
-                        playerName: p.name,
-                        category: '국내',
-                        years,
-                        annualSalaryBillion: estAnnual,
-                        signingBonusBillion: estSigningBonus,
-                        cashRequiredNowBillion: estFirstYearCash,
-                      },
-                    ],
-                  });
-                  return (
-                    <div key={p.id} className="py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-1.5 whitespace-nowrap min-w-0">
-                          <TeamLogo teamId={career.playerTeamId} size="xs" />
-                          <button
-                            type="button"
-                            onClick={() => onSelectPlayer?.(p.id)}
-                            className="font-extrabold text-slate-900 dark:text-white hover:underline truncate"
-                          >
-                            {p.name}
-                          </button>
-                          <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
-                          {item.isMegaFranchise ? (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/50 text-[10px] font-extrabold text-amber-800 dark:text-amber-300 shrink-0">
-                              FA · {item.tierLabel}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 shrink-0">
-                              · FA ({item.tierLabel})
-                            </span>
-                          )}
-                          <span className="font-mono-stats text-slate-500 dark:text-slate-400 shrink-0">
-                            {p.position} · 만 {p.age}세 · OVR {p.ability}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          원소속팀 재계약 보상 없음 · 적정 기준 {item.fairYears}년 {item.fairTotalBillion.toFixed(1)}억 (최대 {item.maxRealisticYears}년) · {item.valuationSummary}
-                        </div>
-                        <div className="text-[10px] font-mono-stats text-slate-500 dark:text-slate-400">
-                          제안 구성: 계약금 {exactOffer.signingBonusBillion.toFixed(2)}억 + 연봉 {exactOffer.annualSalaryBillion.toFixed(2)}억×{years}년 + 옵션 {exactOffer.optionTotalBillion.toFixed(2)}억 = 총 {formatBillionExactKorean(exactOffer.totalBillion)}
-                        </div>
-                        {(() => {
-                          const neg = faComp?.negotiations[p.id];
-                          if (!neg || (neg.bids.length === 0 && !neg.mlbOffer && neg.mlbStatus !== 'MLB협상결렬')) {
-                            return null;
-                          }
-                          return (
-                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px]">
-                              {neg.bids.length > 0 && (
-                                <>
-                                  <span className="font-bold text-orange-600 dark:text-amber-400">
-                                    경쟁 입찰 ({neg.bids.length}개 구단):
-                                  </span>
-                                  {neg.bids.map((b) => (
-                                    <span
-                                      key={b.teamId}
-                                      className={`px-1.5 py-0.5 rounded border font-mono-stats ${
-                                        b.teamId === career.playerTeamId
-                                          ? 'border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold'
-                                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/70 text-slate-600 dark:text-slate-300'
-                                      }`}
-                                    >
-                                      {KBO_TEAMS[b.teamId].shortName} {b.years}년 {b.totalBillion.toFixed(1)}억
-                                      {b.isOriginalClub ? ' (원소속)' : ''}
-                                      {b.teamId === career.playerTeamId && b.isAutoBid ? ' · 자동' : ''}
-                                    </span>
-                                  ))}
-                                </>
-                              )}
-                              {neg.mlbOffer && neg.mlbStatus === 'MLB제안접수' && (
-                                <span
-                                  title={neg.mlbOffer.evaluationNote}
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-500/60 bg-sky-500/15 text-sky-800 dark:text-sky-200 font-mono-stats font-bold"
-                                >
-                                  <MlbTeamLogo teamName={neg.mlbOffer.mlbTeam} size="xs" />
-                                  <span>
-                                    MLB {getMlbClubMeta(neg.mlbOffer.mlbTeam).koreanName} {neg.mlbOffer.years}년 $
-                                    {neg.mlbOffer.guaranteedUsdMillions}M
-                                  </span>
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })()}
-                        <div className="text-[11px] font-mono-stats text-slate-600 dark:text-slate-300">
-                          사전 샐러리캡 검사:{' '}
-                          {livePreview.after.overCapBillion > 0 ? (
-                            <span className="text-rose-600 dark:text-rose-400 font-bold">
-                              초과 예상 +{formatBillionExactKorean(livePreview.after.overCapBillion)} · 제재금{' '}
-                              {formatBillionExactKorean(livePreview.after.luxuryTaxBillion)} ({livePreview.after.luxuryTaxRatePct}%)
-                              {livePreview.willTriggerDraftPenalty ? ' · 1R -9단계 경고' : ''}
-                            </span>
-                          ) : (
-                            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                              상한 이내 (반영 후 {livePreview.after.teamTop40PayrollBillion.toFixed(2)}억 / {livePreview.after.capBillion.toFixed(2)}억)
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <select
-                          value={years}
-                          onChange={(e) => setFaOfferYears((prev) => ({ ...prev, [p.id]: Number(e.target.value) }))}
-                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
-                        >
-                          {Array.from({ length: item.maxRealisticYears }, (_, idx) => idx + 1).map((y) => (
-                            <option key={y} value={y}>
-                              {y}년
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="number"
-                          step="0.5"
-                          min="0.5"
-                          value={totalStr}
-                          onChange={(e) => setFaOfferTotal((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                          className="w-24 px-2 py-1 text-right font-mono-stats rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                        />
-                        <span className="text-slate-500">억</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const amt = Number(totalStr);
-                            if (!Number.isFinite(amt) || amt <= 0) {
-                              setNotice({ type: 'err', text: '올바른 계약 총액을 입력해 주세요.' });
-                              return;
-                            }
-                            setPendingContract({
-                              preview: livePreview,
-                              confirmLabel: '단장 승인 · 원소속 FA 재계약 제안',
-                              execute: () => {
-                                try {
-                                  setNotice(null);
-                                  const res = signExternalFaPlayer(career, p.id, years, amt);
-                                  onUpdateCareer(res.nextCareer, res.backupSnapshot);
-                                  setNotice({ type: res.accepted ? 'ok' : 'err', text: res.message });
-                                } catch (err) {
-                                  setNotice({ type: 'err', text: err instanceof Error ? err.message : 'FA 재계약 오류' });
-                                }
-                              },
-                            });
-                          }}
-                          className="px-3 py-1.5 rounded bg-orange-600 hover:bg-orange-700 text-white font-bold"
-                        >
-                          원소속 재계약 제안
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                {myDepartedFa.map((item) => (
+                  <FaMarketOfferRow
+                    key={item.player.id}
+                    mode="own"
+                    career={career}
+                    salaryCap={salaryCap}
+                    item={item}
+                    neg={faComp?.negotiations[item.player.id]}
+                    isFranchiseStar={faFranchiseStarIds.has(item.player.id)}
+                    onSelectPlayer={onSelectPlayer}
+                    onUpdateCareer={onUpdateCareer}
+                    onNotice={handleSetNotice}
+                    onOpenPendingContract={handleOpenPendingContract}
+                  />
+                ))}
               </div>
             </div>
           )}
@@ -1564,217 +1804,21 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               <p className="text-slate-500 py-6 text-center">검색 조건에 해당하는 외부 FA 선수가 없습니다.</p>
             ) : (
               <div className="max-h-[520px] overflow-y-auto overscroll-contain px-4 divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredExternalFa.map((item) => {
-                  const p = item.player;
-                  const years = Math.min(item.maxRealisticYears, faOfferYears[p.id] ?? item.fairYears);
-                  const totalStr = faOfferTotal[p.id] ?? item.fairTotalBillion.toFixed(1);
-                  const amtNum = Number(totalStr);
-                  const validAmt = Number.isFinite(amtNum) && amtNum > 0 ? amtNum : item.fairTotalBillion;
-                  const exactOffer = calculateExactFaContractBreakdown(validAmt, years, {
-                    age: p.age,
-                    injuryHistoryCount: p.injuryHistoryCount,
-                    season: career.season,
-                  });
-                  const estSigningBonus = exactOffer.signingBonusBillion;
-                  const estAnnual = exactOffer.annualSalaryBillion;
-                  const estFirstYearCash = Number((estSigningBonus + estAnnual).toFixed(2));
-                  const estCompCash = item.cashCompBillion;
-                  const livePreview = previewContractSalaryCapImpact(career, {
-                    title: `${p.name} 외부 FA ${item.grade}등급 공식 제안 (${years}년 총액 ${exactOffer.totalBillion.toFixed(1)}억 원)`,
-                    items: [
-                      {
-                        existingPlayerId: p.id,
-                        playerName: p.name,
-                        category: '국내',
-                        years,
-                        annualSalaryBillion: estAnnual,
-                        signingBonusBillion: estSigningBonus,
-                        cashRequiredNowBillion: estFirstYearCash,
-                        extraCompensationBillion: estCompCash,
-                        isNewIncomingPlayer: true,
-                      },
-                    ],
-                    extraBlockingChecks: career.pendingFaProtection
-                      ? ['미제출 FA 보상선수 보호명단을 먼저 제출해야 추가 외부 FA 계약이 가능합니다.']
-                      : [],
-                  });
-                  return (
-                    <div key={p.id} className="py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-1.5 whitespace-nowrap min-w-0">
-                          <TeamLogo teamId={p.teamId} size="xs" />
-                          <button
-                            type="button"
-                            onClick={() => onSelectPlayer?.(p.id)}
-                            className="font-extrabold text-slate-900 dark:text-white hover:underline truncate"
-                          >
-                            {p.name}
-                          </button>
-                          <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
-                          {item.isMegaFranchise ? (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/50 text-[10px] font-extrabold text-amber-800 dark:text-amber-300 shrink-0">
-                              FA {item.grade}등급 · {item.tierLabel}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 shrink-0">
-                              · FA {item.grade}등급 ({item.tierLabel})
-                            </span>
-                          )}
-                          <span className="font-mono-stats text-slate-500 shrink-0">
-                            {p.position} · 만 {p.age}세 · OVR {p.ability}
-                          </span>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            · 에이전트 {p.agent?.persona ?? '표준'}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {item.compensationRule} · 기준 {item.fairYears}년 {item.fairTotalBillion.toFixed(1)}억 (최대 {item.maxRealisticYears}년) · {item.valuationSummary}
-                        </div>
-                        <div className="text-[10px] font-mono-stats text-slate-500 dark:text-slate-400">
-                          제안 구성: 계약금 {exactOffer.signingBonusBillion.toFixed(2)}억 + 연봉 {exactOffer.annualSalaryBillion.toFixed(2)}억×{years}년 + 옵션 {exactOffer.optionTotalBillion.toFixed(2)}억 = 총 {formatBillionExactKorean(exactOffer.totalBillion)}
-                        </div>
-                        {(() => {
-                          const neg = faComp?.negotiations[p.id];
-                          if (!neg || (neg.bids.length === 0 && !neg.mlbOffer && neg.mlbStatus !== 'MLB협상결렬')) {
-                            return null;
-                          }
-                          return (
-                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px]">
-                              {neg.bids.length > 0 && (
-                                <>
-                                  <span className="font-bold text-orange-600 dark:text-amber-400">
-                                    경쟁 입찰 ({neg.bids.length}개 구단):
-                                  </span>
-                                  {neg.bids.map((b) => (
-                                    <span
-                                      key={b.teamId}
-                                      className={`px-1.5 py-0.5 rounded border font-mono-stats ${
-                                        b.teamId === career.playerTeamId
-                                          ? 'border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold'
-                                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300'
-                                      }`}
-                                    >
-                                      {KBO_TEAMS[b.teamId].shortName} {b.years}년 {b.totalBillion.toFixed(1)}억
-                                      {b.isOriginalClub ? ' (원소속)' : ''}
-                                      {b.teamId === career.playerTeamId && b.isAutoBid ? ' · 자동' : ''}
-                                    </span>
-                                  ))}
-                                </>
-                              )}
-                              {neg.mlbOffer && neg.mlbStatus === 'MLB제안접수' && (
-                                <span
-                                  title={neg.mlbOffer.evaluationNote}
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-500/60 bg-sky-500/15 text-sky-800 dark:text-sky-200 font-mono-stats font-bold"
-                                >
-                                  <MlbTeamLogo teamName={neg.mlbOffer.mlbTeam} size="xs" />
-                                  <span>
-                                    MLB {getMlbClubMeta(neg.mlbOffer.mlbTeam).koreanName} {neg.mlbOffer.years}년 $
-                                    {neg.mlbOffer.guaranteedUsdMillions}M
-                                  </span>
-                                </span>
-                              )}
-                              {neg.mlbStatus === 'MLB협상결렬' && (
-                                <span className="px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold">
-                                  MLB 협상 결렬 · KBO FA 잔류 협상 중
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })()}
-                        <div className="text-[11px] font-mono-stats text-slate-600 dark:text-slate-300">
-                          FA 사전 샐러리캡 검사:{' '}
-                          {livePreview.after.overCapBillion > 0 ? (
-                            <span className="text-rose-600 dark:text-rose-400 font-bold">
-                              초과 예상 +{formatBillionExactKorean(livePreview.after.overCapBillion)} · 제재금{' '}
-                              {formatBillionExactKorean(livePreview.after.luxuryTaxBillion)} ({livePreview.after.luxuryTaxRatePct}%)
-                              {livePreview.willTriggerDraftPenalty ? ' · 1R -9단계 경고' : ''}
-                            </span>
-                          ) : (
-                            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                              상한 이내 (반영 후 {livePreview.after.teamTop40PayrollBillion.toFixed(2)}억 / {livePreview.after.capBillion.toFixed(2)}억)
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <select
-                          value={years}
-                          onChange={(e) => setFaOfferYears((prev) => ({ ...prev, [p.id]: Number(e.target.value) }))}
-                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
-                        >
-                          {Array.from({ length: item.maxRealisticYears }, (_, idx) => idx + 1).map((y) => (
-                            <option key={y} value={y}>
-                              {y}년
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="number"
-                          step="0.5"
-                          min="0.5"
-                          value={totalStr}
-                          onChange={(e) => setFaOfferTotal((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                          className="w-24 px-2 py-1 text-right font-mono-stats rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                        />
-                        <span className="text-slate-500">억</span>
-                        <button
-                          type="button"
-                          disabled={Boolean(career.pendingFaProtection)}
-                          onClick={() => {
-                            const amt = Number(totalStr);
-                            if (!Number.isFinite(amt) || amt <= 0) {
-                              setNotice({ type: 'err', text: '올바른 FA 입찰 총액을 입력해 주세요.' });
-                              return;
-                            }
-                            try {
-                              setNotice(null);
-                              const res = submitUserClubFaBid(career, p.id, years, amt);
-                              onUpdateCareer(res.nextCareer, res.backupSnapshot);
-                              setNotice({ type: 'ok', text: res.message });
-                            } catch (err) {
-                              setNotice({
-                                type: 'err',
-                                text: err instanceof Error ? err.message : 'FA 입찰 오류',
-                              });
-                            }
-                          }}
-                          className="px-2.5 py-1.5 rounded border border-indigo-500/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10 disabled:opacity-40 font-bold"
-                        >
-                          입찰 참여
-                        </button>
-                        <button
-                          type="button"
-                          disabled={Boolean(career.pendingFaProtection)}
-                          onClick={() => {
-                            const amt = Number(totalStr);
-                            if (!Number.isFinite(amt) || amt <= 0) {
-                              setNotice({ type: 'err', text: '올바른 FA 제안 총액을 입력해 주세요.' });
-                              return;
-                            }
-                            setPendingContract({
-                              preview: livePreview,
-                              confirmLabel: '단장 승인 · 외부 FA 공식 제안',
-                              execute: () => {
-                                try {
-                                  setNotice(null);
-                                  const res = signExternalFaPlayer(career, p.id, years, amt);
-                                  onUpdateCareer(res.nextCareer, res.backupSnapshot);
-                                  setNotice({ type: res.accepted ? 'ok' : 'err', text: res.message });
-                                } catch (err) {
-                                  setNotice({ type: 'err', text: err instanceof Error ? err.message : 'FA 제안 오류' });
-                                }
-                              },
-                            });
-                          }}
-                          className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-bold"
-                        >
-                          공식 제안
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                {filteredExternalFa.map((item) => (
+                  <FaMarketOfferRow
+                    key={item.player.id}
+                    mode="external"
+                    career={career}
+                    salaryCap={salaryCap}
+                    item={item}
+                    neg={faComp?.negotiations[item.player.id]}
+                    isFranchiseStar={faFranchiseStarIds.has(item.player.id)}
+                    onSelectPlayer={onSelectPlayer}
+                    onUpdateCareer={onUpdateCareer}
+                    onNotice={handleSetNotice}
+                    onOpenPendingContract={handleOpenPendingContract}
+                  />
+                ))}
               </div>
             )}
           </div>
