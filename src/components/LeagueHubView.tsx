@@ -416,9 +416,6 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
     }
   };
 
-  const trophies = career.leagueHistory?.trophies ?? [];
-  const hof = career.leagueHistory?.hallOfFame ?? [];
-  const retiredNumbers = career.leagueHistory?.retiredNumbers ?? [];
   const clubRecords = career.leagueHistory?.clubRecords ?? [];
   const activeRules =
     career.activeKboRules && career.activeKboRules.length > 0
@@ -1852,88 +1849,20 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Trophy Room */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Trophy className="w-4 h-4 text-amber-500" />
-                구단 트로피 진열장 ({trophies.length}개 획득)
-              </h3>
-              {trophies.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4">
-                  3연전 스윕, 연승, 흑자 +80억, 정규시즌 1위, 한국시리즈 우승, MVP 배출, 국가대표 우승 등 업적을 달성하면 트로피가 자동 진열됩니다.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {trophies.map((tr) => (
-                    <div key={tr.id} className="py-2.5 flex items-start justify-between gap-2 text-xs">
-                      <div>
-                        <div className="font-bold text-slate-900 dark:text-white">
-                          [{tr.season}] {tr.title}
-                        </div>
-                        <div className="text-slate-500 mt-0.5">{tr.description}</div>
-                      </div>
-                      <span className="font-mono-stats text-[11px] text-amber-600 dark:text-amber-400 shrink-0">
-                        {tr.category}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Hall of Fame & Club Records */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Award className="w-4 h-4 text-orange-500" />
-                KBO 명예의 전당 · 역대 기록
-              </h3>
-              <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                {hof.slice(0, 6).map((h) => (
-                  <div key={`${h.playerId}-${h.inductedSeason}`} className="py-2 flex items-center justify-between text-xs">
-                    <div>
-                      <span className="font-bold text-slate-900 dark:text-white">{h.playerName}</span>{' '}
-                      <span className="text-slate-500">({h.teamId} · {h.position})</span>
-                      <div className="text-[11px] text-slate-500">{h.careerSummary}</div>
-                    </div>
-                    <span className="font-mono-stats text-[11px] text-slate-500">{h.inductedSeason} 헌액</span>
-                  </div>
-                ))}
-              </div>
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1">
-                {clubRecords.map((rec, i) => (
-                  <div key={i} className="flex items-center justify-between text-xs">
-                    <span className="text-slate-600 dark:text-slate-400">{rec.label}</span>
-                    <span className="font-mono-stats font-semibold text-slate-900 dark:text-white">
-                      {rec.value} · {rec.holder} ({rec.season})
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Retired Numbers */}
+          {/* KBO All-Time Records & GM Direct Retired Number Designation */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                KBO 구단 영구결번 아카이브
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Award className="w-4 h-4 text-orange-500" />
+                KBO 역대 공식 기록 아카이브
               </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {retiredNumbers.map((rn, idx) => (
-                  <div
-                    key={`${rn.teamId}-${rn.number}-${idx}`}
-                    className="p-2.5 rounded border border-slate-200 dark:border-slate-800 flex items-center gap-3"
-                  >
-                    <div className="w-10 h-10 rounded bg-slate-900 dark:bg-slate-800 text-white font-mono-stats font-extrabold flex items-center justify-center text-sm shrink-0">
-                      #{rn.number}
-                    </div>
-                    <div className="min-w-0 text-xs">
-                      <div className="font-bold text-slate-900 dark:text-white truncate">
-                        {rn.playerName} ({rn.teamId} · {rn.position})
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">{rn.careerSummary}</div>
-                    </div>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {clubRecords.map((rec, i) => (
+                  <div key={i} className="py-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-slate-600 dark:text-slate-400">{rec.label}</span>
+                    <span className="font-mono-stats font-semibold text-slate-900 dark:text-white text-right">
+                      {rec.value} · {rec.holder} ({rec.season})
+                    </span>
                   </div>
                 ))}
               </div>

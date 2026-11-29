@@ -159,7 +159,7 @@ export function waiveDomesticPlayerInPlace(
   const origYearsRem = Math.max(1, p.contract.yearsRemaining || 1);
   const origAnnual = Math.max(minSal, p.contract.annualSalary || minSal);
   const preservedContract: PlayerContract = {
-    ...JSON.parse(JSON.stringify(p.contract)),
+    ...structuredClone(p.contract),
     status: '확정',
     years: Math.max(1, p.contract.years || 1),
     yearsRemaining: origYearsRem,
@@ -215,7 +215,7 @@ export function waiveDomesticPlayerInPlace(
   const expiresDate = addCalendarDaysIso(dateIso, KBO_WAIVER_CLAIM_WINDOW_DAYS);
   const waiverItem: WaiverPlayerItem = {
     id: `waiv-${teamId}-${Date.now()}-${p.id}`,
-    player: JSON.parse(JSON.stringify(p)) as Player,
+    player: structuredClone(p),
     fromTeamId: teamId,
     waivedDate: dateIso,
     expiresDate,
@@ -227,7 +227,7 @@ export function waiveDomesticPlayerInPlace(
     expiresAtRound: career.gamesPlayed + KBO_WAIVER_CLAIM_WINDOW_DAYS,
   };
   // Put restored contract on the snapshot player so records & contract info stay intact
-  waiverItem.player.contract = JSON.parse(JSON.stringify(preservedContract)) as PlayerContract;
+  waiverItem.player.contract = structuredClone(preservedContract);
 
   career.waiverPool!.unshift(waiverItem);
   recordReleasedPlayerInPlace(
@@ -282,9 +282,9 @@ export function awardWaiverPlayerToTeamInPlace(
   // Preserve original player ID if available so career stats & records stay 100% continuous
   const existingOrig = career.players[item.player.id];
   const inheritedContract: PlayerContract = item.preservedContract
-    ? JSON.parse(JSON.stringify(item.preservedContract))
+    ? structuredClone(item.preservedContract)
     : {
-        ...JSON.parse(JSON.stringify(item.player.contract)),
+        ...structuredClone(item.player.contract),
         status: '확정',
         yearsRemaining: Math.max(1, item.player.contract.yearsRemaining || 1),
       };
@@ -304,7 +304,7 @@ export function awardWaiverPlayerToTeamInPlace(
   const targetId = existingOrig ? item.player.id : `${winningTeamId}-WAIV-${item.player.id}-${Date.now()}`;
   const basePlayer: Player = existingOrig
     ? existingOrig
-    : (JSON.parse(JSON.stringify(item.player)) as Player);
+    : structuredClone(item.player);
 
   basePlayer.id = targetId;
   basePlayer.teamId = winningTeamId;
@@ -417,7 +417,7 @@ export function moveUnclaimedWaiverToFreeAgentInPlace(
 ): UnclaimedFreeAgentItem {
   ensureWaiverStateInPlace(career);
 
-  const playerSnap = JSON.parse(JSON.stringify(item.player)) as Player;
+  const playerSnap = structuredClone(item.player);
   playerSnap.rosterTier = 'FA';
   playerSnap.gameDayActive = false;
   playerSnap.contract.status = 'FA';
@@ -803,7 +803,7 @@ export function signUnclaimedFreeAgentInPlace(
   const targetId = existingOrig ? fa.player.id : `${signingTeamId}-UFA-${fa.player.id}-${Date.now()}`;
   const signed: Player = existingOrig
     ? existingOrig
-    : (JSON.parse(JSON.stringify(fa.player)) as Player);
+    : structuredClone(fa.player);
 
   signed.id = targetId;
   signed.teamId = signingTeamId;

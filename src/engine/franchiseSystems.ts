@@ -407,15 +407,32 @@ export function ensureFranchiseState(career: CareerSave): void {
     career.ownerEval = fresh;
   }
 
+  const resolveLegendPosition = (l: (typeof REAL_KBO_HISTORICAL_LEGENDS)[number]): Position => {
+    if (l.role === '투수') return l.playerName === '오승환' ? 'CL' : 'SP';
+    if (
+      l.playerName === '이승엽' ||
+      l.playerName === '이대호' ||
+      l.playerName === '장종훈' ||
+      l.playerName === '김태균'
+    ) {
+      return '1B';
+    }
+    if (l.playerName === '박경완' || l.playerName === '이만수' || l.playerName === '김영신') {
+      return 'C';
+    }
+    if (l.playerName === '이종범') return 'SS';
+    return 'LF';
+  };
+
   if (!career.leagueHistory) {
     const baseHistory: LeagueHistoryState = {
       retiredNumbers: REAL_KBO_HISTORICAL_LEGENDS.filter(
-        (l) => l.uniformNumber !== undefined && l.playerName !== '오승환'
+        (l) => l.uniformNumber !== undefined
       ).map((l) => ({
         teamId: l.teamId,
         number: l.uniformNumber!,
         playerName: l.playerName,
-        position: (l.role === '투수' ? 'SP' : l.playerName === '이승엽' || l.playerName === '이대호' || l.playerName === '장종훈' || l.playerName === '김태균' ? '1B' : l.playerName === '박경완' || l.playerName === '이만수' ? 'C' : l.playerName === '이종범' ? 'SS' : 'LF') as Position,
+        position: resolveLegendPosition(l),
         retiredSeason: l.retiredYear ?? 2020,
         careerSummary: `${l.notableStats} · ${l.careerSummary}`,
       })),
@@ -423,7 +440,7 @@ export function ensureFranchiseState(career: CareerSave): void {
         playerId: `hof-${l.playerName}`,
         playerName: l.playerName,
         teamId: l.teamId,
-        position: (l.role === '투수' ? (l.playerName === '오승환' ? 'CL' : 'SP') : l.playerName === '이승엽' || l.playerName === '이대호' || l.playerName === '장종훈' || l.playerName === '김태균' ? '1B' : l.playerName === '박경완' || l.playerName === '이만수' ? 'C' : l.playerName === '이종범' ? 'SS' : 'LF') as Position,
+        position: resolveLegendPosition(l),
         inductedSeason: l.retiredYear ?? 2022,
         careerSummary: `${l.notableStats} | ${l.careerSummary}`,
       })),
@@ -433,7 +450,7 @@ export function ensureFranchiseState(career: CareerSave): void {
         { label: 'KBO 통산 최다 안타', value: '2,511 H', holder: '손아섭 (한화 · 현역)', season: 2025 },
         { label: 'KBO 통산 최다승', value: '210 승', holder: '송진우 (한화 · 영구결번)', season: 2009 },
         { label: 'KBO 통산 최다 탈삼진', value: '2,076 K', holder: '양현종 (KIA · 현역)', season: 2025 },
-        { label: 'KBO 통산 최다 세이브', value: '427 SV', holder: '오승환 (삼성 · 은퇴)', season: 2025 },
+        { label: 'KBO 통산 최다 세이브', value: '427 SV', holder: '오승환 (삼성 · 영구결번)', season: 2025 },
         { label: 'KBO 통산 최저 ERA (1000IP+)', value: '1.20 ERA', holder: '선동열 (KIA · 영구결번)', season: 1995 },
         { label: '한 시즌 최다 홈런', value: '56 HR', holder: '이승엽 (삼성)', season: 2003 },
         { label: '한 시즌 최다 안타', value: '202 H', holder: '빅터 레이예스 (롯데)', season: 2024 },
@@ -449,14 +466,13 @@ export function ensureFranchiseState(career: CareerSave): void {
           playerId: `hof-${l.playerName}`,
           playerName: l.playerName,
           teamId: l.teamId,
-          position: (l.role === '투수' ? (l.playerName === '오승환' ? 'CL' : 'SP') : '1B') as Position,
+          position: resolveLegendPosition(l),
           inductedSeason: l.retiredYear ?? 2022,
           careerSummary: `${l.notableStats} | ${l.careerSummary}`,
         });
       }
       if (
         l.uniformNumber !== undefined &&
-        l.playerName !== '오승환' &&
         !career.leagueHistory.retiredNumbers.some(
           (r) => r.teamId === l.teamId && r.number === l.uniformNumber
         )
@@ -465,7 +481,7 @@ export function ensureFranchiseState(career: CareerSave): void {
           teamId: l.teamId,
           number: l.uniformNumber,
           playerName: l.playerName,
-          position: (l.role === '투수' ? 'SP' : '1B') as Position,
+          position: resolveLegendPosition(l),
           retiredSeason: l.retiredYear ?? 2020,
           careerSummary: `${l.notableStats} · ${l.careerSummary}`,
         });

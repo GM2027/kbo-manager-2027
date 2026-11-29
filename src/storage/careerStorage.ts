@@ -1350,7 +1350,7 @@ export function saveAutoCareer(
 export function saveCareerAsNewSlot(career: CareerSave, customLabel: string): CareerSave {
   const trimmed = customLabel.trim() || `${career.playerTeamId} ${career.season}시즌 세이브`;
   const cloned: CareerSave = {
-    ...(JSON.parse(JSON.stringify(career)) as CareerSave),
+    ...structuredClone(career),
     careerId: `career_slot_${career.playerTeamId}_${Date.now()}`,
     label: trimmed,
     isArchived: false,

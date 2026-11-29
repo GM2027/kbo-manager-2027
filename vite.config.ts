@@ -38,6 +38,11 @@ export default defineConfig(({ command }) => {
                 test: /[\\/]src[\\/]data[\\/]v18RecalibratedData\.json$/,
                 priority: 15,
               },
+              {
+                name: 'data-kbo-meta',
+                test: /[\\/]src[\\/]data[\\/](playerMetadata|realKboHistories|kboDraft2026)\.ts$/,
+                priority: 14,
+              },
             ],
           },
         },

@@ -19,6 +19,7 @@ import {
 } from '../data/coachesData';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { getNationalityDisplay } from '../data/playerMetadata';
+import { getCareerCurrentIsoDate } from '../engine/ageEngine';
 import {
   appointBenchCoachAsActingManagerForUser,
   getBenchCoachAtmosphereEffect,
@@ -146,7 +147,7 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
       next,
       myTeam,
       `성적 부진(${myRow?.rank ?? 9}위 · 승률 ${(myRow?.pct ?? 0.38).toFixed(3)}) 문책 단장 전격 경질`,
-      new Date().toISOString().slice(0, 10),
+      getCareerCurrentIsoDate(next),
       myRow?.rank ?? 9,
       myRow?.pct ?? 0.38,
       false
