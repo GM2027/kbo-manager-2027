@@ -70,6 +70,39 @@ export type GameEventAnimationPayload =
       position: string;
       teamId: TeamId;
       careerSummary: string;
+    }
+  | {
+      id: string;
+      type: 'MILESTONE_RECORD';
+      playerName: string;
+      position: string;
+      teamId: TeamId;
+      milestoneTitle: string;
+      milestoneValue: string;
+      detailText: string;
+    }
+  | {
+      id: string;
+      type: 'ALL_STAR_SPOTLIGHT';
+      season: number;
+      winnerLeague: '드림' | '나눔' | '무승부';
+      scoreLine: string;
+      mrAllStarName: string;
+      mrAllStarTeamId: TeamId;
+      mrAllStarSummary: string;
+      hrDerbyChampName: string;
+      hrDerbyChampTeamId: TeamId;
+      hrDerbyFinalHomers: number;
+    }
+  | {
+      id: string;
+      type: 'POSTSEASON_CLINCH_FACEOFF';
+      season: number;
+      mode: 'CLINCH' | 'KS_FACEOFF';
+      teamA: TeamId;
+      teamB?: TeamId;
+      headline: string;
+      subtitle: string;
     };
 
 interface GameEventAnimationsProps {
@@ -232,6 +265,12 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
         return 2200;
       case 'RETIREMENT_CEREMONY':
         return 3000;
+      case 'MILESTONE_RECORD':
+        return 3200;
+      case 'ALL_STAR_SPOTLIGHT':
+        return 3400;
+      case 'POSTSEASON_CLINCH_FACEOFF':
+        return 3200;
     }
   }, [event.type]);
 
@@ -253,6 +292,12 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
         return 'mvp_roy';
       case 'RETIREMENT_CEREMONY':
         return 'retirement_ceremony';
+      case 'MILESTONE_RECORD':
+        return 'mvp_roy';
+      case 'ALL_STAR_SPOTLIGHT':
+        return 'golden_glove';
+      case 'POSTSEASON_CLINCH_FACEOFF':
+        return 'postseason_clinch';
     }
   }, [event.type]);
 
@@ -1029,6 +1074,281 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
                 backgroundColor: item.accent,
                 ['--anim-ms' as string]: `${durationMs}ms`,
               }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 9. 대기록 달성 축하 시네마틱 (2,000안타 · 300홈런 · 150승 · 1,500탈삼진 등)
+  if (event.type === 'MILESTONE_RECORD') {
+    const mTeam = KBO_TEAMS[event.teamId];
+    return (
+      <div
+        className="fixed inset-0 z-[90] flex flex-col items-center justify-center overflow-hidden select-none text-white px-4"
+        style={{
+          background: `radial-gradient(circle at 50% 35%, rgba(250,204,21,0.34) 0%, ${mTeam.primaryColor}38 38%, rgba(7,10,18,0.98) 76%, #020409 100%)`,
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${event.playerName} ${event.milestoneTitle} 달성`}
+      >
+        {/* Golden confetti shower */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          {CONFETTI_SEEDS.map((c, idx) => (
+            <span
+              key={idx}
+              className="kbo-confetti-piece"
+              style={{
+                left: `${c.left}%`,
+                width: `${c.size}px`,
+                height: `${c.round ? c.size : c.size * 1.6}px`,
+                borderRadius: c.round ? '9999px' : '2px',
+                backgroundColor: idx % 3 === 0 ? '#FACC15' : idx % 3 === 1 ? '#FEF08A' : mTeam.primaryColor,
+                animationDelay: `${c.delay}s`,
+                animationDuration: `${c.dur}s`,
+                ['--drift' as string]: `${c.drift}px`,
+              }}
+            />
+          ))}
+        </div>
+
+        <button
+          type="button"
+          data-no-click-sound="true"
+          onClick={handleSkipAll}
+          className="absolute top-5 right-5 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
+        >
+          <span>건너뛰기</span>
+          <FastForward className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="animate-award-enter relative z-10 w-full max-w-xl rounded-2xl border border-amber-400/50 bg-slate-950/88 p-7 sm:p-10 text-center shadow-[0_28px_80px_rgba(250,204,21,0.28)] space-y-5">
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[11px] font-black tracking-[0.22em] uppercase">
+            <Crown className="w-3.5 h-3.5 text-amber-300" />
+            <span>KBO HISTORIC MILESTONE</span>
+          </div>
+
+          <div className="mx-auto w-24 h-24 rounded-full bg-white p-3 flex items-center justify-center ring-4 ring-amber-400/70 shadow-2xl">
+            <TeamLogo teamId={event.teamId} size="xl" bare className="w-full h-full" />
+          </div>
+
+          <div className="space-y-1">
+            <div className="text-4xl sm:text-5xl font-black font-mono-stats tracking-tight text-amber-300 drop-shadow">
+              {event.milestoneValue}
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              {event.playerName}{' '}
+              <span className="text-base font-bold text-slate-300">
+                ({mTeam.shortName} · {event.position})
+              </span>
+            </h2>
+            <div className="text-sm font-extrabold text-amber-200">{event.milestoneTitle}</div>
+          </div>
+
+          <div className="rounded-xl bg-white/5 border border-amber-300/20 px-4 py-3 text-xs sm:text-sm font-mono-stats text-slate-200">
+            {event.detailText}
+          </div>
+
+          <div className="mx-auto h-1 w-56 rounded-full bg-white/15 overflow-hidden">
+            <div
+              className="h-full bg-amber-400 kbo-anim-progress"
+              style={{ ['--anim-ms' as string]: `${durationMs}ms` }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 10. KBO 올스타전 미스터 올스타 & 홈런더비 네온 스태디움 연출
+  if (event.type === 'ALL_STAR_SPOTLIGHT') {
+    const mvpTeam = KBO_TEAMS[event.mrAllStarTeamId];
+    const hrTeam = KBO_TEAMS[event.hrDerbyChampTeamId];
+    return (
+      <div
+        className="fixed inset-0 z-[90] flex flex-col items-center justify-center overflow-hidden select-none text-white px-4"
+        style={{
+          background:
+            'radial-gradient(circle at 22% 28%, rgba(14,165,233,0.34) 0%, transparent 45%), radial-gradient(circle at 78% 28%, rgba(244,63,94,0.34) 0%, transparent 45%), linear-gradient(160deg, #020617 0%, #0F172A 50%, #1E1B4B 100%)',
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${event.season} KBO 올스타전 하이라이트`}
+      >
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          {CONFETTI_SEEDS.map((c, idx) => (
+            <span
+              key={idx}
+              className="kbo-confetti-piece"
+              style={{
+                left: `${c.left}%`,
+                width: `${c.size}px`,
+                height: `${c.round ? c.size : c.size * 1.5}px`,
+                borderRadius: c.round ? '9999px' : '2px',
+                backgroundColor: idx % 3 === 0 ? '#38BDF8' : idx % 3 === 1 ? '#FB7185' : '#FACC15',
+                animationDelay: `${c.delay}s`,
+                animationDuration: `${c.dur}s`,
+                ['--drift' as string]: `${c.drift}px`,
+              }}
+            />
+          ))}
+        </div>
+
+        <button
+          type="button"
+          data-no-click-sound="true"
+          onClick={handleSkipAll}
+          className="absolute top-5 right-5 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
+        >
+          <span>건너뛰기</span>
+          <FastForward className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="animate-award-enter relative z-10 w-full max-w-2xl rounded-2xl border border-amber-400/40 bg-slate-950/86 p-6 sm:p-8 text-center shadow-[0_28px_80px_rgba(14,165,233,0.3)] space-y-5">
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-sky-500/25 via-amber-400/25 to-rose-500/25 border border-amber-300/45 text-amber-200 text-[11px] font-black tracking-[0.2em] uppercase">
+            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+            <span>{event.season} KBO ALL-STAR FESTIVAL</span>
+          </div>
+
+          <div className="space-y-1">
+            <div className="text-xs font-bold text-sky-300">
+              {event.winnerLeague === '무승부' ? '드림 · 나눔 무승부' : `${event.winnerLeague} 올스타 승리!`}
+            </div>
+            <div className="text-2xl sm:text-3xl font-black font-mono-stats text-white tracking-tight">
+              {event.scoreLine}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+            <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-4 space-y-2">
+              <div className="text-[10px] font-black tracking-wider text-amber-300 uppercase flex items-center gap-1">
+                <Trophy className="w-3.5 h-3.5" />
+                <span>MR. ALL-STAR (MVP)</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <div className="w-11 h-11 rounded-full bg-white p-1.5 shrink-0">
+                  <TeamLogo teamId={event.mrAllStarTeamId} size="sm" bare className="w-full h-full" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-lg font-black text-white truncate">{event.mrAllStarName}</div>
+                  <div className="text-[11px] text-amber-200 font-bold">{mvpTeam.name}</div>
+                </div>
+              </div>
+              <div className="text-[11px] font-mono-stats text-slate-200">{event.mrAllStarSummary}</div>
+            </div>
+
+            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 p-4 space-y-2">
+              <div className="text-[10px] font-black tracking-wider text-rose-300 uppercase flex items-center gap-1">
+                <Award className="w-3.5 h-3.5" />
+                <span>HOME RUN DERBY CHAMPION</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <div className="w-11 h-11 rounded-full bg-white p-1.5 shrink-0">
+                  <TeamLogo teamId={event.hrDerbyChampTeamId} size="sm" bare className="w-full h-full" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-lg font-black text-white truncate">{event.hrDerbyChampName}</div>
+                  <div className="text-[11px] text-rose-200 font-bold">{hrTeam.name}</div>
+                </div>
+              </div>
+              <div className="text-[11px] font-mono-stats text-slate-200">
+                결승 {event.hrDerbyFinalHomers}홈런 우승
+              </div>
+            </div>
+          </div>
+
+          <div className="mx-auto h-1 w-56 rounded-full bg-white/15 overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-sky-400 via-amber-300 to-rose-400 kbo-anim-progress"
+              style={{ ['--anim-ms' as string]: `${durationMs}ms` }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 11. 포스트시즌 진출 확정 & 한국시리즈 매치업 페이스오프 스플래시
+  if (event.type === 'POSTSEASON_CLINCH_FACEOFF') {
+    const clubA = KBO_TEAMS[event.teamA];
+    const clubB = event.teamB ? KBO_TEAMS[event.teamB] : null;
+    return (
+      <div
+        className="fixed inset-0 z-[90] flex flex-col items-center justify-center overflow-hidden select-none text-white px-4"
+        style={{
+          background: clubB
+            ? `linear-gradient(115deg, ${clubA.primaryColor}66 0%, #090D18 46%, #090D18 54%, ${clubB.primaryColor}66 100%)`
+            : `radial-gradient(circle at 50% 35%, ${clubA.primaryColor}55 0%, rgba(9,13,24,0.97) 64%, #02050B 100%)`,
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={event.headline}
+      >
+        <button
+          type="button"
+          data-no-click-sound="true"
+          onClick={handleSkipAll}
+          className="absolute top-5 right-5 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
+        >
+          <span>건너뛰기</span>
+          <FastForward className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="animate-award-enter relative z-10 w-full max-w-2xl rounded-2xl border border-amber-400/45 bg-slate-950/88 p-7 sm:p-10 text-center shadow-[0_28px_80px_rgba(0,0,0,0.85)] space-y-6">
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-400/20 border border-amber-300/45 text-amber-200 text-[11px] font-black tracking-[0.22em] uppercase">
+            <Trophy className="w-3.5 h-3.5 text-amber-300" />
+            <span>
+              {event.mode === 'KS_FACEOFF'
+                ? `${event.season} KOREAN SERIES FACE-OFF`
+                : `${event.season} KBO POSTSEASON BOUND`}
+            </span>
+          </div>
+
+          {clubB ? (
+            <div className="flex items-center justify-center gap-5 sm:gap-9">
+              <div className="flex flex-col items-center gap-2">
+                <div
+                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-white p-3 flex items-center justify-center shadow-2xl"
+                  style={{ boxShadow: `0 0 36px ${clubA.primaryColor}88` }}
+                >
+                  <TeamLogo teamId={event.teamA} size="xl" bare className="w-full h-full" />
+                </div>
+                <span className="text-base sm:text-lg font-black">{clubA.name}</span>
+              </div>
+
+              <div className="text-3xl sm:text-5xl font-black italic text-amber-300 drop-shadow-[0_0_16px_rgba(250,204,21,0.75)]">
+                VS
+              </div>
+
+              <div className="flex flex-col items-center gap-2">
+                <div
+                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-white p-3 flex items-center justify-center shadow-2xl"
+                  style={{ boxShadow: `0 0 36px ${clubB.primaryColor}88` }}
+                >
+                  <TeamLogo teamId={event.teamB!} size="xl" bare className="w-full h-full" />
+                </div>
+                <span className="text-base sm:text-lg font-black">{clubB.name}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="mx-auto w-28 h-28 rounded-full bg-white p-3 flex items-center justify-center ring-4 ring-amber-400/60 shadow-2xl">
+              <TeamLogo teamId={event.teamA} size="xl" bare className="w-full h-full" />
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              {event.headline}
+            </h2>
+            <p className="text-xs sm:text-sm font-semibold text-amber-200/90">{event.subtitle}</p>
+          </div>
+
+          <div className="mx-auto h-1 w-56 rounded-full bg-white/15 overflow-hidden">
+            <div
+              className="h-full bg-amber-400 kbo-anim-progress"
+              style={{ ['--anim-ms' as string]: `${durationMs}ms` }}
             />
           </div>
         </div>

@@ -73,7 +73,9 @@ import {
   StorageUsageReport,
 } from '../storage/careerStorage';
 import { CareerSave, ClubInvestments, StadiumFenceProfile, TicketPricePolicy } from '../types/kbo';
+import { AnimatedNumber } from './AnimatedNumber';
 import { SponsorLogo } from './SponsorLogo';
+import { StadiumPreviewSvg } from './StadiumPreviewSvg';
 import { TeamLogo } from './TeamLogo';
 
 interface FinancesSavesViewProps {
@@ -98,6 +100,8 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
   onDeleteCareer,
 }) => {
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [previewFenceProfile, setPreviewFenceProfile] = useState<StadiumFenceProfile | null>(null);
+  const [previewDomeMode, setPreviewDomeMode] = useState<boolean>(false);
   const [showSponsorPicker, setShowSponsorPicker] = useState(
     !career.finances.sponsor || career.finances.sponsor.status === '만료'
   );
@@ -354,9 +358,15 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
             <div>
               <div className="text-slate-500">보유 현금 잔액</div>
               <div className="text-xl font-extrabold font-mono-stats text-emerald-700 dark:text-emerald-400 mt-1">
-                {career.finances.cashBalanceBillion === null
-                  ? '미편성'
-                  : `${career.finances.cashBalanceBillion.toFixed(2)}억 원`}
+                {career.finances.cashBalanceBillion === null ? (
+                  '미편성'
+                ) : (
+                  <AnimatedNumber
+                    value={career.finances.cashBalanceBillion}
+                    decimals={2}
+                    suffix="억 원"
+                  />
+                )}
               </div>
               <div className="text-[11px] text-slate-400 font-mono-stats mt-0.5">
                 {career.finances.startingCashBillion !== undefined
@@ -1519,7 +1529,7 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                   </span>{' '}
                   · 수용{' '}
                   <span className="font-mono-stats font-bold">
-                    {myEffectiveStadium.capacity.toLocaleString()}석
+                    <AnimatedNumber value={myEffectiveStadium.capacity} useLocale suffix="석" />
                   </span>{' '}
                   · 현재 구장계수{' '}
                   <span className="font-mono-stats font-bold text-orange-600 dark:text-orange-400">
@@ -1534,6 +1544,59 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
               )}
             </div>
 
+            {/* Real-time Interactive SVG Stadium Preview */}
+            {(() => {
+              const activePreviewPreset = previewFenceProfile
+                ? STADIUM_FENCE_PRESETS.find((p) => p.profile === previewFenceProfile)
+                : null;
+              const shownParkFactor = activePreviewPreset
+                ? activePreviewPreset.parkFactor
+                : myEffectiveStadium.parkFactor;
+              const shownFenceProfile = activePreviewPreset
+                ? activePreviewPreset.profile
+                : myEffectiveStadium.fenceProfile;
+              const shownIsDome = myEffectiveStadium.isDome || previewDomeMode;
+              const shownCapacity =
+                !myEffectiveStadium.isDome && previewDomeMode
+                  ? Math.max(26000, myEffectiveStadium.capacity + 5500)
+                  : myEffectiveStadium.capacity;
+              const shownName =
+                !myEffectiveStadium.isDome && previewDomeMode
+                  ? domeNameInput.trim() || `${career.playerTeamId} 스카이돔 (미리보기)`
+                  : myEffectiveStadium.stadiumName;
+              return (
+                <div className="space-y-1.5">
+                  <StadiumPreviewSvg
+                    teamId={career.playerTeamId}
+                    stadiumName={shownName}
+                    capacity={shownCapacity}
+                    parkFactor={shownParkFactor}
+                    fenceProfile={shownFenceProfile}
+                    isDome={shownIsDome}
+                    stadiumLevel={career.finances.investments?.stadiumLevel ?? 1}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                    <span>
+                      아래 담장 프리셋에 마우스를 올리면 실시간으로 외야 담장 거리·높이 변화가 미리보기에 반영됩니다.
+                    </span>
+                    {!myEffectiveStadium.isDome && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDomeMode((v) => !v)}
+                        className={`px-2 py-0.5 rounded border font-bold transition-colors cursor-pointer ${
+                          previewDomeMode
+                            ? 'border-sky-500 bg-sky-500/15 text-sky-600 dark:text-sky-300'
+                            : 'border-slate-300 dark:border-slate-700 hover:border-sky-500 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {previewDomeMode ? '돔구장 조감도 끄기' : '돔구장 신축 조감도 미리보기'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* 5 Fence / Park Factor Presets */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
               {STADIUM_FENCE_PRESETS.map((preset) => {
@@ -1544,10 +1607,12 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                 return (
                   <div
                     key={preset.profile}
-                    className={`p-2.5 rounded border text-xs flex flex-col justify-between gap-2 ${
+                    onMouseEnter={() => setPreviewFenceProfile(preset.profile)}
+                    onMouseLeave={() => setPreviewFenceProfile(null)}
+                    className={`p-2.5 rounded border text-xs flex flex-col justify-between gap-2 transition-colors ${
                       isCurrent
                         ? 'border-orange-500 bg-orange-50/70 dark:bg-orange-950/25'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-orange-400/70'
                     }`}
                   >
                     <div className="space-y-1">

@@ -887,6 +887,131 @@
   animation: kboYearIn 680ms cubic-bezier(0.22, 1, 0.36, 1) 520ms both;
 }
 
+/* Weather, Broadcast Scoreboard, Diamond Aura & Club Ambient Theme Effects */
+@keyframes kboRainFall {
+  0% {
+    transform: translate3d(16px, -24px, 0) rotate(14deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(-44px, 340px, 0) rotate(14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes kboWindSweep {
+  0% {
+    transform: translateX(-80px);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.42;
+  }
+  100% {
+    transform: translateX(640px);
+    opacity: 0;
+  }
+}
+
+@keyframes kboVictorySpark {
+  0% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(1.25);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(-28px) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes kboDiamondPulse {
+  0%, 100% {
+    opacity: 0.35;
+    stroke-width: 1.6;
+  }
+  50% {
+    opacity: 0.85;
+    stroke-width: 2.8;
+  }
+}
+
+@keyframes kboConfettiDrop {
+  0% {
+    transform: translate3d(0, -24px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(var(--drift, 24px), 105vh, 0) rotate(520deg);
+    opacity: 0.15;
+  }
+}
+
+.kbo-weather-rain-drop {
+  position: absolute;
+  top: -12px;
+  width: 1.5px;
+  height: 22px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(125, 211, 252, 0), rgba(186, 230, 253, 0.72));
+  animation: kboRainFall 0.75s linear infinite;
+}
+
+.kbo-weather-wind-streak {
+  position: absolute;
+  left: -60px;
+  height: 1.5px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(94, 234, 212, 0), rgba(153, 246, 228, 0.65), rgba(94, 234, 212, 0));
+  animation: kboWindSweep 1.3s ease-in-out infinite;
+}
+
+.kbo-victory-spark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  box-shadow: 0 0 10px currentColor;
+  animation: kboVictorySpark 1.15s ease-out both;
+}
+
+.kbo-diamond-pulse {
+  animation: kboDiamondPulse 1.8s ease-in-out infinite;
+}
+
+.kbo-confetti-piece {
+  position: absolute;
+  top: -16px;
+  animation: kboConfettiDrop 2.6s linear infinite;
+}
+
+.kbo-club-ambient-header {
+  background-image:
+    radial-gradient(ellipse 46% 120% at 12% 0%, rgba(var(--team-primary-rgb), 0.13), transparent 72%),
+    radial-gradient(ellipse 35% 110% at 88% 0%, rgba(var(--team-primary-rgb), 0.08), transparent 70%);
+}
+
+.dark .kbo-club-ambient-header {
+  background-image:
+    radial-gradient(ellipse 48% 125% at 12% 0%, rgba(var(--team-primary-rgb), 0.24), transparent 72%),
+    radial-gradient(ellipse 36% 115% at 88% 0%, rgba(var(--team-primary-rgb), 0.14), transparent 70%);
+}
+
+.kbo-club-nav-active {
+  box-shadow:
+    inset 3px 0 0 rgba(255, 255, 255, 0.75),
+    0 4px 14px -4px rgba(var(--team-primary-rgb), 0.48);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-award-enter,
   .animate-award-spotlight,
@@ -914,7 +1039,12 @@
   .kbo-anim-ks-streak,
   .kbo-anim-progress,
   .kbo-anim-year-out,
-  .kbo-anim-year-in {
+  .kbo-anim-year-in,
+  .kbo-weather-rain-drop,
+  .kbo-weather-wind-streak,
+  .kbo-victory-spark,
+  .kbo-diamond-pulse,
+  .kbo-confetti-piece {
     animation: none !important;
   }
 }

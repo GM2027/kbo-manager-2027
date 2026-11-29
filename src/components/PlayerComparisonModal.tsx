@@ -46,6 +46,7 @@ import {
 } from '../types/kbo';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
 import { PlayerPortrait } from './PlayerPortrait';
+import { extractPlayerRadarAxes, ScoutingRadarChart } from './PlayerVisualCharts';
 import { TeamLogo } from './TeamLogo';
 
 interface PlayerComparisonModalProps {
@@ -885,6 +886,18 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
                     <span>
                       세부능력치 비교 ({leftPlayer.role === '타자' ? '타격 · 주루 · 수비' : '투구 · 구속'})
                     </span>
+                  </div>
+                  <div className="py-2 rounded-lg bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800/80 flex justify-center">
+                    <ScoutingRadarChart
+                      primaryAxes={extractPlayerRadarAxes(leftPlayer)}
+                      primaryLabel={leftPlayer.name}
+                      primaryColor="#0EA5E9"
+                      secondaryAxes={extractPlayerRadarAxes(rightPlayer)}
+                      secondaryLabel={rightPlayer.name}
+                      secondaryColor="#F59E0B"
+                      title="1:1 스카우팅 레이더 오버레이"
+                      size={224}
+                    />
                   </div>
                   <div>{comparisonData.ratingRows.map(renderMetricRow)}</div>
 

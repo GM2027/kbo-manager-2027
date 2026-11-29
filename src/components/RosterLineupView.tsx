@@ -123,6 +123,7 @@ import {
   RosterTier,
   TrainingFocus,
 } from '../types/kbo';
+import { LineupDiamondView } from './LineupDiamondView';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
 import { PlayerPortrait } from './PlayerPortrait';
 import {
@@ -146,8 +147,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   onUpdateCareer,
   onSelectPlayer,
 }) => {
-  void onSelectPlayer;
   const [subTab, setSubTab] = useState<'lineup' | 'roster' | 'growth' | 'injuries'>('lineup');
+  const [showDiamondView, setShowDiamondView] = useState<boolean>(true);
   const [tierFilter, setTierFilter] = useState<'ALL' | RosterTier>('1군');
   const [growthScope, setGrowthScope] = useState<'team' | 'league'>('team');
   const [notice, setNotice] = useState<string | null>(null);
@@ -876,7 +877,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         </button>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1">
                       {REQUIRED_STARTING_POSITIONS.map((reqPos) => {
                         const cnt = posCounts.get(reqPos) ?? 0;
                         return (
@@ -895,10 +897,33 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           </span>
                         );
                       })}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowDiamondView((prev) => !prev)}
+                        className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-700 dark:text-slate-200 hover:border-emerald-500 transition-colors cursor-pointer"
+                      >
+                        {showDiamondView ? '다이아몬드 뷰 접기' : '다이아몬드 뷰 열기'}
+                      </button>
                     </div>
                   </div>
                 );
               })()}
+
+              {showDiamondView && (
+                <LineupDiamondView
+                  career={career}
+                  teamId={teamId}
+                  lineupPlayers={lineupPlayers}
+                  onSelectPlayer={(pid) => {
+                    if (onSelectPlayer) {
+                      onSelectPlayer(pid);
+                    } else if (career.players[pid]) {
+                      setSelectedPlayer(career.players[pid]);
+                    }
+                  }}
+                />
+              )}
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
                 {lineupPlayers.map((p, idx) => {

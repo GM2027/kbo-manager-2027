@@ -80,6 +80,12 @@ import { BatterStats, CareerSave, PitcherStats, Player } from '../types/kbo';
 import { CountryFlag, NationalityBadge } from './CountryFlag';
 import { MlbTeamLogo } from './MlbTeamLogo';
 import { OotpRatingsPanel } from './OotpRatingsPanel';
+import {
+  BatterSprayChart,
+  extractPlayerRadarAxes,
+  PitcherMovementChart,
+  ScoutingRadarChart,
+} from './PlayerVisualCharts';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
 import { PlayerPortrait } from './PlayerPortrait';
 import { FuturesTeamLogo, TeamLogo } from './TeamLogo';
@@ -698,13 +704,29 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               )}
             </div>
           ) : (
-            <OotpRatingsPanel
-              career={career}
-              player={player}
-              batProf={batProf}
-              pitchRep={pitchRep}
-              playerGrowthLogs={playerGrowthLogs}
-            />
+            <>
+              <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center justify-items-center">
+                <ScoutingRadarChart
+                  primaryAxes={extractPlayerRadarAxes(player)}
+                  primaryLabel={player.name}
+                  primaryColor={teamInfo.primaryColor}
+                  title={player.role === '타자' ? '6툴 스카우팅 레이더' : '투구 프로필 레이더'}
+                  size={206}
+                />
+                {player.role === '타자' ? (
+                  <BatterSprayChart player={player} />
+                ) : (
+                  <PitcherMovementChart player={player} />
+                )}
+              </div>
+              <OotpRatingsPanel
+                career={career}
+                player={player}
+                batProf={batProf}
+                pitchRep={pitchRep}
+                playerGrowthLogs={playerGrowthLogs}
+              />
+            </>
           )}
 
           {/* 공식 확인 선수 기본 프로필 (생년월일 · 신장/체중 · 투타 · 출신학교 · 입단/드래프트 · 등번호) */}

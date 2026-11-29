@@ -67,7 +67,9 @@ import { acknowledgeChampionEvent } from '../engine/transactions';
 import { getRookieDraftScheduleInfo } from '../engine/calendarEngine';
 import { getCurrentCareerDate, getDraftPickingTeamForSlot } from '../engine/salaryCapEngine';
 import { CareerSummaryItem, getLastSaveError, saveManualCareer } from '../storage/careerStorage';
-import { AppSettings, CareerSave, GameRecord, LockedGameLineupPlan, OffseasonStep, TeamId } from '../types/kbo';
+import { getLiveCareerStats } from '../data/playerMetadata';
+import { AppSettings, CareerBatterStats, CareerPitcherStats, CareerSave, GameRecord, LockedGameLineupPlan, OffseasonStep, TeamId } from '../types/kbo';
+import { AnimatedNumber } from './AnimatedNumber';
 import { GameEventAnimationPayload, GameEventAnimations } from './GameEventAnimations';
 import { SeasonOpeningTransitionModal } from './SeasonOpeningTransitionModal';
 import { getPendingIncomingTradeOffers } from '../engine/incomingTradeEngine';
@@ -580,14 +582,138 @@ export const Dashboard: React.FC<DashboardProps> = ({
           }
         }
 
-        // 8. 포스트시즌 진출 확정 효과음 (정규시즌 -> 포스트시즌 전환 시 1회)
+        // 8. 포스트시즌 진출 확정 & 한국시리즈 매치업 페이스오프 시네마틱
         if (prev.phase === 'REGULAR_SEASON' && next.phase === 'POSTSEASON') {
           const psKey = `ps-clinch-${next.season}`;
           if (!played.has(psKey)) {
             played.add(psKey);
             const psTeams = next.postseason.standingsSeed ?? [];
-            if (psTeams.length === 0 || psTeams.includes(next.playerTeamId)) {
+            const mySeedIdx = psTeams.indexOf(next.playerTeamId);
+            if (psTeams.length === 0 || mySeedIdx >= 0) {
               audioManager.play('postseason_clinch');
+              queued.push({
+                id: psKey,
+                type: 'POSTSEASON_CLINCH_FACEOFF',
+                season: next.season,
+                mode: 'CLINCH',
+                teamA: next.playerTeamId,
+                headline: `${KBO_TEAMS[next.playerTeamId].name} 가을야구 진출 확정!`,
+                subtitle:
+                  mySeedIdx === 0
+                    ? '정규시즌 1위 우승 · 한국시리즈 직행!'
+                    : mySeedIdx > 0
+                      ? `정규시즌 ${mySeedIdx + 1}위 시드로 ${next.season} KBO 포스트시즌에 진출합니다.`
+                      : `${next.season} KBO 포스트시즌 본선 무대가 개막합니다.`,
+              });
+            }
+          }
+        }
+
+        // 8-A. 한국시리즈 매치업 확정 페이스오프 (VS 스플래시)
+        if (
+          next.phase === 'POSTSEASON' &&
+          next.postseason.currentSeries?.round === 'KOREAN_SERIES' &&
+          prev.postseason.currentSeries?.round !== 'KOREAN_SERIES'
+        ) {
+          const ksFaceKey = `ks-faceoff-${next.season}`;
+          if (!played.has(ksFaceKey)) {
+            played.add(ksFaceKey);
+            const cs = next.postseason.currentSeries;
+            queued.push({
+              id: ksFaceKey,
+              type: 'POSTSEASON_CLINCH_FACEOFF',
+              season: next.season,
+              mode: 'KS_FACEOFF',
+              teamA: cs.higherSeedTeam,
+              teamB: cs.lowerSeedTeam,
+              headline: `${next.season} KBO 한국시리즈 대진 확정!`,
+              subtitle: `정규시즌 ${cs.higherSeedRank}위 ${KBO_TEAMS[cs.higherSeedTeam].shortName} vs ${cs.lowerSeedRank}위 ${KBO_TEAMS[cs.lowerSeedTeam].shortName} · 7전 4선승제 최종 결전`,
+            });
+          }
+        }
+
+        // 8-A2. KBO 올스타전 개최 완료 시 네온 스태디움 하이라이트 연출
+        const prevAllStarSeasons = new Set((prev.allStarHistory ?? []).map((a) => a.season));
+        const newlyAddedAllStar = (next.allStarHistory ?? []).find(
+          (a) => !prevAllStarSeasons.has(a.season)
+        );
+        if (newlyAddedAllStar) {
+          const asKey = `all-star-spotlight-${newlyAddedAllStar.season}`;
+          if (!played.has(asKey)) {
+            played.add(asKey);
+            queued.push({
+              id: asKey,
+              type: 'ALL_STAR_SPOTLIGHT',
+              season: newlyAddedAllStar.season,
+              winnerLeague: newlyAddedAllStar.winnerSide,
+              scoreLine: `드림 ${newlyAddedAllStar.dreamScore} : ${newlyAddedAllStar.nanumScore} 나눔`,
+              mrAllStarName: newlyAddedAllStar.mrAllStar.playerName,
+              mrAllStarTeamId: newlyAddedAllStar.mrAllStar.teamId,
+              mrAllStarSummary: newlyAddedAllStar.mrAllStar.gameLine,
+              hrDerbyChampName: newlyAddedAllStar.hrDerbyChampion.playerName,
+              hrDerbyChampTeamId: newlyAddedAllStar.hrDerbyChampion.teamId,
+              hrDerbyFinalHomers: newlyAddedAllStar.hrDerbyChampion.derbyHr,
+            });
+          }
+        }
+
+        // 8-A3. KBO 통산 대기록 달성 시네마틱 (2000안타 · 1500안타 · 300홈런 · 200홈런 · 150승 · 100승 · 1500K · 1000K · 300SV · 200SV)
+        if (next.gamesPlayed > prev.gamesPlayed) {
+          const milestoneSpecs: Array<{
+            role: '타자' | '투수';
+            key: 'H' | 'HR' | 'W' | 'SO' | 'SV';
+            thresholds: number[];
+            unit: string;
+            label: string;
+            leagueWideMin: number;
+          }> = [
+            { role: '타자', key: 'H', thresholds: [2500, 2000, 1500], unit: '안타', label: '통산 안타 대기록', leagueWideMin: 2000 },
+            { role: '타자', key: 'HR', thresholds: [400, 300, 200], unit: '홈런', label: '통산 홈런 대기록', leagueWideMin: 300 },
+            { role: '투수', key: 'W', thresholds: [200, 150, 100], unit: '승', label: '통산 다승 대기록', leagueWideMin: 150 },
+            { role: '투수', key: 'SO', thresholds: [2000, 1500, 1000], unit: '탈삼진', label: '통산 탈삼진 대기록', leagueWideMin: 1500 },
+            { role: '투수', key: 'SV', thresholds: [400, 300, 200], unit: '세이브', label: '통산 세이브 대기록', leagueWideMin: 300 },
+          ];
+          let milestoneQueued = false;
+          for (const pNext of Object.values(next.players)) {
+            if (milestoneQueued) break;
+            if (pNext.rosterTier !== '1군') continue;
+            const pPrev = prev.players[pNext.id];
+            if (!pPrev) continue;
+            const isMyClub = pNext.teamId === next.playerTeamId;
+            const prevLive = getLiveCareerStats(pPrev);
+            const nextLive = getLiveCareerStats(pNext);
+            for (const spec of milestoneSpecs) {
+              if (pNext.role !== spec.role) continue;
+              const prevVal =
+                spec.role === '타자'
+                  ? (prevLive as CareerBatterStats)[spec.key as 'H' | 'HR']
+                  : (prevLive as CareerPitcherStats)[spec.key as 'W' | 'SO' | 'SV'];
+              const nextVal =
+                spec.role === '타자'
+                  ? (nextLive as CareerBatterStats)[spec.key as 'H' | 'HR']
+                  : (nextLive as CareerPitcherStats)[spec.key as 'W' | 'SO' | 'SV'];
+              if (nextVal <= prevVal) continue;
+              for (const th of spec.thresholds) {
+                if (prevVal < th && nextVal >= th && (isMyClub || th >= spec.leagueWideMin)) {
+                  const mKey = `milestone-${pNext.id}-${spec.key}-${th}`;
+                  if (!played.has(mKey)) {
+                    played.add(mKey);
+                    queued.push({
+                      id: mKey,
+                      type: 'MILESTONE_RECORD',
+                      playerName: pNext.name,
+                      position: pNext.position,
+                      teamId: pNext.teamId,
+                      milestoneTitle: `KBO 역대 ${spec.label} 달성!`,
+                      milestoneValue: `${th.toLocaleString()}${spec.unit}`,
+                      detailText: `${next.season}시즌 ${KBO_TEAMS[pNext.teamId].name} 소속으로 통산 ${nextVal.toLocaleString()}${spec.unit} 고지를 돌파했습니다.`,
+                    });
+                    milestoneQueued = true;
+                  }
+                  break;
+                }
+              }
+              if (milestoneQueued) break;
             }
           }
         }
@@ -1083,7 +1209,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       {/* Club Color Identity Accent Stripe (#4) */}
       <div className="h-1 w-full team-banner-grad shrink-0" />
       {/* 3-Zone Top Bar */}
-      <header className="sticky top-0 z-30 h-15 border-b border-slate-200/90 dark:border-slate-800/90 bg-white/98 dark:bg-slate-900/98 shadow-[0_1px_8px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_12px_rgba(0,0,0,0.35)] px-4 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 h-15 border-b border-slate-200/90 dark:border-slate-800/90 bg-white/98 dark:bg-slate-900/98 kbo-club-ambient-header shadow-[0_1px_8px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_12px_rgba(0,0,0,0.35)] px-4 flex items-center justify-between gap-3">
         {/* Left: In-Game Date + Team & Save Identity */}
         <div className="flex items-center gap-3 min-w-0">
           <div
@@ -1121,11 +1247,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-stats truncate flex items-center gap-1.5 mt-0.5">
               <span className="font-bold text-slate-700 dark:text-slate-200">
-                {myStanding?.wins ?? 0}승 {myStanding?.losses ?? 0}패
+                <AnimatedNumber value={myStanding?.wins ?? 0} />승{' '}
+                <AnimatedNumber value={myStanding?.losses ?? 0} />패
                 {myStanding && myStanding.draws > 0 ? ` ${myStanding.draws}무` : ''}
               </span>
               <span className="opacity-40">·</span>
-              <span>{career.gamesPlayed}/{career.totalRegularGames}G</span>
+              <span>
+                <AnimatedNumber value={career.gamesPlayed} />/{career.totalRegularGames}G
+              </span>
               <span className="opacity-40">·</span>
               <span className="font-semibold team-accent-text">
                 {myStanding?.games ? `리그 ${myStanding.isTied ? '공동 ' : ''}${myStanding.rank}위` : '개막 대기'}
@@ -1404,9 +1533,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       type="button"
                       onClick={() => handleSelectNavGroup(grp)}
                       title={subCount > 1 ? grp.tabs.map((t) => t.label).join(' · ') : grp.label}
-                      className={`w-full px-3 py-2 rounded-md text-xs font-semibold flex items-center justify-between gap-2 transition-colors ${
+                      className={`w-full px-3 py-2 rounded-md text-xs font-semibold flex items-center justify-between gap-2 transition-all ${
                         active
-                          ? 'team-accent-bg shadow-xs'
+                          ? 'team-accent-bg kbo-club-nav-active'
                           : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
@@ -1765,13 +1894,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         </span>
                       </div>
                       <div className="text-xl font-black font-mono-stats mt-2 tracking-tight text-slate-900 dark:text-white">
-                        {myStanding?.wins ?? 0}승 {myStanding?.losses ?? 0}패
+                        <AnimatedNumber value={myStanding?.wins ?? 0} />승{' '}
+                        <AnimatedNumber value={myStanding?.losses ?? 0} />패
                         {myStanding && myStanding.draws > 0 ? ` ${myStanding.draws}무` : ''}
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono-stats">
-                        {myStanding?.games
-                          ? `승률 ${myStanding.pct.toFixed(3)} · 승차 ${myStanding.gb === 0 ? '선두' : myStanding.gb.toFixed(1)}`
-                          : '0/144경기 (개막 준비)'}
+                        {myStanding?.games ? (
+                          <>
+                            승률 <AnimatedNumber value={myStanding.pct} decimals={3} /> · 승차{' '}
+                            {myStanding.gb === 0 ? '선두' : <AnimatedNumber value={myStanding.gb} decimals={1} />}
+                          </>
+                        ) : (
+                          '0/144경기 (개막 준비)'
+                        )}
                       </div>
                     </div>
 
@@ -1790,7 +1925,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         </button>
                       </div>
                       <div className="text-xl font-black font-mono-stats mt-2 tracking-tight text-slate-900 dark:text-white">
-                        1군 {firstCount}인 <span className="text-sm font-bold text-slate-400">· 2군 {futuresCount}인</span>
+                        1군 <AnimatedNumber value={firstCount} />인{' '}
+                        <span className="text-sm font-bold text-slate-400">
+                          · 2군 <AnimatedNumber value={futuresCount} />인
+                        </span>
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5 flex-wrap">
                         <span>출장 {activeCount}인</span>
@@ -1818,9 +1956,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         </button>
                       </div>
                       <div className="text-xl font-black font-mono-stats mt-2 tracking-tight text-emerald-700 dark:text-emerald-400">
-                        {career.finances.cashBalanceBillion === null
-                          ? '자금 미편성'
-                          : `${career.finances.cashBalanceBillion.toFixed(2)}억 원`}
+                        {career.finances.cashBalanceBillion === null ? (
+                          '자금 미편성'
+                        ) : (
+                          <AnimatedNumber
+                            value={career.finances.cashBalanceBillion}
+                            decimals={2}
+                            suffix="억 원"
+                          />
+                        )}
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate font-mono-stats">
                         {career.finances.sponsor ? (
