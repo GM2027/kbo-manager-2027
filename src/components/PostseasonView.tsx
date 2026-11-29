@@ -14,11 +14,13 @@ import {
 } from '../types/kbo';
 import { getClubTitleCount } from '../engine/leagueLifeEngine';
 import { KboOfficialTrophySvg, KoreanSeriesTrophyLogo } from './KoreanSeriesTrophyLogo';
+import { PostseasonRosterPanel } from './PostseasonRosterPanel';
 import { TeamLogo } from './TeamLogo';
 
 interface PostseasonViewProps {
   career: CareerSave;
   onPlayNextPostseasonGame: () => void;
+  onUpdateCareer?: (next: CareerSave, backup?: CareerSave) => void;
   onSelectPlayer?: (playerId: string) => void;
   onOpenAwardsCeremony?: () => void;
 }
@@ -73,6 +75,7 @@ const STAGE_META: {
 export const PostseasonView: React.FC<PostseasonViewProps> = ({
   career,
   onPlayNextPostseasonGame,
+  onUpdateCareer,
   onSelectPlayer,
   onOpenAwardsCeremony,
 }) => {
@@ -539,6 +542,16 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* KBO 포스트시즌 30인 출장자 명단 편성기 (우리 구단 진출 시 시리즈별 제출) */}
+      {!isFinished && liveSeries && career.phase === 'POSTSEASON' && (
+        <PostseasonRosterPanel
+          career={career}
+          liveSeries={liveSeries}
+          onUpdateCareer={onUpdateCareer}
+          onSelectPlayer={onSelectPlayer}
+        />
+      )}
 
       {/* Pitching Matchup & Series Games + MVP Race */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

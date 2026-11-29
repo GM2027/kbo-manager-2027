@@ -1922,6 +1922,14 @@ export interface ChampionEventState {
   acknowledged?: boolean;
 }
 
+export interface PostseasonRosterSubmission {
+  round: PostseasonRound;
+  teamId: TeamId;
+  playerIds: string[];
+  starterRotationIds: string[];
+  submittedAt: string;
+}
+
 export interface PostseasonState {
   active: boolean;
   currentRound: PostseasonRound;
@@ -1931,6 +1939,8 @@ export interface PostseasonState {
   champion: TeamId | null;
   ksMvp?: AwardEntry | null;
   championEvent?: ChampionEventState | null;
+  /** 라운드별·구단별 KBO 포스트시즌 30인 출장자 명단 제출 기록 */
+  rostersByRound?: Partial<Record<PostseasonRound, Partial<Record<TeamId, PostseasonRosterSubmission>>>>;
 }
 
 export interface PlayerAwardHonor {

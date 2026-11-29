@@ -2810,6 +2810,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <PostseasonView
               career={career}
               onPlayNextPostseasonGame={handleSimulatePostseason}
+              onUpdateCareer={applyCareerUpdate}
               onSelectPlayer={setSelectedPlayerId}
               onOpenAwardsCeremony={() => setActiveTab('awards')}
             />
