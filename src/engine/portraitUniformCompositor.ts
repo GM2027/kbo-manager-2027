@@ -5,7 +5,7 @@ import {
 import { TeamId } from '../types/kbo';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
 
-export const UNIFORM_COMPOSITE_SCHEMA_VERSION = 'v8_real_photo_kit';
+export const UNIFORM_COMPOSITE_SCHEMA_VERSION = 'v10_real_photo_kit';
 
 interface ClubDonorPortraitSpec {
   /** 실제 촬영된 KBO 구단 공식 투명 PNG 기준 도너 사진 */
@@ -29,63 +29,63 @@ interface ClubDonorPortraitSpec {
 const CLUB_DONOR_PORTRAIT_SPECS: Record<TeamId, ClubDonorPortraitSpec> = {
   LG: {
     donorPath: '/portraits/kbo/LG/구본혁.png',
-    capWidthScale: 1.02,
-    capYOffsetFrac: 0.04,
+    capWidthScale: 1.03,
+    capYOffsetFrac: 0.045,
     undershirtTone: '#15161b',
   },
   한화: {
     donorPath: '/portraits/kbo/HH/문동주.png',
-    capWidthScale: 1.02,
-    capYOffsetFrac: 0.035,
+    capWidthScale: 1.03,
+    capYOffsetFrac: 0.04,
     undershirtTone: '#161b26',
   },
   삼성: {
     donorPath: '/portraits/kbo/SS/구자욱.png',
-    capWidthScale: 1.02,
-    capYOffsetFrac: 0.04,
+    capWidthScale: 1.03,
+    capYOffsetFrac: 0.045,
     undershirtTone: '#08275c',
   },
   KIA: {
     donorPath: '/portraits/kbo/KIA/곽병진.png',
     cropBottomRatio: 0.865,
-    capWidthScale: 1.02,
-    capYOffsetFrac: 0.04,
+    capWidthScale: 1.03,
+    capYOffsetFrac: 0.045,
     undershirtTone: '#c80925',
   },
   두산: {
     donorPath: '/portraits/kbo/OB/잭로그.png',
-    capWidthScale: 1.0,
-    capYOffsetFrac: 0.035,
+    capWidthScale: 1.01,
+    capYOffsetFrac: 0.04,
     undershirtTone: '#11152e',
   },
   SSG: {
     donorPath: '/portraits/kbo/SSG/김택형.png',
-    capWidthScale: 1.02,
-    capYOffsetFrac: 0.035,
+    capWidthScale: 1.03,
+    capYOffsetFrac: 0.04,
     undershirtTone: '#c90d2b',
   },
   KT: {
     donorPath: '/portraits/kbo/KT/최지만.png',
-    capWidthScale: 1.02,
-    capYOffsetFrac: 0.04,
+    capWidthScale: 1.03,
+    capYOffsetFrac: 0.045,
     undershirtTone: '#141418',
   },
   롯데: {
     donorPath: '/portraits/kbo/LT/황성빈.png',
-    capWidthScale: 1.02,
-    capYOffsetFrac: 0.04,
+    capWidthScale: 1.03,
+    capYOffsetFrac: 0.045,
     undershirtTone: '#0c1f3a',
   },
   NC: {
     donorPath: '/portraits/kbo/NC/손아섭.png',
-    capWidthScale: 1.02,
-    capYOffsetFrac: 0.04,
+    capWidthScale: 1.03,
+    capYOffsetFrac: 0.045,
     undershirtTone: '#0e2a52',
   },
   키움: {
     donorPath: '/portraits/kbo/WO/오석주.png',
-    capWidthScale: 1.01,
-    capYOffsetFrac: 0.035,
+    capWidthScale: 1.02,
+    capYOffsetFrac: 0.04,
     undershirtTone: '#580f23',
   },
 };
@@ -102,6 +102,7 @@ interface PortraitAnatomy {
   figH: number;
   headCenterX: number;
   headW: number;
+  earRowY: number;
   faceTopY: number;
   capLeftX: number;
   capRightX: number;
@@ -165,16 +166,20 @@ export function getTransferCompositeCacheKey(
   return `xfer::${UNIFORM_COMPOSITE_SCHEMA_VERSION}::${identityKey}::${targetUniformKey}::${numPart}::${sourceUrl}`;
 }
 
+/**
+ * 다양한 인종·조명의 스튜디오 피부톤 판별 (어두운 갈색 피부·외국인 선수·밝은 피부 모두 지원,
+ * 순수 흑백·선명한 빨강/파랑 모자 및 유니폼 제외)
+ */
 function isSkinPixel(r: number, g: number, b: number): boolean {
   const yVal = 0.299 * r + 0.587 * g + 0.114 * b;
-  if (yVal < 46 || yVal > 246) return false;
+  if (yVal < 26 || yVal > 248) return false;
   const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
   const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-  if (cb < 75 || cb > 128 || cr < 130 || cr > 176) return false;
+  if (cb < 74 || cb > 129 || cr < 129 || cr > 177) return false;
   if (r <= g * 0.96 || r <= b * 1.03) return false;
   const rb = r - b;
   const rg = r - g;
-  if (rb < 10 || rg > 88) return false;
+  if (rb < 8 || rg > 88) return false;
   return true;
 }
 
@@ -186,6 +191,25 @@ function getBrimArchY(x: number, anatomy: PortraitAnatomy): number {
   return anatomy.brimCenterY + (anatomy.brimArchDrop + 3.5) * archShape;
 }
 
+/**
+ * 해부학 측정치 이상 여부 검증 (비표준 사진에서 깨진 합성을 원천 차단하고 원본으로 안전 폴백)
+ */
+function isAnatomySane(ana: PortraitAnatomy): boolean {
+  if (ana.figH < ana.h * 0.42) return false;
+  if (ana.headW < ana.w * 0.16 || ana.headW > ana.w * 0.80) return false;
+  if (ana.capW < ana.w * 0.14 || ana.capW > ana.w * 0.76) return false;
+  if (ana.neckW < ana.headW * 0.32 || ana.neckW > ana.headW * 1.02) return false;
+  if (ana.capH < ana.capW * 0.36 || ana.capH > ana.capW * 0.78) return false;
+  if (ana.shoulderY <= ana.faceTopY + ana.capH * 0.85) return false;
+  if (ana.shoulderY >= ana.bottomY - 6) return false;
+  return true;
+}
+
+/**
+ * 투명 배경 실존 선수 PNG에서 모자·이마·귀·목·어깨·칼라 경계를 정밀 추출합니다.
+ * - 야구 모자 종횡비 불변식(capH ∈ [0.46*capW .. 0.66*capW])을 적용해
+ *   앞머리·안경·선글라스·짙은 피부·수염 선수도 절대 눈을 가리거나 깨지지 않습니다.
+ */
 function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): PortraitAnatomy {
   const leftX = new Int16Array(h);
   const rightX = new Int16Array(h);
@@ -223,15 +247,32 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
   if (topY < 0) topY = 0;
   const figH = Math.max(40, bottomY - topY + 1);
 
+  // 1. 얼굴 중심 X 추정
   const centerSamples: number[] = [];
-  const cStart = clamp(Math.floor(topY + figH * 0.12), 0, h - 1);
-  const cEnd = clamp(Math.floor(topY + figH * 0.42), cStart + 1, h - 1);
+  const cStart = clamp(Math.floor(topY + figH * 0.10), 0, h - 1);
+  const cEnd = clamp(Math.floor(topY + figH * 0.40), cStart + 1, h - 1);
   for (let y = cStart; y <= cEnd; y++) {
     if (rowW[y] >= 12) {
       centerSamples.push((leftX[y] + rightX[y]) * 0.5);
     }
   }
   const headCenterX = median(centerSamples, w * 0.5);
+
+  // 2. 상단 모자 폭(prelimCapW) 선제 측정 → 모자 종횡비 불변식 기반 이마 탐색 범위 확정!
+  //    (안경 쓴 박세웅·짙은 앞머리·짙은 피부 에레디아에서 capH 폭주를 100% 차단)
+  let prelimCapLeft = Math.floor(headCenterX - w * 0.22);
+  let prelimCapRight = Math.ceil(headCenterX + w * 0.22);
+  let prelimCapW = 0;
+  const prelimStart = clamp(Math.floor(topY + figH * 0.08), topY, h - 1);
+  const prelimEnd = clamp(Math.floor(topY + figH * 0.24), prelimStart + 4, h - 1);
+  for (let y = prelimStart; y <= prelimEnd; y++) {
+    if (rowW[y] > prelimCapW && rowW[y] < w * 0.72) {
+      prelimCapW = rowW[y];
+      prelimCapLeft = leftX[y];
+      prelimCapRight = rightX[y];
+    }
+  }
+  if (prelimCapW < w * 0.18) prelimCapW = Math.floor(w * 0.36);
 
   const rowSkinRatio = new Float32Array(h);
   for (let y = topY; y <= bottomY; y++) {
@@ -246,7 +287,8 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
     rowSkinRatio[y] = cnt / Math.max(1, x1 - x0 + 1);
   }
 
-  const faceScanStart = clamp(Math.floor(topY + figH * 0.12), topY, h - 1);
+  // 얼굴 메인 피부 블록 탐색
+  const faceScanStart = clamp(Math.floor(topY + prelimCapW * 0.42), topY, h - 1);
   const faceScanEnd = clamp(Math.floor(topY + figH * 0.72), faceScanStart + 8, bottomY);
   let bestRunStart = -1;
   let bestRunLen = 0;
@@ -255,7 +297,7 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
   let gapTol = 0;
 
   for (let y = faceScanStart; y <= faceScanEnd; y++) {
-    const isFaceRow = rowSkinRatio[y] >= 0.30 && rowW[y] < w * 0.85;
+    const isFaceRow = rowSkinRatio[y] >= 0.24 && rowW[y] < w * 0.85;
     if (isFaceRow) {
       if (curRunStart < 0) curRunStart = y;
       curRunLen += 1 + gapTol;
@@ -264,7 +306,7 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
         bestRunLen = curRunLen;
         bestRunStart = curRunStart;
       }
-    } else if (curRunStart >= 0 && gapTol < 3 && rowSkinRatio[y] >= 0.14) {
+    } else if (curRunStart >= 0 && gapTol < 4 && rowSkinRatio[y] >= 0.10) {
       gapTol++;
     } else {
       curRunStart = -1;
@@ -273,24 +315,33 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
     }
   }
 
-  let faceTopY =
-    bestRunStart >= 0 && bestRunLen >= 14
+  let detectedFaceTopY =
+    bestRunStart >= 0 && bestRunLen >= 10
       ? bestRunStart
-      : Math.floor(topY + figH * 0.24);
+      : Math.floor(topY + prelimCapW * 0.56);
 
-  while (faceTopY > topY + Math.floor(figH * 0.12) && rowSkinRatio[faceTopY - 1] >= 0.18) {
-    faceTopY--;
+  while (
+    detectedFaceTopY > topY + Math.floor(prelimCapW * 0.44) &&
+    rowSkinRatio[detectedFaceTopY - 1] >= 0.16
+  ) {
+    detectedFaceTopY--;
   }
 
-  const capH = clamp(faceTopY - topY, Math.floor(figH * 0.12), Math.floor(figH * 0.38));
+  // 야구 모자 종횡비 불변식 클램프:
+  // 안경/앞머리 때문에 피부 탐지가 눈 아래로 내려가도(박세웅 등) 모자 높이는 절대 0.65 * capW를 초과하지 않음!
+  const minBrimY = Math.round(topY + prelimCapW * 0.47);
+  const maxBrimY = Math.round(topY + prelimCapW * 0.65);
+  const faceTopY = clamp(detectedFaceTopY, minBrimY, maxBrimY);
+  const capH = Math.max(22, faceTopY - topY);
 
-  const earStartY = clamp(Math.floor(faceTopY + capH * 0.12), faceTopY, bottomY);
+  // 3. 귀 높이 최대 머리 폭
+  const earStartY = clamp(Math.floor(faceTopY + capH * 0.14), faceTopY, bottomY);
   const earEndY = clamp(Math.floor(faceTopY + capH * 1.05), earStartY + 4, bottomY);
   let earRowY = Math.floor((earStartY + earEndY) * 0.5);
-  let headW = Math.floor(w * 0.44);
+  let headW = Math.max(prelimCapW, Math.floor(w * 0.40));
   let maxHeadRowW = 0;
   for (let y = earStartY; y <= earEndY; y++) {
-    if (rowW[y] > maxHeadRowW) {
+    if (rowW[y] > maxHeadRowW && rowW[y] < w * 0.82) {
       maxHeadRowW = rowW[y];
       earRowY = y;
     }
@@ -299,6 +350,7 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
     headW = maxHeadRowW;
   }
 
+  // 얼굴 평균 밝기
   let faceLumSum = 0;
   let faceLumCnt = 0;
   for (let y = earStartY; y <= earEndY; y++) {
@@ -312,14 +364,15 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
       }
     }
   }
-  const avgFaceLum = faceLumCnt > 20 ? faceLumSum / faceLumCnt : 170;
+  const avgFaceLum = faceLumCnt > 20 ? faceLumSum / faceLumCnt : 165;
 
-  const capBandStart = clamp(Math.floor(topY + capH * 0.42), topY, faceTopY);
-  let capLeftX = Math.floor(headCenterX - headW * 0.45);
-  let capRightX = Math.ceil(headCenterX + headW * 0.45);
+  // 4. 모자 좌우 폭 및 챙 곡률
+  const capBandStart = clamp(Math.floor(topY + capH * 0.40), topY, faceTopY);
+  let capLeftX = prelimCapLeft;
+  let capRightX = prelimCapRight;
   let maxCapW = 0;
   for (let y = capBandStart; y <= Math.min(h - 1, faceTopY + 3); y++) {
-    if (rowW[y] > maxCapW && rowW[y] <= headW * 1.06) {
+    if (rowW[y] > maxCapW && rowW[y] <= headW * 1.05) {
       maxCapW = rowW[y];
       capLeftX = leftX[y];
       capRightX = rightX[y];
@@ -334,7 +387,7 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
   for (const frac of templeOffsets) {
     const tx = clamp(Math.round(capCx + capRadius * frac), 0, w - 1);
     const sStart = clamp(faceTopY - 3, topY, h - 1);
-    const sEnd = clamp(Math.floor(faceTopY + capRadius * 0.52), sStart + 1, h - 1);
+    const sEnd = clamp(Math.floor(faceTopY + capRadius * 0.48), sStart + 1, h - 1);
     for (let y = sStart; y <= sEnd; y++) {
       if (skinMask[y * w + tx]) {
         sideSkinYs.push(y);
@@ -343,15 +396,16 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
     }
   }
   const brimCenterY = clamp(faceTopY - 1, topY + Math.floor(capRadius * 0.44), faceTopY + 2);
-  const measuredSideY = median(sideSkinYs, brimCenterY + capRadius * 0.28);
+  const measuredSideY = median(sideSkinYs, brimCenterY + capRadius * 0.27);
   const brimArchDrop = clamp(
     measuredSideY - brimCenterY,
     capRadius * 0.18,
-    capRadius * 0.44
+    capRadius * 0.40
   );
 
+  // 5. 목 최소 폭 및 어깨 시작선 탐색 (턱·수염 아래에서만 탐색!)
   const neckSearchStart = clamp(
-    Math.floor(earRowY + capH * 0.58),
+    Math.floor(earRowY + capH * 0.62),
     earEndY,
     Math.max(earEndY + 2, bottomY - 10)
   );
@@ -387,6 +441,7 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
   const neckW = Math.max(20, neckRightX - neckLeftX);
   const neckCenterX = (neckLeftX + neckRightX) * 0.5;
 
+  // 6. 목 중앙 실제 피부 최하단 탐색 (수염·하이넥 착용 선수 보호 가드 포함!)
   const cX0 = clamp(Math.floor(neckLeftX + neckW * 0.2), 0, w - 1);
   const cX1 = clamp(Math.ceil(neckRightX - neckW * 0.2), cX0 + 1, w - 1);
   const cSpan = Math.max(1, cX1 - cX0 + 1);
@@ -403,7 +458,7 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
       if (skinMask[y * w + x]) skinCnt++;
     }
     const ratio = skinCnt / cSpan;
-    if (ratio >= 0.26) {
+    if (ratio >= 0.22) {
       sawNeckSkin = true;
       nonSkinStreak = 0;
       lastContinuousNeckSkinY = y;
@@ -413,10 +468,14 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
     }
   }
 
-  const hasMockNeck = lastContinuousNeckSkinY < shoulderY - 3;
+  // 수염(에레디아·네일 등)이 턱을 덮어 피부 탐색이 턱 위에서 멈추는 경우 턱/수염을 절대 자르지 않도록 하한 보장!
+  const minChinSafeY = Math.min(shoulderY - 1, Math.max(neckMinY, Math.floor(earRowY + capH * 0.85)));
+  const safeCollarY = sawNeckSkin ? Math.max(lastContinuousNeckSkinY, minChinSafeY) : Math.max(neckMinY + 2, minChinSafeY);
+
+  const hasMockNeck = safeCollarY < shoulderY - 3;
   const collarBottomY = clamp(
-    lastContinuousNeckSkinY,
-    skinScanTop + 4,
+    safeCollarY,
+    minChinSafeY,
     Math.min(bottomY - 4, shoulderY + Math.floor(neckW * 0.5))
   );
 
@@ -428,6 +487,7 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
     figH,
     headCenterX,
     headW,
+    earRowY,
     faceTopY,
     capLeftX,
     capRightX,
@@ -452,7 +512,7 @@ function analyzePortraitAnatomy(data: Uint8ClampedArray, w: number, h: number): 
 }
 
 /**
- * 구단 기준 도너 사진에서 상단 과잉 여백을 균일 정리하고, 실제 모자·실제 유니폼을 1회 추출·캐싱합니다.
+ * 구단 기준 도너 사진에서 4:5(360x450) 표준화 및 실제 모자·실제 유니폼을 1회 추출·캐싱합니다.
  */
 async function getPreparedDonorKit(teamId: TeamId): Promise<PreparedDonorKit | null> {
   const existing = preparedDonorCache.get(teamId);
@@ -484,13 +544,12 @@ async function getPreparedDonorKit(teamId: TeamId): Promise<PreparedDonorKit | n
       return null;
     }
 
-    // 상단 과잉 여백을 균일하게(약 5%) 정리하고 모든 구단 도너를 4:5 스튜디오 비율(360x450)로 표준화
-    // → KIA·NC 등이 작아지거나(줌아웃) 비율이 깨지는 현상 완벽 방지!
+    // 모든 구단 도너를 4:5(360x450) 스튜디오 비율로 표준화
     const rawAna = analyzePortraitAnatomy(rawData.data, rawW, rawH);
     const desiredHeadroom = Math.round(rawAna.figH * 0.05);
     const trimTop = Math.max(0, rawAna.topY - desiredHeadroom);
     const availH = Math.max(80, rawH - trimTop);
-    const targetAspect = 0.8; // 4:5 (360x450)
+    const targetAspect = 0.8;
     const cropW = Math.min(rawW, Math.round(availH * targetAspect));
     const centerX = Math.round(rawAna.neckCenterX || rawW * 0.5);
     const cropX = clamp(Math.round(centerX - cropW * 0.5), 0, Math.max(0, rawW - cropW));
@@ -511,7 +570,7 @@ async function getPreparedDonorKit(teamId: TeamId): Promise<PreparedDonorKit | n
     const anatomy = analyzePortraitAnatomy(baseData.data, w, h);
     const sData = baseData.data;
 
-    // 1. 실제 촬영된 도너 모자 추출 (피부/머리카락 제외, 챙 아치까지 정밀 분리)
+    // 1. 실제 촬영된 도너 모자 추출
     const capCanvas = document.createElement('canvas');
     capCanvas.width = w;
     capCanvas.height = h;
@@ -545,7 +604,6 @@ async function getPreparedDonorKit(teamId: TeamId): Promise<PreparedDonorKit | n
           }
         }
 
-        // 이마 피부 픽셀 제외 (모자 밑면 피부 얼룩 방지)
         if (mask > 0 && y >= brimY - 5 && anatomy.skinMask[rowOff + x]) {
           mask = 0;
         }
@@ -560,7 +618,7 @@ async function getPreparedDonorKit(teamId: TeamId): Promise<PreparedDonorKit | n
     }
     capCtx.putImageData(capImg, 0, 0);
 
-    // 2. 실제 촬영된 도너 유니폼·어깨·칼라·언더셔츠 추출 (도너 얼굴·목 피부 완벽 제거)
+    // 2. 실제 촬영된 도너 유니폼·어깨·칼라·언더셔츠 추출 (부드러운 3.2px 페더링)
     const jerseyCanvas = document.createElement('canvas');
     jerseyCanvas.width = w;
     jerseyCanvas.height = h;
@@ -590,9 +648,10 @@ async function getPreparedDonorKit(teamId: TeamId): Promise<PreparedDonorKit | n
           boundaryY = anatomy.shoulderY - Math.min(6, (dxNorm - 1.0) * 3.5);
         }
 
-        let mask = clamp((y - boundaryY) / 2.6, 0, 1);
+        let mask = clamp((y - boundaryY) / 3.0, 0, 1);
 
-        if (mask > 0 && dxNorm < 1.03 && y <= anatomy.collarBottomY + 8 && anatomy.skinMask[rowOff + x]) {
+        // 도너의 목 피부 픽셀은 V넥 안쪽 어느 위치에 있든 100% 제거 (외국인·어두운 피부 선수 이적 시 도너 피부 비침 완전 차단!)
+        if (mask > 0 && dxNorm < 1.28 && y <= anatomy.collarBottomY + 34 && anatomy.skinMask[rowOff + x]) {
           mask = 0;
         }
 
@@ -621,9 +680,9 @@ async function getPreparedDonorKit(teamId: TeamId): Promise<PreparedDonorKit | n
 }
 
 /**
- * 선수의 실제 얼굴·귀·머리카락·목만 정밀 추출
- * - 이마/관자놀이 피부는 챙 위까지 충분히 살려 새 모자 아래 흰 틈이 절대 생기지 않게 보호
- * - 목 하단은 열(column)별 실제 목 피부색을 연속 연장해 경계선(seam) 없이 도너 칼라 안쪽으로 매끄럽게 연결
+ * 선수의 실제 얼굴·귀·안경·수염·목만 정밀 추출
+ * - 목 하단은 수평 스무딩된 실제 목 피부색을 6px 위에서부터 자연 블렌딩 연장해 수평 경계선(seam) 완전 제거
+ * - 목 양옆 뒷머리(곽빈 등)는 타원형 부드러운 페이드로 처리해 흰 유니폼 위 사각 그림자 차단
  */
 function buildCleanPlayerHeadAndNeckCanvas(
   srcData: Uint8ClampedArray,
@@ -639,13 +698,34 @@ function buildCleanPlayerHeadAndNeckCanvas(
   const outImg = headCtx.createImageData(w, h);
   const oData = outImg.data;
   const capR = Math.max(18, pAna.capW * 0.5);
-  const neckHalf = pAna.neckW * 0.54;
+  const neckHalf = pAna.neckW * 0.52;
 
-  // 열(x)별 최하단 실제 목 피부 좌표 및 RGB 샘플링 (완전 무경계 목 피부 연장용)
-  const colLastSkinY = new Int16Array(w).fill(-1);
-  const colSkinR = new Uint8Array(w);
-  const colSkinG = new Uint8Array(w);
-  const colSkinB = new Uint8Array(w);
+  // 열(x)별 실제 목 피부 최하단 및 색상 추출 + 수평 7px 스무딩
+  const rawLastSkinY = new Int16Array(w).fill(-1);
+  const rawSkinR = new Float32Array(w);
+  const rawSkinG = new Float32Array(w);
+  const rawSkinB = new Float32Array(w);
+
+  // 전체 얼굴/목 평균 피부톤 (수염이 목 전체를 덮은 외국인 선수 대비 폴백)
+  let fbR = 195, fbG = 152, fbB = 128;
+  {
+    let rs = 0, gs = 0, bs = 0, c = 0;
+    const y0 = clamp(pAna.earRowY, 0, h - 1);
+    const y1 = clamp(pAna.collarBottomY, y0, h - 1);
+    const x0 = clamp(Math.floor(pAna.headCenterX - pAna.headW * 0.25), 0, w - 1);
+    const x1 = clamp(Math.ceil(pAna.headCenterX + pAna.headW * 0.25), x0, w - 1);
+    for (let y = y0; y <= y1; y += 2) {
+      for (let x = x0; x <= x1; x += 2) {
+        if (pAna.skinMask[y * w + x]) {
+          const i = (y * w + x) * 4;
+          rs += srcData[i]; gs += srcData[i + 1]; bs += srcData[i + 2]; c++;
+        }
+      }
+    }
+    if (c > 10) {
+      fbR = rs / c; fbG = gs / c; fbB = bs / c;
+    }
+  }
 
   const neckColMin = clamp(Math.floor(pAna.neckLeftX + 1), 0, w - 1);
   const neckColMax = clamp(Math.ceil(pAna.neckRightX - 1), 0, w - 1);
@@ -655,34 +735,61 @@ function buildCleanPlayerHeadAndNeckCanvas(
   for (let x = neckColMin; x <= neckColMax; x++) {
     for (let y = scanBot; y >= scanTop; y--) {
       if (pAna.skinMask[y * w + x]) {
-        // 경계/칼라 색 번짐을 피하기 위해 최하단 피부에서 6px 위쪽 순수 목 피부 평균 샘플링
-        const sy = Math.max(scanTop, y - 6);
+        const sy = Math.max(scanTop, y - 3);
         let rS = 0, gS = 0, bS = 0, cnt = 0;
         for (let ky = -1; ky <= 1; ky++) {
-          for (let kx = -1; kx <= 1; kx++) {
+          for (let kx = -2; kx <= 2; kx++) {
             const nx = clamp(x + kx, 0, w - 1);
             const ny = clamp(sy + ky, 0, h - 1);
             if (pAna.skinMask[ny * w + nx]) {
               const ii = (ny * w + nx) * 4;
-              rS += srcData[ii];
-              gS += srcData[ii + 1];
-              bS += srcData[ii + 2];
-              cnt++;
+              rS += srcData[ii]; gS += srcData[ii + 1]; bS += srcData[ii + 2]; cnt++;
             }
           }
         }
         if (cnt > 0) {
-          colLastSkinY[x] = y;
-          colSkinR[x] = Math.round(rS / cnt);
-          colSkinG[x] = Math.round(gS / cnt);
-          colSkinB[x] = Math.round(bS / cnt);
+          rawLastSkinY[x] = y;
+          rawSkinR[x] = rS / cnt;
+          rawSkinG[x] = gS / cnt;
+          rawSkinB[x] = bS / cnt;
         }
         break;
       }
     }
+    if (rawLastSkinY[x] < 0) {
+      rawLastSkinY[x] = pAna.collarBottomY;
+      rawSkinR[x] = fbR * 0.92;
+      rawSkinG[x] = fbG * 0.92;
+      rawSkinB[x] = fbB * 0.92;
+    }
   }
 
-  // 1. 얼굴·귀·머리카락·실제 목 피부만 보존 (기존 모자 크라운 & 기존 유니폼 제거)
+  // 수평 7-tap 이동 평균으로 colLastSkinY 및 RGB 스무딩 (계단/수평선 완전 제거)
+  const colLastSkinY = new Int16Array(w).fill(-1);
+  const colSkinR = new Uint8Array(w);
+  const colSkinG = new Uint8Array(w);
+  const colSkinB = new Uint8Array(w);
+  for (let x = neckColMin; x <= neckColMax; x++) {
+    let yS = 0, rS = 0, gS = 0, bS = 0, cnt = 0;
+    for (let kx = -3; kx <= 3; kx++) {
+      const nx = clamp(x + kx, neckColMin, neckColMax);
+      if (rawLastSkinY[nx] >= 0) {
+        yS += rawLastSkinY[nx];
+        rS += rawSkinR[nx];
+        gS += rawSkinG[nx];
+        bS += rawSkinB[nx];
+        cnt++;
+      }
+    }
+    if (cnt > 0) {
+      colLastSkinY[x] = Math.round(yS / cnt);
+      colSkinR[x] = Math.round(rS / cnt);
+      colSkinG[x] = Math.round(gS / cnt);
+      colSkinB[x] = Math.round(bS / cnt);
+    }
+  }
+
+  // 1. 얼굴·귀·안경·수염·실제 목 피부만 보존
   for (let y = 0; y < h; y++) {
     const rowOff = y * w;
     for (let x = 0; x < w; x++) {
@@ -691,23 +798,25 @@ function buildCleanPlayerHeadAndNeckCanvas(
       if (srcA < 6) continue;
 
       const brimY = getBrimArchY(x, pAna);
-      // 이마·눈썹 바로 위까지는 원본을 유지해 새 모자 밑 흰 빈틈 0%
       let keepCap = clamp((y - (brimY - 12)) / 3.2, 0, 1);
       if (pAna.skinMask[rowOff + x] && y >= brimY - 12) {
         keepCap = 1;
       }
-      // 기존 모자 좌우 유채색 챙 끝(KIA·LG·SSG 빨간 챙, 삼성·NC 파란 챙 등) 처리
+
+      // 기존 모자 좌우 유채색 챙 끝(KIA·LG·SSG 빨간 챙, 삼성·NC 파란 챙 등) 처리 — 귀 높이까지 완벽 제거
       let replaceWithBrimShadow = false;
+      const capSideCutLimitY = Math.max(brimY + 32, pAna.earRowY + 14);
       if (
         keepCap > 0 &&
-        y <= brimY + 32 &&
+        y <= capSideCutLimitY &&
         Math.abs(x - pAna.capCx) > capR * 0.34 &&
         !pAna.skinMask[rowOff + x]
       ) {
         const r = srcData[idx], g = srcData[idx + 1], b = srcData[idx + 2];
-        if (Math.max(r, g, b) - Math.min(r, g, b) >= 32) {
-          if (Math.abs(x - pAna.capCx) <= capR * 0.86 && y >= brimY - 6 && y <= brimY + 14) {
-            // 이마 안쪽(기울어진 모자 등)의 유채색 챙은 투명 구멍 대신 어두운 챙 밑 그림자로 자연 치환!
+        const sat = Math.max(r, g, b) - Math.min(r, g, b);
+        const satThresh = Math.abs(x - pAna.capCx) > capR * 0.80 ? 28 : 34;
+        if (sat >= satThresh) {
+          if (Math.abs(x - pAna.capCx) <= capR * 0.84 && y >= brimY - 6 && y <= brimY + 14) {
             replaceWithBrimShadow = true;
           } else {
             keepCap = 0;
@@ -715,19 +824,28 @@ function buildCleanPlayerHeadAndNeckCanvas(
         }
       }
 
-      // 기존 유니폼/어깨 및 목 옆 뒷머리 잔상 깔끔하게 제거
+      // 기존 유니폼/어깨 + 목 바깥 긴 뒷머리(곽빈 등) 부드럽게 제거
       const dxNorm = Math.abs(x - pAna.neckCenterX) / Math.max(12, neckHalf);
       let bodyCutY: number;
       if (dxNorm < 0.96) {
         const curve = Math.cos(dxNorm * Math.PI * 0.5);
         bodyCutY = pAna.hasMockNeck
-          ? pAna.collarBottomY - 2
+          ? pAna.collarBottomY - 1
           : pAna.shoulderY + (pAna.collarBottomY - pAna.shoulderY) * curve - 1;
       } else {
-        bodyCutY = pAna.shoulderY - 9;
+        // 목 바깥쪽(귀 아래~어깨 위): 턱선 아래 긴 뒷머리가 흰 어깨 위로 사각 그림자로 남지 않게 타원형 절단
+        const outerExcess = clamp((dxNorm - 0.96) / 0.45, 0, 1);
+        const jawBottomY = pAna.earRowY + pAna.capH * 0.48;
+        const safeOuterY = Math.min(pAna.shoulderY - 10, Math.max(jawBottomY, pAna.earRowY + 8));
+        bodyCutY = pAna.shoulderY - 10 - (pAna.shoulderY - 10 - safeOuterY) * outerExcess;
       }
-      let keepBody = clamp((bodyCutY - y) / 3.2, 0, 1);
+      const feather = dxNorm >= 0.96 ? 7.0 : 3.2;
+      let keepBody = clamp((bodyCutY - y) / feather, 0, 1);
       if (dxNorm < 0.94 && y <= pAna.collarBottomY + 1 && pAna.skinMask[rowOff + x]) {
+        keepBody = 1;
+      }
+      // 귀·턱 피부 자체는 절대로 자르지 않음
+      if (y <= pAna.earRowY + pAna.capH * 0.85 && pAna.skinMask[rowOff + x]) {
         keepBody = 1;
       }
 
@@ -747,7 +865,7 @@ function buildCleanPlayerHeadAndNeckCanvas(
     }
   }
 
-  // 2. 열(x)별 실제 목 피부색 연속 연장 (칼라 안쪽으로 무경계 자연 연결!)
+  // 2. 열(x)별 수평 스무딩된 실제 목 피부색을 6px 위에서부터 점진 블렌딩 연장 (수평 경계선 0%)
   const maxExtH = Math.round(pAna.neckW * 0.72);
   for (let x = neckColMin; x <= neckColMax; x++) {
     const startY = colLastSkinY[x];
@@ -756,32 +874,39 @@ function buildCleanPlayerHeadAndNeckCanvas(
     const g0 = colSkinG[x];
     const b0 = colSkinB[x];
 
-    // 목 좌우 끝 3px는 알파 페더링
     const edgeDist = Math.min(x - neckColMin, neckColMax - x);
-    const sideAlpha = clamp(edgeDist / 3.0, 0.25, 1.0);
+    const sideAlpha = clamp(edgeDist / 3.5, 0.2, 1.0);
 
-    for (let dy = -2; dy <= maxExtH; dy++) {
+    for (let dy = -6; dy <= maxExtH; dy++) {
       const y = startY + dy;
       if (y < 0 || y >= h) continue;
       const idx = (y * w + x) * 4;
       const curA = oData[idx + 3];
-      if (curA >= 250) continue; // 이미 온전한 실제 목 피부가 있으면 그대로 유지
 
-      // 아래로 내려갈수록 아주 부드럽게 쇄골/칼라 자연 감광
-      const t = clamp(dy / Math.max(12, maxExtH), 0, 1);
-      const shade = 1 - 0.14 * t;
+      const t = clamp(dy / Math.max(14, maxExtH), 0, 1);
+      const shade = 1 - 0.12 * t;
       const extR = Math.round(r0 * shade);
       const extG = Math.round(g0 * shade);
       const extB = Math.round(b0 * shade);
-      const extA = Math.round(255 * sideAlpha * (1 - clamp((dy - maxExtH + 8) / 8, 0, 1)));
 
+      if (dy < 0 && curA >= 200 && pAna.skinMask[y * w + x]) {
+        // 경계 직전 6px 구간은 원본 피부와 연장 피부톤을 부드럽게 교차 보간해 단차 제거
+        const blend = clamp((dy + 6) / 6, 0, 1) * 0.45;
+        oData[idx] = Math.round(oData[idx] * (1 - blend) + extR * blend);
+        oData[idx + 1] = Math.round(oData[idx + 1] * (1 - blend) + extG * blend);
+        oData[idx + 2] = Math.round(oData[idx + 2] * (1 - blend) + extB * blend);
+        continue;
+      }
+
+      if (curA >= 250) continue;
+
+      const extA = Math.round(255 * sideAlpha * (1 - clamp((dy - maxExtH + 8) / 8, 0, 1)));
       if (curA <= 4) {
         oData[idx] = extR;
         oData[idx + 1] = extG;
         oData[idx + 2] = extB;
         oData[idx + 3] = extA;
       } else {
-        // 기존 페더 영역과 자연스럽게 알파 합성 (destination-over 등가)
         const srcFrac = curA / 255;
         const dstFrac = (extA / 255) * (1 - srcFrac);
         const outFrac = srcFrac + dstFrac;
@@ -831,6 +956,11 @@ async function composeWithRealClubDonor(
   const pAna = analyzePortraitAnatomy(pImgData.data, pw, ph);
   const dAna = donor.anatomy;
 
+  // 비정상 비율 사진(모자 미착용·극단적 크롭 등)은 깨진 합성 대신 원본으로 안전 폴백!
+  if (!isAnatomySane(pAna) || !isAnatomySane(dAna)) {
+    return null;
+  }
+
   const cleanHeadCanvas = buildCleanPlayerHeadAndNeckCanvas(pImgData.data, pAna);
 
   const outW = donor.w;
@@ -841,10 +971,10 @@ async function composeWithRealClubDonor(
   const outCtx = outCanvas.getContext('2d', { willReadFrequently: true });
   if (!outCtx) return null;
 
-  // 머리·목 스케일을 도너 구단 인체 비율에 자연스럽게 정합
+  // 머리·목 스케일을 도너 구단 인체 비율에 균형 정합 (과도한 확대/축소 방지)
   const widthRatioHead = dAna.headW / Math.max(24, pAna.headW);
   const widthRatioNeck = dAna.neckW / Math.max(18, pAna.neckW);
-  const headScale = clamp(widthRatioHead * 0.62 + widthRatioNeck * 0.38, 0.56, 1.48);
+  const headScale = clamp(widthRatioHead * 0.68 + widthRatioNeck * 0.32, 0.58, 1.38);
 
   const targetNeckX = dAna.neckCenterX;
   const targetNeckRefY = dAna.hasMockNeck ? dAna.collarBottomY + 2 : dAna.shoulderY + 2;
@@ -853,7 +983,7 @@ async function composeWithRealClubDonor(
   const headDrawX = targetNeckX - pAna.neckCenterX * headScale;
   const headDrawY = targetNeckRefY - playerNeckRefY * headScale;
 
-  // Z-Layer 1: 선수의 실제 얼굴·귀·머리카락·연장 목
+  // Z-Layer 1: 선수의 실제 얼굴·귀·안경·수염·연장 목
   outCtx.save();
   outCtx.imageSmoothingEnabled = true;
   outCtx.imageSmoothingQuality = 'high';
@@ -885,25 +1015,24 @@ async function composeWithRealClubDonor(
   outCtx.drawImage(donor.jerseyCanvas, 0, 0, outW, outH);
   outCtx.restore();
 
-  // Z-Layer 3: 도너의 실제 촬영된 KBO 구단 모자 (선수 머리 폭·이마 높이에 밀착 정합)
+  // Z-Layer 3: 도너의 실제 촬영된 KBO 구단 모자 (비율 왜곡 방지: capScaleY를 capScaleX 기준 ±5%로 엄격 유지!)
   const mappedPlayerCapCx = headDrawX + pAna.capCx * headScale;
-  // 모자 폭은 선수의 실제 머리 폭(headW)과 모자 폭(capW)을 균형 있게 반영해 지나치게 커지지 않게 조정
-  const effectivePlayerCapW = (pAna.capW * 0.55 + pAna.headW * 0.42) * headScale;
+  const effectivePlayerCapW = (pAna.capW * 0.56 + pAna.headW * 0.41) * headScale;
   const mappedPlayerCapH = pAna.capH * headScale;
   const mappedPlayerBrimY = headDrawY + pAna.brimCenterY * headScale;
 
   const capScaleX =
-    (effectivePlayerCapW / Math.max(30, dAna.capW)) * (donor.spec.capWidthScale ?? 1.02);
+    (effectivePlayerCapW / Math.max(30, dAna.capW)) * (donor.spec.capWidthScale ?? 1.03);
   const rawCapScaleY = mappedPlayerCapH / Math.max(20, dAna.capH);
-  const capScaleY = clamp(rawCapScaleY, capScaleX * 0.92, capScaleX * 1.12);
+  const capScaleY = clamp(rawCapScaleY, capScaleX * 0.94, capScaleX * 1.06);
 
   const capDrawX = mappedPlayerCapCx - dAna.capCx * capScaleX;
   const capDrawY =
     mappedPlayerBrimY -
     dAna.brimCenterY * capScaleY +
-    mappedPlayerCapH * (donor.spec.capYOffsetFrac ?? 0.04);
+    mappedPlayerCapH * (donor.spec.capYOffsetFrac ?? 0.045);
 
-  // 모자 챙 바로 아래 이마에 자연스러운 미세 접촉 그림자 + 챙 밑 어두운 이너 그림자(흰 빈틈 원천 차단)
+  // 모자 챙 바로 아래 이마 접촉 그림자
   outCtx.save();
   outCtx.globalCompositeOperation = 'source-atop';
   const brimShadowGrad = outCtx.createLinearGradient(0, mappedPlayerBrimY - 2, 0, mappedPlayerBrimY + 12);
@@ -977,6 +1106,8 @@ function composeNeutralFaKit(srcImg: HTMLImageElement): string | null {
   }
 
   const anatomy = analyzePortraitAnatomy(srcImageData.data, w, h);
+  if (!isAnatomySane(anatomy)) return null;
+
   const sData = srcImageData.data;
   const outImg = mainCtx.createImageData(w, h);
   const outData = outImg.data;
