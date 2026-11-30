@@ -858,24 +858,52 @@ export function simulateFuturesSeriesAndRehab(
         }
 
         if (p.role === '타자') {
-          const gamesPlayedNow = rng.int(2, 3);
-          const ab = gamesPlayedNow * rng.int(3, 4);
+          const isKeyFuturesProspect = p.age <= 24 && p.potential >= 70;
+          const gamesPlayedNow = isKeyFuturesProspect ? 3 : rng.int(2, 3);
+          const ab = gamesPlayedNow * (isKeyFuturesProspect ? rng.int(3, 4) : rng.int(3, 4));
+          const ob = p.ootpRatings?.batting;
+          const eyeFactor = ob ? (ob.eye.cur - 55) * 0.0022 : (p.ability - 62) * 0.0018;
+          const bbRate = Math.max(0.05, Math.min(0.18, 0.095 + eyeFactor));
+          const bb = Math.max(0, Math.round(ab * bbRate + (rng.next() - 0.5) * 0.8));
           const hitRate = Math.max(0.18, Math.min(0.42, 0.255 + (p.ability - 63) * 0.008));
-          const hits = Math.min(ab, Math.round(ab * hitRate + (rng.next() - 0.45) * 1.4));
-          const hr = hits > 0 && rng.next() < 0.14 + Math.max(0, (p.ability - 65) * 0.01) ? 1 : 0;
+          const hits = Math.min(ab, Math.max(0, Math.round(ab * hitRate + (rng.next() - 0.45) * 1.4)));
+          const pwrFactor = ob ? (ob.hrPower.cur - 55) * 0.003 : (p.ability - 65) * 0.005;
+          const hr = hits > 0 && rng.next() < Math.max(0.04, 0.12 + pwrFactor) ? 1 : 0;
+          const nonHrHits = Math.max(0, hits - hr);
+          const b2 = nonHrHits > 0 && rng.next() < 0.26 ? 1 : 0;
+          const b3 = nonHrHits - b2 > 0 && (p.ootpRatings?.baserunning.speed ?? 55) >= 62 && rng.next() < 0.06 ? 1 : 0;
           const rbi = hr + (hits >= 2 && rng.next() < 0.55 ? rng.int(1, 2) : 0);
+          const runs = hr + (hits + bb >= 2 && rng.next() < 0.52 ? 1 : 0);
+          const sb =
+            hits + bb >= 1 && (p.ootpRatings?.baserunning.speed ?? 52) >= 62 && rng.next() < 0.22
+              ? 1
+              : 0;
           fs.G += gamesPlayedNow;
+          fs.PA = (fs.PA ?? fs.AB) + ab + bb;
           fs.AB += ab;
-          fs.H += Math.max(0, hits);
+          fs.H += hits;
+          fs.B2 = (fs.B2 ?? 0) + b2;
+          fs.B3 = (fs.B3 ?? 0) + b3;
+          fs.BB = (fs.BB ?? 0) + bb;
           fs.HR += hr;
           fs.RBI += rbi;
+          fs.R = (fs.R ?? 0) + runs;
+          fs.SB = (fs.SB ?? 0) + sb;
         } else {
           const isStarter = p.pitchRole === '선발' || p.position === 'SP';
-          const outs = isStarter ? rng.int(12, 18) : rng.int(3, 7);
+          const isKeyFuturesProspect = p.age <= 24 && p.potential >= 70;
+          const outs = isStarter
+            ? isKeyFuturesProspect
+              ? rng.int(14, 18)
+              : rng.int(12, 17)
+            : isKeyFuturesProspect
+              ? rng.int(4, 8)
+              : rng.int(3, 7);
           const erRate = Math.max(0.15, 0.48 - (p.ability - 63) * 0.015);
           const er = Math.max(0, Math.round((outs / 3) * erRate + (rng.next() - 0.5) * 1.2));
           const so = Math.min(outs, Math.max(1, Math.round((outs / 3) * (0.85 + rng.next() * 0.4))));
           fs.G += isStarter ? 1 : 2;
+          if (isStarter) fs.GS = (fs.GS ?? 0) + 1;
           fs.outs += outs;
           fs.ER += er;
           fs.SO += so;
@@ -896,10 +924,7 @@ export function simulateFuturesSeriesAndRehab(
         ) {
           p.form = Math.min(4, Math.max(p.form, 2) + (rng.next() < 0.4 ? 1 : 0));
         }
-        // Youth experience gain in Futures
-        if (p.age <= 23 && p.potential - p.ability >= 5 && rng.next() < 0.06) {
-          p.ability = Math.min(p.potential, p.ability + 1);
-        }
+        // (2군 실전 성적·훈련·코칭 기반 성장은 simulator.ts의 정기 성장 평가에서 세부능력치와 함께 통합 반영)
       }
     };
 

@@ -351,14 +351,21 @@ function selectNextReliever(
   if (available.length === 0) return null;
 
   const diff = ownScore - oppScore;
+  const isLowLeverageBlowout = Math.abs(diff) >= 4;
   // 동일 보직 내 연투·피로·누적 이닝이 적은 신선한 투수 우선 기용 (특정 셋업/마무리 130+이닝 혹사 방지)
+  // 점수 차가 큰 경기(4점 차 이상)에서는 1군 젊은 불펜 유망주에게 실전 이닝 기회 우선 부여
   const freshnessScore = (r: Player): number => {
     const seasonOuts = (r.stats as { outs?: number } | undefined)?.outs ?? 0;
+    const prospectMopupEdge =
+      isLowLeverageBlowout && r.age <= 24 && r.potential >= 72 && r.pitchRole !== '마무리' && r.pitchRole !== '셋업맨'
+        ? -9
+        : 0;
     return (
       (r.consecutivePitchDays ?? 0) * 28 +
       (r.fatigue ?? 0) * 0.9 +
       seasonOuts * 0.08 -
-      r.ability * 0.12
+      r.ability * 0.12 +
+      prospectMopupEdge
     );
   };
   const pickByRole = (roles: string[]): Player | undefined => {

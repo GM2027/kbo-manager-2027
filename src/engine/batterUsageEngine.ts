@@ -499,15 +499,30 @@ export function buildRealisticGameLineupAndBench(
         const idleBonus = Math.min(10, Math.max(0, (b.benchIdleGames ?? 0) - 3) * 1.6);
         const formGain = (b.form - reg.form) * 1.4;
         const fatigueRelief = Math.max(0, reg.fatigue - b.fatigue) * 0.25;
+        const isProspectBench = b.age <= 24 && b.potential >= 72;
+        const prospectRotationBonus =
+          !isPostseason && isProspectBench
+            ? (reg.fatigue >= profile.starterRestThreshold || (b.benchIdleGames ?? 0) >= 4 ? 3.4 : 1.8) +
+              (b.potential >= 80 ? 1.2 : 0)
+            : 0;
 
-        const score = abilityGap * 0.95 + platoonGain * 1.25 + posFit * 0.55 + idleBonus + formGain + fatigueRelief;
+        const score =
+          abilityGap * 0.95 +
+          platoonGain * 1.25 +
+          posFit * 0.55 +
+          idleBonus +
+          formGain +
+          fatigueRelief +
+          prospectRotationBonus;
         if (score > bestScore) {
           bestScore = score;
           bestBench = b;
           if (reg.fatigue >= profile.starterRestThreshold || isDoubleheaderGame2) {
-            bestReason = '체력 안배 로테이션';
+            bestReason = isProspectBench ? '주전 휴식 · 유망주 선발 기회' : '체력 안배 로테이션';
           } else if (platoonGain >= 3.2) {
             bestReason = `상대 ${oppStarter.pitchRepertoire?.throws ?? '투수'} 플래툰 기용`;
+          } else if (isProspectBench && (b.benchIdleGames ?? 0) >= 4) {
+            bestReason = '유망주 1군 실전 기회 부여';
           } else if ((b.benchIdleGames ?? 0) >= 6) {
             bestReason = '후보 실전 감각 유지';
           } else {
@@ -538,6 +553,15 @@ export function buildRealisticGameLineupAndBench(
         if (reg.form <= -3 && bestBench.form >= 0 && abilityDrop <= 8) swapProb += 0.2;
         if (bPlatoonGain >= 3.5 && abilityDrop <= 7) swapProb += 0.22 * profile.pinchHitAggression;
         if (benchIdle >= 6 && abilityDrop <= 10) swapProb += 0.22;
+        if (
+          bestBench.age <= 24 &&
+          bestBench.potential >= 72 &&
+          benchIdle >= 4 &&
+          abilityDrop <= 12 &&
+          !isCoreStar
+        ) {
+          swapProb += 0.14 + (bestBench.potential >= 80 ? 0.06 : 0);
+        }
         if (isUtilityPlayer(bestBench) && abilityDrop <= 8) swapProb += 0.05;
         if (isCoreStar && regFatigue < 56 && !isDoubleheaderGame2) swapProb *= 0.32;
       }
@@ -902,12 +926,17 @@ export function simulateInningByInningBattingBox(params: {
         }
         const bPlatoon = getPlatoonAndMatchupScore(b, oppPit, getPerfDelta(b, oppPit));
         const outPlatoon = getPlatoonAndMatchupScore(outgoing, oppPit, getPerfDelta(outgoing, oppPit));
+        const blowoutProspectBonus =
+          isBlowout && !isPostseason && b.age <= 24 && b.potential >= 72
+            ? 5.5 + (b.potential >= 80 ? 2.5 : 0)
+            : 0;
         const sc =
           (b.ability - outgoing.ability) * 0.6 +
           (bPlatoon - outPlatoon) * 2.0 +
           (b.form - outgoing.form) * 1.5 +
           (posFit >= 3 ? 2 : 0) +
-          idleBoost * 0.75;
+          idleBoost * 0.75 +
+          blowoutProspectBonus;
         if (sc > bestScore) {
           bestScore = sc;
           best = b;
@@ -1103,7 +1132,8 @@ export function simulateInningByInningBattingBox(params: {
               else if (phCand.score >= -1) phProb = 0.16;
               else if (slotIdx >= 6) phProb = 0.11;
             } else if (isBlowout && inning >= 7) {
-              phProb = 0.22;
+              const hasProspectPh = phCand.player.age <= 24 && phCand.player.potential >= 72;
+              phProb = hasProspectPh && !isPostseason ? 0.34 : 0.22;
             } else if (hasLongIdleBench && inning >= 7 && slotIdx >= 5) {
               phProb = 0.15;
             }

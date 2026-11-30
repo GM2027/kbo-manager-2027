@@ -4725,21 +4725,52 @@ export function advanceToNextSeason(career: CareerSave): {
     // #6: Permanently commit finished season stats into careerStats & update recent3YrScore BEFORE wiping stats
     ensurePlayerRichMetadata(p);
     commitSeasonStatsToCareer(p);
+
+    // 비시즌 유망주 성장 현실화용 시즌 실전 출전·성적 스냅샷 (통계 초기화 전 캡처)
+    let hadMeaningful1st = false;
+    let strong1stPerf = false;
+    let poor1stPerf = false;
+    let hadMeaningful2nd = false;
+    let strong2ndPerf = false;
     if (p.role === '타자') {
       const b = p.stats as BatterStats;
+      const pa = b.PA ?? 0;
       const ops = calcOPS(b);
-      if (ops !== null && (b.PA ?? 0) >= 80) {
+      if (ops !== null && pa >= 80) {
         const sScore = Math.max(45, Math.min(98, Math.round(60 + (ops - 0.65) * 85)));
         p.recent3YrScore = Math.round(((p.recent3YrScore ?? p.ability) * 2 + sScore) / 3);
       }
+      hadMeaningful1st = pa >= 65;
+      strong1stPerf = hadMeaningful1st && ops !== null && ops >= 0.76;
+      poor1stPerf = pa >= 70 && ops !== null && ops < 0.62;
+      const fs = p.futuresStats;
+      if (fs && (fs.G >= 18 || fs.AB >= 55)) {
+        hadMeaningful2nd = true;
+        const fBb = fs.BB ?? Math.round(fs.AB * 0.09);
+        const fPa = Math.max(1, fs.PA ?? fs.AB + fBb);
+        const fOps = (fs.H + fBb) / fPa + (fs.H + (fs.B2 ?? 0) + (fs.B3 ?? 0) * 2 + fs.HR * 3) / Math.max(1, fs.AB);
+        strong2ndPerf = fOps >= 0.8;
+      }
     } else {
       const ps = p.stats as PitcherStats;
-      const era = calcERA(ps.ER, ps.outs);
-      if (era !== null && (ps.outs ?? 0) >= 60) {
+      const outs = ps.outs ?? 0;
+      const era = calcERA(ps.ER, outs);
+      if (era !== null && outs >= 60) {
         const sScore = Math.max(45, Math.min(98, Math.round(92 - (era - 2.2) * 11)));
         p.recent3YrScore = Math.round(((p.recent3YrScore ?? p.ability) * 2 + sScore) / 3);
       }
+      hadMeaningful1st = outs >= 51;
+      strong1stPerf = hadMeaningful1st && era !== null && era <= 3.85;
+      poor1stPerf = outs >= 54 && era !== null && era > 5.5;
+      const fs = p.futuresStats;
+      if (fs && (fs.G >= 10 || fs.outs >= 48)) {
+        hadMeaningful2nd = true;
+        const fEra = calcERA(fs.ER, fs.outs);
+        strong2ndPerf = fEra !== null && fEra <= 3.4;
+      }
     }
+    const isBenchStagnant =
+      p.rosterTier === '1군' && !hadMeaningful1st && !hadMeaningful2nd && p.age <= 25;
 
     // 나이는 syncAllAgesToDateInPlace(next, `${nextSeasonNum}-01-01`)에서 생년월일 기준으로 이미 정확 동기화됨 (중복 +1 방지)
     p.serviceYears += p.rosterTier === '1군' ? 1 : 0;
@@ -4774,45 +4805,112 @@ export function advanceToNextSeason(career: CareerSave): {
       p.benchIdleGames = 0;
     }
 
-    // #1 & #8 + 선수별 성장 속도·노쇠화 커브 차별화
+    // #1 & #8 + 선수별 성장 속도·출전 기회·실제 성적·훈련 태도·코칭 기반 현실적 비시즌 유망주 성장
     const injHist = p.injuryHistoryCount ?? 0;
     const curve = p.growthCurveProfile ?? '표준';
-    const growthMaxAge = curve === '대기만성' ? 27 : curve === '조기개화' ? 22 : 24;
-    const baseGrowthProb =
+    const growthMaxAge = curve === '대기만성' ? 28 : curve === '조기개화' ? 23 : 26;
+    const headroom = Math.max(0, p.potential - p.ability);
+    const workEthic = p.ootpRatings?.personality.workEthic ?? 62;
+    const staff = next.coaches?.[p.teamId] ?? [];
+    const roleCoach = staff.find((c) => c.role === (p.role === '타자' ? '타격코치' : '투수코치'));
+    const coachDev =
+      p.role === '타자'
+        ? (roleCoach?.subRatings?.slumpCare ?? roleCoach?.developmentRating ?? roleCoach?.ability ?? 74)
+        : (roleCoach?.subRatings?.development ?? roleCoach?.developmentRating ?? roleCoach?.ability ?? 74);
+
+    let baseGrowthProb =
       curve === '조기개화'
-        ? 0.56
+        ? p.age <= 22
+          ? 0.62
+          : 0.42
         : curve === '대기만성'
-        ? p.age >= 23
-          ? 0.50
-          : 0.34
-        : 0.44;
+          ? p.age >= 23
+            ? 0.56
+            : 0.36
+          : p.age <= 24
+            ? 0.50
+            : 0.38;
+
+    // 실전 출전 기회·성적·훈련·코칭 반영 (1군 벤치 방치는 성장 둔화, 실전 활약은 확실한 성장)
+    if (hadMeaningful1st) baseGrowthProb += strong1stPerf ? 0.22 : 0.10;
+    else if (hadMeaningful2nd) baseGrowthProb += strong2ndPerf ? 0.16 : 0.08;
+    else if (isBenchStagnant) baseGrowthProb *= 0.42;
+
+    if (poor1stPerf) baseGrowthProb -= 0.14;
+    if (p.trainingFocus) baseGrowthProb += 0.05;
+    baseGrowthProb += (workEthic - 60) * 0.004 + (coachDev - 74) * 0.004;
+    baseGrowthProb = Math.max(0.08, Math.min(0.88, baseGrowthProb));
+
     // OVR 80+ 최상위 구간 인플레이션 방지: 고구간일수록 비시즌 자연 상승 확률 완만 축소
     const growthProb =
       p.ability >= 86
-        ? baseGrowthProb * 0.22
+        ? baseGrowthProb * 0.20
         : p.ability >= 82
-        ? baseGrowthProb * 0.45
-        : p.ability >= 78
-        ? baseGrowthProb * 0.70
-        : baseGrowthProb;
+          ? baseGrowthProb * 0.42
+          : p.ability >= 78
+            ? baseGrowthProb * 0.68
+            : baseGrowthProb;
     const agingOffset = curve === '철강왕' ? 2 : curve === '대기만성' ? 1 : curve === '조기개화' ? -1 : 0;
 
-    if (p.age <= growthMaxAge && p.potential - p.ability >= 3 && rng.next() < growthProb) {
-      const gain =
-        p.ability < 80 && curve === '조기개화' && p.potential - p.ability >= 7 && rng.next() < 0.28
-          ? 2
-          : 1;
+    if (p.age <= growthMaxAge && headroom >= 2 && rng.next() < growthProb) {
+      let gain = 1;
+      if (p.ability < 65 && headroom >= 10 && (strong1stPerf || strong2ndPerf) && rng.next() < 0.45) {
+        gain = 3;
+      } else if (
+        p.ability < 76 &&
+        headroom >= 6 &&
+        (strong1stPerf || strong2ndPerf || (curve === '조기개화' && hadMeaningful1st)) &&
+        rng.next() < 0.48
+      ) {
+        gain = 2;
+      } else if (p.ability < 72 && headroom >= 7 && (hadMeaningful1st || hadMeaningful2nd) && rng.next() < 0.28) {
+        gain = 2;
+      }
+      gain = Math.min(gain, headroom);
+      const expLabel = hadMeaningful1st
+        ? strong1stPerf
+          ? '1군 활약'
+          : '1군 실전'
+        : hadMeaningful2nd
+          ? strong2ndPerf
+            ? '2군 활약'
+            : '2군 실전'
+          : '훈련 성장';
       evolvePlayerOotpSubRatingsInPlace({
         player: p,
         season: nextSeasonNum,
         date: `${nextSeasonNum}-02-15`,
         ovrDelta: gain,
         potDelta: 0,
-        reason: `비시즌 유망주 성장(${curve})`,
+        reason: `비시즌 유망주 성장(${curve} · ${expLabel})`,
         rng,
       });
+      p.potentialTrend = gain >= 2 ? '급상승' : p.potentialTrend;
       offseasonGrownCount++;
-    } else if (p.age <= 24 && injHist >= 2 && rng.next() < 0.35) {
+    } else if (
+      p.age >= 24 &&
+      p.age <= 27 &&
+      headroom >= 8 &&
+      (isBenchStagnant || poor1stPerf || injHist >= 2 || workEthic < 50) &&
+      rng.next() < (injHist >= 2 ? 0.36 : isBenchStagnant ? 0.28 : 0.24)
+    ) {
+      // 현실적 유망주 정체·도태 리스크 (출전 부족·부진·반복 부상·훈련 태도 미흡 시 POT 완만 하향)
+      const potTrim = injHist >= 2 || (isBenchStagnant && workEthic < 52) ? -2 : -1;
+      evolvePlayerOotpSubRatingsInPlace({
+        player: p,
+        season: nextSeasonNum,
+        date: `${nextSeasonNum}-02-15`,
+        ovrDelta: 0,
+        potDelta: potTrim,
+        reason: isBenchStagnant
+          ? '1군 출전 기회 부족으로 비시즌 잠재력 정체'
+          : injHist >= 2
+            ? '반복 부상 영향 비시즌 잠재력 정체'
+            : '실전 부진·성장 한계로 비시즌 잠재력 조정',
+        rng,
+      });
+      p.potentialTrend = '정체';
+    } else if (p.age <= 23 && injHist >= 2 && rng.next() < 0.32) {
       evolvePlayerOotpSubRatingsInPlace({
         player: p,
         season: nextSeasonNum,

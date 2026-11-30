@@ -690,6 +690,23 @@ function reconcileAiFirstTeamRosterInPlace(
   const minFirstPitOvr =
     firstPitchers.length > 0 ? Math.min(...firstPitchers.map((p) => p.ability)) : 60;
 
+  const isHotFuturesProspect = (p: Player): boolean => {
+    if (p.age > 24 || p.potential < 74) return false;
+    const fs = p.futuresStats;
+    if (!fs) return false;
+    if (p.role === '타자') {
+      if (fs.G < 12 || fs.AB < 36) return false;
+      const bb = fs.BB ?? Math.round(fs.AB * 0.09);
+      const pa = Math.max(1, fs.PA ?? fs.AB + bb);
+      const obp = (fs.H + bb) / pa;
+      const slg = (fs.H + (fs.B2 ?? 0) + (fs.B3 ?? 0) * 2 + fs.HR * 3) / Math.max(1, fs.AB);
+      return obp + slg >= 0.84;
+    }
+    if (fs.outs < 30) return false;
+    const era = calcERA(fs.ER, fs.outs);
+    return era !== null && era <= 2.95;
+  };
+
   const recallCandidates = allTeamPlayers
     .filter((p) => {
       if (p.rosterTier !== '2군' || p.injury || !canPlayerAppearInFirstTeam(p)) return false;
@@ -697,6 +714,7 @@ function reconcileAiFirstTeamRosterInPlace(
       const minSameRole = p.role === '타자' ? minFirstBatOvr : minFirstPitOvr;
       if (isForeign && p.ability >= 66) return true;
       if (p.ability >= 73) return true;
+      if (isHotFuturesProspect(p) && p.ability >= minSameRole + 1) return true;
       return p.ability >= minSameRole + 4;
     })
     .sort((a, b) => b.ability - a.ability)
@@ -764,10 +782,61 @@ function reconcileAiFirstTeamRosterInPlace(
   // 2) 5인 선발 로테이션 정원 보장
   ensureAiFiveManRotationInPlace(career, tid);
 
-  // 3) KBO 공식 1군 엔트리 정원(28명 / 9월 확대 33명) 초과분 자동 2군 말소
+  // 3) KBO 공식 1군 엔트리 정원(28명 / 9월 확대 33명) 관리:
+  //    9월 확대 엔트리(33명) 진입 시 빈 자리에 2군 핵심 유망주를 자동 콜업해 1군 실전 기회 제공
   const cap = getKboFirstTeamCapForDate(dateStr);
   const targetMaxPitchers = cap >= 33 ? 16 : 14;
   const targetMaxBatters = cap >= 33 ? 17 : 15;
+
+  if (cap >= 33) {
+    const activeNow = allTeamPlayers.filter((p) => p.rosterTier === '1군');
+    const openSlots = cap - activeNow.length;
+    if (openSlots > 0) {
+      let curPit = activeNow.filter((p) => p.role === '투수').length;
+      let curBat = activeNow.filter((p) => p.role === '타자').length;
+      const septPool = allTeamPlayers
+        .filter(
+          (p) =>
+            p.rosterTier === '2군' &&
+            !p.injury &&
+            canPlayerAppearInFirstTeam(p) &&
+            (p.age <= 25 || p.ability >= 65)
+        )
+        .sort((a, b) => {
+          const scoreA =
+            a.ability +
+            (a.age <= 24 ? (a.potential - a.ability) * 0.45 + 4 : 0) +
+            (isHotFuturesProspect(a) ? 6 : 0);
+          const scoreB =
+            b.ability +
+            (b.age <= 24 ? (b.potential - b.ability) * 0.45 + 4 : 0) +
+            (isHotFuturesProspect(b) ? 6 : 0);
+          return scoreB - scoreA;
+        });
+
+      let added = 0;
+      for (const sp of septPool) {
+        if (added >= openSlots) break;
+        if (sp.role === '투수' && curPit >= targetMaxPitchers) continue;
+        if (sp.role === '타자' && curBat >= targetMaxBatters) continue;
+        sp.rosterTier = '1군';
+        sp.gameDayActive = true;
+        if (sp.role === '투수') {
+          if (!t.rotationOrder.includes(sp.id) && !t.bullpenOrder.includes(sp.id)) {
+            sp.pitchRole = sp.pitchRole === '선발' ? '롱릴리프' : (sp.pitchRole ?? '추격조');
+            t.bullpenOrder.push(sp.id);
+          }
+          curPit++;
+        } else {
+          if (!t.lineupOrder.includes(sp.id) && !t.benchOrder.includes(sp.id)) {
+            t.benchOrder.push(sp.id);
+          }
+          curBat++;
+        }
+        added++;
+      }
+    }
+  }
 
   let guard = 0;
   while (guard < 20) {
@@ -1985,40 +2054,61 @@ function runTenGameGrowthEvaluation(
       let playingTimeNote = '';
       let isFuturesOnly = false;
 
+      const isFuturesDevEligible =
+        (p.rosterTier === '2군' || p.rosterTier === '육성') &&
+        (p.age <= 25 || (p.growthCurveProfile === '대기만성' && p.age <= 27)) &&
+        p.potential - p.ability >= 4 &&
+        p.ability < 72;
+
       if (p.role === '타자') {
         const b = p.stats as BatterStats;
         const pa = b.PA ?? p.ktSeriesBatting?.PA ?? 0;
-        if (pa >= 30) {
+        if (pa >= 25) {
           const src = b.PA !== null ? b : p.ktSeriesBatting!;
           const ops = calcOPS(src) ?? 0.72;
           qualifiedSample = true;
-          perfScore = (ops - 0.75) * 9.0;
+          perfScore = (ops - 0.74) * 9.0;
           sampleText = `${pa}타석 OPS .${Math.round(ops * 1000)}`;
-          playingTimeNote = pa >= 60 ? '1군 주전 출장' : '1군 출장 기회';
-        } else if (p.rosterTier === '2군' && p.age <= 24 && p.potential - p.ability >= 6 && p.ability < 66) {
-          // 2군 육성은 완만한 점진 성장으로 제한 (자동 +6 인플레이션 방지 · 1군 실전 검증 필요)
-          qualifiedSample = teamGames % 30 === 0;
-          isFuturesOnly = true;
-          perfScore = 0.25 + (p.trainingFocus ? 0.2 : 0);
-          sampleText = `2군 육성 훈련 (${teamGames}G 구간)`;
-          playingTimeNote = '2군 집중 육성';
+          playingTimeNote = pa >= 60 ? '1군 주전 출장' : '1군 실전 출장';
+        } else if (isFuturesDevEligible && teamGames % 20 === 0) {
+          const fs = p.futuresStats;
+          const futG = fs?.G ?? 0;
+          const futAb = fs?.AB ?? 0;
+          if (fs && (futG >= 8 || futAb >= 24)) {
+            const fBb = fs.BB ?? Math.round(futAb * 0.09);
+            const fPa = Math.max(1, fs.PA ?? futAb + fBb);
+            const fObp = (fs.H + fBb) / fPa;
+            const fSlg = (fs.H + (fs.B2 ?? 0) + (fs.B3 ?? 0) * 2 + fs.HR * 3) / Math.max(1, futAb);
+            const fOps = Math.max(0.4, Math.min(1.3, fObp + fSlg));
+            qualifiedSample = true;
+            isFuturesOnly = true;
+            // 실제 2군 퓨처스 성적 반영 (성적이 좋을수록 빠른 육성, 부진하면 정체)
+            perfScore = (fOps - 0.72) * 5.2 + (p.trainingFocus ? 0.25 : 0);
+            sampleText = `2군 ${futG}G OPS .${Math.round(fOps * 1000)}`;
+            playingTimeNote = p.rosterTier === '육성' ? '육성 실전 경기' : '2군 실전 육성';
+          }
         }
       } else {
         const ps = p.stats as PitcherStats;
         const outs = ps.outs ?? 0;
-        if (outs >= 30) {
+        if (outs >= 24) {
           const era = calcERA(ps.ER, outs) ?? 4.2;
           const whip = calcWHIP(ps.H, ps.BB, outs) ?? 1.35;
           qualifiedSample = true;
           perfScore = (4.2 - era) * 0.8 + (1.36 - whip) * 1.8;
           sampleText = `${formatIP(outs)}이닝 ERA ${era.toFixed(2)}`;
           playingTimeNote = outs >= 60 ? '1군 주축 등판' : '1군 마운드 출장';
-        } else if (p.rosterTier === '2군' && p.age <= 24 && p.potential - p.ability >= 6 && p.ability < 66) {
-          qualifiedSample = teamGames % 30 === 0;
-          isFuturesOnly = true;
-          perfScore = 0.25 + (p.trainingFocus ? 0.2 : 0);
-          sampleText = `2군 투구 훈련 (${teamGames}G 구간)`;
-          playingTimeNote = '2군 집중 육성';
+        } else if (isFuturesDevEligible && teamGames % 20 === 0) {
+          const fs = p.futuresStats;
+          const futOuts = fs?.outs ?? 0;
+          if (fs && futOuts >= 21) {
+            const fEra = calcERA(fs.ER, futOuts) ?? 4.2;
+            qualifiedSample = true;
+            isFuturesOnly = true;
+            perfScore = (4.2 - fEra) * 0.65 + (p.trainingFocus ? 0.25 : 0);
+            sampleText = `2군 ${formatIP(futOuts)}이닝 ERA ${fEra.toFixed(2)}`;
+            playingTimeNote = p.rosterTier === '육성' ? '육성 실전 등판' : '2군 실전 육성';
+          }
         }
       }
 
@@ -2079,8 +2169,9 @@ function runTenGameGrowthEvaluation(
 
       let delta = 0;
       if (isFuturesOnly) {
-        // 2군 훈련은 시즌 최대 +2~3 완만 성장 (과도한 2군 폭풍 성장 및 리그 인플레이션 방지)
-        if (combined >= 1.35 && p.seasonRatingDelta < 3 && p.ability < 66) delta = 1;
+        // 2군·육성 실전 성장: 성적·훈련·코칭 반영해 1군 승격 가능선(OVR 71)까지 시즌 최대 +4 점진 성장 (72+ 도약은 1군 검증 필요)
+        if (combined >= 2.2 && p.seasonRatingDelta <= 2 && p.ability < 64 && headroom >= 10) delta = 2;
+        else if (combined >= 1.1 && p.seasonRatingDelta < 4 && p.ability < 72) delta = 1;
       } else {
         // OVR 80+ 최상위 구간일수록 추가 상승 기준을 높여 다시즌 리그 엘리트 인플레이션 방지
         const posThreshold =
