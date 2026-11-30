@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   getPlayerPortraitIdentityKey,
   getPlayerUniformKey,
-  resolvePlayerPortraitAsync,
   resolvePlayerPortraitSync,
 } from '../engine/playerPortraitEngine';
 import { Player } from '../types/kbo';
@@ -25,9 +24,9 @@ const SIZE_CLASSES: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
 
 /**
  * 선수 프로필 사진 컴포넌트 (선수단 명단 · 선수 카드 · 선수 상세 정보 공용)
- * - 등록된 실존 선수: 선수 고유 ID에 연결된 투명 PNG 프로필 사진 최우선 적용
- * - 트레이드·FA 이적·상무 입대·해외 복귀 시 실존 선수 얼굴은 유지하고 새 구단 모자·유니폼을 실시간 Canvas 합성
- * - 미등록 선수 · 가상 신인 · 외국인 · 생성 선수 · 로딩 실패 시: 배경 없는 구단 유니폼 기본 실루엣 표시
+ * - 등록된 실존 선수 및 국가별 가상 외국인·아시아쿼터 선수: 투명 PNG 프로필 사진 최우선 적용
+ * - 미등록 선수 · 가상 신인 · 생성 선수 · 로딩 실패 시: 배경 없는 구단 유니폼 기본 실루엣 표시
+ * - 트레이드·FA 이적·군입대 시 실루엣 모자와 유니폼 및 우측 상단 구단 배지 자동 전환
  */
 export const PlayerPortrait: React.FC<PlayerPortraitProps> = React.memo(({
   player,
@@ -39,53 +38,18 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = React.memo(({
   const uniformKey = getPlayerUniformKey(player);
   const resolved = resolvePlayerPortraitSync(player);
   const [imgFailed, setImgFailed] = useState(false);
-  const [swappedSrc, setSwappedSrc] = useState<string | null>(
-    resolved.needsUniformSwap && resolved.fromCache ? resolved.src : null
-  );
 
   useEffect(() => {
     setImgFailed(false);
-    if (!resolved.needsUniformSwap) {
-      setSwappedSrc(null);
-      return;
-    }
-    if (resolved.fromCache) {
-      setSwappedSrc(resolved.src);
-      return;
-    }
-    setSwappedSrc(null);
-    let cancelled = false;
-    void resolvePlayerPortraitAsync(player).then((asyncRes) => {
-      if (!cancelled && asyncRes.src) {
-        setSwappedSrc(asyncRes.src);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    identityKey,
-    uniformKey,
-    player.uniformNumber,
-    player.licensedPhotoUrl,
-    resolved.cacheKey,
-    resolved.needsUniformSwap,
-    resolved.fromCache,
-    resolved.src,
-  ]);
+  }, [identityKey, uniformKey, player.uniformNumber, player.licensedPhotoUrl, resolved.src]);
 
-  const activeSrc = imgFailed
-    ? resolved.fallbackSilhouetteSrc
-    : resolved.needsUniformSwap
-      ? (swappedSrc ?? resolved.src)
-      : resolved.src;
+  const activeSrc = imgFailed ? resolved.fallbackSilhouetteSrc : resolved.src;
   const isSilhouette = imgFailed || resolved.sourceType === 'silhouette';
-  const isUniformSwapped = !imgFailed && resolved.needsUniformSwap && Boolean(swappedSrc);
   const isTransparentPortrait =
     isSilhouette ||
     (resolved.sourceType === 'licensed_real' &&
       !imgFailed &&
-      (/\.png(\?.*)?$/i.test(activeSrc) || /^data:image\/(png|webp);/i.test(activeSrc)));
+      /\.png(\?.*)?$/i.test(resolved.src));
 
   const badgeText = imgFailed ? '기본 실루엣' : resolved.badgeLabel;
 
@@ -94,7 +58,6 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = React.memo(({
       data-testid={size === 'xs' ? 'player-list-portrait' : 'player-detail-portrait'}
       data-portrait-source={imgFailed ? 'error_silhouette' : resolved.sourceType}
       data-portrait-uniform={uniformKey}
-      data-portrait-swapped={isUniformSwapped ? 'true' : 'false'}
       className={`relative shrink-0 ${SIZE_CLASSES[size]} overflow-hidden select-none ${
         isTransparentPortrait
           ? size === 'xs'
@@ -104,9 +67,7 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = React.memo(({
       }`}
       title={
         !isSilhouette
-          ? isUniformSwapped
-            ? `${player.name} 이적 프로필 (${resolved.targetUniformKey} 유니폼 합성 · 원본 ${resolved.sourceClubKey ?? 'KBO'})`
-            : `${player.name} 실존 선수 프로필 (${resolved.license ?? 'CC'} · ${resolved.credit ?? '공식 프로필'})`
+          ? `${player.name} 프로필 (${resolved.license ?? 'CC'} · ${resolved.credit ?? '공식 프로필'})`
           : `${player.name} 기본 선수 실루엣 (${uniformKey} 유니폼)`
       }
     >
@@ -126,11 +87,9 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = React.memo(({
       {showSourceTag && (
         <div
           className={`absolute bottom-0 inset-x-0 px-1 py-0.5 text-[9px] font-bold text-center tracking-tight truncate ${
-            isUniformSwapped
-              ? 'bg-indigo-950/85 text-indigo-100'
-              : !isSilhouette
-                ? 'bg-emerald-950/80 text-emerald-200'
-                : 'bg-slate-900/70 text-slate-100'
+            !isSilhouette
+              ? 'bg-emerald-950/80 text-emerald-200'
+              : 'bg-slate-900/70 text-slate-100'
           }`}
         >
           {badgeText}
