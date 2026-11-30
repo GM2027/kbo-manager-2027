@@ -38,7 +38,8 @@ import {
   PRESS_CONFERENCES,
   PressConferenceId,
 } from '../engine/teamMoraleMediaEngine';
-import { CareerSave, GmMeetingAction, NewsArticle, TeamId } from '../types/kbo';
+import { CareerSave, GmMeetingAction, NewsArticle, Player, TeamId } from '../types/kbo';
+import { getBreakoutStatusBadge } from '../engine/unexpectedStarEngine';
 import { MlbTeamLogo } from './MlbTeamLogo';
 import { TeamLogo } from './TeamLogo';
 
@@ -46,6 +47,7 @@ interface NewsAndEventsViewProps {
   career: CareerSave;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
+  onSelectPlayer?: (playerId: string) => void;
 }
 
 type SubTab = 'news' | 'events' | 'coach' | 'owner';
@@ -54,6 +56,7 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
   career,
   onUpdateCareer,
   onNotify,
+  onSelectPlayer,
 }) => {
   const unresolvedEvents = (career.clubEvents ?? []).filter((e) => !e.resolved);
   const unresolvedComplaints = (career.complaints ?? []).filter((c) => {
@@ -91,6 +94,28 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
     if (newsCategory === 'ALL') return currentSeasonNews;
     return currentSeasonNews.filter((n) => n.category === newsCategory);
   }, [currentSeasonNews, newsCategory]);
+
+  const breakoutSpotlight = useMemo(() => {
+    return Object.values(career.players)
+      .filter((p): p is Player => {
+        if (!p.unexpectedBreakout) return false;
+        if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') return false;
+        if (p.unexpectedBreakout.track === '임시상승세' && p.unexpectedBreakout.completed) return false;
+        return (
+          p.unexpectedBreakout.season === career.season ||
+          (p.unexpectedBreakout.track === '장기각성' && p.unexpectedBreakout.mediaAttention >= 40)
+        );
+      })
+      .sort((a, b) => {
+        const sa = a.unexpectedBreakout!;
+        const sb = b.unexpectedBreakout!;
+        const trackDiff = (sb.track === '장기각성' ? 1 : 0) - (sa.track === '장기각성' ? 1 : 0);
+        if (trackDiff !== 0) return trackDiff;
+        if (sb.mediaAttention !== sa.mediaAttention) return sb.mediaAttention - sa.mediaAttention;
+        return sb.appliedOvrGain - sa.appliedOvrGain;
+      })
+      .slice(0, 6);
+  }, [career.players, career.season]);
 
   const standings = useMemo(() => computeStandings(career.gamesLedger), [career.gamesLedger]);
   const myRow = standings.find((r) => r.teamId === career.playerTeamId);
@@ -244,6 +269,77 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
       {/* TAB 1: NEWS FEED */}
       {subTab === 'news' && (
         <div className="space-y-3">
+          {/* 리그 화제의 각성 · 상승세 스타 요약 카드 */}
+          <div className="bg-white dark:bg-slate-900 border border-amber-500/30 dark:border-amber-500/25 rounded-lg p-3.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{career.season}시즌 리그 화제의 각성 · 상승세 선수</span>
+              </div>
+              <span className="text-[11px] font-mono-stats text-slate-500 dark:text-slate-400">
+                장기각성 {career.unexpectedBreakoutTracker?.majorBreakoutsThisSeason ?? 0}명 · 일시적 상승세{' '}
+                {career.unexpectedBreakoutTracker?.hotStreaksThisSeason ?? 0}명
+              </span>
+            </div>
+            {breakoutSpotlight.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                아직 리그 화제의 각성 선수가 등장하지 않았습니다. 시즌 경기(20경기 이후)가 진행되면 10개 구단 전체에서 낮은 확률로 예상치 못한 스타가 탄생합니다.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-2.5">
+                {breakoutSpotlight.map((pl) => {
+                  const st = pl.unexpectedBreakout!;
+                  const badge = getBreakoutStatusBadge(pl);
+                  const isMajor = st.track === '장기각성';
+                  return (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      onClick={() => onSelectPlayer?.(pl.id)}
+                      className="text-left rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-amber-500/50 px-3 py-2 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <TeamLogo teamId={pl.teamId} size="xs" />
+                          <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                            {pl.name}
+                          </span>
+                          <span className="text-[10px] font-mono-stats text-slate-500">
+                            {pl.position} · {pl.age}세
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                            isMajor
+                              ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/35'
+                              : 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/35'
+                          }`}
+                        >
+                          {badge?.label ?? st.archetype}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] font-mono-stats">
+                        <span className="text-slate-700 dark:text-slate-300">
+                          OVR <strong>{pl.ability}</strong>
+                          {st.appliedOvrGain > 0 && (
+                            <span className="text-emerald-600 dark:text-emerald-400"> (+{st.appliedOvrGain})</span>
+                          )}{' '}
+                          · POT <strong>{pl.potential}</strong>
+                          {st.appliedPotGain > 0 && (
+                            <span className="text-emerald-600 dark:text-emerald-400"> (+{st.appliedPotGain})</span>
+                          )}
+                        </span>
+                        <span className="text-amber-700 dark:text-amber-400 font-bold">
+                          언론 {st.mediaAttention}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-wrap gap-1.5">
             {categories.map((cat) => (
               <button

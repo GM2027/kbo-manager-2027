@@ -60,6 +60,7 @@ import {
 import { CountryFlag, NationalityBadge } from './CountryFlag';
 import {
   applyRecommendedTrainingBatch,
+  autoRebalanceUserClubRoster,
   callUpPlayer,
   computeRecommendedTrainingFocus,
   demotePlayer,
@@ -1679,16 +1680,21 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
           {/* KBO Official Roster (68-man) & Developmental Rules Status Bar */}
           {(() => {
             const quota = getClubRosterQuotaSummary(career, teamId);
+            const curMonth = Number((quota.currentDateIso || '').slice(5, 7)) || 3;
+            const targetFirstCap = curMonth >= 9 && career.phase === 'REGULAR_SEASON' ? 33 : 28;
+            const needsRebalance =
+              quota.officialCount > quota.officialLimit ||
+              quota.firstTeamCount !== targetFirstCap;
             return (
               <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-stats">
                   <span className="font-bold text-slate-900 dark:text-white">
                     KBO 정식선수 정원{' '}
-                    <strong className={quota.officialCount >= quota.officialLimit ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}>
+                    <strong className={quota.officialCount > quota.officialLimit ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}>
                       {quota.officialCount}/{quota.officialLimit}명
                     </strong>{' '}
                     <span className="text-slate-500 font-normal">
-                      (1군 {quota.firstTeamCount} · 2군 {quota.secondTeamCount})
+                      (1군 {quota.firstTeamCount}/{targetFirstCap} · 2군 {quota.secondTeamCount})
                     </span>
                   </span>
                   <span className="text-slate-400">·</span>
@@ -1703,17 +1709,33 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                     </strong>
                   </span>
                 </div>
-                <span
-                  className={`text-[11px] font-bold font-mono-stats ${
-                    quota.isConversionWindowOpen
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-amber-700 dark:text-amber-400'
-                  }`}
-                >
-                  {quota.isConversionWindowOpen
-                    ? `코치 자동 정식전환 가동 중 (5/1 이후 · ${quota.currentDateIso})`
-                    : `정식 전환 5월 1일 개시 대기 · 코치 자동평가 (현재 ${quota.currentDateIso})`}
-                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {needsRebalance && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = autoRebalanceUserClubRoster(career);
+                        onUpdateCareer(res.nextCareer, res.backupSnapshot);
+                        setNotice(res.summary);
+                      }}
+                      className="px-2.5 py-1 rounded text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-colors cursor-pointer"
+                      title="1군 28인(9월 33인) · 정식 68인 정원 · 2포수 체제를 1클릭으로 자동 정비합니다"
+                    >
+                      1군 {targetFirstCap}인 · 정식 68인 자동 정비
+                    </button>
+                  )}
+                  <span
+                    className={`text-[11px] font-bold font-mono-stats ${
+                      quota.isConversionWindowOpen
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-amber-700 dark:text-amber-400'
+                    }`}
+                  >
+                    {quota.isConversionWindowOpen
+                      ? `코치 자동 정식전환 가동 중 (5/1 이후 · ${quota.currentDateIso})`
+                      : `정식 전환 5월 1일 개시 대기 · 코치 자동평가 (현재 ${quota.currentDateIso})`}
+                  </span>
+                </div>
               </div>
             );
           })()}

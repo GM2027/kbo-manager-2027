@@ -2948,6 +2948,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               career={career}
               onUpdateCareer={applyCareerUpdate}
               onNotify={handleNotify}
+              onSelectPlayer={setSelectedPlayerId}
             />
           )}
 

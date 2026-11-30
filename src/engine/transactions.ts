@@ -6533,4 +6533,154 @@ export function switchTwoWayPlayerRole(career: CareerSave, playerId: string): Ca
   return next;
 }
 
+/**
+ * 사용자 구단 1군 정원(28인 / 9월 확대 33인) + KBO 정식 등록선수 정원(68인) + 5선발·2포수 체제 1클릭 자동 정비
+ * - 사용자가 직접 클릭할 때만 실행되며, 임의로 날짜를 경과시키지 않습니다.
+ */
+export function autoRebalanceUserClubRoster(
+  career: CareerSave
+): { nextCareer: CareerSave; backupSnapshot: CareerSave; summary: string } {
+  const backupSnapshot = career;
+  const next: CareerSave = structuredClone(career);
+  const tid = next.playerTeamId;
+  const t = next.teams[tid];
+  const dateIso = getCurrentCareerDate(next).isoDate;
+  const month = Number(dateIso.slice(5, 7)) || 3;
+  const targetFirstCap = month >= 9 && next.phase === 'REGULAR_SEASON' ? 33 : 28;
+  const targetPitchers = targetFirstCap >= 33 ? 16 : 14;
+
+  const getActiveFirst = () =>
+    Object.values(next.players).filter(
+      (p) =>
+        p.teamId === tid &&
+        p.rosterTier === '1군' &&
+        !isMilitaryServing(p.militaryStatus)
+    );
+
+  let calledUp = 0;
+  let demotedTo2nd = 0;
+  let movedToDev = 0;
+
+  // 1) 1군 정원 초과 시 비주전 하위 자원부터 2군 조정 (주전 9인·5선발·마무리·셋업맨·2포수 보호)
+  let trimGuard = 0;
+  while (trimGuard < 24) {
+    trimGuard++;
+    const act = getActiveFirst();
+    if (act.length <= targetFirstCap) break;
+    const actBat = act.filter((p) => p.role === '타자');
+    const actPit = act.filter((p) => p.role === '투수');
+    const preferPit = actPit.length > targetPitchers || (actBat.length <= targetFirstCap - targetPitchers - 1 && actPit.length > 11);
+    const protectedIds = new Set<string>([...t.lineupOrder, ...t.rotationOrder]);
+    const firstCatchers = actBat.filter((p) => p.position === 'C').sort((a, b) => b.ability - a.ability);
+    for (const fc of firstCatchers.slice(0, 2)) protectedIds.add(fc.id);
+
+    const pickDemote = (pool: Player[]) =>
+      pool
+        .filter(
+          (p) =>
+            !protectedIds.has(p.id) &&
+            p.pitchRole !== '마무리' &&
+            p.pitchRole !== '셋업맨'
+        )
+        .sort((a, b) => {
+          const forA = a.category !== '국내' ? 20 : 0;
+          const forB = b.category !== '국내' ? 20 : 0;
+          return a.ability + forA - (b.ability + forB);
+        })[0];
+
+    const demote =
+      (preferPit ? pickDemote(actPit) : pickDemote(actBat)) ??
+      (preferPit ? pickDemote(actBat) : pickDemote(actPit));
+    if (!demote) break;
+    demote.rosterTier = '2군';
+    demote.gameDayActive = false;
+    t.benchOrder = t.benchOrder.filter((id) => id !== demote.id);
+    t.bullpenOrder = t.bullpenOrder.filter((id) => id !== demote.id);
+    demotedTo2nd++;
+  }
+
+  // 2) 1군 정원 미달 시 2군 건강한 상위 자원 콜업 (5선발·2포수 우선 확보)
+  let fillGuard = 0;
+  while (fillGuard < 20) {
+    fillGuard++;
+    const act = getActiveFirst();
+    if (act.length >= targetFirstCap) break;
+    const actPit = act.filter((p) => p.role === '투수').length;
+    const actCatchers = act.filter((p) => p.role === '타자' && p.position === 'C').length;
+    const needCatcher = actCatchers < 2;
+    const wantRole: '투수' | '타자' =
+      needCatcher ? '타자' : actPit < targetPitchers ? '투수' : '타자';
+
+    const pool2 = Object.values(next.players).filter(
+      (p) =>
+        p.teamId === tid &&
+        p.rosterTier === '2군' &&
+        !p.injury &&
+        !isMilitaryServing(p.militaryStatus)
+    );
+    const callup =
+      (needCatcher
+        ? pool2
+            .filter((p) => p.role === '타자' && p.position === 'C' && p.ability >= 52)
+            .sort((a, b) => b.ability - a.ability)[0]
+        : undefined) ??
+      pool2.filter((p) => p.role === wantRole).sort((a, b) => b.ability - a.ability)[0] ??
+      pool2.sort((a, b) => b.ability - a.ability)[0];
+
+    if (!callup) break;
+    callup.rosterTier = '1군';
+    callup.gameDayActive = true;
+    if (callup.role === '투수') {
+      if (t.rotationOrder.length < 5 && (callup.position === 'SP' || callup.pitchRole === '선발')) {
+        callup.pitchRole = '선발';
+        if (!t.rotationOrder.includes(callup.id)) t.rotationOrder.push(callup.id);
+      } else if (!t.rotationOrder.includes(callup.id) && !t.bullpenOrder.includes(callup.id)) {
+        if (callup.pitchRole === '선발') callup.pitchRole = '롱릴리프';
+        t.bullpenOrder.push(callup.id);
+      }
+    } else if (!t.lineupOrder.includes(callup.id) && !t.benchOrder.includes(callup.id)) {
+      t.benchOrder.push(callup.id);
+    }
+    calledUp++;
+  }
+
+  // 3) KBO 정식 등록선수 68명 정원 초과 시 2군 최하위 국내 자원을 육성선수로 자동 전환
+  const officialPlayers = Object.values(next.players).filter(
+    (p) => p.teamId === tid && (p.rosterTier === '1군' || p.rosterTier === '2군')
+  );
+  if (officialPlayers.length > 68) {
+    const overflow = officialPlayers.length - 68;
+    const devCandidates = officialPlayers
+      .filter((p) => p.rosterTier === '2군' && p.category === '국내')
+      .sort((a, b) => a.ability - b.ability || a.potential - b.potential);
+    for (let i = 0; i < Math.min(overflow, devCandidates.length); i++) {
+      devCandidates[i].rosterTier = '육성';
+      devCandidates[i].gameDayActive = false;
+      movedToDev++;
+    }
+  }
+
+  // 4) 선발 타순·9포지션 유일성 및 불펜 보직 정합성 정비
+  assignTeamBullpenRolesInPlace(next, tid, { forceReassign: false });
+  reconcileTeamLineupPositionsInPlace(next, tid);
+  deduplicateAllTeamsUniformNumbersInPlace(next.players);
+
+  const finalFirst = getActiveFirst().length;
+  const finalOfficial = Object.values(next.players).filter(
+    (p) => p.teamId === tid && (p.rosterTier === '1군' || p.rosterTier === '2군')
+  ).length;
+
+  const summary = `로스터 자동 정비 완료 — 1군 ${finalFirst}/${targetFirstCap}명 · 정식 ${finalOfficial}/68명 (콜업 ${calledUp} · 2군조정 ${demotedTo2nd} · 육성전환 ${movedToDev})`;
+  next.transactionLogs.unshift({
+    id: `tx-autorebalance-${Date.now()}`,
+    date: dateIso,
+    type: '엔트리',
+    teamId: tid,
+    summary,
+  });
+  next.version = bumpVersion(next.version);
+  next.updatedAt = new Date().toISOString();
+  return { nextCareer: next, backupSnapshot, summary };
+}
+
 

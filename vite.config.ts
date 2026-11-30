@@ -43,6 +43,11 @@ export default defineConfig(({ command }) => {
                 test: /[\\/]src[\\/]data[\\/](playerMetadata|realKboHistories|kboDraft2026)\.ts$/,
                 priority: 14,
               },
+              {
+                name: 'engine-sim',
+                test: /[\\/]src[\\/]engine[\\/](simulator|franchiseSystems|deepFranchise|gamePlayEngine|batterUsageEngine|pitchingUsageEngine)\.ts$/,
+                priority: 12,
+              },
             ],
           },
         },
