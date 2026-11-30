@@ -38,6 +38,7 @@ import {
 } from './specialFuturesRosters';
 import { emptyBatterStats, emptyPitcherStats } from '../engine/stats';
 import { buildInitialCoachesForMode } from './coachesData';
+import { applyRealisticOpeningLineupsInPlace } from './realisticOpeningLineups';
 import {
   DRAFT_ORDER_2026,
   INITIAL_VIRTUAL_DRAFT_ORDER_2028,
@@ -721,6 +722,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v40_realistic_opening_lineups':
+      return 40;
     case 'v39_roster_ace_rookie_fix':
       return 39;
     case 'v38_2026_midsample_rebalance':
@@ -1997,6 +2000,14 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         }
       }
       career.databaseVersion = 'v39_roster_ace_rookie_fix';
+    }
+
+    // v40: 개막 전(gamesPlayed===0) 기존 세이브의 10개 구단 개막 선발 라인업 현실 KBO 타순·포지션 반영 (진행 중 세이브 타순은 보존)
+    if (getDatabaseVersionRank(career.databaseVersion) < 40) {
+      if (career.gamesPlayed === 0 && career.season === 2027) {
+        applyRealisticOpeningLineupsInPlace(career);
+      }
+      career.databaseVersion = 'v40_realistic_opening_lineups';
     }
 
     // 2026 공식 확정 수상(MVP 김도영 · 신인왕 허인서) 기존 세이브 상시 동기화

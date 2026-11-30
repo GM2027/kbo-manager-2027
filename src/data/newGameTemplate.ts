@@ -26,6 +26,7 @@ import {
 } from './kboTeams';
 import { sanitizePlayerAgeAndServiceYearsInPlace } from './playerMetadata';
 import { buildReal2026SeasonHistorySummary } from './real2026SeasonArchive';
+import { applyRealisticOpeningLineupsInPlace } from './realisticOpeningLineups';
 import { buildAll10TeamsFromV18Dataset, sanitizeCareerOvrPotInPlace } from './v18Importer';
 
 export function createNewCareer(params: {
@@ -61,7 +62,7 @@ export function createNewCareer(params: {
     careerId: `career_${teamId}_${Date.now()}`,
     label: `${teamInfo.name} 2027 · 새 커리어`,
     version: 'v21.2027',
-    databaseVersion: 'v39_roster_ace_rookie_fix',
+    databaseVersion: 'v40_realistic_opening_lineups',
     lockedHistoricalSeasons: [2026],
     isPreservedMaster: false,
     isArchived: false,
@@ -191,6 +192,7 @@ export function createNewCareer(params: {
         .map((p) => p.id);
     }
   }
+  applyRealisticOpeningLineupsInPlace(created);
   reconcileAllTeamsLineupPositionsInPlace(created);
   return created;
 }

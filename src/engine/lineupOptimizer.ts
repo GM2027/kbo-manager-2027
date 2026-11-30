@@ -338,12 +338,18 @@ function scaleMobilityForSlot(val: number, pivot = 34, slope = 2.05): number {
 function scoreBatterForSlot(
   slotOrder: number,
   t: BatterTraitVector,
-  tacticalStyle: CoachTacticalStyle = '밸런스'
+  tacticalStyle: CoachTacticalStyle = '밸런스',
+  assignedPos?: Position
 ): number {
-  const speedScaled = scaleMobilityForSlot(t.speed, 34, 2.05);
-  const bsrScaled = scaleMobilityForSlot(t.baserunning, 38, 1.95);
+  const speedScaled = scaleMobilityForSlot(t.speed, 34, 1.85);
+  const bsrScaled = scaleMobilityForSlot(t.baserunning, 38, 1.80);
   // 발이 매우 느린 거포·포수 유형은 1번·9번 기동형 타순 적합도가 자연스럽게 완화됨 (강제 제외가 아닌 연속 감점)
   const slowLeadoffDrag = t.speed < 50 ? (50 - t.speed) * 0.95 : 0;
+  // 핵심 거포(홈런·장타 최상위)는 1번 리드오프보다 3~4번 클린업이 자연스럽도록 완만한 보정
+  const eliteSluggerLeadoffDrag =
+    t.hrPower >= 88 && t.slugging >= 86 ? (t.hrPower - 84) * 0.75 : 0;
+  const heavyPosLeadoffDrag =
+    assignedPos === '1B' || assignedPos === 'C' || assignedPos === 'DH' ? 5.5 : 0;
 
   let raw: number;
   switch (slotOrder) {
@@ -353,10 +359,12 @@ function scoreBatterForSlot(
         raw =
           t.obp * 0.30 +
           t.eye * 0.14 +
-          t.contact * 0.12 +
-          speedScaled * 0.24 +
+          t.contact * 0.14 +
+          speedScaled * 0.22 +
           bsrScaled * 0.20 -
-          slowLeadoffDrag * 1.15;
+          slowLeadoffDrag * 1.15 -
+          eliteSluggerLeadoffDrag -
+          heavyPosLeadoffDrag;
       } else if (tacticalStyle === '육성·데이터') {
         raw =
           t.obp * 0.38 +
@@ -364,7 +372,9 @@ function scoreBatterForSlot(
           t.contact * 0.14 +
           speedScaled * 0.14 +
           bsrScaled * 0.14 -
-          slowLeadoffDrag * 0.75;
+          slowLeadoffDrag * 0.75 -
+          eliteSluggerLeadoffDrag * 0.8 -
+          heavyPosLeadoffDrag * 0.75;
       } else if (tacticalStyle === '빅볼·공격야구') {
         raw =
           t.obp * 0.34 +
@@ -372,54 +382,59 @@ function scoreBatterForSlot(
           t.gapPower * 0.12 +
           speedScaled * 0.20 +
           bsrScaled * 0.18 -
-          slowLeadoffDrag * 0.9;
+          slowLeadoffDrag * 0.9 -
+          eliteSluggerLeadoffDrag -
+          heavyPosLeadoffDrag;
       } else {
         raw =
           t.obp * 0.34 +
           t.eye * 0.15 +
-          t.contact * 0.13 +
-          speedScaled * 0.20 +
-          bsrScaled * 0.18 -
-          slowLeadoffDrag;
+          t.contact * 0.15 +
+          speedScaled * 0.19 +
+          bsrScaled * 0.17 -
+          slowLeadoffDrag -
+          eliteSluggerLeadoffDrag -
+          heavyPosLeadoffDrag;
       }
       break;
     }
     case 2: {
       // 2번 (테이블 세터): 컨택, 출루율, 삼진 회피 우수 (+ 데이터/빅볼 감독은 강한 2번 장타 가중)
+      const catcher2Drag = assignedPos === 'C' ? 4.0 : 0;
       if (tacticalStyle === '육성·데이터') {
-        raw = t.obp * 0.30 + t.contact * 0.24 + t.slugging * 0.24 + t.avoidK * 0.22;
+        raw = t.obp * 0.30 + t.contact * 0.24 + t.slugging * 0.24 + t.avoidK * 0.22 - catcher2Drag;
       } else if (tacticalStyle === '스몰볼·기동력') {
-        raw = t.contact * 0.32 + t.avoidK * 0.26 + t.obp * 0.24 + bsrScaled * 0.18;
+        raw = t.contact * 0.32 + t.avoidK * 0.26 + t.obp * 0.24 + bsrScaled * 0.18 - catcher2Drag;
       } else if (tacticalStyle === '빅볼·공격야구') {
-        raw = t.contact * 0.28 + t.obp * 0.28 + t.slugging * 0.24 + t.avoidK * 0.20;
+        raw = t.contact * 0.28 + t.obp * 0.28 + t.slugging * 0.24 + t.avoidK * 0.20 - catcher2Drag;
       } else {
-        raw = t.contact * 0.34 + t.obp * 0.32 + t.avoidK * 0.24 + t.slugging * 0.10;
+        raw = t.contact * 0.34 + t.obp * 0.32 + t.avoidK * 0.24 + t.slugging * 0.10 - catcher2Drag;
       }
       break;
     }
     case 3: {
       // 3번 (클린업 트리오): 컨택과 장타력이 모두 우수한 타자
       if (tacticalStyle === '빅볼·공격야구') {
-        raw = t.contact * 0.30 + t.slugging * 0.36 + t.hrPower * 0.12 + t.overallBat * 0.22;
+        raw = t.contact * 0.30 + t.slugging * 0.34 + t.hrPower * 0.12 + t.overallBat * 0.24;
       } else {
-        raw = t.contact * 0.34 + t.slugging * 0.32 + t.overallBat * 0.24 + t.obp * 0.10;
+        raw = t.contact * 0.32 + t.slugging * 0.32 + t.overallBat * 0.26 + t.obp * 0.10;
       }
       break;
     }
     case 4: {
-      // 4번 (클린업 트리오): 홈런 파워와 장타력이 뛰어난 핵심 거포 우선
+      // 4번 (클린업 트리오): 홈런 파워·장타력·종합 타격이 균형 잡힌 핵심 거포 우선
       if (tacticalStyle === '빅볼·공격야구') {
-        raw = t.hrPower * 0.44 + t.slugging * 0.28 + t.overallBat * 0.16 + t.rbiClutch * 0.12;
+        raw = t.hrPower * 0.38 + t.slugging * 0.26 + t.overallBat * 0.24 + t.rbiClutch * 0.12;
       } else if (tacticalStyle === '스몰볼·기동력') {
-        raw = t.hrPower * 0.36 + t.slugging * 0.28 + t.overallBat * 0.20 + t.rbiClutch * 0.16;
+        raw = t.hrPower * 0.32 + t.slugging * 0.26 + t.overallBat * 0.26 + t.rbiClutch * 0.16;
       } else {
-        raw = t.hrPower * 0.40 + t.slugging * 0.28 + t.overallBat * 0.18 + t.rbiClutch * 0.14;
+        raw = t.hrPower * 0.34 + t.slugging * 0.26 + t.overallBat * 0.26 + t.rbiClutch * 0.14;
       }
       break;
     }
     case 5: {
       // 5번 (클린업 트리오): 장타력과 컨택이 우수한 타자
-      raw = t.slugging * 0.36 + t.contact * 0.28 + t.rbiClutch * 0.20 + t.hrPower * 0.16;
+      raw = t.slugging * 0.34 + t.contact * 0.26 + t.overallBat * 0.22 + t.rbiClutch * 0.18;
       break;
     }
     case 6: {
@@ -429,33 +444,38 @@ function scoreBatterForSlot(
     }
     case 7: {
       // 7번 (하위 타선): 타격 능력과 타선 균형
-      raw = t.overallBat * 0.46 + t.contact * 0.28 + t.obp * 0.16 + t.defense * 0.10;
+      raw = t.overallBat * 0.50 + t.contact * 0.28 + t.obp * 0.16 + t.slugging * 0.06;
       break;
     }
     case 8: {
-      // 8번 (하위 타선): 타격·출루·수비 균형
+      // 8번 (하위 타선): 수비 가중치 과다로 주전 유격수·중견수가 8번에 갇히는 현상 방지
       raw =
         tacticalStyle === '투수전·불펜운용'
-          ? t.overallBat * 0.36 + t.obp * 0.22 + t.defense * 0.28 + t.contact * 0.14
-          : t.overallBat * 0.42 + t.obp * 0.22 + t.contact * 0.18 + t.defense * 0.18;
+          ? t.overallBat * 0.48 + t.obp * 0.22 + t.contact * 0.22 + t.defense * 0.08
+          : t.overallBat * 0.50 + t.obp * 0.22 + t.contact * 0.24 + t.defense * 0.04;
       break;
     }
     case 9: {
-      // 9번 (하위 타선 · 상위 연결형): 출루 및 주루 능력 고려해 1~2번과 연결
+      // 9번 (하위 타선 · 상위 연결형): 출루 및 주루 능력 고려해 1~2번과 연결 (순수 거포 9번 배치 억제)
+      const sluggerNineDrag = t.hrPower >= 78 && t.contact < 74 ? 7.5 : 0;
       if (tacticalStyle === '스몰볼·기동력') {
         raw =
           t.obp * 0.28 +
-          speedScaled * 0.30 +
-          bsrScaled * 0.28 +
-          t.contact * 0.14 -
-          slowLeadoffDrag * 0.65;
+          speedScaled * 0.28 +
+          bsrScaled * 0.26 +
+          t.contact * 0.18 -
+          slowLeadoffDrag * 0.65 -
+          sluggerNineDrag -
+          heavyPosLeadoffDrag * 0.5;
       } else {
         raw =
           t.obp * 0.34 +
-          speedScaled * 0.25 +
-          bsrScaled * 0.23 +
-          t.contact * 0.18 -
-          slowLeadoffDrag * 0.55;
+          speedScaled * 0.24 +
+          bsrScaled * 0.22 +
+          t.contact * 0.20 -
+          slowLeadoffDrag * 0.55 -
+          sluggerNineDrag -
+          heavyPosLeadoffDrag * 0.5;
       }
       break;
     }
@@ -487,7 +507,7 @@ export function evaluatePlayerSlotSuitability(
       ? options.oppStarter
       : resolveNextOpponentStarter(career, player.teamId);
   const traits = buildBatterTraits(player, pos, oppStarter);
-  const score = Math.round(scoreBatterForSlot(slotOrder, traits, tacticalStyle));
+  const score = Math.round(scoreBatterForSlot(slotOrder, traits, tacticalStyle, pos));
   return {
     score,
     tierLabel: getBattingOrderTier(slotOrder),
@@ -577,12 +597,12 @@ export function optimizeOrderForFixedNineStarters(
   // 1~2 테이블세터, 3~5 클린업 트리오(3·4번 핵심 비중 강화로 주포가 5번으로 밀리는 왜곡 방지), 6~8 하위, 9번 연결형
   const slotImportanceWeight =
     tacticalStyle === '육성·데이터'
-      ? [1.34, 1.40, 1.44, 1.46, 1.24, 1.00, 0.88, 0.80, 0.85]
+      ? [1.36, 1.42, 1.48, 1.50, 1.28, 1.04, 0.88, 0.76, 0.80]
       : tacticalStyle === '빅볼·공격야구'
-      ? [1.30, 1.34, 1.44, 1.50, 1.26, 1.02, 0.88, 0.80, 0.84]
+      ? [1.32, 1.36, 1.48, 1.54, 1.30, 1.06, 0.88, 0.76, 0.79]
       : tacticalStyle === '스몰볼·기동력'
-      ? [1.40, 1.36, 1.42, 1.44, 1.22, 1.00, 0.88, 0.80, 0.89]
-      : [1.35, 1.35, 1.44, 1.48, 1.24, 1.00, 0.88, 0.80, 0.86];
+      ? [1.42, 1.38, 1.46, 1.48, 1.26, 1.04, 0.88, 0.76, 0.84]
+      : [1.36, 1.38, 1.48, 1.52, 1.28, 1.04, 0.88, 0.76, 0.80];
 
   // Exact Bitmask DP for optimal 1-to-1 assignment across slots 1..n
   const maskCount = 1 << n;
@@ -606,7 +626,9 @@ export function optimizeOrderForFixedNineStarters(
     for (let i = 0; i < n; i++) {
       if ((mask & (1 << i)) !== 0) continue;
       const nextMask = mask | (1 << i);
-      const val = dp[mask] + scoreBatterForSlot(slotOrder, traitsList[i], tacticalStyle) * w;
+      const val =
+        dp[mask] +
+        scoreBatterForSlot(slotOrder, traitsList[i], tacticalStyle, starters[i].assignedPos) * w;
       if (val > dp[nextMask]) {
         dp[nextMask] = val;
         parentPlayer[nextMask] = i;
@@ -628,9 +650,12 @@ export function optimizeOrderForFixedNineStarters(
     let base = 0;
     const orderedTraits: BatterTraitVector[] = [];
     for (let s = 0; s < orderIdxs.length; s++) {
-      const tr = traitsList[orderIdxs[s]];
+      const idx = orderIdxs[s];
+      const tr = traitsList[idx];
       orderedTraits.push(tr);
-      base += scoreBatterForSlot(s + 1, tr, tacticalStyle) * (slotImportanceWeight[s] ?? 1.0);
+      base +=
+        scoreBatterForSlot(s + 1, tr, tacticalStyle, starters[idx].assignedPos) *
+        (slotImportanceWeight[s] ?? 1.0);
     }
     return base + computeHandednessSynergyScore(orderedTraits);
   };
@@ -669,7 +694,9 @@ export function optimizeOrderForFixedNineStarters(
       keyFactors: '종합 타격',
     };
     lineupPositions[starter.player.id] = starter.assignedPos;
-    const score = Math.round(scoreBatterForSlot(spec.order, traits, tacticalStyle));
+    const score = Math.round(
+      scoreBatterForSlot(spec.order, traits, tacticalStyle, starter.assignedPos)
+    );
     return {
       order: spec.order,
       tierLabel: spec.tierLabel,
@@ -769,10 +796,16 @@ export function optimizeBattingLineup(
       : 0.22;
 
   const scorePlayerAtFieldSlot = (p: Player, slot: Position): number => {
-    const batVal = scoreCandidateOffense(p);
+    const batVal = scoreCandidateOffense(p) + (p.category === '외국인' ? 4.5 : 0);
     if (slot === 'DH') {
-      const defWeight = p.position === 'DH' ? 11.0 : p.position === '1B' || p.position === 'LF' ? 2.8 : 0;
-      return batVal * 1.06 + defWeight;
+      const defWeight =
+        p.position === 'DH'
+          ? 11.0
+          : p.position === '1B' || p.position === 'LF'
+            ? 2.8
+            : 0;
+      const vetDhBonus = p.age >= 35 ? 3.5 : 0;
+      return batVal * 1.06 + defWeight + vetDhBonus;
     }
     const prof = getPositionProficiency(p, slot);
     const eff = computeEffectiveFieldingAtPosition(p, slot);
