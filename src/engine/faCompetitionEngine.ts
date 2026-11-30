@@ -1,5 +1,6 @@
 import { isMilitaryServing } from './militaryEngine';
 import { KBO_TEAMS, MLB_CLUBS, TEAM_IDS } from '../data/kboTeams';
+import { ensurePlayerUniformNumberUniqueInPlace } from '../data/playerMetadata';
 import {
   BatterStats,
   CareerSave,
@@ -1761,6 +1762,7 @@ function finalizeAiClubFaSigningInPlace(
   p.formerTeamId = undefined;
   p.rosterTier = '1군';
   p.gameDayActive = true;
+  ensurePlayerUniformNumberUniqueInPlace(career.players, p);
   p.signedAsFaSeason = faCycleSeason;
   p.morale = '만족';
   p.dissatisfaction = Math.min(p.dissatisfaction ?? 15, 18);
@@ -1876,6 +1878,7 @@ function finalizeAiClubFaSigningInPlace(
           compPlayer.teamId = fromTeamId;
           compPlayer.rosterTier = compPlayer.ability >= 71 ? '1군' : '2군';
           compPlayer.gameDayActive = compPlayer.rosterTier === '1군';
+          ensurePlayerUniformNumberUniqueInPlace(career.players, compPlayer);
           compPlayer.clubTenureSeasons = 1;
           compPlayer.faCompensationTransferredSeason = faCycleSeason;
           appendPlayerTeamHistoryInPlace(compPlayer, fromTeamId, faCycleSeason, `${p.name} FA 보상선수`, {

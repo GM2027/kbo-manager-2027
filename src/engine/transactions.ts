@@ -33,7 +33,9 @@ import {
 import {
   allocateTeamUniformNumber,
   commitSeasonStatsToCareer,
+  deduplicateAllTeamsUniformNumbersInPlace,
   ensurePlayerRichMetadata,
+  ensurePlayerUniformNumberUniqueInPlace,
 } from '../data/playerMetadata';
 import { getKboMinSalaryBillion, sanitizeCareerOvrPotInPlace } from '../data/v18Importer';
 import {
@@ -2184,6 +2186,7 @@ export function executeTradeProposal(
     p.clubTenureSeasons = 1;
     p.acquiredRound = next.gamesPlayed;
     p.acquiredSeason = next.season;
+    ensurePlayerUniformNumberUniqueInPlace(next.players, p);
     resetPlayerDissatisfactionOnTransferInPlace(next, p, '트레이드');
     appendPlayerTeamHistoryInPlace(p, toTeam, next.season, `${fromTeam}→${toTeam} 트레이드`, {
       transferDate: tradeDateIso,
@@ -4720,7 +4723,12 @@ export function advanceToNextSeason(career: CareerSave): {
   rolloverUnexpectedBreakoutsForNewSeasonInPlace(next, nextSeasonNum, rng);
 
   for (const p of Object.values(next.players)) {
-    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') continue;
+    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') {
+      if (p.futuresStats && (p.futuresStats.G > 0 || p.futuresStats.outs > 0)) {
+        p.futuresStats = emptyFuturesStats();
+      }
+      continue;
+    }
 
     // #6: Permanently commit finished season stats into careerStats & update recent3YrScore BEFORE wiping stats
     ensurePlayerRichMetadata(p);
@@ -4841,15 +4849,17 @@ export function advanceToNextSeason(career: CareerSave): {
     baseGrowthProb += (workEthic - 60) * 0.004 + (coachDev - 74) * 0.004;
     baseGrowthProb = Math.max(0.08, Math.min(0.88, baseGrowthProb));
 
-    // OVR 80+ 최상위 구간 인플레이션 방지: 고구간일수록 비시즌 자연 상승 확률 완만 축소
+    // OVR 78+ 최상위 구간 인플레이션 방지: 고구간일수록 비시즌 자연 상승 확률 엄격 축소
     const growthProb =
-      p.ability >= 86
-        ? baseGrowthProb * 0.20
+      p.ability >= 85
+        ? baseGrowthProb * 0.08
         : p.ability >= 82
-          ? baseGrowthProb * 0.42
-          : p.ability >= 78
-            ? baseGrowthProb * 0.68
-            : baseGrowthProb;
+          ? baseGrowthProb * 0.18
+          : p.ability >= 80
+            ? baseGrowthProb * 0.32
+            : p.ability >= 78
+              ? baseGrowthProb * 0.55
+              : baseGrowthProb;
     const agingOffset = curve === '철강왕' ? 2 : curve === '대기만성' ? 1 : curve === '조기개화' ? -1 : 0;
 
     if (p.age <= growthMaxAge && headroom >= 2 && rng.next() < growthProb) {
@@ -5050,6 +5060,7 @@ export function advanceToNextSeason(career: CareerSave): {
       p.rosterTier = p.ability >= 70 ? '1군' : '2군';
       p.gameDayActive = p.rosterTier === '1군';
       p.signedAsFaSeason = nextSeasonNum;
+      ensurePlayerUniformNumberUniqueInPlace(next.players, p);
       const years =
         p.age >= 37
           ? 1
@@ -5144,6 +5155,7 @@ export function advanceToNextSeason(career: CareerSave): {
   // #12, #23 Sangmu discharges (1.5yr) & mandatory military enlistments for age 26-27 unexempted domestic players + #31 HOF inductions
   const dischargedList = processSangmuDischarges(next, rng, `${nextSeasonNum}-03-02`);
   processMandatorySangmuEnlistments(next, rng, `${nextSeasonNum}-03-05`);
+  deduplicateAllTeamsUniformNumbersInPlace(next.players);
   inductRetiredLegendsToHof(next, retiredPlayers);
   ensureDeepFranchiseState(next);
 

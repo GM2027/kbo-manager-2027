@@ -79,6 +79,7 @@ import {
   applyRealPlayerMetadataAndNumbers,
   enforceNoRetiredUniformNumbers,
   ensurePlayerRichMetadata,
+  ensurePlayerUniformNumberUniqueInPlace,
   getLiveCareerStats,
   REAL_KBO_HISTORICAL_LEGENDS,
   REAL_KBO_RETIRED_NUMBERS,
@@ -808,16 +809,23 @@ export function simulateFuturesSeriesAndRehab(
     return roster.length > 0 ? roster.reduce((s, p) => s + p.ability, 0) / roster.length : 63;
   };
 
+  // KBO 퓨처스리그 정규시즌 정원: 팀당 114경기 상한 (현실 110~116경기 수준 유지 · 재활/전역은 상시 진행)
+  const MAX_FUTURES_REGULAR_GAMES = 114;
+
   for (const [teamA, teamB] of matchups) {
     const rosterA = getFuturesRoster(teamA);
     const rosterB = getFuturesRoster(teamB);
     const avgA = getFuturesStrength(teamA, rosterA);
     const avgB = getFuturesStrength(teamB, rosterB);
 
+    const remainingA = Math.max(0, MAX_FUTURES_REGULAR_GAMES - standings[teamA].games);
+    const remainingB = Math.max(0, MAX_FUTURES_REGULAR_GAMES - standings[teamB].games);
+    const gamesInSeries = Math.min(3, remainingA, remainingB);
+
     let winsA = 0;
     let winsB = 0;
 
-    for (let g = 0; g < 3; g++) {
+    for (let g = 0; g < gamesInSeries; g++) {
       const aWinProb = Math.max(0.28, Math.min(0.72, 0.5 + (avgA - avgB) * 0.025));
       const roll = rng.next();
       standings[teamA].games += 1;
@@ -836,13 +844,13 @@ export function simulateFuturesSeriesAndRehab(
       }
     }
 
-    const updateFuturesTeam = (roster: Player[], wins: number) => {
+    const updateFuturesTeam = (roster: Player[], wins: number, seriesGames: number) => {
       for (const p of roster) {
         if (p.injury && p.injury.daysRemaining > 4) continue;
         if (!p.futuresStats) p.futuresStats = emptyFuturesStats();
         const fs = p.futuresStats;
 
-        // Rehab game countdown
+        // Rehab game countdown (퓨처스 정규시즌 종료 후에도 재활 점검은 정상 진행)
         if (p.rehabGamesLeft && p.rehabGamesLeft > 0) {
           p.rehabGamesLeft = Math.max(0, p.rehabGamesLeft - 2);
           p.form = Math.min(2, p.form + 1);
@@ -857,10 +865,23 @@ export function simulateFuturesSeriesAndRehab(
           }
         }
 
+        if (seriesGames <= 0) continue;
+
         if (p.role === '타자') {
           const isKeyFuturesProspect = p.age <= 24 && p.potential >= 70;
-          const gamesPlayedNow = isKeyFuturesProspect ? 3 : rng.int(2, 3);
-          const ab = gamesPlayedNow * (isKeyFuturesProspect ? rng.int(3, 4) : rng.int(3, 4));
+          // 퓨처스 주전 유망주 기준 시즌 ~88~106G / 310~390AB 현실 분포
+          const gamesPlayedNow = Math.min(
+            seriesGames,
+            isKeyFuturesProspect
+              ? rng.next() < 0.85
+                ? rng.int(2, 3)
+                : 1
+              : rng.next() < 0.72
+                ? rng.int(1, 3)
+                : 0
+          );
+          if (gamesPlayedNow <= 0) continue;
+          const ab = gamesPlayedNow * rng.int(3, 4);
           const ob = p.ootpRatings?.batting;
           const eyeFactor = ob ? (ob.eye.cur - 55) * 0.0022 : (p.ability - 62) * 0.0018;
           const bbRate = Math.max(0.05, Math.min(0.18, 0.095 + eyeFactor));
@@ -892,17 +913,27 @@ export function simulateFuturesSeriesAndRehab(
         } else {
           const isStarter = p.pitchRole === '선발' || p.position === 'SP';
           const isKeyFuturesProspect = p.age <= 24 && p.potential >= 70;
+          // 퓨처스 선발 로테이션(주 1회·약 52% 시리즈 등판 -> 시즌 ~18~22GS, ~95~120IP) / 불펜(약 62% 시리즈 1~2G -> ~35~50G, ~45~65IP)
+          const pitchChance = isStarter
+            ? isKeyFuturesProspect
+              ? 0.54
+              : 0.46
+            : isKeyFuturesProspect
+              ? 0.66
+              : 0.56;
+          if (rng.next() >= pitchChance) continue;
           const outs = isStarter
             ? isKeyFuturesProspect
-              ? rng.int(14, 18)
-              : rng.int(12, 17)
+              ? rng.int(13, 17)
+              : rng.int(11, 16)
             : isKeyFuturesProspect
-              ? rng.int(4, 8)
-              : rng.int(3, 7);
+              ? rng.int(3, 6)
+              : rng.int(2, 5);
           const erRate = Math.max(0.15, 0.48 - (p.ability - 63) * 0.015);
           const er = Math.max(0, Math.round((outs / 3) * erRate + (rng.next() - 0.5) * 1.2));
           const so = Math.min(outs, Math.max(1, Math.round((outs / 3) * (0.85 + rng.next() * 0.4))));
-          fs.G += isStarter ? 1 : 2;
+          const appsNow = isStarter ? 1 : outs >= 5 ? 2 : 1;
+          fs.G += appsNow;
           if (isStarter) fs.GS = (fs.GS ?? 0) + 1;
           fs.outs += outs;
           fs.ER += er;
@@ -928,10 +959,12 @@ export function simulateFuturesSeriesAndRehab(
       }
     };
 
-    updateFuturesTeam(rosterA, winsA);
-    updateFuturesTeam(rosterB, winsB);
-    if (teamA === '울산') simulateUlsanWhalesFuturesStats(next, rng, dateStr, winsA);
-    if (teamB === '울산') simulateUlsanWhalesFuturesStats(next, rng, dateStr, winsB);
+    updateFuturesTeam(rosterA, winsA, gamesInSeries);
+    updateFuturesTeam(rosterB, winsB, gamesInSeries);
+    if (gamesInSeries > 0) {
+      if (teamA === '울산') simulateUlsanWhalesFuturesStats(next, rng, dateStr, winsA);
+      if (teamB === '울산') simulateUlsanWhalesFuturesStats(next, rng, dateStr, winsB);
+    }
   }
 
   // Check 1.5-year (216G) Sangmu military discharges during the regular season
@@ -2177,6 +2210,7 @@ export function processSangmuDischarges(
       p.militaryReturnSeason = undefined;
       p.militaryReturnRound = undefined;
       p.rosterTier = '2군';
+      ensurePlayerUniformNumberUniqueInPlace(next.players, p, getTeamRetiredNumbers(next, p.teamId));
       p.ability = Math.min(96, Math.min(p.potential + 1, p.ability + gain));
       p.potential = Math.max(p.potential, p.ability);
       p.morale = '만족';

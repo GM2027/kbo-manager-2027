@@ -2838,6 +2838,107 @@ export function allocateTeamUniformNumber(
 }
 
 /**
+ * 구단 합류·이적·FA·보상선수·드래프트 직후 동일 구단 내 등번호 중복 또는 영구결번 충돌이 있으면 즉시 빈 번호로 조정합니다.
+ */
+export function ensurePlayerUniformNumberUniqueInPlace(
+  players: Record<string, Player>,
+  player: Player,
+  extraRetiredNumbers?: number[]
+): boolean {
+  if (
+    player.rosterTier === '은퇴' ||
+    player.rosterTier === '해외이적' ||
+    player.rosterTier === 'FA'
+  ) {
+    return false;
+  }
+  const retired = new Set<number>([
+    ...(REAL_KBO_RETIRED_NUMBERS[player.teamId] ?? []),
+    ...(extraRetiredNumbers ?? []),
+  ]);
+  const cur = player.uniformNumber;
+  const hasRetiredConflict = cur !== undefined && retired.has(cur);
+  const hasTeammateConflict =
+    cur !== undefined &&
+    Object.values(players).some(
+      (other) =>
+        other.id !== player.id &&
+        other.teamId === player.teamId &&
+        other.rosterTier !== '은퇴' &&
+        other.rosterTier !== '해외이적' &&
+        other.rosterTier !== 'FA' &&
+        other.uniformNumber === cur
+    );
+  if (!hasRetiredConflict && !hasTeammateConflict) return false;
+
+  const prevNum = cur;
+  player.uniformNumber = undefined;
+  const nextNum = allocateTeamUniformNumber(
+    players,
+    player.teamId,
+    player.rosterTier === '육성',
+    undefined,
+    extraRetiredNumbers
+  );
+  player.uniformNumber = nextNum;
+  if (prevNum !== undefined && prevNum !== nextNum) {
+    player.uniformChangeNote = `등번호 중복 조정 (#${prevNum} → #${nextNum})`;
+  }
+  return true;
+}
+
+/**
+ * 전 10개 구단의 현역 선수단 내 등번호 중복을 일괄 정리합니다 (구단 재직 기간·1군·기량 우선권 유지).
+ */
+export function deduplicateAllTeamsUniformNumbersInPlace(
+  players: Record<string, Player>,
+  extraRetiredByTeam?: Partial<Record<TeamId, number[]>>
+): number {
+  let fixed = 0;
+  for (const tid of TEAM_IDS) {
+    const extra = extraRetiredByTeam?.[tid];
+    const retired = new Set<number>([...(REAL_KBO_RETIRED_NUMBERS[tid] ?? []), ...(extra ?? [])]);
+    const clubActive = Object.values(players)
+      .filter(
+        (p) =>
+          p.teamId === tid &&
+          p.rosterTier !== '은퇴' &&
+          p.rosterTier !== '해외이적' &&
+          p.rosterTier !== 'FA' &&
+          typeof p.uniformNumber === 'number'
+      )
+      .sort((a, b) => {
+        // 기존 재직 선수·1군 핵심 우선 보존, 신규 이적/신인 후순위 재배정
+        const tenureDiff = (b.clubTenureSeasons ?? 0) - (a.clubTenureSeasons ?? 0);
+        if (tenureDiff !== 0) return tenureDiff;
+        const tierScore = (p: Player) => (p.rosterTier === '1군' ? 3 : p.rosterTier === '2군' ? 2 : 1);
+        const tierDiff = tierScore(b) - tierScore(a);
+        if (tierDiff !== 0) return tierDiff;
+        return b.ability - a.ability;
+      });
+
+    const seen = new Set<number>();
+    for (const p of clubActive) {
+      const num = p.uniformNumber!;
+      if (retired.has(num) || seen.has(num)) {
+        const prevNum = num;
+        p.uniformNumber = undefined;
+        const nextNum = allocateTeamUniformNumber(players, tid, p.rosterTier === '육성', undefined, extra);
+        p.uniformNumber = nextNum;
+        if (prevNum !== nextNum) {
+          p.uniformChangeNote = `등번호 중복 조정 (#${prevNum} → #${nextNum})`;
+        }
+        seen.add(nextNum);
+        fixed++;
+      } else {
+        seen.add(num);
+      }
+    }
+  }
+  return fixed;
+}
+
+/**
  * 영구결번(KBO 실존 영구결번 + 단장 지정 영구결번)을 현역 선수가 착용하고 있는 경우 즉시 빈 번호로 재배정합니다.
  */
 export function enforceNoRetiredUniformNumbers(

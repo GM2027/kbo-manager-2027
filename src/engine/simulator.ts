@@ -21,6 +21,7 @@ import {
   optimizeBattingLineup,
   optimizeOrderForFixedNineStarters,
 } from './lineupOptimizer';
+import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import {
   applyPositionTrainingProgressInPlace,
   getPositionProficiency,
@@ -589,6 +590,7 @@ export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): voi
           t.lineupPositions = { ...reordered.lineupPositions };
         }
       }
+      reconcileTeamLineupPositionsInPlace(career, tid);
     }
 
     // 3) 부진 선발 로테이션 조정 (ERA > 5.85 또는 컨디션 -2 이하 선발과 대기 SP 교체)
@@ -874,6 +876,9 @@ function reconcileAiFirstTeamRosterInPlace(
     t.rotationOrder = t.rotationOrder.filter((id) => id !== demote.id);
     if (t.lineupPositions) delete t.lineupPositions[demote.id];
   }
+
+  // 4) AI 구단 9명 선발 타순 및 9포지션 유일성 상시 보장 (부상·콜업·말소 후 포지션 중복 방지)
+  reconcileTeamLineupPositionsInPlace(career, tid);
 }
 
 /**
@@ -2175,26 +2180,24 @@ function runTenGameGrowthEvaluation(
       } else {
         // OVR 80+ 최상위 구간일수록 추가 상승 기준을 높여 다시즌 리그 엘리트 인플레이션 방지
         const posThreshold =
-          p.ability >= 88 ? 2.65 : p.ability >= 84 ? 2.20 : p.ability >= 80 ? 1.65 : 1.30;
-        if (combined >= 2.75 && p.age <= 25 && p.ability < 82 && headroom >= 5) delta = 2;
+          p.ability >= 88 ? 3.05 : p.ability >= 84 ? 2.65 : p.ability >= 80 ? 2.15 : 1.35;
+        if (combined >= 2.85 && p.age <= 25 && p.ability < 80 && headroom >= 5) delta = 2;
         else if (combined >= posThreshold && p.age <= 34) delta = 1;
-        else if (combined >= Math.max(1.95, posThreshold + 0.35) && p.age >= 35) delta = 1;
-        else if (combined <= -2.10 && p.age >= 33) delta = -2;
-        else if (combined <= -1.05 || (p.age >= 32 && combined <= -0.95)) delta = -1;
+        else if (combined >= Math.max(2.05, posThreshold + 0.4) && p.age >= 35) delta = 1;
+        else if (combined <= -2.05 && p.age >= 33) delta = -2;
+        else if (combined <= -1.05 || (p.age >= 32 && combined <= -0.85)) delta = -1;
       }
 
       if (delta === 0) continue;
 
-      // 시즌당 최대 변동 폭 제한 (고오버롤 구간일수록 연간 상한 축소: 88+ 최대 +1, 84+ 최대 +2)
+      // 시즌당 최대 변동 폭 제한 (고오버롤 구간일수록 연간 상한 축소: 84+ 최대 +1, 80+ 최대 +2)
       const basePosCap = !isFuturesOnly && perfScore >= 2.2 && p.age <= 24 ? 5 : 4;
       const maxPosCap =
-        p.ability >= 88
+        p.ability >= 84
           ? Math.min(basePosCap, 1)
-          : p.ability >= 84
-          ? Math.min(basePosCap, 2)
           : p.ability >= 80
-          ? Math.min(basePosCap, 3)
-          : basePosCap;
+            ? Math.min(basePosCap, 2)
+            : basePosCap;
       const maxNegCap = p.age >= 35 ? -5 : -4;
       if (p.seasonRatingDelta + delta > maxPosCap) delta = Math.max(0, maxPosCap - p.seasonRatingDelta);
       if (p.seasonRatingDelta + delta < maxNegCap) delta = Math.min(0, maxNegCap - p.seasonRatingDelta);
