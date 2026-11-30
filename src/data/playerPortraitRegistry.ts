@@ -223,6 +223,46 @@ export interface LicensedRealPortraitEntry {
   credit: string;
   license: string;
   sourceUrl?: string;
+  teamFolder?: string;
+}
+
+export type PortraitSourceClubKey = PortraitUniformKey | 'OVERSEAS';
+
+const PORTRAIT_FOLDER_TO_CLUB_KEY: Record<string, PortraitSourceClubKey> = {
+  LG: 'LG',
+  HH: '한화',
+  SS: '삼성',
+  KIA: 'KIA',
+  OB: '두산',
+  SSG: 'SSG',
+  KT: 'KT',
+  LT: '롯데',
+  NC: 'NC',
+  WO: '키움',
+  OVERSEAS: 'OVERSEAS',
+};
+
+/**
+ * 등록된 실존 선수 프로필 사진이 원래 촬영된 구단 키를 추출합니다.
+ * - 이적(트레이드·FA·상무 입대·해외 복귀) 여부 판별에 사용됩니다.
+ */
+export function inferPortraitSourceClubKey(
+  url?: string | null,
+  teamFolder?: string | null
+): PortraitSourceClubKey | null {
+  const folder = teamFolder?.trim().toUpperCase();
+  if (folder && PORTRAIT_FOLDER_TO_CLUB_KEY[folder]) {
+    return PORTRAIT_FOLDER_TO_CLUB_KEY[folder];
+  }
+  if (!url) return null;
+  const match = url.match(/\/portraits\/kbo\/([A-Za-z0-9_-]+)\//i);
+  if (match && match[1]) {
+    const matchedKey = match[1].toUpperCase();
+    if (PORTRAIT_FOLDER_TO_CLUB_KEY[matchedKey]) {
+      return PORTRAIT_FOLDER_TO_CLUB_KEY[matchedKey];
+    }
+  }
+  return null;
 }
 
 /**

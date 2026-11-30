@@ -1,11 +1,21 @@
 import {
   CLUB_UNIFORM_PALETTES,
+  inferPortraitSourceClubKey,
+  PortraitSourceClubKey,
   PortraitUniformKey,
   resolveLicensedRealPlayerPhoto,
 } from '../data/playerPortraitRegistry';
-import { getOrCreateCachedPortrait } from '../storage/portraitCacheStorage';
+import {
+  getMemoryCachedPortrait,
+  getOrCreateCachedPortrait,
+} from '../storage/portraitCacheStorage';
 import { Player } from '../types/kbo';
 import { isMilitaryServing } from './militaryEngine';
+import {
+  composeTransferredPlayerPortrait,
+  getClubUniformBadgeLabel,
+  getTransferCompositeCacheKey,
+} from './portraitUniformCompositor';
 
 const PORTRAIT_SCHEMA_VERSION = 'v2_silhouette_transparent';
 
@@ -109,9 +119,13 @@ export function renderPlayerSilhouetteDataUrl(
 
 export interface ResolvedPlayerPortrait {
   src: string;
+  originalSrc?: string;
   fallbackSilhouetteSrc: string;
   sourceType: 'licensed_real' | 'silhouette';
   uniformKey: PortraitUniformKey;
+  targetUniformKey: PortraitUniformKey;
+  sourceClubKey?: PortraitSourceClubKey | null;
+  needsUniformSwap: boolean;
   cacheKey: string;
   fromCache: boolean;
   badgeLabel: string;
@@ -122,20 +136,60 @@ export interface ResolvedPlayerPortrait {
 /**
  * 선수 프로필 이미지 동기 리졸버 (즉시 표시 · 플리커 방지)
  * - 등록된 실제 선수 프로필 사진이 있으면 최우선 반환
+ * - 이적·FA·군입대·해외복귀로 원본 사진 구단과 현재 소속 구단이 달라지면
+ *   메모리 캐시된 새 구단 유니폼 합성본을 즉시 반환하고, 미캐시 시 비동기 합성을 트리거합니다.
  * - 그 외 모든 선수(미등록 실존 선수·가상 신인·외국인·생성 선수)는 배경 없는 기본 실루엣 반환
  */
 export function resolvePlayerPortraitSync(player: Player): ResolvedPlayerPortrait {
   const identityKey = getPlayerPortraitIdentityKey(player);
   const uniformKey = getPlayerUniformKey(player);
+  const targetUniformKey: PortraitUniformKey =
+    uniformKey === 'RETIRED' ? player.teamId : uniformKey;
   const fallbackSilhouetteSrc = renderPlayerSilhouetteDataUrl(uniformKey, player.uniformNumber);
 
   const licensed = resolveLicensedRealPlayerPhoto(player);
   if (licensed) {
+    const sourceClubKey = inferPortraitSourceClubKey(licensed.url, licensed.teamFolder);
+    const needsUniformSwap = Boolean(
+      sourceClubKey &&
+        sourceClubKey !== targetUniformKey &&
+        uniformKey !== 'RETIRED'
+    );
+
+    if (needsUniformSwap) {
+      const compositeKey = getTransferCompositeCacheKey(
+        identityKey,
+        licensed.url,
+        targetUniformKey,
+        player.uniformNumber
+      );
+      const cachedComposite = getMemoryCachedPortrait(compositeKey);
+      return {
+        src: cachedComposite ?? licensed.url,
+        originalSrc: licensed.url,
+        fallbackSilhouetteSrc,
+        sourceType: 'licensed_real',
+        uniformKey,
+        targetUniformKey,
+        sourceClubKey,
+        needsUniformSwap: true,
+        cacheKey: compositeKey,
+        fromCache: Boolean(cachedComposite),
+        badgeLabel: getClubUniformBadgeLabel(targetUniformKey),
+        credit: licensed.credit,
+        license: licensed.license,
+      };
+    }
+
     return {
       src: licensed.url,
+      originalSrc: licensed.url,
       fallbackSilhouetteSrc,
       sourceType: 'licensed_real',
       uniformKey,
+      targetUniformKey,
+      sourceClubKey,
+      needsUniformSwap: false,
       cacheKey: `${identityKey}::licensed`,
       fromCache: true,
       badgeLabel: '실제 프로필',
@@ -149,6 +203,9 @@ export function resolvePlayerPortraitSync(player: Player): ResolvedPlayerPortrai
     fallbackSilhouetteSrc,
     sourceType: 'silhouette',
     uniformKey,
+    targetUniformKey,
+    sourceClubKey: null,
+    needsUniformSwap: false,
     cacheKey: `sil::${uniformKey}::${player.uniformNumber ?? 'x'}::${PORTRAIT_SCHEMA_VERSION}`,
     fromCache: true,
     badgeLabel: CLUB_UNIFORM_PALETTES[uniformKey]?.key === 'FA' ? 'FA 실루엣' : '기본 실루엣',
@@ -156,7 +213,7 @@ export function resolvePlayerPortraitSync(player: Player): ResolvedPlayerPortrai
 }
 
 /**
- * 선수 프로필 이미지 통합 비동기 리졸버 (호환 API 유지 · 캐싱 지원)
+ * 선수 프로필 이미지 통합 비동기 리졸버 (이적 유니폼 실시간 Canvas 합성 + IndexedDB 영구 캐싱)
  */
 export async function resolvePlayerPortraitAsync(
   player: Player,
@@ -164,7 +221,31 @@ export async function resolvePlayerPortraitAsync(
 ): Promise<ResolvedPlayerPortrait> {
   const syncResult = resolvePlayerPortraitSync(player);
   if (syncResult.sourceType === 'licensed_real') {
-    return syncResult;
+    if (!syncResult.needsUniformSwap || !syncResult.originalSrc) {
+      return syncResult;
+    }
+    if (syncResult.fromCache) {
+      return syncResult;
+    }
+    try {
+      const sourceUrl = syncResult.originalSrc;
+      const { dataUrl, fromCache } = await getOrCreateCachedPortrait(
+        syncResult.cacheKey,
+        () =>
+          composeTransferredPlayerPortrait(
+            sourceUrl,
+            syncResult.targetUniformKey,
+            player.uniformNumber
+          )
+      );
+      return {
+        ...syncResult,
+        src: dataUrl || sourceUrl,
+        fromCache,
+      };
+    } catch {
+      return syncResult;
+    }
   }
 
   const { dataUrl, fromCache } = await getOrCreateCachedPortrait(
