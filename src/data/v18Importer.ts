@@ -721,6 +721,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v37_2026_stats_rebalance_r2':
+      return 37;
     case 'v36_2026_stats_rebalance':
       return 36;
     case 'v35_ovr_pot_balance_patch':
@@ -1846,6 +1848,33 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         ensurePlayerOotpRatingsInPlace(p);
       }
       career.databaseVersion = 'v36_2026_stats_rebalance';
+    }
+
+    // v37: 2026 KBO 공식 성적 2차 대조 기반 26명 OVR/POT 추가 보정 (기존 세이브 1회 안전 마이그레이션)
+    if (getDatabaseVersionRank(career.databaseVersion) < 37) {
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      const v37Targets = new Set([
+        '류현인', '서건창', '조수행', '고명준', '전의산', '김웅빈',
+        '배찬승', '신영우', '전준표', '박시원', '이준혁', '문승원', '이태양', '이건욱',
+        '김영웅', '브룩스', '손아섭', '한유섬', '손호영',
+        '치리노스', '류진욱', '한승혁', '최지민', '원태인', '네일', '후라도',
+      ]);
+      for (const p of Object.values(career.players)) {
+        if (editorTouchedIds.has(p.id) || !v37Targets.has(p.name)) continue;
+        const src = p.v18SourceId ? V18_BY_SOURCE_ID.get(p.v18SourceId) : undefined;
+        if (!src || !src.game_ratings) continue;
+        p.ability = src.game_ratings.overall;
+        p.potential = Math.max(p.ability, src.game_ratings.potential);
+        p.v18Ratings = {
+          overall: p.ability,
+          potential: p.potential,
+          batting: src.game_ratings.batting ? structuredClone(src.game_ratings.batting) : null,
+          pitching: src.game_ratings.pitching ? structuredClone(src.game_ratings.pitching) : null,
+        };
+        p.ootpRatings = undefined;
+        ensurePlayerOotpRatingsInPlace(p);
+      }
+      career.databaseVersion = 'v37_2026_stats_rebalance_r2';
     }
 
     // 2026 공식 확정 수상(MVP 김도영 · 신인왕 허인서) 기존 세이브 상시 동기화
