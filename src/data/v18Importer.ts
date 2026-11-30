@@ -721,6 +721,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v39_roster_ace_rookie_fix':
+      return 39;
     case 'v38_2026_midsample_rebalance':
       return 38;
     case 'v37_2026_stats_rebalance_r2':
@@ -1904,6 +1906,99 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       career.databaseVersion = 'v38_2026_midsample_rebalance';
     }
 
+    // v39: 개막 전(gamesPlayed===0) 기존 세이브의 핵심 에이스 2군 누락 및 저OVR 2027 신인 1군 편성 안전 보정
+    if (getDatabaseVersionRank(career.databaseVersion) < 39) {
+      if (career.gamesPlayed === 0 && career.season === 2027) {
+        const isRaw2027Rookie = (p: Player): boolean =>
+          Boolean((p.v18SourceId?.startsWith('D2027-') || p.draftYear === 2027) && p.ability < 55);
+
+        for (const tid of TEAM_IDS) {
+          const team = career.teams[tid];
+          if (!team) continue;
+          const teamPlayers = Object.values(career.players).filter(
+            (p) =>
+              p.teamId === tid &&
+              p.rosterTier !== 'FA' &&
+              p.rosterTier !== '은퇴' &&
+              p.rosterTier !== '해외이적' &&
+              !isMilitaryServing(p.militaryStatus) &&
+              !p.injury
+          );
+
+          // 1) 2군에 방치된 OVR 75+ 비군복무 투수(손주영·문동주 등)를 1군 최하위 투수와 안전 스왑
+          const buriedAcePitchers = teamPlayers
+            .filter((p) => p.role === '투수' && p.rosterTier === '2군' && p.ability >= 75)
+            .sort((a, b) => b.ability - a.ability);
+          for (const ace of buriedAcePitchers) {
+            const swapOut = teamPlayers
+              .filter(
+                (p) =>
+                  p.role === '투수' &&
+                  p.rosterTier === '1군' &&
+                  p.ability < ace.ability - 3 &&
+                  p.position !== 'CL'
+              )
+              .sort((a, b) => a.ability - b.ability)[0];
+            if (!swapOut) break;
+            swapOut.rosterTier = '2군';
+            swapOut.gameDayActive = false;
+            ace.rosterTier = '1군';
+            ace.gameDayActive = true;
+            const rotIdx = team.rotationOrder.indexOf(swapOut.id);
+            if (rotIdx >= 0) {
+              team.rotationOrder[rotIdx] = ace.id;
+              ace.position = 'SP';
+              ace.pitchRole = '선발';
+            } else {
+              const bpIdx = team.bullpenOrder.indexOf(swapOut.id);
+              if (bpIdx >= 0) {
+                team.bullpenOrder[bpIdx] = ace.id;
+                ace.position = 'RP';
+                ace.pitchRole = '롱릴리프';
+              }
+            }
+          }
+
+          // 2) 1군에 편성된 저OVR(55 미만) 2027 신인(김동주·김민훈 등)을 동일 역할 최상위 2군 자원과 안전 스왑
+          const lowRookiesIn1st = teamPlayers.filter(
+            (p) => p.rosterTier === '1군' && isRaw2027Rookie(p)
+          );
+          for (const rk of lowRookiesIn1st) {
+            const replacement = teamPlayers
+              .filter(
+                (p) =>
+                  p.role === rk.role &&
+                  p.rosterTier === '2군' &&
+                  !isRaw2027Rookie(p) &&
+                  p.ability >= rk.ability + 5
+              )
+              .sort((a, b) => b.ability - a.ability)[0];
+            if (!replacement) continue;
+            rk.rosterTier = '2군';
+            rk.gameDayActive = false;
+            replacement.rosterTier = '1군';
+            replacement.gameDayActive = true;
+            const rotIdx = team.rotationOrder.indexOf(rk.id);
+            if (rotIdx >= 0) {
+              team.rotationOrder[rotIdx] = replacement.id;
+              replacement.position = 'SP';
+              replacement.pitchRole = '선발';
+            }
+            const bpIdx = team.bullpenOrder.indexOf(rk.id);
+            if (bpIdx >= 0) {
+              team.bullpenOrder[bpIdx] = replacement.id;
+              replacement.position = 'RP';
+            }
+            const benchIdx = team.benchOrder.indexOf(rk.id);
+            if (benchIdx >= 0) {
+              team.benchOrder[benchIdx] = replacement.id;
+            }
+          }
+        }
+      }
+      career.databaseVersion = 'v39_roster_ace_rookie_fix';
+    }
+
     // 2026 공식 확정 수상(MVP 김도영 · 신인왕 허인서) 기존 세이브 상시 동기화
     if (career.seasonHistory) {
       const h2026 = career.seasonHistory.find((s) => s.season === 2026);
@@ -2608,34 +2703,60 @@ export function buildAll10TeamsFromV18Dataset(): {
         !isMilitaryServing(p.militaryStatus)
     );
 
+    const isRawDrafted2027 = (p: Player): boolean =>
+      Boolean((p.v18SourceId?.startsWith('D2027-') || p.draftYear === 2027) && p.ability < 62);
+
     const pitchers = teamPlayers
       .filter((p) => p.role === '투수')
       .sort((a, b) => {
-        const aScore = a.ability + (a.rosterTier === '1군' ? 4 : 0) + (a.category !== '국내' ? 3 : 0);
-        const bScore = b.ability + (b.rosterTier === '1군' ? 4 : 0) + (b.category !== '국내' ? 3 : 0);
+        const aScore =
+          a.ability +
+          (a.rosterTier === '1군' ? 4 : 0) +
+          (a.category !== '국내' ? 3 : 0) -
+          (isRawDrafted2027(a) ? 14 : 0);
+        const bScore =
+          b.ability +
+          (b.rosterTier === '1군' ? 4 : 0) +
+          (b.category !== '국내' ? 3 : 0) -
+          (isRawDrafted2027(b) ? 14 : 0);
         return bScore - aScore;
       });
 
     const hitters = teamPlayers
       .filter((p) => p.role === '타자')
       .sort((a, b) => {
-        const aScore = a.ability + (a.rosterTier === '1군' ? 4 : 0) + (a.category !== '국내' ? 4 : 0);
-        const bScore = b.ability + (b.rosterTier === '1군' ? 4 : 0) + (b.category !== '국내' ? 4 : 0);
+        const aScore =
+          a.ability +
+          (a.rosterTier === '1군' ? 4 : 0) +
+          (a.category !== '국내' ? 4 : 0) -
+          (isRawDrafted2027(a) ? 14 : 0);
+        const bScore =
+          b.ability +
+          (b.rosterTier === '1군' ? 4 : 0) +
+          (b.category !== '국내' ? 4 : 0) -
+          (isRawDrafted2027(b) ? 14 : 0);
         return bScore - aScore;
       });
 
-    // 선발 5명 (실제 등판 기록 기반 SP 우선 · 전문 구원/필승조/마무리 투수는 불펜 엄격 유지)
+    // 선발 5명 (명시적 SP/선발 우선 · 전문 1이닝 구원투수는 불펜 유지 · 롱릴리프는 5선발 결원 시 대체 허용 · 저OVR 2027 신인 1군 선발 직행 억제)
     const activePitchers = pitchers.filter((p) => !isMilitaryServing(p.militaryStatus));
-    const isDedicatedReliever = (p: Player): boolean => {
+    const isHardReliever = (p: Player): boolean => {
+      // 명시적으로 선발(SP/선발) 또는 롱릴리프(스윙맨)로 등록된 투수는 과거 구원 기록으로 선발 후보에서 완전 배제(-90)하지 않음
+      if ((p.position === 'SP' && p.pitchRole === '선발') || p.pitchRole === '롱릴리프') {
+        return false;
+      }
       if (
-        p.position === 'RP' ||
         p.position === 'CL' ||
         p.pitchRole === '마무리' ||
+        p.pitchRole === '셋업맨' ||
         p.pitchRole === '필승조' ||
         p.pitchRole === '중간' ||
-        p.pitchRole === '추격조' ||
-        p.pitchRole === '롱릴리프'
+        p.pitchRole === '중간계투' ||
+        p.pitchRole === '추격조'
       ) {
+        return true;
+      }
+      if (p.position === 'RP') {
         return true;
       }
       const cs = p.careerStats;
@@ -2648,10 +2769,14 @@ export function buildAll10TeamsFromV18Dataset(): {
     const starterPool = [...activePitchers].sort((a, b) => {
       const aStam = a.v18Ratings?.pitching?.stamina_proxy ?? 50;
       const bStam = b.v18Ratings?.pitching?.stamina_proxy ?? 50;
-      const aRelPen = isDedicatedReliever(a) ? -90 : 0;
-      const bRelPen = isDedicatedReliever(b) ? -90 : 0;
-      const aVal = a.ability * 1.35 + aStam * 0.45 + (a.category !== '국내' ? 5 : 0) + aRelPen;
-      const bVal = b.ability * 1.35 + bStam * 0.45 + (b.category !== '국내' ? 5 : 0) + bRelPen;
+      const aRelPen = isHardReliever(a) ? -90 : a.pitchRole === '롱릴리프' ? -14 : 0;
+      const bRelPen = isHardReliever(b) ? -90 : b.pitchRole === '롱릴리프' ? -14 : 0;
+      const aRookiePen = isRawDrafted2027(a) ? -28 : 0;
+      const bRookiePen = isRawDrafted2027(b) ? -28 : 0;
+      const aForBonus = a.category === '외국인' ? 3 : a.category === '아시아쿼터' ? 2 : 0;
+      const bForBonus = b.category === '외국인' ? 3 : b.category === '아시아쿼터' ? 2 : 0;
+      const aVal = a.ability * 1.6 + aStam * 0.2 + aForBonus + aRelPen + aRookiePen;
+      const bVal = b.ability * 1.6 + bStam * 0.2 + bForBonus + bRelPen + bRookiePen;
       return bVal - aVal;
     });
     const rotationOrder: string[] = [];
@@ -2665,38 +2790,85 @@ export function buildAll10TeamsFromV18Dataset(): {
       usedPitchers.add(sp.id);
     }
 
-    // 불펜 8명 (마무리 1 + 셋업/필승조 3 + 중간 3 + 롱릴리프 1 · 실제 보직 우선 정렬)
-    const bpPriority = (p: Player): number => {
-      if (p.position === 'CL' || p.pitchRole === '마무리') return 300;
-      if (p.pitchRole === '필승조') return 200;
-      if (p.pitchRole === '중간') return 100;
-      if (p.pitchRole === '롱릴리프') return 60;
-      return 40;
+    // 불펜 8명 (1단계: 기량 우선으로 1군 불펜 8인 선발해 6선발 에이스·고OVR 계투 누락 방지 / 2단계: 마무리·필승조·중간·롱릴리프 보직 배정)
+    const bpSelectionScore = (p: Player): number => {
+      const closerBonus = p.position === 'CL' || p.pitchRole === '마무리' ? 5 : 0;
+      const reliefRoleBonus =
+        p.pitchRole === '필승조' || p.pitchRole === '셋업맨'
+          ? p.ability >= 62
+            ? 2.5
+            : 0
+          : p.pitchRole === '중간' || p.pitchRole === '중간계투' || p.pitchRole === '롱릴리프'
+            ? 1
+            : 0;
+      const foreignBonus = p.category !== '국내' ? 2 : 0;
+      const rookiePen = isRawDrafted2027(p) ? -15 : 0;
+      return p.ability + closerBonus + reliefRoleBonus + foreignBonus + rookiePen;
     };
-    const relievers = activePitchers
+    const selectedBullpen = activePitchers
       .filter((p) => !usedPitchers.has(p.id))
-      .sort((a, b) => bpPriority(b) - bpPriority(a) || b.ability - a.ability);
+      .sort((a, b) => bpSelectionScore(b) - bpSelectionScore(a) || b.ability - a.ability)
+      .slice(0, 8);
+
     const bullpenOrder: string[] = [];
-    relievers.slice(0, 8).forEach((rp, idx) => {
-      if (idx === 0) {
-        rp.position = 'CL';
-        rp.pitchRole = '마무리';
-      } else {
-        rp.position = 'RP';
-        rp.pitchRole =
-          rp.pitchRole === '필승조' || idx <= 3
-            ? '필승조'
-            : rp.pitchRole === '롱릴리프' || idx === 7
-              ? '롱릴리프'
-              : idx <= 5
-                ? '중간'
-                : '추격조';
+    if (selectedBullpen.length > 0) {
+      // 1) 마무리 1명 선정 (기존 CL/마무리 우선, 없으면 비선발 중 최고 OVR)
+      const closerCandidates = selectedBullpen
+        .filter((p) => p.position === 'CL' || p.pitchRole === '마무리')
+        .sort((a, b) => b.ability - a.ability);
+      const closer =
+        closerCandidates[0] ??
+        [...selectedBullpen].sort((a, b) => {
+          const aSpPen = a.position === 'SP' || a.pitchRole === '선발' ? -6 : 0;
+          const bSpPen = b.position === 'SP' || b.pitchRole === '선발' ? -6 : 0;
+          return b.ability + bSpPen - (a.ability + aSpPen);
+        })[0];
+
+      const remainingAfterCloser = selectedBullpen.filter((p) => p.id !== closer.id);
+
+      // 2) 롱릴리프 1명 선정 (6선발 잉여 SP 또는 기존 롱릴리프 우선, 없으면 스태미나 최상위)
+      let longReliever: Player | undefined;
+      if (remainingAfterCloser.length >= 2) {
+        longReliever = [...remainingAfterCloser].sort((a, b) => {
+          const aLongScore =
+            (a.position === 'SP' || a.pitchRole === '선발' ? 30 : a.pitchRole === '롱릴리프' ? 20 : 0) +
+            (a.v18Ratings?.pitching?.stamina_proxy ?? 50) * 0.4 +
+            a.ability * 0.2;
+          const bLongScore =
+            (b.position === 'SP' || b.pitchRole === '선발' ? 30 : b.pitchRole === '롱릴리프' ? 20 : 0) +
+            (b.v18Ratings?.pitching?.stamina_proxy ?? 50) * 0.4 +
+            b.ability * 0.2;
+          return bLongScore - aLongScore;
+        })[0];
       }
-      rp.rosterTier = '1군';
-      rp.gameDayActive = true;
-      bullpenOrder.push(rp.id);
-      usedPitchers.add(rp.id);
-    });
+
+      // 3) 나머지 중간/필승조 기량순 정렬
+      const middleRelievers = remainingAfterCloser
+        .filter((p) => !longReliever || p.id !== longReliever.id)
+        .sort((a, b) => {
+          const aSetup = a.pitchRole === '필승조' || a.pitchRole === '셋업맨' ? 1.5 : 0;
+          const bSetup = b.pitchRole === '필승조' || b.pitchRole === '셋업맨' ? 1.5 : 0;
+          return b.ability + bSetup - (a.ability + aSetup);
+        });
+
+      const orderedBullpen = [closer, ...middleRelievers, ...(longReliever ? [longReliever] : [])];
+      orderedBullpen.forEach((rp, idx) => {
+        if (idx === 0) {
+          rp.position = 'CL';
+          rp.pitchRole = '마무리';
+        } else if (longReliever && rp.id === longReliever.id) {
+          rp.position = 'RP';
+          rp.pitchRole = '롱릴리프';
+        } else {
+          rp.position = 'RP';
+          rp.pitchRole = idx <= 3 ? '필승조' : idx <= 5 ? '중간' : '추격조';
+        }
+        rp.rosterTier = '1군';
+        rp.gameDayActive = true;
+        bullpenOrder.push(rp.id);
+        usedPitchers.add(rp.id);
+      });
+    }
 
     // 나머지 투수는 2군 배치 (군복무 중인 선수는 '대기' 유지, 실제 보직 보존)
     for (const p of pitchers) {
@@ -2744,9 +2916,11 @@ export function buildAll10TeamsFromV18Dataset(): {
       }
     }
 
-    // 벤치 6명 (최소 포수 백업 1명 포함)
+    // 벤치 6명 (1군 기량 기준 충족 시 포수 백업 1명 우선 확보 · 저OVR 2027 신인은 2군 육성 유지)
     const benchOrder: string[] = [];
-    const backupCatcher = activeHitters.find((h) => !usedHitters.has(h.id) && h.position === 'C');
+    const backupCatcher = activeHitters.find(
+      (h) => !usedHitters.has(h.id) && h.position === 'C' && !isRawDrafted2027(h) && h.ability >= 56
+    );
     if (backupCatcher) {
       backupCatcher.rosterTier = '1군';
       backupCatcher.gameDayActive = true;
