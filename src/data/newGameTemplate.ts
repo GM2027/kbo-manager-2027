@@ -61,7 +61,7 @@ export function createNewCareer(params: {
     careerId: `career_${teamId}_${Date.now()}`,
     label: `${teamInfo.name} 2027 · 새 커리어`,
     version: 'v21.2027',
-    databaseVersion: 'v37_2026_stats_rebalance_r2',
+    databaseVersion: 'v38_2026_midsample_rebalance',
     lockedHistoricalSeasons: [2026],
     isPreservedMaster: false,
     isArchived: false,

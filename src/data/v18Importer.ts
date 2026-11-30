@@ -721,6 +721,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v38_2026_midsample_rebalance':
+      return 38;
     case 'v37_2026_stats_rebalance_r2':
       return 37;
     case 'v36_2026_stats_rebalance':
@@ -1875,6 +1877,31 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         ensurePlayerOotpRatingsInPlace(p);
       }
       career.databaseVersion = 'v37_2026_stats_rebalance_r2';
+    }
+
+    // v38: 2026 KBO 중표본 투수 고평가 8명(유망주 POT 유지) & 중표본 활약 저평가 7명 보정 (기존 세이브 1회 안전 마이그레이션)
+    if (getDatabaseVersionRank(career.databaseVersion) < 38) {
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      const v38Targets = new Set([
+        '김서현', '문동주', '정현우', '배재준', '김재웅', '이상동', '백정현', '장지훈',
+        '박정현', '한지윤', '김성욱', '장준원', '이재희', '윤태호', '권민규',
+      ]);
+      for (const p of Object.values(career.players)) {
+        if (editorTouchedIds.has(p.id) || !v38Targets.has(p.name)) continue;
+        const src = p.v18SourceId ? V18_BY_SOURCE_ID.get(p.v18SourceId) : undefined;
+        if (!src || !src.game_ratings) continue;
+        p.ability = src.game_ratings.overall;
+        p.potential = Math.max(p.ability, src.game_ratings.potential);
+        p.v18Ratings = {
+          overall: p.ability,
+          potential: p.potential,
+          batting: src.game_ratings.batting ? structuredClone(src.game_ratings.batting) : null,
+          pitching: src.game_ratings.pitching ? structuredClone(src.game_ratings.pitching) : null,
+        };
+        p.ootpRatings = undefined;
+        ensurePlayerOotpRatingsInPlace(p);
+      }
+      career.databaseVersion = 'v38_2026_midsample_rebalance';
     }
 
     // 2026 공식 확정 수상(MVP 김도영 · 신인왕 허인서) 기존 세이브 상시 동기화
