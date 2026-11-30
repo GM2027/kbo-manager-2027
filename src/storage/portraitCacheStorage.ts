@@ -185,3 +185,11 @@ export function clearMemoryPortraitCacheForPrefix(identityKey: string): void {
 export function getPortraitMemoryCacheSize(): number {
   return memoryCache.size;
 }
+
+/**
+ * 앱 시작 시 1회 호출하여 레거시 프로필 DB(v1) 및 제거된 유니폼 합성 캐시(`xfer::`)를 정리합니다.
+ */
+export async function cleanupLegacyPortraitCaches(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  await openPortraitDb();
+}

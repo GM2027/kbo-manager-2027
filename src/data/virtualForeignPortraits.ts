@@ -18,7 +18,7 @@ export type VirtualPortraitNationalityKey =
  * 국가별 가상 외국인·아시아쿼터 선수 전용 투명 PNG 프로필 풀 (총 28장)
  * - 아시아쿼터(13장): 일본(5), 대만(4), 호주(4)
  * - 일반 외국인(15장): 미국(4), 도미니카(4), 베네수엘라(3), 쿠바(4)
- * - 모든 파일은 투명 배경 480px PNG이며, KBO 구단 영입 시 해당 구단 실사 유니폼으로 자동 전환됩니다.
+ * - 모든 파일은 투명 배경 480px PNG이며, 국적에 맞춰 리그·마켓 내 중복 없이 자동 배정됩니다.
  */
 export const VIRTUAL_FOREIGN_PORTRAIT_POOLS: Record<
   VirtualPortraitNationalityKey,

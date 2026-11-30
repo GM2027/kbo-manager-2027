@@ -32,6 +32,7 @@ import {
   saveCareerAsNewSlot,
   saveSettings,
 } from './storage/careerStorage';
+import { cleanupLegacyPortraitCaches } from './storage/portraitCacheStorage';
 import { AppSettings, CareerSave, GameDifficulty, TeamId } from './types/kbo';
 
 type ScreenState = 'TITLE' | 'NEW_GAME' | 'PREGAME_EDITOR' | 'CLUB_INTRO' | 'CAREER';
@@ -46,6 +47,7 @@ export default function App() {
   const [globalError, setGlobalError] = useState<string | null>(null);
 
   useEffect(() => {
+    void cleanupLegacyPortraitCaches();
     void hydrateCareersFromIndexedDb().then((count) => {
       if (count > 0) setRefreshTick((t) => t + 1);
     });
