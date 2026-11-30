@@ -19,6 +19,7 @@ import {
 } from '../types/kbo';
 import { findRealPlayerClubProfile } from '../data/realKboHistories';
 import { getAwardTradeValueMultiplier } from './leagueLifeEngine';
+import { getBreakoutPopularityBonus } from './unexpectedStarEngine';
 import { findRivalryBetween } from './rivalryEngine';
 import { SeededRng } from './rng';
 import {
@@ -208,11 +209,18 @@ export function evaluateFranchiseStar(
   const fanSent = career.teams[player.teamId]?.fanSentiment ?? 65;
   const tierPopBonus =
     tier === '레전드' ? 28 : tier === '핵심 프랜차이즈' ? 18 : tier === '준프랜차이즈' ? 9 : 0;
+  const breakoutPopBonus = getBreakoutPopularityBonus(player);
   const popularityIndex = Math.max(
     25,
     Math.min(
       100,
-      Math.round(player.ability * 0.65 + tierPopBonus + (teamPop - 65) * 0.25 + awardBuff.popularityBonus)
+      Math.round(
+        player.ability * 0.65 +
+          tierPopBonus +
+          (teamPop - 65) * 0.25 +
+          awardBuff.popularityBonus +
+          breakoutPopBonus
+      )
     )
   );
 

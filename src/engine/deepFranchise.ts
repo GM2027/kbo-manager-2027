@@ -16,6 +16,7 @@ import {
   resolveKboFaGradeWithExceptions,
 } from './faCompensationEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
+import { getBreakoutTradeValueBonus } from './unexpectedStarEngine';
 import {
   AgentPersona,
   BatterStats,
@@ -1335,8 +1336,15 @@ export function computePlayerTradeValue(p: Player): {
       )
     : 0;
   const injuryPenalty = p.injury ? -45 : 0;
+  const breakoutValBonus = getBreakoutTradeValueBonus(p);
 
-  const raw = (baseAbility + potentialUpside) * ageMultiplier * posScarcity * perfMod + contractPenalty + traitBonus + ootpBonus + injuryPenalty;
+  const raw =
+    (baseAbility + potentialUpside) * ageMultiplier * posScarcity * perfMod +
+    contractPenalty +
+    traitBonus +
+    ootpBonus +
+    injuryPenalty +
+    breakoutValBonus;
   const index = Math.max(15, Math.min(999, Math.round(raw)));
 
   const tierLabel =
@@ -1358,9 +1366,13 @@ export function computePlayerTradeValue(p: Player): {
   if (p.injury) lowReasons.push('부상 이탈 중');
   if (traitBonus < 0) lowReasons.push('유리몸 리스크');
 
+  const breakoutTag =
+    breakoutValBonus > 0 && p.unexpectedBreakout
+      ? ` · ${p.unexpectedBreakout.track === '장기각성' ? `${p.unexpectedBreakout.archetype} 각성` : '일시적 상승세'}(+${breakoutValBonus})`
+      : '';
   const breakdown = `능력 ${p.ability} · 잠재 ${p.potential} · 만 ${p.age}세 · ${p.position}${
     lowReasons.length > 0 ? ` · 감점: ${lowReasons.join(', ')}` : ''
-  }${traitBonus > 0 ? ` · ${p.hiddenTrait}` : ''}`;
+  }${traitBonus > 0 ? ` · ${p.hiddenTrait}` : ''}${breakoutTag}`;
 
   return { index, tierLabel, breakdown };
 }

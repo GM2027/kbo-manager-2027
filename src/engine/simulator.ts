@@ -120,6 +120,7 @@ import {
   updateOveruseAfterGame,
 } from './deepFranchise';
 import { refreshIncomingTradeOffers } from './incomingTradeEngine';
+import { evaluateUnexpectedStarCheckpointsInPlace } from './unexpectedStarEngine';
 import { SeededRng } from './rng';
 import { releaseExpiredFaPlayersToMarket } from './transactions';
 import {
@@ -2492,12 +2493,14 @@ function simulateRegularGames(
     for (const row of standingsNow) gamesByTeam.set(row.teamId, row.games);
 
     const gLogs = runTenGameGrowthEvaluation(next, rng, gamesByTeam, round, rawDate);
-    if (gLogs.length > 0) {
-      next.growthLogs.push(...gLogs);
+    const breakoutLogs = evaluateUnexpectedStarCheckpointsInPlace(next, rng, round, rawDate);
+    const combinedGrowthLogs = breakoutLogs.length > 0 ? [...gLogs, ...breakoutLogs] : gLogs;
+    if (combinedGrowthLogs.length > 0) {
+      next.growthLogs.push(...combinedGrowthLogs);
       if (next.growthLogs.length > 300) {
         next.growthLogs = next.growthLogs.slice(-300);
       }
-      newGrowths.push(...gLogs);
+      newGrowths.push(...combinedGrowthLogs);
     }
   }
 

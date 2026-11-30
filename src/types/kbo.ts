@@ -601,6 +601,55 @@ export interface Player {
   roleChangeDissatisfactionNote?: string;
   /** OOTP 스타일 세부 능력치 시스템 (타격·투구·구종·수비·주루·성향·성장 이력 · 단일 진실 원천) */
   ootpRatings?: OotpPlayerRatings;
+  /** 예상치 못한 스타 각성 / 일시적 상승세 상태 (기존 세이브 완전 호환 · 선택 필드) */
+  unexpectedBreakout?: PlayerBreakoutState;
+}
+
+export type BreakoutArchetype =
+  | '신인 돌풍'
+  | '2군 발굴'
+  | '백업 반란'
+  | '하위라운드 기적'
+  | '유망주 만개'
+  | '베테랑 회춘';
+
+export type BreakoutTrack = '임시상승세' | '장기각성';
+
+export interface PlayerBreakoutState {
+  track: BreakoutTrack;
+  archetype: BreakoutArchetype;
+  season: number;
+  startedAtRound: number;
+  startedDate: string;
+  /** 점진 성장 단계 (장기각성 1..3 / 임시상승세 1..2 후 회귀 또는 전환) */
+  stage: number;
+  maxStages: number;
+  /** 이번 각성의 누적 목표 상승분 및 현재까지 적용된 상승분 */
+  targetOvrGain: number;
+  targetPotGain: number;
+  appliedOvrGain: number;
+  appliedPotGain: number;
+  lastStepRound: number;
+  completed: boolean;
+  /** 활약 연동 지표: 팬 인기도 보너스(0..22), 트레이드 가치 보너스(0..120), 연봉 요구액 가산비율(0..0.32), 언론 관심도(0..100) */
+  popularityBonus: number;
+  tradeValueBonus: number;
+  salaryDemandBoostPct: number;
+  mediaAttention: number;
+  /** 성장 근거 요약 (나이·출전기회·실제성적·훈련·코칭) */
+  summary: string;
+  /** 통산 진성 장기각성 횟수 (반복 각성 원천 차단: 최대 1회) */
+  lifetimeMajorBreakouts: number;
+  /** 마지막 일시적 상승세 발생 시즌 (연속 시즌 반복 방지) */
+  lastHotStreakSeason?: number;
+}
+
+export interface LeagueBreakoutSeasonTracker {
+  season: number;
+  lastEvaluatedRound: number;
+  majorBreakoutsThisSeason: number;
+  hotStreaksThisSeason: number;
+  triggeredPlayerIds: string[];
 }
 
 export interface OotpRatingPair {
@@ -2952,6 +3001,8 @@ export interface CareerSave {
   franchiseReevalLog?: { season: number; date: string; summary: string }[];
   /** 마지막 자동 FA 시장 진행 게임 날짜 (중복 실행 방지) */
   lastAutoFaDate?: string;
+  /** 시즌별 리그 전체 예상치 못한 스타 각성/일시적 상승세 추적기 (기존 세이브 호환) */
+  unexpectedBreakoutTracker?: LeagueBreakoutSeasonTracker;
   /** 우천 취소 후 재편성 대기 경기 목록 */
   postponedRainoutGames?: {
     originalDate: string;

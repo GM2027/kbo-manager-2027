@@ -29,6 +29,7 @@ import {
   evaluateFranchiseStar,
   evaluatePlayerTradeValuationDetailed,
 } from '../engine/franchiseStarEngine';
+import { getBreakoutStatusBadge } from '../engine/unexpectedStarEngine';
 import { evaluateOpeningDayRookieEligibility } from '../engine/kboAwardsEngine';
 import { KboRoyTrophyIcon } from './KboAwardTrophyIcons';
 import {
@@ -297,6 +298,22 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     투타겸업
                   </span>
                 )}
+                {(() => {
+                  const breakoutBadge = getBreakoutStatusBadge(player);
+                  if (!breakoutBadge) return null;
+                  return (
+                    <span
+                      className={`text-[11px] font-extrabold px-2 py-0.5 rounded border shadow-sm ${
+                        breakoutBadge.tone === 'amber'
+                          ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40'
+                          : 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/40'
+                      }`}
+                      title={breakoutBadge.sublabel}
+                    >
+                      {breakoutBadge.label}
+                    </span>
+                  );
+                })()}
                 {player.isTwoWay && onUpdateCareer && player.teamId === career.playerTeamId && player.rosterTier !== '은퇴' && (
                   <button
                     type="button"

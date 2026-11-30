@@ -62,6 +62,10 @@ import {
 } from './ootpRatingsEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { unlockUnclaimedFreeAgentsForNewSeasonInPlace } from './waiverEngine';
+import {
+  getBreakoutSalaryDemandBoostPct,
+  rolloverUnexpectedBreakoutsForNewSeasonInPlace,
+} from './unexpectedStarEngine';
 import { getRivalryEffectProfile, resetRivalriesForNewSeason } from './rivalryEngine';
 import {
   AwardEntry,
@@ -756,6 +760,18 @@ export function generateAiDomesticContract(p: Player): AiDomesticContractQuote {
     optionType = '없음';
     optionYearSalary = undefined;
     rationale = `저연차(${p.serviceYears}년차) 보류선수 연봉 산정`;
+  }
+
+  // 예상치 못한 스타 각성/상승세 활약에 따른 연봉 요구액 가산 반영
+  const breakoutSalaryBoost = getBreakoutSalaryDemandBoostPct(p);
+  if (breakoutSalaryBoost > 0) {
+    annual = Number((annual * (1 + breakoutSalaryBoost)).toFixed(2));
+    if (bonus > 0) {
+      bonus = Number((bonus * (1 + breakoutSalaryBoost * 0.7)).toFixed(2));
+    }
+    const pctLabel = Math.round(breakoutSalaryBoost * 100);
+    const trackLabel = p.unexpectedBreakout?.track === '장기각성' ? '각성 활약 프리미엄' : '상승세 프리미엄';
+    rationale = `${rationale} · ${trackLabel} +${pctLabel}%`;
   }
 
   const totalBillion = Number((years * annual + bonus).toFixed(2));
@@ -4699,6 +4715,9 @@ export function advanceToNextSeason(career: CareerSave): {
     dateStr: `${nextSeasonNum - 1}-12-08`,
     nextSeasonNum,
   });
+
+  // 새 시즌 전환 시 리그 전체 예상치 못한 스타 각성 추적기 초기화 및 미완료 각성/임시상승세 정산
+  rolloverUnexpectedBreakoutsForNewSeasonInPlace(next, nextSeasonNum, rng);
 
   for (const p of Object.values(next.players)) {
     if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') continue;

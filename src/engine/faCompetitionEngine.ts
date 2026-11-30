@@ -21,6 +21,7 @@ import {
   resolveKboFaGradeWithExceptions,
 } from './faCompensationEngine';
 import { evaluateFranchiseStar } from './franchiseStarEngine';
+import { getBreakoutSalaryDemandBoostPct } from './unexpectedStarEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { appendPlayerTeamHistoryInPlace } from './leagueLifeEngine';
 import { resolveRecordOps } from './ratingEvaluationEngine';
@@ -540,6 +541,12 @@ export function evaluateFaGradeAndComp(
       minSal + 0.15,
       (baseAnnual + warBonusAnnual) * ageMult * positionScarcityMult * injuryMod
     );
+  }
+
+  // 예상치 못한 스타 각성 활약에 따른 FA 연봉 요구액 가산 반영
+  const breakoutFaBoost = getBreakoutSalaryDemandBoostPct(p);
+  if (breakoutFaBoost > 0) {
+    adjustedAnnual = adjustedAnnual * (1 + breakoutFaBoost);
   }
 
   // 획일적 총액 상한선 제거: 고령 일반 선수·백업만 비현실적 폭등 방지, 초특급/정상급은 선수 가치·시장 경쟁에 따라 200억+ 역대 최고액 자연 허용
