@@ -1567,7 +1567,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 68,
+        "potential": 66,
         "batting": null,
         "pitching": {
           "stuff": 78,
@@ -1587,7 +1587,7 @@
         "previous_ovr": 56,
         "previous_pot": 57,
         "ovr": 64,
-        "pot": 68,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 32,
@@ -1919,7 +1919,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 50,
-        "potential": 53,
+        "potential": 52,
         "batting": null,
         "pitching": {
           "stuff": 53,
@@ -1939,7 +1939,7 @@
         "previous_ovr": 49,
         "previous_pot": 54,
         "ovr": 50,
-        "pot": 53,
+        "pot": 52,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 30,
@@ -3407,7 +3407,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 69,
+        "potential": 66,
         "batting": null,
         "pitching": {
           "stuff": 70,
@@ -3427,7 +3427,7 @@
         "previous_ovr": 50,
         "previous_pot": 51,
         "ovr": 64,
-        "pot": 69,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -3693,7 +3693,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 72,
+        "potential": 66,
         "batting": null,
         "pitching": {
           "stuff": 70,
@@ -3713,7 +3713,7 @@
         "previous_ovr": 49,
         "previous_pot": 50,
         "ovr": 64,
-        "pot": 72,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 31,
@@ -4247,19 +4247,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 79,
-        "potential": 83,
+        "overall": 82,
+        "potential": 85,
         "batting": null,
         "pitching": {
-          "stuff": 80,
-          "control": 74,
-          "hr_prevention": 82,
-          "stamina_proxy": 54,
-          "run_prevention": 82,
-          "traffic_control": 76,
-          "clutch": 79,
-          "injury_resistance": 64,
-          "overall_pitching": 79
+          "stuff": 83,
+          "control": 77,
+          "hr_prevention": 85,
+          "stamina_proxy": 78,
+          "run_prevention": 85,
+          "traffic_control": 79,
+          "clutch": 82,
+          "injury_resistance": 65,
+          "overall_pitching": 82
         },
         "fitness": 100,
         "morale": 70
@@ -4267,8 +4267,8 @@
       "evaluation_v18": {
         "previous_ovr": 66,
         "previous_pot": 69,
-        "ovr": 79,
-        "pot": 83,
+        "ovr": 82,
+        "pot": 85,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 28,
@@ -4539,9 +4539,9 @@
       ],
       "verified_one_club_man": true,
       "verified_club_tenure_2027": 11,
-      "primary_position": "CL",
+      "primary_position": "SP",
       "secondary_positions": [],
-      "pitch_role": "마무리",
+      "pitch_role": "선발",
       "rebalance_v27": {
         "prev_ovr": 77,
         "prev_pot": 78,
@@ -4803,19 +4803,19 @@
       "salary_krw": 30000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 56,
-        "potential": 83,
+        "overall": 59,
+        "potential": 87,
         "batting": null,
         "pitching": {
-          "stuff": 58,
-          "control": 55,
-          "hr_prevention": 55,
-          "stamina_proxy": 52,
-          "run_prevention": 57,
-          "traffic_control": 54,
-          "clutch": 45,
-          "injury_resistance": 53,
-          "overall_pitching": 56
+          "stuff": 61,
+          "control": 58,
+          "hr_prevention": 58,
+          "stamina_proxy": 53,
+          "run_prevention": 60,
+          "traffic_control": 57,
+          "clutch": 48,
+          "injury_resistance": 54,
+          "overall_pitching": 59
         },
         "fitness": 100,
         "morale": 70
@@ -4823,8 +4823,8 @@
       "evaluation_v18": {
         "previous_ovr": 51,
         "previous_pot": 73,
-        "ovr": 56,
-        "pot": 83,
+        "ovr": 59,
+        "pot": 87,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 19,
@@ -6277,7 +6277,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 67,
-        "potential": 75,
+        "potential": 69,
         "batting": null,
         "pitching": {
           "stuff": 64,
@@ -6297,7 +6297,7 @@
         "previous_ovr": 53,
         "previous_pot": 56,
         "ovr": 67,
-        "pot": 75,
+        "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 30,
@@ -6775,7 +6775,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 79,
-        "potential": 80,
+        "potential": 79,
         "batting": null,
         "pitching": {
           "stuff": 72,
@@ -6795,7 +6795,7 @@
         "previous_ovr": 67,
         "previous_pot": 67,
         "ovr": 79,
-        "pot": 80,
+        "pot": 79,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 34,
@@ -7216,7 +7216,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 44,
-        "potential": 47,
+        "potential": 44,
         "batting": null,
         "pitching": {
           "stuff": 44,
@@ -7236,7 +7236,7 @@
         "previous_ovr": 40,
         "previous_pot": 45,
         "ovr": 44,
-        "pot": 47,
+        "pot": 44,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 39,
@@ -7320,7 +7320,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 70,
-        "potential": 74,
+        "potential": 72,
         "batting": null,
         "pitching": {
           "stuff": 68,
@@ -7340,7 +7340,7 @@
         "previous_ovr": 62,
         "previous_pot": 63,
         "ovr": 70,
-        "pot": 74,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -8548,7 +8548,7 @@
       "team": "LG",
       "position": "P",
       "jersey": "46",
-      "level_2026": null,
+      "level_2026": 1,
       "status": "2026_official_baseline",
       "fa_approved_2027": false,
       "foreign_slot": "foreign",
@@ -8562,19 +8562,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 73,
-        "potential": 74,
+        "overall": 80,
+        "potential": 80,
         "batting": null,
         "pitching": {
-          "stuff": 71,
-          "control": 77,
-          "hr_prevention": 76,
-          "stamina_proxy": 68,
-          "run_prevention": 71,
-          "traffic_control": 71,
-          "clutch": 72,
-          "injury_resistance": 72,
-          "overall_pitching": 73
+          "stuff": 77,
+          "control": 83,
+          "hr_prevention": 82,
+          "stamina_proxy": 70,
+          "run_prevention": 77,
+          "traffic_control": 77,
+          "clutch": 78,
+          "injury_resistance": 74,
+          "overall_pitching": 80
         },
         "fitness": 100,
         "morale": 70
@@ -8582,8 +8582,8 @@
       "evaluation_v18": {
         "previous_ovr": 66,
         "previous_pot": 66,
-        "ovr": 73,
-        "pot": 74,
+        "ovr": 80,
+        "pot": 80,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 33,
@@ -8947,7 +8947,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 66,
-        "potential": 74,
+        "potential": 68,
         "batting": null,
         "pitching": {
           "stuff": 67,
@@ -8967,7 +8967,7 @@
         "previous_ovr": 55,
         "previous_pot": 56,
         "ovr": 66,
-        "pot": 74,
+        "pot": 68,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -9600,7 +9600,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 67,
-        "potential": 70,
+        "potential": 69,
         "batting": {
           "contact": 86,
           "power": 55,
@@ -9622,7 +9622,7 @@
         "previous_ovr": 51,
         "previous_pot": 56,
         "ovr": 67,
-        "pot": 70,
+        "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 32,
@@ -9943,20 +9943,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 78,
-        "potential": 78,
+        "overall": 81,
+        "potential": 81,
         "batting": {
-          "contact": 77,
-          "power": 89,
-          "discipline": 91,
-          "avoid_k": 79,
-          "steal_production": 48,
-          "availability": 97,
-          "fielding": 67,
-          "arm": 71,
-          "speed": 62,
-          "injury_resistance": 65,
-          "overall_offense": 78
+          "contact": 80,
+          "power": 92,
+          "discipline": 94,
+          "avoid_k": 82,
+          "steal_production": 49,
+          "availability": 99,
+          "fielding": 70,
+          "arm": 74,
+          "speed": 63,
+          "injury_resistance": 68,
+          "overall_offense": 81
         },
         "pitching": null,
         "fitness": 100,
@@ -9965,8 +9965,8 @@
       "evaluation_v18": {
         "previous_ovr": 63,
         "previous_pot": 63,
-        "ovr": 78,
-        "pot": 78,
+        "ovr": 81,
+        "pot": 81,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 36,
@@ -10613,7 +10613,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 67,
-        "potential": 71,
+        "potential": 69,
         "batting": {
           "contact": 73,
           "power": 56,
@@ -10635,7 +10635,7 @@
         "previous_ovr": 60,
         "previous_pot": 63,
         "ovr": 67,
-        "pot": 71,
+        "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 30,
@@ -11925,20 +11925,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 76,
-        "potential": 78,
+        "overall": 80,
+        "potential": 81,
         "batting": {
-          "contact": 81,
-          "power": 63,
-          "discipline": 86,
-          "avoid_k": 86,
-          "steal_production": 48,
+          "contact": 84,
+          "power": 66,
+          "discipline": 89,
+          "avoid_k": 89,
+          "steal_production": 49,
           "availability": 99,
-          "fielding": 77,
-          "arm": 67,
-          "speed": 55,
-          "injury_resistance": 55,
-          "overall_offense": 76
+          "fielding": 80,
+          "arm": 70,
+          "speed": 56,
+          "injury_resistance": 58,
+          "overall_offense": 80
         },
         "pitching": null,
         "fitness": 100,
@@ -11947,8 +11947,8 @@
       "evaluation_v18": {
         "previous_ovr": 61,
         "previous_pot": 62,
-        "ovr": 76,
-        "pot": 78,
+        "ovr": 80,
+        "pot": 81,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 31,
@@ -12236,7 +12236,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 91,
-        "potential": 92,
+        "potential": 91,
         "batting": {
           "contact": 99,
           "power": 99,
@@ -12258,7 +12258,7 @@
         "previous_ovr": 85,
         "previous_pot": 85,
         "ovr": 91,
-        "pot": 92,
+        "pot": 91,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 33,
@@ -14113,7 +14113,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 72,
-        "potential": 76,
+        "potential": 74,
         "batting": {
           "contact": 82,
           "power": 65,
@@ -14135,7 +14135,7 @@
         "previous_ovr": 65,
         "previous_pot": 68,
         "ovr": 72,
-        "pot": 76,
+        "pot": 74,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 30,
@@ -15104,7 +15104,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 69,
-        "potential": 77,
+        "potential": 73,
         "batting": {
           "contact": 69,
           "power": 77,
@@ -15126,7 +15126,7 @@
         "previous_ovr": 64,
         "previous_pot": 67,
         "ovr": 69,
-        "pot": 77,
+        "pot": 73,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 28,
@@ -15992,20 +15992,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 82,
-        "potential": 82,
+        "overall": 85,
+        "potential": 85,
         "batting": {
-          "contact": 90,
-          "power": 70,
-          "discipline": 97,
-          "avoid_k": 90,
-          "steal_production": 52,
+          "contact": 93,
+          "power": 73,
+          "discipline": 99,
+          "avoid_k": 93,
+          "steal_production": 53,
           "availability": 99,
-          "fielding": 65,
-          "arm": 66,
-          "speed": 63,
-          "injury_resistance": 51,
-          "overall_offense": 82
+          "fielding": 68,
+          "arm": 69,
+          "speed": 64,
+          "injury_resistance": 54,
+          "overall_offense": 85
         },
         "pitching": null,
         "fitness": 100,
@@ -16014,8 +16014,8 @@
       "evaluation_v18": {
         "previous_ovr": 60,
         "previous_pot": 60,
-        "ovr": 82,
-        "pot": 82,
+        "ovr": 85,
+        "pot": 85,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 33,
@@ -16491,7 +16491,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 69,
-        "potential": 79,
+        "potential": 73,
         "batting": null,
         "pitching": {
           "stuff": 78,
@@ -16511,7 +16511,7 @@
         "previous_ovr": 55,
         "previous_pot": 58,
         "ovr": 69,
-        "pot": 79,
+        "pot": 73,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 29,
@@ -17139,7 +17139,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 66,
-        "potential": 70,
+        "potential": 68,
         "batting": null,
         "pitching": {
           "stuff": 71,
@@ -17159,7 +17159,7 @@
         "previous_ovr": 49,
         "previous_pot": 54,
         "ovr": 66,
-        "pot": 70,
+        "pot": 68,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 31,
@@ -17864,7 +17864,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 65,
-        "potential": 70,
+        "potential": 67,
         "batting": null,
         "pitching": {
           "stuff": 70,
@@ -17884,7 +17884,7 @@
         "previous_ovr": 55,
         "previous_pot": 56,
         "ovr": 65,
-        "pot": 70,
+        "pot": 67,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -19610,7 +19610,7 @@
       "team": "HH",
       "position": "P",
       "jersey": "11",
-      "level_2026": null,
+      "level_2026": 1,
       "status": "2026_official_baseline",
       "fa_approved_2027": false,
       "foreign_slot": null,
@@ -19624,19 +19624,19 @@
       "salary_krw": 900000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 64,
-        "potential": 72,
+        "overall": 75,
+        "potential": 77,
         "batting": null,
         "pitching": {
-          "stuff": 66,
-          "control": 64,
-          "hr_prevention": 60,
-          "stamina_proxy": 72,
-          "run_prevention": 63,
-          "traffic_control": 63,
-          "clutch": 62,
-          "injury_resistance": 68,
-          "overall_pitching": 64
+          "stuff": 75,
+          "control": 73,
+          "hr_prevention": 69,
+          "stamina_proxy": 75,
+          "run_prevention": 72,
+          "traffic_control": 72,
+          "clutch": 71,
+          "injury_resistance": 71,
+          "overall_pitching": 75
         },
         "fitness": 100,
         "morale": 70
@@ -19644,8 +19644,8 @@
       "evaluation_v18": {
         "previous_ovr": 60,
         "previous_pot": 63,
-        "ovr": 64,
-        "pot": 72,
+        "ovr": 75,
+        "pot": 77,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 30,
@@ -20000,7 +20000,7 @@
       "team": "HH",
       "position": "P",
       "jersey": "12",
-      "level_2026": null,
+      "level_2026": 1,
       "status": "2026_official_baseline",
       "fa_approved_2027": false,
       "foreign_slot": "foreign",
@@ -20014,19 +20014,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 65,
-        "potential": 68,
+        "overall": 76,
+        "potential": 79,
         "batting": null,
         "pitching": {
-          "stuff": 61,
-          "control": 68,
-          "hr_prevention": 67,
-          "stamina_proxy": 60,
-          "run_prevention": 65,
-          "traffic_control": 66,
-          "clutch": 67,
-          "injury_resistance": 72,
-          "overall_pitching": 65
+          "stuff": 70,
+          "control": 77,
+          "hr_prevention": 76,
+          "stamina_proxy": 63,
+          "run_prevention": 74,
+          "traffic_control": 75,
+          "clutch": 76,
+          "injury_resistance": 75,
+          "overall_pitching": 76
         },
         "fitness": 100,
         "morale": 70
@@ -20034,8 +20034,8 @@
       "evaluation_v18": {
         "previous_ovr": 58,
         "previous_pot": 64,
-        "ovr": 65,
-        "pot": 68,
+        "ovr": 76,
+        "pot": 79,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 27,
@@ -20857,7 +20857,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 68,
+        "potential": 64,
         "batting": null,
         "pitching": {
           "stuff": 59,
@@ -20877,7 +20877,7 @@
         "previous_ovr": 59,
         "previous_pot": 59,
         "ovr": 64,
-        "pot": 68,
+        "pot": 64,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 34,
@@ -25848,7 +25848,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 66,
-        "potential": 70,
+        "potential": 68,
         "batting": {
           "contact": 67,
           "power": 59,
@@ -25870,7 +25870,7 @@
         "previous_ovr": 57,
         "previous_pot": 58,
         "ovr": 66,
-        "pot": 70,
+        "pot": 68,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 31,
@@ -26869,7 +26869,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 75,
-        "potential": 76,
+        "potential": 75,
         "batting": {
           "contact": 79,
           "power": 84,
@@ -26891,7 +26891,7 @@
         "previous_ovr": 68,
         "previous_pot": 68,
         "ovr": 75,
-        "pot": 76,
+        "pot": 75,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 37,
@@ -27564,7 +27564,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 69,
-        "potential": 72,
+        "potential": 69,
         "batting": {
           "contact": 74,
           "power": 66,
@@ -27586,7 +27586,7 @@
         "previous_ovr": 60,
         "previous_pot": 60,
         "ovr": 69,
-        "pot": 72,
+        "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 33,
@@ -28953,20 +28953,20 @@
       "salary_krw": 230000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 77,
-        "potential": 86,
+        "overall": 79,
+        "potential": 89,
         "batting": {
-          "contact": 85,
-          "power": 81,
-          "discipline": 82,
-          "avoid_k": 83,
-          "steal_production": 46,
-          "availability": 93,
-          "fielding": 70,
-          "arm": 52,
-          "speed": 58,
-          "injury_resistance": 47,
-          "overall_offense": 77
+          "contact": 87,
+          "power": 83,
+          "discipline": 84,
+          "avoid_k": 85,
+          "steal_production": 47,
+          "availability": 95,
+          "fielding": 72,
+          "arm": 54,
+          "speed": 59,
+          "injury_resistance": 49,
+          "overall_offense": 79
         },
         "pitching": null,
         "fitness": 100,
@@ -28975,8 +28975,8 @@
       "evaluation_v18": {
         "previous_ovr": 70,
         "previous_pot": 85,
-        "ovr": 77,
-        "pot": 86,
+        "ovr": 79,
+        "pot": 89,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 22,
@@ -29201,20 +29201,20 @@
       "salary_krw": 50000000,
       "contract_end_year": 2027,
       "game_ratings": {
-        "overall": 69,
-        "potential": 69,
+        "overall": 74,
+        "potential": 74,
         "batting": {
-          "contact": 73,
-          "power": 61,
-          "discipline": 74,
-          "avoid_k": 78,
-          "steal_production": 50,
-          "availability": 86,
-          "fielding": 72,
-          "arm": 70,
-          "speed": 60,
-          "injury_resistance": 72,
-          "overall_offense": 69
+          "contact": 77,
+          "power": 65,
+          "discipline": 78,
+          "avoid_k": 82,
+          "steal_production": 52,
+          "availability": 90,
+          "fielding": 76,
+          "arm": 74,
+          "speed": 62,
+          "injury_resistance": 76,
+          "overall_offense": 74
         },
         "pitching": null,
         "fitness": 100,
@@ -29223,8 +29223,8 @@
       "evaluation_v18": {
         "previous_ovr": 60,
         "previous_pot": 60,
-        "ovr": 69,
-        "pot": 69,
+        "ovr": 74,
+        "pot": 74,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 38,
@@ -32938,19 +32938,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 71,
-        "potential": 85,
+        "overall": 63,
+        "potential": 84,
         "batting": null,
         "pitching": {
-          "stuff": 72,
-          "control": 70,
-          "hr_prevention": 73,
-          "stamina_proxy": 63,
-          "run_prevention": 76,
-          "traffic_control": 77,
-          "clutch": 73,
-          "injury_resistance": 46,
-          "overall_pitching": 71
+          "stuff": 65,
+          "control": 63,
+          "hr_prevention": 66,
+          "stamina_proxy": 61,
+          "run_prevention": 69,
+          "traffic_control": 70,
+          "clutch": 66,
+          "injury_resistance": 44,
+          "overall_pitching": 63
         },
         "fitness": 100,
         "morale": 70
@@ -32958,8 +32958,8 @@
       "evaluation_v18": {
         "previous_ovr": 64,
         "previous_pot": 86,
-        "ovr": 71,
-        "pot": 85,
+        "ovr": 63,
+        "pot": 84,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 20,
@@ -33194,7 +33194,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 72,
+        "potential": 66,
         "batting": null,
         "pitching": {
           "stuff": 89,
@@ -33214,7 +33214,7 @@
         "previous_ovr": 52,
         "previous_pot": 55,
         "ovr": 64,
-        "pot": 72,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 30,
@@ -36432,7 +36432,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 69,
-        "potential": 75,
+        "potential": 71,
         "batting": null,
         "pitching": {
           "stuff": 71,
@@ -36452,7 +36452,7 @@
         "previous_ovr": 57,
         "previous_pot": 58,
         "ovr": 69,
-        "pot": 75,
+        "pot": 71,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -37365,7 +37365,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 63,
-        "potential": 68,
+        "potential": 67,
         "batting": null,
         "pitching": {
           "stuff": 60,
@@ -37385,7 +37385,7 @@
         "previous_ovr": 52,
         "previous_pot": 55,
         "ovr": 63,
-        "pot": 68,
+        "pot": 67,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 28,
@@ -38091,19 +38091,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 85,
-        "potential": 92,
+        "overall": 82,
+        "potential": 89,
         "batting": null,
         "pitching": {
-          "stuff": 90,
-          "control": 79,
-          "hr_prevention": 83,
-          "stamina_proxy": 52,
-          "run_prevention": 89,
-          "traffic_control": 89,
-          "clutch": 88,
-          "injury_resistance": 57,
-          "overall_pitching": 85
+          "stuff": 87,
+          "control": 76,
+          "hr_prevention": 80,
+          "stamina_proxy": 51,
+          "run_prevention": 86,
+          "traffic_control": 86,
+          "clutch": 85,
+          "injury_resistance": 56,
+          "overall_pitching": 82
         },
         "fitness": 100,
         "morale": 70
@@ -38111,8 +38111,8 @@
       "evaluation_v18": {
         "previous_ovr": 72,
         "previous_pot": 82,
-        "ovr": 85,
-        "pot": 92,
+        "ovr": 82,
+        "pot": 89,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 24,
@@ -38897,7 +38897,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 60,
-        "potential": 63,
+        "potential": 62,
         "batting": null,
         "pitching": {
           "stuff": 60,
@@ -38917,7 +38917,7 @@
         "previous_ovr": 60,
         "previous_pot": 63,
         "ovr": 60,
-        "pot": 63,
+        "pot": 62,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 30,
@@ -39166,7 +39166,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 49,
-        "potential": 50,
+        "potential": 49,
         "batting": null,
         "pitching": {
           "stuff": 50,
@@ -39186,7 +39186,7 @@
         "previous_ovr": 53,
         "previous_pot": 53,
         "ovr": 49,
-        "pot": 50,
+        "pot": 49,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -39297,7 +39297,7 @@
       "team": "SSG",
       "position": "P",
       "jersey": "41",
-      "level_2026": null,
+      "level_2026": 1,
       "status": "2026_official_baseline",
       "fa_approved_2027": false,
       "foreign_slot": "foreign",
@@ -39311,19 +39311,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 58,
-        "potential": 61,
+        "overall": 75,
+        "potential": 77,
         "batting": null,
         "pitching": {
-          "stuff": 61,
-          "control": 60,
-          "hr_prevention": 55,
-          "stamina_proxy": 60,
-          "run_prevention": 53,
-          "traffic_control": 55,
-          "clutch": 58,
-          "injury_resistance": 72,
-          "overall_pitching": 58
+          "stuff": 75,
+          "control": 74,
+          "hr_prevention": 69,
+          "stamina_proxy": 64,
+          "run_prevention": 67,
+          "traffic_control": 69,
+          "clutch": 72,
+          "injury_resistance": 76,
+          "overall_pitching": 75
         },
         "fitness": 100,
         "morale": 70
@@ -39331,8 +39331,8 @@
       "evaluation_v18": {
         "previous_ovr": 56,
         "previous_pot": 59,
-        "ovr": 58,
-        "pot": 61,
+        "ovr": 75,
+        "pot": 77,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 29,
@@ -40592,7 +40592,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 66,
-        "potential": 67,
+        "potential": 66,
         "batting": {
           "contact": 71,
           "power": 61,
@@ -40614,7 +40614,7 @@
         "previous_ovr": 58,
         "previous_pot": 58,
         "ovr": 66,
-        "pot": 67,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 41,
@@ -43513,7 +43513,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 61,
-        "potential": 65,
+        "potential": 63,
         "batting": {
           "contact": 60,
           "power": 56,
@@ -43535,7 +43535,7 @@
         "previous_ovr": 55,
         "previous_pot": 58,
         "ovr": 61,
-        "pot": 65,
+        "pot": 63,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 30,
@@ -45053,7 +45053,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 67,
+        "potential": 64,
         "batting": {
           "contact": 60,
           "power": 66,
@@ -45075,7 +45075,7 @@
         "previous_ovr": 55,
         "previous_pot": 55,
         "ovr": 64,
-        "pot": 67,
+        "pot": 64,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -46670,7 +46670,7 @@
       "contract_end_year": 2029,
       "game_ratings": {
         "overall": 65,
-        "potential": 66,
+        "potential": 65,
         "batting": {
           "contact": 64,
           "power": 70,
@@ -46692,7 +46692,7 @@
         "previous_ovr": 59,
         "previous_pot": 59,
         "ovr": 65,
-        "pot": 66,
+        "pot": 65,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 35,
@@ -47836,7 +47836,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 57,
-        "potential": 60,
+        "potential": 59,
         "batting": {
           "contact": 53,
           "power": 52,
@@ -47858,7 +47858,7 @@
         "previous_ovr": 52,
         "previous_pot": 53,
         "ovr": 57,
-        "pot": 60,
+        "pot": 59,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 31,
@@ -50336,7 +50336,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 44,
-        "potential": 47,
+        "potential": 44,
         "batting": null,
         "pitching": {
           "stuff": 44,
@@ -50356,7 +50356,7 @@
         "previous_ovr": 40,
         "previous_pot": 45,
         "ovr": 44,
-        "pot": 47,
+        "pot": 44,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 34,
@@ -53073,7 +53073,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 44,
-        "potential": 45,
+        "potential": 44,
         "batting": null,
         "pitching": {
           "stuff": 44,
@@ -53093,7 +53093,7 @@
         "previous_ovr": 40,
         "previous_pot": 45,
         "ovr": 44,
-        "pot": 45,
+        "pot": 44,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 35,
@@ -54131,7 +54131,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 66,
-        "potential": 71,
+        "potential": 66,
         "batting": null,
         "pitching": {
           "stuff": 64,
@@ -54151,7 +54151,7 @@
         "previous_ovr": 58,
         "previous_pot": 58,
         "ovr": 66,
-        "pot": 71,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -55030,7 +55030,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 72,
-        "potential": 76,
+        "potential": 74,
         "batting": null,
         "pitching": {
           "stuff": 74,
@@ -55050,7 +55050,7 @@
         "previous_ovr": 64,
         "previous_pot": 67,
         "ovr": 72,
-        "pot": 76,
+        "pot": 74,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 30,
@@ -55430,7 +55430,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 77,
-        "potential": 84,
+        "potential": 81,
         "batting": null,
         "pitching": {
           "stuff": 77,
@@ -55450,7 +55450,7 @@
         "previous_ovr": 59,
         "previous_pot": 62,
         "ovr": 77,
-        "pot": 84,
+        "pot": 81,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 28,
@@ -57329,7 +57329,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 65,
-        "potential": 73,
+        "potential": 67,
         "batting": {
           "contact": 63,
           "power": 59,
@@ -57351,7 +57351,7 @@
         "previous_ovr": 49,
         "previous_pot": 52,
         "ovr": 65,
-        "pot": 73,
+        "pot": 67,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 30,
@@ -58438,7 +58438,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 54,
-        "potential": 57,
+        "potential": 54,
         "batting": {
           "contact": 43,
           "power": 39,
@@ -58460,7 +58460,7 @@
         "previous_ovr": 49,
         "previous_pot": 50,
         "ovr": 54,
-        "pot": 57,
+        "pot": 54,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 32,
@@ -58767,20 +58767,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 77,
-        "potential": 88,
+        "overall": 80,
+        "potential": 90,
         "batting": {
-          "contact": 71,
-          "power": 85,
-          "discipline": 79,
-          "avoid_k": 72,
-          "steal_production": 48,
-          "availability": 86,
-          "fielding": 77,
-          "arm": 63,
-          "speed": 57,
-          "injury_resistance": 48,
-          "overall_offense": 77
+          "contact": 74,
+          "power": 88,
+          "discipline": 82,
+          "avoid_k": 75,
+          "steal_production": 49,
+          "availability": 89,
+          "fielding": 80,
+          "arm": 66,
+          "speed": 58,
+          "injury_resistance": 51,
+          "overall_offense": 80
         },
         "pitching": null,
         "fitness": 100,
@@ -58789,8 +58789,8 @@
       "evaluation_v18": {
         "previous_ovr": 59,
         "previous_pot": 77,
-        "ovr": 77,
-        "pot": 88,
+        "ovr": 80,
+        "pot": 90,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 23,
@@ -59481,7 +59481,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 70,
-        "potential": 73,
+        "potential": 70,
         "batting": {
           "contact": 77,
           "power": 64,
@@ -59503,7 +59503,7 @@
         "previous_ovr": 61,
         "previous_pot": 61,
         "ovr": 70,
-        "pot": 73,
+        "pot": 70,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 33,
@@ -61075,7 +61075,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 67,
-        "potential": 73,
+        "potential": 67,
         "batting": {
           "contact": 65,
           "power": 70,
@@ -61097,7 +61097,7 @@
         "previous_ovr": 60,
         "previous_pot": 60,
         "ovr": 67,
-        "pot": 73,
+        "pot": 67,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 34,
@@ -61617,7 +61617,7 @@
       "contract_end_year": 2026,
       "game_ratings": {
         "overall": 89,
-        "potential": 92,
+        "potential": 89,
         "batting": {
           "contact": 99,
           "power": 99,
@@ -61639,7 +61639,7 @@
         "previous_ovr": 83,
         "previous_pot": 83,
         "ovr": 89,
-        "pot": 92,
+        "pot": 89,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 34,
@@ -61996,7 +61996,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 76,
-        "potential": 82,
+        "potential": 80,
         "batting": {
           "contact": 86,
           "power": 73,
@@ -62018,7 +62018,7 @@
         "previous_ovr": 70,
         "previous_pot": 73,
         "ovr": 76,
-        "pot": 82,
+        "pot": 80,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 28,
@@ -62866,7 +62866,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 44,
-        "potential": 47,
+        "potential": 46,
         "batting": {
           "contact": 39,
           "power": 39,
@@ -62888,7 +62888,7 @@
         "previous_ovr": 40,
         "previous_pot": 45,
         "ovr": 44,
-        "pot": 47,
+        "pot": 46,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 30,
@@ -64124,7 +64124,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 68,
+        "potential": 64,
         "batting": {
           "contact": 52,
           "power": 70,
@@ -64146,7 +64146,7 @@
         "previous_ovr": 56,
         "previous_pot": 56,
         "ovr": 64,
-        "pot": 68,
+        "pot": 64,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -65244,7 +65244,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 81,
-        "potential": 85,
+        "potential": 83,
         "batting": null,
         "pitching": {
           "stuff": 80,
@@ -65264,7 +65264,7 @@
         "previous_ovr": 66,
         "previous_pot": 69,
         "ovr": 81,
-        "pot": 85,
+        "pot": 83,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 30,
@@ -66048,7 +66048,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 74,
-        "potential": 79,
+        "potential": 76,
         "batting": null,
         "pitching": {
           "stuff": 71,
@@ -66068,7 +66068,7 @@
         "previous_ovr": 57,
         "previous_pot": 58,
         "ovr": 74,
-        "pot": 79,
+        "pot": 76,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 31,
@@ -66363,7 +66363,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 67,
-        "potential": 74,
+        "potential": 71,
         "batting": null,
         "pitching": {
           "stuff": 75,
@@ -66383,7 +66383,7 @@
         "previous_ovr": 54,
         "previous_pot": 57,
         "ovr": 67,
-        "pot": 74,
+        "pot": 71,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 28,
@@ -67109,7 +67109,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 66,
-        "potential": 74,
+        "potential": 68,
         "batting": null,
         "pitching": {
           "stuff": 70,
@@ -67129,7 +67129,7 @@
         "previous_ovr": 58,
         "previous_pot": 61,
         "ovr": 66,
-        "pot": 74,
+        "pot": 68,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 30,
@@ -67799,7 +67799,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 68,
+        "potential": 66,
         "batting": null,
         "pitching": {
           "stuff": 67,
@@ -67819,7 +67819,7 @@
         "previous_ovr": 59,
         "previous_pot": 60,
         "ovr": 64,
-        "pot": 68,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -73095,7 +73095,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 65,
-        "potential": 69,
+        "potential": 67,
         "batting": {
           "contact": 64,
           "power": 63,
@@ -73117,7 +73117,7 @@
         "previous_ovr": 56,
         "previous_pot": 57,
         "ovr": 65,
-        "pot": 69,
+        "pot": 67,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 31,
@@ -74869,7 +74869,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 55,
-        "potential": 58,
+        "potential": 55,
         "batting": {
           "contact": 49,
           "power": 43,
@@ -74891,7 +74891,7 @@
         "previous_ovr": 50,
         "previous_pot": 50,
         "ovr": 55,
-        "pot": 58,
+        "pot": 55,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -75616,7 +75616,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 68,
+        "potential": 66,
         "batting": {
           "contact": 68,
           "power": 62,
@@ -75638,7 +75638,7 @@
         "previous_ovr": 57,
         "previous_pot": 60,
         "ovr": 64,
-        "pot": 68,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 30,
@@ -79390,7 +79390,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 70,
-        "potential": 73,
+        "potential": 72,
         "batting": {
           "contact": 77,
           "power": 69,
@@ -79412,7 +79412,7 @@
         "previous_ovr": 63,
         "previous_pot": 64,
         "ovr": 70,
-        "pot": 73,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 32,
@@ -79767,7 +79767,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 71,
-        "potential": 74,
+        "potential": 73,
         "batting": {
           "contact": 76,
           "power": 74,
@@ -79789,7 +79789,7 @@
         "previous_ovr": 64,
         "previous_pot": 65,
         "ovr": 71,
-        "pot": 74,
+        "pot": 73,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 32,
@@ -80548,7 +80548,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 84,
-        "potential": 85,
+        "potential": 84,
         "batting": null,
         "pitching": {
           "stuff": 85,
@@ -80568,7 +80568,7 @@
         "previous_ovr": 75,
         "previous_pot": 75,
         "ovr": 84,
-        "pot": 85,
+        "pot": 84,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 35,
@@ -81844,7 +81844,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 63,
-        "potential": 70,
+        "potential": 65,
         "batting": null,
         "pitching": {
           "stuff": 72,
@@ -81864,7 +81864,7 @@
         "previous_ovr": 52,
         "previous_pot": 53,
         "ovr": 63,
-        "pot": 70,
+        "pot": 65,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -82715,7 +82715,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 70,
-        "potential": 74,
+        "potential": 72,
         "batting": null,
         "pitching": {
           "stuff": 72,
@@ -82735,7 +82735,7 @@
         "previous_ovr": 62,
         "previous_pot": 65,
         "ovr": 70,
-        "pot": 74,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 30,
@@ -83178,7 +83178,7 @@
       "team": "KT",
       "position": "P",
       "jersey": "32",
-      "level_2026": null,
+      "level_2026": 1,
       "status": "2026_official_baseline",
       "fa_approved_2027": false,
       "foreign_slot": "foreign",
@@ -83192,19 +83192,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 66,
-        "potential": 69,
+        "overall": 75,
+        "potential": 78,
         "batting": null,
         "pitching": {
-          "stuff": 64,
-          "control": 66,
-          "hr_prevention": 70,
-          "stamina_proxy": 66,
-          "run_prevention": 66,
-          "traffic_control": 67,
-          "clutch": 68,
-          "injury_resistance": 72,
-          "overall_pitching": 66
+          "stuff": 72,
+          "control": 74,
+          "hr_prevention": 78,
+          "stamina_proxy": 68,
+          "run_prevention": 74,
+          "traffic_control": 75,
+          "clutch": 76,
+          "injury_resistance": 74,
+          "overall_pitching": 75
         },
         "fitness": 100,
         "morale": 70
@@ -83212,8 +83212,8 @@
       "evaluation_v18": {
         "previous_ovr": 60,
         "previous_pot": 63,
-        "ovr": 66,
-        "pot": 69,
+        "ovr": 75,
+        "pot": 78,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 28,
@@ -85197,7 +85197,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 73,
-        "potential": 79,
+        "potential": 75,
         "batting": null,
         "pitching": {
           "stuff": 72,
@@ -85217,7 +85217,7 @@
         "previous_ovr": 59,
         "previous_pot": 60,
         "ovr": 73,
-        "pot": 79,
+        "pot": 75,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 31,
@@ -86662,7 +86662,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 53,
-        "potential": 59,
+        "potential": 55,
         "batting": null,
         "pitching": {
           "stuff": 43,
@@ -86682,7 +86682,7 @@
         "previous_ovr": 51,
         "previous_pot": 56,
         "ovr": 53,
-        "pot": 59,
+        "pot": 55,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 31,
@@ -86989,7 +86989,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 68,
-        "potential": 75,
+        "potential": 70,
         "batting": null,
         "pitching": {
           "stuff": 59,
@@ -87009,7 +87009,7 @@
         "previous_ovr": 59,
         "previous_pot": 60,
         "ovr": 68,
-        "pot": 75,
+        "pot": 70,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 31,
@@ -87826,7 +87826,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 72,
-        "potential": 74,
+        "potential": 72,
         "batting": null,
         "pitching": {
           "stuff": 79,
@@ -87846,7 +87846,7 @@
         "previous_ovr": 61,
         "previous_pot": 61,
         "ovr": 72,
-        "pot": 74,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 34,
@@ -88072,7 +88072,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 57,
-        "potential": 64,
+        "potential": 61,
         "batting": null,
         "pitching": {
           "stuff": 71,
@@ -88092,7 +88092,7 @@
         "previous_ovr": 49,
         "previous_pot": 52,
         "ovr": 57,
-        "pot": 64,
+        "pot": 61,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 28,
@@ -89449,7 +89449,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 62,
-        "potential": 66,
+        "potential": 64,
         "batting": {
           "contact": 62,
           "power": 52,
@@ -89471,7 +89471,7 @@
         "previous_ovr": 53,
         "previous_pot": 54,
         "ovr": 62,
-        "pot": 66,
+        "pot": 64,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -91844,7 +91844,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 69,
-        "potential": 71,
+        "potential": 69,
         "batting": {
           "contact": 76,
           "power": 63,
@@ -91866,7 +91866,7 @@
         "previous_ovr": 60,
         "previous_pot": 60,
         "ovr": 69,
-        "pot": 71,
+        "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 35,
@@ -92817,7 +92817,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 76,
-        "potential": 78,
+        "potential": 76,
         "batting": {
           "contact": 87,
           "power": 72,
@@ -92839,7 +92839,7 @@
         "previous_ovr": 68,
         "previous_pot": 68,
         "ovr": 76,
-        "pot": 78,
+        "pot": 76,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 36,
@@ -93239,20 +93239,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 87,
-        "potential": 88,
+        "overall": 82,
+        "potential": 82,
         "batting": {
-          "contact": 95,
-          "power": 98,
-          "discipline": 95,
-          "avoid_k": 91,
-          "steal_production": 46,
-          "availability": 96,
-          "fielding": 58,
-          "arm": 63,
-          "speed": 57,
-          "injury_resistance": 50,
-          "overall_offense": 87
+          "contact": 91,
+          "power": 94,
+          "discipline": 91,
+          "avoid_k": 87,
+          "steal_production": 44,
+          "availability": 92,
+          "fielding": 54,
+          "arm": 59,
+          "speed": 55,
+          "injury_resistance": 46,
+          "overall_offense": 82
         },
         "pitching": null,
         "fitness": 100,
@@ -93261,8 +93261,8 @@
       "evaluation_v18": {
         "previous_ovr": 80,
         "previous_pot": 80,
-        "ovr": 87,
-        "pot": 88,
+        "ovr": 82,
+        "pot": 82,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 33,
@@ -93396,7 +93396,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 70,
-        "potential": 75,
+        "potential": 72,
         "batting": {
           "contact": 79,
           "power": 60,
@@ -93418,7 +93418,7 @@
         "previous_ovr": 62,
         "previous_pot": 63,
         "ovr": 70,
-        "pot": 75,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 31,
@@ -93909,7 +93909,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 65,
-        "potential": 69,
+        "potential": 67,
         "batting": {
           "contact": 65,
           "power": 57,
@@ -93931,7 +93931,7 @@
         "previous_ovr": 55,
         "previous_pot": 56,
         "ovr": 65,
-        "pot": 69,
+        "pot": 67,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 31,
@@ -95376,7 +95376,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 69,
-        "potential": 75,
+        "potential": 69,
         "batting": {
           "contact": 71,
           "power": 80,
@@ -95398,7 +95398,7 @@
         "previous_ovr": 59,
         "previous_pot": 59,
         "ovr": 69,
-        "pot": 75,
+        "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -95855,20 +95855,20 @@
       "salary_krw": 600000000,
       "contract_end_year": 2029,
       "game_ratings": {
-        "overall": 80,
-        "potential": 85,
+        "overall": 75,
+        "potential": 77,
         "batting": {
-          "contact": 94,
-          "power": 82,
-          "discipline": 89,
-          "avoid_k": 89,
-          "steal_production": 46,
-          "availability": 95,
-          "fielding": 66,
-          "arm": 62,
-          "speed": 61,
-          "injury_resistance": 50,
-          "overall_offense": 80
+          "contact": 90,
+          "power": 78,
+          "discipline": 85,
+          "avoid_k": 85,
+          "steal_production": 44,
+          "availability": 91,
+          "fielding": 62,
+          "arm": 58,
+          "speed": 59,
+          "injury_resistance": 46,
+          "overall_offense": 75
         },
         "pitching": null,
         "fitness": 100,
@@ -95877,8 +95877,8 @@
       "evaluation_v18": {
         "previous_ovr": 70,
         "previous_pot": 73,
-        "ovr": 80,
-        "pot": 85,
+        "ovr": 75,
+        "pot": 77,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 29,
@@ -96502,7 +96502,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 69,
-        "potential": 73,
+        "potential": 71,
         "batting": null,
         "pitching": {
           "stuff": 62,
@@ -96522,7 +96522,7 @@
         "previous_ovr": 58,
         "previous_pot": 59,
         "ovr": 69,
-        "pot": 73,
+        "pot": 71,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -96752,7 +96752,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 66,
+        "potential": 64,
         "batting": null,
         "pitching": {
           "stuff": 64,
@@ -96772,7 +96772,7 @@
         "previous_ovr": 40,
         "previous_pot": 45,
         "ovr": 64,
-        "pot": 66,
+        "pot": 64,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 38,
@@ -98278,7 +98278,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 74,
-        "potential": 78,
+        "potential": 76,
         "batting": null,
         "pitching": {
           "stuff": 74,
@@ -98298,7 +98298,7 @@
         "previous_ovr": 65,
         "previous_pot": 66,
         "ovr": 74,
-        "pot": 78,
+        "pot": 76,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 31,
@@ -101756,7 +101756,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 68,
-        "potential": 75,
+        "potential": 72,
         "batting": null,
         "pitching": {
           "stuff": 72,
@@ -101776,7 +101776,7 @@
         "previous_ovr": 58,
         "previous_pot": 64,
         "ovr": 68,
-        "pot": 75,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 27,
@@ -103474,7 +103474,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 68,
+        "potential": 64,
         "batting": null,
         "pitching": {
           "stuff": 67,
@@ -103494,7 +103494,7 @@
         "previous_ovr": 54,
         "previous_pot": 59,
         "ovr": 64,
-        "pot": 68,
+        "pot": 64,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -103884,7 +103884,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 61,
-        "potential": 62,
+        "potential": 61,
         "batting": null,
         "pitching": {
           "stuff": 61,
@@ -103904,7 +103904,7 @@
         "previous_ovr": 56,
         "previous_pot": 56,
         "ovr": 61,
-        "pot": 62,
+        "pot": 61,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 34,
@@ -108738,7 +108738,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 57,
-        "potential": 60,
+        "potential": 57,
         "batting": {
           "contact": 51,
           "power": 46,
@@ -108760,7 +108760,7 @@
         "previous_ovr": 51,
         "previous_pot": 51,
         "ovr": 57,
-        "pot": 60,
+        "pot": 57,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 33,
@@ -110399,7 +110399,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 70,
-        "potential": 74,
+        "potential": 72,
         "batting": {
           "contact": 70,
           "power": 71,
@@ -110421,7 +110421,7 @@
         "previous_ovr": 61,
         "previous_pot": 62,
         "ovr": 70,
-        "pot": 74,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 32,
@@ -112217,7 +112217,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 69,
-        "potential": 75,
+        "potential": 73,
         "batting": {
           "contact": 78,
           "power": 61,
@@ -112239,7 +112239,7 @@
         "previous_ovr": 62,
         "previous_pot": 65,
         "ovr": 69,
-        "pot": 75,
+        "pot": 73,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 29,
@@ -112734,7 +112734,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 49,
-        "potential": 50,
+        "potential": 49,
         "batting": null,
         "pitching": {
           "stuff": 53,
@@ -112754,7 +112754,7 @@
         "previous_ovr": 52,
         "previous_pot": 52,
         "ovr": 49,
-        "pot": 50,
+        "pot": 49,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 39,
@@ -114031,7 +114031,7 @@
       "contract_end_year": 2028,
       "game_ratings": {
         "overall": 73,
-        "potential": 79,
+        "potential": 75,
         "batting": null,
         "pitching": {
           "stuff": 78,
@@ -114051,7 +114051,7 @@
         "previous_ovr": 58,
         "previous_pot": 59,
         "ovr": 73,
-        "pot": 79,
+        "pot": 75,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 31,
@@ -114449,7 +114449,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 56,
-        "potential": 60,
+        "potential": 58,
         "batting": null,
         "pitching": {
           "stuff": 63,
@@ -114469,7 +114469,7 @@
         "previous_ovr": 49,
         "previous_pot": 54,
         "ovr": 56,
-        "pot": 60,
+        "pot": 58,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 32,
@@ -114690,7 +114690,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 65,
-        "potential": 72,
+        "potential": 69,
         "batting": null,
         "pitching": {
           "stuff": 65,
@@ -114710,7 +114710,7 @@
         "previous_ovr": 55,
         "previous_pot": 58,
         "ovr": 65,
-        "pot": 72,
+        "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 28,
@@ -115872,19 +115872,19 @@
       "salary_krw": 120000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 77,
-        "potential": 87,
+        "overall": 68,
+        "potential": 85,
         "batting": null,
         "pitching": {
-          "stuff": 70,
-          "control": 81,
-          "hr_prevention": 79,
-          "stamina_proxy": 54,
-          "run_prevention": 83,
-          "traffic_control": 81,
-          "clutch": 78,
-          "injury_resistance": 46,
-          "overall_pitching": 77
+          "stuff": 62,
+          "control": 73,
+          "hr_prevention": 71,
+          "stamina_proxy": 52,
+          "run_prevention": 75,
+          "traffic_control": 73,
+          "clutch": 70,
+          "injury_resistance": 44,
+          "overall_pitching": 68
         },
         "fitness": 100,
         "morale": 70
@@ -115892,8 +115892,8 @@
       "evaluation_v18": {
         "previous_ovr": 65,
         "previous_pot": 80,
-        "ovr": 77,
-        "pot": 87,
+        "ovr": 68,
+        "pot": 85,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 22,
@@ -116604,19 +116604,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 90,
-        "potential": 90,
+        "overall": 84,
+        "potential": 85,
         "batting": null,
         "pitching": {
-          "stuff": 93,
-          "control": 88,
-          "hr_prevention": 89,
-          "stamina_proxy": 83,
-          "run_prevention": 91,
-          "traffic_control": 93,
-          "clutch": 88,
-          "injury_resistance": 46,
-          "overall_pitching": 90
+          "stuff": 88,
+          "control": 83,
+          "hr_prevention": 84,
+          "stamina_proxy": 82,
+          "run_prevention": 86,
+          "traffic_control": 88,
+          "clutch": 83,
+          "injury_resistance": 45,
+          "overall_pitching": 84
         },
         "fitness": 100,
         "morale": 70
@@ -116624,8 +116624,8 @@
       "evaluation_v18": {
         "previous_ovr": 73,
         "previous_pot": 74,
-        "ovr": 90,
-        "pot": 90,
+        "ovr": 84,
+        "pot": 85,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 32,
@@ -117204,7 +117204,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 59,
-        "potential": 63,
+        "potential": 61,
         "batting": null,
         "pitching": {
           "stuff": 59,
@@ -117224,7 +117224,7 @@
         "previous_ovr": 49,
         "previous_pot": 54,
         "ovr": 59,
-        "pot": 63,
+        "pot": 61,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 31,
@@ -118054,7 +118054,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 68,
-        "potential": 69,
+        "potential": 68,
         "batting": null,
         "pitching": {
           "stuff": 72,
@@ -118074,7 +118074,7 @@
         "previous_ovr": 54,
         "previous_pot": 59,
         "ovr": 68,
-        "pot": 69,
+        "pot": 68,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 34,
@@ -118601,7 +118601,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 62,
-        "potential": 67,
+        "potential": 62,
         "batting": null,
         "pitching": {
           "stuff": 62,
@@ -118621,7 +118621,7 @@
         "previous_ovr": 53,
         "previous_pot": 53,
         "ovr": 62,
-        "pot": 67,
+        "pot": 62,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -119883,19 +119883,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 76,
-        "potential": 85,
+        "overall": 81,
+        "potential": 86,
         "batting": null,
         "pitching": {
-          "stuff": 80,
-          "control": 78,
-          "hr_prevention": 74,
-          "stamina_proxy": 53,
-          "run_prevention": 73,
-          "traffic_control": 74,
-          "clutch": 74,
-          "injury_resistance": 56,
-          "overall_pitching": 76
+          "stuff": 84,
+          "control": 82,
+          "hr_prevention": 78,
+          "stamina_proxy": 54,
+          "run_prevention": 77,
+          "traffic_control": 78,
+          "clutch": 78,
+          "injury_resistance": 57,
+          "overall_pitching": 81
         },
         "fitness": 100,
         "morale": 70
@@ -119903,8 +119903,8 @@
       "evaluation_v18": {
         "previous_ovr": 64,
         "previous_pot": 74,
-        "ovr": 76,
-        "pot": 85,
+        "ovr": 81,
+        "pot": 86,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 25,
@@ -122034,7 +122034,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 71,
-        "potential": 72,
+        "potential": 71,
         "batting": {
           "contact": 71,
           "power": 71,
@@ -122056,7 +122056,7 @@
         "previous_ovr": 60,
         "previous_pot": 60,
         "ovr": 71,
-        "pot": 72,
+        "pot": 71,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 37,
@@ -123073,7 +123073,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 59,
-        "potential": 63,
+        "potential": 61,
         "batting": {
           "contact": 59,
           "power": 49,
@@ -123095,7 +123095,7 @@
         "previous_ovr": 54,
         "previous_pot": 57,
         "ovr": 59,
-        "pot": 63,
+        "pot": 61,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 29,
@@ -124964,7 +124964,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 67,
-        "potential": 70,
+        "potential": 69,
         "batting": {
           "contact": 67,
           "power": 77,
@@ -124986,7 +124986,7 @@
         "previous_ovr": 61,
         "previous_pot": 64,
         "ovr": 67,
-        "pot": 70,
+        "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 30,
@@ -126017,7 +126017,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 50,
-        "potential": 54,
+        "potential": 52,
         "batting": {
           "contact": 53,
           "power": 53,
@@ -126039,7 +126039,7 @@
         "previous_ovr": 50,
         "previous_pot": 55,
         "ovr": 50,
-        "pot": 54,
+        "pot": 52,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 30,
@@ -127474,7 +127474,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 69,
-        "potential": 72,
+        "potential": 69,
         "batting": {
           "contact": 73,
           "power": 71,
@@ -127496,7 +127496,7 @@
         "previous_ovr": 63,
         "previous_pot": 63,
         "ovr": 69,
-        "pot": 72,
+        "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 34,
@@ -128232,20 +128232,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 71,
-        "potential": 85,
+        "overall": 63,
+        "potential": 84,
         "batting": {
-          "contact": 75,
-          "power": 79,
-          "discipline": 74,
-          "avoid_k": 73,
-          "steal_production": 48,
-          "availability": 94,
-          "fielding": 65,
-          "arm": 59,
-          "speed": 55,
-          "injury_resistance": 65,
-          "overall_offense": 71
+          "contact": 68,
+          "power": 72,
+          "discipline": 67,
+          "avoid_k": 66,
+          "steal_production": 45,
+          "availability": 87,
+          "fielding": 58,
+          "arm": 52,
+          "speed": 52,
+          "injury_resistance": 58,
+          "overall_offense": 63
         },
         "pitching": null,
         "fitness": 100,
@@ -128254,8 +128254,8 @@
       "evaluation_v18": {
         "previous_ovr": 65,
         "previous_pot": 84,
-        "ovr": 71,
-        "pot": 85,
+        "ovr": 63,
+        "pot": 84,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 20,
@@ -129244,20 +129244,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 87,
-        "potential": 87,
+        "overall": 82,
+        "potential": 82,
         "batting": {
-          "contact": 99,
-          "power": 99,
-          "discipline": 90,
-          "avoid_k": 94,
-          "steal_production": 48,
-          "availability": 88,
-          "fielding": 75,
-          "arm": 65,
-          "speed": 51,
-          "injury_resistance": 48,
-          "overall_offense": 87
+          "contact": 95,
+          "power": 95,
+          "discipline": 86,
+          "avoid_k": 90,
+          "steal_production": 46,
+          "availability": 84,
+          "fielding": 71,
+          "arm": 61,
+          "speed": 49,
+          "injury_resistance": 44,
+          "overall_offense": 82
         },
         "pitching": null,
         "fitness": 100,
@@ -129266,8 +129266,8 @@
       "evaluation_v18": {
         "previous_ovr": 78,
         "previous_pot": 78,
-        "ovr": 87,
-        "pot": 87,
+        "ovr": 82,
+        "pot": 82,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -129555,19 +129555,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 87,
-        "potential": 93,
+        "overall": 84,
+        "potential": 90,
         "batting": null,
         "pitching": {
-          "stuff": 89,
-          "control": 86,
-          "hr_prevention": 86,
-          "stamina_proxy": 78,
-          "run_prevention": 88,
-          "traffic_control": 88,
-          "clutch": 85,
-          "injury_resistance": 46,
-          "overall_pitching": 87
+          "stuff": 86,
+          "control": 83,
+          "hr_prevention": 83,
+          "stamina_proxy": 77,
+          "run_prevention": 85,
+          "traffic_control": 85,
+          "clutch": 82,
+          "injury_resistance": 45,
+          "overall_pitching": 84
         },
         "fitness": 100,
         "morale": 70
@@ -129575,8 +129575,8 @@
       "evaluation_v18": {
         "previous_ovr": 74,
         "previous_pot": 80,
-        "ovr": 87,
-        "pot": 93,
+        "ovr": 84,
+        "pot": 90,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 27,
@@ -129863,7 +129863,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 66,
-        "potential": 71,
+        "potential": 66,
         "batting": null,
         "pitching": {
           "stuff": 59,
@@ -129883,7 +129883,7 @@
         "previous_ovr": 52,
         "previous_pot": 52,
         "ovr": 66,
-        "pot": 71,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 33,
@@ -131500,7 +131500,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 49,
-        "potential": 55,
+        "potential": 53,
         "batting": null,
         "pitching": {
           "stuff": 47,
@@ -131520,7 +131520,7 @@
         "previous_ovr": 49,
         "previous_pot": 54,
         "ovr": 49,
-        "pot": 55,
+        "pot": 53,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 28,
@@ -132037,7 +132037,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 64,
-        "potential": 70,
+        "potential": 66,
         "batting": null,
         "pitching": {
           "stuff": 59,
@@ -132057,7 +132057,7 @@
         "previous_ovr": 55,
         "previous_pot": 56,
         "ovr": 64,
-        "pot": 70,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 31,
@@ -132416,7 +132416,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 69,
-        "potential": 75,
+        "potential": 73,
         "batting": null,
         "pitching": {
           "stuff": 71,
@@ -132436,7 +132436,7 @@
         "previous_ovr": 62,
         "previous_pot": 65,
         "ovr": 69,
-        "pot": 75,
+        "pot": 73,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 28,
@@ -133872,7 +133872,7 @@
       "contract_end_year": 2029,
       "game_ratings": {
         "overall": 73,
-        "potential": 80,
+        "potential": 77,
         "batting": null,
         "pitching": {
           "stuff": 82,
@@ -133892,7 +133892,7 @@
         "previous_ovr": 66,
         "previous_pot": 69,
         "ovr": 73,
-        "pot": 80,
+        "pot": 77,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 29,
@@ -135020,19 +135020,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 86,
-        "potential": 86,
+        "overall": 82,
+        "potential": 83,
         "batting": null,
         "pitching": {
-          "stuff": 83,
-          "control": 92,
-          "hr_prevention": 84,
-          "stamina_proxy": 83,
-          "run_prevention": 86,
-          "traffic_control": 87,
-          "clutch": 84,
-          "injury_resistance": 46,
-          "overall_pitching": 86
+          "stuff": 80,
+          "control": 89,
+          "hr_prevention": 81,
+          "stamina_proxy": 82,
+          "run_prevention": 83,
+          "traffic_control": 84,
+          "clutch": 81,
+          "injury_resistance": 45,
+          "overall_pitching": 82
         },
         "fitness": 100,
         "morale": 70
@@ -135040,8 +135040,8 @@
       "evaluation_v18": {
         "previous_ovr": 71,
         "previous_pot": 74,
-        "ovr": 86,
-        "pot": 86,
+        "ovr": 82,
+        "pot": 83,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 30,
@@ -135398,19 +135398,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 64,
-        "potential": 71,
+        "overall": 73,
+        "potential": 81,
         "batting": null,
         "pitching": {
-          "stuff": 61,
-          "control": 68,
-          "hr_prevention": 66,
-          "stamina_proxy": 67,
-          "run_prevention": 60,
-          "traffic_control": 63,
-          "clutch": 64,
-          "injury_resistance": 49,
-          "overall_pitching": 64
+          "stuff": 69,
+          "control": 76,
+          "hr_prevention": 74,
+          "stamina_proxy": 69,
+          "run_prevention": 68,
+          "traffic_control": 71,
+          "clutch": 72,
+          "injury_resistance": 51,
+          "overall_pitching": 73
         },
         "fitness": 100,
         "morale": 70
@@ -135418,8 +135418,8 @@
       "evaluation_v18": {
         "previous_ovr": 59,
         "previous_pot": 69,
-        "ovr": 64,
-        "pot": 71,
+        "ovr": 73,
+        "pot": 81,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 25,
@@ -135790,7 +135790,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 69,
-        "potential": 73,
+        "potential": 71,
         "batting": null,
         "pitching": {
           "stuff": 63,
@@ -135810,7 +135810,7 @@
         "previous_ovr": 58,
         "previous_pot": 59,
         "ovr": 69,
-        "pot": 73,
+        "pot": 71,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -137116,7 +137116,7 @@
       "team": "OB",
       "position": "P",
       "jersey": "77",
-      "level_2026": null,
+      "level_2026": 1,
       "status": "2026_official_baseline",
       "fa_approved_2027": false,
       "foreign_slot": "foreign",
@@ -137130,19 +137130,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 72,
-        "potential": 72,
+        "overall": 79,
+        "potential": 79,
         "batting": null,
         "pitching": {
-          "stuff": 74,
-          "control": 70,
-          "hr_prevention": 74,
-          "stamina_proxy": 61,
-          "run_prevention": 75,
-          "traffic_control": 75,
-          "clutch": 68,
-          "injury_resistance": 72,
-          "overall_pitching": 72
+          "stuff": 80,
+          "control": 76,
+          "hr_prevention": 80,
+          "stamina_proxy": 63,
+          "run_prevention": 81,
+          "traffic_control": 81,
+          "clutch": 74,
+          "injury_resistance": 74,
+          "overall_pitching": 79
         },
         "fitness": 100,
         "morale": 70
@@ -137150,8 +137150,8 @@
       "evaluation_v18": {
         "previous_ovr": 51,
         "previous_pot": 52,
-        "ovr": 72,
-        "pot": 72,
+        "ovr": 79,
+        "pot": 79,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 32,
@@ -137282,7 +137282,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 63,
-        "potential": 68,
+        "potential": 67,
         "batting": {
           "contact": 66,
           "power": 54,
@@ -137304,7 +137304,7 @@
         "previous_ovr": 57,
         "previous_pot": 60,
         "ovr": 63,
-        "pot": 68,
+        "pot": 67,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 29,
@@ -138691,7 +138691,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 72,
-        "potential": 74,
+        "potential": 72,
         "batting": {
           "contact": 74,
           "power": 78,
@@ -138713,7 +138713,7 @@
         "previous_ovr": 62,
         "previous_pot": 62,
         "ovr": 72,
-        "pot": 74,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 33,
@@ -139856,20 +139856,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 76,
-        "potential": 87,
+        "overall": 66,
+        "potential": 86,
         "batting": {
-          "contact": 83,
-          "power": 85,
-          "discipline": 76,
-          "avoid_k": 80,
-          "steal_production": 47,
-          "availability": 85,
-          "fielding": 68,
-          "arm": 67,
-          "speed": 57,
-          "injury_resistance": 72,
-          "overall_offense": 76
+          "contact": 75,
+          "power": 77,
+          "discipline": 68,
+          "avoid_k": 72,
+          "steal_production": 44,
+          "availability": 77,
+          "fielding": 60,
+          "arm": 59,
+          "speed": 54,
+          "injury_resistance": 64,
+          "overall_offense": 66
         },
         "pitching": null,
         "fitness": 100,
@@ -139878,8 +139878,8 @@
       "evaluation_v18": {
         "previous_ovr": 68,
         "previous_pot": 90,
-        "ovr": 76,
-        "pot": 87,
+        "ovr": 66,
+        "pot": 86,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 20,
@@ -142711,7 +142711,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 62,
-        "potential": 65,
+        "potential": 64,
         "batting": {
           "contact": 57,
           "power": 60,
@@ -142733,7 +142733,7 @@
         "previous_ovr": 54,
         "previous_pot": 55,
         "ovr": 62,
-        "pot": 65,
+        "pot": 64,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -143991,7 +143991,7 @@
       "contract_end_year": 2029,
       "game_ratings": {
         "overall": 66,
-        "potential": 72,
+        "potential": 66,
         "batting": {
           "contact": 75,
           "power": 55,
@@ -144013,7 +144013,7 @@
         "previous_ovr": 60,
         "previous_pot": 60,
         "ovr": 66,
-        "pot": 72,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -145355,7 +145355,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 70,
-        "potential": 74,
+        "potential": 72,
         "batting": null,
         "pitching": {
           "stuff": 70,
@@ -145375,7 +145375,7 @@
         "previous_ovr": 57,
         "previous_pot": 58,
         "ovr": 70,
-        "pot": 74,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -145682,7 +145682,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 52,
-        "potential": 58,
+        "potential": 56,
         "batting": null,
         "pitching": {
           "stuff": 50,
@@ -145702,7 +145702,7 @@
         "previous_ovr": 54,
         "previous_pot": 57,
         "ovr": 52,
-        "pot": 58,
+        "pot": 56,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 29,
@@ -146292,7 +146292,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 67,
-        "potential": 77,
+        "potential": 71,
         "batting": null,
         "pitching": {
           "stuff": 65,
@@ -146312,7 +146312,7 @@
         "previous_ovr": 51,
         "previous_pot": 54,
         "ovr": 67,
-        "pot": 77,
+        "pot": 71,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 28,
@@ -147214,19 +147214,19 @@
       "salary_krw": 30000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 55,
-        "potential": 88,
+        "overall": 60,
+        "potential": 92,
         "batting": null,
         "pitching": {
-          "stuff": 65,
-          "control": 42,
-          "hr_prevention": 63,
-          "stamina_proxy": 62,
-          "run_prevention": 53,
-          "traffic_control": 50,
-          "clutch": 57,
-          "injury_resistance": 52,
-          "overall_pitching": 55
+          "stuff": 69,
+          "control": 46,
+          "hr_prevention": 67,
+          "stamina_proxy": 63,
+          "run_prevention": 57,
+          "traffic_control": 54,
+          "clutch": 61,
+          "injury_resistance": 53,
+          "overall_pitching": 60
         },
         "fitness": 100,
         "morale": 70
@@ -147234,8 +147234,8 @@
       "evaluation_v18": {
         "previous_ovr": 54,
         "previous_pot": 76,
-        "ovr": 55,
-        "pot": 88,
+        "ovr": 60,
+        "pot": 92,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 19,
@@ -148630,7 +148630,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 62,
-        "potential": 69,
+        "potential": 66,
         "batting": null,
         "pitching": {
           "stuff": 65,
@@ -148650,7 +148650,7 @@
         "previous_ovr": 56,
         "previous_pot": 59,
         "ovr": 62,
-        "pot": 69,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 28,
@@ -148930,7 +148930,7 @@
       "team": "WO",
       "position": "P",
       "jersey": null,
-      "level_2026": null,
+      "level_2026": 1,
       "status": "2026_official_baseline",
       "fa_approved_2027": false,
       "foreign_slot": "foreign",
@@ -148944,19 +148944,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 66,
-        "potential": 69,
+        "overall": 75,
+        "potential": 77,
         "batting": null,
         "pitching": {
-          "stuff": 62,
-          "control": 79,
-          "hr_prevention": 65,
-          "stamina_proxy": 60,
-          "run_prevention": 61,
-          "traffic_control": 61,
-          "clutch": 64,
-          "injury_resistance": 72,
-          "overall_pitching": 66
+          "stuff": 70,
+          "control": 87,
+          "hr_prevention": 73,
+          "stamina_proxy": 62,
+          "run_prevention": 69,
+          "traffic_control": 69,
+          "clutch": 72,
+          "injury_resistance": 74,
+          "overall_pitching": 75
         },
         "fitness": 100,
         "morale": 70
@@ -148964,8 +148964,8 @@
       "evaluation_v18": {
         "previous_ovr": 55,
         "previous_pot": 58,
-        "ovr": 66,
-        "pot": 69,
+        "ovr": 75,
+        "pot": 77,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 28,
@@ -152375,7 +152375,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 62,
-        "potential": 66,
+        "potential": 62,
         "batting": {
           "contact": 64,
           "power": 60,
@@ -152397,7 +152397,7 @@
         "previous_ovr": 52,
         "previous_pot": 52,
         "ovr": 62,
-        "pot": 66,
+        "pot": 62,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -156637,7 +156637,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 67,
-        "potential": 68,
+        "potential": 67,
         "batting": {
           "contact": 68,
           "power": 65,
@@ -156659,7 +156659,7 @@
         "previous_ovr": 60,
         "previous_pot": 60,
         "ovr": 67,
-        "pot": 68,
+        "pot": 67,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 39,
@@ -158001,7 +158001,7 @@
       "team": "WO",
       "position": "OF",
       "jersey": "22",
-      "level_2026": null,
+      "level_2026": 1,
       "status": "2026_official_baseline",
       "fa_approved_2027": false,
       "foreign_slot": "foreign",
@@ -158015,20 +158015,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 58,
-        "potential": 59,
+        "overall": 76,
+        "potential": 77,
         "batting": {
-          "contact": 57,
-          "power": 44,
-          "discipline": 69,
-          "avoid_k": 66,
-          "steal_production": 47,
-          "availability": 68,
-          "fielding": 67,
-          "arm": 66,
-          "speed": 57,
-          "injury_resistance": 72,
-          "overall_offense": 58
+          "contact": 72,
+          "power": 59,
+          "discipline": 84,
+          "avoid_k": 81,
+          "steal_production": 53,
+          "availability": 83,
+          "fielding": 82,
+          "arm": 81,
+          "speed": 63,
+          "injury_resistance": 87,
+          "overall_offense": 76
         },
         "pitching": null,
         "fitness": 100,
@@ -158037,8 +158037,8 @@
       "evaluation_v18": {
         "previous_ovr": 50,
         "previous_pot": 51,
-        "ovr": 58,
-        "pot": 59,
+        "ovr": 76,
+        "pot": 77,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 31,
@@ -158171,7 +158171,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 59,
-        "potential": 62,
+        "potential": 59,
         "batting": {
           "contact": 61,
           "power": 45,
@@ -158193,7 +158193,7 @@
         "previous_ovr": 53,
         "previous_pot": 58,
         "ovr": 59,
-        "pot": 62,
+        "pot": 59,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 41,
@@ -159166,7 +159166,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 66,
-        "potential": 70,
+        "potential": 68,
         "batting": {
           "contact": 65,
           "power": 73,
@@ -159188,7 +159188,7 @@
         "previous_ovr": 59,
         "previous_pot": 60,
         "ovr": 66,
-        "pot": 70,
+        "pot": 68,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 31,
@@ -159503,7 +159503,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 61,
-        "potential": 65,
+        "potential": 63,
         "batting": {
           "contact": 56,
           "power": 58,
@@ -159525,7 +159525,7 @@
         "previous_ovr": 56,
         "previous_pot": 57,
         "ovr": 61,
-        "pot": 65,
+        "pot": 63,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 31,
@@ -160093,7 +160093,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 65,
-        "potential": 71,
+        "potential": 69,
         "batting": {
           "contact": 68,
           "power": 59,
@@ -160115,7 +160115,7 @@
         "previous_ovr": 59,
         "previous_pot": 62,
         "ovr": 65,
-        "pot": 71,
+        "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 28,
@@ -161965,7 +161965,7 @@
       "contract_end_year": null,
       "game_ratings": {
         "overall": 73,
-        "potential": 75,
+        "potential": 73,
         "batting": {
           "contact": 75,
           "power": 84,
@@ -161987,7 +161987,7 @@
         "previous_ovr": 44,
         "previous_pot": 72,
         "ovr": 73,
-        "pot": 75,
+        "pot": 73,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 35,
@@ -173455,8 +173455,9 @@
     "복무 중": 9
   },
   "careerHistoryVerifiedAt": "2026-11-25",
-  "databaseVersion": "v24_recalibrated_prospect_potentials",
+  "databaseVersion": "v35_ovr_pot_balance_patch",
   "birthdateVerifiedAt": "2026-11-25T14:57:59.568Z",
   "overseasReturnVerifiedAt": "2026-11-25T15:17:40.038Z",
-  "prospectPotentialVerifiedAt": "2026-11-25T15:40:04.558Z"
+  "prospectPotentialVerifiedAt": "2026-11-25T15:40:04.558Z",
+  "ovrPotRebalancedAt": "2026-11-30T03:10:07.816Z"
 }

@@ -721,6 +721,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v35_ovr_pot_balance_patch':
+      return 35;
     case 'v34_ha_hyeonseung_two_way':
       return 34;
     case 'v33_hanwha_park_junyoung_name_labels':
@@ -1765,6 +1767,56 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         }
       }
       career.databaseVersion = 'v34_ha_hyeonseung_two_way';
+    }
+
+    // v35: 외국인·국내 주전·저연차 신인 OVR/POT 밸런스 보정 + 만 28세+ 비현실적 POT 갭 상한 + 손주영 SP 전환 (기존 세이브 1회 안전 마이그레이션)
+    if (getDatabaseVersionRank(career.databaseVersion) < 35) {
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      const v35TargetNames = new Set([
+        '베니지아노', '브룩스', '에르난데스', '사우어', '와일스', '치리노스', '플렉센',
+        '엄상백', '최승용', '정해영', '손주영', '신민재', '홍창기', '박동원', '김영웅',
+        '문현빈', '손아섭', '박준현', '양우진', '올러', '힐리어드', '카스트로', '잭로그',
+        '최원준', '조병현', '곽빈', '성영탁', '박준순', '박재현', '김민준',
+      ]);
+      for (const p of Object.values(career.players)) {
+        if (editorTouchedIds.has(p.id)) continue;
+        const src = p.v18SourceId ? V18_BY_SOURCE_ID.get(p.v18SourceId) : undefined;
+        if (!src || !src.game_ratings) continue;
+
+        let touched = false;
+        if (v35TargetNames.has(p.name)) {
+          p.ability = src.game_ratings.overall;
+          p.potential = Math.max(p.ability, src.game_ratings.potential);
+          p.v18Ratings = {
+            overall: p.ability,
+            potential: p.potential,
+            batting: src.game_ratings.batting ? structuredClone(src.game_ratings.batting) : null,
+            pitching: src.game_ratings.pitching ? structuredClone(src.game_ratings.pitching) : null,
+          };
+          if (p.name === '손주영' && p.role === '투수') {
+            p.position = 'SP';
+            p.pitchRole = '선발';
+          }
+          touched = true;
+        }
+
+        // 만 28세 이상 중고참 POT 갭 상한 (28~29세 +4, 30~32세 +2, 33세+ +0)
+        if (p.age >= 28 && p.rosterTier !== '은퇴') {
+          const maxGap = p.age >= 33 ? 0 : p.age >= 30 ? 2 : 4;
+          const cappedPot = Math.max(p.ability, Math.min(p.potential, p.ability + maxGap));
+          if (cappedPot !== p.potential) {
+            p.potential = cappedPot;
+            if (p.v18Ratings) p.v18Ratings.potential = cappedPot;
+            touched = true;
+          }
+        }
+
+        if (touched) {
+          p.ootpRatings = undefined;
+          ensurePlayerOotpRatingsInPlace(p);
+        }
+      }
+      career.databaseVersion = 'v35_ovr_pot_balance_patch';
     }
 
     // 2026 공식 확정 수상(MVP 김도영 · 신인왕 허인서) 기존 세이브 상시 동기화
