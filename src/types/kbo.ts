@@ -2840,6 +2840,8 @@ export interface VirtualForeignPoolItem {
   suggestedSalaryUsd: number;
   scoutingNote: string;
   isVirtual?: boolean;
+  /** 국가별 가상 외국인·아시아쿼터 전용 프로필 이미지 경로 (/portraits/virtual/...) */
+  portraitUrl?: string;
 }
 
 export interface CareerSave {

@@ -74,6 +74,7 @@ import {
   MLB_CLUBS,
   TEAM_IDS,
 } from '../data/kboTeams';
+import { collectUsedVirtualPortraitUrls } from '../data/virtualForeignPortraits';
 import {
   allocateTeamUniformNumber,
   applyRealPlayerMetadataAndNumbers,
@@ -3798,7 +3799,11 @@ export function processLeagueManagerFiringsAndOtherClubGms(
         return (bs.PA ?? 0) >= 80 && ops !== null && ops <= 0.69;
       });
       if (badForeign) {
-        const pool = generateVirtualForeignMarket(next.season, next.rngState + next.gamesPlayed * 13);
+        const pool = generateVirtualForeignMarket(
+          next.season,
+          next.rngState + next.gamesPlayed * 13,
+          collectUsedVirtualPortraitUrls(next.players, next.virtualForeignMarket)
+        );
         const replacement = pool.find((c) => c.category === badForeign.category && c.role === badForeign.role);
         if (replacement) {
           const t = next.teams[tid];
@@ -3817,6 +3822,7 @@ export function processLeagueManagerFiringsAndOtherClubGms(
           const isP = replacement.role === '투수';
           next.players[newId] = {
             id: newId,
+            originType: 'virtual',
             name: replacement.name,
             teamId: tid,
             category: '외국인',
@@ -3834,6 +3840,7 @@ export function processLeagueManagerFiringsAndOtherClubGms(
             rosterTier: '1군',
             gameDayActive: true,
             nationality: replacement.nationality,
+            licensedPhotoUrl: replacement.portraitUrl,
             previousLeagueClub: replacement.previousLeagueClub,
             uniformNumber: allocateTeamUniformNumber(
               next.players,

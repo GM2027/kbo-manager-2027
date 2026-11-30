@@ -78,6 +78,7 @@ import {
 } from '../engine/faCompensationEngine';
 import { formatCompactPlayerPosition } from '../engine/positionEngine';
 import { resolveLicensedPortraitByPermanentId } from '../data/playerPortraitRegistry';
+import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import { getMlbClubMeta, MlbTeamLogo } from './MlbTeamLogo';
 import {
   advanceOverseasReturneeMarketRound,
@@ -2725,35 +2726,50 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     }`}
                   >
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                          <span className="font-bold text-sm truncate">{c.name}</span>
-                          <PlayerCategoryTag category={c.category} compact />
-                          <NationalityBadge
-                            nationality={getNationalityDisplay(c.nationality).label}
-                            size="xs"
-                            className="text-[10px] font-semibold text-slate-500"
-                          />
-                        </div>
-                        <span className="font-mono-stats font-bold text-orange-600 dark:text-orange-400 shrink-0">
-                          {c.ability}/{c.potential}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] text-slate-500">
-                        <span>
-                          {c.position} · {c.age}세
-                        </span>
-                        <div className="flex items-center gap-1">
-                          {c.isVirtual && (
-                            <span className="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] font-semibold">
-                              가상 영입풀
+                      <div className="flex items-start gap-2.5">
+                        {c.portraitUrl && (
+                          <div className="w-12 h-[60px] shrink-0 rounded-lg border border-slate-200/80 dark:border-slate-700/70 bg-transparent overflow-hidden select-none">
+                            <img
+                              src={resolvePublicAssetUrl(c.portraitUrl)}
+                              alt={`${c.name} 프로필`}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-full object-contain object-bottom"
+                            />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                              <span className="font-bold text-sm truncate">{c.name}</span>
+                              <PlayerCategoryTag category={c.category} compact />
+                              <NationalityBadge
+                                nationality={getNationalityDisplay(c.nationality).label}
+                                size="xs"
+                                className="text-[10px] font-semibold text-slate-500"
+                              />
+                            </div>
+                            <span className="font-mono-stats font-bold text-orange-600 dark:text-orange-400 shrink-0">
+                              {c.ability}/{c.potential}
                             </span>
-                          )}
-                          {isAiPick && (
-                            <span className="px-1.5 py-0.5 rounded bg-orange-600 text-white text-[10px] font-bold">
-                              추천
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-slate-500">
+                            <span>
+                              {c.position} · {c.age}세
                             </span>
-                          )}
+                            <div className="flex items-center gap-1">
+                              {c.isVirtual && (
+                                <span className="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] font-semibold">
+                                  가상 영입풀
+                                </span>
+                              )}
+                              {isAiPick && (
+                                <span className="px-1.5 py-0.5 rounded bg-orange-600 text-white text-[10px] font-bold">
+                                  추천
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </div>
                       {c.previousLeagueClub && (

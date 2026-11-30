@@ -1,5 +1,9 @@
 import { SeededRng } from '../engine/rng';
 import { ChampionRecord, TeamId, TeamInfo, VirtualForeignPoolItem } from '../types/kbo';
+import {
+  allocateUniqueVirtualForeignPortraitUrl,
+  pickNationalityWithAvailablePortrait,
+} from './virtualForeignPortraits';
 
 export const TEAM_IDS: TeamId[] = [
   'LG',
@@ -558,23 +562,31 @@ const VIRTUAL_ASIAN_PLAYERS = [
   { name: '린즈웨이', nat: '대만', club: 'CPBL 중신 브라더스', role: '투수' as const, pos: 'SP' as const, note: '대만 대표팀 경력 좌완 선발 유망주 (가상)' },
   { name: '천위하오', nat: '대만', club: 'CPBL 웨이취안 드래곤스', role: '타자' as const, pos: 'RF' as const, note: '컨택·주루 겸비 아시아쿼터 외야수 (가상)' },
   { name: '매튜 콜린스', nat: '호주', club: 'ABL 멜버른 에이시스', role: '투수' as const, pos: 'SP' as const, note: 'ABL 다승왕 출신 이닝이터 우완 (가상)' },
+  { name: '리암 터너', nat: '호주', club: 'ABL 시드니 블루삭스', role: '타자' as const, pos: 'LF' as const, note: '장타력과 강한 송구를 갖춘 호주 대표팀 외야수 (가상)' },
   { name: '나카무라 다이키', nat: '일본', club: 'NPB 오릭스 버펄로스 (2군)', role: '타자' as const, pos: '3B' as const, note: '강한 어깨와 선구안 갖춘 코너 내야수 (가상)' },
+  { name: '우전하오', nat: '대만', club: 'CPBL 퉁이 라이온즈', role: '투수' as const, pos: 'RP' as const, note: '날카로운 슬라이더를 구사하는 대만 우완 불펜 (가상)' },
 ];
 
 /**
  * Generates deterministic virtual foreign & Asian-quarter scout candidates for signing/replacement.
+ * - Assigns nationality-matched portraits with guaranteed zero duplication against usedPortraitUrls.
  */
-export function generateVirtualForeignMarket(season: number, seed: number): ForeignScoutCandidate[] {
+export function generateVirtualForeignMarket(
+  season: number,
+  seed: number,
+  usedPortraitUrls?: ReadonlySet<string>
+): ForeignScoutCandidate[] {
   const rng = new SeededRng(seed + season * 97 + 313);
   const results: ForeignScoutCandidate[] = [];
   const used = new Set<string>();
+  const usedPortraits = new Set<string>(usedPortraitUrls ?? []);
 
-  // 7 regular foreign candidates (4 pitchers, 3 hitters)
+  // 7 regular foreign candidates (4 pitchers, 3 hitters) balanced across 미국·도미니카·베네수엘라·쿠바
   const regularTemplates: { role: '투수' | '타자'; pos: ForeignScoutCandidate['position']; nat: string; style: string }[] = [
     { role: '투수', pos: 'SP', nat: '미국', style: '최고 154km/h 파워피처 · 트리플A 선발' },
     { role: '투수', pos: 'SP', nat: '도미니카', style: '싱커·슬라이더 땅볼 유도형 이닝이터' },
     { role: '투수', pos: 'SP', nat: '베네수엘라', style: '안정된 커맨드와 체인지업 구사 좌완 선발' },
-    { role: '투수', pos: 'SP', nat: '미국', style: 'MLB 불펜/스윙맨 경력 하이업사이드 우완' },
+    { role: '투수', pos: 'SP', nat: '쿠바', style: 'MLB 불펜/스윙맨 경력 하이업사이드 우완' },
     { role: '타자', pos: '1B', nat: '도미니카', style: '30홈런 잠재력의 장타 특화 1루 거포' },
     { role: '타자', pos: 'RF', nat: '쿠바', style: '강한 어깨와 중장거리 갭파워 겸비 코너 외야' },
     { role: '타자', pos: 'LF', nat: '미국', style: '높은 출루율과 20-20 가능 5툴형 외야수' },
@@ -582,6 +594,13 @@ export function generateVirtualForeignMarket(season: number, seed: number): Fore
 
   for (let i = 0; i < regularTemplates.length; i++) {
     const tpl = regularTemplates[i];
+    const candId = `vfor-${season}-${seed % 1000}-${i + 1}`;
+    const resolvedNat = pickNationalityWithAvailablePortrait(
+      '외국인',
+      usedPortraits,
+      `${candId}::nat`,
+      tpl.nat
+    );
     let fullName = '';
     for (let a = 0; a < 20; a++) {
       const n = `${VIRTUAL_WESTERN_FIRST[rng.int(0, VIRTUAL_WESTERN_FIRST.length - 1)]} ${VIRTUAL_WESTERN_LAST[rng.int(0, VIRTUAL_WESTERN_LAST.length - 1)]}`;
@@ -607,11 +626,17 @@ export function generateVirtualForeignMarket(season: number, seed: number): Fore
     const adaptationRisk: ForeignScoutCandidate['adaptationRisk'] =
       tpl.role === '투수' && age <= 27 ? '보통' : ability >= 83 ? '안정' : rng.next() < 0.28 ? '고위험' : '보통';
     const competingClubInterest = Math.min(95, Math.max(25, Math.round((ability - 70) * 4.5 + rng.int(-8, 12))));
+    const portraitUrl = allocateUniqueVirtualForeignPortraitUrl(
+      resolvedNat,
+      '외국인',
+      usedPortraits,
+      `${candId}::${fullName}`
+    );
 
     results.push({
-      id: `vfor-${season}-${seed % 1000}-${i + 1}`,
+      id: candId,
       name: fullName,
-      nationality: tpl.nat,
+      nationality: resolvedNat,
       previousLeagueClub: prevClub,
       overseasLeagueTier,
       overseasCareerSummary:
@@ -632,21 +657,39 @@ export function generateVirtualForeignMarket(season: number, seed: number): Fore
       suggestedTotalUsd: boundedTotal,
       suggestedSigningBonusUsd: bonusUsd,
       suggestedSalaryUsd: salaryUsd,
-      scoutingNote: `[가상 외국인 · ${tpl.nat} · 영입난이도:${signingDifficulty}] ${tpl.style}`,
+      scoutingNote: `[가상 외국인 · ${resolvedNat} · 영입난이도:${signingDifficulty}] ${tpl.style}`,
       isVirtual: true,
+      portraitUrl,
     });
   }
 
-  // 3 Asian-quarter candidates (<= $200,000 cap)
-  const pickedAsian = rng.shuffle(VIRTUAL_ASIAN_PLAYERS).slice(0, 3);
+  // 3 Asian-quarter candidates (<= $200,000 cap) — 일본·대만·호주 균형 배정 및 이미지 중복 차단
+  const shuffledAsian = rng.shuffle(VIRTUAL_ASIAN_PLAYERS);
+  const pickedAsian: typeof VIRTUAL_ASIAN_PLAYERS = [];
+  const preferredAsianNats = ['일본', '대만', '호주'];
+  for (const nat of preferredAsianNats) {
+    const found = shuffledAsian.find((ap) => ap.nat === nat && !pickedAsian.includes(ap));
+    if (found) pickedAsian.push(found);
+  }
+  for (const ap of shuffledAsian) {
+    if (pickedAsian.length >= 3) break;
+    if (!pickedAsian.includes(ap)) pickedAsian.push(ap);
+  }
   pickedAsian.forEach((ap, idx) => {
+    const candId = `vasia-${season}-${seed % 1000}-${idx + 1}`;
     const ability = rng.int(72, 81);
     const potential = Math.min(87, ability + rng.int(2, 6));
     const totalUsd = Math.min(200_000, Math.max(100_000, Math.round((100_000 + (ability - 71) * 10_000) / 10_000) * 10_000));
     const overseasLeagueTier: ForeignScoutCandidate['overseasLeagueTier'] =
       ap.nat === '일본' ? 'NPB' : ap.nat === '대만' ? 'CPBL' : 'INDY';
+    const portraitUrl = allocateUniqueVirtualForeignPortraitUrl(
+      ap.nat,
+      '아시아쿼터',
+      usedPortraits,
+      `${candId}::${ap.name}`
+    );
     results.push({
-      id: `vasia-${season}-${seed % 1000}-${idx + 1}`,
+      id: candId,
       name: ap.name,
       nationality: ap.nat,
       previousLeagueClub: ap.club,
@@ -666,6 +709,7 @@ export function generateVirtualForeignMarket(season: number, seed: number): Fore
       suggestedSalaryUsd: totalUsd,
       scoutingNote: `[가상 아시아쿼터 · ${ap.nat}] ${ap.note}`,
       isVirtual: true,
+      portraitUrl,
     });
   });
 

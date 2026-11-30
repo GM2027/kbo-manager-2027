@@ -1,0 +1,327 @@
+import {
+  CareerSave,
+  Player,
+  PlayerCategory,
+  VirtualForeignPoolItem,
+} from '../types/kbo';
+
+export type VirtualPortraitNationalityKey =
+  | '일본'
+  | '대만'
+  | '호주'
+  | '미국'
+  | '도미니카'
+  | '베네수엘라'
+  | '쿠바';
+
+/**
+ * 국가별 가상 외국인·아시아쿼터 선수 전용 투명 PNG 프로필 풀 (총 28장)
+ * - 아시아쿼터(13장): 일본(5), 대만(4), 호주(4)
+ * - 일반 외국인(15장): 미국(4), 도미니카(4), 베네수엘라(3), 쿠바(4)
+ * - 모든 파일은 투명 배경 480px PNG이며, KBO 구단 영입 시 해당 구단 실사 유니폼으로 자동 전환됩니다.
+ */
+export const VIRTUAL_FOREIGN_PORTRAIT_POOLS: Record<
+  VirtualPortraitNationalityKey,
+  readonly string[]
+> = {
+  일본: [
+    '/portraits/virtual/japan/jp_1.png',
+    '/portraits/virtual/japan/jp_2.png',
+    '/portraits/virtual/japan/jp_3.png',
+    '/portraits/virtual/japan/jp_4.png',
+    '/portraits/virtual/japan/jp_5.png',
+  ],
+  대만: [
+    '/portraits/virtual/taiwan/tw_1.png',
+    '/portraits/virtual/taiwan/tw_2.png',
+    '/portraits/virtual/taiwan/tw_3.png',
+    '/portraits/virtual/taiwan/tw_4.png',
+  ],
+  호주: [
+    '/portraits/virtual/australia/au_1.png',
+    '/portraits/virtual/australia/au_2.png',
+    '/portraits/virtual/australia/au_3.png',
+    '/portraits/virtual/australia/au_4.png',
+  ],
+  미국: [
+    '/portraits/virtual/usa/us_1.png',
+    '/portraits/virtual/usa/us_2.png',
+    '/portraits/virtual/usa/us_3.png',
+    '/portraits/virtual/usa/us_4.png',
+  ],
+  도미니카: [
+    '/portraits/virtual/dominican/do_1.png',
+    '/portraits/virtual/dominican/do_2.png',
+    '/portraits/virtual/dominican/do_3.png',
+    '/portraits/virtual/dominican/do_4.png',
+  ],
+  베네수엘라: [
+    '/portraits/virtual/venezuela/ve_1.png',
+    '/portraits/virtual/venezuela/ve_2.png',
+    '/portraits/virtual/venezuela/ve_3.png',
+  ],
+  쿠바: [
+    '/portraits/virtual/cuba/cu_1.png',
+    '/portraits/virtual/cuba/cu_2.png',
+    '/portraits/virtual/cuba/cu_3.png',
+    '/portraits/virtual/cuba/cu_4.png',
+  ],
+};
+
+export const ASIAN_QUOTA_NATIONALITIES: readonly VirtualPortraitNationalityKey[] = [
+  '일본',
+  '대만',
+  '호주',
+];
+
+export const REGULAR_FOREIGN_NATIONALITIES: readonly VirtualPortraitNationalityKey[] = [
+  '미국',
+  '도미니카',
+  '베네수엘라',
+  '쿠바',
+];
+
+function hashSeedString(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * URL에서 가상 외국인 프로필 경로(`/portraits/virtual/...`)를 정규화 추출
+ */
+export function normalizeVirtualPortraitPath(url?: string | null): string | null {
+  if (!url) return null;
+  const idx = url.indexOf('/portraits/virtual/');
+  if (idx < 0) return null;
+  const clean = url.slice(idx).split('?')[0];
+  return clean || null;
+}
+
+/**
+ * 국적 문자열을 가상 선수 프로필 풀의 7개 표준 국가 키로 정규화
+ */
+export function normalizeVirtualPortraitNationality(
+  nationality?: string | null,
+  category?: PlayerCategory | '외국인' | '아시아쿼터'
+): VirtualPortraitNationalityKey {
+  const raw = (nationality ?? '').trim().toLowerCase();
+
+  if (raw.includes('일본') || raw.includes('japan') || raw === 'jp' || raw === 'jpn') {
+    return '일본';
+  }
+  if (raw.includes('대만') || raw.includes('타이완') || raw.includes('taiwan') || raw === 'tw' || raw === 'tpe') {
+    return '대만';
+  }
+  if (raw.includes('호주') || raw.includes('오스트레일리아') || raw.includes('australia') || raw === 'au' || raw === 'aus') {
+    return '호주';
+  }
+  if (raw.includes('도미니카') || raw.includes('dominican') || raw === 'do' || raw === 'dom') {
+    return '도미니카';
+  }
+  if (raw.includes('베네수엘라') || raw.includes('venezuela') || raw === 've' || raw === 'ven') {
+    return '베네수엘라';
+  }
+  if (raw.includes('쿠바') || raw.includes('cuba') || raw === 'cu' || raw === 'cub') {
+    return '쿠바';
+  }
+  if (
+    raw.includes('미국') ||
+    raw.includes('usa') ||
+    raw === 'us' ||
+    raw.includes('캐나다') ||
+    raw.includes('canada')
+  ) {
+    return '미국';
+  }
+  if (raw.includes('멕시코') || raw.includes('푸에르토') || raw.includes('파나마') || raw.includes('콜롬비아')) {
+    return '도미니카';
+  }
+
+  return category === '아시아쿼터' ? '일본' : '미국';
+}
+
+/**
+ * 현재 리그 현역 선수단 및 스카우트 마켓에서 사용 중인 가상 프로필 이미지 경로 수집
+ */
+export function collectUsedVirtualPortraitUrls(
+  players?: Record<string, Player> | null,
+  market?: VirtualForeignPoolItem[] | null
+): Set<string> {
+  const used = new Set<string>();
+  if (players) {
+    for (const p of Object.values(players)) {
+      if (
+        p.rosterTier === '은퇴' ||
+        p.rosterTier === '제외후보' ||
+        p.rosterTier === '해외이적'
+      ) {
+        continue;
+      }
+      const norm = normalizeVirtualPortraitPath(p.licensedPhotoUrl);
+      if (norm) used.add(norm);
+    }
+  }
+  if (market) {
+    for (const c of market) {
+      const norm = normalizeVirtualPortraitPath(c.portraitUrl);
+      if (norm) used.add(norm);
+    }
+  }
+  return used;
+}
+
+/**
+ * 해당 카테고리(외국인/아시아쿼터)에서 아직 미사용 이미지가 남아있는 국적을 우선 선택
+ * - 국가에 맞는 이미지를 배정하면서도 이미지 중복(겹침)을 원천 방지합니다.
+ */
+export function pickNationalityWithAvailablePortrait(
+  category: '외국인' | '아시아쿼터',
+  usedUrls: Set<string>,
+  seedStr: string,
+  preferredNationality?: string | null
+): VirtualPortraitNationalityKey {
+  const candidates =
+    category === '아시아쿼터'
+      ? ASIAN_QUOTA_NATIONALITIES
+      : REGULAR_FOREIGN_NATIONALITIES;
+
+  if (preferredNationality) {
+    const pref = normalizeVirtualPortraitNationality(preferredNationality, category);
+    if (candidates.includes(pref)) {
+      const hasUnused = VIRTUAL_FOREIGN_PORTRAIT_POOLS[pref].some((u) => !usedUrls.has(u));
+      if (hasUnused) return pref;
+    }
+  }
+
+  // 남은 미사용 사진 수가 가장 많은 국가들 중에서 시드 기반으로 선택
+  let maxUnused = -1;
+  let bestNats: VirtualPortraitNationalityKey[] = [];
+  for (const nat of candidates) {
+    const unusedCnt = VIRTUAL_FOREIGN_PORTRAIT_POOLS[nat].filter((u) => !usedUrls.has(u)).length;
+    if (unusedCnt > maxUnused) {
+      maxUnused = unusedCnt;
+      bestNats = [nat];
+    } else if (unusedCnt === maxUnused) {
+      bestNats.push(nat);
+    }
+  }
+
+  if (bestNats.length === 0) {
+    return candidates[hashSeedString(seedStr) % candidates.length];
+  }
+  return bestNats[hashSeedString(seedStr) % bestNats.length];
+}
+
+/**
+ * 국적에 맞고 현재 사용 중인 이미지와 겹치지 않는 가상 프로필 이미지 URL 할당
+ * - 할당된 URL은 usedUrls에 즉시 추가되어 동일 호출 배치에서도 중복을 차단합니다.
+ */
+export function allocateUniqueVirtualForeignPortraitUrl(
+  nationality: string | null | undefined,
+  category: PlayerCategory | '외국인' | '아시아쿼터',
+  usedUrls: Set<string>,
+  seedStr: string
+): string {
+  const natKey = normalizeVirtualPortraitNationality(nationality, category);
+  const pool = VIRTUAL_FOREIGN_PORTRAIT_POOLS[natKey];
+  const unused = pool.filter((u) => !usedUrls.has(u));
+
+  const picked =
+    unused.length > 0
+      ? unused[hashSeedString(seedStr) % unused.length]
+      : pool[hashSeedString(seedStr) % pool.length];
+
+  usedUrls.add(picked);
+  return picked;
+}
+
+/**
+ * 가상 외국인·아시아쿼터 선수인지 판별 (기존 세이브 호환 포함)
+ */
+export function isVirtualForeignOrAsianPlayer(player: Player): boolean {
+  if (player.category !== '외국인' && player.category !== '아시아쿼터') return false;
+  if (player.originType === 'virtual') return true;
+  if (
+    player.id.startsWith('ai-for-rep-') ||
+    player.id.startsWith('vfor-') ||
+    player.id.includes('-F-vfor-') ||
+    player.id.includes('-F-AUTO-')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 커리어 내 가상 외국인·아시아쿼터 현역 선수 및 해외 스카우트 후보군에
+ * 국가별 비중복 프로필 이미지를 일괄 보정(기존 세이브 자동 백필 + 중복 해소)합니다.
+ */
+export function ensureVirtualForeignPortraitsInPlace(career: CareerSave): boolean {
+  let changed = false;
+  const used = new Set<string>();
+
+  // 1. 현역/FA 가상 외국인·아시아쿼터 선수 우선 정리 (이미 유효하고 중복 없는 사진은 유지)
+  const activePlayers = Object.values(career.players).filter(
+    (p) =>
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '제외후보' &&
+      p.rosterTier !== '해외이적'
+  );
+
+  for (const p of activePlayers) {
+    if (!isVirtualForeignOrAsianPlayer(p)) continue;
+    const norm = normalizeVirtualPortraitPath(p.licensedPhotoUrl);
+    const natKey = normalizeVirtualPortraitNationality(p.nationality, p.category);
+    const natPool = VIRTUAL_FOREIGN_PORTRAIT_POOLS[natKey];
+
+    // 이미 본인 국적 풀의 사진이고 중복이 아니면 유지
+    if (norm && natPool.includes(norm) && !used.has(norm)) {
+      used.add(norm);
+      continue;
+    }
+
+    // 미배정·국적 불일치·중복 사진인 경우 비중복 이미지 재할당
+    const allocated = allocateUniqueVirtualForeignPortraitUrl(
+      p.nationality,
+      p.category,
+      used,
+      `${p.permanentId || p.id}::${p.name}`
+    );
+    if (p.licensedPhotoUrl !== allocated) {
+      p.licensedPhotoUrl = allocated;
+      changed = true;
+    }
+  }
+
+  // 2. 해외 스카우트 마켓(가상 외국인·아시아쿼터 후보군) 비중복 이미지 보정
+  if (Array.isArray(career.virtualForeignMarket)) {
+    for (const cand of career.virtualForeignMarket) {
+      if (!cand.isVirtual) continue;
+      const norm = normalizeVirtualPortraitPath(cand.portraitUrl);
+      const natKey = normalizeVirtualPortraitNationality(cand.nationality, cand.category);
+      const natPool = VIRTUAL_FOREIGN_PORTRAIT_POOLS[natKey];
+
+      if (norm && natPool.includes(norm) && !used.has(norm)) {
+        used.add(norm);
+        continue;
+      }
+
+      const allocated = allocateUniqueVirtualForeignPortraitUrl(
+        cand.nationality,
+        cand.category,
+        used,
+        `${cand.id}::${cand.name}`
+      );
+      if (cand.portraitUrl !== allocated) {
+        cand.portraitUrl = allocated;
+        changed = true;
+      }
+    }
+  }
+
+  return changed;
+}

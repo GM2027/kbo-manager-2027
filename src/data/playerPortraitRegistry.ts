@@ -255,6 +255,9 @@ export function inferPortraitSourceClubKey(
     return PORTRAIT_FOLDER_TO_CLUB_KEY[folder];
   }
   if (!url) return null;
+  if (/\/portraits\/virtual\//i.test(url)) {
+    return 'OVERSEAS';
+  }
   const match = url.match(/\/portraits\/kbo\/([A-Za-z0-9_-]+)\//i);
   if (match && match[1]) {
     const matchedKey = match[1].toUpperCase();

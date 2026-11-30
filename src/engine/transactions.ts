@@ -31,6 +31,13 @@ import {
   TEAM_IDS,
 } from '../data/kboTeams';
 import {
+  allocateUniqueVirtualForeignPortraitUrl,
+  collectUsedVirtualPortraitUrls,
+  normalizeVirtualPortraitNationality,
+  normalizeVirtualPortraitPath,
+  VIRTUAL_FOREIGN_PORTRAIT_POOLS,
+} from '../data/virtualForeignPortraits';
+import {
   allocateTeamUniformNumber,
   commitSeasonStatsToCareer,
   deduplicateAllTeamsUniformNumbersInPlace,
@@ -1017,10 +1024,27 @@ export function getForeignScoutMarket(career: CareerSave): VirtualForeignPoolIte
       .map((p) => p.name.replace(/\s+/g, ''))
   );
 
+  const activeUsedPortraits = collectUsedVirtualPortraitUrls(career.players);
   const virtualList: VirtualForeignPoolItem[] =
     career.virtualForeignMarket && career.virtualForeignMarket.length > 0
-      ? career.virtualForeignMarket
-      : generateVirtualForeignMarket(career.season, career.seed);
+      ? career.virtualForeignMarket.map((c) => {
+          if (!c.isVirtual) return c;
+          const norm = normalizeVirtualPortraitPath(c.portraitUrl);
+          const natKey = normalizeVirtualPortraitNationality(c.nationality, c.category);
+          const natPool = VIRTUAL_FOREIGN_PORTRAIT_POOLS[natKey];
+          if (norm && natPool.includes(norm) && !activeUsedPortraits.has(norm)) {
+            activeUsedPortraits.add(norm);
+            return c;
+          }
+          const portraitUrl = allocateUniqueVirtualForeignPortraitUrl(
+            c.nationality,
+            c.category,
+            activeUsedPortraits,
+            `${c.id}::${c.name}`
+          );
+          return { ...c, portraitUrl };
+        })
+      : generateVirtualForeignMarket(career.season, career.seed, activeUsedPortraits);
 
   const realList: VirtualForeignPoolItem[] = FOREIGN_SCOUT_POOL.map((f) => ({
     ...f,
@@ -1045,7 +1069,11 @@ export function refreshVirtualForeignMarket(
   const backupSnapshot = cloneCareer(career);
   const next = cloneCareer(career);
   const nextSeed = (next.rngState + Date.now()) % 1_000_000;
-  next.virtualForeignMarket = generateVirtualForeignMarket(next.season, nextSeed);
+  next.virtualForeignMarket = generateVirtualForeignMarket(
+    next.season,
+    nextSeed,
+    collectUsedVirtualPortraitUrls(next.players)
+  );
   next.rngState = nextSeed;
   next.transactionLogs.unshift({
     id: `tx-for-refresh-${Date.now()}`,
@@ -1282,12 +1310,31 @@ export function signForeignCandidate(
     const newId = `${teamId}-F-${candidate.id}-${Date.now()}`;
     const isP = candidate.role === '투수';
     const nationality = candidate.nationality || (candidate.category === '아시아쿼터' ? '일본' : '미국');
+    const isVirtCand = Boolean('isVirtual' in candidate && candidate.isVirtual);
+    let assignedPortraitUrl: string | undefined =
+      'portraitUrl' in candidate ? candidate.portraitUrl : undefined;
+    if (isVirtCand) {
+      const usedUrls = collectUsedVirtualPortraitUrls(next.players);
+      const norm = normalizeVirtualPortraitPath(assignedPortraitUrl);
+      const natKey = normalizeVirtualPortraitNationality(nationality, candidate.category);
+      const natPool = VIRTUAL_FOREIGN_PORTRAIT_POOLS[natKey];
+      if (!norm || !natPool.includes(norm) || usedUrls.has(norm)) {
+        assignedPortraitUrl = allocateUniqueVirtualForeignPortraitUrl(
+          nationality,
+          candidate.category,
+          usedUrls,
+          `${newId}::${candidate.name}`
+        );
+      }
+    }
     next.players[newId] = {
       id: newId,
+      originType: isVirtCand ? 'virtual' : 'real',
       name: candidate.name,
       teamId,
       category: candidate.category,
       nationality,
+      licensedPhotoUrl: assignedPortraitUrl,
       previousLeagueClub:
         'previousLeagueClub' in candidate && candidate.previousLeagueClub
           ? candidate.previousLeagueClub
@@ -4661,7 +4708,11 @@ export function advanceToNextSeason(career: CareerSave): {
   for (const tid of TEAM_IDS) {
     if (next.teams[tid]) next.teams[tid].championshipBudgetBoostPct = 0;
   }
-  next.virtualForeignMarket = generateVirtualForeignMarket(next.season, next.seed + next.season * 17);
+  next.virtualForeignMarket = generateVirtualForeignMarket(
+    next.season,
+    next.seed + next.season * 17,
+    collectUsedVirtualPortraitUrls(next.players)
+  );
   if (!next.championHistory || next.championHistory.length === 0) {
     next.championHistory = HISTORICAL_BASELINE_CHAMPIONS.map((c) => ({ ...c }));
   }

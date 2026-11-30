@@ -1,6 +1,7 @@
 import { createPreservedHanwhaCareer } from '../data/masterImport';
 import { sanitizePlayerAgeAndServiceYearsInPlace } from '../data/playerMetadata';
 import { sanitizeCareerOvrPotInPlace } from '../data/v18Importer';
+import { ensureVirtualForeignPortraitsInPlace } from '../data/virtualForeignPortraits';
 import { ensureBenchCoachesInPlace } from '../data/coachesData';
 import { ensureAmateurAndOverseasStateInPlace } from '../engine/amateurOverseasEngine';
 import { ensureLeagueAcquisitionsInPlace } from '../engine/leagueAcquisitionsEngine';
@@ -1146,6 +1147,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
     ensureLeagueAcquisitionsInPlace(migrated);
     sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season);
     sanitizeCareerOvrPotInPlace(migrated);
+    ensureVirtualForeignPortraitsInPlace(migrated);
     return migrated;
   }
 
@@ -1167,6 +1169,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
   ensureLeagueAcquisitionsInPlace(migrated);
   sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season);
   sanitizeCareerOvrPotInPlace(migrated);
+  ensureVirtualForeignPortraitsInPlace(migrated);
   return migrated;
 }
 
