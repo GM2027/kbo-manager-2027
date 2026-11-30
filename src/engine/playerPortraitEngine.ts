@@ -150,10 +150,12 @@ export function resolvePlayerPortraitSync(player: Player): ResolvedPlayerPortrai
   const licensed = resolveLicensedRealPlayerPhoto(player);
   if (licensed) {
     const sourceClubKey = inferPortraitSourceClubKey(licensed.url, licensed.teamFolder);
+    // 상무 복무·은퇴 선수는 원본 실사 프로필 유지, 타 구단 이적·해외 복귀·FA 전환 시에만 유니폼 합성
     const needsUniformSwap = Boolean(
       sourceClubKey &&
         sourceClubKey !== targetUniformKey &&
-        uniformKey !== 'RETIRED'
+        uniformKey !== 'RETIRED' &&
+        uniformKey !== '상무'
     );
 
     if (needsUniformSwap) {
