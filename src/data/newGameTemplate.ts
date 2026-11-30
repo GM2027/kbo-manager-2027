@@ -62,7 +62,7 @@ export function createNewCareer(params: {
     careerId: `career_${teamId}_${Date.now()}`,
     label: `${teamInfo.name} 2027 · 새 커리어`,
     version: 'v21.2027',
-    databaseVersion: 'v40_realistic_opening_lineups',
+    databaseVersion: 'v41_kiwoom_foreign_cap_and_offseason_roster',
     lockedHistoricalSeasons: [2026],
     isPreservedMaster: false,
     isArchived: false,

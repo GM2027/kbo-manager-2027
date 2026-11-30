@@ -158148,7 +158148,10 @@
         "tier": "1.5군 백업·뎁스",
         "bounce_back_eligible": false,
         "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 63→58, POT 63→59)"
-      }
+      },
+      "released_after_2026": true,
+      "release_date": "2026-11-30",
+      "release_note": "2026시즌 종료 후 재계약 불가 (키움 외국인 3인 정원: 알칸타라·와일스·데이비슨 확정)"
     },
     {
       "id": "v15-0615",

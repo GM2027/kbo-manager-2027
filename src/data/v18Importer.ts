@@ -722,6 +722,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v41_kiwoom_foreign_cap_and_offseason_roster':
+      return 41;
     case 'v40_realistic_opening_lineups':
       return 40;
     case 'v39_roster_ace_rookie_fix':
@@ -2008,6 +2010,60 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         applyRealisticOpeningLineupsInPlace(career);
       }
       career.databaseVersion = 'v40_realistic_opening_lineups';
+    }
+
+    // v41: 기존 세이브에서 키움 외국인 4인 초과(브룩스 중복 보유) 시 KBO 3+1 정원 안전 보정
+    if (getDatabaseVersionRank(career.databaseVersion) < 41) {
+      const kiwoomForeigns = Object.values(career.players).filter(
+        (p) =>
+          p.teamId === '키움' &&
+          p.category === '외국인' &&
+          p.rosterTier !== 'FA' &&
+          p.rosterTier !== '은퇴' &&
+          p.rosterTier !== '해외이적'
+      );
+      const brooks = career.players['v15-0614'];
+      if (
+        kiwoomForeigns.length > 3 &&
+        brooks &&
+        brooks.teamId === '키움' &&
+        brooks.rosterTier !== 'FA' &&
+        brooks.rosterTier !== '은퇴' &&
+        brooks.rosterTier !== '해외이적'
+      ) {
+        brooks.rosterTier = 'FA';
+        brooks.gameDayActive = false;
+        brooks.formerTeamId = '키움';
+        brooks.releasedAfter2026 = true;
+        brooks.releaseDate = '2026-11-30';
+        brooks.releaseNote = '2026시즌 종료 후 재계약 불가 (키움 외국인 3인 정원 확정)';
+        const wt = career.teams['키움'];
+        if (wt) {
+          wt.lineupOrder = wt.lineupOrder.filter((id) => id !== brooks.id);
+          wt.benchOrder = wt.benchOrder.filter((id) => id !== brooks.id);
+          if (wt.lineupPositions) delete wt.lineupPositions[brooks.id];
+          const top2Bat = Object.values(career.players)
+            .filter(
+              (p) =>
+                p.teamId === '키움' &&
+                p.role === '타자' &&
+                p.rosterTier === '2군' &&
+                !isMilitaryServing(p.militaryStatus) &&
+                !p.injury
+            )
+            .sort((a, b) => b.ability - a.ability)[0];
+          if (top2Bat) {
+            top2Bat.rosterTier = '1군';
+            top2Bat.gameDayActive = true;
+            if (!wt.benchOrder.includes(top2Bat.id)) wt.benchOrder.push(top2Bat.id);
+          }
+          if (career.gamesPlayed === 0 && career.season === 2027) {
+            applyRealisticOpeningLineupsInPlace(career, ['키움']);
+          }
+          reconcileAllTeamsLineupPositionsInPlace(career);
+        }
+      }
+      career.databaseVersion = 'v41_kiwoom_foreign_cap_and_offseason_roster';
     }
 
     // 2026 공식 확정 수상(MVP 김도영 · 신인왕 허인서) 기존 세이브 상시 동기화

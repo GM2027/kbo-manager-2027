@@ -988,6 +988,7 @@ export function getForeignSlotCounts(career: CareerSave, teamId: TeamId): {
   const activeForeign = Object.values(career.players).filter(
     (p) =>
       p.teamId === teamId &&
+      p.rosterTier !== 'FA' &&
       p.rosterTier !== '제외후보' &&
       p.rosterTier !== '은퇴' &&
       p.rosterTier !== '해외이적' &&
@@ -5651,6 +5652,16 @@ export function advanceToNextSeason(career: CareerSave): {
         const actPit = act.filter((p) => p.role === '투수');
         const preferPitcher = actPit.length > 14 || (actBat.length <= 13 && actPit.length > 11);
         const protectedIds = new Set<string>([...t.lineupOrder, ...t.rotationOrder]);
+        // 1군 백업 포수(최소 2포수 체제) 보호
+        const firstCatchers = actBat
+          .filter((p) => p.position === 'C')
+          .sort((a, b) => b.ability - a.ability);
+        if (firstCatchers.length <= 2) {
+          for (const fc of firstCatchers) protectedIds.add(fc.id);
+        } else {
+          protectedIds.add(firstCatchers[0].id);
+          protectedIds.add(firstCatchers[1].id);
+        }
         const pickDemote = (pool: Player[]) =>
           pool
             .filter(
@@ -5712,6 +5723,60 @@ export function advanceToNextSeason(career: CareerSave): {
           t.benchOrder.push(callup.id);
         }
       }
+      // 3) AI 구단 개막 1군 최소 2포수 체제 보장 (백업 포수 누락 시 2군 최상위 포수 콜업 + 벤치 최하위 야수 2군 조정)
+      const actAfterFill = getActiveFirst();
+      const firstCatcherCount = actAfterFill.filter((p) => p.role === '타자' && p.position === 'C').length;
+      if (firstCatcherCount < 2) {
+        const backupCatcher2 = Object.values(next.players)
+          .filter(
+            (p) =>
+              p.teamId === tid &&
+              p.rosterTier === '2군' &&
+              p.role === '타자' &&
+              p.position === 'C' &&
+              !isMilitaryServing(p.militaryStatus) &&
+              p.ability >= 52
+          )
+          .sort((a, b) => b.ability - a.ability)[0];
+        if (backupCatcher2) {
+          const protectedSet = new Set<string>(t.lineupOrder);
+          const swapOutBat = actAfterFill
+            .filter(
+              (p) =>
+                p.role === '타자' &&
+                p.position !== 'C' &&
+                !protectedSet.has(p.id) &&
+                p.category === '국내'
+            )
+            .sort((a, b) => a.ability - b.ability)[0];
+          if (swapOutBat) {
+            swapOutBat.rosterTier = '2군';
+            swapOutBat.gameDayActive = false;
+            t.benchOrder = t.benchOrder.filter((id) => id !== swapOutBat.id);
+            backupCatcher2.rosterTier = '1군';
+            backupCatcher2.gameDayActive = true;
+            if (!t.lineupOrder.includes(backupCatcher2.id) && !t.benchOrder.includes(backupCatcher2.id)) {
+              t.benchOrder.push(backupCatcher2.id);
+            }
+          }
+        }
+      }
+
+      // 4) KBO 정식 등록선수 정원(68명) 준수: 1군+2군 합계가 68명 초과 시 2군 최하위 국내 자원을 육성선수 전환
+      const officialClubPlayers = Object.values(next.players).filter(
+        (p) => p.teamId === tid && (p.rosterTier === '1군' || p.rosterTier === '2군')
+      );
+      if (officialClubPlayers.length > 68) {
+        const overflow = officialClubPlayers.length - 68;
+        const devDemotePool = officialClubPlayers
+          .filter((p) => p.rosterTier === '2군' && p.category === '국내')
+          .sort((a, b) => a.ability - b.ability || a.potential - b.potential);
+        for (let i = 0; i < Math.min(overflow, devDemotePool.length); i++) {
+          devDemotePool[i].rosterTier = '육성';
+          devDemotePool[i].gameDayActive = false;
+        }
+      }
+
       assignTeamBullpenRolesInPlace(next, tid, { forceReassign: false });
     }
   }

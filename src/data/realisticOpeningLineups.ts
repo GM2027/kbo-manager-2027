@@ -119,8 +119,8 @@ export const REALISTIC_OPENING_LINEUPS_2027: Record<TeamId, OpeningLineupSpecSlo
     { name: '데이비슨', assignedPos: '1B' },
     { name: '김웅빈', assignedPos: '3B' },
     { name: '김건희', assignedPos: 'C' },
-    { name: '브룩스', assignedPos: 'LF' },
-    { name: '임병욱', assignedPos: 'RF' },
+    { name: '임병욱', assignedPos: 'LF' },
+    { name: '추재현', assignedPos: 'RF' },
     { name: '어준서', assignedPos: 'SS' },
   ],
 };
