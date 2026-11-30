@@ -77,9 +77,11 @@ import {
   scoreCompensationCandidateForTeam,
 } from '../engine/faCompensationEngine';
 import { formatCompactPlayerPosition } from '../engine/positionEngine';
+import { renderPlayerSilhouetteDataUrl } from '../engine/playerPortraitEngine';
 import { resolveLicensedPortraitByPermanentId } from '../data/playerPortraitRegistry';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import { getMlbClubMeta, MlbTeamLogo } from './MlbTeamLogo';
+import { PlayerPortrait } from './PlayerPortrait';
 import {
   advanceOverseasReturneeMarketRound,
   computePlayerTradeValue,
@@ -256,6 +258,13 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
       >
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 whitespace-nowrap min-w-0">
+            <PlayerPortrait
+              player={p}
+              season={career.season}
+              size="xs"
+              showTeamBadge={false}
+              showSourceTag={false}
+            />
             <TeamLogo teamId={logoTeamId} size="xs" />
             <button
               type="button"
@@ -2727,17 +2736,19 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   >
                     <div className="space-y-1.5">
                       <div className="flex items-start gap-2.5">
-                        {c.portraitUrl && (
-                          <div className="w-12 h-[60px] shrink-0 rounded-lg border border-slate-200/80 dark:border-slate-700/70 bg-transparent overflow-hidden select-none">
-                            <img
-                              src={resolvePublicAssetUrl(c.portraitUrl)}
-                              alt={`${c.name} 프로필`}
-                              loading="lazy"
-                              decoding="async"
-                              className="w-full h-full object-contain object-bottom"
-                            />
-                          </div>
-                        )}
+                        <div className="w-12 h-[60px] shrink-0 rounded-lg border border-slate-200/80 dark:border-slate-700/70 bg-transparent overflow-hidden select-none">
+                          <img
+                            src={
+                              c.portraitUrl
+                                ? resolvePublicAssetUrl(c.portraitUrl)
+                                : renderPlayerSilhouetteDataUrl('FA')
+                            }
+                            alt={`${c.name} 프로필`}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-contain object-bottom"
+                          />
+                        </div>
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
@@ -3324,6 +3335,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                     );
                                   }}
                                 />
+                                <PlayerPortrait
+                                  player={p}
+                                  season={career.season}
+                                  size="xs"
+                                  showTeamBadge={false}
+                                  showSourceTag={false}
+                                />
                                 {p.uniformNumber !== undefined && (
                                   <span className="font-mono-stats text-[10px] font-bold text-slate-400 shrink-0">
                                     #{p.uniformNumber}
@@ -3404,6 +3422,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 checked ? prev.filter((x) => x !== p.id) : [...prev, p.id]
                               );
                             }}
+                          />
+                          <PlayerPortrait
+                            player={p}
+                            season={career.season}
+                            size="xs"
+                            showTeamBadge={false}
+                            showSourceTag={false}
                           />
                           {p.uniformNumber !== undefined && (
                             <span className="font-mono-stats text-[10px] font-bold text-slate-400 shrink-0">
@@ -3741,7 +3766,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
                     return (
                       <div key={w.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                        <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <PlayerPortrait
+                            player={w.player}
+                            season={career.season}
+                            size="xs"
+                            showTeamBadge={false}
+                            showSourceTag={false}
+                          />
+                          <div className="min-w-0 space-y-0.5">
                           <div className="font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
                             <span>
                               {w.player.name} ({w.player.position} · {w.player.age}세)
@@ -3767,6 +3800,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             </span>{' '}
                             · 승계 연 {inheritedSalary}억({inheritedYears}년)
                           </div>
+                        </div>
                         </div>
                         <button
                           type="button"

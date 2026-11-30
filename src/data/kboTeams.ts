@@ -504,12 +504,27 @@ export const FOREIGN_SCOUT_POOL: ForeignScoutCandidate[] = [
   },
 ];
 
-const VIRTUAL_WESTERN_FIRST = [
-  '마커스', '카를로스', '헌터', '로건', '라파엘', '브랜든', '디에고', '루카스', '타일러', '미겔', '에릭', '조던', '네이선', '세바스찬',
-];
-const VIRTUAL_WESTERN_LAST = [
-  '발데스', '맥도널드', '산타나', '레이놀즈', '크루즈', '몬테로', '켈리', '카브레라', '핸슨', '메디나', '코빈', '베르가스', '프리먼', '가르시아',
-];
+const VIRTUAL_FOREIGN_NAME_POOLS: Record<
+  '미국' | '도미니카' | '베네수엘라' | '쿠바',
+  { first: string[]; last: string[] }
+> = {
+  미국: {
+    first: ['헌터', '로건', '브랜든', '타일러', '에릭', '조던', '네이선', '제이크', '코디', '트레버', '카일', '오스틴'],
+    last: ['맥도널드', '레이놀즈', '켈리', '핸슨', '코빈', '프리먼', '해밀턴', '밀러', '베넷', '스콧', '모건', '터너'],
+  },
+  도미니카: {
+    first: ['카를로스', '라파엘', '미겔', '호세', '후안', '페드로', '라울', '헤수스', '프란시스코', '알베르토'],
+    last: ['발데스', '산타나', '크루즈', '메디나', '산체스', '카스트로', '알칸타라', '라미레스', '페랄타', '로사리오'],
+  },
+  베네수엘라: {
+    first: ['디에고', '루이스', '안드레스', '오스왈도', '에두아르도', '세바스찬', '가브리엘', '호르헤', '엔리케'],
+    last: ['몬테로', '카브레라', '바르가스', '토레스', '수아레스', '페레스', '곤살레스', '살라사르', '치리노스'],
+  },
+  쿠바: {
+    first: ['요안', '알렉시스', '아롤디스', '율리에스키', '기예르모', '라사로', '호세', '야스마니', '아돌리스'],
+    last: ['가르시아', '로페스', '디아스', '에르난데스', '솔레르', '고메스', '아브레우', '마르티네스', '쿠에바스'],
+  },
+};
 const VIRTUAL_WESTERN_CLUBS = [
   'AAA 라스베이거스 에비에이터스 (애슬레틱스 산하)',
   'AAA 새크라멘토 리버캣츠 (샌프란시스코 산하)',
@@ -569,9 +584,13 @@ export function generateVirtualForeignMarket(
       `${candId}::nat`,
       tpl.nat
     );
+    const namePool =
+      VIRTUAL_FOREIGN_NAME_POOLS[
+        resolvedNat as '미국' | '도미니카' | '베네수엘라' | '쿠바'
+      ] ?? VIRTUAL_FOREIGN_NAME_POOLS['미국'];
     let fullName = '';
-    for (let a = 0; a < 20; a++) {
-      const n = `${VIRTUAL_WESTERN_FIRST[rng.int(0, VIRTUAL_WESTERN_FIRST.length - 1)]} ${VIRTUAL_WESTERN_LAST[rng.int(0, VIRTUAL_WESTERN_LAST.length - 1)]}`;
+    for (let a = 0; a < 24; a++) {
+      const n = `${namePool.first[rng.int(0, namePool.first.length - 1)]} ${namePool.last[rng.int(0, namePool.last.length - 1)]}`;
       if (!used.has(n)) {
         fullName = n;
         used.add(n);

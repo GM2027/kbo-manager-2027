@@ -14,6 +14,28 @@ const inFlightCache = new Map<string, Promise<string>>();
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let legacyCleaned = false;
+let legacyXferPruned = false;
+
+function pruneLegacyTransferCompositeCacheOnce(db: IDBDatabase): void {
+  if (legacyXferPruned) return;
+  legacyXferPruned = true;
+  try {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    const store = tx.objectStore(IDB_STORE);
+    const cursorReq = store.openCursor();
+    cursorReq.onsuccess = () => {
+      const cursor = cursorReq.result;
+      if (!cursor) return;
+      const key = typeof cursor.key === 'string' ? cursor.key : '';
+      if (key.startsWith('xfer::')) {
+        cursor.delete();
+      }
+      cursor.continue();
+    };
+  } catch {
+    // Ignore restricted storage environments
+  }
+}
 
 function cleanupLegacyPortraitDbOnce(): void {
   if (legacyCleaned || typeof indexedDB === 'undefined') return;
@@ -38,7 +60,11 @@ function openPortraitDb(): Promise<IDBDatabase | null> {
           db.createObjectStore(IDB_STORE, { keyPath: 'key' });
         }
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        pruneLegacyTransferCompositeCacheOnce(db);
+        resolve(db);
+      };
       req.onerror = () => resolve(null);
     } catch {
       resolve(null);

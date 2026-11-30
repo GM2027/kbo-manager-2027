@@ -5,7 +5,7 @@ import {
   resolvePlayerPortraitSync,
 } from '../engine/playerPortraitEngine';
 import { Player } from '../types/kbo';
-import { TeamLogo } from './TeamLogo';
+import { FuturesTeamLogo, TeamLogo } from './TeamLogo';
 
 interface PlayerPortraitProps {
   player: Player;
@@ -93,6 +93,15 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = React.memo(({
           }`}
         >
           {badgeText}
+        </div>
+      )}
+
+      {showTeamBadge && uniformKey === '상무' && (
+        <div
+          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-white/95 dark:bg-slate-900/95 shadow border border-amber-400/70 dark:border-amber-500/60 flex items-center justify-center p-0.5"
+          title="상무 피닉스 복무 중"
+        >
+          <FuturesTeamLogo teamId="상무" size="xs" />
         </div>
       )}
 
