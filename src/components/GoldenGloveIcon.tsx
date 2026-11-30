@@ -33,6 +33,8 @@ export const GoldenGloveIcon: React.FC<GoldenGloveIconProps> = ({
     <img
       src={resolvePublicAssetUrl(KBO_GOLDEN_GLOVE_PNG_URL)}
       alt="KBO 골든글러브"
+      loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       draggable={false}
       className={`${dims} object-contain shrink-0 select-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.35)] ${className}`}

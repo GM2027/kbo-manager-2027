@@ -1895,6 +1895,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               <img
                                 src={candPortrait.url}
                                 alt={`${cand.playerName} 프로필`}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-10 h-11 rounded-md object-cover object-top bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
                               />
                             )}

@@ -74,7 +74,7 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = React.memo(({
       <img
         src={activeSrc}
         alt={`${player.name} 선수 프로필`}
-        loading={size === 'xs' ? 'lazy' : 'eager'}
+        loading={size === 'xs' || size === 'sm' ? 'lazy' : 'eager'}
         decoding="async"
         onError={() => {
           if (!imgFailed) setImgFailed(true);

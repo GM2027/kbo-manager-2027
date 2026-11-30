@@ -35,6 +35,8 @@ export const KboMvpTrophyIcon: React.FC<AwardTrophyIconProps> = ({
     <img
       src={resolvePublicAssetUrl(KBO_MVP_TROPHY_PNG_URL)}
       alt="KBO MVP 트로피"
+      loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       draggable={false}
       data-testid="kbo-mvp-trophy-icon"
@@ -58,6 +60,8 @@ export const KboRoyTrophyIcon: React.FC<AwardTrophyIconProps> = ({
     <img
       src={resolvePublicAssetUrl(KBO_ROY_TROPHY_PNG_URL)}
       alt="KBO 신인왕 트로피"
+      loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       draggable={false}
       data-testid="kbo-roy-trophy-icon"

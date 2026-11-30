@@ -923,6 +923,7 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                           <img
                             src={ovPhoto.url}
                             alt={`${selectedOverseas.name} 선수 프로필`}
+                            decoding="async"
                             className="w-full h-full object-contain object-bottom"
                           />
                         </div>

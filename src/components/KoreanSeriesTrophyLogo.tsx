@@ -45,6 +45,8 @@ export const KboOfficialTrophySvg: React.FC<{
     <img
       src={resolvePublicAssetUrl(KBO_OFFICIAL_TROPHY_PNG_URL)}
       alt={ariaLabel ?? 'KBO 한국시리즈 공식 우승 트로피'}
+      loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       className={`${className} object-contain object-center select-none drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]`}
       draggable={false}
