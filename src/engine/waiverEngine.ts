@@ -1,7 +1,10 @@
 import { syncEntityAgeInPlace } from './ageEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
-import { allocateTeamUniformNumber } from '../data/playerMetadata';
+import {
+  allocateTeamUniformNumber,
+  ensurePlayerUniformNumberUniqueInPlace,
+} from '../data/playerMetadata';
 import {
   CareerSave,
   Player,
@@ -810,13 +813,17 @@ export function signUnclaimedFreeAgentInPlace(
   signed.rosterTier = '2군';
   signed.gameDayActive = false;
   signed.morale = '만족';
-  signed.uniformNumber = allocateTeamUniformNumber(
-    career.players,
-    signingTeamId,
-    false,
-    signed.uniformNumber,
-    extraRetiredNumbers
-  );
+  if (signed.uniformNumber === undefined) {
+    signed.uniformNumber = allocateTeamUniformNumber(
+      career.players,
+      signingTeamId,
+      false,
+      undefined,
+      extraRetiredNumbers
+    );
+  } else {
+    ensurePlayerUniformNumberUniqueInPlace(career.players, signed, extraRetiredNumbers);
+  }
   signed.contract = {
     status: '확정',
     currency: 'KRW',

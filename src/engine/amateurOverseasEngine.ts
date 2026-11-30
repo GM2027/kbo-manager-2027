@@ -9,6 +9,7 @@ import {
   VIRTUAL_LAST_NAMES,
 } from '../data/amateurAndOverseasData';
 import { KBO_TEAMS } from '../data/kboTeams';
+import { ensurePlayerUniformNumberUniqueInPlace } from '../data/playerMetadata';
 import {
   AmateurAndOverseasState,
   AmateurProspect,
@@ -707,6 +708,7 @@ export function completeOverseasReturnToKboInPlace(
     existing.teamId = teamId;
     existing.rosterTier = '1군';
     existing.gameDayActive = true;
+    ensurePlayerUniformNumberUniqueInPlace(career.players, existing);
     existing.birthDate = existing.birthDate ?? ov.birthDate ?? null;
     existing.birthYear = existing.birthYear ?? ov.birthYear;
     existing.age = ov.age;
