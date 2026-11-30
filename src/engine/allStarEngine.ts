@@ -13,12 +13,91 @@ import {
 import { getCareerCurrentIsoDate } from './ageEngine';
 import { pushNews } from './franchiseSystems';
 import { SeededRng } from './rng';
+import { addDaysIso, getDayOfWeekUtc, getOfficialKboAllStarDate } from './schedule';
 import { calcAVG, calcERA, calcOPS, formatRate2, formatRate3 } from './stats';
 
 export const DREAM_ALL_STAR_TEAMS: TeamId[] = ['두산', '롯데', '삼성', 'SSG', 'KT'];
 export const NANUM_ALL_STAR_TEAMS: TeamId[] = ['KIA', 'LG', 'NC', '한화', '키움'];
 export const ALL_STAR_AUTO_TRIGGER_GAMES = 75;
 export const ALL_STAR_MIN_MANUAL_GAMES = 60;
+
+const KOREAN_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+
+export interface AllStarScheduleInfo {
+  season: number;
+  allStarDate: string; // YYYY-MM-DD (실제 KBO 올스타전 토요일)
+  breakStartDate: string; // 금요일 (퓨처스 올스타 · 홈런더비)
+  formattedDate: string; // 예: 2027년 7월 10일 (토)
+  currentDate: string;
+  daysUntil: number; // 0 = 당일, 음수 = 경과
+  isAtAllStarBreak: boolean;
+  canManualTrigger: boolean;
+  completed: boolean;
+}
+
+function diffIsoDays(fromIso: string, toIso: string): number {
+  const [y1, m1, d1] = fromIso.split('-').map(Number);
+  const [y2, m2, d2] = toIso.split('-').map(Number);
+  const t1 = Date.UTC(y1, m1 - 1, d1);
+  const t2 = Date.UTC(y2, m2 - 1, d2);
+  return Math.round((t2 - t1) / 86400000);
+}
+
+/**
+ * 현재 시즌의 실제 KBO 공식 올스타전 날짜 및 개최 가능 여부 계산
+ * - 신규 시즌 일정: getOfficialKboAllStarDate(season) (2026-07-11 토, 2027-07-10 토, 2028-07-15 토...)
+ * - 기존 세이브 일정: 일정표의 올스타 브레이크 직전 날짜와 공식 올스타일 중 실제 휴식기에 맞는 토요일 사용
+ */
+export function getCareerAllStarScheduleInfo(career: CareerSave): AllStarScheduleInfo {
+  const season = career.season;
+  const officialSat = getOfficialKboAllStarDate(season);
+  const allStarSeries = (career.schedule ?? []).find((s) => s.isAllStarBreakBefore);
+
+  // 기존 세이브의 올스타 브레이크가 다른 주에 잡혀있더라도 휴식기 안의 토요일로 자연스럽게 맞춤
+  let allStarDate = officialSat;
+  if (allStarSeries?.dates?.[0]) {
+    const resumeDate = allStarSeries.dates[0];
+    const gap = diffIsoDays(officialSat, resumeDate);
+    if (gap < 1 || gap > 6) {
+      // resumeDate 직전 토요일 산출
+      const resumeDow = getDayOfWeekUtc(resumeDate);
+      const backToSat = resumeDow === 6 ? 7 : ((resumeDow + 1) % 7) || 7;
+      allStarDate = addDaysIso(resumeDate, -backToSat);
+    }
+  }
+
+  const breakStartDate = addDaysIso(allStarDate, -1);
+  const [yy, mm, dd] = allStarDate.split('-').map(Number);
+  const dowLabel = KOREAN_WEEKDAYS[getDayOfWeekUtc(allStarDate)] ?? '토';
+  const formattedDate = `${yy}년 ${mm}월 ${dd}일 (${dowLabel})`;
+
+  const currentDate = getCareerCurrentIsoDate(career);
+  const daysUntil = diffIsoDays(currentDate, allStarDate);
+  const completed = (career.allStarHistory ?? []).some((a) => a.season === season);
+  const nextSeries = career.schedule?.[career.currentSeriesIndex];
+  const isNextSeriesAfterBreak = Boolean(
+    nextSeries?.isAllStarBreakBefore && (nextSeries.completedRounds ?? 0) === 0
+  );
+  const isAtAllStarBreak =
+    career.phase === 'REGULAR_SEASON' &&
+    (currentDate >= allStarDate || isNextSeriesAfterBreak);
+  const canManualTrigger =
+    !completed &&
+    career.phase === 'REGULAR_SEASON' &&
+    (currentDate >= breakStartDate || isNextSeriesAfterBreak);
+
+  return {
+    season,
+    allStarDate,
+    breakStartDate,
+    formattedDate,
+    currentDate,
+    daysUntil,
+    isAtAllStarBreak,
+    canManualTrigger,
+    completed,
+  };
+}
 
 export function getTeamAllStarSide(teamId: TeamId): AllStarSide {
   return DREAM_ALL_STAR_TEAMS.includes(teamId) ? '드림' : '나눔';
@@ -151,7 +230,8 @@ export function runKboAllStarEventInPlace(
   if (existing) return existing;
 
   const rng = rngInput ?? new SeededRng((career.seed ^ (career.season * 19937) ^ 0x51a7) >>> 0);
-  const dateStr = getCareerCurrentIsoDate(career);
+  const schedInfo = getCareerAllStarScheduleInfo(career);
+  const dateStr = schedInfo.allStarDate;
 
   const dreamBest12 = pickBest12ForSide(career, '드림');
   const nanumBest12 = pickBest12ForSide(career, '나눔');
@@ -299,10 +379,19 @@ export function runKboAllStarEventInPlace(
   return record;
 }
 
-export function maybeRunKboAllStarEventInPlace(career: CareerSave, rng: SeededRng): AllStarGameRecord | null {
+export function maybeRunKboAllStarEventInPlace(
+  career: CareerSave,
+  rng: SeededRng,
+  options?: { forceOnAllStarBreak?: boolean; currentDateOverride?: string }
+): AllStarGameRecord | null {
   if (career.phase !== 'REGULAR_SEASON') return null;
-  if (career.gamesPlayed < ALL_STAR_AUTO_TRIGGER_GAMES) return null;
   if ((career.allStarHistory ?? []).some((a) => a.season === career.season)) return null;
+  const info = getCareerAllStarScheduleInfo(career);
+  const effectiveDate = options?.currentDateOverride ?? info.currentDate;
+  const reachedOfficialDate = effectiveDate >= info.allStarDate;
+  if (!options?.forceOnAllStarBreak && !info.isAtAllStarBreak && !reachedOfficialDate) {
+    return null;
+  }
   return runKboAllStarEventInPlace(career, rng);
 }
 
@@ -314,9 +403,10 @@ export function triggerKboAllStarEvent(career: CareerSave): {
   if ((career.allStarHistory ?? []).some((a) => a.season === career.season)) {
     throw new Error(`${career.season} 시즌 KBO 올스타전은 이미 개최되었습니다.`);
   }
-  if (career.gamesPlayed < ALL_STAR_MIN_MANUAL_GAMES) {
+  const info = getCareerAllStarScheduleInfo(career);
+  if (!info.canManualTrigger) {
     throw new Error(
-      `전반기 표본 확보를 위해 정규시즌 ${ALL_STAR_MIN_MANUAL_GAMES}경기 이후 올스타전을 개최할 수 있습니다. (현재 ${career.gamesPlayed}경기)`
+      `${career.season} KBO 올스타전은 공식 개최일(${info.formattedDate}) 올스타 브레이크 기간에 개최할 수 있습니다. (현재 ${info.currentDate} · D-${Math.max(1, info.daysUntil)})`
     );
   }
   const backupSnapshot = career;

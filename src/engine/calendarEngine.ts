@@ -1,4 +1,5 @@
 import { CareerSave } from '../types/kbo';
+import { getCareerAllStarScheduleInfo } from './allStarEngine';
 import { addDaysIso } from './schedule';
 import { getCurrentCareerDate } from './salaryCapEngine';
 import { advanceFaCompetitionRound, syncFaCompetitionMarketInPlace } from './faCompetitionEngine';
@@ -123,10 +124,8 @@ export function getActivePeriodInfo(isoDate: string, season: number): {
 export function getAnnualKboCalendarEvents(career: CareerSave): AnnualCalendarEvent[] {
   const y = career.season;
   const openingDate = career.schedule[0]?.dates?.[0] ?? `${y}-03-27`;
-  const allStarSeries = career.schedule.find((s) => s.isAllStarBreakBefore);
-  const allStarDate = allStarSeries?.dates?.[0]
-    ? addDaysIso(allStarSeries.dates[0], -3)
-    : `${y}-07-17`;
+  const allStarInfo = getCareerAllStarScheduleInfo(career);
+  const allStarDate = allStarInfo.allStarDate;
   const draftTargetYear = career.draftClassYear ?? (y >= 2027 ? y + 1 : y);
 
   return [
@@ -201,8 +200,8 @@ export function getAnnualKboCalendarEvents(career: CareerSave): AnnualCalendarEv
       id: `${y}-allstar`,
       date: allStarDate,
       month: 7,
-      title: 'KBO 올스타전 및 휴식기',
-      description: '전반기 종료 · 4~5일간 올스타 브레이크(선수단 피로 회복 및 불펜 재정비).',
+      title: `KBO 올스타전 (${allStarInfo.formattedDate}) 및 휴식기`,
+      description: `전반기 종료 · ${allStarInfo.breakStartDate} 홈런더비 / ${allStarInfo.allStarDate} 올스타전 본경기 개최 및 4일간 올스타 브레이크(선수단 피로 회복).`,
       ruleTag: '공식 KBO 일정',
       category: 'season',
     },

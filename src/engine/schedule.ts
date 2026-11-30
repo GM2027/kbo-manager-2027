@@ -13,6 +13,19 @@ export function getDayOfWeekUtc(isoDate: string): number {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Sun, 1=Mon ... 6=Sat
 }
 
+/**
+ * 현실 KBO 공식 올스타전 개최일(토요일) 반환
+ * - 2026년: 실제 KBO 확정 공식일 2026-07-11 (토)
+ * - 2027년 이후: 7월 둘째/중순 토요일 (7월 10일~16일 사이 토요일 · 예: 2027-07-10, 2028-07-15, 2029-07-14)
+ */
+export function getOfficialKboAllStarDate(season: number): string {
+  if (season === 2026) return '2026-07-11';
+  const base = `${season}-07-10`;
+  const dow = getDayOfWeekUtc(base);
+  const offsetToSat = (6 - dow + 7) % 7;
+  return addDaysIso(base, offsetToSat);
+}
+
 export interface ScheduleValidationReport {
   valid: boolean;
   totalLeagueGames: number;
@@ -189,7 +202,9 @@ export function generateRegularSeasonSchedule(
 
   const seasonYear = Number(startDate.slice(0, 4)) || 2027;
   const childrenDayIso = `${seasonYear}-05-05`;
-  const allStarTargetIso = `${seasonYear}-07-15`;
+  const officialAllStarSat = getOfficialKboAllStarDate(seasonYear);
+  const allStarBreakStartIso = addDaysIso(officialAllStarSat, -1); // 금요일 (퓨처스 올스타 · 홈런더비)
+  const secondHalfResumeIso = addDaysIso(officialAllStarSat, 3); // 화요일 (금~월 4일 올스타 브레이크 후 후반기 개막)
 
   const seriesList: ScheduledSeries[] = [];
   let currentDate = startDate;
@@ -207,9 +222,11 @@ export function generateRegularSeasonSchedule(
     let hasMondayRestBefore = false;
     let isAllStarBreakBefore = false;
 
-    // 7월 중순 올스타전 휴식기 (4~5일 휴식 후 금/화 재개)
-    if (!allStarInserted && currentDate >= allStarTargetIso) {
-      currentDate = addDaysIso(currentDate, 5);
+    // 실제 KBO 공식 올스타전 날짜(7월 둘째 주 토요일) 기준 올스타 브레이크(금~월 4일 휴식 후 화요일 재개)
+    const seriesEndIfPlaced = addDaysIso(currentDate, bp.games - 1);
+    if (!allStarInserted && seriesEndIfPlaced >= allStarBreakStartIso) {
+      currentDate =
+        currentDate < secondHalfResumeIso ? secondHalfResumeIso : addDaysIso(currentDate, 4);
       while (getDayOfWeekUtc(currentDate) === 1) {
         currentDate = addDaysIso(currentDate, 1);
       }

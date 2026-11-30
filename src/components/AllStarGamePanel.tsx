@@ -2,9 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Award, Flame, Sparkles, Star, Trophy } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
 import {
-  ALL_STAR_AUTO_TRIGGER_GAMES,
-  ALL_STAR_MIN_MANUAL_GAMES,
   DREAM_ALL_STAR_TEAMS,
+  getCareerAllStarScheduleInfo,
   NANUM_ALL_STAR_TEAMS,
   triggerKboAllStarEvent,
 } from '../engine/allStarEngine';
@@ -36,10 +35,8 @@ export const AllStarGamePanel: React.FC<AllStarGamePanelProps> = ({
   const activeRecord =
     history.find((a) => a.season === selectedSeason) ?? history[0] ?? null;
 
-  const canManualTrigger =
-    !currentSeasonDone &&
-    career.phase === 'REGULAR_SEASON' &&
-    career.gamesPlayed >= ALL_STAR_MIN_MANUAL_GAMES;
+  const allStarSchedule = useMemo(() => getCareerAllStarScheduleInfo(career), [career]);
+  const canManualTrigger = allStarSchedule.canManualTrigger;
 
   const handleRunAllStar = () => {
     try {
@@ -69,7 +66,8 @@ export const AllStarGamePanel: React.FC<AllStarGamePanelProps> = ({
               {career.season} KBO 올스타전 (드림 vs 나눔 베스트12 · 홈런더비)
             </h2>
             <p className="text-[11px] text-slate-300 mt-1">
-              드림({DREAM_ALL_STAR_TEAMS.join('·')}) vs 나눔({NANUM_ALL_STAR_TEAMS.join('·')}) — 정규시즌 {ALL_STAR_AUTO_TRIGGER_GAMES}경기(7월 중순) 도달 시 자동 개최되며, {ALL_STAR_MIN_MANUAL_GAMES}경기 이후 수동 개최도 가능합니다.
+              드림({DREAM_ALL_STAR_TEAMS.join('·')}) vs 나눔({NANUM_ALL_STAR_TEAMS.join('·')}) — 공식 개최일{' '}
+              <strong className="text-amber-300">{allStarSchedule.formattedDate}</strong> (올스타 브레이크 기간) 도달 시 전반기 성적 기준으로 자동 개최됩니다.
             </p>
           </div>
 
@@ -102,7 +100,7 @@ export const AllStarGamePanel: React.FC<AllStarGamePanelProps> = ({
                 <span>
                   {canManualTrigger
                     ? `${career.season} 올스타전 지금 개최`
-                    : `${ALL_STAR_MIN_MANUAL_GAMES}경기 이후 개방 (현재 ${career.gamesPlayed}G)`}
+                    : `${allStarSchedule.formattedDate} 개최 (D-${Math.max(1, allStarSchedule.daysUntil)})`}
                 </span>
               </button>
             )}
@@ -114,10 +112,10 @@ export const AllStarGamePanel: React.FC<AllStarGamePanelProps> = ({
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center space-y-2">
           <Star className="w-8 h-8 text-amber-400 mx-auto" />
           <div className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
-            {career.season} KBO 올스타전 전반기 팬투표 집계 중 ({career.gamesPlayed}/{ALL_STAR_AUTO_TRIGGER_GAMES}경기)
+            {career.season} KBO 올스타전 전반기 팬투표 집계 중 · 개최일 {allStarSchedule.formattedDate} (D-{Math.max(0, allStarSchedule.daysUntil)})
           </div>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            정규시즌 전반기 종료 시점({ALL_STAR_AUTO_TRIGGER_GAMES}경기)에 드림·나눔 베스트12, KBO 홈런더비, 올스타전 경기 및 미스터 올스타(MVP)가 자동으로 개최됩니다.
+            현재 시즌 날짜({allStarSchedule.currentDate})가 실제 KBO 올스타 브레이크({allStarSchedule.breakStartDate} ~ {allStarSchedule.allStarDate})에 도달하면 드림·나눔 베스트12, KBO 홈런더비, 올스타전 경기 및 미스터 올스타(MVP)가 자동 개최됩니다.
           </p>
         </div>
       ) : (

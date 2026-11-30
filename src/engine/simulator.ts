@@ -2279,6 +2279,8 @@ function simulateRegularGames(
   // #9: Realistic KBO Monday rest day / All-Star Break recovery & away travel fatigue (only at series start offset === 0)
   if (startOffset === 0) {
     if (series.isAllStarBreakBefore) {
+      // 실제 KBO 공식 올스타전 날짜(올스타 브레이크 기간) — 후반기 개막 직전 전반기 순수 성적으로 자동 개최
+      maybeRunKboAllStarEventInPlace(next, rng, { forceOnAllStarBreak: true });
       for (const p of Object.values(next.players)) {
         if (p.fatigue > 0) p.fatigue = Math.max(0, p.fatigue - 26);
       }
@@ -2522,8 +2524,8 @@ function simulateRegularGames(
     simulateFuturesSeriesAndRehab(next, rng, seriesDate);
   }
 
-  // Mid-July KBO All-Star Game auto-trigger (once per season at 75G)
-  maybeRunKboAllStarEventInPlace(next, rng);
+  // 실제 KBO 공식 올스타전 날짜 도달 시 (전반기 최종 시리즈 종료 직후 올스타 브레이크 진입 포함) 자동 개최
+  maybeRunKboAllStarEventInPlace(next, rng, { currentDateOverride: seriesDate });
 
   const opponentTeam =
     playerTeamGames[0]?.awayTeam === next.playerTeamId
