@@ -3674,12 +3674,19 @@ function runAllTests() {
       'Retirement alert probability must be within 30..95%'
     );
 
-    // (2) FA·외국인 계약 만료 알림 검증
+    // (2) FA·외국인 계약 만료 알림 검증 (+ 계약 해지된 외국인 즉시 제외 확인)
     const expiryAlerts = getContractExpiryAlerts(c55, '한화');
     assert.ok(expiryAlerts.length >= 1, 'Hanwha must have contract expiry alerts');
+    const foreignAlertSample = expiryAlerts.find((e) => e.kind === '외국인 계약 만료');
     assert.ok(
-      expiryAlerts.some((e) => e.kind === '외국인 계약 만료'),
+      foreignAlertSample,
       '1-year foreign players must appear in contract expiry alerts'
+    );
+    const { nextCareer: afterForeignRelease } = releaseForeignPlayer(c55, foreignAlertSample!.player.id);
+    const expiryAfterRelease = getContractExpiryAlerts(afterForeignRelease, '한화');
+    assert.ok(
+      !expiryAfterRelease.some((e) => e.player.id === foreignAlertSample!.player.id),
+      'Released foreign player (제외후보) must be immediately excluded from offseason contract expiry alerts'
     );
     const faSample = Object.values(c55.players).find(
       (p) => p.teamId === '한화' && p.category === '국내' && p.rosterTier === '1군'

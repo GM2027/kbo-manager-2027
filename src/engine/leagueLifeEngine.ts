@@ -1136,7 +1136,13 @@ export function processOffseasonReleasedPlayersInPlace(career: CareerSave, rng: 
   for (const rec of list) {
     if (rec.status !== '자유계약(무적)') continue;
     const p = career.players[rec.playerId];
-    if (p && p.rosterTier !== 'FA' && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적') {
+    if (
+      p &&
+      p.rosterTier !== 'FA' &&
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== '제외후보'
+    ) {
       rec.status = '타구단 이적';
       rec.currentTeamLabel = KBO_TEAMS[p.teamId]?.name ?? p.teamId;
       rec.statusUpdatedDate = today;
@@ -1191,7 +1197,8 @@ export function executeMarkedOffseasonReleases(
       p.markedForOffseasonRelease &&
       p.rosterTier !== 'FA' &&
       p.rosterTier !== '은퇴' &&
-      p.rosterTier !== '해외이적'
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== '제외후보'
   );
   if (markedPlayers.length === 0) {
     return { nextCareer: career, releasedNames: [], error: '정리 예정으로 지정된 선수가 없습니다.' };
@@ -2258,6 +2265,7 @@ export function getPlayerRetirementAlert(p: Player): RetirementRiskAlert | null 
     p.rosterTier === '은퇴' ||
     p.rosterTier === '해외이적' ||
     p.rosterTier === 'FA' ||
+    p.rosterTier === '제외후보' ||
     isMilitaryServing(p.militaryStatus)
   ) {
     return null;
@@ -2367,6 +2375,7 @@ export function getPlayerContractExpiryAlert(
     p.rosterTier === '해외이적' ||
     p.rosterTier === 'FA' ||
     p.rosterTier === '육성' ||
+    p.rosterTier === '제외후보' ||
     isMilitaryServing(p.militaryStatus)
   ) {
     return null;
@@ -2714,7 +2723,13 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
   // 2. AI 구단 계약 만료 국내 핵심 선수 재계약 + 외국인 MLB 역수출/재계약/계약해지·교체 처리
   for (const p of Object.values(career.players)) {
     if (p.teamId === career.playerTeamId) continue;
-    if (p.rosterTier === '은퇴' || p.rosterTier === 'FA' || p.rosterTier === '해외이적') continue;
+    if (
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === 'FA' ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === '제외후보'
+    )
+      continue;
     if (p.category === '국내' && (p.contract.yearsRemaining <= 1 || p.contract.status === '만료')) {
       if (p.ability >= 74 && p.age <= 36) {
         p.contract.yearsRemaining = p.ability >= 82 ? 3 : 2;
@@ -2840,7 +2855,8 @@ export function completeAndAdvanceOffseason8Step(
         p.category === '국내' &&
         p.rosterTier !== '은퇴' &&
         p.rosterTier !== '해외이적' &&
-        p.rosterTier !== 'FA'
+        p.rosterTier !== 'FA' &&
+        p.rosterTier !== '제외후보'
       ) {
         if (p.demandedSalaryBillion === undefined) {
           p.demandedSalaryBillion = estimateFallbackSalaryDemand(p, next.season + 1);
