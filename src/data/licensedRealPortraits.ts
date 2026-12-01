@@ -4314,6 +4314,13 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/OB/이주호.png",
     "teamFolder": "OB"
+  },
+  "KBO-PL-186817": {
+    "url": "/portraits/kbo/HH/유로결.png",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/HH/유로결.png",
+    "teamFolder": "HH"
   }
 };
 
@@ -5465,5 +5472,9 @@ export const KBO_OFFICIAL_ID_TO_PORTRAIT_PID: Record<string, string> = {
   "키움-육성-4-손힘찬": "KBO-PL-147634",
   "D2027-012": "KBO-PL-405082",
   "D2027-052": "KBO-PL-119302",
-  "v15-0522": "KBO-PL-858379"
+  "v15-0522": "KBO-PL-858379",
+  "69766": "KBO-PL-186817",
+  "2026-HH-33": "KBO-PL-186817",
+  "KBO-PL-981778": "KBO-PL-186817",
+  "한화-유로결": "KBO-PL-186817"
 };
