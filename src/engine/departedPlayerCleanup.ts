@@ -220,7 +220,7 @@ export function sanitizeDepartedPlayersInPlace(career: CareerSave): boolean {
   const isOffseason = career.phase === 'OFFSEASON';
 
   for (const p of Object.values(career.players)) {
-    if (p.rosterTier !== '해외이적' && p.rosterTier !== '은퇴') continue;
+    if (p.rosterTier !== '해외이적' && p.rosterTier !== '은퇴' && p.rosterTier !== '제외후보') continue;
 
     if (detachDepartedPlayerFromClubInPlace(career, p)) {
       changed = true;

@@ -246,12 +246,19 @@ export function computeLeaderboards(
   const gamesByTeam = new Map<TeamId, number>();
   for (const s of standings) gamesByTeam.set(s.teamId, s.games);
 
-  const players = Object.values(career.players).filter(
-    (p) =>
-      p.rosterTier !== '은퇴' &&
-      p.rosterTier !== '해외이적' &&
-      p.rosterTier !== '제외후보'
-  );
+  const players = Object.values(career.players).filter((p) => {
+    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') {
+      return false;
+    }
+    if (p.rosterTier === 'FA') {
+      const g =
+        p.role === '타자'
+          ? (p.stats as BatterStats).G ?? 0
+          : (p.stats as PitcherStats).G ?? 0;
+      if (g <= 0) return false;
+    }
+    return true;
+  });
   const isBatterCat = ['HR', 'AVG', 'RBI', 'H', 'R', 'SB', 'OBP', 'SLG', 'OPS'].includes(category);
 
   interface RawCandidate {
@@ -274,7 +281,7 @@ export function computeLeaderboards(
       const b = p.stats as BatterStats;
       if (category === 'HR') {
         const val = b.HR ?? b.confirmedMinHR ?? null;
-        if (val === null) continue;
+        if (val === null || val <= 0) continue;
         const isMin = b.HR === null && b.confirmedMinHR !== undefined;
         list.push({
           player: p,
@@ -286,7 +293,7 @@ export function computeLeaderboards(
         });
       } else if (category === 'RBI') {
         const val = b.RBI ?? b.confirmedMinRBI ?? null;
-        if (val === null) continue;
+        if (val === null || val <= 0) continue;
         const isMin = b.RBI === null && b.confirmedMinRBI !== undefined;
         list.push({
           player: p,
@@ -298,7 +305,7 @@ export function computeLeaderboards(
         });
       } else if (category === 'H' || category === 'R' || category === 'SB') {
         const val = b[category];
-        if (val === null) continue;
+        if (val === null || val <= 0) continue;
         list.push({
           player: p,
           val,
@@ -329,7 +336,7 @@ export function computeLeaderboards(
       const ps = p.stats as PitcherStats;
       if (category === 'W' || category === 'SO' || category === 'SV' || category === 'HLD') {
         const val = ps[category];
-        if (val === null) continue;
+        if (val === null || val <= 0) continue;
         list.push({
           player: p,
           val,
@@ -338,7 +345,7 @@ export function computeLeaderboards(
           isMin: Boolean(ps.isPartial),
         });
       } else if (category === 'IP') {
-        if (ps.outs === null) continue;
+        if (ps.outs === null || ps.outs <= 0) continue;
         list.push({
           player: p,
           val: ps.outs,

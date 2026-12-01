@@ -162,7 +162,10 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   const [tierFilter, setTierFilter] = useState<'ALL' | RosterTier>('1군');
   const [growthScope, setGrowthScope] = useState<'team' | 'league'>('team');
   const [notice, setNotice] = useState<string | null>(null);
-  const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
+  const [selectedPlayerRaw, setSelectedPlayer] = useState<Player | null>(null);
+  const selectedPlayer = selectedPlayerRaw
+    ? (career.players[selectedPlayerRaw.id] ?? selectedPlayerRaw)
+    : null;
   const [uniformDraft, setUniformDraft] = useState<string>('');
   const [showOptimizerPreview, setShowOptimizerPreview] = useState<boolean>(false);
   const [dragItem, setDragItem] = useState<{

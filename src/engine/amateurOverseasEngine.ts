@@ -10,6 +10,7 @@ import {
 } from '../data/amateurAndOverseasData';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { ensurePlayerUniformNumberUniqueInPlace } from '../data/playerMetadata';
+import { resetPlayerSeasonStatsInPlace } from './departedPlayerCleanup';
 import {
   AmateurAndOverseasState,
   AmateurProspect,
@@ -631,7 +632,7 @@ export function deduplicateKboAndOverseasInPlace(career: CareerSave): number {
   const activeKboNames = new Set<string>();
 
   for (const p of Object.values(career.players ?? {})) {
-    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') continue;
+    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') continue;
     if (p.permanentId) activeKboByPerm.set(p.permanentId, p);
     if (p.birthYear) activeKboByNameYear.set(`${p.name}|${p.birthYear}`, p);
     activeKboNames.add(p.name);
@@ -644,7 +645,8 @@ export function deduplicateKboAndOverseasInPlace(career: CareerSave): number {
       (ov.sourceKboPlayerId &&
         career.players[ov.sourceKboPlayerId] &&
         career.players[ov.sourceKboPlayerId].rosterTier !== '해외이적' &&
-        career.players[ov.sourceKboPlayerId].rosterTier !== '은퇴'
+        career.players[ov.sourceKboPlayerId].rosterTier !== '은퇴' &&
+        career.players[ov.sourceKboPlayerId].rosterTier !== '제외후보'
         ? career.players[ov.sourceKboPlayerId]
         : undefined) ??
       activeKboByPerm.get(ov.permanentId) ??
@@ -705,9 +707,13 @@ export function completeOverseasReturnToKboInPlace(
 
   let player: Player;
   if (existing) {
+    if (existing.rosterTier === '해외이적' && career.phase !== 'OFFSEASON') {
+      resetPlayerSeasonStatsInPlace(existing);
+    }
     existing.teamId = teamId;
     existing.rosterTier = '1군';
     existing.gameDayActive = true;
+    existing.isReserveListed = true;
     ensurePlayerUniformNumberUniqueInPlace(career.players, existing);
     existing.birthDate = existing.birthDate ?? ov.birthDate ?? null;
     existing.birthYear = existing.birthYear ?? ov.birthYear;

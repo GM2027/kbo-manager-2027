@@ -4776,7 +4776,7 @@ export function advanceToNextSeason(career: CareerSave): {
   rolloverUnexpectedBreakoutsForNewSeasonInPlace(next, nextSeasonNum, rng);
 
   for (const p of Object.values(next.players)) {
-    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') {
+    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') {
       // 직전 시즌 KBO 출전 기록이 남아있으면 통산 기록에 1회 반영한 뒤 새 시즌 스탯 및 구단 잔류 상태를 완전히 초기화
       if (hasNonEmptySeasonStats(p)) {
         ensurePlayerRichMetadata(p);
