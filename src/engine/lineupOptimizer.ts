@@ -261,9 +261,9 @@ function buildBatterTraits(
     }
   }
 
-  // 3) 진행 중인 당해 시즌 실제 성적 반영 (PA >= 15부터 최대 55% 점진 블렌딩)
-  if (pa >= 15 && ab >= 10) {
-    const w = Math.min(0.55, pa / 190);
+  // 3) 진행 중인 당해 시즌 실제 성적 반영 (충분한 표본 PA >= 40부터 최대 24% 점진 블렌딩 — 소표본 반짝 유망주가 주전을 밀어내는 현상 방지)
+  if (pa >= 40 && ab >= 30) {
+    const w = clamp((pa - 30) / 480, 0.04, 0.24);
     const avg = calcAVG(bs.H, bs.AB) ?? 0.265;
     const liveObp = calcOBP(bs.H, bs.BB, bs.HBP, bs.AB, bs.SF) ?? 0.34;
     const liveSlg = calcSLG(bs.TB, bs.AB) ?? 0.40;
@@ -771,10 +771,22 @@ export function optimizeBattingLineup(
 
   const scoreCandidateOffense = (p: Player): number => {
     const tr = buildBatterTraits(p, p.position, oppStarter);
-    const youthBonus = tacticalStyle === '육성·데이터' && p.age <= 24 ? 1.8 : 0;
-    const speedBonus = tacticalStyle === '스몰볼·기동력' ? (tr.speed - 60) * 0.08 : 0;
-    const powerBonus = tacticalStyle === '빅볼·공격야구' ? (tr.hrPower - 60) * 0.09 : 0;
-    return tr.overallBat + tr.matchupEdge * 0.45 + youthBonus + speedBonus + powerBonus;
+    // 실제 기량(OVR) 중심 선발 선정 + 검증된 주전 안정성 보장 (저기량 유망주 과다 선발 방지)
+    const talentAnchor = p.ability * 0.56 + tr.overallBat * 0.44;
+    const provenStarterBonus = p.ability >= 82 ? 4.2 : p.ability >= 76 ? 2.4 : p.ability >= 72 ? 1.0 : 0;
+    const rawProspectDiscount = p.age <= 22 && p.ability < 68 ? -2.2 : 0;
+    const youthBonus = tacticalStyle === '육성·데이터' && p.age <= 24 && p.ability >= 72 ? 0.6 : 0;
+    const speedBonus = tacticalStyle === '스몰볼·기동력' ? (tr.speed - 60) * 0.06 : 0;
+    const powerBonus = tacticalStyle === '빅볼·공격야구' ? (tr.hrPower - 60) * 0.07 : 0;
+    return (
+      talentAnchor +
+      provenStarterBonus +
+      rawProspectDiscount +
+      tr.matchupEdge * 0.35 +
+      youthBonus +
+      speedBonus +
+      powerBonus
+    );
   };
 
   const pool = Object.values(career.players)

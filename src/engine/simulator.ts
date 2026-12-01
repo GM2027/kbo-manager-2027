@@ -315,13 +315,13 @@ export function ensureSeasonPlayerArcsInPlace(career: CareerSave): void {
     };
 
     const breakoutRookies = [
-      ...pickRoleBreakouts('타자', 3),
-      ...pickRoleBreakouts('투수', 3),
+      ...pickRoleBreakouts('타자', 1),
+      ...pickRoleBreakouts('투수', 1),
     ];
 
     for (const p of breakoutRookies) {
       const bh = hashSeasonDiversity(`roy-arc-${seed}-${season}-${p.id}`);
-      const delta = Number((2.6 + ((bh % 7) * 0.12)).toFixed(2));
+      const delta = Number((1.8 + ((bh % 5) * 0.12)).toFixed(2));
       p.seasonArc = {
         season,
         kind: '깜짝활약',
@@ -335,19 +335,18 @@ export function ensureSeasonPlayerArcsInPlace(career: CareerSave): void {
       const t = career.teams[p.teamId];
       if (!t) continue;
 
-      // AI 구단 개화 신인: 스프링캠프 급성장으로 1군 주전/핵심 불펜 경쟁력(OVR 72~76, 잠재력 상한 내) 확보
-      const targetOvr = Math.min(p.potential, 72 + (bh % 5));
+      // AI 구단 신인왕 후보: 현실적인 소폭 성장(+4 이내, 최대 73)만 부여해 기존 주전을 무리하게 밀어내지 않음
+      const targetOvr = Math.min(p.potential, p.ability + 4, 71 + (bh % 3));
       if (p.ability < targetOvr) {
         p.ability = targetOvr;
         p.ootpRatings = undefined;
         ensurePlayerOotpRatingsInPlace(p);
       }
 
-      if (p.rosterTier !== '1군') {
+      if (p.rosterTier !== '1군' && p.ability >= 67) {
         p.rosterTier = '1군';
         p.gameDayActive = true;
-        // 1군 인원 균형 유지: 같은 역할의 최약체 비신인 1군 선수를 2군으로 조정
-        // (불펜 신인 승격 시 선발 로테이션 투수를 강등해 4인 로테이션이 되는 버그 방지)
+        // 1군 인원 균형 유지: 같은 역할의 최약체 비주전 1군 선수(OVR 69 이하)만 2군으로 조정
         const rookieIsStarter = p.role === '투수' && (p.position === 'SP' || p.pitchRole === '선발');
         const demoteCandidate = Object.values(career.players)
           .filter(
@@ -357,6 +356,8 @@ export function ensureSeasonPlayerArcsInPlace(career: CareerSave): void {
               x.role === p.role &&
               x.rosterTier === '1군' &&
               x.category === '국내' &&
+              x.ability <= 69 &&
+              !t.lineupOrder.includes(x.id) &&
               !x.rookieEligibility?.eligible &&
               !(p.role === '투수' && !rookieIsStarter && t.rotationOrder.includes(x.id))
           )
@@ -512,18 +513,10 @@ export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): voi
       const bs = p.stats as BatterStats;
       const ops = bs && (bs.PA ?? 0) >= 45 ? calcOPS(bs) : null;
       const opsBonus = ops !== null && Number.isFinite(ops) ? Math.max(-3, Math.min(3.5, (ops - 0.74) * 14)) : 0;
-      const rookieDevBonus =
-        p.rookieEligibility?.season === career.season &&
-        p.rookieEligibility.eligible &&
-        p.ability >= 68
-          ? p.seasonArc?.kind === '깜짝활약'
-            ? 3.4
-            : 2.0
-          : 0;
-      return p.ability + p.form * 1.45 + opsBonus + arc * 0.65 + rookieDevBonus - Math.max(0, p.fatigue - 55) * 0.12;
+      return p.ability + p.form * 1.0 + opsBonus * 0.65 + arc * 0.35 - Math.max(0, p.fatigue - 62) * 0.10;
     };
 
-    // 1) AI 감독 멀티 포지션 기반 최적 라인업 주기 재구성 + 핫한 벤치 타자 <-> 부진한 주전(주/보조 포지션·DH) 교체
+    // 1) AI 감독 멀티 포지션 기반 최적 라인업 주기 재구성 + 동급 이상 핫한 벤치 타자 <-> 부진한 비핵심 주전 교체
     if (round > 0 && round % 9 === 0) {
       const opt = optimizeBattingLineup(career, tid);
       if (opt.lineupOrder.length === 9) {
@@ -554,6 +547,8 @@ export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): voi
       const hotScore = scoreBatter(hottestBench);
       const replaceable = activeLineup
         .filter((st) => {
+          if (st.category !== '국내' || st.ability >= 79) return false;
+          if (st.ability - hottestBench.ability > 4) return false;
           const assignedPos = t.lineupPositions[st.id] ?? st.position;
           return (
             assignedPos === 'DH' ||
@@ -563,7 +558,7 @@ export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): voi
         })
         .sort((a, b) => scoreBatter(a) - scoreBatter(b))[0];
 
-      if (replaceable && hotScore >= scoreBatter(replaceable) + 3.4) {
+      if (replaceable && hotScore >= scoreBatter(replaceable) + 4.2) {
         const repIdx = t.lineupOrder.indexOf(replaceable.id);
         const benchIdx = t.benchOrder.indexOf(hottestBench.id);
         if (repIdx >= 0 && benchIdx >= 0) {
@@ -601,15 +596,7 @@ export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): voi
       const ps = p.stats as PitcherStats;
       const era = ps && (ps.outs ?? 0) >= 60 ? calcERA(ps.ER, ps.outs) : null;
       const eraBonus = era !== null && Number.isFinite(era) ? Math.max(-3.5, Math.min(3.5, (4.35 - era) * 1.1)) : 0;
-      const rookieDevBonus =
-        p.rookieEligibility?.season === career.season &&
-        p.rookieEligibility.eligible &&
-        p.ability >= 68
-          ? p.seasonArc?.kind === '깜짝활약'
-            ? 3.4
-            : 2.0
-          : 0;
-      return p.ability + p.form * 1.4 + eraBonus + arc * 0.65 + rookieDevBonus - Math.max(0, p.fatigue - 55) * 0.14;
+      return p.ability + p.form * 1.1 + eraBonus * 0.75 + arc * 0.35 - Math.max(0, p.fatigue - 60) * 0.12;
     };
 
     // AI 구단 5인 선발 로테이션 자동 복구 (부상·강등으로 3~4인 로테이션 고착 및 35+선발/롱릴리프 20선발 방지)
@@ -715,8 +702,8 @@ function reconcileAiFirstTeamRosterInPlace(
       const isForeign = p.category !== '국내';
       const minSameRole = p.role === '타자' ? minFirstBatOvr : minFirstPitOvr;
       if (isForeign && p.ability >= 66) return true;
-      if (p.ability >= 73) return true;
-      if (isHotFuturesProspect(p) && p.ability >= minSameRole + 1) return true;
+      if (p.ability >= 70) return true;
+      if (isHotFuturesProspect(p) && p.ability >= minSameRole + 3) return true;
       return p.ability >= minSameRole + 4;
     })
     .sort((a, b) => b.ability - a.ability)
@@ -856,11 +843,11 @@ function reconcileAiFirstTeamRosterInPlace(
       pool
         .filter((p) => !protectedIds.has(p.id) && p.pitchRole !== '마무리' && p.pitchRole !== '셋업맨')
         .sort((a, b) => {
-          const foreignPenA = a.category !== '국내' ? 18 : 0;
-          const foreignPenB = b.category !== '국내' ? 18 : 0;
-          const rookiePenA = a.rookieEligibility?.eligible && a.seasonArc?.kind === '깜짝활약' ? 8 : 0;
-          const rookiePenB = b.rookieEligibility?.eligible && b.seasonArc?.kind === '깜짝활약' ? 8 : 0;
-          return a.ability + foreignPenA + rookiePenA - (b.ability + foreignPenB + rookiePenB);
+          const foreignPenA = a.category !== '국내' ? 24 : 0;
+          const foreignPenB = b.category !== '국내' ? 24 : 0;
+          const starterPenA = a.ability >= 74 ? 10 : 0;
+          const starterPenB = b.ability >= 74 ? 10 : 0;
+          return a.ability + foreignPenA + starterPenA - (b.ability + foreignPenB + starterPenB);
         })[0];
 
     const demote =

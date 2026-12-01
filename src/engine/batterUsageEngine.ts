@@ -415,9 +415,10 @@ export function buildRealisticGameLineupAndBench(
   const starters = baseStarters.slice(0, 9);
   reconcileGameStarterPositionsInPlace(starters);
 
-  // 2) Natural Pre-Game Starting Rotation (Rest / Backup Catcher / Platoon / Long-Idle Opportunity)
-  // Cap swaps so core regulars stay ~118-138 GS over 144G and still qualify cleanly for batting titles (446+ PA)
-  const maxPreGameSwaps = isPostseason ? 1 : isDoubleheaderGame2 ? 3 : 2;
+  // 2) Natural Pre-Game Starting Rotation (Rest / Backup Catcher / Selective Platoon)
+  // 주전 야수 128~140경기 정상 출전 보장 (포수 ~110~125경기) — 유망주·저기량 후보의 과도한 주전 대체 방지
+  const isUserTeam = teamId === career.playerTeamId;
+  const maxPreGameSwaps = isPostseason ? 1 : isDoubleheaderGame2 ? 2 : 1;
   let swapsDone = 0;
 
   if (benchPool.length > 0 && starters.length === 9) {
@@ -430,26 +431,32 @@ export function buildRealisticGameLineupAndBench(
         const cConsec = startC.overuse?.consecutiveStarts ?? 0;
         const cFatigue = startC.fatigue;
         const cIdleBackup = backupC.benchIdleGames ?? 0;
+        const cAbilityDrop = startC.ability - backupC.ability;
         let rotateProb = 0;
         if (isPostseason) {
-          rotateProb = cFatigue >= 74 ? 0.4 : 0;
+          rotateProb = cFatigue >= 76 ? 0.35 : 0;
+        } else if (isUserTeam) {
+          // 사용자 구단 주전 포수는 실제 체력 한계·더블헤더 2차전 위주로만 휴식 로테이션
+          if (isDoubleheaderGame2) rotateProb += 0.55;
+          if (cFatigue >= 62) rotateProb += 0.42;
+          else if (cFatigue >= 48 && cConsec >= 5) rotateProb += 0.22;
+          if (cConsec >= 7) rotateProb += 0.24;
         } else {
-          if (isDoubleheaderGame2) rotateProb += 0.62;
-          if (cFatigue >= 56) rotateProb += 0.48;
-          else if (cFatigue >= 40) rotateProb += 0.24;
-          if (cConsec >= 5) rotateProb += 0.35;
-          else if (cConsec >= 3) rotateProb += 0.16;
-          if (startC.form <= -3) rotateProb += 0.18;
-          if (cIdleBackup >= 5) rotateProb += 0.22;
-          // Mild natural day-game / weekly backup catcher share
-          rotateProb += 0.06;
+          if (isDoubleheaderGame2) rotateProb += 0.55;
+          if (cFatigue >= 60) rotateProb += 0.42;
+          else if (cFatigue >= 46) rotateProb += 0.18;
+          if (cConsec >= 6) rotateProb += 0.28;
+          else if (cConsec >= 4) rotateProb += 0.10;
+          if (startC.form <= -4 && cAbilityDrop <= 8) rotateProb += 0.12;
+          if (cIdleBackup >= 8 && cAbilityDrop <= 10) rotateProb += 0.12;
+          rotateProb += 0.03;
         }
 
-        if (rotateProb > 0 && rng.next() < Math.min(0.85, rotateProb)) {
+        if (rotateProb > 0 && rng.next() < Math.min(0.75, rotateProb)) {
           const reason =
             isDoubleheaderGame2
               ? '더블헤더 2차전 체력 안배'
-              : cFatigue >= 45 || cConsec >= 4
+              : cFatigue >= 48 || cConsec >= 5
               ? '주전 포수 피로 관리'
               : '백업 포수 로테이션';
           starters[catcherSlotIdx] = {
@@ -466,14 +473,14 @@ export function buildRealisticGameLineupAndBench(
       }
     }
 
-    // Priority B: Fatigue / Platoon / Long-Idle / Utility Starting Rotation for other slots
+    // Priority B: Fatigue / Platoon Starting Rotation (주전 우선 보장 · 저기량 유망주 강제 교체 억제)
     const candidateSlotIndices = starters
       .map((s, idx) => ({ s, idx }))
       .filter(({ s }) => s.position !== 'C')
       .sort((a, b) => {
-        // Check most fatigued / slumping / lower-tier regulars first
-        const scoreA = a.s.player.fatigue + (a.s.player.age >= 34 ? 10 : 0) - a.s.player.form * 5 - (a.s.player.ability >= 84 ? 14 : 0);
-        const scoreB = b.s.player.fatigue + (b.s.player.age >= 34 ? 10 : 0) - b.s.player.form * 5 - (b.s.player.ability >= 84 ? 14 : 0);
+        // 피로도가 높거나 고령인 하위 주전부터 점검 (핵심 주전은 최대한 선발 유지)
+        const scoreA = a.s.player.fatigue + (a.s.player.age >= 36 ? 8 : 0) - a.s.player.form * 3 - (a.s.player.ability >= 80 ? 20 : a.s.player.ability >= 75 ? 10 : 0);
+        const scoreB = b.s.player.fatigue + (b.s.player.age >= 36 ? 8 : 0) - b.s.player.form * 3 - (b.s.player.ability >= 80 ? 20 : b.s.player.ability >= 75 ? 10 : 0);
         return scoreB - scoreA;
       });
 
@@ -491,24 +498,23 @@ export function buildRealisticGameLineupAndBench(
       for (const b of benchPool) {
         if (b.id === s.restedRegularId) continue;
         const posFit = getPositionFitScore(b, pos);
-        if (posFit < 3) continue; // must be legitimately capable at this position
+        if (posFit < 3) continue;
 
         const bPlatoon = getPlatoonAndMatchupScore(b, oppStarter, getPerfDelta(b));
         const platoonGain = bPlatoon - regPlatoon;
-        const abilityGap = b.ability - reg.ability; // usually negative (-2..-12)
-        const idleBonus = Math.min(10, Math.max(0, (b.benchIdleGames ?? 0) - 3) * 1.6);
-        const formGain = (b.form - reg.form) * 1.4;
-        const fatigueRelief = Math.max(0, reg.fatigue - b.fatigue) * 0.25;
-        const isProspectBench = b.age <= 24 && b.potential >= 72;
+        const abilityGap = b.ability - reg.ability; // usually negative (-2..-15)
+        const idleBonus = Math.min(4, Math.max(0, (b.benchIdleGames ?? 0) - 7) * 0.7);
+        const formGain = (b.form - reg.form) * 1.1;
+        const fatigueRelief = Math.max(0, reg.fatigue - b.fatigue) * 0.22;
+        const isProspectBench = b.age <= 24 && b.potential >= 78 && b.ability >= 68;
         const prospectRotationBonus =
-          !isPostseason && isProspectBench
-            ? (reg.fatigue >= profile.starterRestThreshold || (b.benchIdleGames ?? 0) >= 4 ? 3.4 : 1.8) +
-              (b.potential >= 80 ? 1.2 : 0)
+          !isPostseason && isProspectBench && reg.fatigue >= profile.starterRestThreshold + 8
+            ? 0.8
             : 0;
 
         const score =
-          abilityGap * 0.95 +
-          platoonGain * 1.25 +
+          abilityGap * 1.35 +
+          platoonGain * 1.05 +
           posFit * 0.55 +
           idleBonus +
           formGain +
@@ -517,13 +523,11 @@ export function buildRealisticGameLineupAndBench(
         if (score > bestScore) {
           bestScore = score;
           bestBench = b;
-          if (reg.fatigue >= profile.starterRestThreshold || isDoubleheaderGame2) {
+          if (reg.fatigue >= profile.starterRestThreshold + 8 || isDoubleheaderGame2) {
             bestReason = isProspectBench ? '주전 휴식 · 유망주 선발 기회' : '체력 안배 로테이션';
-          } else if (platoonGain >= 3.2) {
+          } else if (platoonGain >= 3.8) {
             bestReason = `상대 ${oppStarter.pitchRepertoire?.throws ?? '투수'} 플래툰 기용`;
-          } else if (isProspectBench && (b.benchIdleGames ?? 0) >= 4) {
-            bestReason = '유망주 1군 실전 기회 부여';
-          } else if ((b.benchIdleGames ?? 0) >= 6) {
+          } else if ((b.benchIdleGames ?? 0) >= 10) {
             bestReason = '후보 실전 감각 유지';
           } else {
             bestReason = '최근 컨디션·성적 반영';
@@ -537,36 +541,39 @@ export function buildRealisticGameLineupAndBench(
       const bPlatoonGain =
         getPlatoonAndMatchupScore(bestBench, oppStarter, getPerfDelta(bestBench)) - regPlatoon;
       const abilityDrop = reg.ability - bestBench.ability;
-      const isCoreStar = reg.ability >= 84;
+      const isSuperstar = reg.ability >= 83;
+      const isCoreRegular = reg.ability >= 77;
       const benchIdle = bestBench.benchIdleGames ?? 0;
+
+      // 저기량 백업·미완성 유망주(주전 대비 OVR 10+ 하락)는 주전이 극심한 피로(68+)가 아니면 선발 교체 차단
+      if (abilityDrop > 10 && regFatigue < 68 && !isDoubleheaderGame2) continue;
 
       let swapProb = 0;
       if (isPostseason) {
-        // Postseason: only rotate if starter exhausted or sharp platoon advantage with close ability
-        if (regFatigue >= 72 && abilityDrop <= 6) swapProb = 0.45;
-        else if (bPlatoonGain >= 4.8 && abilityDrop <= 4) swapProb = 0.32;
+        if (regFatigue >= 76 && abilityDrop <= 5) swapProb = 0.35;
+        else if (bPlatoonGain >= 5.2 && abilityDrop <= 3) swapProb = 0.22;
+      } else if (isUserTeam) {
+        // 사용자 구단: 사용자가 지정한 주전 라인업 존중 (극심한 피로·더블헤더 2차전·동급 플래툰 위주만)
+        if (regFatigue >= profile.starterRestThreshold + 22) swapProb += 0.40;
+        else if (regFatigue >= profile.starterRestThreshold + 12 && abilityDrop <= 8) swapProb += 0.14;
+        if (isDoubleheaderGame2 && abilityDrop <= 10) swapProb += 0.24;
+        if (reg.age >= 36 && regFatigue >= 52 && abilityDrop <= 8) swapProb += 0.12;
+        if (bPlatoonGain >= 4.5 && abilityDrop <= 3) swapProb += 0.14;
+        if (isSuperstar && regFatigue < 68 && !isDoubleheaderGame2) swapProb *= 0.12;
+        else if (isCoreRegular && regFatigue < 58 && !isDoubleheaderGame2) swapProb *= 0.35;
       } else {
-        if (regFatigue >= profile.starterRestThreshold + 16) swapProb += 0.46;
-        else if (regFatigue >= profile.starterRestThreshold) swapProb += 0.22;
-        if (isDoubleheaderGame2) swapProb += 0.25;
-        if (reg.age >= 35 && regFatigue >= 32) swapProb += 0.16;
-        if (reg.form <= -3 && bestBench.form >= 0 && abilityDrop <= 8) swapProb += 0.2;
-        if (bPlatoonGain >= 3.5 && abilityDrop <= 7) swapProb += 0.22 * profile.pinchHitAggression;
-        if (benchIdle >= 6 && abilityDrop <= 10) swapProb += 0.22;
-        if (
-          bestBench.age <= 24 &&
-          bestBench.potential >= 72 &&
-          benchIdle >= 4 &&
-          abilityDrop <= 12 &&
-          !isCoreStar
-        ) {
-          swapProb += 0.14 + (bestBench.potential >= 80 ? 0.06 : 0);
-        }
-        if (isUtilityPlayer(bestBench) && abilityDrop <= 8) swapProb += 0.05;
-        if (isCoreStar && regFatigue < 56 && !isDoubleheaderGame2) swapProb *= 0.32;
+        if (regFatigue >= profile.starterRestThreshold + 20) swapProb += 0.42;
+        else if (regFatigue >= profile.starterRestThreshold + 10 && abilityDrop <= 8) swapProb += 0.16;
+        if (isDoubleheaderGame2 && abilityDrop <= 10) swapProb += 0.22;
+        if (reg.age >= 36 && regFatigue >= 48 && abilityDrop <= 8) swapProb += 0.12;
+        if (reg.form <= -4 && bestBench.form >= 1 && abilityDrop <= 5) swapProb += 0.12;
+        if (bPlatoonGain >= 4.2 && abilityDrop <= 4) swapProb += 0.14 * profile.pinchHitAggression;
+        if (benchIdle >= 10 && abilityDrop <= 5 && !isCoreRegular) swapProb += 0.10;
+        if (isSuperstar && regFatigue < 68 && !isDoubleheaderGame2) swapProb *= 0.15;
+        else if (isCoreRegular && regFatigue < 58 && !isDoubleheaderGame2) swapProb *= 0.42;
       }
 
-      if (swapProb > 0 && rng.next() < Math.min(0.75, swapProb)) {
+      if (swapProb > 0 && rng.next() < Math.min(0.65, swapProb)) {
         starters[idx] = {
           player: bestBench,
           position: pos,
@@ -1520,9 +1527,9 @@ export function updateBatterWorkloadAndMoraleAfterGameInPlace(
       if (line.isSubstitute) {
         fatigueAdd = Math.max(2, Math.min(5, line.PA * 2 + (isCatcher ? 2 : 1)));
       } else if (wasPulledEarly) {
-        fatigueAdd = (isCatcher ? 6 : 4) + dhExtra;
+        fatigueAdd = (isCatcher ? 5 : 3) + dhExtra;
       } else {
-        fatigueAdd = (isCatcher ? 11 : 7) + (p.age >= 34 ? 2 : 0) + dhExtra;
+        fatigueAdd = (isCatcher ? 9 : 5) + (p.age >= 35 ? 1 : 0) + dhExtra;
       }
       p.fatigue = Math.min(100, p.fatigue + fatigueAdd);
 
@@ -1584,31 +1591,39 @@ export function evaluateBatterCompetitionAndMoraleInPlace(
       .map((id, idx) => ({ p: career.players[id], idx }))
       .filter((x): x is { p: Player; idx: number } => Boolean(x.p && !x.p.injury));
 
-    // Check hot bench challengers with meaningful playing time
+    // Check hot bench challengers with meaningful playing time (충분한 표본 42PA+ 및 실질 맹타만 주전 도전 인정)
     const hotChallengers = benchHitters
       .map((b) => {
         const st = b.stats as BatterStats;
         const pa = st.PA ?? 0;
-        const ops = pa >= 24 ? calcOPS(st) : null;
-        const avg = pa >= 24 ? calcAVG(st.H, st.AB) : null;
+        const ops = pa >= 42 ? calcOPS(st) : null;
+        const avg = pa >= 42 ? calcAVG(st.H, st.AB) : null;
         return { b, pa, ops, avg };
       })
-      .filter((x) => x.pa >= 24 && ((x.ops !== null && x.ops >= 0.8) || (x.avg !== null && x.avg >= 0.305) || x.b.form >= 3))
+      .filter(
+        (x) =>
+          x.pa >= 42 &&
+          x.b.ability >= 68 &&
+          ((x.ops !== null && x.ops >= 0.84) || (x.avg !== null && x.avg >= 0.315 && (x.ops ?? 0) >= 0.79))
+      )
       .sort((a, b) => (b.ops ?? 0) - (a.ops ?? 0));
 
     if (hotChallengers.length === 0) continue;
 
     for (const chal of hotChallengers) {
-      // Find a struggling compatible regular starter
+      // Find a struggling compatible regular starter (기량 격차 6+ 주전·핵심 스타·외국인 타자는 저기량 유망주에게 자리 미상실)
       const strugglingTarget = regularHitters
         .filter(({ p }) => {
+          if (p.ability - chal.b.ability > 5) return false;
+          if (p.ability >= 83 && p.ability - chal.b.ability > 2) return false;
+          if (p.category !== '국내' && chal.b.ability < p.ability - 2) return false;
           const targetPos = (team.lineupPositions[p.id] ?? p.position) as Position;
           if (getPositionFitScore(chal.b, targetPos) < 4) return false;
           const st = p.stats as BatterStats;
           const pa = st.PA ?? 0;
-          if (pa < 40) return false;
+          if (pa < 85) return false;
           const ops = calcOPS(st);
-          return (ops !== null && ops <= 0.67) || p.form <= -3;
+          return ops !== null && ops <= 0.62;
         })
         .sort((a, b) => {
           const stA = a.p.stats as BatterStats;
