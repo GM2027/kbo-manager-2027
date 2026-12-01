@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, MessageSquare, Plane, ShieldAlert, Sparkles, TrendingUp, UserMinus, Users, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, ExternalLink, GripVertical, MessageSquare, Plane, ShieldAlert, Sparkles, TrendingUp, UserMinus, Users, X } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { getLiveCareerStats, getNationalityDisplay } from '../data/playerMetadata';
 import {
@@ -18,6 +18,8 @@ import {
   sendPlayerToOverseasTraining,
 } from '../engine/franchiseSystems';
 import {
+  buildBattingProfile,
+  buildPitchRepertoire,
   changePlayerUniformNumber,
   decideMedicalReturn,
   setTeamCaptain,
@@ -125,8 +127,15 @@ import {
   TrainingFocus,
 } from '../types/kbo';
 import { LineupDiamondView } from './LineupDiamondView';
+import { OotpRatingsPanel } from './OotpRatingsPanel';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
 import { PlayerPortrait } from './PlayerPortrait';
+import {
+  BatterSprayChart,
+  extractPlayerRadarAxes,
+  PitcherMovementChart,
+  ScoutingRadarChart,
+} from './PlayerVisualCharts';
 import {
   FranchiseStarIcon,
   isFranchiseStarPlayer,
@@ -167,6 +176,27 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   const [labPlayerId, setLabPlayerId] = useState<string>('');
   const [labProgramId, setLabProgramId] = useState<PlayerLabProgramId>('NEW_PITCH');
   const [labPitchType, setLabPitchType] = useState<PitchTypeName>('스위퍼');
+
+  useEffect(() => {
+    if (!selectedPlayer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedPlayer(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedPlayer]);
+
+  const openPlayerCard = (playerId: string) => {
+    const target = career.players[playerId];
+    if (!target) return;
+    if (target.teamId === career.playerTeamId) {
+      setSelectedPlayer(target);
+    } else if (onSelectPlayer) {
+      onSelectPlayer(playerId);
+    } else {
+      setSelectedPlayer(target);
+    }
+  };
 
   const handleReorderList = (
     kind: 'lineup' | 'rotation' | 'bullpen',
@@ -1766,7 +1796,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         >
                           {mv.action} 추천
                         </span>
-                        <span className="truncate">{mv.player.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPlayer(mv.player)}
+                          className="truncate hover:text-orange-600 dark:hover:text-orange-400 hover:underline text-left cursor-pointer"
+                        >
+                          {mv.player.name}
+                        </button>
                         <FranchiseStarIcon active={isFranchiseStarPlayer(career, mv.player)} />
                         <PlayerForeignFlag player={mv.player} />
                         <span className="font-mono-stats text-slate-500">
@@ -1872,7 +1908,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                       >
                         <div className="min-w-0">
                           <div className="font-bold flex items-center gap-1.5 flex-wrap">
-                            <span>{player.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPlayer(player)}
+                              className="hover:text-orange-600 dark:hover:text-orange-400 hover:underline text-left cursor-pointer"
+                            >
+                              {player.name}
+                            </button>
                             <span className="text-slate-500 font-normal">
                               ({player.position} · {player.age}세)
                             </span>
@@ -2356,7 +2398,16 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   <div className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-2.5 text-xs">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-500">1. 대상 선수 선택</label>
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-[11px] font-bold text-slate-500">1. 대상 선수 선택</label>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPlayer(selectedLabPlayer)}
+                            className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                          >
+                            선수 세부능력치 보기
+                          </button>
+                        </div>
                         <select
                           value={selectedLabPlayer.id}
                           onChange={(e) => {
@@ -2458,7 +2509,14 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                     {labUsage.seasonRecords.map((rec) => (
                       <div key={rec.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                         <span className="font-bold">
-                          {rec.playerName} ({rec.position}) · {rec.programLabel}
+                          <button
+                            type="button"
+                            onClick={() => openPlayerCard(rec.playerId)}
+                            className="hover:text-orange-600 dark:hover:text-orange-400 hover:underline cursor-pointer"
+                          >
+                            {rec.playerName}
+                          </button>{' '}
+                          ({rec.position}) · {rec.programLabel}
                         </span>
                         <span className="text-[11px] font-mono-stats text-emerald-700 dark:text-emerald-400">
                           {rec.resultSummary}
@@ -2512,7 +2570,14 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                 {activeOverseas.map((rec) => (
                   <div key={rec.id} className="px-3 py-2 flex items-center justify-between gap-2 team-accent-row">
                     <span className="font-bold">
-                      {rec.playerName} · {rec.location} 연수 중
+                      <button
+                        type="button"
+                        onClick={() => openPlayerCard(rec.playerId)}
+                        className="hover:text-orange-600 dark:hover:text-orange-400 hover:underline cursor-pointer"
+                      >
+                        {rec.playerName}
+                      </button>{' '}
+                      · {rec.location} 연수 중
                     </span>
                     <span className="font-mono-stats team-accent-text">
                       {rec.returnRound}경기 시점 2군 복귀 예정
@@ -2522,7 +2587,14 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                 {completedOverseas.slice(0, 4).map((rec) => (
                   <div key={rec.id} className="px-3 py-2 flex items-center justify-between gap-2">
                     <span className="font-semibold">
-                      {rec.playerName} · {rec.location} 수료 완료
+                      <button
+                        type="button"
+                        onClick={() => openPlayerCard(rec.playerId)}
+                        className="hover:text-orange-600 dark:hover:text-orange-400 hover:underline cursor-pointer"
+                      >
+                        {rec.playerName}
+                      </button>{' '}
+                      · {rec.location} 수료 완료
                     </span>
                     <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono-stats">
                       {rec.resultSummary ?? '복귀 완료'}
@@ -2679,7 +2751,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2 font-bold">
                         <TeamLogo teamId={gr.teamId} size="xs" />
-                        <span>{gr.playerName}</span>
+                        <button
+                          type="button"
+                          onClick={() => openPlayerCard(gr.playerId)}
+                          className="hover:text-orange-600 dark:hover:text-orange-400 hover:underline text-left cursor-pointer"
+                        >
+                          {gr.playerName}
+                        </button>
                         <span
                           className={`font-mono-stats ${
                             gr.delta > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
@@ -2731,7 +2809,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   <div key={p.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                     <div className="space-y-1 flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-slate-900 dark:text-white">{p.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPlayer(p)}
+                          className="font-bold text-slate-900 dark:text-white hover:text-orange-600 dark:hover:text-orange-400 hover:underline cursor-pointer"
+                        >
+                          {p.name}
+                        </button>
                         <span className="text-slate-500">({p.position} · 만 {p.age}세)</span>
                         <span className="text-rose-600 dark:text-rose-400 font-semibold">{inj.severity}</span>
                         <span className="text-slate-600 dark:text-slate-300">— {inj.description}</span>
@@ -2790,8 +2874,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
 
       {/* Pro Baseball Player Profile Card Modal */}
       {selectedPlayer && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md overflow-hidden max-h-[90vh] flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedPlayer(null);
+          }}
+        >
+          <div className="w-full max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md overflow-hidden max-h-[90vh] flex flex-col">
             <div
               className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-white"
               style={{
@@ -2862,13 +2951,30 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   </h3>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPlayer(null)}
-                className="p-1.5 rounded bg-black/20 hover:bg-black/40 text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onSelectPlayer && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pid = selectedPlayer.id;
+                      setSelectedPlayer(null);
+                      onSelectPlayer(pid);
+                    }}
+                    className="px-2.5 py-1.5 rounded bg-black/25 hover:bg-black/40 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    title="통산 연도별 기록·수상·선수 비교가 포함된 전체 상세 모달로 열기"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>전체 상세</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedPlayer(null)}
+                  className="p-1.5 rounded bg-black/20 hover:bg-black/40 text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="p-5 space-y-4 text-xs overflow-y-auto">
@@ -2929,6 +3035,46 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   })()}
                 </div>
               </div>
+
+              {/* 스카우팅 레이더 · 타구/무브먼트 차트 + 6탭 세부능력치 패널 (개막 대기 포함 상시 표시) */}
+              {(() => {
+                const modalBatProf =
+                  selectedPlayer.role === '타자'
+                    ? (selectedPlayer.battingProfile ?? buildBattingProfile(selectedPlayer))
+                    : null;
+                const modalPitchRep =
+                  selectedPlayer.role === '투수'
+                    ? (selectedPlayer.pitchRepertoire ?? buildPitchRepertoire(selectedPlayer))
+                    : null;
+                const modalGrowthLogs = (career.growthLogs ?? [])
+                  .filter((g) => g.playerId === selectedPlayer.id)
+                  .slice(0, 6);
+                return (
+                  <div className="space-y-3">
+                    <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center justify-items-center">
+                      <ScoutingRadarChart
+                        primaryAxes={extractPlayerRadarAxes(selectedPlayer)}
+                        primaryLabel={selectedPlayer.name}
+                        primaryColor={KBO_TEAMS[selectedPlayer.teamId].primaryColor}
+                        title={selectedPlayer.role === '타자' ? '6툴 스카우팅 레이더' : '투구 프로필 레이더'}
+                        size={196}
+                      />
+                      {selectedPlayer.role === '타자' ? (
+                        <BatterSprayChart player={selectedPlayer} />
+                      ) : (
+                        <PitcherMovementChart player={selectedPlayer} />
+                      )}
+                    </div>
+                    <OotpRatingsPanel
+                      career={career}
+                      player={selectedPlayer}
+                      batProf={modalBatProf}
+                      pitchRep={modalPitchRep}
+                      playerGrowthLogs={modalGrowthLogs}
+                    />
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
