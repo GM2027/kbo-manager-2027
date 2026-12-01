@@ -29,6 +29,7 @@ import {
 import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { formatRate2, formatRate3 } from '../engine/stats';
 import { CareerSave, LockedGameLineupPlan } from '../types/kbo';
+import { PlayerPortrait } from './PlayerPortrait';
 import { TeamLogo } from './TeamLogo';
 
 interface PreGameAnalysisViewProps {
@@ -91,9 +92,15 @@ const StarterCard: React.FC<{
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <TeamLogo teamId={teamId} size="sm" />
+          <PlayerPortrait
+            player={starter.player}
+            season={career.season}
+            size="sm"
+            showSourceTag={false}
+          />
           <div className="min-w-0">
             <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <TeamLogo teamId={teamId} size="xs" />
               <span>{title}</span>
               <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px]">
                 {starter.usageType}

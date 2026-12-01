@@ -310,8 +310,7 @@ function isNonRealOrRookieNameFallbackBlocked(player: Player): boolean {
     id.startsWith('vfor-') ||
     id.startsWith('virt-') ||
     id.startsWith('dev-') ||
-    id.startsWith('custom-') ||
-    id.includes('-육성-')
+    id.startsWith('custom-')
   );
 }
 
@@ -379,8 +378,8 @@ export function resolveLicensedRealPlayerPhoto(player: Player): LicensedRealPort
         };
       }
     }
-    // 공식 ID가 없는 보존 마스터 세이브(예: 한화-하주석, 한화-손아섭)는 KBO 내 동명이인이 없는 단일 실존 사진에 한해 매칭
-    if (!player.kboOfficialId && !player.v18SourceId) {
+    // 공식 ID가 없는 보존 마스터 세이브(예: 한화-하주석, 한화-손아섭)는 KBO 내 동명이인이 없는 단일 실존 사진에 한해 매칭 (육성 동명이인은 타구단 폴백 제외)
+    if (!player.kboOfficialId && !player.v18SourceId && !(player.id ?? '').includes('-육성-')) {
       const uniqueEntry = idx.uniqueByName.get(trimmedName);
       if (uniqueEntry) {
         return {
