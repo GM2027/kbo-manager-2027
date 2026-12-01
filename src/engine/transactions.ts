@@ -1770,7 +1770,7 @@ export function evaluateTradeProposal(
   const isYoungCorePlayer = (p: Player): boolean =>
     p.age <= 24 && (p.potential >= 83 || (p.ability >= 77 && p.potential >= 80));
 
-  const receiveScore = receivePlayers.reduce((s, p, idx) => {
+  const rawReceiveScore = receivePlayers.reduce((s, p, idx) => {
     const bd = receiveBreakdowns[idx];
     let stanceAdj = 0;
     if (preferYouth) {
@@ -1787,14 +1787,22 @@ export function evaluateTradeProposal(
       !p.tradeRequested
         ? isCore
           ? p.ability >= 83
-            ? 22
-            : 14
+            ? 26
+            : 15
           : isYoungCorePlayer(p)
-          ? 18
+          ? 20
           : 0
         : 0;
     return s + Math.round(bd.homeClubValue * 1.05 + stanceAdj + coreProtection);
   }, 0);
+
+  // 다중 핵심 스타 동시 영입 할증 (예: 김서현 + 노시환처럼 주축 2명 이상 동시 매입 시 현실적 불가 수준으로 급증)
+  const highCoreReceiveCount = receivePlayers.filter(
+    (p) => !p.tradeRequested && (p.ability >= 76 || isYoungCorePlayer(p))
+  ).length;
+  const multiCoreMultiplier =
+    highCoreReceiveCount >= 2 ? 1 + 0.28 * (highCoreReceiveCount - 1) : 1.0;
+  const receiveScore = Math.round(rawReceiveScore * multiCoreMultiplier);
 
   // 과도한 인원 묶음(한쪽 4명 초과) 거래 방지
   if (givePlayers.length > 4 || receivePlayers.length > 4) {
@@ -1931,6 +1939,56 @@ export function evaluateTradeProposal(
     };
   }
 
+  // (2-A) 미검증 2군/저능력 유망주만으로 1군 검증 스타·에이스 영입 차단 (예: 2군 OVR 63 유망주 -> 노시환/김서현/안우진)
+  const allGiveUnproven = givePlayers.every((p) => p.rosterTier !== '1군' || p.ability < 72);
+  const targetHasProvenStarOrAce = receivePlayers.some(
+    (p) =>
+      !p.tradeRequested &&
+      p.rosterTier === '1군' &&
+      (p.ability >= 79 || ((p.position === 'SP' || p.pitchRole === '선발') && p.ability >= 77))
+  );
+  if (allGiveUnproven && targetHasProvenStarOrAce) {
+    return {
+      decision: '거절',
+      giveScore,
+      receiveScore,
+      giveMarketScore,
+      receiveMarketScore,
+      franchiseSymbolicGap,
+      giveBreakdowns,
+      receiveBreakdowns,
+      aiStance,
+      reason: `${KBO_TEAMS[targetTeamId].shortName} 프런트[${aiStance}]는 1군 검증 핵심 전력(${coreNamesReceiving.join(', ') || receivePlayers[0].name})을 2군·미검증 유망주 중심의 대가로 내줄 수 없다며 단호히 거절했습니다.`,
+    };
+  }
+
+  // (2-B) 리그 최정상급 슈퍼스타·국내 에이스 선발(OVR 84+ 또는 30세 이하 OVR 82+ SP) 영입 시 동급 엘리트 중심 카드 필수
+  const targetHasGenerationalStar = receivePlayers.some(
+    (p) =>
+      !p.tradeRequested &&
+      (p.ability >= 84 ||
+        ((p.position === 'SP' || p.pitchRole === '선발') && p.ability >= 82 && p.age <= 30))
+  );
+  const giveHasEliteCenterpiece = givePlayers.some(
+    (p) =>
+      p.rosterTier === '1군' &&
+      (p.ability >= 79 || (p.ability >= 76 && p.age <= 24 && p.potential >= 88))
+  );
+  if (targetHasGenerationalStar && !giveHasEliteCenterpiece) {
+    return {
+      decision: '거절',
+      giveScore,
+      receiveScore,
+      giveMarketScore,
+      receiveMarketScore,
+      franchiseSymbolicGap,
+      giveBreakdowns,
+      receiveBreakdowns,
+      aiStance,
+      reason: `${KBO_TEAMS[targetTeamId].shortName} 프런트[${aiStance}]는 리그 최정상급 에이스·슈퍼스타 영입에 걸맞은 1군 엘리트급 핵심 카드가 포함되지 않았다며 거절했습니다.`,
+    };
+  }
+
   // (2) 품질 우선 원칙 (Quality over Quantity): 스타·차세대 코어 유망주 영입 시 최소 동급 핵심 카드 필수
   const minCenterpieceRatio = preferYouth && draftPickRound === 1 ? 0.58 : 0.72;
   if (
@@ -2059,7 +2117,10 @@ export function evaluateTradeProposal(
   }
 
   const diffTol = DIFFICULTY_CONFIG[career.difficulty ?? '어려움'].tradeFairnessTolerance;
-  const acceptThreshold = Number(((1.08 + rivalryAndContenderTax) / diffTol).toFixed(2));
+  const acceptThreshold = Math.max(
+    1.02,
+    Number(((1.08 + rivalryAndContenderTax) / diffTol).toFixed(2))
+  );
   const ratio = giveScore / Math.max(1, receiveScore);
 
   // 트레이드 지수가 수락 기준선을 근소하게 넘더라도, 핵심 주전/프랜차이즈 매각 시 구단 내부 신중 검토(역제안 전환)

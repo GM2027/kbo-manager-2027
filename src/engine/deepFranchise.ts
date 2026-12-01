@@ -106,7 +106,7 @@ export const DIFFICULTY_CONFIG: Record<
     description: '표준 KBO 구단 운영 난이도. 타 구단 경쟁과 연봉 협상이 완만하게 진행됩니다.',
     rivalAggressiveness: 0.88,
     agentSelectivity: 0.92,
-    tradeFairnessTolerance: 1.18,
+    tradeFairnessTolerance: 1.06,
     revenueTightness: 1.05,
     ownerExpectationStrictness: 0.9,
   },
@@ -117,7 +117,7 @@ export const DIFFICULTY_CONFIG: Record<
       '실제 KBO 프런트에 가까운 기본 추천 난이도. 상대 9개 구단의 FA·외국인·트레이드 경쟁이 치열하고, 선수 선호도와 예산 압박이 강하게 작동합니다.',
     rivalAggressiveness: 1.18,
     agentSelectivity: 1.12,
-    tradeFairnessTolerance: 1.04,
+    tradeFairnessTolerance: 1.0,
     revenueTightness: 0.96,
     ownerExpectationStrictness: 1.1,
   },
@@ -128,7 +128,7 @@ export const DIFFICULTY_CONFIG: Record<
       '치열한 샐러리캡·입찰 경쟁과 냉정한 구단주 평가. 모든 결정이 로스터와 재정에 직접적 부담을 줍니다.',
     rivalAggressiveness: 1.32,
     agentSelectivity: 1.24,
-    tradeFairnessTolerance: 0.98,
+    tradeFairnessTolerance: 0.95,
     revenueTightness: 0.88,
     ownerExpectationStrictness: 1.25,
   },
@@ -1284,30 +1284,43 @@ export function computePlayerTradeValue(p: Player): {
   tierLabel: '프랜차이즈 S' | '핵심 주전 A' | '주전급 B' | '유망주/준주전 C' | '백업/육성 D';
   breakdown: string;
 } {
-  const baseAbility = Math.pow(Math.max(40, p.ability) - 35, 1.48);
+  const isProvenFirstTeam = p.rosterTier === '1군' && p.ability >= 71;
+  const isReliever =
+    p.role === '투수' && p.position !== 'SP' && p.pitchRole !== '선발';
+  const rawBaseAbility = Math.pow(Math.max(44, p.ability) - 42, 1.56) * 2.25;
+  const baseAbility = isReliever ? rawBaseAbility * 0.86 : rawBaseAbility;
+  const upside = Math.max(0, p.potential - p.ability);
   const potentialUpside =
     p.age <= 24
-      ? Math.max(0, p.potential - p.ability) * 14
+      ? upside * (isProvenFirstTeam ? 7.5 : 4.2)
       : p.age <= 27
-      ? Math.max(0, p.potential - p.ability) * 7
+      ? upside * (isProvenFirstTeam ? 4.0 : 2.0)
       : 0;
   const ageMultiplier =
     p.age <= 23
-      ? 1.18
+      ? isProvenFirstTeam
+        ? 1.12
+        : 1.02
       : p.age <= 27
-      ? 1.14
+      ? 1.10
       : p.age <= 30
       ? 1.0
       : p.age <= 33
-      ? 0.84
+      ? 0.85
       : p.age <= 36
-      ? 0.65
-      : 0.48;
+      ? 0.68
+      : 0.5;
   const posScarcity =
-    p.position === 'C' || p.position === 'SS' || p.position === 'SP'
-      ? 1.12
-      : p.position === 'CF' || p.position === 'CL'
-      ? 1.07
+    p.position === 'SP' || p.pitchRole === '선발'
+      ? p.ability >= 82
+        ? 1.16
+        : 1.09
+      : p.position === 'C' || p.position === 'SS'
+      ? 1.09
+      : p.position === 'CF' || p.position === '3B'
+      ? 1.04
+      : p.position === 'CL'
+      ? 1.02
       : 1.0;
 
   // Performance modifier
@@ -1316,28 +1329,26 @@ export function computePlayerTradeValue(p: Player): {
     const b = p.stats as BatterStats;
     if ((b.AB ?? 0) >= 60) {
       const ops = calcOPS(b) ?? 0.72;
-      perfMod = Math.max(0.82, Math.min(1.22, 1 + (ops - 0.74) * 0.7));
+      perfMod = Math.max(0.84, Math.min(1.18, 1 + (ops - 0.74) * 0.6));
     }
   } else {
     const ps = p.stats as PitcherStats;
     if ((ps.outs ?? 0) >= 45) {
       const era = calcERA(ps.ER, ps.outs) ?? 4.2;
-      perfMod = Math.max(0.82, Math.min(1.22, 1 + (4.2 - era) * 0.07));
+      perfMod = Math.max(0.84, Math.min(1.18, 1 + (4.2 - era) * 0.06));
     }
   }
 
-  // Contract burden vs surplus (나이·연봉에 따른 시장가치 하락 정상 반영)
+  // Contract burden vs surplus (실질 기량 대비 과다 연봉에만 패널티 — 슈퍼스타 정상 고연봉은 감점하지 않음)
   const annualKrw =
     p.contract.currency === 'USD' ? (p.contract.annualSalary * 1350) / 100_000_000 : p.contract.annualSalary;
-  const fairAnnual = Math.max(0.5, (p.ability - 68) * 0.55);
+  const fairAnnual = p.ability >= 70 ? Math.pow(p.ability - 68, 1.38) * 0.34 : 0.6;
   const overpay = Math.max(0, annualKrw - fairAnnual);
   const contractPenalty =
-    annualKrw >= 12 && p.age >= 33
-      ? -Math.round(75 + overpay * 4)
-      : annualKrw >= 14
-      ? -Math.round(45 + overpay * 3)
-      : overpay >= 3.5
-      ? -Math.round(overpay * 4)
+    overpay >= 6 && p.age >= 32
+      ? -Math.round(55 + overpay * 4.5)
+      : overpay >= 3.0
+      ? -Math.round(overpay * 4.5)
       : 0;
   const traitBonus =
     p.hiddenTrait === '큰경기강세' || p.hiddenTrait === '철강왕' || p.hiddenTrait === '꾸준함'

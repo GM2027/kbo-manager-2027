@@ -65,6 +65,75 @@ function isPlayerTradeable(career: CareerSave, p: Player): boolean {
   return true;
 }
 
+/**
+ * AI 구단이 선제 트레이드 제안 또는 트레이드 블록 입찰 시 내놓을 수 있는 현실적 매물 판별
+ * - 구단 레전드/핵심 프랜차이즈, 전성기 국내 에이스 선발(OVR 80+), 리그 정상급 스타(OVR 82+),
+ *   차세대 핵심 코어(25세 이하 & POT 86+ 또는 OVR 76+/POT 83+)는 본인 이적 요청 없이 AI가 먼저 내놓지 않음
+ */
+function isAiOfferablePlayer(career: CareerSave, p: Player): boolean {
+  if (!isPlayerTradeable(career, p)) return false;
+  if (p.tradeRequested) return true;
+  const franAssess = evaluateFranchiseStar(career, p);
+  if (
+    franAssess.tier === '레전드' ||
+    franAssess.tier === '핵심 프랜차이즈' ||
+    franAssess.score >= 62
+  ) {
+    return false;
+  }
+  const isStarterPitcher = p.position === 'SP' || p.pitchRole === '선발';
+  if (isStarterPitcher && p.ability >= 80 && p.age <= 30) return false;
+  if (p.ability >= 82 && p.age <= 31) return false;
+  if (p.age <= 25 && (p.potential >= 86 || (p.ability >= 76 && p.potential >= 83))) return false;
+  return true;
+}
+
+/**
+ * AI 제시 패키지가 대상 선수 대비 현실적 KBO 거래 범위인지 최종 검증
+ * - 2군 미검증 유망주(OVR < 70) 대가로 1군 검증 주전(OVR 75+)을 내놓는 비현실 오퍼 차단
+ * - 2명 묶음 시 주전급(OVR 76+) 2명을 동시에 묶어주는 비현실 오퍼 차단
+ * - 기량 격차(AI 제시 OVR >= 대상 OVR + 6) 과도한 역전 오퍼 차단
+ */
+function isRealisticAiOfferForTarget(
+  targetPlayer: Player,
+  offerPlayers: Player[],
+  aiStance: '우승도전' | '리빌딩' | '균형운영'
+): boolean {
+  if (offerPlayers.length === 0) return false;
+  const targetIsUnproven = targetPlayer.rosterTier !== '1군' || targetPlayer.ability < 70;
+  const targetIsProvenYoungStar =
+    targetPlayer.rosterTier === '1군' &&
+    targetPlayer.ability >= 76 &&
+    targetPlayer.age <= 24 &&
+    targetPlayer.potential >= 86;
+
+  // 2명 이상 제시 시 주전급(OVR 76+) 2명 동시 매각 금지
+  if (offerPlayers.length >= 2 && offerPlayers.filter((p) => p.ability >= 76).length >= 2) {
+    return false;
+  }
+
+  for (const op of offerPlayers) {
+    // 2군 미검증 유망주 대가로 전성기 1군 주전(OVR 75+, 32세 이하) 제시 차단
+    if (targetIsUnproven && op.rosterTier === '1군' && op.ability >= 75 && op.age <= 32) {
+      return false;
+    }
+    // 2군 미검증 유망주 대가로 어떤 1군 OVR 77+ 선수도 제시 불가
+    if (targetIsUnproven && op.ability >= 77) {
+      return false;
+    }
+    // 대상 선수보다 OVR이 6 이상 높은 선수를 내놓는 역전 오퍼 차단 (리빌딩 구단이 32세+ 노장으로 젊은 1군 스타 영입하는 경우만 예외)
+    if (op.ability >= targetPlayer.ability + 6) {
+      const validRebuildVetSwap =
+        aiStance === '리빌딩' &&
+        targetIsProvenYoungStar &&
+        op.age >= 32 &&
+        op.ability <= targetPlayer.ability + 8;
+      if (!validRebuildVetSwap) return false;
+    }
+  }
+  return true;
+}
+
 export function isIncomingTradeWindowOpen(career: CareerSave): boolean {
   return getTradeWindowStatus(career).isOpen;
 }
@@ -106,9 +175,9 @@ function craftSingleIncomingOffer(
   const stance = getClubStance(career, fromTeamId);
 
   const rivalPool = Object.values(career.players).filter(
-    (p) => p.teamId === fromTeamId && isPlayerTradeable(career, p)
+    (p) => p.teamId === fromTeamId && isAiOfferablePlayer(career, p)
   );
-  if (rivalPool.length < 12) return null;
+  if (rivalPool.length < 6) return null;
 
   // Prefer players who requested a trade, or players fitting rival club positional need & stance
   const rivalActiveFirst = Object.values(career.players).filter(
@@ -157,7 +226,9 @@ function craftSingleIncomingOffer(
   if (targetCandidates.length === 0) return null;
 
   const requestedPlayer = targetCandidates[rng.int(0, targetCandidates.length - 1)];
-  const reqVal = evaluatePlayerTradeValuationDetailed(career, requestedPlayer).homeClubValue;
+  // 대칭 평가: AI 구단 입장에서 영입 대상(사용자 선수)은 시장가치(marketClubValue),
+  // AI 구단이 내주는 자기 선수는 내부 보호 프리미엄 포함 가치(homeClubValue)로 계산!
+  const reqVal = evaluatePlayerTradeValuationDetailed(career, requestedPlayer).marketClubValue;
 
   // Build realistic balanced counter-package from rivalPool (using unified detailed valuation + user club need)
   const myActiveFirst = Object.values(career.players).filter(
@@ -183,14 +254,14 @@ function craftSingleIncomingOffer(
   const rivalSorted = rivalPool
     .map((p) => ({
       p,
-      val: evaluatePlayerTradeValuationDetailed(career, p).marketClubValue,
+      val: evaluatePlayerTradeValuationDetailed(career, p).homeClubValue,
       fitsUser: fitsUserNeed(p),
     }))
-    .filter(({ p }) => p.id !== requestedPlayer.id);
+    .filter(({ p }) => p.id !== requestedPlayer.id && isRealisticAiOfferForTarget(requestedPlayer, [p], stance));
 
-  // Try 1:1 close match first (preferring mutual positional fit), else realistic 2:1 package
+  // Try 1:1 close match first (AI는 시장가치 105% 초과 오버페이 금지), else realistic 2:1 package
   const closeOneToOneAll = rivalSorted.filter(
-    ({ val }) => val >= reqVal * 0.86 && val <= reqVal * 1.18
+    ({ val }) => val >= reqVal * 0.80 && val <= reqVal * 1.05
   );
   const closeOneToOneFit = closeOneToOneAll.filter((x) => x.fitsUser);
   const closeOneToOne = closeOneToOneFit.length > 0 ? closeOneToOneFit : closeOneToOneAll;
@@ -202,40 +273,53 @@ function craftSingleIncomingOffer(
     const pick = closeOneToOne[rng.int(0, closeOneToOne.length - 1)];
     offerPlayers = [pick.p];
     if (pick.val < reqVal) {
-      offerCash = Math.min(4, Math.max(0.5, Number(((reqVal - pick.val) * 0.18).toFixed(1))));
+      offerCash = Math.min(3.5, Math.max(0.5, Number(((reqVal - pick.val) * 0.16).toFixed(1))));
     }
   } else {
-    // Realistic 2:1 package: 1 strong centerpiece (>=62% of reqVal) + 1 meaningful prospect/depth (~22-50% of reqVal)
+    // Realistic 2:1 package: 1 centerpiece (55~82% of reqVal) + 1 depth/prospect (<=74 OVR, 18~42% of reqVal)
     const primaryCands = rivalSorted.filter(
-      ({ val }) => val >= reqVal * 0.62 && val <= reqVal * 0.92
+      ({ val }) => val >= reqVal * 0.55 && val <= reqVal * 0.82
     );
     const secondaryCands = rivalSorted.filter(
-      ({ val, p }) => val >= reqVal * 0.22 && val <= reqVal * 0.54 && (p.age <= 25 || p.ability >= 70)
+      ({ val, p }) =>
+        p.ability <= 74 &&
+        val >= reqVal * 0.18 &&
+        val <= reqVal * 0.42 &&
+        (p.age <= 26 || p.ability >= 69)
     );
     if (primaryCands.length > 0 && secondaryCands.length > 0) {
       const p1 = primaryCands[rng.int(0, primaryCands.length - 1)];
-      const secFiltered = secondaryCands.filter((x) => x.p.id !== p1.p.id);
+      const secFiltered = secondaryCands.filter(
+        (x) =>
+          x.p.id !== p1.p.id &&
+          p1.val + Math.round(x.val * 0.78) <= reqVal * 1.06 &&
+          isRealisticAiOfferForTarget(requestedPlayer, [p1.p, x.p], stance)
+      );
       if (secFiltered.length > 0) {
         const p2 = secFiltered[rng.int(0, secFiltered.length - 1)];
         offerPlayers = [p1.p, p2.p];
-        const sumVal = p1.val + Math.round(p2.val * 0.65);
+        const sumVal = p1.val + Math.round(p2.val * 0.78);
         if (sumVal < reqVal) {
-          offerCash = Math.min(5, Math.max(0.5, Number(((reqVal - sumVal) * 0.16).toFixed(1))));
+          offerCash = Math.min(4, Math.max(0.5, Number(((reqVal - sumVal) * 0.15).toFixed(1))));
         }
       }
     }
   }
 
   if (offerPlayers.length === 0) {
-    // Only fall back to nearest-value 1:1 if within realistic 78%..126% range (no absurd mismatch offers!)
+    // Only fall back to nearest-value 1:1 if within strict 78%..105% range (no absurd overpay offers!)
     rivalSorted.sort((a, b) => Math.abs(a.val - reqVal) - Math.abs(b.val - reqVal));
-    if (rivalSorted.length === 0 || rivalSorted[0].val < reqVal * 0.78 || rivalSorted[0].val > reqVal * 1.26) {
+    if (rivalSorted.length === 0 || rivalSorted[0].val < reqVal * 0.78 || rivalSorted[0].val > reqVal * 1.05) {
       return null;
     }
     offerPlayers = [rivalSorted[0].p];
     if (rivalSorted[0].val < reqVal) {
-      offerCash = Math.min(5, Math.max(0.5, Number(((reqVal - rivalSorted[0].val) * 0.18).toFixed(1))));
+      offerCash = Math.min(4, Math.max(0.5, Number(((reqVal - rivalSorted[0].val) * 0.16).toFixed(1))));
     }
+  }
+
+  if (!isRealisticAiOfferForTarget(requestedPlayer, offerPlayers, stance)) {
+    return null;
   }
 
   // Validate KBO trade compliance
@@ -784,19 +868,29 @@ export function solicitTradeBlockCompetingOffers(
     const targetId = blockIds[newOffers.length % blockIds.length];
     const targetPlayer = next.players[targetId];
     if (!targetPlayer) continue;
-    const reqVal = evaluatePlayerTradeValuationDetailed(next, targetPlayer).homeClubValue;
+    const stance = getClubStance(next, fromTeamId);
+    // 트레이드 블록에 공개한 선수는 매도자 시장 할인(0.92x) + 타 구단 기준 시장가치(marketClubValue)로 평가
+    // AI가 제시하는 자기 선수는 구단 내부 보호 프리미엄이 포함된 homeClubValue로 엄격히 산정!
+    const reqVal = Math.round(
+      evaluatePlayerTradeValuationDetailed(next, targetPlayer).marketClubValue * 0.92
+    );
 
     const rivalPool = Object.values(next.players)
-      .filter((p) => p.teamId === fromTeamId && isPlayerTradeable(next, p))
+      .filter(
+        (p) =>
+          p.teamId === fromTeamId &&
+          isAiOfferablePlayer(next, p) &&
+          isRealisticAiOfferForTarget(targetPlayer, [p], stance)
+      )
       .map((p) => {
-        const val = evaluatePlayerTradeValuationDetailed(next, p).marketClubValue;
+        const val = evaluatePlayerTradeValuationDetailed(next, p).homeClubValue;
         let prefBonus = 0;
-        if (pref === '유망주 패키지' && p.age <= 24 && p.potential >= 76) prefBonus = 24;
-        else if (pref === '즉시전력 선발' && p.role === '투수' && (p.position === 'SP' || p.pitchRole === '선발')) prefBonus = 26;
-        else if (pref === '필승 불펜' && p.role === '투수' && p.position !== 'SP' && p.pitchRole !== '선발') prefBonus = 26;
-        else if (pref === '타선 보강' && p.role === '타자') prefBonus = 22;
-        else if (pref === '지명권 포함' && p.age <= 25) prefBonus = 14;
-        return { p, val, sortScore: prefBonus - Math.abs(val - reqVal) * 0.65 };
+        if (pref === '유망주 패키지' && p.age <= 24 && p.potential >= 76) prefBonus = 14;
+        else if (pref === '즉시전력 선발' && p.role === '투수' && (p.position === 'SP' || p.pitchRole === '선발')) prefBonus = 15;
+        else if (pref === '필승 불펜' && p.role === '투수' && p.position !== 'SP' && p.pitchRole !== '선발') prefBonus = 15;
+        else if (pref === '타선 보강' && p.role === '타자') prefBonus = 13;
+        else if (pref === '지명권 포함' && p.age <= 25) prefBonus = 9;
+        return { p, val, sortScore: prefBonus - Math.abs(val - reqVal) * 0.85 };
       })
       .sort((a, b) => b.sortScore - a.sortScore);
 
@@ -806,29 +900,37 @@ export function solicitTradeBlockCompetingOffers(
     let offerCash = 0;
     let offerDraftPickRound: 1 | 2 | 3 | null = null;
 
-    // Try 1:1 or 2:1 package matching requested value cleanly
-    const primary = rivalPool.find((x) => x.val >= reqVal * 0.72 && x.val <= reqVal * 1.28) ?? rivalPool[0];
+    // 1:1 또는 2:1 현실 패키지 구성 (AI는 시장가치 104%를 초과하는 에이스/스타 오버페이 절대 금지)
+    const primary = rivalPool.find((x) => x.val >= reqVal * 0.55 && x.val <= reqVal * 1.04);
+    if (!primary) continue;
     offerPlayers = [primary.p];
     let pkgVal = primary.val;
 
-    if (pkgVal < reqVal * 0.88) {
+    if (pkgVal < reqVal * 0.85) {
       const secondary = rivalPool.find(
-        (x) => x.p.id !== primary.p.id && pkgVal + x.val >= reqVal * 0.86 && pkgVal + x.val <= reqVal * 1.32
+        (x) =>
+          x.p.id !== primary.p.id &&
+          x.p.ability <= 74 &&
+          pkgVal + Math.round(x.val * 0.78) >= reqVal * 0.80 &&
+          pkgVal + Math.round(x.val * 0.78) <= reqVal * 1.05 &&
+          isRealisticAiOfferForTarget(targetPlayer, [primary.p, x.p], stance)
       );
       if (secondary) {
         offerPlayers.push(secondary.p);
-        pkgVal += secondary.val;
+        pkgVal += Math.round(secondary.val * 0.78);
       }
     }
 
-    if (pref === '지명권 포함' || (pkgVal < reqVal * 0.95 && reqVal >= 55)) {
-      offerDraftPickRound = reqVal >= 76 ? 2 : 3;
+    if ((pref === '지명권 포함' && pkgVal < reqVal * 0.94) || (pkgVal < reqVal * 0.88 && reqVal >= 58)) {
+      offerDraftPickRound = reqVal >= 88 && pkgVal <= reqVal * 0.78 ? 2 : 3;
       pkgVal += offerDraftPickRound === 2 ? 14 : 9;
     }
 
-    if (pkgVal < reqVal * 0.98) {
-      offerCash = Math.min(5, Math.max(0.5, Number(((reqVal - pkgVal) * 0.16).toFixed(1))));
+    if (pkgVal < reqVal * 0.94) {
+      offerCash = Math.min(4, Math.max(0.5, Number(((reqVal - pkgVal) * 0.14).toFixed(1))));
     }
+
+    if (!isRealisticAiOfferForTarget(targetPlayer, offerPlayers, stance)) continue;
 
     const compliance = validateTradeCompliance(next, {
       targetTeamId: fromTeamId,
@@ -837,7 +939,6 @@ export function solicitTradeBlockCompetingOffers(
     });
     if (!compliance.valid) continue;
 
-    const stance = getClubStance(next, fromTeamId);
     const expiresRound =
       next.phase === 'OFFSEASON'
         ? 144

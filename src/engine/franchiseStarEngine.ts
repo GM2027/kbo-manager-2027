@@ -883,19 +883,26 @@ export function evaluatePlayerTradeValuationDetailed(
 ): TradePlayerValuationBreakdown {
   const assess = evaluateFranchiseStar(career, player);
 
-  // (1) 순수 실력·잠재력·최근 성적 비선형(볼록) 가치 곡선 (스타/핵심 주전 vs 백업 격차 현실화)
-  // - 대체수준 백업(60~68)은 낮은 가치, 주전(74~78)은 중상위, 올스타(79~84)·초특급(85+)은 급격히 상승
+  // (1) 순수 실력·잠재력·최근 성적 비선형(볼록) 가치 곡선 (실전 1군 에이스/슈퍼스타 vs 미검증 2군 유망주 격차 현실화)
+  // - 2군 미검증 유망주(OVR<71)는 성장 실패 리스크를 반영해 잠재력 가중치를 보수적으로 할인
+  // - 1군 핵심 주전(74~79)·올스타(80~84)·리그 최정상 에이스/슈퍼스타(85+)는 가파르게 상승
   const upside = Math.max(0, player.potential - player.ability);
-  const youthUpsideWeight =
+  const isProvenFirstTeam = player.rosterTier === '1군' && player.ability >= 71;
+  const isReliever =
+    player.role === '투수' && player.position !== 'SP' && player.pitchRole !== '선발';
+  const rawYouthUpsideWeight =
     player.age <= 21
-      ? 1.15
+      ? 0.95
       : player.age <= 23
-      ? 0.98
+      ? 0.80
       : player.age <= 25
-      ? 0.72
+      ? 0.55
       : player.age <= 27
-      ? 0.36
-      : 0.12;
+      ? 0.28
+      : 0.08;
+  const youthUpsideWeight = isProvenFirstTeam
+    ? rawYouthUpsideWeight
+    : rawYouthUpsideWeight * 0.48;
   const multiYearRecentAdj = Math.round(((player.recent3YrScore ?? player.ability) - player.ability) * 0.25);
 
   // 당해 시즌 최근 성적(타자 OPS / 투수 ERA + 최근 컨디션) 반영 (표본 충족 시)
@@ -921,28 +928,47 @@ export function evaluatePlayerTradeValuationDetailed(
     }
   }
   const formRecentAdj = Math.max(-9, Math.min(10, multiYearRecentAdj + livePerfAdj));
+  // KBO 현실 포지션 희소성: 국내 1선발급 에이스 SP > 주전 포수/유격수 > 코어 야수 > 마무리/불펜
   const posScarcity =
-    player.position === 'SP' || player.position === 'C' || player.position === 'SS'
-      ? 6
-      : player.position === 'CF' || player.position === 'CL'
-      ? 4
+    player.position === 'SP' || player.pitchRole === '선발'
+      ? player.ability >= 82
+        ? 22
+        : player.ability >= 76
+        ? 13
+        : 6
+      : player.position === 'C' || player.position === 'SS'
+      ? player.ability >= 74
+        ? 9
+        : 5
+      : player.position === 'CF' || player.position === '3B' || player.position === '2B'
+      ? player.ability >= 76
+        ? 5
+        : 2
+      : player.position === 'CL'
+      ? player.ability >= 78
+        ? 5
+        : 2
       : 0;
 
-  // 비선형 기량 점수: 백업(65 -> 20pt), 준주전(71 -> 37pt), 주전(76 -> 58pt), 올스타(82 -> 89pt), 초특급(88 -> 127pt)
-  const overBase = Math.max(0, player.ability - 55);
-  const convexAbilityScore = Math.round(Math.pow(overBase, 1.38) * 1.02);
+  // 비선형 기량 점수: 2군 유망주(63 -> 30pt), 주전(74 -> 81pt), 올스타(84 -> 138pt), 리그 에이스(86 -> 151pt), 세대급(94 -> 205pt)
+  const overBase = Math.max(0, player.ability - 52);
+  const rawConvex = Math.pow(overBase, 1.44) * 0.94;
+  const convexAbilityScore = Math.round(isReliever ? rawConvex * 0.85 : rawConvex);
 
-  // KBO 특급 젊은 유망주·차세대 코어(만 24세 이하 + 잠재력 82+) 미래 통제권 프리미엄
-  const youngCoreFutureBonus =
-    player.age <= 22 && player.potential >= 86
-      ? 26
-      : player.age <= 24 && player.potential >= 85
-      ? 20
-      : player.age <= 24 && player.potential >= 82
+  // KBO 젊은 코어 미래 통제권 보너스 (실전 1군 검증 여부에 따라 차등 적용)
+  const youngCoreFutureBonus = isProvenFirstTeam
+    ? player.age <= 23 && player.potential >= 90
+      ? 18
+      : player.age <= 24 && player.potential >= 86
       ? 12
-      : player.age <= 25 && player.potential >= 84
-      ? 10
-      : 0;
+      : player.age <= 24 && player.potential >= 83
+      ? 7
+      : 0
+    : player.age <= 22 && player.potential >= 85
+    ? 6
+    : player.age <= 23 && player.potential >= 82
+    ? 3
+    : 0;
 
   const baseSkillScore = Math.max(
     10,
@@ -951,33 +977,35 @@ export function evaluatePlayerTradeValuationDetailed(
 
   // (2) 나이 노쇠화 가치 하락 (단, 현역 1군 핵심 주전·에이스(OVR 76+)의 즉시전력 가치가 백업 이하로 붕괴하지 않도록 현실 보정)
   let ageAdjustment = 0;
-  if (player.age <= 23) ageAdjustment = 10;
-  else if (player.age <= 27) ageAdjustment = 5;
-  else if (player.age <= 30) ageAdjustment = 0;
+  if (player.age <= 23) ageAdjustment = isProvenFirstTeam ? 9 : 5;
+  else if (player.age <= 27) ageAdjustment = 6;
+  else if (player.age <= 30) ageAdjustment = 1;
   else if (player.age <= 32) ageAdjustment = -6;
   else if (player.age <= 34) ageAdjustment = player.ability >= 80 ? -11 : -14;
   else if (player.age <= 36) ageAdjustment = player.ability >= 82 ? -15 : player.ability >= 76 ? -18 : -22;
   else ageAdjustment = player.ability >= 80 ? -20 : -28;
 
-  // (3) 연봉·잔여 총액 부담에 따른 가치 하락 정상 반영
+  // (3) 연봉·잔여 총액 부담에 따른 가치 하락 (기량 대비 실질 과다 연봉에만 패널티 적용 — 10~25억 슈퍼스타 정상 연봉은 감점 없음)
   const yrsRem = Math.max(1, player.contract.yearsRemaining || 1);
   const annSal = player.contract.annualSalary || 0;
-  const fairAnnualForAbility = Math.max(0.5, (player.ability - 68) * 0.55);
+  const fairAnnualForAbility =
+    player.ability >= 70 ? Math.pow(player.ability - 68, 1.38) * 0.34 : 0.6;
   const excessAnnual = Math.max(0, annSal - fairAnnualForAbility);
   let salaryAdjustment = 0;
-  if (annSal >= 18) salaryAdjustment = -Math.round(9 + excessAnnual * 1.0);
-  else if (annSal >= 10) salaryAdjustment = -Math.round(4 + excessAnnual * 0.85);
-  else if (annSal >= 5 && excessAnnual > 2.5) salaryAdjustment = -Math.round(excessAnnual * 0.75);
-  else if (annSal <= 1.5 && player.ability >= 73 && player.age <= 26) salaryAdjustment = 8; // 저연봉 팀 통제권 가성비
+  if (excessAnnual >= 6) salaryAdjustment = -Math.round(8 + excessAnnual * 1.1);
+  else if (excessAnnual >= 2.5) salaryAdjustment = -Math.round(excessAnnual * 1.2);
+  else if (annSal <= 2.5 && isProvenFirstTeam && player.ability >= 75 && player.age <= 26) {
+    salaryAdjustment = 6; // 저연봉 1군 검증 코어 가성비
+  }
 
   // (4) 잔여 계약 기간 / 통제권 보정
   let contractTermAdjustment = 0;
   if (player.contract.status === '만료' || yrsRem <= 1) {
-    contractTermAdjustment = player.contract.isFAEligible ? -9 : -3;
-  } else if (yrsRem >= 4 && annSal >= 12 && player.age >= 33) {
-    contractTermAdjustment = -8; // 고령 장기 고액 잔여 계약 리스크
+    contractTermAdjustment = player.contract.isFAEligible ? -9 : -2;
+  } else if (yrsRem >= 4 && excessAnnual >= 3 && player.age >= 33) {
+    contractTermAdjustment = -9; // 고령 장기 고액 잔여 계약 리스크
   } else if (yrsRem >= 3 && player.age <= 29 && excessAnnual <= 2) {
-    contractTermAdjustment = 5; // 전성기 안정적 통제권
+    contractTermAdjustment = 6; // 전성기 안정적 통제권
   }
 
   // (5) 부상 이력 / 현재 부상 감점
@@ -997,34 +1025,45 @@ export function evaluatePlayerTradeValuationDetailed(
   // 현역 1군 핵심 주전·에이스(OVR 77+)는 고령이어도 2군 백업 이하로 가치가 추락하지 않도록 즉시전력 하한선 보호
   const activeStarterFloor =
     player.rosterTier === '1군' && !player.injury && player.ability >= 84
-      ? 68
+      ? 92
       : player.rosterTier === '1군' && !player.injury && player.ability >= 78
-      ? 44
+      ? 58
       : player.rosterTier === '1군' && !player.injury && player.ability >= 75
-      ? 34
+      ? 42
       : 8;
   const skillMarketIndex = Math.max(
     activeStarterFloor,
-    Math.min(180, Math.round(rawMarket * awardVal.multiplier))
+    Math.min(260, Math.round(rawMarket * awardVal.multiplier))
   );
 
-  // (6) 전체 구단 팀 내 레전드·프랜차이즈 + 차세대 특급 코어(만 24세 이하 & OVR 82+ 또는 POT 85+) 내부 보호 프리미엄
-  const youngUntouchableBonus =
-    player.age <= 23 && (player.ability >= 84 || player.potential >= 90)
-      ? 46
-      : player.age <= 24 && player.potential >= 85
-      ? 24
-      : player.age <= 24 && player.potential >= 83
-      ? 14
+  // (6) 전체 구단 팀 내 레전드·프랜차이즈 + 전성기 국내 에이스/차세대 특급 코어 내부 보호 프리미엄
+  const primeAceProtection =
+    (player.position === 'SP' || player.pitchRole === '선발') &&
+    player.ability >= 82 &&
+    player.age <= 30
+      ? 48
+      : player.ability >= 83 && player.age <= 29
+      ? 36
       : 0;
+  const youngUntouchableBonus =
+    isProvenFirstTeam && player.age <= 24 && (player.ability >= 82 || player.potential >= 90)
+      ? 48
+      : isProvenFirstTeam && player.age <= 24 && player.potential >= 85
+      ? 26
+      : player.age <= 24 && player.potential >= 83
+      ? isProvenFirstTeam
+        ? 14
+        : 8
+      : 0;
+  const coreProtect = Math.max(primeAceProtection, youngUntouchableBonus);
   const rawHomeSymbolic =
     assess.tier === '레전드'
-      ? Math.max(68, 68 + Math.round(youngUntouchableBonus * 0.3))
+      ? Math.max(76, 72 + Math.round(coreProtect * 0.4))
       : assess.tier === '핵심 프랜차이즈'
-      ? Math.max(32, 28 + Math.round(youngUntouchableBonus * 0.6))
+      ? Math.max(40, 34 + Math.round(coreProtect * 0.65))
       : assess.tier === '준프랜차이즈'
-      ? Math.max(14, 12 + youngUntouchableBonus)
-      : youngUntouchableBonus;
+      ? Math.max(16, 14 + coreProtect)
+      : coreProtect;
 
   // (7) 선수 트레이드 요청 시 소속 구단의 매각 저항 대폭 감소
   const tradeRequestRelief = player.tradeRequested
