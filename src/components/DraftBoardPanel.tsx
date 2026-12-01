@@ -96,7 +96,12 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
   };
 
   const myTeamPlayers = Object.values(career.players).filter(
-    (p) => p.teamId === career.playerTeamId
+    (p) =>
+      p.teamId === career.playerTeamId &&
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== 'FA' &&
+      p.rosterTier !== '제외후보'
   );
   const aiRecommended =
     !ds.completed && ds.currentRound <= 11

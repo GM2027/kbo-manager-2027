@@ -1211,7 +1211,15 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
   };
 
   const oppInjuries: OpponentInjuredRow[] = Object.values(snap.players)
-    .filter((p) => p.teamId === oppTeamId && Boolean(p.injury) && p.rosterTier !== '은퇴')
+    .filter(
+      (p) =>
+        p.teamId === oppTeamId &&
+        Boolean(p.injury) &&
+        p.rosterTier !== '은퇴' &&
+        p.rosterTier !== '해외이적' &&
+        p.rosterTier !== 'FA' &&
+        p.rosterTier !== '제외후보'
+    )
     .map((p) => ({
       player: p,
       position: p.position,

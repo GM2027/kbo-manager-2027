@@ -42,7 +42,14 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const [coachEdits, setCoachEdits] = useState<Coach[]>(currentCoaches);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const teamPlayers = Object.values(career.players).filter((p) => p.teamId === career.playerTeamId);
+  const teamPlayers = Object.values(career.players).filter(
+    (p) =>
+      p.teamId === career.playerTeamId &&
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== 'FA' &&
+      p.rosterTier !== '제외후보'
+  );
   const hitters = teamPlayers.filter((p) => p.role === '타자').sort((a, b) => b.ability - a.ability);
   const pitchers = teamPlayers.filter((p) => p.role === '투수').sort((a, b) => b.ability - a.ability);
   const avgAbility = Math.round(

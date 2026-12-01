@@ -118,7 +118,9 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
             p.teamId === career.playerTeamId &&
             p.markedForOffseasonRelease &&
             p.rosterTier !== '은퇴' &&
-            p.rosterTier !== 'FA'
+            p.rosterTier !== '해외이적' &&
+            p.rosterTier !== 'FA' &&
+            p.rosterTier !== '제외후보'
         )
         .sort((a, b) => a.ability - b.ability),
     [career.players, career.playerTeamId]

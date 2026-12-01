@@ -82,6 +82,8 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
   const playersList = Object.values(career.players).filter(
     (p) =>
       p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== '제외후보' &&
       (teamFilter === 'ALL' ? true : p.teamId === teamFilter)
   );
 

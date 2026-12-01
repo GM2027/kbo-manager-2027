@@ -198,7 +198,8 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     player.teamId === career.playerTeamId &&
     player.rosterTier !== '은퇴' &&
     player.rosterTier !== '해외이적' &&
-    player.rosterTier !== 'FA';
+    player.rosterTier !== 'FA' &&
+    player.rosterTier !== '제외후보';
 
   const availableUniformNums = canEditUniformNumber && editingNumber
     ? getAvailableUniformNumbers(career, player.id)
@@ -314,7 +315,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     </span>
                   );
                 })()}
-                {player.isTwoWay && onUpdateCareer && player.teamId === career.playerTeamId && player.rosterTier !== '은퇴' && (
+                {player.isTwoWay &&
+                  onUpdateCareer &&
+                  player.teamId === career.playerTeamId &&
+                  player.rosterTier !== '은퇴' &&
+                  player.rosterTier !== '해외이적' &&
+                  player.rosterTier !== 'FA' &&
+                  player.rosterTier !== '제외후보' && (
                   <button
                     type="button"
                     onClick={() => onUpdateCareer(switchTwoWayPlayerRole(career, player.id))}
@@ -327,6 +334,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 {player.rosterTier === '은퇴' && (
                   <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-600 text-white">
                     은퇴
+                  </span>
+                )}
+                {player.rosterTier === '해외이적' && (
+                  <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-indigo-600 text-white">
+                    해외이적
                   </span>
                 )}
                 {player.releasedAfter2026 && player.rosterTier === 'FA' && (
@@ -398,7 +410,9 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     ? `무소속 · 전 ${teamInfo?.shortName ?? player.teamId} (방출)`
                     : player.rosterTier === '은퇴'
                       ? `은퇴 · 최종 ${teamInfo?.name ?? player.teamId}`
-                      : (teamInfo?.name ?? player.teamId)}
+                      : player.rosterTier === '해외이적'
+                        ? `해외이적 · 전 ${KBO_TEAMS[player.formerTeamId ?? player.teamId]?.name ?? teamInfo?.name ?? player.teamId}`
+                        : (teamInfo?.name ?? player.teamId)}
                 </span>
                 <span>·</span>
                 <span>
@@ -661,7 +675,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           </div>
 
           {/* 신인왕 공식 자격 여부 배너 (시즌 개막 시 자동 판정 · 입단 6년 차 이내 · 이전 1군 ≤30IP/≤60PA · 비해외파 · 기수상 제외 · 나이 무관) */}
-          {player.rosterTier !== '은퇴' && (() => {
+          {player.rosterTier !== '은퇴' && player.rosterTier !== '해외이적' && player.rosterTier !== '제외후보' && (() => {
             const royElig =
               player.rookieEligibility?.season === career.season
                 ? player.rookieEligibility

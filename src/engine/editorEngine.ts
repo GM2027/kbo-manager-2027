@@ -357,13 +357,21 @@ export function validatePlayerEditorDraft(
   }
 
   // Uniform number warning (auto-handled safely)
-  if (draft.uniformNumber !== '' && draft.rosterTier !== '은퇴' && draft.rosterTier !== 'FA') {
+  if (
+    draft.uniformNumber !== '' &&
+    draft.rosterTier !== '은퇴' &&
+    draft.rosterTier !== '해외이적' &&
+    draft.rosterTier !== 'FA' &&
+    draft.rosterTier !== '제외후보'
+  ) {
     const numConflict = Object.values(career.players).find(
       (other) =>
         other.id !== original.id &&
         other.teamId === draft.teamId &&
         other.rosterTier !== '은퇴' &&
+        other.rosterTier !== '해외이적' &&
         other.rosterTier !== 'FA' &&
+        other.rosterTier !== '제외후보' &&
         other.uniformNumber === draft.uniformNumber
     );
     if (numConflict) {
@@ -820,7 +828,12 @@ export function validateNewPlayerForm(
   if (form.potential < 1 || form.potential > 99) errors.push('포텐셜은 1~99 범위여야 합니다.');
   if (form.ability > form.potential) errors.push('오버롤(OVR)은 포텐셜(POT)을 초과할 수 없습니다.');
   const minSal = getKboMinSalaryBillion(career.season);
-  if (form.annualSalary < minSal && form.rosterTier !== 'FA' && form.rosterTier !== '은퇴') {
+  if (
+    form.annualSalary < minSal &&
+    form.rosterTier !== 'FA' &&
+    form.rosterTier !== '은퇴' &&
+    form.rosterTier !== '해외이적'
+  ) {
     errors.push(`${career.season}시즌 최저 연봉(${minSal}억 원) 이상으로 입력해 주세요.`);
   }
   if (form.years < 1 || form.years > 12) errors.push('계약 기간은 1~12년 범위여야 합니다.');
@@ -829,6 +842,7 @@ export function validateNewPlayerForm(
   const dup = Object.values(career.players).find(
     (other) =>
       other.rosterTier !== '은퇴' &&
+      other.rosterTier !== '해외이적' &&
       other.name.replace(/\s+/g, '') === normName &&
       ((form.birthDate && other.birthDate === form.birthDate) || other.teamId === form.teamId)
   );

@@ -46,6 +46,11 @@ import {
 } from '../data/playerMetadata';
 import { getKboMinSalaryBillion, sanitizeCareerOvrPotInPlace } from '../data/v18Importer';
 import {
+  detachDepartedPlayerFromClubInPlace,
+  hasNonEmptySeasonStats,
+  resetPlayerSeasonStatsInPlace,
+} from './departedPlayerCleanup';
+import {
   calculateExactFaContractBreakdown,
   evaluateFaGradeAndComp,
   FaContractBreakdown,
@@ -3912,13 +3917,9 @@ export function resolveMlbPosting(
     rec.fundsClaimedToCash = false;
 
     if (p) {
+      p.formerTeamId = p.teamId;
       p.rosterTier = '해외이적';
-      p.gameDayActive = false;
-      const t = next.teams[p.teamId];
-      t.lineupOrder = t.lineupOrder.filter((id) => id !== p.id);
-      t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
-      t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
-      t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
+      detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
 
       // #2: Record exported KBO star in MLB tracker & publish MLB news
       recordMlbExportPlayer(next, p, offer.mlbTeam, offer.years, offer.guaranteedUsdMillions, `${next.season}-12-01`);
@@ -4776,9 +4777,13 @@ export function advanceToNextSeason(career: CareerSave): {
 
   for (const p of Object.values(next.players)) {
     if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') {
-      if (p.futuresStats && (p.futuresStats.G > 0 || p.futuresStats.outs > 0)) {
-        p.futuresStats = emptyFuturesStats();
+      // 직전 시즌 KBO 출전 기록이 남아있으면 통산 기록에 1회 반영한 뒤 새 시즌 스탯 및 구단 잔류 상태를 완전히 초기화
+      if (hasNonEmptySeasonStats(p)) {
+        ensurePlayerRichMetadata(p);
+        commitSeasonStatsToCareer(p);
       }
+      resetPlayerSeasonStatsInPlace(p);
+      detachDepartedPlayerFromClubInPlace(next, p);
       continue;
     }
 

@@ -38,12 +38,18 @@ export function getScoutedRatingDisplay(
   const exactOvr = Math.round(player.ability);
   const exactPot = Math.round(player.potential);
 
-  const isOwnClub = player.teamId === career.playerTeamId;
   const isRetired = player.rosterTier === '은퇴';
+  const isOverseas = player.rosterTier === '해외이적';
+  const isOwnClub =
+    player.teamId === career.playerTeamId &&
+    !isRetired &&
+    !isOverseas &&
+    player.rosterTier !== 'FA' &&
+    player.rosterTier !== '제외후보';
   const scoutRec = career.scoutedPlayerIds?.[player.id];
   const isScouted = Boolean(scoutRec && scoutRec.accuracy >= 100);
 
-  if (!fogEnabled || isOwnClub || isRetired || isScouted) {
+  if (!fogEnabled || isOwnClub || isRetired || isOverseas || isScouted) {
     return {
       isFogged: false,
       accuracyPct: 100,
@@ -55,6 +61,8 @@ export function getScoutedRatingDisplay(
       maxPot: exactPot,
       statusLabel: isOwnClub
         ? '우리 구단 (정밀 파악)'
+        : isOverseas
+        ? '해외이적 (해외 리그 소속)'
         : isScouted
         ? `정밀 스카우팅 완료 (${scoutRec?.scoutedSeason ?? career.season})`
         : '정확 수치',

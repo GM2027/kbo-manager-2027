@@ -13,6 +13,7 @@ import {
   TeamId,
 } from '../types/kbo';
 import { recordMlbExportPlayer } from './franchiseSystems';
+import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
 import {
   addDaysToIsoDate,
   buildTeamFaProtectionPool,
@@ -1132,17 +1133,10 @@ function finalizeOverseasFaMlbSigningInPlace(
   if (p.signedAsFaSeason === faCycleSeason || neg.status === '계약완료') return;
 
   const fromTeamId = neg.formerTeamId ?? p.formerTeamId ?? p.teamId;
-  if (career.teams[fromTeamId]) {
-    career.teams[fromTeamId].lineupOrder = career.teams[fromTeamId].lineupOrder.filter((id) => id !== p.id);
-    career.teams[fromTeamId].benchOrder = career.teams[fromTeamId].benchOrder.filter((id) => id !== p.id);
-    career.teams[fromTeamId].rotationOrder = career.teams[fromTeamId].rotationOrder.filter((id) => id !== p.id);
-    career.teams[fromTeamId].bullpenOrder = career.teams[fromTeamId].bullpenOrder.filter((id) => id !== p.id);
-  }
-
   p.formerTeamId = fromTeamId;
   p.rosterTier = '해외이적';
-  p.gameDayActive = false;
   p.signedAsFaSeason = faCycleSeason;
+  detachDepartedPlayerFromClubInPlace(career, p, fromTeamId);
   p.contract = {
     ...p.contract,
     status: '확정',

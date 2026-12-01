@@ -6,10 +6,10 @@ import {
 } from '../data/virtualForeignPortraits';
 import {
   allocateTeamUniformNumber,
-  commitSeasonStatsToCareer,
   ensurePlayerRichMetadata,
   REAL_KBO_RETIRED_NUMBERS,
 } from '../data/playerMetadata';
+import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
 import {
   BatterStats,
   CareerSave,
@@ -524,7 +524,6 @@ export function processForeignPlayersMlbExportInPlace(
   for (const { player: p, ev } of eligibleCandidates) {
 
     ensurePlayerRichMetadata(p);
-    commitSeasonStatsToCareer(p);
     const originTeamId = p.teamId;
     const mlbClub = rng.pick(MLB_CLUBS);
     const mlbYears = p.age <= 30 ? rng.int(2, 3) : 2;
@@ -532,8 +531,8 @@ export function processForeignPlayersMlbExportInPlace(
       Math.max(8, Math.min(36, Math.round((p.ability - 72) * 1.45 * mlbYears + rng.int(2, 6)))).toFixed(1)
     );
 
+    p.formerTeamId = originTeamId;
     p.rosterTier = '해외이적';
-    p.gameDayActive = false;
     p.contract = {
       ...p.contract,
       status: '만료',
@@ -542,15 +541,10 @@ export function processForeignPlayersMlbExportInPlace(
     };
 
     const t = career.teams[originTeamId];
-    if (t) {
-      const wasInLineup = t.lineupOrder.includes(p.id);
-      t.lineupOrder = t.lineupOrder.filter((id) => id !== p.id);
-      t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
-      t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
-      t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
-      if (wasInLineup && t.lineupOrder.length < 9) {
-        reconcileTeamLineupPositionsInPlace(career, originTeamId);
-      }
+    const wasInLineup = Boolean(t?.lineupOrder.includes(p.id));
+    detachDepartedPlayerFromClubInPlace(career, p, originTeamId);
+    if (t && wasInLineup && t.lineupOrder.length < 9) {
+      reconcileTeamLineupPositionsInPlace(career, originTeamId);
     }
 
     recordMlbExportPlayer(career, p, mlbClub, mlbYears, mlbUsdMillions, dateStr, '외국인역수출');

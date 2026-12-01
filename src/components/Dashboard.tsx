@@ -859,7 +859,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const myPlayers = useMemo(
     () =>
       Object.values(career.players).filter(
-        (p) => p.teamId === career.playerTeamId && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적'
+        (p) =>
+          p.teamId === career.playerTeamId &&
+          p.rosterTier !== '은퇴' &&
+          p.rosterTier !== '해외이적' &&
+          p.rosterTier !== 'FA' &&
+          p.rosterTier !== '제외후보'
       ),
     [career.players, career.playerTeamId]
   );

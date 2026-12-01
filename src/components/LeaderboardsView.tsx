@@ -120,7 +120,7 @@ export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({ career, onSe
             activeCareerCat === 'AVG'
               ? formatRate3(val)
               : `${val.toLocaleString()}${activeCareerCat === 'HR' ? '홈런' : activeCareerCat === 'H' ? '안타' : activeCareerCat === 'RBI' ? '타점' : '도루'}`,
-          subLine: `통산 ${b.G}G · 타율 ${formatRate3(b.AB > 0 ? b.H / b.AB : 0)} · ${b.H}안타 · ${b.HR}홈런 · ${b.RBI}타점${p.rosterTier === '은퇴' ? ' [은퇴]' : ''}`,
+          subLine: `통산 ${b.G}G · 타율 ${formatRate3(b.AB > 0 ? b.H / b.AB : 0)} · ${b.H}안타 · ${b.HR}홈런 · ${b.RBI}타점${p.rosterTier === '은퇴' ? ' [은퇴]' : p.rosterTier === '해외이적' ? ' [해외이적]' : ''}`,
         });
       } else if (group === 'pitcher' && p.role === '투수' && 'outs' in live) {
         const ps = live;
@@ -145,7 +145,7 @@ export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({ career, onSe
             activeCareerCat === 'IP'
               ? `${formatIP(ps.outs)}이닝`
               : `${val.toLocaleString()}${activeCareerCat === 'W' ? '승' : activeCareerCat === 'SO' ? 'K' : activeCareerCat === 'SV' ? 'SV' : 'HLD'}`,
-          subLine: `통산 ${ps.G}G · ${formatIP(ps.outs)}IP · ${ps.W}승 ${ps.L}패 ${ps.SV}SV · ERA ${formatRate2(era)} · ${ps.SO}K${p.rosterTier === '은퇴' ? ' [은퇴]' : ''}`,
+          subLine: `통산 ${ps.G}G · ${formatIP(ps.outs)}IP · ${ps.W}승 ${ps.L}패 ${ps.SV}SV · ERA ${formatRate2(era)} · ${ps.SO}K${p.rosterTier === '은퇴' ? ' [은퇴]' : p.rosterTier === '해외이적' ? ' [해외이적]' : ''}`,
         });
       }
     }

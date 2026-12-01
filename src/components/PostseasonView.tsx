@@ -111,6 +111,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
   // Postseason MVP race leaders across active postseason players
   const mvpCandidates = useMemo(() => {
     const all = Object.values(career.players).filter((p) => {
+      if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') return false;
       if (!p.postseasonStats) return false;
       if (p.role === '타자') return ((p.postseasonStats as BatterStats).AB ?? 0) >= 4;
       return ((p.postseasonStats as PitcherStats).outs ?? 0) >= 6;

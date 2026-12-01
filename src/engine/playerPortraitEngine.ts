@@ -23,7 +23,9 @@ export function getPlayerPortraitIdentityKey(player: Player): string {
 export function getPlayerUniformKey(player: Player): PortraitUniformKey {
   if (player.rosterTier === '은퇴') return 'RETIRED';
   if (isMilitaryServing(player.militaryStatus)) return '상무';
-  if (player.rosterTier === 'FA') return 'FA';
+  if (player.rosterTier === 'FA' || player.rosterTier === '해외이적' || player.rosterTier === '제외후보') {
+    return 'FA';
+  }
   return player.teamId;
 }
 

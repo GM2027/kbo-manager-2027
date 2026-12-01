@@ -87,6 +87,7 @@ import {
   REAL_MILITARY_EXEMPT_PLAYERS,
 } from '../data/playerMetadata';
 import { optimizeBattingLineup } from './lineupOptimizer';
+import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { ALL_HITTER_LINEUP_POSITIONS } from './positionEngine';
 import {
@@ -5027,13 +5028,9 @@ export function processOffseasonOtherClubMlbPostings(next: CareerSave, rng: Seed
   const usdM = Math.round(35 + (target.ability - 85) * 10 + rng.int(0, 18));
   const dateStr = `${next.season}-12-10`;
 
+  target.formerTeamId = target.teamId;
   target.rosterTier = '해외이적';
-  target.gameDayActive = false;
-  const t = next.teams[target.teamId];
-  t.lineupOrder = t.lineupOrder.filter((id) => id !== target.id);
-  t.benchOrder = t.benchOrder.filter((id) => id !== target.id);
-  t.rotationOrder = t.rotationOrder.filter((id) => id !== target.id);
-  t.bullpenOrder = t.bullpenOrder.filter((id) => id !== target.id);
+  detachDepartedPlayerFromClubInPlace(next, target, target.teamId);
 
   recordMlbExportPlayer(next, target, mlbTeam, years, usdM, dateStr, '포스팅');
   pushNews(next, {

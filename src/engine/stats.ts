@@ -246,7 +246,12 @@ export function computeLeaderboards(
   const gamesByTeam = new Map<TeamId, number>();
   for (const s of standings) gamesByTeam.set(s.teamId, s.games);
 
-  const players = Object.values(career.players).filter((p) => p.rosterTier !== '은퇴');
+  const players = Object.values(career.players).filter(
+    (p) =>
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== '제외후보'
+  );
   const isBatterCat = ['HR', 'AVG', 'RBI', 'H', 'R', 'SB', 'OBP', 'SLG', 'OPS'].includes(category);
 
   interface RawCandidate {
@@ -462,6 +467,9 @@ export function verifySeasonTeamPlayerReconciliation(
   let playerLossesTotal = 0;
 
   for (const p of Object.values(career.players)) {
+    if (career.phase !== 'OFFSEASON' && (p.rosterTier === '은퇴' || p.rosterTier === '해외이적')) {
+      continue;
+    }
     if (p.role === '타자') {
       const b = p.stats as BatterStats;
       playerRunsTotal += b.R ?? 0;

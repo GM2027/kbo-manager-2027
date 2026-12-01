@@ -861,7 +861,15 @@ export function recalculateTeamLeadership(career: CareerSave, teamId: TeamId): T
   );
 
   ts.leadership = {
-    captainPlayerId: captain && captain.teamId === teamId && captain.rosterTier !== '은퇴' ? captain.id : null,
+    captainPlayerId:
+      captain &&
+      captain.teamId === teamId &&
+      captain.rosterTier !== '은퇴' &&
+      captain.rosterTier !== '해외이적' &&
+      captain.rosterTier !== 'FA' &&
+      captain.rosterTier !== '제외후보'
+        ? captain.id
+        : null,
     veteranLeadership,
     managerRelation,
     rookieAdaptationBonus,
@@ -4189,7 +4197,12 @@ function evaluateSingleTeamPositions(
 export function buildAnalyticsReport(career: CareerSave, teamId: TeamId = career.playerTeamId): AnalyticsCenterData {
   ensureDeepFranchiseState(career);
   const myPlayers = Object.values(career.players).filter(
-    (p) => p.teamId === teamId && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적'
+    (p) =>
+      p.teamId === teamId &&
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== 'FA' &&
+      p.rosterTier !== '제외후보'
   );
 
   const batters: AnalyticsPlayerReport[] = myPlayers

@@ -680,15 +680,29 @@ export function togglePlayerOnTradeBlock(
   if (!p || p.teamId !== career.playerTeamId) {
     throw new Error('우리 구단 소속 선수만 트레이드 블록에 등록할 수 있습니다.');
   }
-  const curIds = (career.tradeBlock?.playerIds ?? []).filter(
-    (id) => career.players[id]?.teamId === career.playerTeamId
-  );
+  const curIds = (career.tradeBlock?.playerIds ?? []).filter((id) => {
+    const pl = career.players[id];
+    return (
+      pl?.teamId === career.playerTeamId &&
+      pl.rosterTier !== '은퇴' &&
+      pl.rosterTier !== '해외이적' &&
+      pl.rosterTier !== 'FA' &&
+      pl.rosterTier !== '제외후보'
+    );
+  });
   const exists = curIds.includes(playerId);
   if (!exists) {
     if (curIds.length >= MAX_TRADE_BLOCK_PLAYERS) {
       throw new Error(`트레이드 블록에는 최대 ${MAX_TRADE_BLOCK_PLAYERS}명까지 등록할 수 있습니다.`);
     }
-    if (p.category !== '국내' || p.rosterTier === '육성' || p.rosterTier === '은퇴' || p.rosterTier === 'FA') {
+    if (
+      p.category !== '국내' ||
+      p.rosterTier === '육성' ||
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === 'FA' ||
+      p.rosterTier === '제외후보'
+    ) {
       throw new Error('트레이드 가능한 국내 정식 선수만 블록에 등록할 수 있습니다.');
     }
   }
@@ -711,9 +725,16 @@ export function setTradeBlockPreference(
 ): CareerSave {
   const next = structuredClone(career);
   next.tradeBlock = {
-    playerIds: (next.tradeBlock?.playerIds ?? []).filter(
-      (id) => next.players[id]?.teamId === next.playerTeamId
-    ),
+    playerIds: (next.tradeBlock?.playerIds ?? []).filter((id) => {
+      const pl = next.players[id];
+      return (
+        pl?.teamId === next.playerTeamId &&
+        pl.rosterTier !== '은퇴' &&
+        pl.rosterTier !== '해외이적' &&
+        pl.rosterTier !== 'FA' &&
+        pl.rosterTier !== '제외후보'
+      );
+    }),
     preference,
     updatedDate: getCurrentCareerDate(next).isoDate,
   };

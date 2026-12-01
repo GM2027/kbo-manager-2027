@@ -242,7 +242,10 @@ export function searchAllLeaguePlayers(
       if (
         filter.teamFilter !== '상무' &&
         filter.teamFilter !== '해외파' &&
-        p.teamId !== filter.teamFilter
+        (p.teamId !== filter.teamFilter ||
+          isOverseasExported ||
+          p.rosterTier === 'FA' ||
+          p.rosterTier === '제외후보')
       ) {
         continue;
       }
@@ -305,9 +308,11 @@ export function searchAllLeaguePlayers(
       name: p.name,
       birthYear: p.birthYear ?? career.season - p.age,
       age: p.rosterTier === '은퇴' ? p.age : resolveAgeAtDate(p, currentIsoDate),
-      teamId: isSangmu ? '상무' : p.teamId,
+      teamId: isSangmu ? '상무' : isOverseasExported ? '해외' : p.teamId,
       teamLabel: isSangmu
         ? `상무 (원소속 ${KBO_TEAMS[p.teamId].shortName})`
+        : isOverseasExported
+        ? `해외이적 (전 ${KBO_TEAMS[p.formerTeamId ?? p.teamId]?.shortName ?? p.teamId})`
         : KBO_TEAMS[p.teamId]?.shortName ?? p.teamId,
       role: p.role,
       position: p.position,

@@ -4,6 +4,7 @@ import { sanitizeCareerOvrPotInPlace } from '../data/v18Importer';
 import { ensureVirtualForeignPortraitsInPlace } from '../data/virtualForeignPortraits';
 import { ensureBenchCoachesInPlace } from '../data/coachesData';
 import { ensureAmateurAndOverseasStateInPlace } from '../engine/amateurOverseasEngine';
+import { sanitizeDepartedPlayersInPlace } from '../engine/departedPlayerCleanup';
 import { ensureLeagueAcquisitionsInPlace } from '../engine/leagueAcquisitionsEngine';
 import { ensureGlobalPlayerRegistryInPlace } from '../engine/playerRegistry';
 import { migrateAndValidateCareerSave } from '../engine/salaryCapEngine';
@@ -1148,6 +1149,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
     sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season);
     sanitizeCareerOvrPotInPlace(migrated);
     ensureVirtualForeignPortraitsInPlace(migrated);
+    sanitizeDepartedPlayersInPlace(migrated);
     return migrated;
   }
 
@@ -1170,6 +1172,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
   sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season);
   sanitizeCareerOvrPotInPlace(migrated);
   ensureVirtualForeignPortraitsInPlace(migrated);
+  sanitizeDepartedPlayersInPlace(migrated);
   return migrated;
 }
 
@@ -1734,6 +1737,8 @@ export function importCareerJson(rawJson: string): CareerSave {
   ensureLeagueAcquisitionsInPlace(imported);
   sanitizePlayerAgeAndServiceYearsInPlace(imported.players, imported.season);
   sanitizeCareerOvrPotInPlace(imported);
+  ensureVirtualForeignPortraitsInPlace(imported);
+  sanitizeDepartedPlayersInPlace(imported);
   saveCareer(imported, undefined, { mode: 'manual', skipAutoBackup: true });
   return imported;
 }

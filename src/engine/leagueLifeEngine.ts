@@ -468,12 +468,14 @@ export function buildInitialPlayerTeamHistory(
       if (
         last.teamId === player.teamId &&
         player.rosterTier !== '은퇴' &&
+        player.rosterTier !== '해외이적' &&
         !player.releasedAfter2026
       ) {
         last.toSeason = undefined;
       } else if (
         last.teamId !== player.teamId &&
         player.rosterTier !== '은퇴' &&
+        player.rosterTier !== '해외이적' &&
         !player.releasedAfter2026
       ) {
         derived.push({
@@ -2562,7 +2564,9 @@ export function getOffseason8StepReadiness(career: CareerSave): Offseason8Readin
       p.teamId === career.playerTeamId &&
       p.markedForOffseasonRelease &&
       p.rosterTier !== '은퇴' &&
-      p.rosterTier !== 'FA'
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== 'FA' &&
+      p.rosterTier !== '제외후보'
   ).length;
 
   const requiredPreSteps = OFFSEASON_8_STEPS.filter(
