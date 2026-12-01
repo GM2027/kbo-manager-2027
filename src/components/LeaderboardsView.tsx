@@ -12,6 +12,7 @@ import {
   PitcherTitleKey,
 } from '../engine/stats';
 import { CareerSave, TeamId } from '../types/kbo';
+import { PlayerPortrait } from './PlayerPortrait';
 import {
   FranchiseStarIcon,
   isFranchiseStarPlayer,
@@ -321,11 +322,20 @@ export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({ career, onSe
                       >
                         <td className="py-2 px-3 font-mono-stats">{row.rank}</td>
                         <td className="py-2 px-3 font-semibold whitespace-nowrap">
-                          <div className="flex items-center gap-1.5 whitespace-nowrap">
+                          <div className="flex items-center gap-2 whitespace-nowrap">
+                            {pl && (
+                              <PlayerPortrait
+                                player={pl}
+                                season={career.season}
+                                size="xs"
+                                showTeamBadge={false}
+                                showSourceTag={false}
+                              />
+                            )}
                             <button
                               type="button"
                               onClick={() => onSelectPlayer?.(row.playerId)}
-                              className="hover:text-orange-600 dark:hover:text-orange-400 hover:underline text-left"
+                              className="hover:text-orange-600 dark:hover:text-orange-400 hover:underline text-left cursor-pointer"
                             >
                               {row.playerName}
                             </button>
@@ -385,11 +395,20 @@ export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({ career, onSe
                     >
                       <td className="py-2 px-3 font-mono-stats font-bold">{row.rank}</td>
                       <td className="py-2 px-3 font-semibold whitespace-nowrap">
-                        <div className="flex items-center gap-1.5 whitespace-nowrap">
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          {pl && (
+                            <PlayerPortrait
+                              player={pl}
+                              season={career.season}
+                              size="xs"
+                              showTeamBadge={false}
+                              showSourceTag={false}
+                            />
+                          )}
                           <button
                             type="button"
                             onClick={() => onSelectPlayer?.(row.playerId)}
-                            className="hover:text-orange-600 dark:hover:text-orange-400 hover:underline text-left"
+                            className="hover:text-orange-600 dark:hover:text-orange-400 hover:underline text-left cursor-pointer"
                           >
                             {row.playerName}
                           </button>

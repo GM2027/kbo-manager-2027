@@ -58,6 +58,7 @@ export function canPlayerEnlistMilitary(
   if (
     player.rosterTier === '은퇴' ||
     player.rosterTier === '해외이적' ||
+    player.rosterTier === 'FA' ||
     player.rosterTier === '제외후보'
   ) {
     return false;

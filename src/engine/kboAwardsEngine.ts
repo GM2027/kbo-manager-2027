@@ -452,7 +452,7 @@ export function syncSeasonRookieEligibilityInPlace(career: CareerSave): {
   const season = career.season;
   let eligibleCount = 0;
   for (const p of Object.values(career.players)) {
-    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') {
+    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') {
       p.rookieEligibility = undefined;
       continue;
     }
@@ -1514,10 +1514,15 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
     return { awards: resolved, alreadyComputed: true };
   }
 
-  // 모든 10개 KBO 구단 소속 선수 동일 평가 (은퇴·해외이적·FA 미소속 배제, 정규시즌 소속 선수 대상)
+  // 모든 10개 KBO 구단 소속 선수 동일 평가 (은퇴·해외이적·제외후보·FA 미소속 배제, 정규시즌 소속 선수 대상)
   const validTeamSet = new Set<string>(TEAM_IDS);
   const activeKboPlayers = Object.values(career.players).filter(
-    (p) => validTeamSet.has(p.teamId) && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적'
+    (p) =>
+      validTeamSet.has(p.teamId) &&
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== '제외후보' &&
+      p.rosterTier !== 'FA'
   );
   const allBatters = activeKboPlayers.filter((p) => p.role === '타자');
   const allPitchers = activeKboPlayers.filter((p) => p.role === '투수');

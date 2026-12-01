@@ -83,7 +83,12 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
   const liveProjection = useMemo(() => {
     const validTeams = new Set<string>(TEAM_IDS);
     const active = Object.values(career.players).filter(
-      (p) => validTeams.has(p.teamId) && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적'
+      (p) =>
+        validTeams.has(p.teamId) &&
+        p.rosterTier !== '은퇴' &&
+        p.rosterTier !== '해외이적' &&
+        p.rosterTier !== '제외후보' &&
+        p.rosterTier !== 'FA'
     );
     const scored = active
       .map((p) => ({ player: p, score: computeNormalizedRegularAwardScore(p) }))

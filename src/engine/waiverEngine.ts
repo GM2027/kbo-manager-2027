@@ -14,6 +14,7 @@ import {
   WaiverPlayerItem,
 } from '../types/kbo';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
+import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import {
   appendPlayerTeamHistoryInPlace,
@@ -192,8 +193,8 @@ export function waiveDomesticPlayerInPlace(
 
   // 공시 즉시 선수단에서 제외 및 통산 소속팀 이력에 방출 반영
   const t = career.teams[teamId];
+  p.formerTeamId = teamId;
   p.rosterTier = '제외후보';
-  p.gameDayActive = false;
   p.contract.status = '만료';
   p.contract.yearsRemaining = 0;
   recordPlayerReleaseHistoryInPlace(
@@ -204,11 +205,7 @@ export function waiveDomesticPlayerInPlace(
     options?.reason ?? `${KBO_TEAMS[teamId].shortName} 웨이버 공시(방출)`
   );
 
-  t.lineupOrder = t.lineupOrder.filter((id) => id !== p.id);
-  t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
-  t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
-  t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
-  if (t.lineupPositions) delete t.lineupPositions[p.id];
+  detachDepartedPlayerFromClubInPlace(career, p, teamId);
   resetPlayerDissatisfactionOnTransferInPlace(career, p, '방출');
 
   if (p.ability >= 76 && teamId === career.playerTeamId) {
