@@ -98,11 +98,12 @@ function generateVirtualAmateurProspect(
   rng: SeededRng,
   schoolType: '고교' | '대학',
   grade: 1 | 2 | 3 | 4,
-  season: number
+  season: number,
+  preferredSchoolName?: string
 ): AmateurProspect {
   const schools = schoolType === '고교' ? KOREAN_HIGH_SCHOOLS : KOREAN_UNIVERSITIES;
   let name = `${rng.pick(VIRTUAL_LAST_NAMES)}${rng.pick(VIRTUAL_FIRST_NAMES)}`;
-  let schoolName = rng.pick(schools);
+  let schoolName = preferredSchoolName ?? rng.pick(schools);
   const targetAge = schoolType === '고교' ? 16 + grade : 19 + grade;
   const birthYear = season - targetAge;
   const birthDate = generateVirtualBirthDate(rng, birthYear);
@@ -280,7 +281,22 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
     const mlbClubBudgets: MlbClubScoutingBudget[] = MLB_30_CLUBS_SEED.map((c) => ({ ...c }));
     const prospects: AmateurProspect[] = [];
 
-    // 고교 1~3학년 60명 (3학년 24, 2학년 20, 1학년 16)
+    const buildBalancedSchoolQueue = (schools: string[], total: number): string[] => {
+      const queue: string[] = [];
+      while (queue.length < total) {
+        const shuffled = [...schools];
+        for (let i = shuffled.length - 1; i > 0; i -= 1) {
+          const j = rng.int(0, i);
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        queue.push(...shuffled);
+      }
+      return queue.slice(0, total);
+    };
+
+    // 고교 1~3학년 60명 (3학년 24, 2학년 20, 1학년 16) — 전국 24개 고교에 균형 배분 (학교당 최소 2명)
+    const hsSchoolsQueue = buildBalancedSchoolQueue(KOREAN_HIGH_SCHOOLS, 60);
+    let hsIdx = 0;
     const hsCounts: [1 | 2 | 3, number][] = [
       [3, 24],
       [2, 20],
@@ -288,11 +304,15 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
     ];
     for (const [grade, count] of hsCounts) {
       for (let i = 0; i < count; i++) {
-        prospects.push(generateVirtualAmateurProspect(career, rng, '고교', grade, career.season));
+        prospects.push(
+          generateVirtualAmateurProspect(career, rng, '고교', grade, career.season, hsSchoolsQueue[hsIdx++])
+        );
       }
     }
 
-    // 대학 1~4학년 40명 (4학년 14, 3학년 10, 2학년 8, 1학년 8)
+    // 대학 1~4학년 40명 (4학년 14, 3학년 10, 2학년 8, 1학년 8) — 전국 14개 대학에 균형 배분
+    const colSchoolsQueue = buildBalancedSchoolQueue(KOREAN_UNIVERSITIES, 40);
+    let colIdx = 0;
     const colCounts: [1 | 2 | 3 | 4, number][] = [
       [4, 14],
       [3, 10],
@@ -301,7 +321,9 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
     ];
     for (const [grade, count] of colCounts) {
       for (let i = 0; i < count; i++) {
-        prospects.push(generateVirtualAmateurProspect(career, rng, '대학', grade, career.season));
+        prospects.push(
+          generateVirtualAmateurProspect(career, rng, '대학', grade, career.season, colSchoolsQueue[colIdx++])
+        );
       }
     }
 
@@ -1014,13 +1036,18 @@ function runScheduledAmateurTournamentInPlace(
   monthNum: number,
   isoDate: string
 ): void {
-  const dueSpecs = KOREAN_AMATEUR_TOURNAMENTS.filter(
-    (sp) =>
+  const dueSpecs = KOREAN_AMATEUR_TOURNAMENTS.filter((sp) => {
+    const expectedId = `ama-tourn-${career.season}-${sp.key}`;
+    return (
       sp.month === monthNum &&
       !state.tournamentResults.some(
-        (r) => r.season === career.season && r.tournamentName === sp.name
+        (r) =>
+          r.id === expectedId ||
+          (r.season === career.season &&
+            (r.tournamentName === sp.name || r.tournamentName === `${career.season} ${sp.name}`))
       )
-  );
+    );
+  });
 
   for (const spec of dueSpecs) {
     const pool = state.prospects.filter(
@@ -1031,26 +1058,135 @@ function runScheduledAmateurTournamentInPlace(
     );
     if (pool.length < 4) continue;
 
-    // Pick champion & runner-up schools weighted by prospect talent
-    const schoolScores = new Map<string, number>();
+    // 1) 학교별 전력 정규화(유망주 인원수 단순 합산 방지) + 당해 시즌 연속 입상 피로도/전력노출 보정 + 단판 토너먼트 브래킷 시뮬레이션
+    const bySchool = new Map<string, AmateurProspect[]>();
     for (const p of pool) {
-      schoolScores.set(
-        p.schoolName,
-        (schoolScores.get(p.schoolName) ?? 0) + p.ability * 0.7 + p.potential * 0.3 + rng.int(0, 22)
-      );
+      const list = bySchool.get(p.schoolName);
+      if (list) list.push(p);
+      else bySchool.set(p.schoolName, [p]);
     }
-    const rankedSchools = [...schoolScores.entries()].sort((a, b) => b[1] - a[1]);
-    const championSchool = rankedSchools[0]?.[0] ?? (spec.category === '고교' ? '덕수고' : '연세대');
-    const runnerUpSchool = rankedSchools[1]?.[0] ?? (spec.category === '고교' ? '서울고' : '고려대');
 
-    // Update season stats for participating prospects & boost standouts
+    const sameSeasonSameCat = state.tournamentResults.filter(
+      (r) => r.season === career.season && r.category === spec.category
+    );
+    const prevTournament = sameSeasonSameCat[0];
+
+    interface SchoolBracketNode {
+      school: string;
+      strength: number;
+    }
+
+    const schoolNodes: SchoolBracketNode[] = [];
+    for (const [school, members] of bySchool.entries()) {
+      const topTalents = [...members]
+        .map((p) => p.ability * 0.6 + p.potential * 0.4)
+        .sort((a, b) => b - a)
+        .slice(0, 3);
+      const avgTopTalent =
+        topTalents.reduce((acc, v) => acc + v, 0) / Math.max(1, topTalents.length);
+      // 학교별 유망주 수 차이에 의한 과도한 편향 방지 (상한 +2.5)
+      const depthEdge = Math.min(2.5, Math.max(0, members.length - 1) * 0.8);
+
+      const priorTitles = sameSeasonSameCat.filter((r) => r.championSchool === school).length;
+      const priorRunnerUps = sameSeasonSameCat.filter((r) => r.runnerUpSchool === school).length;
+      const wasPrevFinalist =
+        prevTournament !== undefined &&
+        (prevTournament.championSchool === school || prevTournament.runnerUpSchool === school);
+
+      // 고교 투구수 제한·에이스 피로 누적 및 상대 전력 분석 반영
+      const repeatFatiguePenalty =
+        priorTitles * 5.5 + priorRunnerUps * 2.8 + (wasPrevFinalist ? 3.5 : 0);
+      const tournForm = (rng.next() + rng.next() - 1) * 7.5;
+      const strength =
+        50 + (avgTopTalent - 62) * 0.35 + depthEdge - repeatFatiguePenalty + tournForm;
+
+      schoolNodes.push({ school, strength });
+    }
+
+    // Fisher-Yates 셔플로 매 대회 대진표 추첨
+    for (let i = schoolNodes.length - 1; i > 0; i -= 1) {
+      const j = rng.int(0, i);
+      [schoolNodes[i], schoolNodes[j]] = [schoolNodes[j], schoolNodes[i]];
+    }
+
+    const playMatch = (a: SchoolBracketNode, b: SchoolBracketNode): [SchoolBracketNode, SchoolBracketNode] => {
+      const winProbA = 1 / (1 + Math.exp(-(a.strength - b.strength) / 11));
+      return rng.next() < winProbA ? [a, b] : [b, a];
+    };
+
+    let championSchool = spec.category === '고교' ? '덕수고' : '연세대';
+    let runnerUpSchool = spec.category === '고교' ? '서울고' : '고려대';
+
+    if (schoolNodes.length >= 2) {
+      let round = [...schoolNodes];
+      // 2의 거듭제곱(최대 16강)으로 맞추는 1회전(예선) 진행
+      let targetPower = 2;
+      while (targetPower * 2 <= round.length && targetPower * 2 <= 16) {
+        targetPower *= 2;
+      }
+      if (round.length > targetPower) {
+        const playInMatches = round.length - targetPower;
+        const nextRound: SchoolBracketNode[] = [];
+        for (let i = 0; i < playInMatches; i += 1) {
+          const [w] = playMatch(round[i * 2], round[i * 2 + 1]);
+          nextRound.push(w);
+        }
+        for (let i = playInMatches * 2; i < round.length; i += 1) {
+          nextRound.push(round[i]);
+        }
+        round = nextRound;
+      }
+
+      // 16강 → 8강 → 4강 → 결승 단판 토너먼트
+      while (round.length > 2) {
+        const nextRound: SchoolBracketNode[] = [];
+        for (let i = 0; i < round.length; i += 2) {
+          if (i + 1 < round.length) {
+            const [w] = playMatch(round[i], round[i + 1]);
+            nextRound.push(w);
+          } else {
+            nextRound.push(round[i]);
+          }
+        }
+        round = nextRound;
+      }
+
+      const [champ, runnerUp] = playMatch(round[0], round[1]);
+      championSchool = champ.school;
+      runnerUpSchool = runnerUp.school;
+    } else if (schoolNodes.length === 1) {
+      championSchool = schoolNodes[0].school;
+      const fallbackPool = spec.category === '고교' ? KOREAN_HIGH_SCHOOLS : KOREAN_UNIVERSITIES;
+      runnerUpSchool =
+        fallbackPool.find((s) => s !== championSchool) ?? runnerUpSchool;
+    }
+
+    // 2) 대회 참가 선수별 단일 대회 활약도 산출 및 시즌 성적 갱신
     const standouts: AmateurProspect[] = [];
+    const tournMvpScoreMap = new Map<string, number>();
+
     for (const p of pool) {
-      const playedG = rng.int(3, 6);
+      const isFinalist = p.schoolName === championSchool || p.schoolName === runnerUpSchool;
+      const playedG = isFinalist ? rng.int(4, 6) : rng.int(1, 4);
       p.seasonG += playedG;
+
+      const tournRoll = rng.int(-6, 12);
       const perfBoost =
-        (p.schoolName === championSchool ? 8 : p.schoolName === runnerUpSchool ? 4 : 0) +
-        rng.int(-4, 10);
+        (p.schoolName === championSchool ? 5 : p.schoolName === runnerUpSchool ? 3 : 0) +
+        tournRoll;
+
+      const priorMvpCount = sameSeasonSameCat.filter(
+        (r) => r.mvpPermanentId === p.permanentId
+      ).length;
+      const gradeBonus = p.grade >= 3 ? 2.5 : p.grade === 2 ? 1.0 : -1.5;
+      const tournMvpScore =
+        perfBoost * 2.2 +
+        (p.ability - 50) * 0.35 +
+        (p.potential - 70) * 0.15 +
+        gradeBonus +
+        rng.next() * 8 -
+        priorMvpCount * 14;
+      tournMvpScoreMap.set(p.permanentId, tournMvpScore);
 
       if (p.role === '타자') {
         const avg = Number(Math.max(0.21, Math.min(0.46, 0.275 + (p.ability - 54) * 0.0045 + perfBoost * 0.003)).toFixed(3));
@@ -1061,10 +1197,10 @@ function runScheduledAmateurTournamentInPlace(
         p.battingLine = { avg, hr, rbi, sb, ops };
         p.seasonStatSummary = `${p.seasonG}G 타율 ${avg.toFixed(3)} ${hr}홈런 ${rbi}타점 OPS ${ops.toFixed(3)}`;
       } else {
-        const addIp = Number((playedG * (2.8 + rng.next() * 2.2)).toFixed(1));
+        const addIp = Number((playedG * (2.6 + rng.next() * 2.2)).toFixed(1));
         const ip = Number(((p.pitchingLine?.ip ?? 0) + addIp).toFixed(1));
         const era = Number(Math.max(0.75, Math.min(5.2, 2.85 - (p.ability - 56) * 0.075 - perfBoost * 0.04)).toFixed(2));
-        const w = (p.pitchingLine?.w ?? 0) + (perfBoost >= 7 ? 2 : perfBoost >= 2 ? 1 : 0);
+        const w = (p.pitchingLine?.w ?? 0) + (perfBoost >= 8 ? 2 : perfBoost >= 2 ? 1 : 0);
         const l = (p.pitchingLine?.l ?? 0) + (perfBoost < 0 ? 1 : 0);
         const so = (p.pitchingLine?.so ?? 0) + Math.round(addIp * (1.05 + (p.potential - 75) * 0.015));
         p.pitchingLine = { w, l, era, ip, so };
@@ -1082,10 +1218,19 @@ function runScheduledAmateurTournamentInPlace(
       }
     }
 
-    const mvpPool = pool.filter((p) => p.schoolName === championSchool);
-    const mvp =
-      mvpPool.sort((a, b) => b.ability + b.potential - (a.ability + a.potential))[0] ??
-      pool[0];
+    // 3) 우승팀 소속 선수 중 '이번 대회 실제 활약 점수' 기반으로 MVP 선정 (동일 선수 독식 방지)
+    const mvpPool = [...pool.filter((p) => p.schoolName === championSchool)].sort(
+      (a, b) =>
+        (tournMvpScoreMap.get(b.permanentId) ?? 0) -
+        (tournMvpScoreMap.get(a.permanentId) ?? 0)
+    );
+    const mvp = mvpPool[0] ?? pool[0];
+
+    standouts.sort(
+      (a, b) =>
+        (tournMvpScoreMap.get(b.permanentId) ?? 0) -
+        (tournMvpScoreMap.get(a.permanentId) ?? 0)
+    );
 
     const res: AmateurTournamentResult = {
       id: `ama-tourn-${career.season}-${spec.key}`,
@@ -1533,12 +1678,27 @@ export function advanceAmateurAndOverseasSeasonInPlace(
     }
   }
 
-  // Add incoming fresh HS 1학년 (20명) & College 1학년 (8명)
+  // Add incoming fresh HS 1학년 (20명) & College 1학년 (8명) — 인원이 적은 학교 우선 보충으로 다년차 편중 방지
+  const pickBalancedSchool = (schools: string[], schoolType: '고교' | '대학'): string => {
+    const counts = new Map<string, number>();
+    for (const s of schools) counts.set(s, 0);
+    for (const p of nextProspects) {
+      if (p.schoolType === schoolType && p.careerPath === '재학중' && !p.draftedToTeamId) {
+        counts.set(p.schoolName, (counts.get(p.schoolName) ?? 0) + 1);
+      }
+    }
+    const minCount = Math.min(...counts.values());
+    const candidates = schools.filter((s) => (counts.get(s) ?? 0) <= minCount + 1);
+    return rng.pick(candidates.length > 0 ? candidates : schools);
+  };
+
   for (let i = 0; i < 20; i++) {
-    nextProspects.push(generateVirtualAmateurProspect(career, rng, '고교', 1, newSeason));
+    const school = pickBalancedSchool(KOREAN_HIGH_SCHOOLS, '고교');
+    nextProspects.push(generateVirtualAmateurProspect(career, rng, '고교', 1, newSeason, school));
   }
   for (let i = 0; i < 8; i++) {
-    nextProspects.push(generateVirtualAmateurProspect(career, rng, '대학', 1, newSeason));
+    const school = pickBalancedSchool(KOREAN_UNIVERSITIES, '대학');
+    nextProspects.push(generateVirtualAmateurProspect(career, rng, '대학', 1, newSeason, school));
   }
   state.prospects = nextProspects;
   recomputeProjectedDraftRanksInPlace(state, newSeason);
