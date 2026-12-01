@@ -16,7 +16,7 @@ import {
   evaluatePlayerTradeValuationDetailed,
 } from './franchiseStarEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
-import { recordDraftPickTradeInPlace } from './leagueLifeEngine';
+import { recordDraftPickTradeInPlace, syncActingCaptainInPlace } from './leagueLifeEngine';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { getCurrentCareerDate } from './salaryCapEngine';
 
@@ -41,7 +41,7 @@ function getClubStance(career: CareerSave, teamId: TeamId): '우승도전' | '�
   return '균형운영';
 }
 
-function isPlayerTradeable(career: CareerSave, p: Player): boolean {
+function isBasicTradeEligible(career: CareerSave, p: Player): boolean {
   if (p.category !== '국내') return false;
   if (
     p.rosterTier === '은퇴' ||
@@ -56,12 +56,17 @@ function isPlayerTradeable(career: CareerSave, p: Player): boolean {
   if (p.nationalTeamDuty) return false;
   if (p.signedAsFaSeason === career.season) return false;
   if (p.injury) return false;
+  const legendGate = evaluateLegendTradeAvailability(career, p);
+  if (legendGate.isLegend && !legendGate.available) return false;
+  return true;
+}
+
+function isPlayerTradeable(career: CareerSave, p: Player): boolean {
+  if (!isBasicTradeEligible(career, p)) return false;
   // 모든 10개 구단 프랜차이즈 스타(지수 95+ 포함) 및 차세대 코어(만 23세 이하 & POT 85+)는 자동/AI 제안에서 제외
   const franAssess = evaluateFranchiseStar(career, p);
   if (franAssess.score >= 95 && !p.tradeRequested) return false;
   if (p.age <= 23 && p.potential >= 85 && !p.tradeRequested) return false;
-  const legendGate = evaluateLegendTradeAvailability(career, p);
-  if (legendGate.isLegend && !legendGate.available) return false;
   return true;
 }
 
@@ -138,21 +143,57 @@ export function isIncomingTradeWindowOpen(career: CareerSave): boolean {
   return getTradeWindowStatus(career).isOpen;
 }
 
+function isPendingOfferStillValidAndRealistic(
+  career: CareerSave,
+  o: IncomingTradeOffer
+): boolean {
+  if (o.status !== '대기') return false;
+  if (career.phase === 'REGULAR_SEASON' && career.gamesPlayed > o.expiresRound) return false;
+  if (o.requestPlayerIds.length === 0 || o.offerPlayerIds.length === 0) return false;
+
+  const tradeBlockSet = new Set(career.tradeBlock?.playerIds ?? []);
+  const isTradeBlockOffer = o.id.startsWith('tb-offer-');
+
+  const reqPlayers: Player[] = [];
+  for (const id of o.requestPlayerIds) {
+    const p = career.players[id];
+    if (!p || p.teamId !== career.playerTeamId) return false;
+    const allowByBlock = isTradeBlockOffer || tradeBlockSet.has(id);
+    if (allowByBlock ? !isBasicTradeEligible(career, p) : !isPlayerTradeable(career, p)) {
+      return false;
+    }
+    reqPlayers.push(p);
+  }
+
+  const offPlayers: Player[] = [];
+  for (const id of o.offerPlayerIds) {
+    const p = career.players[id];
+    if (!p || p.teamId !== o.fromTeamId || !isAiOfferablePlayer(career, p)) return false;
+    offPlayers.push(p);
+  }
+
+  // 기존 세이브에 남아 있던 패치 전 비현실 AI 오퍼(에이스·핵심 스타 과다 제시 등) 자동 만료/차단
+  if (!isRealisticAiOfferForTarget(reqPlayers[0], offPlayers, o.aiStance)) return false;
+
+  const reqMarketTotal = reqPlayers.reduce(
+    (s, p) => s + evaluatePlayerTradeValuationDetailed(career, p).marketClubValue,
+    0
+  );
+  const offHomeVals = offPlayers
+    .map((p) => evaluatePlayerTradeValuationDetailed(career, p).homeClubValue)
+    .sort((a, b) => b - a);
+  const weightedOffHomeTotal = offHomeVals.reduce(
+    (s, v, idx) => s + (idx === 0 ? v : Math.round(v * 0.78)),
+    0
+  );
+  if (weightedOffHomeTotal > reqMarketTotal * 1.12 + 4) return false;
+
+  return true;
+}
+
 export function getPendingIncomingTradeOffers(career: CareerSave): IncomingTradeOffer[] {
   const offers = career.incomingTradeOffers ?? [];
-  return offers.filter((o) => {
-    if (o.status !== '대기') return false;
-    if (career.phase === 'REGULAR_SEASON' && career.gamesPlayed > o.expiresRound) return false;
-    const reqOk = o.requestPlayerIds.every((id) => {
-      const p = career.players[id];
-      return p && p.teamId === career.playerTeamId && isPlayerTradeable(career, p);
-    });
-    const offOk = o.offerPlayerIds.every((id) => {
-      const p = career.players[id];
-      return p && p.teamId === o.fromTeamId && isPlayerTradeable(career, p);
-    });
-    return reqOk && offOk;
-  });
+  return offers.filter((o) => isPendingOfferStillValidAndRealistic(career, o));
 }
 
 function craftSingleIncomingOffer(
@@ -385,23 +426,12 @@ export function refreshIncomingTradeOffers(
   ensureDeepFranchiseState(career);
   if (!career.incomingTradeOffers) career.incomingTradeOffers = [];
 
-  // Expire outdated or invalid pending offers
+  // Expire outdated, invalid, or legacy unrealistic pending offers
   for (const o of career.incomingTradeOffers) {
     if (o.status !== '대기') continue;
-    if (!isIncomingTradeWindowOpen(career) || (career.phase === 'REGULAR_SEASON' && career.gamesPlayed > o.expiresRound)) {
+    if (!isIncomingTradeWindowOpen(career) || !isPendingOfferStillValidAndRealistic(career, o)) {
       o.status = '만료';
-      continue;
     }
-    const stillValid =
-      o.requestPlayerIds.every((id) => {
-        const p = career.players[id];
-        return p && p.teamId === career.playerTeamId && isPlayerTradeable(career, p);
-      }) &&
-      o.offerPlayerIds.every((id) => {
-        const p = career.players[id];
-        return p && p.teamId === o.fromTeamId && isPlayerTradeable(career, p);
-      });
-    if (!stillValid) o.status = '만료';
   }
 
   const tradeWin = getTradeWindowStatus(career, dateStr);
@@ -523,6 +553,10 @@ export function acceptIncomingTradeOffer(
     offer.status = '만료';
     throw new Error('트레이드 마감 이후에는 제안을 수락할 수 없습니다.');
   }
+  if (!isPendingOfferStillValidAndRealistic(next, offer)) {
+    offer.status = '만료';
+    throw new Error('현실 KBO 기준 또는 선수 상태 변화로 인해 더 이상 유효하지 않은 트레이드 제안입니다.');
+  }
 
   const compliance = validateTradeCompliance(next, {
     targetTeamId: offer.fromTeamId,
@@ -531,6 +565,14 @@ export function acceptIncomingTradeOffer(
   });
   if (!compliance.valid) {
     throw new Error(compliance.reason ?? 'KBO 트레이드 규정에 위배됩니다.');
+  }
+  for (const pid of [...offer.requestPlayerIds, ...offer.offerPlayerIds]) {
+    const p = next.players[pid];
+    if (!p) continue;
+    const legendGate = evaluateLegendTradeAvailability(next, p);
+    if (legendGate.isLegend && !legendGate.available) {
+      throw new Error(legendGate.reason);
+    }
   }
 
   const myTeamId = next.playerTeamId;
@@ -687,8 +729,13 @@ export function acceptIncomingTradeOffer(
   }
 
   offer.status = '수락';
-  // Expire any other pending offers involving the moved players
+  // Expire any other pending offers involving the moved players & clean up trade block / captains immediately
   const movedSet = new Set([...offer.requestPlayerIds, ...offer.offerPlayerIds]);
+  if (next.tradeBlock?.playerIds?.length) {
+    next.tradeBlock.playerIds = next.tradeBlock.playerIds.filter((id) => !movedSet.has(id));
+  }
+  syncActingCaptainInPlace(next, myTeamId, true);
+  syncActingCaptainInPlace(next, fromTeamId, false);
   for (const other of next.incomingTradeOffers ?? []) {
     if (other.id !== offer.id && other.status === '대기') {
       if (

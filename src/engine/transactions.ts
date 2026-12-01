@@ -2261,6 +2261,36 @@ export function executeTradeProposal(
   draftPickRound?: 1 | 2 | 3 | null,
   forceAcceptCounter = false
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
+  if (givePlayerIds.length === 0 || receivePlayerIds.length === 0) {
+    throw new Error('보낼 선수와 받을 선수를 각각 최소 1명 이상 선택하세요.');
+  }
+  if (givePlayerIds.length > 4 || receivePlayerIds.length > 4) {
+    throw new Error('단일 트레이드에서 구단당 4명을 초과하는 거래는 허용되지 않습니다.');
+  }
+
+  // 역제안 수락(forceAcceptCounter) 경로에서도 KBO 규정·현금 상한·레전드 보호는 반드시 재검증
+  const compliance = validateTradeCompliance(career, {
+    targetTeamId,
+    myPlayerIds: givePlayerIds,
+    theirPlayerIds: receivePlayerIds,
+  });
+  if (!compliance.valid) {
+    throw new Error(compliance.reason ?? 'KBO 트레이드 승인 규정에 위배되어 거래가 차단되었습니다.');
+  }
+  if (cashIncludeBillion > MAX_KBO_TRADE_CASH_BILLION) {
+    throw new Error(
+      `KBO 현실 트레이드 기준상 단일 트레이드 현금 포함 한도는 최대 ${MAX_KBO_TRADE_CASH_BILLION}억 원입니다.`
+    );
+  }
+  for (const pid of [...givePlayerIds, ...receivePlayerIds]) {
+    const p = career.players[pid];
+    if (!p) continue;
+    const legendGate = evaluateLegendTradeAvailability(career, p);
+    if (legendGate.isLegend && !legendGate.available) {
+      throw new Error(legendGate.reason);
+    }
+  }
+
   const evalRes = evaluateTradeProposal(
     career,
     targetTeamId,
@@ -2407,6 +2437,22 @@ export function executeTradeProposal(
   }
   syncActingCaptainInPlace(next, myTeam, true);
   syncActingCaptainInPlace(next, targetTeamId, false);
+
+  // 이적된 선수는 트레이드 블록 및 기존 대기 오퍼에서 즉시 정리
+  const movedSet = new Set([...givePlayerIds, ...receivePlayerIds]);
+  if (next.tradeBlock?.playerIds?.length) {
+    next.tradeBlock.playerIds = next.tradeBlock.playerIds.filter((id) => !movedSet.has(id));
+  }
+  for (const other of next.incomingTradeOffers ?? []) {
+    if (other.status === '대기') {
+      if (
+        other.requestPlayerIds.some((id) => movedSet.has(id)) ||
+        other.offerPlayerIds.some((id) => movedSet.has(id))
+      ) {
+        other.status = '만료';
+      }
+    }
+  }
 
   const giveNames = givePlayerIds.map((id) => career.players[id]?.name).join('·');
   const recNames = receivePlayerIds.map((id) => career.players[id]?.name).join('·');

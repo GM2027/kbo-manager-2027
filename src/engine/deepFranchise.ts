@@ -1381,13 +1381,13 @@ export function computePlayerTradeValue(p: Player): {
   const index = Math.max(15, Math.min(999, Math.round(raw)));
 
   const tierLabel =
-    index >= 580
+    index >= 780
       ? '프랜차이즈 S'
-      : index >= 400
+      : index >= 560
       ? '핵심 주전 A'
-      : index >= 260
+      : index >= 380
       ? '주전급 B'
-      : index >= 140
+      : index >= 220
       ? '유망주/준주전 C'
       : '백업/육성 D';
 
