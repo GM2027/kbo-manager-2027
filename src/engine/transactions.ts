@@ -137,6 +137,7 @@ import {
   processExpiredFaCompensationDeadlinesInPlace,
   reassignNonConflictingUniformNumber,
   runAiClubsOverseasReturneeMarketInPlace,
+  syncEligibleAlumniToOverseasReturnPoolInPlace,
   validateTradeCompliance,
 } from './deepFranchise';
 import {
@@ -4783,8 +4784,9 @@ export function advanceToNextSeason(career: CareerSave): {
   // 웨이버 미영입 자유계약선수 계약 제한 자동 해제 + 장기 미계약 독립리그/은퇴 정리 + 8/1 이후 PS 제한 해제
   unlockUnclaimedFreeAgentsForNewSeasonInPlace(next, nextSeasonNum, `${nextSeasonNum}-03-01`, rng);
 
-  // 아마추어 고교·대학 진급/진로 및 해외파 선수 연차·성적·계약·방출 처리
+  // 아마추어 고교·대학 진급/진로 및 해외파 선수 연차·성적·계약·방출 처리 후 해외 복귀 시장 동기화
   advanceAmateurAndOverseasSeasonInPlace(next, rng);
+  syncEligibleAlumniToOverseasReturnPoolInPlace(next);
 
   // Keep already-completed next-season offseason draft; otherwise create fresh draft with exact reverse order + non-duplicate 1R CB penalties
   resetUlsanWhalesForNewSeason(next, nextSeasonNum);

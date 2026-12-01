@@ -52,6 +52,10 @@ import {
   archiveOverseasSeasonByLevelInPlace,
   determineInitialOverseasLeague,
   ensureOverseasProgressionFieldsInPlace,
+  evaluateCompletedOverseasSeason,
+  executeMlbClubTransferInPlace,
+  inferClubRosterCompetition,
+  normalizeOverseasLeagueLevel,
   processBiweeklyOverseasProgressionInPlace,
 } from './overseasProgressionEngine';
 import { SeededRng } from './rng';
@@ -870,6 +874,16 @@ export function completeOverseasReturnToKboInPlace(
   ensurePlayerOotpRatingsInPlace(player);
   syncSeasonRookieEligibilityInPlace(career);
 
+  // 해외파 상태 종료 전 직전 소속 리그·구단 라벨 보존
+  const prevClubLabel =
+    ov.clubName && ov.clubName !== 'FA/방출'
+      ? ov.clubName
+      : (ov.seasonHistory.find((h) => h.clubName && h.clubName !== 'FA/방출')?.clubName ?? '해외 구단');
+  const prevLeagueLabel =
+    ov.league && ov.league !== 'FA/방출'
+      ? normalizeOverseasLeagueLevel(ov.league)
+      : (ov.mlbDebutSeason ? 'MLB' : (ov.seasonHistory[0]?.league ?? 'AAA'));
+
   // 해외파 상태 자동 종료 및 KBO 선수 연결
   ov.status = 'KBO복귀완료';
   ov.league = 'FA/방출';
@@ -878,8 +892,9 @@ export function completeOverseasReturnToKboInPlace(
     date: refIso,
     season: career.season,
     eventType: 'KBO복귀',
-    fromClub: ov.clubName,
+    fromClub: prevClubLabel,
     toClub: KBO_TEAMS[teamId].name,
+    fromLeague: prevLeagueLabel,
     note: `${KBO_TEAMS[teamId].name} ${years}년 총액 ${totalBillion}억 원 복귀 계약`,
   });
 
@@ -907,7 +922,7 @@ export function completeOverseasReturnToKboInPlace(
       playerId: player.id,
       playerName: ov.name,
       position: ov.position,
-      previousTeamLabel: `${ov.league} ${ov.clubName}`,
+      previousTeamLabel: `${prevLeagueLabel} ${prevClubLabel}`,
       acquiringTeamId: teamId,
       contractAmountLabel: `${years}년 ${totalBillion}억 원`,
       note: opts.notePrefix ?? '해외파 KBO 복귀',
@@ -919,7 +934,7 @@ export function completeOverseasReturnToKboInPlace(
     date: refIso,
     category: '이적·계약',
     headline: `[국내 복귀 확정] ${KBO_TEAMS[teamId].shortName}, 해외파 ${ov.name}과 ${years}년 ${totalBillion}억 원 복귀 계약`,
-    body: `${ov.clubName}에서 활약한 ${ov.name}(${ov.position}) 선수가 KBO 구단 ${KBO_TEAMS[teamId].name} 복귀 및 1군 합류를 확정했습니다.`,
+    body: `${prevClubLabel}(${prevLeagueLabel})에서 활약한 ${ov.name}(${ov.position}) 선수가 KBO 구단 ${KBO_TEAMS[teamId].name} 복귀 및 1군 합류를 확정했습니다.`,
     teamId,
     isHighlight: true,
   });
@@ -1530,18 +1545,82 @@ export function advanceAmateurAndOverseasSeasonInPlace(
   state.prospects = nextProspects;
   recomputeProjectedDraftRanksInPlace(state, newSeason);
 
-  // 3) Advance Overseas Players (archive level-separated seasonHistory, keep careerStatsByLevel, age +1, growth/decline, contracts, releases, Article 107)
+  // 3) Advance Overseas Players (evaluate previous season performance -> archive -> MLB trades, minor demotions, FA transfers, releases & KBO returns)
+  const markOverseasReleased = (
+    ov: OverseasPlayerRecord,
+    endDate: string,
+    reasonNote: string,
+    headline: string,
+    bodyPrefix: string
+  ) => {
+    const oldClub = ov.clubName;
+    const oldLeague = normalizeOverseasLeagueLevel(ov.league);
+    ov.league = 'FA/방출';
+    ov.status = '방출대기';
+    ov.contractYearsRemaining = 0;
+    ov.overseasContractEndDate = endDate;
+    if (ov.originCategory === '아마추어직행') {
+      const eligDate = addYearsIso(endDate, 2);
+      ov.domesticEligibleDate = eligDate;
+      ov.returnRestrictionActive = compareIsoDate(isoDate, eligDate) < 0;
+      ov.returnRestrictionNote = `해외 계약 종료(${endDate}) — KBO 규약 제107조 2년 제한 적용 (국내 계약·드래프트 가능일: ${eligDate})`;
+    } else {
+      ov.domesticEligibleDate = isoDate;
+      ov.returnRestrictionActive = false;
+      ov.returnRestrictionNote = `해외 계약 종료(${endDate}) — KBO 원소속 구단(${ov.originalKboTeamId ? KBO_TEAMS[ov.originalKboTeamId].shortName : '자유'}) 복귀 가능`;
+    }
+    ov.transferHistory.unshift({
+      date: endDate,
+      season: prevSeason,
+      eventType: '방출',
+      fromClub: oldClub === 'FA/방출' ? 'FA/방출' : `${oldClub} (${oldLeague})`,
+      toClub: 'FA/방출',
+      fromLeague: oldLeague,
+      toLeague: 'FA/방출',
+      note: `${reasonNote} (${ov.returnRestrictionNote})`,
+    });
+    pushNewsSafe(career, {
+      date: isoDate,
+      category: 'MLB소식',
+      headline,
+      body: `${bodyPrefix} ${ov.returnRestrictionNote}`,
+      isHighlight: true,
+    });
+  };
+
   for (const ov of state.overseasPlayers) {
     if (ov.status === '은퇴' || ov.status === 'KBO복귀완료') continue;
+
+    // 직전 시즌 성적 평가 (아카이브 전에 반드시 측정!)
+    const prevEval = evaluateCompletedOverseasSeason(ov);
+    const prevNormLeague = normalizeOverseasLeagueLevel(ov.league);
+
+    if (
+      prevEval.grade === '부진' ||
+      prevEval.grade === '극심부진' ||
+      (ov.originCategory !== '아마추어직행' &&
+        prevNormLeague !== 'MLB' &&
+        prevNormLeague !== 'FA/방출' &&
+        prevEval.grade !== '호성적')
+    ) {
+      ov.slumpSeasonsCount = (ov.slumpSeasonsCount ?? 0) + 1;
+    } else if (prevEval.playedMlb && (prevEval.grade === '호성적' || prevEval.grade === '무난')) {
+      ov.slumpSeasonsCount = 0;
+    }
 
     archiveOverseasSeasonByLevelInPlace(ov, newSeason);
     syncEntityAgeInPlace(ov, isoDate);
 
-    // Growth / aging identical philosophy to domestic players
+    // 성장 / 노쇠화 + 직전 시즌 활약도 반영
     if (ov.age <= 25 && ov.ability < ov.potential) {
       ov.ability = Math.min(ov.potential, ov.ability + rng.int(1, 4));
     } else if (ov.age >= 33) {
       ov.ability = Math.max(55, ov.ability - rng.int(1, 3));
+    }
+    if (prevEval.playedMlb && prevEval.grade === '호성적' && ov.age <= 31) {
+      ov.ability = Math.min(ov.potential, ov.ability + 1);
+    } else if (prevEval.grade === '극심부진') {
+      ov.ability = Math.max(58, ov.ability - (ov.age >= 31 ? 2 : 1));
     }
 
     // Retirement check
@@ -1564,73 +1643,253 @@ export function advanceAmateurAndOverseasSeasonInPlace(
       continue;
     }
 
-    // Contract countdown & expiration / release / re-signing
+    // Contract countdown
     if (ov.contractYearsRemaining > 0) {
       ov.contractYearsRemaining = Math.max(0, ov.contractYearsRemaining - 1);
     }
 
-    if (ov.contractYearsRemaining === 0 && ov.status === '현역') {
-      const keepAbroad =
-        (ov.league === 'MLB' && ov.ability >= 77) ||
-        (ov.age <= 24 && ov.potential >= 80 && rng.next() < 0.7);
-      if (keepAbroad) {
-        const extYears = ov.age >= 33 ? 1 : rng.int(1, 3);
-        ov.contractYearsRemaining = extYears;
-        const newClub = rng.next() < 0.55 ? ov.clubName : rng.pick(MLB_30_CLUBS_SEED).clubName;
-        const moved = newClub !== ov.clubName;
-        const oldClub = ov.clubName;
-        ov.clubName = newClub;
-        ov.currentSeasonStats.clubName = newClub;
-        ov.overseasContractEndDate = undefined;
-        ov.domesticEligibleDate = undefined;
-        ov.returnRestrictionActive = false;
-        ov.transferHistory.unshift({
-          date: isoDate,
-          season: newSeason,
-          eventType: moved ? '이적' : '재계약',
-          fromClub: oldClub,
-          toClub: newClub,
-          note: `${newClub} ${extYears}년 ${moved ? 'FA 이적' : '재계약'} (국내 복귀 자격 재검토)`,
-        });
-        if (moved) {
+    const endDate = `${prevSeason}-11-05`;
+
+    // =========================================================================
+    // PATH A: 계약 잔여 현역 선수 -> 부진 시 마이너 강등/논텐더/옵트아웃 + MLB 윈터미팅 트레이드
+    // =========================================================================
+    if (ov.contractYearsRemaining > 0 && ov.status === '현역' && ov.league !== 'FA/방출') {
+      const curLv = normalizeOverseasLeagueLevel(ov.league);
+      const isStrugglingMlb =
+        curLv === 'MLB' &&
+        (prevEval.grade === '극심부진' ||
+          (prevEval.grade === '부진' &&
+            ((ov.slumpSeasonsCount ?? 0) >= 2 || ov.rosterCompetition === '치열')));
+
+      if (isStrugglingMlb) {
+        const canOptionToAaa =
+          (ov.minorOptionsRemaining ?? 0) > 0 || ov.contractType !== '메이저보장';
+        if (canOptionToAaa) {
+          if ((ov.minorOptionsRemaining ?? 0) > 0) {
+            ov.minorOptionsRemaining = Math.max(0, (ov.minorOptionsRemaining ?? 1) - 1);
+          }
+          ov.league = 'AAA';
+          ov.daysAtCurrentLevel = 0;
+          ov.seasonStatsByLevel = {
+            AAA: {
+              ...ov.currentSeasonStats,
+              season: newSeason,
+              league: 'AAA',
+              clubName: ov.clubName,
+              g: 0,
+            },
+          };
+          ov.currentSeasonStats = { ...ov.seasonStatsByLevel.AAA! };
+          ov.transferHistory.unshift({
+            date: isoDate,
+            season: newSeason,
+            eventType: '강등',
+            fromClub: `${ov.clubName} (MLB)`,
+            toClub: `${ov.clubName} (AAA)`,
+            fromLeague: 'MLB',
+            toLeague: 'AAA',
+            note: `전 시즌 부진(${prevEval.summary}) 여파로 스프링캠프 마이너(AAA) 배정`,
+          });
           pushNewsSafe(career, {
             date: isoDate,
             category: 'MLB소식',
-            headline: `[해외파 FA 이적] ${ov.name}, ${oldClub} 떠나 ${newClub}과 ${extYears}년 계약`,
-            body: `${ov.name}(${ov.position}) 선수가 ${newClub}과 ${extYears}년 계약을 체결하며 해외 커리어를 이어갑니다.`,
+            headline: `[마이너리그 배정] ${ov.name}(${ov.clubName}), 부진 여파로 AAA에서 시즌 출발`,
+            body: `전 시즌 ${prevEval.summary}로 고전한 ${ov.name}(${ov.position}) 선수가 ${newSeason}시즌을 트리플A(AAA)에서 시작합니다.`,
+            isHighlight: true,
+          });
+        } else if (
+          (ov.slumpSeasonsCount ?? 0) >= 2 ||
+          (prevEval.grade === '극심부진' && ov.annualSalaryUsdThousands <= 9000 && rng.next() < 0.62)
+        ) {
+          markOverseasReleased(
+            ov,
+            endDate,
+            `${ov.clubName} 성적 부진(${prevEval.summary}) 논텐더·방출`,
+            `[MLB 논텐더·방출] ${ov.name}(전 ${ov.clubName}), 성적 부진 결별 — KBO 복귀·타팀 이적 주목`,
+            `전 시즌 ${prevEval.summary}로 부진했던 ${ov.name}(${ov.age}세 · ${ov.position}) 선수가 ${ov.clubName}와 결별했습니다.`
+          );
+        } else if (rng.next() < 0.48) {
+          // 고액 보장 스타 부진 시 타 구단으로 분위기 쇄신 트레이드
+          const destPool = MLB_30_CLUBS_SEED.filter((c) => c.clubName !== ov.clubName);
+          const newClub = rng.pick(destPool).clubName;
+          const oldClub = ov.clubName;
+          executeMlbClubTransferInPlace(career, ov, rng, newClub, isoDate, {
+            eventType: '트레이드',
+            targetLeague: 'MLB',
+            note: `전 시즌 부진(${prevEval.summary}) 후 ${oldClub} → ${newClub} 분위기 쇄신 트레이드`,
+            headline: `[MLB 윈터미팅 트레이드] ${ov.name}, ${oldClub} 떠나 ${newClub}에서 반등 도전`,
+            body: `전 시즌 ${prevEval.summary}로 아쉬움을 남긴 ${ov.name}(${ov.position}) 선수가 트레이드를 통해 ${newClub} 유니폼을 입고 재기에 나섭니다.`,
+            isHighlight: true,
+          });
+        }
+      } else if (
+        curLv !== 'MLB' &&
+        ov.originCategory !== '아마추어직행' &&
+        ((ov.slumpSeasonsCount ?? 0) >= 2 ||
+          (prevEval.grade === '극심부진' && ov.age >= 30))
+      ) {
+        // KBO 출신이 마이너리그에서 2시즌 이상 정체/부진 시 상호 계약 해지(옵트아웃)로 KBO 복귀 추진
+        const optOutProb = (ov.slumpSeasonsCount ?? 0) >= 2 ? 0.65 : 0.48;
+        if (rng.next() < optOutProb) {
+          markOverseasReleased(
+            ov,
+            endDate,
+            `${ov.clubName}(${curLv}) 마이너 장기 정체 옵트아웃/계약 해지 (${prevEval.summary})`,
+            `[해외파 KBO 복귀 추진] ${ov.name}, ${ov.clubName}(${curLv}) 결별 후 국내 복귀 가닥`,
+            `${ov.clubName} 산하 ${curLv}에서 빅리그 승격에 어려움을 겪은 ${ov.name}(${ov.age}세 · ${ov.position}) 선수가 옵트아웃을 행사해 KBO 복귀를 추진합니다.`
+          );
+        }
+      }
+
+      // 여전히 계약 잔여 현역인 선수: MLB 윈터미팅 트레이드 검토
+      if (ov.status === '현역') {
+        const afterLv = normalizeOverseasLeagueLevel(ov.league);
+        if (afterLv !== 'FA/방출') {
+          const blockedAaa =
+            afterLv === 'AAA' && ov.rosterCompetition === '치열' && ov.ability >= 75;
+          const winterTradeProb = blockedAaa
+            ? 0.24
+            : ov.contractYearsRemaining === 1
+              ? 0.17
+              : 0.09;
+          if (rng.next() < winterTradeProb) {
+            const destPool = blockedAaa
+              ? MLB_30_CLUBS_SEED.filter(
+                  (c) => c.clubName !== ov.clubName && inferClubRosterCompetition(c.clubName) !== '치열'
+                )
+              : MLB_30_CLUBS_SEED.filter((c) => c.clubName !== ov.clubName);
+            const newClub = rng.pick(destPool.length > 0 ? destPool : MLB_30_CLUBS_SEED.filter((c) => c.clubName !== ov.clubName)).clubName;
+            const oldClub = ov.clubName;
+            const nextTier = blockedAaa && ov.ability >= 77 ? 'MLB' : (afterLv as 'MLB' | 'AAA' | 'AA' | 'High-A' | 'Single-A' | 'Rookie');
+            executeMlbClubTransferInPlace(career, ov, rng, newClub, isoDate, {
+              eventType: '트레이드',
+              targetLeague: nextTier,
+              note: `MLB 윈터미팅 트레이드 (${oldClub} ${afterLv} → ${newClub} ${nextTier})`,
+              headline: `[MLB 윈터미팅 트레이드] ${ov.name}, ${oldClub} → ${newClub}(${nextTier}) 전격 이적`,
+              body: `${ov.name}(${ov.position} · 만 ${ov.age}세) 선수가 오프시즌 트레이드로 ${oldClub}을 떠나 ${newClub}(${nextTier})에 새 둥지를 틀었습니다.`,
+              isHighlight: afterLv === 'MLB' || nextTier === 'MLB',
+            });
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // PATH B: 계약 만료 현역 선수 -> 성적 기반 MLB FA 타팀 이적 / 마이너 재도전 / KBO 복귀 결정
+    // =========================================================================
+    if (ov.contractYearsRemaining === 0 && ov.status === '현역') {
+      const curLv = normalizeOverseasLeagueLevel(ov.league);
+      const goodMlbYear =
+        curLv === 'MLB' &&
+        (prevEval.grade === '호성적' ||
+          prevEval.grade === '무난' ||
+          (prevEval.grade === '표본부족' && ov.ability >= 80));
+
+      if (goodMlbYear && ov.ability >= 75) {
+        // 호성적/무난 MLB 시즌 -> 높은 확률로 MLB FA 다년/단년 계약 (단, 65%는 MLB 타 구단 이적!)
+        const kboHomeReturnRoll =
+          ov.originCategory !== '아마추어직행' && ov.age >= 33
+            ? 0.22
+            : ov.originCategory !== '아마추어직행' && prevEval.grade === '무난' && ov.age >= 32
+              ? 0.10
+              : 0.02;
+        if (rng.next() < kboHomeReturnRoll) {
+          markOverseasReleased(
+            ov,
+            endDate,
+            `${ov.clubName} 계약 만료 후 KBO 복귀 의사 표명 (${prevEval.summary})`,
+            `[해외파 국내 복귀 선언] ${ov.name}(전 ${ov.clubName}), MLB FA 대신 KBO 복귀 가닥`,
+            `${ov.clubName}와 계약이 만료된 ${ov.name}(${ov.age}세 · ${ov.position}) 선수가 국내 무대 복귀를 타진하고 있습니다.`
+          );
+        } else {
+          const extYears =
+            prevEval.grade === '호성적' && ov.age <= 30
+              ? rng.int(3, 5)
+              : ov.age >= 33
+                ? rng.int(1, 2)
+                : rng.int(2, 4);
+          const newSalaryK = Math.round(
+            Math.max(
+              2500,
+              (ov.ability - 72) * (prevEval.grade === '호성적' ? 1450 : 950) + rng.int(-800, 1200)
+            )
+          );
+          const otherClubs = MLB_30_CLUBS_SEED.filter((c) => c.clubName !== ov.clubName);
+          const moved = rng.next() < 0.65;
+          const newClub = moved ? rng.pick(otherClubs).clubName : ov.clubName;
+          const oldClub = ov.clubName;
+          const totalM = ((newSalaryK * extYears) / 1000).toFixed(1);
+          executeMlbClubTransferInPlace(career, ov, rng, newClub, isoDate, {
+            eventType: moved ? '이적' : '재계약',
+            targetLeague: 'MLB',
+            contractYearsRemaining: extYears,
+            annualSalaryUsdThousands: newSalaryK,
+            contractType: '메이저보장',
+            minorOptionsRemaining: ov.age >= 29 || newSalaryK >= 8000 ? 0 : 1,
+            note: `${newClub} MLB ${extYears}년 총액 $${totalM}M ${moved ? 'FA 이적' : '재계약'} (${prevEval.summary})`,
+            headline: moved
+              ? `[MLB FA 이적] ${ov.name}, ${oldClub} 떠나 ${newClub}과 ${extYears}년 $${totalM}M 계약`
+              : `[MLB FA 재계약] ${ov.name}, ${newClub}과 ${extYears}년 $${totalM}M 잔류 합의`,
+            body: `전 시즌 ${prevEval.summary}를 기록한 ${ov.name}(${ov.position}) 선수가 ${newClub}과 ${extYears}년 총액 $${totalM}만 달러 규모의 메이저 계약을 체결했습니다.`,
+            isHighlight: true,
           });
         }
       } else {
-        // Released from overseas club -> record overseasContractEndDate & Article 107 domesticEligibleDate (+2 years for amateur-direct)
-        const endDate = `${prevSeason}-11-01`;
-        ov.league = 'FA/방출';
-        ov.status = '방출대기';
-        ov.overseasContractEndDate = endDate;
+        // 부진한 MLB 시즌 또는 마이너리그(AAA/AA)에서 계약 만료 -> KBO 복귀 vs MLB 타 구단 스플릿/마이너 재도전
+        let releaseToKboProb = 0.45;
         if (ov.originCategory === '아마추어직행') {
-          const eligDate = addYearsIso(endDate, 2);
-          ov.domesticEligibleDate = eligDate;
-          ov.returnRestrictionActive = compareIsoDate(isoDate, eligDate) < 0;
-          ov.returnRestrictionNote = `해외 계약 종료(${endDate}) — KBO 규약 제107조 2년 제한 적용 (국내 계약·드래프트 가능일: ${eligDate})`;
+          releaseToKboProb =
+            ov.age <= 25 && ov.potential >= 80 && prevEval.grade !== '극심부진' ? 0.25 : 0.65;
         } else {
-          ov.domesticEligibleDate = isoDate;
-          ov.returnRestrictionActive = false;
-          ov.returnRestrictionNote = `해외 계약 종료(${endDate}) — KBO 원소속 구단(${ov.originalKboTeamId ? KBO_TEAMS[ov.originalKboTeamId].shortName : '자유'}) 복귀 가능`;
+          if (prevEval.grade === '극심부진' || (ov.slumpSeasonsCount ?? 0) >= 2) {
+            releaseToKboProb = 0.68;
+          } else if (prevEval.grade === '부진' && ov.age >= 31) {
+            releaseToKboProb = 0.55;
+          } else if (prevEval.grade === '부진') {
+            releaseToKboProb = 0.42;
+          } else {
+            releaseToKboProb = 0.28;
+          }
         }
-        ov.transferHistory.unshift({
-          date: endDate,
-          season: prevSeason,
-          eventType: '방출',
-          fromClub: ov.clubName,
-          toClub: 'FA/방출',
-          note: `${ov.clubName} 계약 만료/방출 (${ov.returnRestrictionNote})`,
-        });
-        pushNewsSafe(career, {
-          date: isoDate,
-          category: 'MLB소식',
-          headline: `[해외 구단 방출] ${ov.name}(전 ${ov.clubName}) 계약 종료 — 국내 복귀 여부 주목`,
-          body: `${ov.name}(${ov.age}세 · ${ov.position}) 선수가 ${ov.clubName}와 결별했습니다. ${ov.returnRestrictionNote}`,
-          isHighlight: true,
-        });
+
+        if (rng.next() < releaseToKboProb) {
+          markOverseasReleased(
+            ov,
+            endDate,
+            `${ov.clubName} 계약 만료·방출 (${prevEval.summary})`,
+            `[해외 구단 결별] ${ov.name}(전 ${ov.clubName}), 계약 종료 — KBO 복귀 여부 주목`,
+            `전 시즌 ${prevEval.summary}를 기록한 ${ov.name}(${ov.age}세 · ${ov.position}) 선수가 ${ov.clubName}와 결별했습니다.`
+          );
+        } else {
+          // MLB 타 구단 스플릿/마이너 1년 재도전 계약
+          const preferred = MLB_30_CLUBS_SEED.filter(
+            (c) => c.clubName !== ov.clubName && inferClubRosterCompetition(c.clubName) !== '치열'
+          );
+          const moved = rng.next() < 0.78;
+          const newClub = moved
+            ? rng.pick(preferred.length > 0 ? preferred : MLB_30_CLUBS_SEED.filter((c) => c.clubName !== ov.clubName)).clubName
+            : ov.clubName;
+          const oldClub = ov.clubName;
+          const targetLv: 'MLB' | 'AAA' | 'AA' =
+            ov.ability >= 80 && prevEval.grade !== '극심부진' && inferClubRosterCompetition(newClub) === '여유'
+              ? 'MLB'
+              : ov.ability >= 71
+                ? 'AAA'
+                : 'AA';
+          const reboundSalaryK = targetLv === 'MLB' ? rng.int(1800, 3500) : rng.int(450, 1200);
+          executeMlbClubTransferInPlace(career, ov, rng, newClub, isoDate, {
+            eventType: moved ? '이적' : '재계약',
+            targetLeague: targetLv,
+            contractYearsRemaining: 1,
+            annualSalaryUsdThousands: reboundSalaryK,
+            contractType: targetLv === 'MLB' ? '스플릿' : '마이너계약',
+            minorOptionsRemaining: 2,
+            note: `${newClub}(${targetLv}) 1년 스플릿·마이너 재도전 계약 (${prevEval.summary})`,
+            headline: `[MLB 재도전 이적] ${ov.name}, ${oldClub} 떠나 ${newClub}(${targetLv})과 1년 계약`,
+            body: `전 시즌 ${prevEval.summary}로 아쉬웠던 ${ov.name}(${ov.position}) 선수가 ${newClub} 산하 ${targetLv}에서 빅리그 재도전에 나섭니다.`,
+            isHighlight: true,
+          });
+        }
       }
     }
 
@@ -1639,28 +1898,51 @@ export function advanceAmateurAndOverseasSeasonInPlace(
       ov.returnRestrictionActive = compareIsoDate(isoDate, ov.domesticEligibleDate) < 0;
     }
 
-    // Automatic offseason KBO return for released KBO alumni belonging to AI clubs
-    // (user club alumni remain available for user GM decision in '국내 복귀 · 제107조')
-    if (
-      ov.status === '방출대기' &&
-      ov.originCategory !== '아마추어직행' &&
-      !ov.returnRestrictionActive &&
-      ov.originalKboTeamId &&
-      ov.originalKboTeamId !== career.playerTeamId &&
-      ov.ability >= 66 &&
-      ov.age <= 37 &&
-      rng.next() < 0.75
-    ) {
-      const returnTeamId = ov.originalKboTeamId;
-      const years = ov.age >= 34 ? 2 : 4;
-      const annualBillion = Math.max(4, Math.min(28, Number(((ov.ability - 62) * 0.85).toFixed(1))));
-      completeOverseasReturnToKboInPlace(career, ov, returnTeamId, {
-        years,
-        annualBillion,
-        signingBonusBillion: Number((annualBillion * 0.4).toFixed(1)),
-        isoDate,
-        notePrefix: '해외파 원소속 자동 복귀',
-      });
+    // =========================================================================
+    // PATH C: 방출대기 선수 -> AI 원소속 구단 KBO 자동 복귀 (또는 젊은 선수의 막판 MLB 마이너 계약)
+    //   (사용자 구단 원소속 해외파는 '국내 복귀 · 제107조' 및 '해외 복귀 시장'에서 사용자가 직접 영입!)
+    // =========================================================================
+    if (ov.status === '방출대기') {
+      if (
+        ov.originCategory !== '아마추어직행' &&
+        !ov.returnRestrictionActive &&
+        ov.originalKboTeamId &&
+        ov.originalKboTeamId !== career.playerTeamId &&
+        ov.ability >= 66 &&
+        ov.age <= 37
+      ) {
+        const lateMlbChance =
+          ov.age <= 30 && ov.ability >= 77 && (ov.slumpSeasonsCount ?? 0) <= 1 ? 0.18 : 0;
+        if (lateMlbChance > 0 && rng.next() < lateMlbChance) {
+          const destPool = MLB_30_CLUBS_SEED.filter(
+            (c) => c.clubName !== ov.clubName && inferClubRosterCompetition(c.clubName) !== '치열'
+          );
+          const newClub = rng.pick(destPool.length > 0 ? destPool : MLB_30_CLUBS_SEED).clubName;
+          executeMlbClubTransferInPlace(career, ov, rng, newClub, isoDate, {
+            eventType: '재계약',
+            targetLeague: 'AAA',
+            contractYearsRemaining: 1,
+            annualSalaryUsdThousands: 900,
+            contractType: '마이너계약',
+            minorOptionsRemaining: 2,
+            note: `방출 후 ${newClub}(AAA) 스프링캠프 초청 마이너 계약`,
+            headline: `[MLB 마이너 계약] ${ov.name}, ${newClub}(AAA) 초청선수로 빅리그 재도전`,
+            body: `방출 신분이던 ${ov.name}(${ov.position}) 선수가 ${newClub}과 마이너리그 계약을 맺고 재도전을 선택했습니다.`,
+            isHighlight: false,
+          });
+        } else if (rng.next() < (ov.age >= 31 || (ov.slumpSeasonsCount ?? 0) >= 2 ? 0.95 : 0.82)) {
+          const returnTeamId = ov.originalKboTeamId;
+          const years = ov.age >= 34 ? 2 : 4;
+          const annualBillion = Math.max(4, Math.min(28, Number(((ov.ability - 62) * 0.85).toFixed(1))));
+          completeOverseasReturnToKboInPlace(career, ov, returnTeamId, {
+            years,
+            annualBillion,
+            signingBonusBillion: Number((annualBillion * 0.4).toFixed(1)),
+            isoDate,
+            notePrefix: '해외파 원소속 자동 복귀',
+          });
+        }
+      }
     }
   }
 }

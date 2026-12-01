@@ -374,6 +374,203 @@ function pushOverseasNews(
 }
 
 /**
+ * 해외파 당해 시즌 컨디션/폼 편차 산출 (현실적인 슬럼프 시즌 ~24%, 커리어하이 ~20%, 보통 ~56%)
+ */
+export function rollOverseasSeasonFormOffset(
+  ov: OverseasPlayerRecord,
+  rng: SeededRng
+): number {
+  const slumpProb =
+    ov.age >= 32
+      ? 0.34
+      : ov.rosterCompetition === '치열'
+        ? 0.28
+        : 0.24;
+  const hotProb = ov.age <= 28 ? 0.22 : 0.16;
+  const r = rng.next();
+  if (r < slumpProb) {
+    // 부진 시즌 (-1.05 ~ -1.80)
+    return Number((-1.05 - rng.next() * 0.75).toFixed(2));
+  }
+  if (r < slumpProb + hotProb) {
+    // 커리어하이 / 호성적 시즌 (+0.70 ~ +1.35)
+    return Number((0.7 + rng.next() * 0.65).toFixed(2));
+  }
+  // 일반 시즌 (-0.55 ~ +0.55)
+  return Number(((rng.next() - 0.5) * 1.1).toFixed(2));
+}
+
+export interface CompletedOverseasSeasonEval {
+  grade: '호성적' | '무난' | '부진' | '극심부진' | '표본부족';
+  playedMlb: boolean;
+  primaryLevel: OverseasLeagueLevel;
+  summary: string;
+}
+
+/**
+ * 시즌 종료 직전(아카이브 전) 해외파 선수의 해당 시즌 성적 평가
+ */
+export function evaluateCompletedOverseasSeason(
+  ov: OverseasPlayerRecord
+): CompletedOverseasSeasonEval {
+  const byLevel = ov.seasonStatsByLevel ?? {};
+  const mlbLine = byLevel.MLB;
+  const aaaLine = byLevel.AAA;
+  const activeNorm = normalizeOverseasLeagueLevel(ov.league);
+  const activeLine = byLevel[activeNorm] ?? ov.currentSeasonStats;
+
+  const hasMlbSample =
+    mlbLine &&
+    (ov.role === '타자'
+      ? (mlbLine.pa ?? (mlbLine.g ?? 0) * 3.8) >= 45
+      : (mlbLine.ip ?? 0) >= 14);
+  const primaryLine = hasMlbSample ? mlbLine! : (aaaLine && (aaaLine.g ?? 0) >= 15 ? aaaLine : activeLine);
+  const primaryLevel = primaryLine ? normalizeOverseasLeagueLevel(primaryLine.league) : activeNorm;
+  const playedMlb = Boolean(hasMlbSample);
+
+  if (!primaryLine || (primaryLine.g ?? 0) < 8) {
+    return {
+      grade: '표본부족',
+      playedMlb,
+      primaryLevel,
+      summary: `${primaryLevel} 출전 표본 부족`,
+    };
+  }
+
+  if (ov.role === '타자') {
+    const avg = primaryLine.avg ?? 0;
+    const ops = primaryLine.ops ?? 0;
+    const hr = primaryLine.hr ?? 0;
+    const summary = `${primaryLevel} ${primaryLine.g}G 타율 ${avg.toFixed(3)} ${hr}HR OPS ${ops.toFixed(3)}`;
+    if (playedMlb) {
+      if (ops >= 0.785) return { grade: '호성적', playedMlb, primaryLevel, summary };
+      if (ops >= 0.670) return { grade: '무난', playedMlb, primaryLevel, summary };
+      if (ops >= 0.610) return { grade: '부진', playedMlb, primaryLevel, summary };
+      return { grade: '극심부진', playedMlb, primaryLevel, summary };
+    }
+    if (ops >= 0.835) return { grade: '호성적', playedMlb, primaryLevel, summary };
+    if (ops >= 0.705) return { grade: '무난', playedMlb, primaryLevel, summary };
+    if (ops >= 0.640) return { grade: '부진', playedMlb, primaryLevel, summary };
+    return { grade: '극심부진', playedMlb, primaryLevel, summary };
+  }
+
+  const ip = primaryLine.ip ?? 0;
+  const era = primaryLine.era ?? 4.2;
+  const whip = primaryLine.whip ?? 1.3;
+  const summary = `${primaryLevel} ${primaryLine.g}G ${ip.toFixed(1)}IP ERA ${era.toFixed(2)} WHIP ${whip.toFixed(2)}`;
+  if (playedMlb) {
+    if (era <= 3.55 && whip <= 1.22) return { grade: '호성적', playedMlb, primaryLevel, summary };
+    if (era <= 4.45) return { grade: '무난', playedMlb, primaryLevel, summary };
+    if (era <= 5.30) return { grade: '부진', playedMlb, primaryLevel, summary };
+    return { grade: '극심부진', playedMlb, primaryLevel, summary };
+  }
+  if (era <= 3.40) return { grade: '호성적', playedMlb, primaryLevel, summary };
+  if (era <= 4.35) return { grade: '무난', playedMlb, primaryLevel, summary };
+  if (era <= 5.25) return { grade: '부진', playedMlb, primaryLevel, summary };
+  return { grade: '극심부진', playedMlb, primaryLevel, summary };
+}
+
+/**
+ * MLB 구단 간 트레이드 · 웨이버 클레임 · FA 이적 공용 처리
+ */
+export function executeMlbClubTransferInPlace(
+  career: CareerSave,
+  ov: OverseasPlayerRecord,
+  rng: SeededRng,
+  newClub: string,
+  isoDate: string,
+  opts: {
+    eventType: '트레이드' | '이적' | '재계약';
+    targetLeague?: OverseasCanonicalTier;
+    contractYearsRemaining?: number;
+    annualSalaryUsdThousands?: number;
+    contractType?: NonNullable<OverseasPlayerRecord['contractType']>;
+    minorOptionsRemaining?: number;
+    note: string;
+    headline: string;
+    body: string;
+    isHighlight?: boolean;
+  }
+): void {
+  const oldClub = ov.clubName;
+  const oldLeague = normalizeOverseasLeagueLevel(ov.league);
+  const nextLeague: OverseasLeagueLevel = opts.targetLeague ?? oldLeague;
+
+  ov.clubName = newClub;
+  ov.league = nextLeague;
+  ov.rosterCompetition = inferClubRosterCompetition(newClub);
+  if (opts.contractYearsRemaining !== undefined) {
+    ov.contractYearsRemaining = opts.contractYearsRemaining;
+  }
+  if (opts.annualSalaryUsdThousands !== undefined) {
+    ov.annualSalaryUsdThousands = opts.annualSalaryUsdThousands;
+  }
+  if (opts.contractType !== undefined) {
+    ov.contractType = opts.contractType;
+  }
+  if (opts.minorOptionsRemaining !== undefined) {
+    ov.minorOptionsRemaining = opts.minorOptionsRemaining;
+  }
+  ov.status = '현역';
+  ov.overseasContractEndDate = undefined;
+  ov.domesticEligibleDate = undefined;
+  ov.returnRestrictionActive = false;
+  ov.lastMovementDate = isoDate;
+  if (nextLeague !== oldLeague) {
+    ov.daysAtCurrentLevel = 0;
+  }
+  if (nextLeague === 'MLB' && !ov.mlbDebutSeason) {
+    ov.mlbDebutSeason = career.season;
+  }
+
+  // 새 팀 이적 시 환경 변화로 컨디션 재설정 (약간 긍정 보정)
+  ov.seasonFormOffset = Number(
+    Math.min(1.35, Math.max(-1.4, rollOverseasSeasonFormOffset(ov, rng) + 0.25)).toFixed(2)
+  );
+
+  if (!ov.seasonStatsByLevel) ov.seasonStatsByLevel = {};
+  if (isSixTierOverseasLeague(nextLeague)) {
+    const existingLine = ov.seasonStatsByLevel[nextLeague];
+    if (existingLine && existingLine.g > 0 && oldClub && oldClub !== newClub && oldClub !== 'FA/방출') {
+      existingLine.clubName = existingLine.clubName.includes(newClub)
+        ? existingLine.clubName
+        : `${oldClub}→${newClub}`;
+    } else if (!existingLine) {
+      ov.seasonStatsByLevel[nextLeague] = createEmptyLevelStatLine(
+        career.season,
+        nextLeague,
+        newClub,
+        ov.role
+      );
+    } else {
+      existingLine.clubName = newClub;
+    }
+    ov.currentSeasonStats = { ...ov.seasonStatsByLevel[nextLeague]! };
+  } else {
+    ov.currentSeasonStats.clubName = newClub;
+  }
+
+  ov.transferHistory.unshift({
+    date: isoDate,
+    season: career.season,
+    eventType: opts.eventType,
+    fromClub: oldClub === 'FA/방출' ? 'FA/방출' : `${oldClub} (${oldLeague})`,
+    toClub: `${newClub} (${nextLeague})`,
+    fromLeague: oldLeague,
+    toLeague: nextLeague,
+    note: opts.note,
+  });
+
+  pushOverseasNews(career, {
+    date: isoDate,
+    category: 'MLB소식',
+    headline: opts.headline,
+    body: opts.body,
+    isHighlight: opts.isHighlight ?? (nextLeague === 'MLB' || oldLeague === 'MLB'),
+  });
+}
+
+/**
  * 14일 구간 해외파 성적 시뮬레이션 (현재 소속 리그의 seasonStatsByLevel & careerStatsByLevel에 별도 누적)
  */
 function simulate14DaysStatsInPlace(
@@ -382,8 +579,15 @@ function simulate14DaysStatsInPlace(
   season: number,
   activeLevel: OverseasCanonicalTier
 ): OverseasSeasonStatLine {
+  if (ov.seasonFormOffset === undefined) {
+    ov.seasonFormOffset = rollOverseasSeasonFormOffset(ov, rng);
+  }
   const diff = OVERSEAS_TIER_DIFFICULTY[activeLevel];
-  const edge = (ov.ability - diff) / 11; // approx -1.8 .. +1.8
+  // 선수 기량 + 시즌 컨디션(슬럼프/커리어하이) + 14일 단기 기복 반영
+  const edge =
+    (ov.ability - diff) / 11 +
+    ov.seasonFormOffset * 0.58 +
+    (rng.next() - 0.5) * 0.45;
 
   if (!ov.seasonStatsByLevel) ov.seasonStatsByLevel = {};
   if (!ov.careerStatsByLevel) ov.careerStatsByLevel = {};
@@ -400,12 +604,12 @@ function simulate14DaysStatsInPlace(
   if (ov.role === '타자') {
     const addG = ov.status === '재활경기' ? rng.int(3, 5) : rng.int(9, 12);
     const addPa = Math.round(addG * (3.9 + rng.next() * 0.5));
-    const walkRate = Math.max(0.045, Math.min(0.18, 0.088 + edge * 0.022 + (rng.next() - 0.5) * 0.025));
+    const walkRate = Math.max(0.04, Math.min(0.185, 0.086 + edge * 0.024 + (rng.next() - 0.5) * 0.028));
     const addBb = Math.max(0, Math.round(addPa * walkRate));
     const addAb = Math.max(addG, addPa - addBb);
-    const expectedAvg = Math.max(0.165, Math.min(0.395, 0.258 + edge * 0.042 + (rng.next() - 0.5) * 0.055));
+    const expectedAvg = Math.max(0.145, Math.min(0.395, 0.256 + edge * 0.044 + (rng.next() - 0.5) * 0.068));
     const addH = Math.min(addAb, Math.max(0, Math.round(addAb * expectedAvg)));
-    const hrPerG = Math.max(0.02, 0.105 + edge * 0.07 + (rng.next() - 0.45) * 0.06);
+    const hrPerG = Math.max(0.015, 0.105 + edge * 0.072 + (rng.next() - 0.45) * 0.065);
     const addHR = Math.min(addH, Math.max(0, Math.round(addG * hrPerG)));
     const addRBI = Math.max(addHR, Math.round(addHR * 1.85 + addH * 0.34));
     const addSB =
@@ -437,13 +641,13 @@ function simulate14DaysStatsInPlace(
     const addIp = isStarter
       ? Number((addG * (4.6 + rng.next() * 1.5)).toFixed(1))
       : Number((addG * (0.95 + rng.next() * 0.45)).toFixed(1));
-    const expectedEra = Math.max(1.35, Math.min(7.8, 3.88 - edge * 0.92 + (rng.next() - 0.5) * 1.15));
+    const expectedEra = Math.max(1.35, Math.min(8.2, 3.92 - edge * 0.98 + (rng.next() - 0.5) * 1.25));
     const addEr = Number(Math.max(0, (expectedEra * addIp) / 9).toFixed(2));
-    const expectedWhip = Math.max(0.76, Math.min(2.15, 1.26 - edge * 0.21 + (rng.next() - 0.5) * 0.26));
+    const expectedWhip = Math.max(0.76, Math.min(2.25, 1.27 - edge * 0.22 + (rng.next() - 0.5) * 0.28));
     const totalBaserunners = Math.max(0, Math.round(expectedWhip * addIp));
-    const addBbAl = Math.max(0, Math.round(totalBaserunners * Math.max(0.22, Math.min(0.45, 0.32 - edge * 0.04))));
+    const addBbAl = Math.max(0, Math.round(totalBaserunners * Math.max(0.22, Math.min(0.46, 0.32 - edge * 0.04))));
     const addHAl = Math.max(0, totalBaserunners - addBbAl);
-    const kPer9 = Math.max(5.0, Math.min(13.5, 8.6 + edge * 1.35 + (rng.next() - 0.5) * 1.6));
+    const kPer9 = Math.max(4.8, Math.min(13.5, 8.6 + edge * 1.35 + (rng.next() - 0.5) * 1.6));
     const addSO = Math.max(0, Math.round((kPer9 * addIp) / 9));
     const addW = Math.max(0, Math.round((isStarter ? 0.38 : 0.14) * addG * Math.max(0.2, 1 + edge * 0.28) * rng.next() * 1.5));
     const addL = Math.max(0, Math.round((isStarter ? 0.28 : 0.11) * addG * Math.max(0.2, 1 - edge * 0.22) * rng.next() * 1.4));
@@ -464,7 +668,9 @@ function simulate14DaysStatsInPlace(
   }
 
   const seasonLine = ov.seasonStatsByLevel[activeLevel]!;
-  seasonLine.clubName = ov.clubName;
+  if (!seasonLine.clubName || seasonLine.clubName === 'FA/방출') {
+    seasonLine.clubName = ov.clubName;
+  }
   mergeStatLineIntoCareerInPlace(seasonLine, delta, ov.role);
   mergeStatLineIntoCareerInPlace(ov.careerStatsByLevel[activeLevel]!, delta, ov.role);
 
@@ -554,17 +760,33 @@ export function evaluateOverseasLevelMovement(
       }
     }
 
-    // 3) 강등 검토 (최소 65PA 이상 부진 지속 시)
-    if (idx > 0 && pa >= 65) {
-      const demoteOps = (normLeague === 'MLB' ? 0.615 : 0.600) + compMod * 0.8;
-      const demoteObp = 0.280 + compMod * 0.4;
-      const demoteAvg = 0.205 + compMod * 0.4;
-      if (ops < demoteOps && obp < demoteObp && avg < demoteAvg) {
-        if (normLeague === 'MLB' && ov.contractType === '메이저보장' && (ov.minorOptionsRemaining ?? 0) <= 0) {
-          return {
-            action: 'DFA_RISK',
-            reason: `MLB 장기 부진(${pa}PA 타율 ${avg.toFixed(3)} OPS ${ops.toFixed(3)}) · 마이너 옵션 소진`,
-          };
+    // 3) 강등 / DFA 검토 (현실적인 MLB/마이너 부진 기준 적용)
+    if (idx > 0 && pa >= 48) {
+      const demoteOps = (normLeague === 'MLB' ? 0.655 : 0.630) + compMod * 0.8;
+      const demoteObp = (normLeague === 'MLB' ? 0.298 : 0.292) + compMod * 0.4;
+      const demoteAvg = (normLeague === 'MLB' ? 0.228 : 0.218) + compMod * 0.4;
+      const isSevereSlump = pa >= 48 && ops < (normLeague === 'MLB' ? 0.610 : 0.590);
+      const isSustainedSlump =
+        pa >= (normLeague === 'MLB' ? 58 : 62) &&
+        ops < demoteOps &&
+        (avg < demoteAvg || obp < demoteObp);
+
+      if (isSevereSlump || isSustainedSlump) {
+        if (
+          normLeague === 'MLB' &&
+          ov.contractType === '메이저보장' &&
+          (ov.minorOptionsRemaining ?? 0) <= 0
+        ) {
+          // 대형 보장 계약($1,000만 이상)은 충분한 타석 부진(125PA+) 시 DFA/트레이드 검토, 일반 보장 계약은 80PA+
+          const minDfaPa = ov.annualSalaryUsdThousands >= 10000 ? 125 : 80;
+          const dfaOpsCap = ov.annualSalaryUsdThousands >= 10000 ? 0.635 : demoteOps;
+          if (pa >= minDfaPa && ops < dfaOpsCap) {
+            return {
+              action: 'DFA_RISK',
+              reason: `MLB 장기 부진(${pa}PA 타율 ${avg.toFixed(3)} 출루율 ${obp.toFixed(3)} OPS ${ops.toFixed(3)}) · 마이너 옵션 소진`,
+            };
+          }
+          return { action: 'HOLD', reason: '고액 보장 계약 선수 부진 관찰 중' };
         }
         return {
           action: 'DEMOTE_1',
@@ -624,17 +846,27 @@ export function evaluateOverseasLevelMovement(
     }
   }
 
-  // 3) 강등 검토
-  const demoteMinIp = isStarter ? 24 : 14;
-  if (idx > 0 && ip >= demoteMinIp) {
-    const demoteEra = (normLeague === 'MLB' ? 5.65 : 5.85) + eraCompMod;
-    const demoteWhip = 1.56;
-    if (era >= demoteEra && whip >= demoteWhip) {
-      if (normLeague === 'MLB' && ov.contractType === '메이저보장' && (ov.minorOptionsRemaining ?? 0) <= 0) {
-        return {
-          action: 'DFA_RISK',
-          reason: `MLB 부진(${ip.toFixed(1)}IP ERA ${era.toFixed(2)} WHIP ${whip.toFixed(2)}) · 마이너 옵션 소진`,
-        };
+  // 3) 강등 / DFA 검토
+  const demoteMinIp = isStarter ? 20 : 12;
+  if (idx > 0 && ip >= (isStarter ? 16 : 10)) {
+    const demoteEra = (normLeague === 'MLB' ? 5.25 : 5.55) + eraCompMod;
+    const demoteWhip = normLeague === 'MLB' ? 1.46 : 1.50;
+    const isSeverePitchSlump = ip >= (isStarter ? 16 : 10) && era >= (normLeague === 'MLB' ? 6.10 : 6.40);
+    const isSustainedPitchSlump = ip >= demoteMinIp && era >= demoteEra && whip >= demoteWhip;
+    if (isSeverePitchSlump || isSustainedPitchSlump) {
+      if (
+        normLeague === 'MLB' &&
+        ov.contractType === '메이저보장' &&
+        (ov.minorOptionsRemaining ?? 0) <= 0
+      ) {
+        const minDfaIp = ov.annualSalaryUsdThousands >= 10000 ? (isStarter ? 42 : 24) : (isStarter ? 28 : 16);
+        if (ip >= minDfaIp) {
+          return {
+            action: 'DFA_RISK',
+            reason: `MLB 부진(${ip.toFixed(1)}IP ERA ${era.toFixed(2)} WHIP ${whip.toFixed(2)}) · 마이너 옵션 소진`,
+          };
+        }
+        return { action: 'HOLD', reason: '고액 보장 투수 부진 관찰 중' };
       }
       return {
         action: 'DEMOTE_1',
@@ -879,38 +1111,58 @@ export function processBiweeklyOverseasProgressionInPlace(
         });
       }
     } else if (verdict.action === 'DFA_RISK') {
-      // 옵션 없는 MLB 부진 베테랑 -> 타 구단 트레이드/클레임 또는 방출(DFA)
-      if (ov.ability >= 74 && rng.next() < 0.6) {
+      // 옵션 없는 MLB 부진 선수 -> 타 구단 트레이드/클레임, 마이너(AAA) 강등 수락, 또는 방출(KBO 복귀/FA)
+      const dfaRoll = rng.next();
+      if (ov.ability >= 73 && dfaRoll < 0.44) {
         const destPool = MLB_30_CLUBS_SEED.filter(
           (c) => c.clubName !== ov.clubName && inferClubRosterCompetition(c.clubName) !== '치열'
         );
-        const newClub = (rng.pick(destPool.length > 0 ? destPool : MLB_30_CLUBS_SEED)).clubName;
+        const newClub = rng.pick(destPool.length > 0 ? destPool : MLB_30_CLUBS_SEED.filter((c) => c.clubName !== ov.clubName)).clubName;
         const oldClub = ov.clubName;
-        ov.clubName = newClub;
-        ov.rosterCompetition = inferClubRosterCompetition(newClub);
+        const targetTier: OverseasCanonicalTier =
+          ov.ability >= 78 || rng.next() < 0.65 ? 'MLB' : 'AAA';
+        executeMlbClubTransferInPlace(career, ov, rng, newClub, isoDate, {
+          eventType: '트레이드',
+          targetLeague: targetTier,
+          note: `DFA 후 ${newClub}(${targetTier}) 트레이드/웨이버 클레임 이적 (${verdict.reason})`,
+          headline: `[MLB DFA 이적] ${ov.name}, ${oldClub} → ${newClub}(${targetTier}) 새 둥지`,
+          body: `부진으로 지명할당(DFA)된 ${ov.name}(${ov.position}) 선수가 ${newClub}으로 이적해 ${targetTier === 'MLB' ? '빅리그 반등' : 'AAA 재정비 후 콜업'} 기회를 노립니다.`,
+          isHighlight: true,
+        });
+      } else if (ov.age <= 32 && ov.annualSalaryUsdThousands < 10000 && dfaRoll < 0.68) {
+        // 마이너리그(AAA) 강등 수락 (Outright Assignment)
+        const oldClub = ov.clubName;
+        ov.league = 'AAA';
+        ov.contractType = '스플릿';
         ov.lastMovementDate = isoDate;
-        ov.currentSeasonStats.clubName = newClub;
+        ov.daysAtCurrentLevel = 0;
+        if (!ov.seasonStatsByLevel) ov.seasonStatsByLevel = {};
+        if (!ov.seasonStatsByLevel.AAA) {
+          ov.seasonStatsByLevel.AAA = createEmptyLevelStatLine(career.season, 'AAA', oldClub, ov.role);
+        }
+        ov.currentSeasonStats = { ...ov.seasonStatsByLevel.AAA! };
         ov.transferHistory.unshift({
           date: isoDate,
           season: career.season,
-          eventType: '트레이드',
+          eventType: '강등',
           fromClub: `${oldClub} (MLB)`,
-          toClub: `${newClub} (MLB)`,
+          toClub: `${oldClub} (AAA)`,
           fromLeague: 'MLB',
-          toLeague: 'MLB',
-          note: `DFA 후 ${newClub} 트레이드/웨이버 클레임 이적 (${verdict.reason})`,
+          toLeague: 'AAA',
+          note: `DFA 통과 후 마이너(AAA) 강등 수락 · ${verdict.reason}`,
         });
         pushOverseasNews(career, {
           date: isoDate,
           category: 'MLB소식',
-          headline: `[MLB DFA 이적] ${ov.name}, ${oldClub} → ${newClub} 새 둥지`,
-          body: `마이너 옵션이 소진된 ${ov.name} 선수가 ${oldClub}에서 지명할당(DFA)된 뒤 ${newClub}으로 이적해 빅리그 기회를 이어갑니다.`,
+          headline: `[마이너 강등 수락] ${ov.name}(${oldClub}), DFA 통과 후 AAA 재도전`,
+          body: `${ov.name}(${ov.position}) 선수가 지명할당(DFA) 이후 구단 잔류를 택하며 트리플A(AAA)에서 빅리그 재진입을 노립니다.`,
           isHighlight: true,
         });
       } else {
         const oldClub = ov.clubName;
         ov.league = 'FA/방출';
         ov.status = '방출대기';
+        ov.contractYearsRemaining = 0;
         ov.overseasContractEndDate = isoDate;
         if (ov.originCategory === '아마추어직행') {
           ov.domesticEligibleDate = addYearsIso(isoDate, 2);
@@ -929,12 +1181,12 @@ export function processBiweeklyOverseasProgressionInPlace(
           toClub: 'FA/방출',
           fromLeague: 'MLB',
           toLeague: 'FA/방출',
-          note: `마이너 옵션 소진 후 DFA 방출 (${verdict.reason})`,
+          note: `MLB 부진 DFA 방출 (${verdict.reason})`,
         });
         pushOverseasNews(career, {
           date: isoDate,
           category: 'MLB소식',
-          headline: `[해외파 방출] ${ov.name}, ${oldClub}에서 방출 · 거취 주목`,
+          headline: `[해외파 방출] ${ov.name}, ${oldClub}에서 방출 · KBO 복귀·타팀 이적 주목`,
           body: `${ov.name}(${ov.position}) 선수가 ${oldClub}에서 방출되어 자유계약 신분이 되었습니다. ${ov.returnRestrictionNote}`,
           isHighlight: true,
         });
@@ -942,32 +1194,88 @@ export function processBiweeklyOverseasProgressionInPlace(
       continue;
     }
 
-    // 7월 트레이드 마감 기간 AI 구단 간 트레이드 (14일 주기 약 3.5%)
-    if (monthNum === 7 && rng.next() < 0.035) {
-      const candidates = MLB_30_CLUBS_SEED.filter((c) => c.clubName !== ov.clubName);
+    // AAA에서 장기 부진 중인 KBO 출신 베테랑 옵트아웃/방출 (타 MLB 구단 이적 또는 KBO 복귀 경로 개방)
+    if (
+      activeLevel === 'AAA' &&
+      ov.originCategory !== '아마추어직행' &&
+      ov.age >= 27 &&
+      (ov.daysAtCurrentLevel ?? 0) >= 42
+    ) {
+      const aaaBad =
+        ov.role === '타자'
+          ? (levelStats.pa ?? 0) >= 80 && (levelStats.ops ?? 1) < 0.665
+          : (levelStats.ip ?? 0) >= 22 && (levelStats.era ?? 0) >= 5.15;
+      if (aaaBad && rng.next() < 0.28) {
+        const oldClub = ov.clubName;
+        ov.league = 'FA/방출';
+        ov.status = '방출대기';
+        ov.contractYearsRemaining = 0;
+        ov.overseasContractEndDate = isoDate;
+        ov.domesticEligibleDate = isoDate;
+        ov.returnRestrictionActive = false;
+        ov.returnRestrictionNote = `AAA 부진 옵트아웃/방출(${isoDate}) — KBO 원소속(${ov.originalKboTeamId ? KBO_TEAMS[ov.originalKboTeamId].shortName : '자유'}) 복귀 가능`;
+        ov.transferHistory.unshift({
+          date: isoDate,
+          season: career.season,
+          eventType: '방출',
+          fromClub: `${oldClub} (AAA)`,
+          toClub: 'FA/방출',
+          fromLeague: 'AAA',
+          toLeague: 'FA/방출',
+          note: `AAA 성적 부진 속 옵트아웃/계약 해지 — KBO 복귀 또는 타 구단 모색`,
+        });
+        pushOverseasNews(career, {
+          date: isoDate,
+          category: 'MLB소식',
+          headline: `[해외파 옵트아웃] ${ov.name}, ${oldClub} 산하 AAA 결별 — KBO 복귀 주목`,
+          body: `${oldClub} 트리플A에서 고전하던 ${ov.name}(${ov.position}) 선수가 계약을 해지하고 KBO 복귀 및 새 둥지 모색에 나섰습니다.`,
+          isHighlight: true,
+        });
+        continue;
+      }
+    }
+
+    // 시즌 중 MLB 구단 간 트레이드 (6~7월 트레이드 마감 집중 · 최근 150일 내 중복 트레이드 방지)
+    const recentlyMoved =
+      ov.lastMovementDate ? daysBetweenIso(ov.lastMovementDate, isoDate) < 150 : false;
+    const isTradeDeadlineWindow = monthNum === 6 || monthNum === 7;
+    const isBlockedInAaa =
+      activeLevel === 'AAA' && ov.rosterCompetition === '치열' && ov.ability >= 75;
+    const isExpiring = ov.contractYearsRemaining <= 1;
+    let inSeasonTradeProb = 0;
+    if (!recentlyMoved) {
+      if (isTradeDeadlineWindow) {
+        inSeasonTradeProb = 0.035;
+        if (isExpiring) inSeasonTradeProb += 0.06;
+        if (isBlockedInAaa) inSeasonTradeProb += 0.075;
+        if (activeLevel === 'MLB' && ov.ability >= 81 && ov.seasonFormOffset !== undefined && ov.seasonFormOffset >= 0.5) {
+          inSeasonTradeProb += 0.02;
+        }
+      } else if ((monthNum === 4 || monthNum === 5 || monthNum === 8) && isBlockedInAaa) {
+        inSeasonTradeProb = 0.012;
+      }
+    }
+
+    if (inSeasonTradeProb > 0 && rng.next() < inSeasonTradeProb) {
+      const preferredPool = isBlockedInAaa
+        ? MLB_30_CLUBS_SEED.filter(
+            (c) => c.clubName !== ov.clubName && inferClubRosterCompetition(c.clubName) !== '치열'
+          )
+        : MLB_30_CLUBS_SEED.filter((c) => c.clubName !== ov.clubName);
+      const candidates = preferredPool.length > 0 ? preferredPool : MLB_30_CLUBS_SEED.filter((c) => c.clubName !== ov.clubName);
       const newClub = rng.pick(candidates).clubName;
       const oldClub = ov.clubName;
-      ov.clubName = newClub;
-      ov.rosterCompetition = inferClubRosterCompetition(newClub);
-      ov.currentSeasonStats.clubName = newClub;
-      if (ov.seasonStatsByLevel?.[activeLevel]) {
-        ov.seasonStatsByLevel[activeLevel]!.clubName = newClub;
-      }
-      ov.transferHistory.unshift({
-        date: isoDate,
-        season: career.season,
+      // 빅마켓 AAA에 막혀 있던 선수가 여유 구단으로 트레이드되면 즉시 MLB 승격 기회 부여
+      const promotedOnTrade: OverseasCanonicalTier =
+        isBlockedInAaa && ov.ability >= 77 ? 'MLB' : activeLevel;
+      const tradeTag = isTradeDeadlineWindow ? 'MLB 트레이드 마감 이적' : 'MLB 시즌 중 트레이드 이적';
+      executeMlbClubTransferInPlace(career, ov, rng, newClub, isoDate, {
         eventType: '트레이드',
-        fromClub: `${oldClub} (${ov.league})`,
-        toClub: `${newClub} (${ov.league})`,
-        fromLeague: ov.league,
-        toLeague: ov.league,
-        note: `MLB 트레이드 마감 이적 (${oldClub} → ${newClub})`,
-      });
-      pushOverseasNews(career, {
-        date: isoDate,
-        category: 'MLB소식',
-        headline: `[해외파 트레이드] ${ov.name}, ${oldClub} → ${newClub} 이적`,
-        body: `${ov.name}(${ov.league} · ${ov.position}) 선수가 트레이드를 통해 ${newClub}으로 이적했습니다.`,
+        targetLeague: promotedOnTrade,
+        note: `${tradeTag} (${oldClub} ${activeLevel} → ${newClub} ${promotedOnTrade}${isExpiring ? ' · 계약 만기 앞둔 이적' : ''})`,
+        headline: `[MLB 트레이드] ${ov.name}, ${oldClub} 떠나 ${newClub}(${promotedOnTrade}) 이적!`,
+        body: `${ov.name}(${ov.position} · 만 ${ov.age}세) 선수가 ${tradeTag}을 통해 ${oldClub}에서 ${newClub}(${promotedOnTrade})으로 유니폼을 갈아입었습니다.`,
+        isHighlight: activeLevel === 'MLB' || promotedOnTrade === 'MLB',
       });
     }
   }
@@ -998,9 +1306,10 @@ export function archiveOverseasSeasonByLevelInPlace(
     ov.seasonHistory.unshift({ ...ov.currentSeasonStats });
   }
 
-  // 새 시즌용 초기화 (careerStatsByLevel은 영구 누적 유지!)
+  // 새 시즌용 초기화 (careerStatsByLevel은 영구 누적 유지, 시즌 폼은 새로 산출!)
   const normLeague = normalizeOverseasLeagueLevel(ov.league);
   ov.league = normLeague;
+  ov.seasonFormOffset = undefined;
   ov.seasonStatsByLevel = {};
   if (normLeague !== 'FA/방출') {
     ov.seasonStatsByLevel[normLeague] = createEmptyLevelStatLine(newSeason, normLeague, ov.clubName, ov.role);

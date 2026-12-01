@@ -2726,6 +2726,10 @@ export interface OverseasPlayerRecord {
   militaryNote?: string;
   /** 해외파 국내 복귀설 보도된 시즌 */
   returnRumorPublishedSeason?: number;
+  /** 당해 시즌 컨디션/폼 편차 (슬럼프·커리어하이 시즌 현실 반영) */
+  seasonFormOffset?: number;
+  /** 연속 부진 시즌 수 (마이너 강등·방출·KBO 복귀 판단 근거) */
+  slumpSeasonsCount?: number;
 }
 
 export interface AnnualTopAmateurRecord {
