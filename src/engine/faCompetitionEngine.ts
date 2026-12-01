@@ -981,6 +981,13 @@ export function getAllMarketFaPlayers(career: CareerSave): Player[] {
   return Object.values(career.players)
     .filter((p) => {
       if (p.category !== '국내') return false;
+      if (
+        p.rosterTier === '은퇴' ||
+        p.rosterTier === '해외이적' ||
+        p.rosterTier === '제외후보'
+      ) {
+        return false;
+      }
       if (isMilitaryServing(p.militaryStatus)) return false;
       if (p.signedAsFaSeason === faCycleSeason) return false;
       // 실제 FA 신분(rosterTier === 'FA' 또는 contract.status === 'FA')만 시장 대상 — 계약 유지 중인 현역 1·2군 선수 오인 방지
@@ -1002,7 +1009,13 @@ export function getAllMarketFaPlayers(career: CareerSave): Player[] {
 export function isOverseasFaEligible(p: Player): boolean {
   if (p.category !== '국내') return false;
   if (isMilitaryServing(p.militaryStatus)) return false;
-  if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') return false;
+  if (
+    p.rosterTier === '은퇴' ||
+    p.rosterTier === '해외이적' ||
+    p.rosterTier === '제외후보'
+  ) {
+    return false;
+  }
   return p.serviceYears >= 8 && (p.rosterTier === 'FA' || Boolean(p.contract.isFAEligible));
 }
 

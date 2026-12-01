@@ -41,6 +41,11 @@ import {
   evaluatePitcherRoleFit,
   syncLegacyRatingsFromOotpInPlace,
 } from './ootpRatingsEngine';
+import { syncMlbExportsWithOverseasInPlace } from './franchiseSystems';
+import {
+  inferClubRosterCompetition,
+  normalizeOverseasLeagueLevel,
+} from './overseasProgressionEngine';
 import { getCurrentCareerDate } from './salaryCapEngine';
 import { emptyBatterStats, emptyPitcherStats } from './stats';
 
@@ -1083,8 +1088,21 @@ export function applyOverseasEditToCareer(
   target.position = draft.position;
   target.ability = clamp(Math.round(draft.ability), 1, 99);
   target.potential = clamp(Math.max(target.ability, Math.round(draft.potential)), 1, 99);
-  target.league = draft.league;
+  target.league = normalizeOverseasLeagueLevel(draft.league);
   target.clubName = draft.clubName.trim() || target.clubName;
+  target.rosterCompetition = inferClubRosterCompetition(target.clubName);
+  if (target.league === 'FA/방출' && target.status === '현역') {
+    target.status = '방출대기';
+  } else if (target.league !== 'FA/방출' && target.status === '방출대기') {
+    target.status = '현역';
+  }
+  if (target.currentSeasonStats) {
+    target.currentSeasonStats.league = target.league;
+    target.currentSeasonStats.clubName = target.clubName;
+  }
+  if (target.seasonStatsByLevel?.[target.league]) {
+    target.seasonStatsByLevel[target.league]!.clubName = target.clubName;
+  }
   target.originalKboTeamId = draft.originalKboTeamId === '' ? null : draft.originalKboTeamId;
   target.annualSalaryUsdThousands = Math.max(0, Math.round(draft.annualSalaryUsdThousands));
   target.contractYearsRemaining = Math.max(0, Math.round(draft.contractYearsRemaining));
@@ -1095,6 +1113,7 @@ export function applyOverseasEditToCareer(
       ? draft.militaryStatus
       : undefined;
   target.returnRestrictionActive = draft.returnRestrictionActive;
+  syncMlbExportsWithOverseasInPlace(next);
 
   const logEntry: EditorChangeLogEntry = {
     id: `ed-ov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1404,6 +1423,7 @@ export function applyPreGameEditorStoreToNewCareerInPlace(
   if (appliedCount > 0) {
     enforceOvrPotInvariantInPlace(career.players);
     syncAllAgesToDateInPlace(career);
+    syncMlbExportsWithOverseasInPlace(career);
     // Ensure 10-team orders remain clean without duplicates
     for (const t of TEAM_IDS) {
       const ts = career.teams[t];
