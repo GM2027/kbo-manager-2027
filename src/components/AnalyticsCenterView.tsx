@@ -4,6 +4,7 @@ import { KBO_TEAMS } from '../data/kboTeams';
 import { buildAnalyticsReport, computeSalaryCapSummary, getTradeWindowStatus } from '../engine/deepFranchise';
 import { formatCompactPlayerPosition } from '../engine/positionEngine';
 import { CareerSave, Player } from '../types/kbo';
+import { PlayerPortrait } from './PlayerPortrait';
 import { TeamLogo } from './TeamLogo';
 
 interface AnalyticsCenterViewProps {
@@ -185,12 +186,21 @@ export const AnalyticsCenterView: React.FC<AnalyticsCenterViewProps> = ({
                     onClick={() => onSelectPlayer?.(row.player)}
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
                   >
-                    <td className="py-2.5 px-3">
-                      <div className="font-bold text-slate-900 dark:text-white">
-                        {row.player.name}
-                        <span className="ml-1.5 text-[11px] font-normal text-slate-500">
-                          {row.player.position} · {row.player.rosterTier} · 만 {row.player.age}세
-                        </span>
+                    <td className="py-2 px-3">
+                      <div className="flex items-center gap-2">
+                        <PlayerPortrait
+                          player={row.player}
+                          season={career.season}
+                          size="xs"
+                          showTeamBadge={false}
+                          showSourceTag={false}
+                        />
+                        <div className="font-bold text-slate-900 dark:text-white">
+                          {row.player.name}
+                          <span className="ml-1.5 text-[11px] font-normal text-slate-500">
+                            {row.player.position} · {row.player.rosterTier} · 만 {row.player.age}세
+                          </span>
+                        </div>
                       </div>
                     </td>
                     <td className="py-2.5 px-2 text-center font-mono-stats font-bold text-slate-800 dark:text-slate-200">
@@ -254,12 +264,21 @@ export const AnalyticsCenterView: React.FC<AnalyticsCenterViewProps> = ({
                     onClick={() => onSelectPlayer?.(row.player)}
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
                   >
-                    <td className="py-2.5 px-3">
-                      <div className="font-bold text-slate-900 dark:text-white">
-                        {row.player.name}
-                        <span className="ml-1.5 text-[11px] font-normal text-slate-500">
-                          {row.player.pitchRole ?? row.player.position} · {row.player.rosterTier} · 만 {row.player.age}세
-                        </span>
+                    <td className="py-2 px-3">
+                      <div className="flex items-center gap-2">
+                        <PlayerPortrait
+                          player={row.player}
+                          season={career.season}
+                          size="xs"
+                          showTeamBadge={false}
+                          showSourceTag={false}
+                        />
+                        <div className="font-bold text-slate-900 dark:text-white">
+                          {row.player.name}
+                          <span className="ml-1.5 text-[11px] font-normal text-slate-500">
+                            {row.player.pitchRole ?? row.player.position} · {row.player.rosterTier} · 만 {row.player.age}세
+                          </span>
+                        </div>
                       </div>
                     </td>
                     <td className="py-2.5 px-2 text-center font-mono-stats font-bold text-slate-800 dark:text-slate-200">

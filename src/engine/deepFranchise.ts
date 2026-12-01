@@ -705,16 +705,30 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     if (ts.clubReputation === undefined) {
       ts.clubReputation = Math.max(55, Math.min(90, Math.round(58 + (ts.popularity - 55) * 0.6)));
     }
-    if (!ts.leadership || !ts.leadership.captainPlayerId || !career.players[ts.leadership.captainPlayerId]) {
+    const curCaptain = ts.leadership?.captainPlayerId
+      ? career.players[ts.leadership.captainPlayerId]
+      : null;
+    const isCaptainValid =
+      Boolean(curCaptain) &&
+      curCaptain!.teamId === tid &&
+      curCaptain!.rosterTier !== '은퇴' &&
+      curCaptain!.rosterTier !== '해외이적' &&
+      curCaptain!.rosterTier !== 'FA' &&
+      curCaptain!.rosterTier !== '제외후보';
+    if (!ts.leadership || !isCaptainValid) {
       const candidates = Object.values(career.players)
         .filter((p) => p.teamId === tid && p.rosterTier === '1군' && p.category === '국내')
         .sort((a, b) => b.age * 1.4 + b.ability - (a.age * 1.4 + a.ability));
       const captain = candidates[0] ?? null;
       ts.leadership = {
+        ...(ts.leadership ?? {
+          veteranLeadership: 74,
+          managerRelation: 76,
+          rookieAdaptationBonus: 2,
+        }),
         captainPlayerId: captain?.id ?? null,
-        veteranLeadership: 74,
-        managerRelation: 76,
-        rookieAdaptationBonus: 2,
+        actingCaptainPlayerId: null,
+        actingCaptainReason: undefined,
       };
     }
     recalculateTeamLeadership(career, tid);

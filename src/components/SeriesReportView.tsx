@@ -26,6 +26,7 @@ import {
 } from '../engine/stats';
 import { BatterStats, CareerSave, GameRecord, PitcherStats, Player, TeamId } from '../types/kbo';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
+import { PlayerPortrait } from './PlayerPortrait';
 import { TeamLogo } from './TeamLogo';
 
 interface SeriesReportViewProps {
@@ -674,11 +675,18 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                   return (
                     <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                       <td className="py-1.5 px-2.5 font-sans font-semibold">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <PlayerPortrait
+                            player={p}
+                            season={career.season}
+                            size="xs"
+                            showTeamBadge={false}
+                            showSourceTag={false}
+                          />
                           <button
                             type="button"
                             onClick={() => onSelectPlayer?.(p.id)}
-                            className="team-accent-hover-text hover:underline text-left"
+                            className="team-accent-hover-text hover:underline text-left cursor-pointer"
                           >
                             {p.name}
                           </button>
@@ -752,11 +760,18 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                   return (
                     <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                       <td className="py-1.5 px-2.5 font-sans font-semibold">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <PlayerPortrait
+                            player={p}
+                            season={career.season}
+                            size="xs"
+                            showTeamBadge={false}
+                            showSourceTag={false}
+                          />
                           <button
                             type="button"
                             onClick={() => onSelectPlayer?.(p.id)}
-                            className="team-accent-hover-text hover:underline text-left"
+                            className="team-accent-hover-text hover:underline text-left cursor-pointer"
                           >
                             {p.name}
                           </button>

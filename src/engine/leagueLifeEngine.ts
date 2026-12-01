@@ -1650,7 +1650,38 @@ export function syncActingCaptainInPlace(
   const team = career.teams[teamId];
   if (!team?.leadership) return;
   const lead = team.leadership;
-  const captain = lead.captainPlayerId ? career.players[lead.captainPlayerId] : null;
+  let captain = lead.captainPlayerId ? career.players[lead.captainPlayerId] : null;
+
+  const isPermanentlyDeparted = (p: Player | null | undefined): boolean =>
+    !p ||
+    p.teamId !== teamId ||
+    p.rosterTier === '은퇴' ||
+    p.rosterTier === '해외이적' ||
+    p.rosterTier === 'FA' ||
+    p.rosterTier === '제외후보';
+
+  // 기존 공식 주장이 트레이드·FA·은퇴·해외이적 등으로 구단을 떠난 경우 즉시 신임 공식 주장 자동 선임
+  if (lead.captainPlayerId && isPermanentlyDeparted(captain)) {
+    const newCaptainCandidates = Object.values(career.players)
+      .filter(
+        (p) =>
+          p.teamId === teamId &&
+          p.rosterTier === '1군' &&
+          p.category === '국내' &&
+          !isMilitaryServing(p.militaryStatus)
+      )
+      .sort(
+        (a, b) =>
+          (b.age * 1.4 + b.ability * 0.7 + (b.clubTenureSeasons ?? 0) * 1.8) -
+          (a.age * 1.4 + a.ability * 0.7 + (a.clubTenureSeasons ?? 0) * 1.8)
+      );
+    const nextCap = newCaptainCandidates[0] ?? null;
+    lead.captainPlayerId = nextCap?.id ?? null;
+    lead.actingCaptainPlayerId = null;
+    lead.actingCaptainReason = undefined;
+    captain = nextCap;
+    if (!captain) return;
+  }
 
   const isUnavailable = (p: Player | null | undefined): string | null => {
     if (!p || p.teamId !== teamId) return '소속 변경/이탈';

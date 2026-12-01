@@ -5030,12 +5030,7 @@ export function advanceToNextSeason(career: CareerSave): {
 
     if (shouldRetire) {
       p.rosterTier = '은퇴';
-      p.gameDayActive = false;
-      const t = next.teams[p.teamId];
-      t.lineupOrder = t.lineupOrder.filter((id) => id !== p.id);
-      t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
-      t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
-      t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
+      detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
       retiredPlayers.push(p);
       // 은퇴선수 진로 자동 관리 배정 (#14 & #15 코치 연수)
       assignRetiredPlayerCareerInPlace(next, p, rng);
@@ -5060,13 +5055,13 @@ export function advanceToNextSeason(career: CareerSave): {
       // 외국인·아시아쿼터 계약 만료 선수는 국내 FA 스윕으로 재영입하지 않음 (외국인 4명 위반 방지)
       if (p.category !== '국내') {
         p.rosterTier = '제외후보';
-        p.gameDayActive = false;
+        detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
         continue;
       }
       // 저기량 고령 미계약 FA는 구단 비대화 방지를 위해 현역 은퇴 처리
       if (p.ability <= 62 && p.age >= 33) {
         p.rosterTier = '은퇴';
-        p.gameDayActive = false;
+        detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
         retiredPlayers.push(p);
         assignRetiredPlayerCareerInPlace(next, p, rng);
         continue;

@@ -25,6 +25,7 @@ import { AwardEntry, CareerSave, Position, SeasonAwards, TeamId } from '../types
 import { KoreanSeriesTrophyLogo } from './KoreanSeriesTrophyLogo';
 import { GoldenGloveIcon } from './GoldenGloveIcon';
 import { KboMvpTrophyIcon, KboRoyTrophyIcon } from './KboAwardTrophyIcons';
+import { PlayerPortrait } from './PlayerPortrait';
 import { TeamLogo } from './TeamLogo';
 
 interface KboAwardsCeremonyViewProps {
@@ -242,9 +243,18 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5">
-          <div className="p-1 rounded bg-white/10 border border-white/15 shrink-0">
-            <TeamLogo teamId={entry.teamId} size="sm" />
-          </div>
+          {career.players[entry.playerId] ? (
+            <PlayerPortrait
+              player={career.players[entry.playerId]}
+              season={career.season}
+              size="sm"
+              showSourceTag={false}
+            />
+          ) : (
+            <div className="p-1 rounded bg-white/10 border border-white/15 shrink-0">
+              <TeamLogo teamId={entry.teamId} size="sm" />
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <button
               type="button"
@@ -729,9 +739,18 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
               {activeAwards.mvp ? (
                 <>
                   <div className="flex items-center gap-4">
-                    <div className="p-2.5 rounded-xl bg-amber-400/15 border border-amber-300/45 shrink-0">
-                      <TeamLogo teamId={activeAwards.mvp.teamId} size="lg" />
-                    </div>
+                    {career.players[activeAwards.mvp.playerId] ? (
+                      <PlayerPortrait
+                        player={career.players[activeAwards.mvp.playerId]}
+                        season={career.season}
+                        size="md"
+                        showSourceTag={false}
+                      />
+                    ) : (
+                      <div className="p-2.5 rounded-xl bg-amber-400/15 border border-amber-300/45 shrink-0">
+                        <TeamLogo teamId={activeAwards.mvp.teamId} size="lg" />
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <button
@@ -821,9 +840,18 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
               {activeAwards.rookieOfYear ? (
                 <>
                   <div className="flex items-center gap-4">
-                    <div className="p-2.5 rounded-xl bg-emerald-400/15 border border-emerald-300/40 shrink-0">
-                      <TeamLogo teamId={activeAwards.rookieOfYear.teamId} size="lg" />
-                    </div>
+                    {career.players[activeAwards.rookieOfYear.playerId] ? (
+                      <PlayerPortrait
+                        player={career.players[activeAwards.rookieOfYear.playerId]}
+                        season={career.season}
+                        size="md"
+                        showSourceTag={false}
+                      />
+                    ) : (
+                      <div className="p-2.5 rounded-xl bg-emerald-400/15 border border-emerald-300/40 shrink-0">
+                        <TeamLogo teamId={activeAwards.rookieOfYear.teamId} size="lg" />
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <button
@@ -930,19 +958,32 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
                   <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
                     최동원상 (최우수 선발투수)
                   </div>
-                  <div className="flex items-center gap-2">
-                    <TeamLogo teamId={activeAwards.choiDongWon.teamId} size="xs" />
-                    <button
-                      type="button"
-                      onClick={() => onSelectPlayer?.(activeAwards.choiDongWon!.playerId)}
-                      className="font-black hover:underline"
-                    >
-                      {activeAwards.choiDongWon.playerName}
-                    </button>
-                    <span className="text-slate-500">{KBO_TEAMS[activeAwards.choiDongWon.teamId].shortName}</span>
-                  </div>
-                  <div className="font-mono-stats text-[11px] text-slate-600 dark:text-slate-300">
-                    {activeAwards.choiDongWon.statSummary}
+                  <div className="flex items-center gap-2.5">
+                    {career.players[activeAwards.choiDongWon.playerId] ? (
+                      <PlayerPortrait
+                        player={career.players[activeAwards.choiDongWon.playerId]}
+                        season={career.season}
+                        size="sm"
+                        showSourceTag={false}
+                      />
+                    ) : (
+                      <TeamLogo teamId={activeAwards.choiDongWon.teamId} size="xs" />
+                    )}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayer?.(activeAwards.choiDongWon!.playerId)}
+                          className="font-black hover:underline cursor-pointer"
+                        >
+                          {activeAwards.choiDongWon.playerName}
+                        </button>
+                        <span className="text-slate-500">{KBO_TEAMS[activeAwards.choiDongWon.teamId].shortName}</span>
+                      </div>
+                      <div className="font-mono-stats text-[11px] text-slate-600 dark:text-slate-300">
+                        {activeAwards.choiDongWon.statSummary}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}

@@ -341,11 +341,15 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     해외이적
                   </span>
                 )}
-                {player.releasedAfter2026 && player.rosterTier === 'FA' && (
+                {player.releasedAfter2026 && player.rosterTier === 'FA' ? (
                   <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/40">
                     방출 (자유계약)
                   </span>
-                )}
+                ) : player.rosterTier === 'FA' ? (
+                  <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40">
+                    FA (자유계약)
+                  </span>
+                ) : null}
                 {player.isOneClubMan && (
                   <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40">
                     원클럽맨
@@ -408,11 +412,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 <span className="font-semibold text-slate-800 dark:text-slate-200">
                   {player.releasedAfter2026 && player.rosterTier === 'FA'
                     ? `무소속 · 전 ${teamInfo?.shortName ?? player.teamId} (방출)`
-                    : player.rosterTier === '은퇴'
-                      ? `은퇴 · 최종 ${teamInfo?.name ?? player.teamId}`
-                      : player.rosterTier === '해외이적'
-                        ? `해외이적 · 전 ${KBO_TEAMS[player.formerTeamId ?? player.teamId]?.name ?? teamInfo?.name ?? player.teamId}`
-                        : (teamInfo?.name ?? player.teamId)}
+                    : player.rosterTier === 'FA'
+                      ? `FA · 전 ${KBO_TEAMS[player.formerTeamId ?? player.teamId]?.name ?? teamInfo?.name ?? player.teamId}`
+                      : player.rosterTier === '은퇴'
+                        ? `은퇴 · 최종 ${teamInfo?.name ?? player.teamId}`
+                        : player.rosterTier === '해외이적'
+                          ? `해외이적 · 전 ${KBO_TEAMS[player.formerTeamId ?? player.teamId]?.name ?? teamInfo?.name ?? player.teamId}`
+                          : (teamInfo?.name ?? player.teamId)}
                 </span>
                 <span>·</span>
                 <span>

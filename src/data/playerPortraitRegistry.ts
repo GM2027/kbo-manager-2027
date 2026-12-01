@@ -247,6 +247,74 @@ const VERIFIED_OVERSEAS_NAME_TO_PORTRAIT_PID: Record<string, string> = {
   박효준: 'KBO-OVR-0010',
 };
 
+const TEAM_ID_TO_PORTRAIT_FOLDER: Record<TeamId, string> = {
+  LG: 'LG',
+  한화: 'HH',
+  SSG: 'SSG',
+  삼성: 'SS',
+  NC: 'NC',
+  KT: 'KT',
+  롯데: 'LT',
+  KIA: 'KIA',
+  두산: 'OB',
+  키움: 'WO',
+};
+
+interface PortraitNameIndex {
+  byFolderAndName: Map<string, LicensedRealPortraitEntry>;
+  uniqueByName: Map<string, LicensedRealPortraitEntry>;
+}
+
+let cachedPortraitNameIndex: PortraitNameIndex | null = null;
+
+function getPortraitNameIndex(): PortraitNameIndex {
+  if (cachedPortraitNameIndex) return cachedPortraitNameIndex;
+  const byFolderAndName = new Map<string, LicensedRealPortraitEntry>();
+  const byNameList = new Map<string, LicensedRealPortraitEntry[]>();
+
+  for (const entry of Object.values(BUNDLED_REAL_PLAYER_PORTRAITS)) {
+    const cleanUrl = entry.url.split('?')[0];
+    const m = cleanUrl.match(/\/portraits\/kbo\/([^/]+)\/([^/]+)\.(png|jpg|jpeg|webp)$/i);
+    if (!m) continue;
+    const folder = m[1];
+    const name = m[2].trim();
+    if (!name) continue;
+    const folderKey = `${folder}::${name}`;
+    if (!byFolderAndName.has(folderKey)) {
+      byFolderAndName.set(folderKey, entry);
+    }
+    const list = byNameList.get(name) ?? [];
+    list.push(entry);
+    byNameList.set(name, list);
+  }
+
+  const uniqueByName = new Map<string, LicensedRealPortraitEntry>();
+  for (const [name, list] of byNameList.entries()) {
+    if (list.length === 1) {
+      uniqueByName.set(name, list[0]);
+    }
+  }
+
+  cachedPortraitNameIndex = { byFolderAndName, uniqueByName };
+  return cachedPortraitNameIndex;
+}
+
+function isNonRealOrRookieNameFallbackBlocked(player: Player): boolean {
+  if (player.originType === 'virtual') return true;
+  const id = player.id ?? '';
+  return (
+    id.startsWith('D2027-') ||
+    id.startsWith('draft-') ||
+    id.includes('-신인-') ||
+    id.startsWith('ai-for-rep-') ||
+    id.startsWith('vfor-') ||
+    id.startsWith('virt-') ||
+    id.startsWith('dev-') ||
+    id.startsWith('custom-') ||
+    id.includes('-육성-')
+  );
+}
+
 /**
  * 실존 선수의 사용 권한 확보된 공식/등록 프로필 사진 URL 조회 (없으면 null 반환)
  * - 지원 식별자 우선순위: licensedPhotoUrl → permanentId → kboOfficialId → v18SourceId → id
@@ -285,13 +353,42 @@ export function resolveLicensedRealPlayerPhoto(player: Player): LicensedRealPort
   }
 
   // 기존 세이브에서 동적 permanentId로 영입된 해외 복귀/직행 선수도 이름 매핑으로 사진 보장
-  const overseasPid = VERIFIED_OVERSEAS_NAME_TO_PORTRAIT_PID[player.name?.trim() ?? ''];
+  const trimmedName = player.name?.trim() ?? '';
+  const overseasPid = VERIFIED_OVERSEAS_NAME_TO_PORTRAIT_PID[trimmedName];
   if (overseasPid && LICENSED_REAL_PLAYER_PORTRAITS[overseasPid]) {
     const entry = LICENSED_REAL_PLAYER_PORTRAITS[overseasPid];
     return {
       ...entry,
       url: resolvePublicAssetUrl(entry.url),
     };
+  }
+
+  // 한화 보존 마스터 세이브 및 ID 매핑 누락 실존 선수 보조 매칭 (가상·신인 동명이인 오매칭 차단)
+  if (trimmedName && !isNonRealOrRookieNameFallbackBlocked(player)) {
+    const idx = getPortraitNameIndex();
+    const candidateTeamIds = [player.teamId, player.formerTeamId].filter(
+      (tid): tid is TeamId => Boolean(tid && TEAM_ID_TO_PORTRAIT_FOLDER[tid])
+    );
+    for (const tid of candidateTeamIds) {
+      const folder = TEAM_ID_TO_PORTRAIT_FOLDER[tid];
+      const exactEntry = idx.byFolderAndName.get(`${folder}::${trimmedName}`);
+      if (exactEntry) {
+        return {
+          ...exactEntry,
+          url: resolvePublicAssetUrl(exactEntry.url),
+        };
+      }
+    }
+    // 공식 ID가 없는 보존 마스터 세이브(예: 한화-하주석, 한화-손아섭)는 KBO 내 동명이인이 없는 단일 실존 사진에 한해 매칭
+    if (!player.kboOfficialId && !player.v18SourceId) {
+      const uniqueEntry = idx.uniqueByName.get(trimmedName);
+      if (uniqueEntry) {
+        return {
+          ...uniqueEntry,
+          url: resolvePublicAssetUrl(uniqueEntry.url),
+        };
+      }
+    }
   }
   return null;
 }
