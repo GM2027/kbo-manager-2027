@@ -29,6 +29,7 @@ import {
   evaluateFranchiseStar,
   evaluatePlayerTradeValuationDetailed,
 } from '../engine/franchiseStarEngine';
+import { formatOverseasLeagueLabel } from '../engine/overseasProgressionEngine';
 import { getBreakoutStatusBadge } from '../engine/unexpectedStarEngine';
 import { evaluateOpeningDayRookieEligibility } from '../engine/kboAwardsEngine';
 import { KboRoyTrophyIcon } from './KboAwardTrophyIcons';
@@ -1009,6 +1010,110 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                         </React.Fragment>
                       );
                     })}
+                  </div>
+                </div>
+              );
+            })()}
+            {(() => {
+              const matchedOv = (career.amateurAndOverseas?.overseasPlayers ?? []).find(
+                (ov) =>
+                  ov.sourceKboPlayerId === player.id ||
+                  (player.permanentId && ov.permanentId === player.permanentId) ||
+                  (ov.name === player.name && player.birthYear && ov.birthYear === player.birthYear)
+              );
+              const ovRows = matchedOv
+                ? [
+                    ...(matchedOv.currentSeasonStats && matchedOv.currentSeasonStats.g > 0
+                      ? [matchedOv.currentSeasonStats]
+                      : []),
+                    ...(matchedOv.seasonHistory ?? []).filter((h) => h.g > 0),
+                  ].sort((a, b) => b.season - a.season)
+                : [];
+              if (!matchedOv || ovRows.length === 0) return null;
+              return (
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                      <Globe2 className="w-3.5 h-3.5" />
+                      <span>MLB · 마이너리그 해외 성적 ({ovRows.length}기록)</span>
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-mono-stats">
+                      {matchedOv.originCategory}
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto max-h-40 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded">
+                    <table className="w-full text-[10px] text-left font-mono-stats">
+                      <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 border-b border-slate-200 dark:border-slate-800 sticky top-0">
+                        <tr>
+                          <th className="py-1 px-2">연도</th>
+                          <th className="py-1 px-2">리그 · 구단</th>
+                          <th className="py-1 px-1.5 text-right">G</th>
+                          {matchedOv.role === '타자' ? (
+                            <>
+                              <th className="py-1 px-1.5 text-right">AVG</th>
+                              <th className="py-1 px-1.5 text-right">OBP</th>
+                              <th className="py-1 px-1.5 text-right">OPS</th>
+                              <th className="py-1 px-1.5 text-right">HR</th>
+                              <th className="py-1 px-1.5 text-right">RBI</th>
+                            </>
+                          ) : (
+                            <>
+                              <th className="py-1 px-1.5 text-right">W-L</th>
+                              <th className="py-1 px-1.5 text-right">IP</th>
+                              <th className="py-1 px-1.5 text-right">ERA</th>
+                              <th className="py-1 px-1.5 text-right">WHIP</th>
+                              <th className="py-1 px-1.5 text-right">SO</th>
+                            </>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {ovRows.map((row, idx) => {
+                          const lv = formatOverseasLeagueLabel(row.league);
+                          return (
+                            <tr key={`ov-hist-${row.season}-${lv}-${idx}`}>
+                              <td className="py-1 px-2 font-bold text-slate-700 dark:text-slate-200">
+                                {row.season}
+                              </td>
+                              <td className="py-1 px-2 font-sans whitespace-nowrap">
+                                <span
+                                  className={`px-1 py-px rounded text-[9px] font-extrabold font-mono-stats mr-1 ${
+                                    lv === 'MLB'
+                                      ? 'bg-sky-700 text-white'
+                                      : lv === 'AAA'
+                                      ? 'bg-indigo-600 text-white'
+                                      : 'bg-slate-600 text-white'
+                                  }`}
+                                >
+                                  {lv}
+                                </span>
+                                <span className="text-slate-600 dark:text-slate-300">{row.clubName}</span>
+                              </td>
+                              <td className="py-1 px-1.5 text-right">{row.g}</td>
+                              {matchedOv.role === '타자' ? (
+                                <>
+                                  <td className="py-1 px-1.5 text-right">{(row.avg ?? 0).toFixed(3)}</td>
+                                  <td className="py-1 px-1.5 text-right">{(row.obp ?? 0).toFixed(3)}</td>
+                                  <td className="py-1 px-1.5 text-right font-bold">{(row.ops ?? 0).toFixed(3)}</td>
+                                  <td className="py-1 px-1.5 text-right">{row.hr ?? 0}</td>
+                                  <td className="py-1 px-1.5 text-right">{row.rbi ?? 0}</td>
+                                </>
+                              ) : (
+                                <>
+                                  <td className="py-1 px-1.5 text-right">
+                                    {row.w ?? 0}-{row.l ?? 0}
+                                  </td>
+                                  <td className="py-1 px-1.5 text-right">{(row.ip ?? 0).toFixed(1)}</td>
+                                  <td className="py-1 px-1.5 text-right font-bold">{(row.era ?? 0).toFixed(2)}</td>
+                                  <td className="py-1 px-1.5 text-right">{(row.whip ?? 0).toFixed(2)}</td>
+                                  <td className="py-1 px-1.5 text-right">{row.so ?? 0}</td>
+                                </>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               );

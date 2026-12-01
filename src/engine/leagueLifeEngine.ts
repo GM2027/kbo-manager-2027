@@ -1005,7 +1005,15 @@ export function getMilitaryEnlistmentQueue(
   const rows: MilitaryEnlistmentCandidate[] = [];
 
   for (const p of Object.values(career.players)) {
-    if (p.category !== '국내' || p.rosterTier === '은퇴' || p.rosterTier === '해외이적') continue;
+    if (
+      p.category !== '국내' ||
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === 'FA' ||
+      p.rosterTier === '제외후보'
+    ) {
+      continue;
+    }
     if (filterTeamId && filterTeamId !== 'ALL' && p.teamId !== filterTeamId) continue;
 
     if (isMilitaryServing(p.militaryStatus)) {

@@ -2456,8 +2456,17 @@ export function validateTradeCompliance(
   }
 
   for (const p of [...allMy, ...allTheir]) {
-    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') {
-      return { valid: false, reason: `${p.name} 선수는 현재 은퇴·해외이적 상태라 트레이드할 수 없습니다.` };
+    if (
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === 'FA' ||
+      p.rosterTier === '제외후보' ||
+      p.rosterTier === '육성'
+    ) {
+      return {
+        valid: false,
+        reason: `${p.name} 선수는 현재 ${p.rosterTier} 상태라 KBO 규정상 트레이드할 수 없습니다.`,
+      };
     }
     if (isMilitaryServing(p.militaryStatus)) {
       return { valid: false, reason: `${p.name} 선수는 상무 피닉스 군 복무 중이라 트레이드 불가 대상입니다.` };
@@ -2993,19 +3002,29 @@ export function syncEligibleAlumniToOverseasReturnPoolInPlace(career: CareerSave
       .map((p) => p.name)
   );
 
-  // MLB 재계약·복귀·은퇴 등으로 더 이상 방출/복귀 자격이 없는 선수는 미체결 풀에서 즉시 제거 (이중 소속 차단)
+  // MLB 재계약·복귀·은퇴·제107조 실제 제한 중 선수는 미체결 복귀 시장에서 즉시 제거 (이중 소속 차단)
   career.overseasReturnPool = career.overseasReturnPool.filter((cand) => {
     if (cand.signed) return true;
     const matchedOv = ovList.find(
       (ov) => (cand.permanentId && ov.permanentId === cand.permanentId) || ov.name === cand.playerName
     );
     if (!matchedOv) return true;
-    if (matchedOv.status === '은퇴' || matchedOv.status === 'KBO복귀완료') return false;
-    if (matchedOv.originCategory !== '아마추어직행') {
-      const audit = evaluateOverseasReturnEligibility(matchedOv, isoDate);
-      return audit.canSignOriginalClub;
+    if (matchedOv.status === '은퇴' || matchedOv.status === 'KBO복귀완료') {
+      return false;
     }
-    return true;
+    if (matchedOv.originCategory === '아마추어직행') {
+      // 실제 해외 계약 종료 후 KBO 규약 제107조 2년 제한이 활성 중인 선수는 풀 진입 차단 (초기 공식 복귀 풀 등재 선수는 유지)
+      return !(matchedOv.returnRestrictionActive && matchedOv.overseasContractEndDate);
+    }
+    if (
+      matchedOv.status === '현역' ||
+      matchedOv.status === '부상자명단' ||
+      matchedOv.status === '재활경기'
+    ) {
+      return false;
+    }
+    const audit = evaluateOverseasReturnEligibility(matchedOv, isoDate);
+    return audit.canSignOriginalClub;
   });
 
   for (const ov of ovList) {

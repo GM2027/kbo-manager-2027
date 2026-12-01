@@ -149,6 +149,7 @@ function evaluateBreakoutCandidate(
     p.rosterTier === 'FA' ||
     p.rosterTier === '은퇴' ||
     p.rosterTier === '해외이적' ||
+    p.rosterTier === '제외후보' ||
     p.rosterTier === '대기' ||
     p.injury ||
     isMilitaryServing(p.militaryStatus)
@@ -440,7 +441,12 @@ function advanceActiveBreakoutsInPlace(
   for (const p of Object.values(career.players)) {
     const st = p.unexpectedBreakout;
     if (!st || st.completed) continue;
-    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') {
+    if (
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === 'FA' ||
+      p.rosterTier === '제외후보'
+    ) {
       st.completed = true;
       continue;
     }
