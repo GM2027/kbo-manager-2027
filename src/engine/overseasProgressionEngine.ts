@@ -6,6 +6,7 @@ import {
   OverseasLeagueLevel,
   OverseasPlayerRecord,
   OverseasSeasonStatLine,
+  PlayerTeamHistoryEntry,
 } from '../types/kbo';
 import { SeededRng } from './rng';
 
@@ -46,6 +47,161 @@ export function isSixTierOverseasLeague(level: OverseasLeagueLevel): level is Ov
 
 export function formatOverseasLeagueLabel(level: OverseasLeagueLevel): string {
   return normalizeOverseasLeagueLevel(level);
+}
+
+/**
+ * 방출 상태('FA/방출')여도 직전 실제 해외 소속 구단명과 리그 등급을 안전하게 복원
+ */
+export function resolveLastRealOverseasClubAndLeague(ov: OverseasPlayerRecord): {
+  clubName: string;
+  league: OverseasLeagueLevel;
+} {
+  const stripSuffix = (raw: string): string =>
+    raw
+      .replace(/\s*\((MLB|AAA|AA|High-A|Single-A|Rookie|A\+|A|IL|NPB|NPB2군|FA\/방출|[^)]*재활)\)\s*$/i, '')
+      .trim();
+
+  let clubName = ov.clubName && ov.clubName !== 'FA/방출' ? stripSuffix(ov.clubName) : '';
+  if (!clubName) {
+    const histClub = (ov.seasonHistory ?? []).find(
+      (h) => h.clubName && h.clubName !== 'FA/방출'
+    )?.clubName;
+    if (histClub) clubName = stripSuffix(histClub.split('→').pop() ?? histClub);
+  }
+  if (!clubName) {
+    for (const ev of ov.transferHistory ?? []) {
+      const cand = ev.toClub && ev.toClub !== 'FA/방출' && ev.eventType !== 'KBO복귀' && ev.eventType !== '은퇴'
+        ? stripSuffix(ev.toClub)
+        : ev.fromClub && ev.fromClub !== 'FA/방출'
+          ? stripSuffix(ev.fromClub)
+          : '';
+      if (cand) {
+        clubName = cand;
+        break;
+      }
+    }
+  }
+  if (!clubName) clubName = '해외 구단';
+
+  let league: OverseasLeagueLevel =
+    ov.league && ov.league !== 'FA/방출' ? normalizeOverseasLeagueLevel(ov.league) : 'AAA';
+  if (ov.league === 'FA/방출') {
+    const histLv = (ov.seasonHistory ?? []).find((h) => h.league && h.league !== 'FA/방출')?.league;
+    const evLv = (ov.transferHistory ?? []).find(
+      (ev) => ev.fromLeague && ev.fromLeague !== 'FA/방출'
+    )?.fromLeague;
+    league = normalizeOverseasLeagueLevel(
+      histLv ?? evLv ?? (ov.mlbDebutSeason ? 'MLB' : 'AAA')
+    );
+  }
+
+  return { clubName, league };
+}
+
+/**
+ * 시뮬레이션 중 거친 MLB/마이너 타 구단 이적 이력을 KBO 복귀 선수의 careerTeamHistory에 순서대로 병합
+ */
+export function syncOverseasClubsIntoCareerHistoryInPlace(
+  history: PlayerTeamHistoryEntry[],
+  ov: OverseasPlayerRecord,
+  returnSeason: number
+): void {
+  const stripSuffix = (raw: string): string =>
+    raw
+      .replace(/\s*\((MLB|AAA|AA|High-A|Single-A|Rookie|A\+|A|IL|NPB|NPB2군|FA\/방출|[^)]*재활)\)\s*$/i, '')
+      .trim();
+
+  // seasonHistory + transferHistory에서 연도순 해외 구단 체류 구간 수집
+  const stints: Array<{ club: string; season: number; isMlb: boolean }> = [];
+  const ascSeasons = [...(ov.seasonHistory ?? [])].sort((a, b) => a.season - b.season);
+  for (const h of ascSeasons) {
+    if (!h.clubName || h.clubName === 'FA/방출') continue;
+    const isMlb = normalizeOverseasLeagueLevel(h.league) === 'MLB' || Boolean(ov.mlbDebutSeason);
+    for (const part of h.clubName.split('→')) {
+      const cleaned = stripSuffix(part);
+      if (cleaned && cleaned !== 'FA/방출') {
+        stints.push({ club: cleaned, season: h.season, isMlb });
+      }
+    }
+  }
+  const ascEvents = [...(ov.transferHistory ?? [])].sort(
+    (a, b) => a.season - b.season || a.date.localeCompare(b.date)
+  );
+  for (const ev of ascEvents) {
+    if (ev.eventType !== '트레이드' && ev.eventType !== '이적' && ev.eventType !== '재계약' && ev.eventType !== '계약') {
+      continue;
+    }
+    const cleaned = stripSuffix(ev.toClub ?? '');
+    if (!cleaned || cleaned === 'FA/방출' || cleaned === '은퇴') continue;
+    const isMlb =
+      (ev.toLeague ? normalizeOverseasLeagueLevel(ev.toLeague) === 'MLB' : false) ||
+      Boolean(ov.mlbDebutSeason);
+    stints.push({ club: cleaned, season: ev.season, isMlb });
+  }
+
+  // 기존 history의 한글/영문 구단명 모두 매칭해 중복 방지 및 기존 구단 종료 연도 확장
+  const existingClubs = new Set<string>();
+  for (const h of history) {
+    existingClubs.add(stripSuffix(h.teamLabel));
+    if (h.mlbTeamName) existingClubs.add(stripSuffix(h.mlbTeamName));
+  }
+  const mergedNew: Array<{ club: string; fromSeason: number; toSeason: number; isMlb: boolean }> = [];
+  for (const st of stints) {
+    if (st.season >= returnSeason) continue;
+    const last = mergedNew[mergedNew.length - 1];
+    if (last && last.club === st.club) {
+      last.toSeason = Math.max(last.toSeason, st.season);
+      last.isMlb = last.isMlb || st.isMlb;
+    } else if (!existingClubs.has(st.club)) {
+      mergedNew.push({
+        club: st.club,
+        fromSeason: st.season,
+        toSeason: st.season,
+        isMlb: st.isMlb,
+      });
+      existingClubs.add(st.club);
+    } else {
+      // 이미 등록된 구단의 종료 연도 갱신
+      const found = history.find(
+        (h) =>
+          stripSuffix(h.teamLabel) === st.club ||
+          (h.mlbTeamName && stripSuffix(h.mlbTeamName) === st.club)
+      );
+      if (found) {
+        found.toSeason = Math.max(found.toSeason ?? found.fromSeason, st.season);
+      }
+    }
+  }
+
+  for (const item of mergedNew) {
+    const prev = history[history.length - 1];
+    if (prev && !prev.toSeason) {
+      prev.toSeason = Math.max(prev.fromSeason, item.fromSeason - 1);
+    }
+    history.push({
+      teamLabel: item.club,
+      league: item.isMlb ? 'MLB' : '해외',
+      mlbTeamName: item.isMlb ? item.club : undefined,
+      fromSeason: item.fromSeason,
+      toSeason: Math.max(item.fromSeason, Math.min(returnSeason - 1, item.toSeason)),
+      note: item.isMlb ? 'MLB 이적 활약' : '해외 리그 활약',
+    });
+  }
+}
+
+/**
+ * MLB 현역으로 복귀/재계약한 해외파를 미체결 KBO 해외 복귀 시장(overseasReturnPool)에서 즉시 제거
+ */
+function pruneUnsignedReturnPoolForPlayerInPlace(
+  career: CareerSave,
+  ov: OverseasPlayerRecord
+): void {
+  if (!career.overseasReturnPool || career.overseasReturnPool.length === 0) return;
+  career.overseasReturnPool = career.overseasReturnPool.filter(
+    (c) =>
+      c.signed ||
+      !((c.permanentId && c.permanentId === ov.permanentId) || c.playerName === ov.name)
+  );
 }
 
 function addYearsIso(isoDate: string, years: number): string {
@@ -515,6 +671,7 @@ export function executeMlbClubTransferInPlace(
   ov.overseasContractEndDate = undefined;
   ov.domesticEligibleDate = undefined;
   ov.returnRestrictionActive = false;
+  pruneUnsignedReturnPoolForPlayerInPlace(career, ov);
   ov.lastMovementDate = isoDate;
   if (nextLeague !== oldLeague) {
     ov.daysAtCurrentLevel = 0;
@@ -929,6 +1086,7 @@ export function processBiweeklyOverseasProgressionInPlace(
         ov.overseasContractEndDate = undefined;
         ov.domesticEligibleDate = undefined;
         ov.returnRestrictionActive = false;
+        pruneUnsignedReturnPoolForPlayerInPlace(career, ov);
         ov.returnRestrictionNote = `${newClub} 재계약 (${init.league}) — 계약 종료 시 복귀 자격 재검토`;
         ov.lastMovementDate = isoDate;
         ov.daysAtCurrentLevel = 0;

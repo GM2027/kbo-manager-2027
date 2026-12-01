@@ -57,6 +57,8 @@ import {
   inferClubRosterCompetition,
   normalizeOverseasLeagueLevel,
   processBiweeklyOverseasProgressionInPlace,
+  resolveLastRealOverseasClubAndLeague,
+  syncOverseasClubsIntoCareerHistoryInPlace,
 } from './overseasProgressionEngine';
 import { SeededRng } from './rng';
 import { getCurrentCareerDate } from './salaryCapEngine';
@@ -709,6 +711,8 @@ export function completeOverseasReturnToKboInPlace(
       ? Math.min(...ov.seasonHistory.map((s) => s.season))
       : Math.max(2020, career.season - 2));
 
+  const { clubName: prevClubLabel, league: prevLeagueLabel } = resolveLastRealOverseasClubAndLeague(ov);
+
   let player: Player;
   if (existing) {
     if (existing.rosterTier === '해외이적' && career.phase !== 'OFFSEASON') {
@@ -724,7 +728,7 @@ export function completeOverseasReturnToKboInPlace(
     existing.age = ov.age;
     existing.ability = ov.ability;
     existing.potential = Math.max(existing.potential, ov.potential);
-    existing.previousLeagueClub = `${ov.league} ${ov.clubName}`;
+    existing.previousLeagueClub = `${prevLeagueLabel} ${prevClubLabel}`;
     existing.contract = {
       status: '확정',
       currency: 'KRW',
@@ -735,20 +739,22 @@ export function completeOverseasReturnToKboInPlace(
       annualSalary: annualBillion,
       signingBonus: signingBonusBillion,
       totalValue: totalBillion,
-      note: `${career.season} ${opts.notePrefix ?? '해외파 원소속 복귀'} (${ov.clubName} → ${KBO_TEAMS[teamId].shortName})`,
+      note: `${career.season} ${opts.notePrefix ?? '해외파 원소속 복귀'} (${prevClubLabel} → ${KBO_TEAMS[teamId].shortName})`,
     };
+    if (!existing.careerTeamHistory) existing.careerTeamHistory = [];
     if (
-      (ov.league === 'MLB' || Boolean(ov.mlbDebutSeason)) &&
-      !(existing.careerTeamHistory ?? []).some(isMlbHistoryEntry)
+      (prevLeagueLabel === 'MLB' || Boolean(ov.mlbDebutSeason)) &&
+      !existing.careerTeamHistory.some(isMlbHistoryEntry)
     ) {
       appendPlayerMlbHistoryInPlace(
         existing,
-        ov.clubName,
+        prevClubLabel,
         departureSeason,
         Math.max(departureSeason, career.season - 1),
         'MLB/마이너 활약'
       );
     }
+    syncOverseasClubsIntoCareerHistoryInPlace(existing.careerTeamHistory, ov, career.season);
     appendPlayerTeamHistoryInPlace(existing, teamId, career.season, '해외파 KBO 원소속 복귀');
     player = existing;
   } else {
@@ -769,14 +775,16 @@ export function completeOverseasReturnToKboInPlace(
               ]
             : []),
           {
-            teamLabel: ov.clubName,
-            league: ov.league === 'MLB' || Boolean(ov.mlbDebutSeason) ? ('MLB' as const) : ('해외' as const),
-            mlbTeamName: ov.league === 'MLB' || Boolean(ov.mlbDebutSeason) ? ov.clubName : undefined,
+            teamLabel: prevClubLabel,
+            league: prevLeagueLabel === 'MLB' || Boolean(ov.mlbDebutSeason) ? ('MLB' as const) : ('해외' as const),
+            mlbTeamName: prevLeagueLabel === 'MLB' || Boolean(ov.mlbDebutSeason) ? prevClubLabel : undefined,
             fromSeason: departureSeason,
             toSeason: Math.max(departureSeason, career.season - 1),
-            note: `${ov.league} 진출`,
+            note: `${prevLeagueLabel} 진출`,
           },
         ];
+    // 시뮬레이션 중 거친 MLB/마이너 타 구단 이적 경력 모두 병합
+    syncOverseasClubsIntoCareerHistoryInPlace(baseHistory, ov, career.season);
     const lastHist = baseHistory[baseHistory.length - 1];
     if (lastHist && !lastHist.toSeason) {
       lastHist.toSeason = Math.max(lastHist.fromSeason, career.season - 1);
@@ -801,7 +809,7 @@ export function completeOverseasReturnToKboInPlace(
       teamId,
       category: '국내',
       nationality: '한국',
-      previousLeagueClub: `${ov.league} ${ov.clubName}`,
+      previousLeagueClub: `${prevLeagueLabel} ${prevClubLabel}`,
       role: ov.role,
       position: ov.position,
       pitchRole:
@@ -832,7 +840,7 @@ export function completeOverseasReturnToKboInPlace(
         annualSalary: annualBillion,
         signingBonus: signingBonusBillion,
         totalValue: totalBillion,
-        note: `${career.season} ${opts.notePrefix ?? '해외파 원소속 복귀'} (${ov.clubName})`,
+        note: `${career.season} ${opts.notePrefix ?? '해외파 원소속 복귀'} (${prevClubLabel})`,
       },
       injury: null,
       morale: '만족',
@@ -873,16 +881,6 @@ export function completeOverseasReturnToKboInPlace(
   // 세부능력치 및 신인왕 자격(해외 프로 경력 제외) 즉시 동기화
   ensurePlayerOotpRatingsInPlace(player);
   syncSeasonRookieEligibilityInPlace(career);
-
-  // 해외파 상태 종료 전 직전 소속 리그·구단 라벨 보존
-  const prevClubLabel =
-    ov.clubName && ov.clubName !== 'FA/방출'
-      ? ov.clubName
-      : (ov.seasonHistory.find((h) => h.clubName && h.clubName !== 'FA/방출')?.clubName ?? '해외 구단');
-  const prevLeagueLabel =
-    ov.league && ov.league !== 'FA/방출'
-      ? normalizeOverseasLeagueLevel(ov.league)
-      : (ov.mlbDebutSeason ? 'MLB' : (ov.seasonHistory[0]?.league ?? 'AAA'));
 
   // 해외파 상태 자동 종료 및 KBO 선수 연결
   ov.status = 'KBO복귀완료';

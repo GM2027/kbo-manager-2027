@@ -32,6 +32,7 @@ import {
   formatOverseasLeagueLabel,
   normalizeOverseasLeagueLevel,
   OVERSEAS_6_TIER_LADDER,
+  resolveLastRealOverseasClubAndLeague,
 } from '../engine/overseasProgressionEngine';
 import { getCurrentCareerDate } from '../engine/salaryCapEngine';
 import {
@@ -100,7 +101,7 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
   const [schoolFilter, setSchoolFilter] = useState<'전체' | '고교' | '대학' | '관심' | '드래프트예상'>('전체');
   const [roleFilter, setRoleFilter] = useState<'전체' | '투수' | '타자'>('전체');
   const [overseasLevelFilter, setOverseasLevelFilter] = useState<
-    '전체' | 'MLB' | 'AAA' | 'AA' | 'High-A' | 'Single-A' | 'Rookie' | '방출·복귀'
+    '전체' | 'MLB' | 'AAA' | 'AA' | 'High-A' | 'Single-A' | 'Rookie' | '방출·복귀' | 'KBO복귀'
   >('전체');
   const [overseasStatsTab, setOverseasStatsTab] = useState<'season' | 'career'>('season');
   const [selectedOverseasId, setSelectedOverseasId] = useState<string | null>(initialSelectedOverseasId);
@@ -152,8 +153,13 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
   );
 
   const filteredOverseas = useMemo(() => {
-    return activeOverseasPlayers
+    const sourceList =
+      overseasLevelFilter === 'KBO복귀'
+        ? overseasPlayers.filter((ov) => ov.status === 'KBO복귀완료')
+        : activeOverseasPlayers;
+    return sourceList
       .filter((ov) => {
+        if (overseasLevelFilter === 'KBO복귀') return true;
         const normLv = normalizeOverseasLeagueLevel(ov.league);
         if (overseasLevelFilter === '방출·복귀') {
           return normLv === 'FA/방출' || ov.status === '방출대기' || ov.status === '국내복귀신청';
@@ -179,15 +185,15 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
         const lb = normalizeOverseasLeagueLevel(b.league);
         return (lvlOrder[la] ?? 9) - (lvlOrder[lb] ?? 9) || b.ability - a.ability;
       });
-  }, [activeOverseasPlayers, overseasLevelFilter]);
+  }, [activeOverseasPlayers, overseasPlayers, overseasLevelFilter]);
 
   const selectedOverseas: OverseasPlayerRecord | null = useMemo(() => {
     if (selectedOverseasId) {
-      const found = activeOverseasPlayers.find((o) => o.permanentId === selectedOverseasId);
+      const found = overseasPlayers.find((o) => o.permanentId === selectedOverseasId);
       if (found) return found;
     }
-    return filteredOverseas[0] ?? activeOverseasPlayers[0] ?? null;
-  }, [selectedOverseasId, activeOverseasPlayers, filteredOverseas]);
+    return filteredOverseas[0] ?? activeOverseasPlayers[0] ?? overseasPlayers[0] ?? null;
+  }, [selectedOverseasId, activeOverseasPlayers, overseasPlayers, filteredOverseas]);
 
   const returnAudits = useMemo(() => {
     return overseasPlayers
@@ -776,7 +782,7 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1">
-                {(['전체', 'MLB', 'AAA', 'AA', 'High-A', 'Single-A', 'Rookie', '방출·복귀'] as const).map((lv) => (
+                {(['전체', 'MLB', 'AAA', 'AA', 'High-A', 'Single-A', 'Rookie', '방출·복귀', 'KBO복귀'] as const).map((lv) => (
                   <button
                     key={lv}
                     type="button"
@@ -787,7 +793,9 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {lv}
+                    {lv === 'KBO복귀'
+                      ? `KBO복귀 (${overseasPlayers.filter((o) => o.status === 'KBO복귀완료').length})`
+                      : lv}
                   </button>
                 ))}
               </div>
@@ -863,6 +871,16 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                                     IL({ov.injuryDaysRemaining}일)
                                   </span>
                                 )}
+                                {ov.status === 'KBO복귀완료' && (
+                                  <span className="px-1 py-0.5 rounded text-[9px] font-bold bg-orange-500/15 text-orange-700 dark:text-orange-300">
+                                    KBO복귀
+                                  </span>
+                                )}
+                                {ov.status === '현역' && (ov.slumpSeasonsCount ?? 0) >= 1 && (
+                                  <span className="px-1 py-0.5 rounded text-[9px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300">
+                                    부진 {ov.slumpSeasonsCount}시즌
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono-stats">
                                 {ov.permanentId} · 만 {ov.status === '은퇴' ? ov.age : resolveAgeAtDate(ov, getCareerCurrentIsoDate(career))}세 · {ov.originCategory}
@@ -871,23 +889,38 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                           </div>
                         </td>
                         <td className="py-2 px-2">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold font-mono-stats shrink-0 ${
-                                MLB_LEAGUE_TONE[normLv] ?? 'bg-slate-600 text-white'
-                              }`}
-                            >
-                              {normLv}
-                            </span>
-                            <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[130px]">
-                              {ov.clubName}
-                            </span>
-                          </div>
-                          <div className="text-[10px] text-slate-500 mt-0.5">
-                            {ov.status}
-                            {ov.rehabFromLeague ? ` (→${formatOverseasLeagueLabel(ov.rehabFromLeague)})` : ''}
-                            {' · '}잔여 {ov.contractYearsRemaining}년
-                          </div>
+                          {(() => {
+                            const lastReal = resolveLastRealOverseasClubAndLeague(ov);
+                            const clubLabel =
+                              ov.status === 'KBO복귀완료'
+                                ? `전 ${lastReal.clubName}`
+                                : normLv === 'FA/방출'
+                                  ? `전 ${lastReal.clubName}`
+                                  : ov.clubName;
+                            return (
+                              <>
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold font-mono-stats shrink-0 ${
+                                      ov.status === 'KBO복귀완료'
+                                        ? 'bg-orange-600 text-white'
+                                        : MLB_LEAGUE_TONE[normLv] ?? 'bg-slate-600 text-white'
+                                    }`}
+                                  >
+                                    {ov.status === 'KBO복귀완료' ? 'KBO' : normLv}
+                                  </span>
+                                  <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[130px]">
+                                    {clubLabel}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-500 mt-0.5">
+                                  {ov.status}
+                                  {ov.rehabFromLeague ? ` (→${formatOverseasLeagueLabel(ov.rehabFromLeague)})` : ''}
+                                  {ov.status === '현역' ? ` · 잔여 ${ov.contractYearsRemaining}년` : ''}
+                                </div>
+                              </>
+                            );
+                          })()}
                         </td>
                         <td className="py-2 px-2 text-right font-mono-stats font-bold">
                           <span className="text-orange-600 dark:text-orange-400">{ov.ability}</span>
@@ -1140,14 +1173,21 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                     {selectedOverseas.transferHistory.map((ev, idx) => (
                       <div key={`${ev.date}-${idx}`} className="py-2 space-y-0.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              EVENT_TYPE_TONE[ev.eventType] ?? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            {ev.eventType}
-                          </span>
-                          <span className="font-mono-stats text-[10px] text-slate-400">{ev.date}</span>
+                          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                EVENT_TYPE_TONE[ev.eventType] ?? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                              }`}
+                            >
+                              {ev.eventType}
+                            </span>
+                            {ev.fromClub && ev.toClub && ev.fromClub !== ev.toClub && (
+                              <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                                {ev.fromClub} → {ev.toClub}
+                              </span>
+                            )}
+                          </div>
+                          <span className="font-mono-stats text-[10px] text-slate-400 shrink-0">{ev.date}</span>
                         </div>
                         <div className="text-[11px] text-slate-600 dark:text-slate-400">{ev.note}</div>
                       </div>
@@ -1234,7 +1274,11 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
 
                       <div className="text-[10px] font-mono-stats text-slate-500 flex flex-wrap items-center gap-3">
                         <span>ID {ov.permanentId}</span>
-                        <span>소속 {ov.clubName} ({ov.league})</span>
+                        <span>
+                          {ov.league === 'FA/방출' || ov.clubName === 'FA/방출'
+                            ? `FA/방출 (전 ${resolveLastRealOverseasClubAndLeague(ov).clubName})`
+                            : `소속 ${ov.clubName} (${formatOverseasLeagueLabel(ov.league)})`}
+                        </span>
                         {ov.overseasContractEndDate && (
                           <span className="flex items-center gap-1">
                             <Calendar className="w-3 h-3" />

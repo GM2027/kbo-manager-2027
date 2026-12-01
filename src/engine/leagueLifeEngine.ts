@@ -34,6 +34,7 @@ import {
   RookieBonusRankEntry,
   TeamId,
 } from '../types/kbo';
+import { resolveLastRealOverseasClubAndLeague } from './overseasProgressionEngine';
 import { getKboMinSalaryBillion } from '../data/v18Importer';
 import { advanceFaCompetitionRound, syncFaCompetitionMarketInPlace } from './faCompetitionEngine';
 import {
@@ -2207,11 +2208,20 @@ export function generateOverseasReturnRumorsInPlace(career: CareerSave): void {
       ? `KBO 복귀 시 원소속팀 ${KBO_TEAMS[op.originalKboTeamId].name}이(가) 우선 협상권을 보유합니다.`
       : '고교 졸업 후 해외 직행 케이스로 KBO 신인 드래프트를 통해 국내 무대에 합류할 수 있습니다.';
 
+    const { clubName: displayClub, league: displayLeague } = resolveLastRealOverseasClubAndLeague(op);
+    const clubPrefix = op.status === '방출대기' ? `전 ${displayClub}` : displayClub;
+    const bodyClubDesc =
+      op.status === '방출대기'
+        ? `전 ${displayLeague} ${displayClub} 소속`
+        : `${displayLeague} ${displayClub} 소속`;
+
     pushLifeNews(career, {
       date,
       category: 'MLB소식',
-      headline: `[해외파 복귀설] ${op.clubName} ${op.name}, 계약 만료 임박 속 KBO 국내 복귀 가능성 대두`,
-      body: `${op.league} ${op.clubName} 소속 ${op.name}(${op.age}세 · ${op.position})이(가) ${
+      headline: `[해외파 복귀설] ${clubPrefix} ${op.name}, ${
+        op.status === '방출대기' ? '방출·FA 전환 속' : '계약 만료 임박 속'
+      } KBO 국내 복귀 가능성 대두`,
+      body: `${bodyClubDesc} ${op.name}(${op.age}세 · ${op.position})이(가) ${
         op.status === '방출대기' ? '방출·FA 신분 전환' : '계약 마지막 시즌'
       }을 맞아 국내 복귀설이 제기되고 있습니다. ${origNote}`,
       teamId: op.originalKboTeamId ?? undefined,
