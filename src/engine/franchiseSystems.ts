@@ -53,6 +53,8 @@ import {
 import {
   determineInitialOverseasLeague,
   ensureOverseasProgressionFieldsInPlace,
+  normalizeOverseasLeagueLevel,
+  resolveLastRealOverseasClubAndLeague,
 } from './overseasProgressionEngine';
 import {
   allocatePermanentPlayerId,
@@ -370,10 +372,11 @@ export function ensureFranchiseState(career: CareerSave): void {
     career.ruleChangeHistory = [];
   }
 
-  // Ensure MLB exports tracker (real KBO->MLB alumni baseline)
+  // Ensure MLB exports tracker (real KBO->MLB alumni baseline) & sync with overseasPlayers
   if (!career.mlbExports) {
     career.mlbExports = INITIAL_MLB_EXPORTS.map((m) => ({ ...m }));
   }
+  syncMlbExportsWithOverseasInPlace(career);
 
   // Ensure season-start developmental player recruitment market (#9)
   ensureSeasonDevelopmentalMarket(career);
@@ -3986,6 +3989,7 @@ export function processLeagueManagerFiringsAndOtherClubGms(
             p.ability < 74 ||
             p.ability > 82 ||
             p.injury ||
+            p.nationalTeamDuty ||
             isMilitaryServing(p.militaryStatus)
           ) {
             return false;
@@ -4023,6 +4027,7 @@ export function processLeagueManagerFiringsAndOtherClubGms(
                 p.potential < 75 ||
                 p.potential >= 85 ||
                 p.injury ||
+                p.nationalTeamDuty ||
                 isMilitaryServing(p.militaryStatus)
               ) {
                 return false;
@@ -4063,6 +4068,14 @@ export function processLeagueManagerFiringsAndOtherClubGms(
           p.acquiredRound = next.gamesPlayed;
           p.acquiredSeason = next.season;
           resetPlayerDissatisfactionOnTransferInPlace(next, p, '트레이드');
+          appendPlayerTeamHistoryInPlace(p, toTid, next.season, `${fromTid}→${toTid} 트레이드`, {
+            transferDate: dateStr,
+            moveType: '트레이드',
+            fromTeamId: fromTid,
+          });
+          if (next.competitiveBalance?.clubs?.[fromTid]?.exceptionPlayerId === p.id) {
+            next.competitiveBalance.clubs[fromTid].exceptionPlayerId = null;
+          }
           if (fromT.lineupPositions) delete fromT.lineupPositions[p.id];
           p.uniformNumber = allocateTeamUniformNumber(
             next.players,
@@ -4073,8 +4086,11 @@ export function processLeagueManagerFiringsAndOtherClubGms(
           );
           if (promoteToFirst) {
             if (p.role === '투수') {
-              if (toT.rotationOrder.length < 5) toT.rotationOrder.push(p.id);
-              else toT.bullpenOrder.push(p.id);
+              if ((p.pitchRole === '선발' || p.position === 'SP') && toT.rotationOrder.length < 5) {
+                toT.rotationOrder.push(p.id);
+              } else {
+                toT.bullpenOrder.push(p.id);
+              }
             } else {
               toT.benchOrder.push(p.id);
             }
@@ -4083,6 +4099,8 @@ export function processLeagueManagerFiringsAndOtherClubGms(
 
         swapTeam(vetTarget, seller, buyer, true);
         swapTeam(youthChip, buyer, seller, false);
+        syncActingCaptainInPlace(next, seller, false);
+        syncActingCaptainInPlace(next, buyer, false);
 
         if (includePickRound) {
           recordDraftPickTradeInPlace(next, includePickRound, buyer, seller, dateStr);
@@ -4691,16 +4709,17 @@ export const INITIAL_MLB_EXPORTS: MlbExportPlayerRecord[] = [
     fromKboTeamId: '키움',
     position: 'CF',
     role: '타자',
-    mlbTeam: 'San Francisco Giants',
+    mlbTeam: '샌프란시스코 자이언츠',
     seasonExported: 2024,
     contractYears: 6,
     guaranteedUsdMillions: 113,
     status: '메이저리그 주전',
-    latestStatLine: '타율 .284 · 11홈런 · 54타점 · OPS .782',
-    lastUpdatedDate: '2026-03-25',
+    latestStatLine: '샌프란시스코 자이언츠 (MLB) 시즌 대기',
+    lastUpdatedDate: '2027-03-25',
     mlbGames: 0,
-    mlbAVG: 0.284,
+    mlbAVG: 0,
     mlbHR: 0,
+    exportRoute: '포스팅',
   },
   {
     id: 'mlb-kim-haseong',
@@ -4708,16 +4727,17 @@ export const INITIAL_MLB_EXPORTS: MlbExportPlayerRecord[] = [
     fromKboTeamId: '키움',
     position: 'SS',
     role: '타자',
-    mlbTeam: 'Tampa Bay Rays',
+    mlbTeam: '디트로이트 타이거스',
     seasonExported: 2021,
-    contractYears: 2,
-    guaranteedUsdMillions: 29,
+    contractYears: 1,
+    guaranteedUsdMillions: 5,
     status: '메이저리그 주전',
-    latestStatLine: '타율 .252 · 14홈런 · 22도루 · 골드글러브급 수비',
-    lastUpdatedDate: '2026-03-25',
+    latestStatLine: '디트로이트 타이거스 (MLB) 시즌 대기',
+    lastUpdatedDate: '2027-03-25',
     mlbGames: 0,
-    mlbAVG: 0.252,
+    mlbAVG: 0,
     mlbHR: 0,
+    exportRoute: '포스팅',
   },
   {
     id: 'mlb-kim-hyeseong',
@@ -4725,18 +4745,162 @@ export const INITIAL_MLB_EXPORTS: MlbExportPlayerRecord[] = [
     fromKboTeamId: '키움',
     position: '2B',
     role: '타자',
-    mlbTeam: 'Los Angeles Dodgers',
+    mlbTeam: 'LA 다저스',
     seasonExported: 2025,
     contractYears: 3,
     guaranteedUsdMillions: 12.5,
     status: '메이저리그 로스터',
-    latestStatLine: '타율 .268 · 6홈런 · 19도루 · 유틸리티 출전',
-    lastUpdatedDate: '2026-03-25',
+    latestStatLine: 'LA 다저스 (MLB) 시즌 대기',
+    lastUpdatedDate: '2027-03-25',
     mlbGames: 0,
-    mlbAVG: 0.268,
+    mlbAVG: 0,
     mlbHR: 0,
+    exportRoute: '포스팅',
+  },
+  {
+    id: 'mlb-song-sungmun',
+    playerName: '송성문',
+    fromKboTeamId: '키움',
+    position: '3B',
+    role: '타자',
+    mlbTeam: '샌디에이고 파드리스',
+    seasonExported: 2026,
+    contractYears: 4,
+    guaranteedUsdMillions: 15,
+    status: '메이저리그 주전',
+    latestStatLine: '샌디에이고 파드리스 (MLB) 시즌 대기',
+    lastUpdatedDate: '2027-03-25',
+    mlbGames: 0,
+    mlbAVG: 0,
+    mlbHR: 0,
+    exportRoute: '포스팅',
   },
 ];
+
+/**
+ * career.mlbExports를 실제 해외파 엔진(amateurAndOverseas.overseasPlayers)의 소속팀·리그·성적·상태와 단일 진실 공급원으로 동기화
+ * - MLB 타 구단 트레이드·FA 이적, 마이너(AAA/AA) 강등, 부상자 명단, 방출을 실시간 반영
+ * - KBO 복귀 완료 또는 은퇴한 선수는 현역 MLB 진출 현황에서 자동 제외
+ */
+export function syncMlbExportsWithOverseasInPlace(
+  career: CareerSave,
+  dateStr?: string
+): void {
+  const ovList = career.amateurAndOverseas?.overseasPlayers;
+  if (!ovList || ovList.length === 0) return;
+  if (!career.mlbExports) career.mlbExports = [];
+
+  const ovByName = new Map(ovList.map((o) => [o.name, o]));
+  const refDate = dateStr ?? getCurrentCareerDate(career).isoDate;
+
+  // 1) 해외파 추적 명단에 있는 KBO 출신 선수 중 mlbExports에 누락된 현역 선수(예: 기존 세이브의 송성문) 자동 보충
+  for (const ov of ovList) {
+    if (ov.originCategory === '아마추어직행') continue;
+    if (ov.status === 'KBO복귀완료' || ov.status === '은퇴') continue;
+    if (!career.mlbExports.some((m) => m.playerName === ov.name)) {
+      const { clubName } = resolveLastRealOverseasClubAndLeague(ov);
+      career.mlbExports.push({
+        id: `mlb-sync-${ov.permanentId}`,
+        playerName: ov.name,
+        fromKboTeamId: ov.originalKboTeamId ?? '키움',
+        position: ov.position,
+        role: ov.role,
+        mlbTeam: ov.status === '방출대기' ? `전 ${clubName}` : ov.clubName,
+        seasonExported: ov.mlbDebutSeason ?? career.season,
+        contractYears: Math.max(1, ov.contractYearsRemaining),
+        guaranteedUsdMillions: Number(
+          Math.max(0.8, (ov.annualSalaryUsdThousands * Math.max(1, ov.contractYearsRemaining)) / 1000).toFixed(1)
+        ),
+        status: '메이저리그 로스터',
+        latestStatLine: `${ov.clubName} (${normalizeOverseasLeagueLevel(ov.league)})`,
+        lastUpdatedDate: refDate,
+        mlbGames: 0,
+        exportRoute: '포스팅',
+      });
+    }
+  }
+
+  // 2) 각 mlbExports 항목을 실제 overseasPlayers 상태로 덮어쓰고, KBO복귀·은퇴 선수는 제거
+  const synced: MlbExportPlayerRecord[] = [];
+  for (const exp of career.mlbExports) {
+    const ov = ovByName.get(exp.playerName);
+    if (!ov) {
+      // 외국인 역수출 등 overseasPlayers에 없는 항목은 그대로 유지
+      synced.push(exp);
+      continue;
+    }
+    if (ov.status === 'KBO복귀완료' || ov.status === '은퇴') {
+      continue;
+    }
+
+    const normLv = normalizeOverseasLeagueLevel(ov.league);
+    const { clubName: lastClub } = resolveLastRealOverseasClubAndLeague(ov);
+    const stat = ov.seasonStatsByLevel?.[normLv] ?? ov.currentSeasonStats;
+    const g = stat?.g ?? 0;
+
+    exp.mlbTeam = ov.status === '방출대기' || normLv === 'FA/방출' ? `전 ${lastClub}` : ov.clubName;
+    exp.contractYears = Math.max(0, ov.contractYearsRemaining);
+    if (ov.annualSalaryUsdThousands > 0 && ov.contractYearsRemaining > 0) {
+      exp.guaranteedUsdMillions = Number(
+        Math.max(0.5, (ov.annualSalaryUsdThousands * ov.contractYearsRemaining) / 1000).toFixed(1)
+      );
+    }
+    exp.mlbGames = g;
+
+    if (ov.status === '부상자명단' || ov.status === '재활경기') {
+      exp.status = '부상자 명단';
+    } else if (ov.status === '방출대기' || normLv === 'FA/방출') {
+      exp.status = 'FA/방출';
+    } else if (normLv === 'AAA') {
+      exp.status = '마이너 AAA';
+    } else if (normLv !== 'MLB') {
+      exp.status = '마이너리그';
+    } else if (ov.role === '타자') {
+      const avg = stat?.avg ?? 0;
+      const ops = stat?.ops ?? 0;
+      exp.status =
+        g >= 10 && (avg >= 0.295 || ops >= 0.850)
+          ? '올스타급 활약'
+          : g === 0 || ops >= 0.720 || avg >= 0.255
+          ? '메이저리그 주전'
+          : '메이저리그 로스터';
+    } else {
+      const era = stat?.era ?? 3.8;
+      exp.status =
+        g >= 5 && era <= 3.15
+          ? '올스타급 활약'
+          : g === 0 || era <= 4.15
+          ? '메이저리그 주전'
+          : '메이저리그 로스터';
+    }
+
+    if (ov.status === '방출대기' || normLv === 'FA/방출') {
+      exp.latestStatLine = `FA/방출 · 전 ${lastClub} (${ov.originalKboTeamId ? `${KBO_TEAMS[ov.originalKboTeamId].shortName} 복귀 가능` : '거취 모색'})`;
+    } else if (g === 0) {
+      exp.latestStatLine = `${ov.clubName} (${normLv}) ${career.season}시즌 대기`;
+    } else if (ov.role === '타자') {
+      const avg = stat?.avg ?? 0;
+      const hr = stat?.hr ?? 0;
+      const ops = stat?.ops ?? 0;
+      exp.mlbAVG = avg;
+      exp.mlbHR = hr;
+      exp.latestStatLine = `${normLv} ${g}G 타율 ${avg.toFixed(3).replace(/^0/, '')} · ${hr}홈런 · OPS ${ops.toFixed(3)} (${ov.clubName})`;
+    } else {
+      const era = stat?.era ?? 0;
+      const wins = stat?.w ?? 0;
+      const so = stat?.so ?? 0;
+      exp.mlbERA = era;
+      exp.mlbWins = wins;
+      exp.mlbSO = so;
+      exp.latestStatLine = `${normLv} ${g}G ${wins}승 · ${so}K · ERA ${era.toFixed(2)} (${ov.clubName})`;
+    }
+
+    if (dateStr) exp.lastUpdatedDate = dateStr;
+    synced.push(exp);
+  }
+
+  career.mlbExports = synced;
+}
 
 export function recordMlbExportPlayer(
   next: CareerSave,
@@ -4928,9 +5092,15 @@ export function simulateMlbExportsAndOtherClubNews(
     }
   }
 
-  // 2) Update MLB-exported Korean players every 4 series & publish MLB report
+  // 2) Sync Korean MLB exports directly from amateurAndOverseas.overseasPlayers (no fake duplicate stats!)
+  //    Only foreign reverse-exports (not tracked in overseasPlayers) simulate lightweight MLB updates here.
+  syncMlbExportsWithOverseasInPlace(next, dateStr);
   if (seriesNo > 0 && seriesNo % 4 === 0 && (next.mlbExports?.length ?? 0) > 0) {
+    const trackedNames = new Set(
+      (next.amateurAndOverseas?.overseasPlayers ?? []).map((o) => o.name)
+    );
     for (const exp of next.mlbExports!) {
+      if (trackedNames.has(exp.playerName)) continue; // 이미 overseasPlayers에서 실제 성적·소속팀 동기화 완료!
       exp.mlbGames = Math.min(162, exp.mlbGames + rng.int(8, 12));
       if (exp.role === '타자') {
         const avg = Number((0.235 + rng.next() * 0.085).toFixed(3));
@@ -4950,13 +5120,19 @@ export function simulateMlbExportsAndOtherClubNews(
       exp.lastUpdatedDate = dateStr;
     }
 
-    const spotlight = next.mlbExports![(seriesNo / 4) % next.mlbExports!.length];
+    const spotlightPool = next.mlbExports!.filter(
+      (e) => e.status !== 'FA/방출' && e.status !== '부상자 명단' && e.mlbGames > 0
+    );
+    const spotlight =
+      spotlightPool.length > 0
+        ? spotlightPool[(seriesNo / 4) % spotlightPool.length]
+        : undefined;
     if (spotlight) {
       pushNews(next, {
         date: dateStr,
         category: 'MLB소식',
         headline: `[MLB 진출 소식] ${spotlight.playerName}(${spotlight.mlbTeam}), ${spotlight.status} — ${spotlight.latestStatLine}`,
-        body: `전 ${KBO_TEAMS[spotlight.fromKboTeamId].name} 소속 ${spotlight.playerName} 선수가 미국 메이저리그 ${spotlight.mlbTeam}에서 ${spotlight.latestStatLine} 성적을 기록하며 존재감을 입증하고 있습니다.`,
+        body: `전 ${KBO_TEAMS[spotlight.fromKboTeamId].name} 소속 ${spotlight.playerName} 선수가 ${spotlight.mlbTeam}에서 ${spotlight.latestStatLine} 성적을 기록 중입니다.`,
         teamId: spotlight.fromKboTeamId,
         isHighlight: spotlight.status === '올스타급 활약',
       });

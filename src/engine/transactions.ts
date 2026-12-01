@@ -122,6 +122,7 @@ import {
   prunePreviousSeasonNewsInPlace,
   pushNews,
   recordMlbExportPlayer,
+  syncMlbExportsWithOverseasInPlace,
   unlockTrophy,
 } from './franchiseSystems';
 import { buildInitialPlayerTeamHistory } from './leagueLifeEngine';
@@ -4784,9 +4785,16 @@ export function advanceToNextSeason(career: CareerSave): {
   // 웨이버 미영입 자유계약선수 계약 제한 자동 해제 + 장기 미계약 독립리그/은퇴 정리 + 8/1 이후 PS 제한 해제
   unlockUnclaimedFreeAgentsForNewSeasonInPlace(next, nextSeasonNum, `${nextSeasonNum}-03-01`, rng);
 
-  // 아마추어 고교·대학 진급/진로 및 해외파 선수 연차·성적·계약·방출 처리 후 해외 복귀 시장 동기화
+  // 아마추어 고교·대학 진급/진로 및 해외파 선수 연차·성적·계약·방출 처리 후 해외 복귀 시장·MLB 현황 동기화
   advanceAmateurAndOverseasSeasonInPlace(next, rng);
   syncEligibleAlumniToOverseasReturnPoolInPlace(next);
+  for (const exp of next.mlbExports ?? []) {
+    exp.mlbGames = 0;
+    exp.mlbHR = 0;
+    exp.mlbWins = 0;
+    exp.mlbSO = 0;
+  }
+  syncMlbExportsWithOverseasInPlace(next, `${nextSeasonNum}-03-01`);
 
   // Keep already-completed next-season offseason draft; otherwise create fresh draft with exact reverse order + non-duplicate 1R CB penalties
   resetUlsanWhalesForNewSeason(next, nextSeasonNum);

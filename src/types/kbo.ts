@@ -2357,7 +2357,7 @@ export interface MlbExportPlayerRecord {
   seasonExported: number;
   contractYears: number;
   guaranteedUsdMillions: number;
-  status: '메이저리그 주전' | '메이저리그 로스터' | '마이너 AAA' | '부상자 명단' | '올스타급 활약';
+  status: '메이저리그 주전' | '메이저리그 로스터' | '마이너 AAA' | '마이너리그' | '부상자 명단' | '올스타급 활약' | 'FA/방출';
   latestStatLine: string;
   lastUpdatedDate: string;
   mlbGames: number;

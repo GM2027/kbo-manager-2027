@@ -1186,7 +1186,14 @@ export function getSeasonLegendTradeBlockIds(career: CareerSave): string[] {
   const unlocked: string[] = [];
 
   const activePlayers = Object.values(career.players)
-    .filter((p) => validTeams.has(p.teamId) && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적')
+    .filter(
+      (p) =>
+        validTeams.has(p.teamId) &&
+        p.rosterTier !== '은퇴' &&
+        p.rosterTier !== '해외이적' &&
+        p.rosterTier !== 'FA' &&
+        p.rosterTier !== '제외후보'
+    )
     .sort((a, b) => a.id.localeCompare(b.id));
 
   for (const p of activePlayers) {
@@ -1290,7 +1297,14 @@ export function reevaluateLeagueFranchiseProtectionInPlace(career: CareerSave): 
   const highlights: string[] = [];
   const isoDate = getCurrentCareerDate(career).isoDate;
   for (const p of Object.values(career.players)) {
-    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') continue;
+    if (
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === 'FA' ||
+      p.rosterTier === '제외후보'
+    ) {
+      continue;
+    }
     const prevTier = p.protectionTier;
     const assess = evaluateFranchiseStar(career, p);
     p.franchiseIndex = assess.score;
