@@ -62,7 +62,7 @@ export function createNewCareer(params: {
     careerId: `career_${teamId}_${Date.now()}`,
     label: `${teamInfo.name} 2027 · 새 커리어`,
     version: 'v21.2027',
-    databaseVersion: 'v41_kiwoom_foreign_cap_and_offseason_roster',
+    databaseVersion: 'v42_lotte_park_chanhyung_rebalance',
     lockedHistoricalSeasons: [2026],
     isPreservedMaster: false,
     isArchived: false,

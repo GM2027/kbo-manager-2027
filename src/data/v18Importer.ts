@@ -722,6 +722,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v42_lotte_park_chanhyung_rebalance':
+      return 42;
     case 'v41_kiwoom_foreign_cap_and_offseason_roster':
       return 41;
     case 'v40_realistic_opening_lineups':
@@ -2064,6 +2066,50 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         }
       }
       career.databaseVersion = 'v41_kiwoom_foreign_cap_and_offseason_roster';
+    }
+
+    // v42: 롯데 박찬형 통산 1군 182PA 소표본 과평가 보정 (OVR 74→64, POT 82→73, 세부능력치 현실화)
+    if (getDatabaseVersionRank(career.databaseVersion) < 42) {
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      for (const p of Object.values(career.players)) {
+        if (editorTouchedIds.has(p.id)) continue;
+        if (p.v18SourceId !== '2026-LT-60' && !(p.name === '박찬형' && p.birthYear === 2002)) {
+          continue;
+        }
+        const src = V18_BY_SOURCE_ID.get('2026-LT-60');
+        if (!src || !src.game_ratings) continue;
+        p.ability = src.game_ratings.overall;
+        p.potential = Math.max(p.ability, src.game_ratings.potential);
+        p.v18Ratings = {
+          overall: p.ability,
+          potential: p.potential,
+          batting: src.game_ratings.batting ? structuredClone(src.game_ratings.batting) : null,
+          pitching: src.game_ratings.pitching ? structuredClone(src.game_ratings.pitching) : null,
+        };
+        if (p.v18Evaluation) {
+          p.v18Evaluation.ovr = p.ability;
+          p.v18Evaluation.pot = p.potential;
+        }
+        if (src.rebalance_v27) {
+          p.rebalanceMeta = {
+            prevOvr: src.rebalance_v27.prev_ovr,
+            prevPot: src.rebalance_v27.prev_pot,
+            newOvr: src.rebalance_v27.new_ovr,
+            newPot: src.rebalance_v27.new_pot,
+            ovrDelta: src.rebalance_v27.ovr_delta,
+            potDelta: src.rebalance_v27.pot_delta,
+            tier: src.rebalance_v27.tier,
+            reason: src.rebalance_v27.reason,
+          };
+        }
+        p.ootpRatings = undefined;
+        ensurePlayerOotpRatingsInPlace(p);
+      }
+      if (career.gamesPlayed === 0 && career.season === 2027) {
+        applyRealisticOpeningLineupsInPlace(career, ['롯데']);
+        reconcileAllTeamsLineupPositionsInPlace(career);
+      }
+      career.databaseVersion = 'v42_lotte_park_chanhyung_rebalance';
     }
 
     // 2026 공식 확정 수상(MVP 김도영 · 신인왕 허인서) 기존 세이브 상시 동기화

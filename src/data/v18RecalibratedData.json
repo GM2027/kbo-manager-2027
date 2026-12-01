@@ -107665,20 +107665,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 74,
-        "potential": 82,
+        "overall": 64,
+        "potential": 73,
         "batting": {
-          "contact": 82,
-          "power": 78,
-          "discipline": 74,
-          "avoid_k": 78,
+          "contact": 70,
+          "power": 60,
+          "discipline": 63,
+          "avoid_k": 66,
           "steal_production": 51,
-          "availability": 73,
-          "fielding": 76,
-          "arm": 72,
+          "availability": 66,
+          "fielding": 60,
+          "arm": 63,
           "speed": 51,
           "injury_resistance": 53,
-          "overall_offense": 74
+          "overall_offense": 64
         },
         "pitching": null,
         "fitness": 100,
@@ -107687,8 +107687,8 @@
       "evaluation_v18": {
         "previous_ovr": 60,
         "previous_pot": 70,
-        "ovr": 74,
-        "pot": 82,
+        "ovr": 64,
+        "pot": 73,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 24,
@@ -107831,13 +107831,13 @@
       "rebalance_v27": {
         "prev_ovr": 66,
         "prev_pot": 74,
-        "new_ovr": 74,
-        "new_pot": 82,
-        "ovr_delta": 8,
-        "pot_delta": 8,
-        "tier": "1군 확고한 주전",
+        "new_ovr": 64,
+        "new_pot": 73,
+        "ovr_delta": -2,
+        "pot_delta": -1,
+        "tier": "1군 유틸 백업",
         "bounce_back_eligible": false,
-        "reason": "만 24세 성장 가능 연령대 OVR-POT 격차 재평가 (+8)"
+        "reason": "통산 1군 182PA 소표본 과평가 보정 (컨택형 1군 내야 백업 수준 재조정)"
       }
     },
     {
