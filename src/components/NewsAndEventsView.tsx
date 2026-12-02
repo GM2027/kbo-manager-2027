@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -49,6 +49,8 @@ interface NewsAndEventsViewProps {
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
   onSelectPlayer?: (playerId: string) => void;
+  requestedSubTab?: 'news' | 'events' | 'coach' | 'owner';
+  requestedSubTabNonce?: number;
 }
 
 type SubTab = 'news' | 'events' | 'coach' | 'owner';
@@ -58,6 +60,8 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
   onUpdateCareer,
   onNotify,
   onSelectPlayer,
+  requestedSubTab,
+  requestedSubTabNonce,
 }) => {
   const unresolvedEvents = (career.clubEvents ?? []).filter((e) => !e.resolved);
   const unresolvedComplaints = (career.complaints ?? []).filter((c) => {
@@ -75,12 +79,19 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
   const activeCoachReports = (career.coachSwapReports ?? []).filter((r) => !r.applied);
 
   const [subTab, setSubTab] = useState<SubTab>(
-    unresolvedEvents.length + unresolvedComplaints.length > 0
-      ? 'events'
-      : activeCoachReports.length > 0
-      ? 'coach'
-      : 'news'
+    requestedSubTab ??
+      (unresolvedEvents.length + unresolvedComplaints.length > 0
+        ? 'events'
+        : activeCoachReports.length > 0
+        ? 'coach'
+        : 'news')
   );
+
+  useEffect(() => {
+    if (requestedSubTab) {
+      setSubTab(requestedSubTab);
+    }
+  }, [requestedSubTab, requestedSubTabNonce]);
   const [newsCategory, setNewsCategory] = useState<'ALL' | NewsArticle['category']>('ALL');
 
   const currentSeasonNews = useMemo(() => {

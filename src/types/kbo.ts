@@ -2942,6 +2942,8 @@ export interface CareerSave {
   aiPostingProcessedSeason?: number;
   /** 해당 오프시즌(차기 시즌 연도 기준)에 외국인 MLB·마이너 역수출 판정이 완료된 시즌 연도 */
   foreignMlbExportProcessedSeason?: number;
+  /** 단장 소식함(GM Inbox) 읽음 처리된 메시지 ID 목록 */
+  readInboxIds?: string[];
   lastServiceCreditedSeason?: number;
   aiOffseasonLogSummary?: string[];
   pendingFaProtection?: FaProtectionPending | null;

@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Award,
   BarChart3,
+  BellRing,
   BookOpen,
   Briefcase,
   CalendarDays,
@@ -16,6 +17,7 @@ import {
   Globe2,
   Heart,
   Home,
+  Inbox,
   Layers,
   Lightbulb,
   Lock,
@@ -87,7 +89,17 @@ import { TeamLogo } from './TeamLogo';
 import type { TransactionsSubTab } from './TransactionsView';
 import type { AmateurSubTab } from './AmateurAndOverseasView';
 import { GlobalPlayerSearchModal } from './GlobalPlayerSearchModal';
+import { GmInboxModal } from './GmInboxModal';
 import { KoreanSeriesTrophyLogo } from './KoreanSeriesTrophyLogo';
+import {
+  buildGmInboxMessages,
+  findNewImportantInboxAlerts,
+  getGmInboxSummary,
+  GmInboxAction,
+  GmInboxMessage,
+  markAllInboxMessagesRead,
+  markInboxMessagesRead,
+} from '../engine/gmInboxEngine';
 
 // Secondary tabs loaded on demand to shrink initial JS bundle and keep tab switching snappy.
 const AnalyticsCenterView = lazy(() => import('./AnalyticsCenterView').then((m) => ({ default: m.AnalyticsCenterView })));
@@ -348,6 +360,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
   } | null>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [inboxFocusId, setInboxFocusId] = useState<string | null>(null);
+  const [liveInboxAlert, setLiveInboxAlert] = useState<{
+    messages: GmInboxMessage[];
+    nonce: number;
+  } | null>(null);
+  const [newsSubTabState, setNewsSubTabState] = useState<{
+    subTab: 'news' | 'events' | 'coach' | 'owner';
+    nonce: number;
+  } | null>(null);
   const [compareModal, setCompareModal] = useState<{ open: boolean; leftId: string | null }>({
     open: false,
     leftId: null,
@@ -784,6 +806,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       onUpdateCareer(finalNext, backup);
 
+      if (sameCareer) {
+        const freshImportant = findNewImportantInboxAlerts(prev, finalNext);
+        if (freshImportant.length > 0) {
+          setLiveInboxAlert({ messages: freshImportant, nonce: Date.now() });
+        }
+      }
+
       if (shouldOpenSeasonTransition) {
         setSeasonTransition(shouldOpenSeasonTransition);
       }
@@ -792,6 +821,50 @@ export const Dashboard: React.FC<DashboardProps> = ({
       }
     },
     [career, onUpdateCareer, enqueueEventAnimations]
+  );
+
+  const inboxMessages = useMemo(() => buildGmInboxMessages(career), [career]);
+  const inboxSummary = useMemo(() => getGmInboxSummary(inboxMessages), [inboxMessages]);
+
+  const handleMarkInboxRead = useCallback(
+    (ids: string[]) => {
+      const updated = markInboxMessagesRead(career, ids);
+      if (updated !== career) {
+        onUpdateCareer(updated);
+      }
+    },
+    [career, onUpdateCareer]
+  );
+
+  const handleMarkAllInboxRead = useCallback(() => {
+    const updated = markAllInboxMessagesRead(career);
+    if (updated !== career) {
+      onUpdateCareer(updated);
+    }
+    setLiveInboxAlert(null);
+  }, [career, onUpdateCareer]);
+
+  const handleExecuteInboxAction = useCallback(
+    (action: GmInboxAction, messageId: string) => {
+      const updated = markInboxMessagesRead(career, [messageId]);
+      if (updated !== career) {
+        onUpdateCareer(updated);
+      }
+      setInboxOpen(false);
+      setLiveInboxAlert(null);
+      if (action.playerId) {
+        setSelectedPlayerId(action.playerId);
+        return;
+      }
+      if (action.contractsSubTab) {
+        setContractsSubTab(action.contractsSubTab);
+      }
+      if (action.newsSubTab) {
+        setNewsSubTabState({ subTab: action.newsSubTab, nonce: Date.now() });
+      }
+      setActiveTab(action.targetTab);
+    },
+    [career, onUpdateCareer, setActiveTab]
   );
 
   const [amateurFocus, setAmateurFocus] = useState<{
@@ -804,6 +877,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setGlobalSearchOpen((prev) => !prev);
+      } else if (e.altKey && e.key.toLowerCase() === 'i') {
+        e.preventDefault();
+        setInboxFocusId(null);
+        setInboxOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1355,6 +1432,42 @@ export const Dashboard: React.FC<DashboardProps> = ({
               )}
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setInboxFocusId(null);
+              setInboxOpen(true);
+            }}
+            className={`relative px-2.5 py-1.5 text-xs font-semibold rounded border flex items-center gap-1.5 cursor-pointer transition-colors ${
+              inboxSummary.urgentUnreadCount > 0
+                ? 'border-rose-500/70 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/60'
+                : inboxSummary.unreadCount > 0
+                ? 'border-amber-500/60 bg-amber-50/80 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 hover:bg-amber-100/80 dark:hover:bg-amber-950/50'
+                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+            title={`단장 소식함 (Alt+I) · 안 읽음 ${inboxSummary.unreadCount}건${
+              inboxSummary.urgentUnreadCount > 0 ? ` (긴급 ${inboxSummary.urgentUnreadCount}건)` : ''
+            }`}
+          >
+            {inboxSummary.urgentUnreadCount > 0 ? (
+              <BellRing className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 animate-pulse" />
+            ) : (
+              <Inbox className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            )}
+            <span className="hidden md:inline">소식함</span>
+            {inboxSummary.unreadCount > 0 && (
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-black font-mono-stats leading-tight ${
+                  inboxSummary.urgentUnreadCount > 0
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-amber-500 text-slate-950'
+                }`}
+              >
+                {inboxSummary.unreadCount > 99 ? '99+' : inboxSummary.unreadCount}
+              </span>
+            )}
+          </button>
 
           <button
             type="button"
@@ -2954,6 +3067,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
               onUpdateCareer={applyCareerUpdate}
               onNotify={handleNotify}
               onSelectPlayer={setSelectedPlayerId}
+              requestedSubTab={newsSubTabState?.subTab}
+              requestedSubTabNonce={newsSubTabState?.nonce}
             />
           )}
 
@@ -3320,6 +3435,97 @@ export const Dashboard: React.FC<DashboardProps> = ({
           />
         </Suspense>
       )}
+
+      {/* GM Inbox (단장 소식함) Modal */}
+      <GmInboxModal
+        open={inboxOpen}
+        messages={inboxMessages}
+        initialSelectedId={inboxFocusId}
+        onClose={() => setInboxOpen(false)}
+        onMarkRead={handleMarkInboxRead}
+        onMarkAllRead={handleMarkAllInboxRead}
+        onExecuteAction={handleExecuteInboxAction}
+      />
+
+      {/* 실시간 중요 사건 도착 알림 팝업 (우측 하단 플로팅 카드) */}
+      <AnimatePresence>
+        {liveInboxAlert && liveInboxAlert.messages.length > 0 && !inboxOpen && !seasonTransition && eventAnimQueue.length === 0 && (
+          <motion.div
+            key={liveInboxAlert.nonce}
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.96 }}
+            transition={{ duration: 0.2 }}
+            className="fixed bottom-4 right-4 z-40 w-[calc(100vw-2rem)] max-w-sm rounded-xl border shadow-2xl overflow-hidden bg-white dark:bg-slate-900 border-rose-500/50 dark:border-rose-500/40"
+          >
+            {(() => {
+              const lead = liveInboxAlert.messages[0];
+              const extraCount = liveInboxAlert.messages.length - 1;
+              const isUrgent = lead.priority === 'urgent';
+              return (
+                <>
+                  <div
+                    className={`px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-extrabold ${
+                      isUrgent
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-amber-500 text-slate-950'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <BellRing className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        {isUrgent ? '긴급 소식 도착' : '중요 소식 도착'}
+                        {extraCount > 0 ? ` 외 ${extraCount}건` : ''}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setLiveInboxAlert(null)}
+                      className="text-[11px] font-bold opacity-85 hover:opacity-100 cursor-pointer shrink-0"
+                    >
+                      닫기
+                    </button>
+                  </div>
+                  <div className="p-3.5 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                      <span className="font-bold truncate">{lead.sender}</span>
+                      <span className="font-mono-stats shrink-0">{lead.date}</span>
+                    </div>
+                    <div className="font-extrabold text-slate-900 dark:text-white leading-snug">
+                      {lead.title}
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                      {lead.body}
+                    </p>
+                    <div className="flex items-center gap-1.5 pt-1">
+                      {lead.action && (
+                        <button
+                          type="button"
+                          onClick={() => handleExecuteInboxAction(lead.action!, lead.id)}
+                          className="flex-1 py-1.5 px-2.5 rounded-md team-accent-bg text-white font-bold text-[11px] hover:opacity-95 cursor-pointer"
+                        >
+                          {lead.action.label}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInboxFocusId(lead.id);
+                          setInboxOpen(true);
+                          setLiveInboxAlert(null);
+                        }}
+                        className="py-1.5 px-2.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-[11px] cursor-pointer"
+                      >
+                        소식함 열기
+                      </button>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Global League-Wide Player Search Modal (#5 & #6) */}
       <GlobalPlayerSearchModal
