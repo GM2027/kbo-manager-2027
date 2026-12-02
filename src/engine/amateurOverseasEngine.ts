@@ -4,6 +4,7 @@ import {
   KOREAN_AMATEUR_TOURNAMENTS,
   KOREAN_HIGH_SCHOOLS,
   KOREAN_UNIVERSITIES,
+  mapKboPlayerMilitaryToOverseas,
   MLB_30_CLUBS_SEED,
   VIRTUAL_FIRST_NAMES,
   VIRTUAL_LAST_NAMES,
@@ -396,6 +397,7 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
     const transferNote = mlbRec
       ? `MLB ${routeLabel} ${mlbRec.contractYears}년 $${mlbRec.guaranteedUsdMillions}M 계약`
       : '';
+    const mappedMilitary = mapKboPlayerMilitaryToOverseas(p);
     state.overseasPlayers.push({
       permanentId: permId,
       sourceKboPlayerId: p.id,
@@ -417,6 +419,8 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
       minorOptionsRemaining: startCfg.minorOptionsRemaining,
       rosterCompetition: startCfg.rosterCompetition,
       status: '현역',
+      militaryStatus: mappedMilitary.militaryStatus,
+      militaryNote: mappedMilitary.militaryNote,
       returnRestrictionActive: false,
       returnRestrictionNote: `KBO 출신 해외 진출 (${KBO_TEAMS[p.formerTeamId ?? p.teamId].shortName} 원소속) — 국내 복귀 시 원소속 구단 복귀 규정 적용`,
       currentSeasonStats: {
@@ -446,10 +450,46 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
     existingNames.add(p.name);
   }
 
-  // 기존 세이브 포함 모든 해외파 선수 레코드를 6단계 MLB/마이너리그 구조로 무손실 보정 + 기존 불필요 진출 문구 정리
+  // 기존 세이브 포함 모든 해외파 선수 레코드를 6단계 MLB/마이너리그 구조로 무손실 보정 + 기존 불필요 진출 문구 정리 + 병역 상태 정합성 동기화
+  const verifiedBaselineList = buildVerifiedOverseasBaseline(career.season);
+  const verifiedByPerm = new Map(verifiedBaselineList.map((b) => [b.permanentId, b]));
+  const verifiedByName = new Map(verifiedBaselineList.map((b) => [b.name, b]));
+  const domesticPlayersList = Object.values(career.players).filter((p) => p.category === '국내');
+
   for (const ov of state.overseasPlayers) {
     ensureOverseasProgressionFieldsInPlace(ov, career.season);
     sanitizeOverseasTransferHistoryNotesInPlace(ov);
+
+    // 1) 실존 해외파 검증 베이스라인(이정후·김하성·김혜성·장현석 면제, 송성문 군필 등) 병역 보정
+    const baseVerified = verifiedByPerm.get(ov.permanentId) ?? verifiedByName.get(ov.name);
+    if (baseVerified?.militaryStatus) {
+      const isResolvedBase = baseVerified.militaryStatus === '면제' || baseVerified.militaryStatus === '군필';
+      if (!ov.militaryStatus || (isResolvedBase && ov.militaryStatus === '미필')) {
+        ov.militaryStatus = baseVerified.militaryStatus;
+        if (!ov.militaryNote && baseVerified.militaryNote) {
+          ov.militaryNote = baseVerified.militaryNote;
+        }
+      }
+    }
+
+    // 2) KBO 출신 MLB 진출 선수: 원본 KBO Player의 군필·면제·예술체육요원 병역 상태 자동 동기화
+    const srcKbo =
+      (ov.sourceKboPlayerId ? career.players[ov.sourceKboPlayerId] : undefined) ??
+      domesticPlayersList.find(
+        (p) => (p.permanentId && p.permanentId === ov.permanentId) || p.name === ov.name
+      );
+    if (srcKbo) {
+      const mapped = mapKboPlayerMilitaryToOverseas(srcKbo);
+      if (mapped.militaryStatus) {
+        const isResolvedSrc = mapped.militaryStatus === '면제' || mapped.militaryStatus === '군필';
+        if (!ov.militaryStatus || (isResolvedSrc && ov.militaryStatus !== mapped.militaryStatus)) {
+          ov.militaryStatus = mapped.militaryStatus;
+        }
+        if (mapped.militaryNote && (!ov.militaryNote || isResolvedSrc)) {
+          ov.militaryNote = mapped.militaryNote;
+        }
+      }
+    }
   }
 
   // KBO 현역/2군/상무/FA 로스터와 해외 진출 목록 간 중복 등록 원천 차단
@@ -785,6 +825,16 @@ export function completeOverseasReturnToKboInPlace(
     existing.ability = ov.ability;
     existing.potential = Math.max(existing.potential, ov.potential);
     existing.previousLeagueClub = `${prevLeagueLabel} ${prevClubLabel}`;
+    if (ov.militaryStatus === '면제' && existing.militaryStatus !== '군필' && existing.militaryStatus !== '예술·체육요원') {
+      existing.militaryStatus = '면제';
+      if (ov.militaryNote) existing.militaryNote = ov.militaryNote;
+    } else if (ov.militaryStatus === '군필') {
+      existing.militaryStatus = '군필';
+      if (ov.militaryNote) existing.militaryNote = ov.militaryNote;
+    } else if (!existing.militaryStatus && ov.militaryStatus) {
+      existing.militaryStatus = ov.militaryStatus === '복무중' ? '복무 중' : ov.militaryStatus;
+      if (ov.militaryNote) existing.militaryNote = ov.militaryNote;
+    }
     existing.contract = {
       status: '확정',
       currency: 'KRW',
@@ -865,6 +915,11 @@ export function completeOverseasReturnToKboInPlace(
       teamId,
       category: '국내',
       nationality: '한국',
+      militaryStatus:
+        ov.militaryStatus === '복무중'
+          ? '복무 중'
+          : ov.militaryStatus ?? '미확인',
+      militaryNote: ov.militaryNote,
       previousLeagueClub: `${prevLeagueLabel} ${prevClubLabel}`,
       role: ov.role,
       position: ov.position,

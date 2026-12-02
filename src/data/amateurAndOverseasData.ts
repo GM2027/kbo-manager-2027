@@ -1,5 +1,36 @@
 import { calculateKoreanFullAge } from '../engine/ageEngine';
-import { MlbClubScoutingBudget, OverseasPlayerRecord, Position } from '../types/kbo';
+import { MlbClubScoutingBudget, OverseasPlayerRecord, Player, Position } from '../types/kbo';
+
+/**
+ * KBO 선수의 병역 상태(MilitaryStatus)를 해외파 추적 레코드의 militaryStatus로 무손실 변환
+ * - 군필 / 면제 / 예술·체육요원 선수가 MLB 진출 후 미필로 오표기되는 버그 방지
+ */
+export function mapKboPlayerMilitaryToOverseas(
+  player: Pick<Player, 'militaryStatus' | 'militaryNote'>
+): {
+  militaryStatus?: OverseasPlayerRecord['militaryStatus'];
+  militaryNote?: string;
+} {
+  const st = player.militaryStatus;
+  if (st === '군필') {
+    return { militaryStatus: '군필', militaryNote: player.militaryNote || '군필' };
+  }
+  if (st === '면제' || st === '예술·체육요원') {
+    return {
+      militaryStatus: '면제',
+      militaryNote:
+        player.militaryNote ||
+        (st === '예술·체육요원' ? '예술·체육요원 (병역 특례)' : '병역 면제'),
+    };
+  }
+  if (st === '복무 중') {
+    return { militaryStatus: '복무중', militaryNote: player.militaryNote || '군 복무 중' };
+  }
+  if (st === '미필' || st === '입대 예정') {
+    return { militaryStatus: '미필', militaryNote: player.militaryNote };
+  }
+  return { militaryStatus: undefined, militaryNote: player.militaryNote };
+}
 
 export const KOREAN_HIGH_SCHOOLS: string[] = [
   '덕수고',
@@ -164,6 +195,8 @@ export function buildVerifiedOverseasBaseline(season: number): OverseasPlayerRec
         { date: '2023-12-15', season: 2024, eventType: '계약', fromClub: '키움 히어로즈', toClub: '샌프란시스코 자이언츠', note: 'MLB 포스팅 6년 1억 1,300만 달러 계약' },
       ],
       mlbDebutSeason: 2024,
+      militaryStatus: '면제',
+      militaryNote: '2018 자카르타-팔렘방 아시안게임 금메달 (예술·체육요원)',
       isVerifiedRealPlayer: true,
     },
     {
@@ -197,6 +230,8 @@ export function buildVerifiedOverseasBaseline(season: number): OverseasPlayerRec
         { date: '2027-01-10', season: 2027, eventType: '이적', fromClub: '애틀랜타 브레이브스', toClub: '디트로이트 타이거스', note: 'MLB FA 1년 보장 500만 달러 계약' },
       ],
       mlbDebutSeason: 2021,
+      militaryStatus: '면제',
+      militaryNote: '2018 자카르타-팔렘방 아시안게임 금메달 (예술·체육요원)',
       isVerifiedRealPlayer: true,
     },
     {
@@ -226,6 +261,8 @@ export function buildVerifiedOverseasBaseline(season: number): OverseasPlayerRec
         { date: '2025-01-04', season: 2025, eventType: '계약', fromClub: '키움 히어로즈', toClub: 'LA 다저스', note: 'MLB 포스팅 3+2년 계약' },
       ],
       mlbDebutSeason: 2025,
+      militaryStatus: '면제',
+      militaryNote: '2022 항저우 아시안게임 금메달 (예술·체육요원)',
       isVerifiedRealPlayer: true,
     },
     {
@@ -256,6 +293,8 @@ export function buildVerifiedOverseasBaseline(season: number): OverseasPlayerRec
         { date: '2025-12-20', season: 2026, eventType: '계약', fromClub: '키움 히어로즈', toClub: '샌디에이고 파드리스', note: 'MLB 포스팅 4년 보장 1,500만 달러 계약' },
       ],
       mlbDebutSeason: 2026,
+      militaryStatus: '군필',
+      militaryNote: '상무 피닉스 전역 (군필)',
       isVerifiedRealPlayer: true,
     },
     {
@@ -288,6 +327,8 @@ export function buildVerifiedOverseasBaseline(season: number): OverseasPlayerRec
         { date: '2026-08-12', season: 2026, eventType: '이적', fromClub: '뉴욕 메츠', toClub: '밀워키 브루어스', note: '방출 후 밀워키 브루어스 합류' },
       ],
       mlbDebutSeason: 2022,
+      militaryStatus: '미필',
+      militaryNote: '미필',
       isVerifiedRealPlayer: true,
     },
     {
@@ -317,6 +358,8 @@ export function buildVerifiedOverseasBaseline(season: number): OverseasPlayerRec
       transferHistory: [
         { date: '2023-08-09', season: 2023, eventType: '계약', fromClub: '마산용마고', toClub: 'LA 다저스', note: 'MLB 국제 아마추어 계약 (계약금 $900,000)' },
       ],
+      militaryStatus: '면제',
+      militaryNote: '2022 항저우 아시안게임 금메달 (예술·체육요원)',
       isVerifiedRealPlayer: true,
     },
     {
@@ -351,6 +394,8 @@ export function buildVerifiedOverseasBaseline(season: number): OverseasPlayerRec
         { date: '2026-04-15', season: 2026, eventType: '이적', fromClub: '마이애미 말린스', toClub: '뉴욕 메츠', note: '마이애미 방출 후 뉴욕 메츠 마이너 계약' },
         { date: '2026-10-01', season: 2026, eventType: '방출', fromClub: '뉴욕 메츠', toClub: 'FA/방출', note: '시즌 종료 후 방출 · KBO 제107조 2년 유예 적용' },
       ],
+      militaryStatus: '미필',
+      militaryNote: '미필',
       isVerifiedRealPlayer: true,
     },
     {
@@ -381,6 +426,8 @@ export function buildVerifiedOverseasBaseline(season: number): OverseasPlayerRec
         { date: '2022-07-04', season: 2022, eventType: '계약', fromClub: '경기상고', toClub: '캔자스시티 로열스', note: '고교 졸업 후 MLB 국제 아마추어 계약' },
         { date: '2026-08-18', season: 2026, eventType: '승격', fromClub: '캔자스시티 로열스 (High-A)', toClub: '캔자스시티 로열스 (AA)', fromLeague: 'High-A', toLeague: 'AA', note: '한국인 포수 최초 마이너리그 더블A(AA) 승격' },
       ],
+      militaryStatus: '미필',
+      militaryNote: '미필',
       isVerifiedRealPlayer: true,
     },
   ];

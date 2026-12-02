@@ -1,4 +1,5 @@
 import { getCareerCurrentIsoDate } from './ageEngine';
+import { mapKboPlayerMilitaryToOverseas } from '../data/amateurAndOverseasData';
 import {
   buildCoachSubRatings,
   COACH_ROLE_METADATA,
@@ -5169,6 +5170,7 @@ export function recordMlbExportPlayer(
       clubName: mlbTeam,
     });
     const cleanTransferNote = `MLB ${routeLabel} ${years}년 $${guaranteedUsdMillions}M 계약`;
+    const mappedMilitary = mapKboPlayerMilitaryToOverseas(player);
     if (existing) {
       existing.league = startCfg.league;
       existing.clubName = mlbTeam;
@@ -5178,6 +5180,12 @@ export function recordMlbExportPlayer(
       existing.minorOptionsRemaining = startCfg.minorOptionsRemaining;
       existing.rosterCompetition = startCfg.rosterCompetition;
       existing.status = '현역';
+      if (mappedMilitary.militaryStatus) {
+        existing.militaryStatus = mappedMilitary.militaryStatus;
+      }
+      if (mappedMilitary.militaryNote) {
+        existing.militaryNote = mappedMilitary.militaryNote;
+      }
       const toClubLabel = `${mlbTeam} (${startCfg.league})`;
       const sanitizedPrev = (existing.transferHistory ?? []).filter((ev) => {
         const n = (ev.note ?? '').trim();
@@ -5250,6 +5258,8 @@ export function recordMlbExportPlayer(
           },
         ],
         mlbDebutSeason: startCfg.league === 'MLB' ? next.season : undefined,
+        militaryStatus: mappedMilitary.militaryStatus,
+        militaryNote: mappedMilitary.militaryNote,
       };
       ensureOverseasProgressionFieldsInPlace(createdOv, next.season);
       next.amateurAndOverseas.overseasPlayers.unshift(createdOv);

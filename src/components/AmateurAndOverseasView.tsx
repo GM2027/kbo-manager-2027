@@ -1019,14 +1019,17 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                         병역 상태:{' '}
                         <strong
                           className={
-                            selectedOverseas.militaryStatus === '면제'
+                            selectedOverseas.militaryStatus === '면제' ||
+                            selectedOverseas.militaryStatus === '군필'
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : selectedOverseas.militaryStatus === '미필'
                               ? 'text-amber-600 dark:text-amber-400'
-                              : 'text-slate-800 dark:text-slate-200'
+                              : selectedOverseas.militaryStatus === '복무중'
+                              ? 'text-sky-600 dark:text-sky-400'
+                              : 'text-slate-500 dark:text-slate-400'
                           }
                         >
-                          {selectedOverseas.militaryStatus ?? '미필'}
+                          {selectedOverseas.militaryStatus ?? '미확인'}
                         </strong>
                         {selectedOverseas.militaryNote ? ` · ${selectedOverseas.militaryNote}` : ''}
                       </div>
