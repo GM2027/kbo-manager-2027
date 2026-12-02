@@ -2539,11 +2539,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           )}
                           {ev.tier === 'MLB자동진출' ? (
                             <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">
-                              MLB 자동 진출권
+                              MLB 메이저 진출권
+                            </span>
+                          ) : ev.tier === '마이너계약유력' ? (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-600 text-white text-[10px] font-bold">
+                              MLB 마이너 계약 유력
                             </span>
                           ) : ev.mlbLikelihood === '유력' ? (
                             <span className="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
-                              MLB 진출 유력
+                              MLB·마이너 주목
                             </span>
                           ) : ev.tier === '부진_교체검토' ? (
                             <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
@@ -2642,22 +2646,37 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               return (
                 <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5 text-[11px]">
                   <div className="font-bold text-indigo-700 dark:text-indigo-300">
-                    KBO → MLB 자동 역수출 외국인 ({foreignMlbExports.length}명)
+                    KBO → MLB · 마이너리그 역수출 외국인 ({foreignMlbExports.length}명)
                   </div>
                   <div className="space-y-1">
-                    {foreignMlbExports.slice(0, 5).map((ex) => (
-                      <div
-                        key={ex.id}
-                        className="px-2 py-1 rounded bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/60 flex items-center justify-between gap-1"
-                      >
-                        <span className="font-bold truncate">
-                          {ex.playerName} ({KBO_TEAMS[ex.fromKboTeamId]?.shortName ?? ex.fromKboTeamId})
-                        </span>
-                        <span className="font-mono-stats text-indigo-700 dark:text-indigo-300 shrink-0">
-                          → {ex.mlbTeam} ({ex.contractYears}년 ${ex.guaranteedUsdMillions}M)
-                        </span>
-                      </div>
-                    ))}
+                    {foreignMlbExports.slice(0, 6).map((ex) => {
+                      const isMinor = ex.contractTier === '마이너계약' || ex.status === '마이너 AAA';
+                      return (
+                        <div
+                          key={ex.id}
+                          className={`px-2 py-1 rounded border flex items-center justify-between gap-1 ${
+                            isMinor
+                              ? 'bg-violet-50/70 dark:bg-violet-950/30 border-violet-200/70 dark:border-violet-800/60'
+                              : 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200/70 dark:border-indigo-800/60'
+                          }`}
+                        >
+                          <span className="font-bold truncate">
+                            {ex.playerName} ({KBO_TEAMS[ex.fromKboTeamId]?.shortName ?? ex.fromKboTeamId})
+                          </span>
+                          <span
+                            className={`font-mono-stats shrink-0 ${
+                              isMinor
+                                ? 'text-violet-700 dark:text-violet-300'
+                                : 'text-indigo-700 dark:text-indigo-300'
+                            }`}
+                          >
+                            {isMinor
+                              ? `→ ${ex.mlbTeam} (마이너 초청 · 승격 시 $${ex.guaranteedUsdMillions}M)`
+                              : `→ ${ex.mlbTeam} (MLB ${ex.contractYears}년 $${ex.guaranteedUsdMillions}M)`}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );

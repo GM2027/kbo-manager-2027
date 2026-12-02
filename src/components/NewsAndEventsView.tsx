@@ -451,7 +451,7 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <span>⚾ MLB 진출 한국 선수 · 포스팅 현황 ({(career.mlbExports ?? []).length}명)</span>
+                  <span>⚾ MLB · 마이너리그 진출 선수 현황 ({(career.mlbExports ?? []).length}명)</span>
                 </h3>
                 <span className="text-[11px] text-slate-500">
                   정규시즌 진행 중 메이저리그 현지 성적과 MLB 진출 소식이 자동 업데이트됩니다
@@ -502,7 +502,11 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
                       {ex.latestStatLine}
                     </div>
                     <div className="text-[11px] text-slate-500 flex items-center justify-between">
-                      <span>계약: {ex.contractYears}년 ${ex.guaranteedUsdMillions}M</span>
+                      <span>
+                        {ex.contractTier === '마이너계약'
+                          ? `마이너 계약 · 초청 (승격 시 $${ex.guaranteedUsdMillions}M)`
+                          : `계약: ${ex.contractYears}년 $${ex.guaranteedUsdMillions}M`}
+                      </span>
                       <span className="font-mono-stats">{ex.lastUpdatedDate}</span>
                     </div>
                   </div>

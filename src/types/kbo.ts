@@ -2378,6 +2378,8 @@ export interface MlbExportPlayerRecord {
   mlbSO?: number;
   /** MLB 진출 경로 (포스팅 / 해외FA / 외국인역수출) */
   exportRoute?: '포스팅' | '해외FA' | '외국인역수출';
+  /** 계약 구분 (메이저 보장 계약 / 마이너리그·스프링캠프 초청 계약) */
+  contractTier?: '메이저계약' | '마이너계약';
 }
 
 export interface KboRuleItem {
@@ -2938,6 +2940,8 @@ export interface CareerSave {
   /** 해당 오프시즌에 AI 타 구단 오프시즌 업무가 동기화된 시즌 연도 */
   aiOffseasonProcessedSeason?: number;
   aiPostingProcessedSeason?: number;
+  /** 해당 오프시즌(차기 시즌 연도 기준)에 외국인 MLB·마이너 역수출 판정이 완료된 시즌 연도 */
+  foreignMlbExportProcessedSeason?: number;
   lastServiceCreditedSeason?: number;
   aiOffseasonLogSummary?: string[];
   pendingFaProtection?: FaProtectionPending | null;

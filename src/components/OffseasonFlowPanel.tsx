@@ -871,8 +871,14 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                   if (myMlbExports.length === 0) return null;
                   return (
                     <div className="p-2 rounded bg-indigo-100/70 dark:bg-indigo-950/50 border border-indigo-300/70 dark:border-indigo-700 text-[11px] text-indigo-800 dark:text-indigo-200 font-semibold">
-                      MLB 자동 진출 이탈:{' '}
-                      {myMlbExports.map((e) => `${e.playerName} → ${e.mlbTeam} (${e.contractYears}년 $${e.guaranteedUsdMillions}M)`).join(', ')}
+                      MLB · 마이너리그 계약 이탈:{' '}
+                      {myMlbExports
+                        .map((e) =>
+                          e.contractTier === '마이너계약'
+                            ? `${e.playerName} → ${e.mlbTeam} (마이너리그 계약·초청, 승격 시 $${e.guaranteedUsdMillions}M)`
+                            : `${e.playerName} → ${e.mlbTeam} (MLB ${e.contractYears}년 $${e.guaranteedUsdMillions}M)`
+                        )
+                        .join(', ')}
                     </div>
                   );
                 })()}
@@ -905,6 +911,8 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                               className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                                 quote.alreadyRenewedForTarget
                                   ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : ev.tier === '마이너계약유력'
+                                  ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
                                   : ev.tier === '부진_교체검토'
                                   ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                                   : 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
@@ -912,6 +920,8 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                             >
                               {quote.alreadyRenewedForTarget
                                 ? `${quote.targetSeason} 재계약 완료`
+                                : ev.tier === '마이너계약유력'
+                                ? '마이너 계약 관심 · 잔류협상'
                                 : ev.tier === '부진_교체검토'
                                 ? '부진 · 해지/할인유지'
                                 : '재계약 추천'}
