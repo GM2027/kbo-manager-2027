@@ -91,7 +91,7 @@ import {
 import { optimizeBattingLineup } from './lineupOptimizer';
 import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
-import { ALL_HITTER_LINEUP_POSITIONS } from './positionEngine';
+import { ALL_HITTER_LINEUP_POSITIONS, getPositionProficiency } from './positionEngine';
 import {
   canPlayerEnlistMilitary,
   isEligibleForMandatoryEnlistment,
@@ -1066,6 +1066,86 @@ export function evaluateFuturesCallupCandidate(p: Player): FuturesCallupCandidat
   };
 }
 
+type BatterPositionFitTier = 'EXACT' | 'SECONDARY' | 'DH_OK' | 'INCOMPATIBLE';
+
+const COACH_OUTFIELD_POSITIONS: ReadonlySet<Position> = new Set(['LF', 'CF', 'RF']);
+const COACH_MIDDLE_INFIELD_POSITIONS: ReadonlySet<Position> = new Set(['2B', 'SS']);
+const COACH_CORNER_INFIELD_POSITIONS: ReadonlySet<Position> = new Set(['1B', '3B']);
+
+/**
+ * 타격코치 라인업 교체·2군 콜업 추천 시 타자의 목표 포지션 소화 가능 여부 및 적합도 산출
+ * - 주포지션 정확 일치 최우선, 포수(C)·센터라인(SS/CF) 엄격 보호, 포지션 불일치 추천 원천 차단
+ */
+export function evaluateBatterPositionFitForCoachRecommendation(
+  candidate: Player,
+  targetPos: Position
+): { compatible: boolean; tier: BatterPositionFitTier; fitBonus: number; label: string } {
+  if (candidate.role !== '타자') {
+    return { compatible: false, tier: 'INCOMPATIBLE', fitBonus: -999, label: '불가' };
+  }
+  const prof = getPositionProficiency(candidate, targetPos);
+
+  if (candidate.position === targetPos) {
+    return { compatible: true, tier: 'EXACT', fitBonus: 20, label: `${targetPos} 주포지션` };
+  }
+
+  if (targetPos === 'DH') {
+    if (candidate.position === 'C' && candidate.ability < 80) {
+      return { compatible: false, tier: 'INCOMPATIBLE', fitBonus: -999, label: '포수 DH 비권장' };
+    }
+    const dhBonus =
+      candidate.position === '1B' || candidate.position === 'LF' || candidate.position === 'RF'
+        ? 8
+        : 4;
+    return { compatible: true, tier: 'DH_OK', fitBonus: dhBonus, label: `${candidate.position}→DH 기용` };
+  }
+
+  // 포수(C)는 주포지션 C 또는 명시적 보조 포수(숙련도 65+)만 허용
+  if (targetPos === 'C') {
+    if (candidate.secondaryPositions?.includes('C') && prof >= 65) {
+      return { compatible: true, tier: 'SECONDARY', fitBonus: 6, label: `보조 포수(숙련 ${prof})` };
+    }
+    return { compatible: false, tier: 'INCOMPATIBLE', fitBonus: -999, label: '포수 불가' };
+  }
+
+  // 핵심 센터라인(SS/CF)은 명시적 보조포지션 또는 숙련도 62+ 만 허용
+  if (targetPos === 'SS' || targetPos === 'CF') {
+    if (candidate.secondaryPositions?.includes(targetPos) || prof >= 62) {
+      return {
+        compatible: true,
+        tier: 'SECONDARY',
+        fitBonus: 8,
+        label: `${targetPos} 겸업(숙련 ${prof})`,
+      };
+    }
+    return { compatible: false, tier: 'INCOMPATIBLE', fitBonus: -999, label: '센터라인 불가' };
+  }
+
+  // 코너 내야(1B/3B), 2B, 코너 외야(LF/RF): 명시적 보조포지션 또는 숙련도 60+, 또는 같은 수비군 인접 소화 가능 시 허용
+  if (candidate.secondaryPositions?.includes(targetPos) || prof >= 60) {
+    return {
+      compatible: true,
+      tier: 'SECONDARY',
+      fitBonus: 10,
+      label: `${targetPos} 겸업(숙련 ${prof})`,
+    };
+  }
+  const sameGroupCompatible =
+    (COACH_OUTFIELD_POSITIONS.has(targetPos) && COACH_OUTFIELD_POSITIONS.has(candidate.position) && prof >= 54) ||
+    (COACH_MIDDLE_INFIELD_POSITIONS.has(targetPos) && COACH_MIDDLE_INFIELD_POSITIONS.has(candidate.position) && prof >= 50) ||
+    (COACH_CORNER_INFIELD_POSITIONS.has(targetPos) && COACH_CORNER_INFIELD_POSITIONS.has(candidate.position) && prof >= 50);
+  if (sameGroupCompatible) {
+    return {
+      compatible: true,
+      tier: 'SECONDARY',
+      fitBonus: 4,
+      label: `${candidate.position}→${targetPos} 소화(숙련 ${prof})`,
+    };
+  }
+
+  return { compatible: false, tier: 'INCOMPATIBLE', fitBonus: -999, label: '포지션 불일치' };
+}
+
 /**
  * 감독·코치 3연전 피드백 및 실시간 컨디션 저하 선수 교체 추천 리포트 생성
  */
@@ -1146,11 +1226,11 @@ export function generatePostSeriesCoachFeedbackAndReports(
       !isMilitaryServing(p.militaryStatus)
   );
 
-  // Check slumping hitters in lineup (rank candidates by 2군 Futures performance + form + ability)
+  // Check slumping hitters in lineup (strictly match target defensive position / verified secondary position!)
   const slumpingLineup = tState.lineupOrder
     .map((id) => next.players[id])
     .filter((p): p is Player => Boolean(p && !p.injury && (p.form <= -2 || p.fatigue >= 68)))
-    .sort((a, b) => a.form - b.form);
+    .sort((a, b) => a.form - b.form || b.fatigue - a.fatigue);
 
   const hotHitterPool = teamPlayers
     .filter((p) => p.role === '타자' && !tState.lineupOrder.includes(p.id) && p.form >= 0)
@@ -1161,8 +1241,7 @@ export function generatePostSeriesCoachFeedbackAndReports(
         p.rosterTier === '2군'
           ? evaluateFuturesCallupCandidate(p).score
           : p.form * 4 + p.ability,
-    }))
-    .sort((a, b) => b.rankScore - a.rankScore);
+    }));
 
   const hotFuturesHitters = teamPlayers
     .filter((p) => p.role === '타자' && p.rosterTier === '2군')
@@ -1170,9 +1249,22 @@ export function generatePostSeriesCoachFeedbackAndReports(
     .filter((e) => e.isHot)
     .sort((a, b) => b.score - a.score);
 
-  if (slumpingLineup[0] && hotHitterPool[0]) {
-    const slump = slumpingLineup[0];
-    const picked = hotHitterPool[0];
+  let createdHitterReport = false;
+  for (const slump of slumpingLineup) {
+    const targetSlotPos = tState.lineupPositions[slump.id] ?? slump.position;
+    const compatibleCandidates = hotHitterPool
+      .map((entry) => {
+        const fit = evaluateBatterPositionFitForCoachRecommendation(entry.player, targetSlotPos);
+        return { ...entry, fit };
+      })
+      .filter((entry) => entry.fit.compatible)
+      .sort(
+        (a, b) =>
+          b.fit.fitBonus + b.rankScore - (a.fit.fitBonus + a.rankScore)
+      );
+
+    const picked = compatibleCandidates[0];
+    if (!picked) continue;
     const rec = picked.player;
     const futuresTag = picked.eval2g ? ` · ${picked.eval2g.statLine}` : '';
     reports.push({
@@ -1185,26 +1277,59 @@ export function generatePostSeriesCoachFeedbackAndReports(
       recommendedPlayerId: rec.id,
       recommendedPlayerName: rec.name,
       recommendedForm: rec.form,
-      reason: `${slump.name}(컨디션 ${slump.form}, 피로 ${slump.fatigue}%)의 타격감이 저하되어 ${rec.rosterTier} ${rec.name}(OVR ${rec.ability}${futuresTag}) 선발 투입을 추천합니다.`,
+      reason: `${slump.name}(${targetSlotPos} · 컨디션 ${slump.form}, 피로 ${slump.fatigue}%)의 타격감이 저하되어 ${rec.rosterTier} ${rec.name}(${rec.position} · ${picked.fit.label} · OVR ${rec.ability}${futuresTag})의 ${targetSlotPos} 선발 투입을 추천합니다.`,
       applied: false,
     });
-  } else if (hotFuturesHitters[0]) {
-    // 1군 부진자가 없더라도 2군 퓨처스 맹타 타자가 있으면 선제적 콜업 추천 생성
-    const top2g = hotFuturesHitters[0];
-    const swapOutBatter = teamPlayers
-      .filter(
-        (p) =>
-          p.role === '타자' &&
-          p.rosterTier === '1군' &&
-          p.category === '국내' &&
-          p.id !== top2g.player.id
-      )
-      .sort((a, b) => {
-        const aBench = tState.benchOrder.includes(a.id) ? -12 : 0;
-        const bBench = tState.benchOrder.includes(b.id) ? -12 : 0;
-        return a.ability + a.form * 2 + aBench - (b.ability + b.form * 2 + bBench);
-      })[0];
-    if (swapOutBatter) {
+    createdHitterReport = true;
+    break;
+  }
+
+  if (!createdHitterReport && hotFuturesHitters.length > 0) {
+    // 1군 부진자가 없더라도 2군 퓨처스 맹타 타자가 있으면 동일/호환 포지션군 1군 자원과 교체 콜업 추천
+    const activeFirstCatcherCount = teamPlayers.filter(
+      (p) => p.role === '타자' && p.rosterTier === '1군' && p.position === 'C'
+    ).length;
+
+    for (const top2g of hotFuturesHitters) {
+      const swapOutCandidates = teamPlayers
+        .filter((p) => {
+          if (
+            p.role !== '타자' ||
+            p.rosterTier !== '1군' ||
+            p.category !== '국내' ||
+            p.id === top2g.player.id
+          ) {
+            return false;
+          }
+          const outSlotPos = tState.lineupOrder.includes(p.id)
+            ? (tState.lineupPositions[p.id] ?? p.position)
+            : p.position;
+          // 1군 포수가 2명 이하일 때 포수가 아닌 타자를 올리려고 포수를 내리는 추천 차단
+          if (p.position === 'C' && top2g.player.position !== 'C' && activeFirstCatcherCount <= 2) {
+            return false;
+          }
+          const fit = evaluateBatterPositionFitForCoachRecommendation(top2g.player, outSlotPos);
+          return fit.compatible;
+        })
+        .map((p) => {
+          const outSlotPos = tState.lineupOrder.includes(p.id)
+            ? (tState.lineupPositions[p.id] ?? p.position)
+            : p.position;
+          const fit = evaluateBatterPositionFitForCoachRecommendation(top2g.player, outSlotPos);
+          const benchBonus = tState.benchOrder.includes(p.id) ? -14 : 0;
+          const exactMatchBonus = p.position === top2g.player.position ? -10 : 0;
+          return {
+            player: p,
+            outSlotPos,
+            fit,
+            sortKey: p.ability + p.form * 2 + benchBonus + exactMatchBonus,
+          };
+        })
+        .sort((a, b) => a.sortKey - b.sortKey);
+
+      const chosenOut = swapOutCandidates[0];
+      if (!chosenOut) continue;
+      const swapOutBatter = chosenOut.player;
       reports.push({
         id: `cr-2g-hit-${next.gamesPlayed}-${top2g.player.id}`,
         coachName: hitCoach?.name ?? manager?.name ?? '타격코치',
@@ -1215,9 +1340,10 @@ export function generatePostSeriesCoachFeedbackAndReports(
         recommendedPlayerId: top2g.player.id,
         recommendedPlayerName: top2g.player.name,
         recommendedForm: top2g.player.form,
-        reason: `[2군 맹타 콜업 추천] ${top2g.player.name}(${top2g.statLine} · OVR ${top2g.player.ability})의 타격감이 절정입니다. 1군 ${swapOutBatter.name}(OVR ${swapOutBatter.ability})과 교체 콜업을 추천합니다.`,
+        reason: `[2군 맹타 콜업 추천] ${top2g.player.name}(${top2g.player.position} · ${top2g.statLine} · OVR ${top2g.player.ability})의 타격감이 절정입니다. 같은 포지션군 1군 ${swapOutBatter.name}(${chosenOut.outSlotPos} · OVR ${swapOutBatter.ability})과 교체 콜업을 추천합니다.`,
         applied: false,
       });
+      break;
     }
   }
 
@@ -1303,6 +1429,7 @@ export function applyCoachSwapRecommendation(
 
   if (slump.role === '타자' && rec.role === '타자') {
     const idx = t.lineupOrder.indexOf(slump.id);
+    const vacatedSlotPos = t.lineupPositions[slump.id] ?? slump.position;
     if (rec.rosterTier === '2군') {
       slump.rosterTier = '2군';
       slump.gameDayActive = false;
@@ -1310,7 +1437,8 @@ export function applyCoachSwapRecommendation(
       rec.gameDayActive = true;
       if (idx >= 0) {
         t.lineupOrder[idx] = rec.id;
-        t.lineupPositions[rec.id] = rec.position;
+        t.lineupPositions[rec.id] = vacatedSlotPos;
+        delete t.lineupPositions[slump.id];
       } else {
         t.benchOrder.push(rec.id);
       }
@@ -1318,7 +1446,8 @@ export function applyCoachSwapRecommendation(
     } else {
       if (idx >= 0) {
         t.lineupOrder[idx] = rec.id;
-        t.lineupPositions[rec.id] = rec.position;
+        t.lineupPositions[rec.id] = vacatedSlotPos;
+        delete t.lineupPositions[slump.id];
         t.benchOrder = t.benchOrder.filter((id) => id !== rec.id);
         t.benchOrder.push(slump.id);
       }
@@ -5670,14 +5799,25 @@ export function getCoachFormLineupRecommendations(career: CareerSave): CoachForm
     const isCold = starter.form <= -1;
     if (!unavailable && !isCold) return;
 
-    const cand = hotBenchHitters.find(
-      (bh) =>
-        !usedBenchIds.has(bh.id) &&
-        (assignedSlotPos === 'DH' || bh.position === assignedSlotPos) &&
-        (unavailable || bh.form - starter.form >= 2) &&
-        (unavailable || bh.ability + bh.form * 2.5 >= starter.ability + starter.form * 2.5 - 3)
-    );
-    if (!cand) return;
+    const matched = hotBenchHitters
+      .filter(
+        (bh) =>
+          !usedBenchIds.has(bh.id) &&
+          (unavailable || bh.form - starter.form >= 2) &&
+          (unavailable || bh.ability + bh.form * 2.5 >= starter.ability + starter.form * 2.5 - 3)
+      )
+      .map((bh) => ({
+        player: bh,
+        fit: evaluateBatterPositionFitForCoachRecommendation(bh, assignedSlotPos),
+      }))
+      .filter((x) => x.fit.compatible)
+      .sort(
+        (a, b) =>
+          b.fit.fitBonus + b.player.form * 4 + b.player.ability -
+          (a.fit.fitBonus + a.player.form * 4 + a.player.ability)
+      )[0];
+    if (!matched) return;
+    const cand = matched.player;
     usedBenchIds.add(cand.id);
     recs.push({
       id: `form-bat-${starter.id}-${cand.id}`,
@@ -5689,15 +5829,15 @@ export function getCoachFormLineupRecommendations(career: CareerSave): CoachForm
       outPlayerForm: starter.form,
       outPlayerAbility: starter.ability,
       outReason: starter.injury
-        ? '부상 이탈 — 선발 제외 필수'
+        ? `부상 이탈 (${assignedSlotPos}) — 선발 제외 필수`
         : isPlayerOnNationalTeamDuty(starter, career.gamesPlayed)
-        ? '국가대표 소집 결장 — 선발 제외'
-        : `최근 타격 폼 저하 (${starter.form}) — 선발 제외 추천`,
+        ? `국가대표 소집 결장 (${assignedSlotPos}) — 선발 제외`
+        : `최근 타격 폼 저하 (${assignedSlotPos} · 폼 ${starter.form}) — 선발 제외 추천`,
       inPlayerId: cand.id,
       inPlayerName: cand.name,
       inPlayerForm: cand.form,
       inPlayerAbility: cand.ability,
-      inReason: `타격감 상승 (폼 +${cand.form} · 능력 ${cand.ability}) — ${idx + 1}번 타순(${assignedSlotPos}) 선발 기용 추천`,
+      inReason: `타격감 상승 (${cand.position} · ${matched.fit.label} · 폼 +${cand.form} · 능력 ${cand.ability}) — ${idx + 1}번 타순(${assignedSlotPos}) 선발 기용 추천`,
       slotIndex: idx,
     });
   });
