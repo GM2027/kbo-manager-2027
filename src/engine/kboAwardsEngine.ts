@@ -19,6 +19,7 @@ import {
   TeamId,
 } from '../types/kbo';
 import { processForeignPlayersMlbExportInPlace } from './foreignLifecycleEngine';
+import { joinPendingDraftedRookiesInPlace } from './rookieJoinEngine';
 import { SeededRng } from './rng';
 import {
   calcAVG,
@@ -1887,6 +1888,12 @@ export function confirmAwardsCeremonyAndEnterOffseason(career: CareerSave): {
   }
   // 당해 시즌 종료 공식 성적을 연도별 공식 성적(historicalSeasons)에 먼저 확정 기록 (외국인 MLB 이탈 전 소속팀 보존)
   archiveCareerSeasonStatsToHistoricalInPlace(next, next.season);
+
+  // 시즌 종료 오프시즌 진입 시 대기 중인 신인 드래프트 지명 선수 정식 합류 (이미 합류됐다면 중복 없이 통과)
+  joinPendingDraftedRookiesInPlace(next, {
+    dateStr: `${next.season}-11-12`,
+    targetJoinSeason: next.season + 1,
+  });
 
   // 시즌 종료 오프시즌 진입 즉시 KBO 정상급 활약 외국인·아시아쿼터 선수 자동 MLB 역수출 처리 (전 10구단)
   const mlbRng = new SeededRng(((next.rngState || next.seed) + next.season * 991) >>> 0);

@@ -9,6 +9,7 @@ import {
   upsertChampionRecord,
 } from '../data/kboTeams';
 import { archiveCareerSeasonStatsToHistoricalInPlace } from '../data/playerMetadata';
+import { joinPendingDraftedRookiesInPlace } from './rookieJoinEngine';
 import { enforceOvrPotInvariantInPlace } from '../data/v18Importer';
 import {
   ensurePlayerOotpRatingsInPlace,
@@ -3384,6 +3385,11 @@ export function simulateNextPostseasonGame(
       ps.currentSeries = null;
       archiveCareerSeasonStatsToHistoricalInPlace(next, next.season);
       next.phase = 'OFFSEASON';
+      // 시즌 종료(오프시즌 진입) 시 9월 신인 드래프트 지명 선수 전 구단 정식 합류
+      joinPendingDraftedRookiesInPlace(next, {
+        dateStr,
+        targetJoinSeason: next.season + 1,
+      });
 
       const runnerUp =
         winner === series.higherSeedTeam ? series.lowerSeedTeam : series.higherSeedTeam;

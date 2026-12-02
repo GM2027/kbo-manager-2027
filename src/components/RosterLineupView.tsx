@@ -603,6 +603,39 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
         );
       })()}
 
+      {(() => {
+        const myPendingRookies = (career.pendingDraftedRookies ?? []).filter(
+          (e) => e.player.teamId === career.playerTeamId
+        );
+        if (myPendingRookies.length === 0) return null;
+        const joinYr = myPendingRookies[0].joinSeason;
+        return (
+          <div className="p-3 rounded-xl border border-indigo-500/35 bg-indigo-50/70 dark:bg-indigo-950/30 text-xs space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-extrabold text-indigo-800 dark:text-indigo-200">
+                🎓 {joinYr} 신인 드래프트 입단 예정 선수 ({myPendingRookies.length}명)
+              </div>
+              <span className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                {career.season}시즌 종료(오프시즌 진입) 후 2군 정식 합류
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              {myPendingRookies.map(({ player: rp }) => (
+                <span
+                  key={rp.id}
+                  className="px-2 py-0.5 rounded bg-white/85 dark:bg-slate-900/80 border border-indigo-200/80 dark:border-indigo-800/70 font-mono-stats text-slate-700 dark:text-slate-200"
+                >
+                  <strong className="text-indigo-700 dark:text-indigo-300">
+                    {rp.rookieInfo?.pickNotation ?? '신인'}
+                  </strong>{' '}
+                  <span className="font-sans font-bold">{rp.name}</span> ({rp.position} · {rp.ability}/{rp.potential})
+                </span>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {notice && (
         <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs font-medium text-amber-800 dark:text-amber-300">
           {notice}

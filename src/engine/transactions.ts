@@ -1,6 +1,7 @@
 import { getCareerCurrentIsoDate, resolveAgeAtDate, syncAllAgesToDateInPlace } from './ageEngine';
 import { getRookieDraftScheduleInfo } from './calendarEngine';
 import { isMilitaryServing } from './militaryEngine';
+import { joinPendingDraftedRookiesInPlace } from './rookieJoinEngine';
 import {
   buildCoachSubRatings,
   COACH_ROLE_METADATA,
@@ -2715,7 +2716,10 @@ function addDraftedCandidateToCareer(
     { birthDate: candBirthDate, birthYear: candBirthYear, age: cand.age },
     next.currentDate ?? `${ds.season}-01-01`
   );
-  next.players[pid] = {
+  const shouldDeferUntilSeasonEnd =
+    (next.phase === 'REGULAR_SEASON' || next.phase === 'POSTSEASON') && ds.season > next.season;
+
+  const draftedPlayer: Player = {
     id: pid,
     originType: cand.isOverseasReturnee ? 'real' : 'virtual',
     permanentId: permId,
@@ -2728,6 +2732,7 @@ function addDraftedCandidateToCareer(
       {
         teamLabel: KBO_TEAMS[teamId].name,
         teamId,
+        league: 'KBO',
         fromSeason: ds.season,
         note: `${ds.season} ${notation} 지명`,
       },
@@ -2756,13 +2761,15 @@ function addDraftedCandidateToCareer(
     consecutiveAppearances: 0,
     rosterTier: '2군',
     gameDayActive: false,
-    uniformNumber: allocateTeamUniformNumber(
-      next.players,
-      teamId,
-      false,
-      undefined,
-      getTeamRetiredNumbers(next, teamId)
-    ),
+    uniformNumber: shouldDeferUntilSeasonEnd
+      ? undefined
+      : allocateTeamUniformNumber(
+          next.players,
+          teamId,
+          false,
+          undefined,
+          getTeamRetiredNumbers(next, teamId)
+        ),
     contract: {
       status: '확정',
       currency: 'KRW',
@@ -2779,6 +2786,7 @@ function addDraftedCandidateToCareer(
     morale: isFirstRounder ? '만족' : '평가 대기',
     trainingFocus: null,
     serviceYears: 0,
+    clubTenureSeasons: 1,
     seasonRatingDelta: 0,
     lastEvaluatedAtTeamGames: 0,
     rookieInfo: {
@@ -2794,12 +2802,26 @@ function addDraftedCandidateToCareer(
     stats: cand.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false),
     postseasonStats: cand.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false),
   };
-  ensurePlayerRichMetadata(next.players[pid]);
-  ensurePlayerOotpRatingsInPlace(next.players[pid]);
+  ensurePlayerRichMetadata(draftedPlayer);
+  ensurePlayerOotpRatingsInPlace(draftedPlayer);
   if (!cand.isOverseasReturnee) {
-    next.players[pid].originType = 'virtual';
+    draftedPlayer.originType = 'virtual';
   }
-  markUlsanPlayerDrafted(next, cand.name, teamId, `${ds.season}-09-15`);
+
+  if (shouldDeferUntilSeasonEnd) {
+    // 정규시즌·포스트시즌 중 지명된 차기 시즌 신인은 시즌 종료(오프시즌 진입) 후 정식 합류
+    if (!next.pendingDraftedRookies) next.pendingDraftedRookies = [];
+    next.pendingDraftedRookies = next.pendingDraftedRookies.filter((e) => e.player.id !== pid);
+    next.pendingDraftedRookies.push({
+      joinSeason: ds.season,
+      draftedInSeason: next.season,
+      player: draftedPlayer,
+    });
+  } else {
+    next.players[pid] = draftedPlayer;
+  }
+
+  markUlsanPlayerDrafted(next, cand.name, teamId, `${next.season}-09-15`);
   markAmateurOrOverseasDraftedInPlace(next, permId, teamId, ds.season);
 
   // 전체 구단 영입 현황 기록 (신인 드래프트 · 10개 구단 자동 기록)
@@ -2808,7 +2830,7 @@ function addDraftedCandidateToCareer(
     {
       dedupeKey: `draft-${ds.season}-${overallPick}-${cand.id}`,
       season: ds.season,
-      date: `${ds.season}-09-15`,
+      date: `${next.season}-09-15`,
       category: '신인',
       playerId: pid,
       playerName: cand.name,
@@ -2816,7 +2838,7 @@ function addDraftedCandidateToCareer(
       previousTeamLabel: `${cand.school} (${cand.originType})`,
       acquiringTeamId: teamId,
       contractAmountLabel: `계약금 ${cand.signingBonusBillion.toFixed(1)}억`,
-      note: `${notation} 지명`,
+      note: shouldDeferUntilSeasonEnd ? `${notation} 지명 (${next.season} 시즌 종료 후 합류)` : `${notation} 지명`,
     },
     { pushNewsAlert: false }
   );
@@ -2869,7 +2891,10 @@ function finalizeDraftIfDoneInPlace(next: CareerSave): void {
         type: '드래프트',
         teamId: next.playerTeamId,
         summary: `${ds.season} 신인 드래프트 11라운드(${ds.picks.length}픽) 완료 · ${next.playerTeamId} ${myPicks.length}명 지명`,
-        detail: `지명 신인 계약금 합계 ${bonusSum.toFixed(1)}억 원 미지급 기장`,
+        detail:
+          (next.phase === 'REGULAR_SEASON' || next.phase === 'POSTSEASON') && ds.season > next.season
+            ? `지명 신인은 ${next.season}시즌 종료(오프시즌 진입) 후 구단 2군에 정식 합류합니다 · 계약금 합계 ${bonusSum.toFixed(1)}억 원`
+            : `지명 신인 계약금 합계 ${bonusSum.toFixed(1)}억 원 미지급 기장`,
       });
     }
   }
@@ -5100,6 +5125,12 @@ export function advanceToNextSeason(career: CareerSave): {
   // 새 시즌 전환 시 리그 전체 예상치 못한 스타 각성 추적기 초기화 및 미완료 각성/임시상승세 정산
   rolloverUnexpectedBreakoutsForNewSeasonInPlace(next, nextSeasonNum, rng);
 
+  // 미합류 신인 드래프트 지명 선수 안전 합류 처리 (오프시즌 진입 시 이미 합류됐다면 중복 없이 통과)
+  joinPendingDraftedRookiesInPlace(next, {
+    dateStr: `${finishedSeasonNum}-11-12`,
+    targetJoinSeason: nextSeasonNum,
+  });
+
   const lockedSeasonsSet = new Set(next.lockedHistoricalSeasons ?? []);
   lockedSeasonsSet.add(finishedSeasonNum);
   next.lockedHistoricalSeasons = Array.from(lockedSeasonsSet).sort((a, b) => a - b);
@@ -5176,7 +5207,13 @@ export function advanceToNextSeason(career: CareerSave): {
         p.registrationDays = minDaysForService;
       }
     }
-    if ((p.rosterTier === '1군' || p.rosterTier === '2군') && p.signedAsFaSeason !== nextSeasonNum) {
+    const isIncomingDraftRookie =
+      p.acquisitionInfo?.type === '드래프트' && p.acquisitionInfo?.draftYear === nextSeasonNum;
+    if (
+      (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+      p.signedAsFaSeason !== nextSeasonNum &&
+      !isIncomingDraftRookie
+    ) {
       p.clubTenureSeasons = getPlayerClubTenureSeasons(p) + 1;
     }
     p.seasonRatingDelta = 0;

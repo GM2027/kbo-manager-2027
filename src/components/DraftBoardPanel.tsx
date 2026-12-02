@@ -492,7 +492,14 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
               </div>
               <div className="text-sm font-extrabold mt-0.5 flex flex-wrap items-center gap-2">
                 {ds.completed ? (
-                  <span>드래프트 11라운드 전체 완료 (총 {ds.picks.length}명 지명)</span>
+                  <>
+                    <span>드래프트 11라운드 전체 완료 (총 {ds.picks.length}명 지명)</span>
+                    {(career.pendingDraftedRookies?.length ?? 0) > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/35 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold">
+                        {career.season}시즌 종료 후 구단 정식 합류 예정 ({career.pendingDraftedRookies!.length}명 대기)
+                      </span>
+                    )}
+                  </>
                 ) : isDraftLocked ? (
                   <>
                     <span className="text-amber-700 dark:text-amber-300">
@@ -1021,8 +1028,21 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
           </div>
 
           <div className="border border-slate-200 dark:border-slate-800 rounded-md p-3 space-y-2">
-            <div className="text-xs font-bold">
-              {KBO_TEAMS[career.playerTeamId].name} 지명 신인 ({myDraftPicks.length}명)
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-xs font-bold">
+                {KBO_TEAMS[career.playerTeamId].name} 지명 신인 ({myDraftPicks.length}명)
+              </div>
+              {(() => {
+                const myPendingCount = (career.pendingDraftedRookies ?? []).filter(
+                  (e) => e.player.teamId === career.playerTeamId
+                ).length;
+                if (myPendingCount <= 0) return null;
+                return (
+                  <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                    {career.season}시즌 종료 후 합류 예정 ({myPendingCount}명)
+                  </span>
+                );
+              })()}
             </div>
             {myDraftPicks.length === 0 ? (
               <div className="text-xs text-slate-500">아직 지명한 신인이 없습니다.</div>

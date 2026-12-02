@@ -1894,6 +1894,15 @@ export interface DraftPickProvenance {
   acquiredDate?: string;
 }
 
+export interface PendingDraftedRookieEntry {
+  /** 정식 합류 대상 시즌 (예: 2027년 9월 지명된 2028 신인은 2027 시즌 종료 시 합류) */
+  joinSeason: number;
+  /** 드래프트 지명이 이루어진 시즌 (예: 2027) */
+  draftedInSeason: number;
+  /** 합류 대기 중인 지명 신인 선수 데이터 */
+  player: Player;
+}
+
 export interface DraftState {
   season: number;
   completed: boolean;
@@ -2894,6 +2903,8 @@ export interface CareerSave {
   growthLogs: GrowthLog[];
   transactionLogs: TransactionLog[];
   draftState: DraftState;
+  /** 정규시즌·포스트시즌 중 지명되어 시즌 종료(오프시즌 진입) 후 정식 합류할 신인 드래프트 선수 대기열 */
+  pendingDraftedRookies?: PendingDraftedRookieEntry[];
   postingRecords: PostingRecord[];
   postseason: PostseasonState;
   awardsHistory: SeasonAwards[];
