@@ -1890,12 +1890,13 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                 {KBO_TEAMS[myTeam].shortName} 신규 영구결번 지정 (단장 직권)
               </h3>
               <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded px-2.5 py-1.5">
-                공식 기준: <strong>통산 WAR {RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} 이상</strong> ·{' '}
+                공식 기준: <strong>KBO 한 구단 원클럽맨</strong>(MLB 경력 무관 · KBO 타 구단 이적 선수 제외) ·{' '}
+                <strong>통산 WAR {RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} 이상</strong> ·{' '}
                 <strong>구단 {RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌 이상</strong> (WAR 70+ &amp; 10시즌+ 만장일치 추천)
               </p>
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">
-                  구단 소속·은퇴 선수 선택 (WAR·소속시즌 기준 자동 심사)
+                  구단 소속·은퇴 선수 선택 (원클럽맨·WAR·소속시즌 기준 자동 심사)
                 </label>
                 <select
                   value={selectedRetirePlayerId}
@@ -1905,7 +1906,12 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                   <option value="">-- 선수를 선택하면 등번호·WAR·현실 업적이 자동 작성됩니다 --</option>
                   {retireCandidateEntries.map(({ player: p, review }) => (
                     <option key={p.id} value={p.id} disabled={!review.eligible}>
-                      #{p.uniformNumber} {p.name} ({p.position} · 소속 {review.tenureSeasons ?? p.serviceYears}시즌 · WAR {(review.careerWar ?? 0).toFixed(1)}) — {review.eligible ? review.verdict : '기준 미달'}
+                      #{p.uniformNumber} {p.name} ({p.position} · 소속 {review.tenureSeasons ?? p.serviceYears}시즌 · WAR {(review.careerWar ?? 0).toFixed(1)}) —{' '}
+                      {review.eligible
+                        ? review.verdict
+                        : review.isOneClubMan === false
+                        ? '타 구단 이적 (원클럽맨 미충족)'
+                        : '기준 미달'}
                     </option>
                   ))}
                 </select>

@@ -908,6 +908,10 @@ export interface RetiredNumberReviewResult {
   uniformNumber: number;
   careerWar?: number;
   tenureSeasons?: number;
+  /** KBO 단일 구단 원클럽맨 여부 (MLB/해외 경력은 무관, KBO 타 구단 이적 이력 있으면 false) */
+  isOneClubMan?: boolean;
+  /** 선수가 KBO에서 소속된 구단 목록 */
+  kboClubs?: TeamId[];
   totalScore: number; // 0..100
   careerScore: number;
   contributionScore: number;

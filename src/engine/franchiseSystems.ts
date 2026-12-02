@@ -3304,8 +3304,14 @@ export function retirePlayerUniformNumber(
   if (matchedPlayer) {
     const review = evaluateRetiredNumberReview(next, matchedPlayer);
     if (!review.eligible) {
+      if (review.isOneClubMan === false) {
+        const clubLabel = (review.kboClubs ?? []).map((id) => KBO_TEAMS[id]?.shortName ?? id).join('·');
+        throw new Error(
+          `${matchedPlayer.name} 선수는 KBO 타 구단 이적 이력${clubLabel ? `(${clubLabel})` : ''}이 있어 영구결번 지정이 불가합니다. KBO 한 구단 원클럽맨(MLB 경력 무관)만 영구결번할 수 있습니다.`
+        );
+      }
       throw new Error(
-        `${matchedPlayer.name} 선수는 영구결번 기준(통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} 이상 · 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌 이상)을 충족하지 못했습니다. (현재 WAR ${(review.careerWar ?? 0).toFixed(1)} · 구단 ${review.tenureSeasons ?? 0}시즌)`
+        `${matchedPlayer.name} 선수는 영구결번 기준(KBO 원클럽맨 · 통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} 이상 · 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌 이상)을 충족하지 못했습니다. (현재 WAR ${(review.careerWar ?? 0).toFixed(1)} · 구단 ${review.tenureSeasons ?? 0}시즌)`
       );
     }
   }

@@ -537,11 +537,142 @@ export function estimatePlayerCareerWar(player: Player): number {
   return Number(Math.max(-5, war).toFixed(1));
 }
 
+/**
+ * KBO 단일 구단 원클럽맨 여부 판별 (MLB·마이너·해외 경력은 무관!)
+ * - KBO에서 2개 이상 구단에 소속된 이력(강민호 롯데→삼성, 최형우 삼성→KIA→삼성, 양의지 두산→NC→두산 등)이 있으면 false
+ * - MLB/해외 진출 후 원래 KBO 구단으로 복귀한 경우(류현진 한화→MLB→한화, 김광현 SSG→MLB→SSG, 양현종 KIA→MLB→KIA 등)는 true
+ * - 상무·경찰청 등 군복무 팀은 KBO 타 구단 이적으로 보지 않음
+ */
+export function evaluateKboOneClubManStatus(player: Player): {
+  isOneClubMan: boolean;
+  kboClubs: TeamId[];
+  hasMlbHistory: boolean;
+  reason: string;
+} {
+  const kboClubSet = new Set<TeamId>();
+  let hasMlbHistory = false;
+
+  const isMilitaryClubLabel = (label?: string): boolean => {
+    const s = (label ?? '').trim();
+    return s.includes('상무') || s.includes('경찰') || s.includes('국군');
+  };
+
+  const collectHistory = (entries?: Player['careerTeamHistory']) => {
+    for (const h of entries ?? []) {
+      const isOverseas = (Boolean(h.league) && h.league !== 'KBO') || Boolean(h.mlbTeamName);
+      if (isOverseas) {
+        if (h.league === 'MLB' || h.league === 'MiLB' || Boolean(h.mlbTeamName)) {
+          hasMlbHistory = true;
+        }
+        continue;
+      }
+      if (isMilitaryClubLabel(h.teamLabel)) continue;
+      if (h.teamId && TEAM_IDS.includes(h.teamId)) {
+        kboClubSet.add(h.teamId);
+      }
+    }
+  };
+
+  collectHistory(player.careerTeamHistory);
+
+  if (TEAM_IDS.includes(player.teamId)) {
+    kboClubSet.add(player.teamId);
+  }
+  if (
+    player.formerTeamId &&
+    TEAM_IDS.includes(player.formerTeamId) &&
+    player.formerTeamId !== player.teamId
+  ) {
+    kboClubSet.add(player.formerTeamId);
+  }
+
+  const isRealNonVirtual = player.originType !== 'virtual' && !player.rookieInfo?.draftId;
+  const realProfile = isRealNonVirtual
+    ? findRealPlayerClubProfile(player.name, player.teamId)
+    : undefined;
+  if (realProfile) {
+    collectHistory(realProfile.history);
+  }
+
+  const kboClubs = Array.from(kboClubSet);
+  if (kboClubs.length > 1) {
+    const clubNames = kboClubs.map((id) => KBO_TEAMS[id]?.shortName ?? id).join('·');
+    return {
+      isOneClubMan: false,
+      kboClubs,
+      hasMlbHistory,
+      reason: `KBO 타 구단 이적 이력(${clubNames}) — 원클럽맨 전용 영구결번 대상 제외`,
+    };
+  }
+
+  if (realProfile && realProfile.isOneClubMan === false) {
+    return {
+      isOneClubMan: false,
+      kboClubs,
+      hasMlbHistory,
+      reason: 'KBO 타 구단 이적 이력 보유 — 원클럽맨 전용 영구결번 대상 제외',
+    };
+  }
+
+  if (
+    realProfile &&
+    realProfile.expectedTeamId &&
+    realProfile.expectedTeamId !== player.teamId
+  ) {
+    const clubNames = Array.from(new Set([realProfile.expectedTeamId, player.teamId]))
+      .map((id) => KBO_TEAMS[id]?.shortName ?? id)
+      .join('·');
+    return {
+      isOneClubMan: false,
+      kboClubs: Array.from(new Set([realProfile.expectedTeamId, player.teamId])),
+      hasMlbHistory,
+      reason: `KBO 타 구단 이적 이력(${clubNames}) — 원클럽맨 전용 영구결번 대상 제외`,
+    };
+  }
+
+  if (
+    player.category === '국내' &&
+    player.isOneClubMan === false &&
+    !realProfile?.isOneClubMan
+  ) {
+    return {
+      isOneClubMan: false,
+      kboClubs,
+      hasMlbHistory,
+      reason: 'KBO 타 구단 이적 이력 보유 — 원클럽맨 전용 영구결번 대상 제외',
+    };
+  }
+
+  if (
+    player.category === '국내' &&
+    player.acquisitionInfo?.type === 'FA/트레이드' &&
+    !realProfile?.isOneClubMan &&
+    player.isOneClubMan !== true
+  ) {
+    return {
+      isOneClubMan: false,
+      kboClubs,
+      hasMlbHistory,
+      reason: '타 구단 FA·트레이드 영입 선수 — 원클럽맨 전용 영구결번 대상 제외',
+    };
+  }
+
+  return {
+    isOneClubMan: true,
+    kboClubs,
+    hasMlbHistory,
+    reason: hasMlbHistory
+      ? `KBO ${KBO_TEAMS[player.teamId]?.shortName ?? player.teamId} 원클럽맨 충족 (MLB 경력 무관)`
+      : `KBO ${KBO_TEAMS[player.teamId]?.shortName ?? player.teamId} 원클럽맨 충족`,
+  };
+}
+
 export function evaluateRetiredNumberReview(
   career: CareerSave,
   player: Player
 ): RetiredNumberReviewResult {
   const assessment = evaluateFranchiseStar(career, player);
+  const oneClub = evaluateKboOneClubManStatus(player);
   const careerWar = estimatePlayerCareerWar(player);
   const clubTenure = assessment.tenureSeasons;
   const careerScore = Math.min(40, Math.round((Math.max(0, careerWar) / RETIRED_NUMBER_MIN_CAREER_WAR) * 40));
@@ -550,6 +681,7 @@ export function evaluateRetiredNumberReview(
   const totalScore = Math.min(100, careerScore + tenureScore + contributionScore);
 
   const reasons: string[] = [];
+  reasons.push(`KBO 원클럽맨 자격: ${oneClub.reason}`);
   reasons.push(
     `통산 추정 WAR: ${careerWar.toFixed(1)} (기준 ${RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} 이상 · ${careerScore}/40점)`
   );
@@ -559,13 +691,18 @@ export function evaluateRetiredNumberReview(
   reasons.push(`구단 공헌도(수상·우승·상징성): ${contributionScore}/30점`);
 
   let verdict: RetiredNumberReviewResult['verdict'] = '보류';
-  if (
+  if (!oneClub.isOneClubMan) {
+    verdict = '보류';
+    reasons.push(
+      `영구결번 제외: ${oneClub.reason} — 명예의 전당 헌액만 권장`
+    );
+  } else if (
     careerWar >= RETIRED_NUMBER_UNANIMOUS_WAR &&
     clubTenure >= RETIRED_NUMBER_UNANIMOUS_TENURE
   ) {
     verdict = '만장일치 영구결번 추천';
     reasons.push(
-      `심사위원회 전원 찬성 — 통산 WAR ${careerWar.toFixed(1)} · 구단 ${clubTenure}시즌의 대업적으로 영구결번 강력 추천`
+      `심사위원회 전원 찬성 — KBO 원클럽맨 · 통산 WAR ${careerWar.toFixed(1)} · 구단 ${clubTenure}시즌의 대업적으로 영구결번 강력 추천`
     );
   } else if (
     careerWar >= RETIRED_NUMBER_MIN_CAREER_WAR &&
@@ -573,7 +710,7 @@ export function evaluateRetiredNumberReview(
   ) {
     verdict = '심사 통과';
     reasons.push(
-      `영구결번 공식 기준(통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR}+ · 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~${RETIRED_NUMBER_UNANIMOUS_TENURE}시즌+) 충족 — 단장 최종 승인으로 영구결번 지정 가능`
+      `영구결번 공식 기준(KBO 원클럽맨 · 통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR}+ · 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~${RETIRED_NUMBER_UNANIMOUS_TENURE}시즌+) 충족 — 단장 최종 승인으로 영구결번 지정 가능`
     );
   } else {
     const gaps: string[] = [];
@@ -584,7 +721,7 @@ export function evaluateRetiredNumberReview(
       gaps.push(`소속 ${RETIRED_NUMBER_MIN_CLUB_TENURE - clubTenure}시즌 부족`);
     }
     reasons.push(
-      `영구결번 기준(통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR} 이상 & 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~${RETIRED_NUMBER_UNANIMOUS_TENURE}시즌 이상) 미달 (${gaps.join(' · ')}) — 명예의 전당 헌액만 권장`
+      `영구결번 기준(KBO 원클럽맨 · 통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR} 이상 & 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~${RETIRED_NUMBER_UNANIMOUS_TENURE}시즌 이상) 미달 (${gaps.join(' · ')}) — 명예의 전당 헌액만 권장`
     );
   }
 
@@ -595,12 +732,14 @@ export function evaluateRetiredNumberReview(
     uniformNumber: player.uniformNumber ?? 0,
     careerWar,
     tenureSeasons: clubTenure,
+    isOneClubMan: oneClub.isOneClubMan,
+    kboClubs: oneClub.kboClubs,
     totalScore,
     careerScore,
     contributionScore,
     tenureScore,
     verdict,
-    eligible: verdict !== '보류' && (player.uniformNumber ?? 0) > 0,
+    eligible: oneClub.isOneClubMan && verdict !== '보류' && (player.uniformNumber ?? 0) > 0,
     reasons,
   };
 }
@@ -616,7 +755,9 @@ export function approveRetiredNumberReview(
   const review = evaluateRetiredNumberReview(career, player);
   if (!review.eligible) {
     throw new Error(
-      `${player.name} 선수는 영구결번 심사 기준을 충족하지 못했습니다. (종합 ${review.totalScore}점 · ${review.verdict})`
+      review.isOneClubMan === false
+        ? `${player.name} 선수는 KBO 타 구단 이적 이력이 있어 영구결번 지정이 불가합니다. (KBO 한 구단 원클럽맨만 영구결번 가능 · MLB 경력 무관)`
+        : `${player.name} 선수는 영구결번 심사 기준을 충족하지 못했습니다. (WAR ${(review.careerWar ?? 0).toFixed(1)} · 구단 ${review.tenureSeasons ?? 0}시즌 · ${review.verdict})`
     );
   }
 

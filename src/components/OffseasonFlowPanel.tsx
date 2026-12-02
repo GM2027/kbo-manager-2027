@@ -749,7 +749,11 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                       <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{c.careerSummary}</div>
                       {review && (
                         <div className="text-[10px] font-mono-stats mt-1 text-slate-500 dark:text-slate-400">
-                          영구결번 심사: 통산 WAR {(review.careerWar ?? 0).toFixed(1)}/{RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} · 구단 {review.tenureSeasons ?? 0}/{RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌 →{' '}
+                          영구결번 심사:{' '}
+                          <span className={review.isOneClubMan === false ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-emerald-700 dark:text-emerald-400 font-bold'}>
+                            {review.isOneClubMan === false ? '타구단 이적(불가)' : 'KBO 원클럽맨 ✓'}
+                          </span>{' '}
+                          · 통산 WAR {(review.careerWar ?? 0).toFixed(1)}/{RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} · 구단 {review.tenureSeasons ?? 0}/{RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌 →{' '}
                           <span className={review.eligible ? 'font-bold text-amber-700 dark:text-amber-300' : 'text-slate-500'}>
                             {review.verdict}
                           </span>
@@ -767,8 +771,10 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                           disabled={!canRetireNum}
                           title={
                             canRetireNum
-                              ? '영구결번 심사 기준 충족'
-                              : `영구결번 공식 기준(통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR}+ · 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌+) 미달`
+                              ? '영구결번 심사 기준 충족 (KBO 원클럽맨 · WAR 60+ · 구단 9~10시즌+)'
+                              : review?.isOneClubMan === false
+                              ? 'KBO 타 구단 이적 이력이 있어 영구결번 불가 (원클럽맨 전용 · MLB 경력 무관)'
+                              : `영구결번 공식 기준(KBO 원클럽맨 · 통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR}+ · 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌+) 미달`
                           }
                           onClick={() => {
                             try {
