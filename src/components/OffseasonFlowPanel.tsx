@@ -16,6 +16,11 @@ import {
   Users,
 } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
+import {
+  evaluateRetiredNumberReview,
+  RETIRED_NUMBER_MIN_CAREER_WAR,
+  RETIRED_NUMBER_MIN_CLUB_TENURE,
+} from '../engine/franchiseStarEngine';
 import { isMilitaryServing } from '../engine/militaryEngine';
 import {
   acceptGmJobOffer,
@@ -730,7 +735,11 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                   <Award className="w-4 h-4 text-amber-500" />
                   <span>프랜차이즈 스타 공식 은퇴식 ({ceremonies.length}명)</span>
                 </div>
-                {ceremonies.map((c) => (
+                {ceremonies.map((c) => {
+                  const retiredP = career.players[c.playerId];
+                  const review = retiredP ? evaluateRetiredNumberReview(career, retiredP) : null;
+                  const canRetireNum = review ? review.eligible : true;
+                  return (
                   <div
                     key={c.id}
                     className="p-3.5 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -738,6 +747,14 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                     <div>
                       <div className="font-bold text-slate-900 dark:text-white">{c.ceremonyHeadline}</div>
                       <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{c.careerSummary}</div>
+                      {review && (
+                        <div className="text-[10px] font-mono-stats mt-1 text-slate-500 dark:text-slate-400">
+                          영구결번 심사: 통산 WAR {(review.careerWar ?? 0).toFixed(1)}/{RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} · 구단 {review.tenureSeasons ?? 0}/{RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌 →{' '}
+                          <span className={review.eligible ? 'font-bold text-amber-700 dark:text-amber-300' : 'text-slate-500'}>
+                            {review.verdict}
+                          </span>
+                        </div>
+                      )}
                     </div>
                     {c.acknowledged ? (
                       <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">
@@ -747,14 +764,24 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
+                          disabled={!canRetireNum}
+                          title={
+                            canRetireNum
+                              ? '영구결번 심사 기준 충족'
+                              : `영구결번 공식 기준(통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR}+ · 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌+) 미달`
+                          }
                           onClick={() => {
-                            const { nextCareer, backupSnapshot } = acknowledgeRetirementCeremony(career, c.id, true);
-                            onUpdateCareer(nextCareer, backupSnapshot);
-                            markAutoSaved(`${c.playerName} 은퇴식 및 #${c.uniformNumber} 영구결번 지정을 완료했습니다.`);
+                            try {
+                              const { nextCareer, backupSnapshot } = acknowledgeRetirementCeremony(career, c.id, true);
+                              onUpdateCareer(nextCareer, backupSnapshot);
+                              markAutoSaved(`${c.playerName} 은퇴식 및 #${c.uniformNumber} 영구결번 지정을 완료했습니다.`);
+                            } catch (err) {
+                              setFeedback(err instanceof Error ? err.message : '영구결번 지정 불가');
+                            }
                           }}
-                          className="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer"
+                          className="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-bold cursor-pointer"
                         >
-                          은퇴식 + 영구결번
+                          {canRetireNum ? '은퇴식 + 영구결번' : '영구결번 기준 미달'}
                         </button>
                         <button
                           type="button"
@@ -770,7 +797,8 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

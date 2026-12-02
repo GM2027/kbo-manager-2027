@@ -16,6 +16,11 @@ import {
   resolveKboFaGradeWithExceptions,
 } from './faCompensationEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
+import {
+  evaluateRetiredNumberReview,
+  RETIRED_NUMBER_MIN_CAREER_WAR,
+  RETIRED_NUMBER_MIN_CLUB_TENURE,
+} from './franchiseStarEngine';
 import { getBreakoutTradeValueBonus } from './unexpectedStarEngine';
 import {
   AgentPersona,
@@ -2928,6 +2933,18 @@ export function acknowledgeRetirementCeremony(
   ensureDeepFranchiseState(next);
   const cer = (next.retirementCeremonies ?? []).find((c) => c.id === ceremonyId);
   if (!cer) throw new Error('해당 은퇴식 기록을 찾을 수 없습니다.');
+
+  if (retireUniformNumber) {
+    const retiredPlayer = next.players[cer.playerId];
+    if (retiredPlayer) {
+      const review = evaluateRetiredNumberReview(next, retiredPlayer);
+      if (!review.eligible) {
+        throw new Error(
+          `${cer.playerName} 선수는 영구결번 기준(통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} 이상 · 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌 이상) 미달로 영구결번 지정이 불가합니다. (현재 WAR ${(review.careerWar ?? 0).toFixed(1)} · 구단 ${review.tenureSeasons ?? 0}시즌) 은퇴식만 진행해 주세요.`
+        );
+      }
+    }
+  }
 
   cer.acknowledged = true;
   if (retireUniformNumber && cer.uniformNumber !== undefined && cer.uniformNumber <= 99) {

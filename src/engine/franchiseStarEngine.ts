@@ -1,6 +1,6 @@
 import { isMilitaryServing } from './militaryEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
-import { REAL_KBO_HISTORICAL_LEGENDS } from '../data/playerMetadata';
+import { getLiveCareerStats, REAL_KBO_HISTORICAL_LEGENDS } from '../data/playerMetadata';
 import {
   BatterStats,
   CareerBatterStats,
@@ -13,6 +13,7 @@ import {
   FranchiseStarTier,
   PitcherStats,
   Player,
+  Position,
   RetiredNumberReviewResult,
   TeamId,
   TradePlayerValuationBreakdown,
@@ -476,33 +477,115 @@ export function proposeFranchiseLongTermContract(
 }
 
 // =============================================================================
-// 4. PERMANENT RETIRED NUMBER REVIEW COMMITTEE (영구결번 심사)
+// 4. PERMANENT RETIRED NUMBER REVIEW COMMITTEE (영구결번 심사 · WAR 60+ & ~10시즌)
 // =============================================================================
+
+export const RETIRED_NUMBER_MIN_CAREER_WAR = 60.0;
+export const RETIRED_NUMBER_MIN_CLUB_TENURE = 9; // 10시즌 가까이(최소 9시즌 이상)
+export const RETIRED_NUMBER_UNANIMOUS_WAR = 70.0;
+export const RETIRED_NUMBER_UNANIMOUS_TENURE = 10;
+
+/**
+ * 선수의 KBO 통산 누적 추정 WAR 산출 (현재 시즌 실시간 기록 포함 · Statiz KBO WAR 스케일 보정)
+ */
+export function estimatePlayerCareerWar(player: Player): number {
+  const live = getLiveCareerStats(player);
+
+  if ('AB' in live) {
+    const ab = live.AB ?? 0;
+    const pa = Math.max(live.PA ?? 0, ab + (live.BB ?? 0));
+    if (pa <= 0 || ab <= 0) return 0;
+    const h = live.H ?? 0;
+    const hr = live.HR ?? 0;
+    const effBbHbp = Math.max(live.BB ?? 0, Math.round(Math.max(0, pa - ab) * 0.88));
+    const obp = (h + effBbHbp) / pa;
+    const slg = (h + hr * 3 + Math.max(0, h - hr) * 0.22) / ab;
+    const ops = obp + slg;
+
+    const posBonusPer500: Partial<Record<Position, number>> = {
+      C: 0.9,
+      SS: 0.75,
+      CF: 0.55,
+      '2B': 0.35,
+      '3B': 0.25,
+      RF: 0.0,
+      LF: -0.15,
+      '1B': -0.35,
+      DH: -0.65,
+    };
+    const battingRuns = ((ops - 0.725) * 140 + 15.5) * (pa / 500);
+    const baserunningRuns =
+      (live.SB ?? 0) * 0.16 + Math.max(0, (live.R ?? 0) - hr * 1.4 - h * 0.42) * 0.08;
+    const posAdj = (posBonusPer500[player.position] ?? 0) * (pa / 500);
+    const war = (battingRuns + baserunningRuns) / 10.2 + posAdj;
+    return Number(Math.max(-5, war).toFixed(1));
+  }
+
+  const outs = live.outs ?? 0;
+  if (outs <= 0) return 0;
+  const ip = outs / 3;
+  const era = (live.ER * 9) / ip;
+  const whip = (live.H + live.BB) / ip;
+  const sv = live.SV ?? 0;
+  const hld = live.HLD ?? 0;
+  const so = live.SO ?? 0;
+  const isReliever = sv >= 40 || hld >= 50 || (live.G > 0 && ip / live.G < 2.2);
+  const replacementEra = isReliever ? 5.25 : 5.65;
+  const runsSaved = ((replacementEra - era) * ip) / 9 + (1.42 - whip) * (ip / 38) + so * 0.025;
+  const leverageBonus = isReliever ? sv * 0.045 + hld * 0.032 : 0;
+  const war = runsSaved / 9.6 + leverageBonus;
+  return Number(Math.max(-5, war).toFixed(1));
+}
 
 export function evaluateRetiredNumberReview(
   career: CareerSave,
   player: Player
 ): RetiredNumberReviewResult {
   const assessment = evaluateFranchiseStar(career, player);
-  const careerScore = Math.min(40, assessment.careerPoints);
-  const tenureScore = Math.min(30, assessment.tenureSeasons * 3);
+  const careerWar = estimatePlayerCareerWar(player);
+  const clubTenure = assessment.tenureSeasons;
+  const careerScore = Math.min(40, Math.round((Math.max(0, careerWar) / RETIRED_NUMBER_MIN_CAREER_WAR) * 40));
+  const tenureScore = Math.min(30, Math.round((clubTenure / RETIRED_NUMBER_UNANIMOUS_TENURE) * 30));
   const contributionScore = Math.min(30, assessment.contributionPoints);
   const totalScore = Math.min(100, careerScore + tenureScore + contributionScore);
 
   const reasons: string[] = [];
-  reasons.push(`구단 소속 기간: ${assessment.tenureSeasons}시즌 (${tenureScore}/30점)`);
-  reasons.push(`통산 누적 성적: ${careerScore}/40점`);
+  reasons.push(
+    `통산 추정 WAR: ${careerWar.toFixed(1)} (기준 ${RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} 이상 · ${careerScore}/40점)`
+  );
+  reasons.push(
+    `구단 소속 기간: ${clubTenure}시즌 (기준 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~${RETIRED_NUMBER_UNANIMOUS_TENURE}시즌 이상 · ${tenureScore}/30점)`
+  );
   reasons.push(`구단 공헌도(수상·우승·상징성): ${contributionScore}/30점`);
 
   let verdict: RetiredNumberReviewResult['verdict'] = '보류';
-  if (totalScore >= 78 && assessment.tenureSeasons >= 8) {
+  if (
+    careerWar >= RETIRED_NUMBER_UNANIMOUS_WAR &&
+    clubTenure >= RETIRED_NUMBER_UNANIMOUS_TENURE
+  ) {
     verdict = '만장일치 영구결번 추천';
-    reasons.push('심사위원회 전원 찬성 — 구단 역사에 길이 남을 등번호 영구결번 강력 추천');
-  } else if (totalScore >= 64 && assessment.tenureSeasons >= 6) {
+    reasons.push(
+      `심사위원회 전원 찬성 — 통산 WAR ${careerWar.toFixed(1)} · 구단 ${clubTenure}시즌의 대업적으로 영구결번 강력 추천`
+    );
+  } else if (
+    careerWar >= RETIRED_NUMBER_MIN_CAREER_WAR &&
+    clubTenure >= RETIRED_NUMBER_MIN_CLUB_TENURE
+  ) {
     verdict = '심사 통과';
-    reasons.push('영구결번 심사 기준 충족 — 단장 최종 승인으로 영구결번 지정 가능');
+    reasons.push(
+      `영구결번 공식 기준(통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR}+ · 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~${RETIRED_NUMBER_UNANIMOUS_TENURE}시즌+) 충족 — 단장 최종 승인으로 영구결번 지정 가능`
+    );
   } else {
-    reasons.push('영구결번 기준(종합 64점 이상 & 소속 6시즌 이상) 미달 — 명예의 전당 헌액만 진행 권장');
+    const gaps: string[] = [];
+    if (careerWar < RETIRED_NUMBER_MIN_CAREER_WAR) {
+      gaps.push(`WAR ${(RETIRED_NUMBER_MIN_CAREER_WAR - careerWar).toFixed(1)} 부족`);
+    }
+    if (clubTenure < RETIRED_NUMBER_MIN_CLUB_TENURE) {
+      gaps.push(`소속 ${RETIRED_NUMBER_MIN_CLUB_TENURE - clubTenure}시즌 부족`);
+    }
+    reasons.push(
+      `영구결번 기준(통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR} 이상 & 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~${RETIRED_NUMBER_UNANIMOUS_TENURE}시즌 이상) 미달 (${gaps.join(' · ')}) — 명예의 전당 헌액만 권장`
+    );
   }
 
   return {
@@ -510,6 +593,8 @@ export function evaluateRetiredNumberReview(
     playerName: player.name,
     teamId: player.teamId,
     uniformNumber: player.uniformNumber ?? 0,
+    careerWar,
+    tenureSeasons: clubTenure,
     totalScore,
     careerScore,
     contributionScore,

@@ -906,6 +906,8 @@ export interface RetiredNumberReviewResult {
   playerName: string;
   teamId: TeamId;
   uniformNumber: number;
+  careerWar?: number;
+  tenureSeasons?: number;
   totalScore: number; // 0..100
   careerScore: number;
   contributionScore: number;

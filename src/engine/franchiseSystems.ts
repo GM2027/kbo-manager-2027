@@ -18,6 +18,12 @@ import {
   OneTimeSpendDef,
   TICKET_PRICE_CONFIG,
 } from '../data/financesData';
+import {
+  estimatePlayerCareerWar,
+  evaluateRetiredNumberReview,
+  RETIRED_NUMBER_MIN_CAREER_WAR,
+  RETIRED_NUMBER_MIN_CLUB_TENURE,
+} from './franchiseStarEngine';
 import { getRivalryEffectProfile, getTeamRivalries } from './rivalryEngine';
 import { ensurePlayerOotpRatingsInPlace } from './ootpRatingsEngine';
 import {
@@ -3246,22 +3252,26 @@ export function buildRealisticRetirementAchievement(player: Player, career: Care
   if (champCount > 0) honorTags.push(`한국시리즈 우승 ${champCount}회`);
   const honorSuffix = honorTags.length > 0 ? ` · ${honorTags.join(', ')}` : '';
 
+  const careerWar = estimatePlayerCareerWar(player);
+  const warSuffix = ` · 통산 WAR ${careerWar.toFixed(1)}`;
+
   if (player.role === '타자') {
     const b = live as CareerBatterStats;
     const avg = calcAVG(b.H, b.AB);
     const avgStr = avg !== null ? avg.toFixed(3).replace(/^0/, '') : '.000';
-    return `${KBO_TEAMS[player.teamId].shortName} 통산 ${b.seasons}시즌 ${b.G.toLocaleString()}경기 타율 ${avgStr} ${b.H.toLocaleString()}안타 ${b.HR}홈런 ${b.RBI.toLocaleString()}타점${honorSuffix}`;
+    return `${KBO_TEAMS[player.teamId].shortName} 통산 ${b.seasons}시즌 ${b.G.toLocaleString()}경기 타율 ${avgStr} ${b.H.toLocaleString()}안타 ${b.HR}홈런 ${b.RBI.toLocaleString()}타점${warSuffix}${honorSuffix}`;
   }
 
   const p = live as CareerPitcherStats;
   const era = calcERA(p.ER, p.outs);
   const eraStr = era !== null ? era.toFixed(2) : '-';
   const svPart = p.SV >= 20 ? ` ${p.SV}세이브` : '';
-  return `${KBO_TEAMS[player.teamId].shortName} 통산 ${p.seasons}시즌 ${p.G.toLocaleString()}경기 ${p.W}승${svPart} ${p.SO.toLocaleString()}탈삼진 평균자책점 ${eraStr}${honorSuffix}`;
+  return `${KBO_TEAMS[player.teamId].shortName} 통산 ${p.seasons}시즌 ${p.G.toLocaleString()}경기 ${p.W}승${svPart} ${p.SO.toLocaleString()}탈삼진 평균자책점 ${eraStr}${warSuffix}${honorSuffix}`;
 }
 
 /**
  * 영구결번 지정 & 은퇴 레전드 명예의 전당 헌액 (#7, #31)
+ * - 공식 기준: 통산 WAR 60.0 이상 & 구단 소속 9~10시즌 이상
  */
 export function retirePlayerUniformNumber(
   career: CareerSave,
@@ -3290,6 +3300,15 @@ export function retirePlayerUniformNumber(
     Object.values(next.players).find(
       (p) => p.teamId === next.playerTeamId && p.name === playerName.trim()
     );
+
+  if (matchedPlayer) {
+    const review = evaluateRetiredNumberReview(next, matchedPlayer);
+    if (!review.eligible) {
+      throw new Error(
+        `${matchedPlayer.name} 선수는 영구결번 기준(통산 WAR ${RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} 이상 · 구단 ${RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌 이상)을 충족하지 못했습니다. (현재 WAR ${(review.careerWar ?? 0).toFixed(1)} · 구단 ${review.tenureSeasons ?? 0}시즌)`
+      );
+    }
+  }
 
   const autoSummary = matchedPlayer
     ? buildRealisticRetirementAchievement(matchedPlayer, next)
@@ -3332,17 +3351,53 @@ export function retirePlayerUniformNumber(
 export function inductRetiredLegendsToHof(next: CareerSave, retiredPlayers: Player[]): void {
   ensureFranchiseState(next);
   for (const p of retiredPlayers) {
-    if (p.ability >= 78 || (p.serviceYears >= 12 && p.ability >= 72)) {
+    const careerWar = estimatePlayerCareerWar(p);
+    const review = evaluateRetiredNumberReview(next, p);
+
+    if (careerWar >= 35 || p.ability >= 78 || (p.serviceYears >= 12 && p.ability >= 72)) {
       const already = next.leagueHistory!.hallOfFame.some((h) => h.playerId === p.id);
-      if (already) continue;
-      next.leagueHistory!.hallOfFame.unshift({
-        playerId: p.id,
-        playerName: p.name,
-        teamId: p.teamId,
-        position: p.position,
-        inductedSeason: next.season,
-        careerSummary: `${p.serviceYears}시즌 활약 · 은퇴 시 능력치 ${p.ability} · ${p.position}`,
-      });
+      if (!already) {
+        next.leagueHistory!.hallOfFame.unshift({
+          playerId: p.id,
+          playerName: p.name,
+          teamId: p.teamId,
+          position: p.position,
+          inductedSeason: next.season,
+          careerSummary: `${p.serviceYears}시즌 활약 · 통산 WAR ${careerWar.toFixed(1)} · ${p.position}`,
+        });
+      }
+    }
+
+    // AI 구단 소속 은퇴 레전드가 영구결번 공식 기준(통산 WAR 60+ · 구단 9~10시즌+)을 충족하면 자동 영구결번 헌정
+    if (
+      p.teamId !== next.playerTeamId &&
+      review.eligible &&
+      p.uniformNumber !== undefined &&
+      p.uniformNumber <= 99
+    ) {
+      const alreadyRetired = next.leagueHistory!.retiredNumbers.some(
+        (r) => r.teamId === p.teamId && r.number === p.uniformNumber
+      );
+      if (!alreadyRetired) {
+        const ach = buildRealisticRetirementAchievement(p, next);
+        next.leagueHistory!.retiredNumbers.unshift({
+          teamId: p.teamId,
+          number: p.uniformNumber,
+          playerName: p.name,
+          position: p.position,
+          retiredSeason: next.season,
+          careerSummary: ach,
+        });
+        enforceNoRetiredUniformNumbers(next.players, getRetiredNumbersMap(next));
+        pushNews(next, {
+          date: `${next.season}-11-18`,
+          category: '수상·이달의선수',
+          headline: `[영구결번] ${KBO_TEAMS[p.teamId].name}, 레전드 ${p.name} No.${p.uniformNumber} 영구결번 지정`,
+          body: `${ach}. 통산 WAR ${careerWar.toFixed(1)} · 구단 ${review.tenureSeasons ?? p.serviceYears}시즌의 위대한 발자취를 남긴 ${p.name}의 등번호가 영구결번으로 지정되었습니다.`,
+          teamId: p.teamId,
+          isHighlight: true,
+        });
+      }
     }
   }
 }

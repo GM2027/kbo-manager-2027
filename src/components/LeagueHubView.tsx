@@ -28,6 +28,11 @@ import {
   retirePlayerUniformNumber,
   runNationalTeamTournament,
 } from '../engine/franchiseSystems';
+import {
+  evaluateRetiredNumberReview,
+  RETIRED_NUMBER_MIN_CAREER_WAR,
+  RETIRED_NUMBER_MIN_CLUB_TENURE,
+} from '../engine/franchiseStarEngine';
 import { getClubTitleCount } from '../engine/leagueLifeEngine';
 import { getNationalityDisplay } from '../data/playerMetadata';
 import { formatIP } from '../engine/stats';
@@ -377,12 +382,21 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
     }
   };
 
-  const retireCandidates = useMemo(
+  const retireCandidateEntries = useMemo(
     () =>
       myPlayers
-        .filter((p) => p.uniformNumber !== undefined)
-        .sort((a, b) => (b.rosterTier === '은퇴' ? 1 : 0) - (a.rosterTier === '은퇴' ? 1 : 0) || b.serviceYears - a.serviceYears || b.ability - a.ability),
-    [myPlayers]
+        .filter((p) => p.uniformNumber !== undefined && p.uniformNumber <= 99)
+        .map((p) => ({
+          player: p,
+          review: evaluateRetiredNumberReview(career, p),
+        }))
+        .sort(
+          (a, b) =>
+            (b.review.eligible ? 1 : 0) - (a.review.eligible ? 1 : 0) ||
+            (b.review.careerWar ?? 0) - (a.review.careerWar ?? 0) ||
+            (b.review.tenureSeasons ?? 0) - (a.review.tenureSeasons ?? 0)
+        ),
+    [myPlayers, career]
   );
 
   const handleSelectRetireCandidate = (playerId: string) => {
@@ -1875,19 +1889,23 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 {KBO_TEAMS[myTeam].shortName} 신규 영구결번 지정 (단장 직권)
               </h3>
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded px-2.5 py-1.5">
+                공식 기준: <strong>통산 WAR {RETIRED_NUMBER_MIN_CAREER_WAR.toFixed(1)} 이상</strong> ·{' '}
+                <strong>구단 {RETIRED_NUMBER_MIN_CLUB_TENURE}~10시즌 이상</strong> (WAR 70+ &amp; 10시즌+ 만장일치 추천)
+              </p>
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">
-                  구단 소속·은퇴 선수 선택 (업적 자동 작성)
+                  구단 소속·은퇴 선수 선택 (WAR·소속시즌 기준 자동 심사)
                 </label>
                 <select
                   value={selectedRetirePlayerId}
                   onChange={(e) => handleSelectRetireCandidate(e.target.value)}
                   className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                 >
-                  <option value="">-- 선수를 선택하면 등번호·현실 업적이 자동 작성됩니다 --</option>
-                  {retireCandidates.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      #{p.uniformNumber} {p.name} ({p.position} · {p.age}세 · {p.rosterTier} · OVR {p.ability})
+                  <option value="">-- 선수를 선택하면 등번호·WAR·현실 업적이 자동 작성됩니다 --</option>
+                  {retireCandidateEntries.map(({ player: p, review }) => (
+                    <option key={p.id} value={p.id} disabled={!review.eligible}>
+                      #{p.uniformNumber} {p.name} ({p.position} · 소속 {review.tenureSeasons ?? p.serviceYears}시즌 · WAR {(review.careerWar ?? 0).toFixed(1)}) — {review.eligible ? review.verdict : '기준 미달'}
                     </option>
                   ))}
                 </select>
