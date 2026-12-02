@@ -1568,6 +1568,10 @@ export interface GameRecord {
   rivalryIntensity?: number;
   rivalryEffectNote?: string;
   weather?: GameWeather;
+  /** 경기 관중 수 (홈·원정·포스트시즌 전 경기 집계) */
+  attendance?: number;
+  /** 만원 관중(매진) 여부 */
+  isSellout?: boolean;
   boxscore: {
     awayBatters: BoxscoreBatterLine[];
     homeBatters: BoxscoreBatterLine[];
@@ -1722,6 +1726,10 @@ export interface SeriesFinancialSummary {
   totalBillion: number;
   netBillion?: number;
   totalSpectators: number;
+  homeSpectators?: number;
+  awaySpectators?: number;
+  isAwaySeries?: boolean;
+  selloutCount?: number;
   uniformUnitsSold: number;
   rivalryName?: string;
   rivalryAttendanceBoostPct?: number;

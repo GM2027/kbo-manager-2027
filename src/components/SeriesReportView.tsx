@@ -168,11 +168,26 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
           </div>
           <div className="flex flex-wrap items-center gap-3.5 font-mono-stats text-slate-600 dark:text-slate-300">
             <span>
-              티켓 {report.financialSummary.ticketBillion.toFixed(2)}억 (관중{' '}
-              {report.financialSummary.totalSpectators.toLocaleString()}명
-              {report.financialSummary.rivalryName && report.financialSummary.rivalryAttendanceBoostPct
-                ? ` · ${report.financialSummary.rivalryName} +${report.financialSummary.rivalryAttendanceBoostPct}%`
-                : ''}
+              티켓 {report.financialSummary.ticketBillion.toFixed(2)}억 (
+              {report.financialSummary.totalSpectators > 0 ? (
+                <>
+                  {report.financialSummary.isAwaySeries ? '원정 관중 ' : '홈 관중 '}
+                  {report.financialSummary.totalSpectators.toLocaleString()}명
+                  {report.financialSummary.isAwaySeries
+                    ? report.isPostseason
+                      ? ' · PS 배당'
+                      : ' · KBO 28% 배분'
+                    : ''}
+                  {(report.financialSummary.selloutCount ?? 0) > 0
+                    ? ` · 매진 ${report.financialSummary.selloutCount}회`
+                    : ''}
+                  {report.financialSummary.rivalryName && report.financialSummary.rivalryAttendanceBoostPct
+                    ? ` · ${report.financialSummary.rivalryName} +${report.financialSummary.rivalryAttendanceBoostPct}%`
+                    : ''}
+                </>
+              ) : (
+                '원정 경기'
+              )}
               )
             </span>
             <span>
@@ -398,6 +413,12 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                 {g.weather && (
                   <div className="text-[10px] text-sky-700 dark:text-sky-400 truncate font-mono-stats">
                     구장 기상: {g.weather.summary}
+                    {typeof g.attendance === 'number' && g.attendance > 0 && (
+                      <span className="ml-1.5 text-slate-600 dark:text-slate-300 font-semibold">
+                        · 관중 {g.attendance.toLocaleString()}명
+                        {g.isSellout ? ' (매진)' : ''}
+                      </span>
+                    )}
                   </div>
                 )}
               </button>
