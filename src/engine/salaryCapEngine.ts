@@ -470,6 +470,17 @@ export function migrateAndValidateCareerSave(
     migrated = true;
   }
 
+  // 보유 자금이 흑자(>= 0)로 회복된 경우 잔존하던 적자 지출 제한(spendingFrozenReason) 즉시 해제
+  if (
+    target.finances &&
+    target.finances.spendingFrozenReason &&
+    (target.finances.cashBalanceBillion === null || target.finances.cashBalanceBillion >= 0)
+  ) {
+    target.finances.spendingFrozenReason = null;
+    target.finances.cumulativeDeficitBillion = 0;
+    migrated = true;
+  }
+
   // Ensure all players have valid clubTenureSeasons and numeric contracts
   for (const p of Object.values(target.players)) {
     if (p.clubTenureSeasons === undefined) {

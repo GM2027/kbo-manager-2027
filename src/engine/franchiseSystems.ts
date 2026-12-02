@@ -390,6 +390,23 @@ export function ensureFranchiseState(career: CareerSave): void {
   }
   syncMlbExportsWithOverseasInPlace(career);
 
+  // 보유 자금이 흑자(>= 0)로 회복되었는데 과거 적자 지출 제한 문구가 남아 있는 경우 즉시 동기화 해제
+  if (career.finances) {
+    if (career.finances.cashBalanceBillion === null || career.finances.cashBalanceBillion >= 0) {
+      if (career.finances.spendingFrozenReason) {
+        career.finances.spendingFrozenReason = null;
+      }
+      if ((career.finances.cumulativeDeficitBillion ?? 0) > 0) {
+        career.finances.cumulativeDeficitBillion = 0;
+      }
+    } else if (career.finances.spendingFrozenReason) {
+      career.finances.cumulativeDeficitBillion = Number(
+        Math.abs(career.finances.cashBalanceBillion).toFixed(2)
+      );
+      career.finances.spendingFrozenReason = `구단 운영 적자(${career.finances.cashBalanceBillion.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한`;
+    }
+  }
+
   // Ensure season-start developmental player recruitment market (#9)
   ensureSeasonDevelopmentalMarket(career);
 

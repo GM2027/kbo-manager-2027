@@ -498,7 +498,9 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                   </span>
                 </div>
               )}
-              {career.finances.spendingFrozenReason && (
+              {career.finances.spendingFrozenReason &&
+                career.finances.cashBalanceBillion !== null &&
+                career.finances.cashBalanceBillion < 0 && (
                 <div className="pt-1 text-[10px] font-bold text-rose-600 dark:text-rose-400">
                   ⚠ {career.finances.spendingFrozenReason}
                 </div>

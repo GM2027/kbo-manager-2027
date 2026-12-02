@@ -891,9 +891,14 @@ export function approveBatchContracts(
 
     addedKrw = Number(addedKrw.toFixed(2));
 
-    // 적자 상태 대형 지출 제한
-    if (next.finances.spendingFrozenReason && addedKrw > 3.0) {
-      throw new Error(`${next.finances.spendingFrozenReason} (계약금 3억 초과 체결 불가)`);
+    // 실제 현재 보유 자금이 적자(< 0)일 때만 대형 지출 제한 적용 (흑자 회복 시 잔존 플래그 자동 해제)
+    if (next.finances.cashBalanceBillion === null || next.finances.cashBalanceBillion >= 0) {
+      next.finances.spendingFrozenReason = null;
+      next.finances.cumulativeDeficitBillion = 0;
+    } else if (next.finances.spendingFrozenReason && addedKrw > 3.0) {
+      throw new Error(
+        `구단 운영 적자(${next.finances.cashBalanceBillion.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한 (계약금 3억 초과 체결 불가)`
+      );
     }
 
     if (payFromCash && next.finances.cashBalanceBillion !== null) {
@@ -1217,8 +1222,13 @@ export function signForeignCandidate(
     const bonusKrwBillion = usdToKrwBillion(candidate.suggestedSigningBonusUsd);
     const totalKrwBillion = usdToKrwBillion(candidate.suggestedTotalUsd);
     const payFromCash = next.finances.cashBalanceBillion !== null;
-    if (next.finances.spendingFrozenReason && totalKrwBillion > 3.0) {
-      throw new Error(`${next.finances.spendingFrozenReason} (신규 고액 외국인 영입 제한)`);
+    if (next.finances.cashBalanceBillion === null || next.finances.cashBalanceBillion >= 0) {
+      next.finances.spendingFrozenReason = null;
+      next.finances.cumulativeDeficitBillion = 0;
+    } else if (next.finances.spendingFrozenReason && totalKrwBillion > 3.0) {
+      throw new Error(
+        `구단 운영 적자(${next.finances.cashBalanceBillion.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한 (신규 고액 외국인 영입 제한)`
+      );
     }
     if (payFromCash && next.finances.cashBalanceBillion !== null && bonusKrwBillion > next.finances.cashBalanceBillion) {
       throw new Error(
@@ -6369,6 +6379,15 @@ export function advanceToNextSeason(career: CareerSave): {
   next.finances.consecutiveDeficitSeasons = endedInDeficit
     ? (next.finances.consecutiveDeficitSeasons ?? 0) + 1
     : 0;
+  if (!endedInDeficit) {
+    next.finances.spendingFrozenReason = null;
+    next.finances.cumulativeDeficitBillion = 0;
+  } else if (next.finances.cashBalanceBillion !== null) {
+    next.finances.cumulativeDeficitBillion = Number(
+      Math.abs(next.finances.cashBalanceBillion).toFixed(2)
+    );
+    next.finances.spendingFrozenReason = `구단 운영 적자(${next.finances.cashBalanceBillion.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한`;
+  }
   next.finances.deadMoneyEntries = (next.finances.deadMoneyEntries ?? [])
     .map((d) => ({
       ...d,
