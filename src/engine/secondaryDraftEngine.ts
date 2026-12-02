@@ -11,6 +11,7 @@ import { reassignNonConflictingUniformNumber } from './deepFranchise';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { pushNews } from './franchiseSystems';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
+import { appendPlayerTeamHistoryInPlace } from './leagueLifeEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { computeStandings } from './stats';
 
@@ -190,12 +191,26 @@ function executeSingleSecondaryPickInPlace(
   const fromTeamId = p.teamId;
 
   // Transfer player to picking team
+  const draftSeasonForHistory = career.phase === 'OFFSEASON' ? career.season + 1 : career.season;
   p.formerTeamId = fromTeamId;
   p.teamId = pickingTeamId;
+  p.clubTenureSeasons = 1;
+  p.acquiredSeason = draftSeasonForHistory;
   p.rosterTier = '1군';
   p.gameDayActive = true;
   reassignNonConflictingUniformNumber(career, p, pickingTeamId);
   resetPlayerDissatisfactionOnTransferInPlace(career, p, '트레이드');
+  appendPlayerTeamHistoryInPlace(
+    p,
+    pickingTeamId,
+    draftSeasonForHistory,
+    `${draftSeasonForHistory} 2차 드래프트 지명 (${KBO_TEAMS[fromTeamId].shortName}→${KBO_TEAMS[pickingTeamId].shortName})`,
+    {
+      transferDate: `${career.season}-11-22`,
+      moveType: '2차 드래프트',
+      fromTeamId,
+    }
+  );
 
   // Remove from old club's lineup/rotation/bullpen
   const oldTeam = career.teams[fromTeamId];

@@ -320,7 +320,14 @@ export function appendPlayerTeamHistoryInPlace(
     return;
   }
   if (last && !last.toSeason) {
-    last.toSeason = isMlbHistoryEntry(last) ? Math.max(last.fromSeason, season - 1) : season;
+    const isOffseasonMove =
+      options?.moveType === 'FA 이적' ||
+      options?.moveType === '2차 드래프트' ||
+      options?.moveType === 'FA 보상선수';
+    last.toSeason =
+      isMlbHistoryEntry(last) || (isOffseasonMove && season > last.fromSeason)
+        ? Math.max(last.fromSeason, season - 1)
+        : season;
     if (options?.transferDate) {
       last.endDate = options.transferDate;
     }
@@ -342,7 +349,10 @@ export function appendPlayerTeamHistoryInPlace(
 
   // 타 KBO 구단 소속 이력이 2개 이상이면 원클럽맨 해제 (MLB 진출 후 원소속 복귀는 KBO 원클럽맨 유지)
   const distinctKboTeams = new Set(
-    player.careerTeamHistory.map((h) => h.teamId).filter((t): t is TeamId => Boolean(t))
+    player.careerTeamHistory
+      .filter((h) => !isMlbHistoryEntry(h) && (!h.league || h.league === 'KBO'))
+      .map((h) => h.teamId)
+      .filter((t): t is TeamId => Boolean(t))
   );
   player.isOneClubMan = player.category === '국내' && distinctKboTeams.size <= 1;
 }
@@ -642,9 +652,49 @@ export function ensureLeagueLifeStateInPlace(career: CareerSave): void {
         }
       }
 
+      // 기존 세이브에서 이미 타 구단으로 이적했으나 통산 소속팀 이력에 현재 소속 구단이 누락된 경우 자동 복구
+      const isActiveKboPlayer =
+        player.rosterTier !== '해외이적' &&
+        player.rosterTier !== '은퇴' &&
+        player.rosterTier !== 'FA' &&
+        player.rosterTier !== '제외후보';
+      if (isActiveKboPlayer && player.careerTeamHistory.length > 0 && KBO_TEAMS[player.teamId]) {
+        const lastHist = player.careerTeamHistory[player.careerTeamHistory.length - 1];
+        if (!lastHist || lastHist.teamId !== player.teamId || lastHist.toSeason !== undefined) {
+          const transferSeason = Math.max(
+            lastHist?.fromSeason ?? season,
+            player.acquiredSeason ?? (career.phase === 'OFFSEASON' && player.signedAsFaSeason ? player.signedAsFaSeason : season)
+          );
+          if (lastHist && lastHist.toSeason === undefined) {
+            lastHist.toSeason =
+              transferSeason > lastHist.fromSeason
+                ? Math.max(lastHist.fromSeason, transferSeason - 1)
+                : transferSeason;
+          }
+          player.careerTeamHistory.push({
+            teamLabel: KBO_TEAMS[player.teamId].name,
+            teamId: player.teamId,
+            league: 'KBO',
+            fromSeason: transferSeason,
+            note: player.signedAsFaSeason === transferSeason ? `${transferSeason} FA 이적` : '이적 합류',
+          });
+          player.teamHistoryChangedInGame = true;
+          const distinctKbo = new Set(
+            player.careerTeamHistory
+              .filter((h) => !isMlbHistoryEntry(h) && (!h.league || h.league === 'KBO'))
+              .map((h) => h.teamId)
+              .filter((t): t is TeamId => Boolean(t))
+          );
+          player.isOneClubMan = player.category === '국내' && distinctKbo.size <= 1;
+        }
+      }
+
       if (player.isOneClubMan === undefined) {
         const distinctKbo = new Set(
-          player.careerTeamHistory.map((h) => h.teamId).filter((t): t is TeamId => Boolean(t))
+          player.careerTeamHistory
+            .filter((h) => !isMlbHistoryEntry(h) && (!h.league || h.league === 'KBO'))
+            .map((h) => h.teamId)
+            .filter((t): t is TeamId => Boolean(t))
         );
         player.isOneClubMan = player.category === '국내' && distinctKbo.size <= 1;
       }

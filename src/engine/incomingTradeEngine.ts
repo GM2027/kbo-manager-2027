@@ -17,6 +17,7 @@ import {
   evaluatePlayerTradeValuationDetailed,
 } from './franchiseStarEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
+import { appendPlayerTeamHistoryInPlace } from './leagueLifeEngine';
 import { recordDraftPickTradeInPlace, syncActingCaptainInPlace } from './leagueLifeEngine';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { getCurrentCareerDate } from './salaryCapEngine';
@@ -661,11 +662,23 @@ export function acceptIncomingTradeOffer(
     next.teams[myTeamId].rotationOrder = next.teams[myTeamId].rotationOrder.filter((id) => id !== pid);
     next.teams[myTeamId].bullpenOrder = next.teams[myTeamId].bullpenOrder.filter((id) => id !== pid);
 
+    const tradeDateIso = getCurrentCareerDate(next).isoDate;
     p.teamId = fromTeamId;
     p.clubTenureSeasons = 1;
     p.acquiredRound = next.gamesPlayed;
     p.acquiredSeason = next.season;
     resetPlayerDissatisfactionOnTransferInPlace(next, p, '트레이드');
+    appendPlayerTeamHistoryInPlace(
+      p,
+      fromTeamId,
+      next.season,
+      `${KBO_TEAMS[myTeamId].shortName}→${KBO_TEAMS[fromTeamId].shortName} 트레이드`,
+      {
+        transferDate: tradeDateIso,
+        moveType: '트레이드',
+        fromTeamId: myTeamId,
+      }
+    );
     if (next.teams[myTeamId].lineupPositions) delete next.teams[myTeamId].lineupPositions[pid];
     reassignNonConflictingUniformNumber(next, p, fromTeamId);
 
@@ -715,11 +728,23 @@ export function acceptIncomingTradeOffer(
     next.teams[fromTeamId].rotationOrder = next.teams[fromTeamId].rotationOrder.filter((id) => id !== pid);
     next.teams[fromTeamId].bullpenOrder = next.teams[fromTeamId].bullpenOrder.filter((id) => id !== pid);
 
+    const recvTradeDateIso = getCurrentCareerDate(next).isoDate;
     p.teamId = myTeamId;
     p.clubTenureSeasons = 1;
     p.acquiredRound = next.gamesPlayed;
     p.acquiredSeason = next.season;
     resetPlayerDissatisfactionOnTransferInPlace(next, p, '트레이드');
+    appendPlayerTeamHistoryInPlace(
+      p,
+      myTeamId,
+      next.season,
+      `${KBO_TEAMS[fromTeamId].shortName}→${KBO_TEAMS[myTeamId].shortName} 트레이드`,
+      {
+        transferDate: recvTradeDateIso,
+        moveType: '트레이드',
+        fromTeamId,
+      }
+    );
     if (next.teams[fromTeamId].lineupPositions) delete next.teams[fromTeamId].lineupPositions[pid];
     reassignNonConflictingUniformNumber(next, p, myTeamId);
 

@@ -5869,7 +5869,23 @@ export function advanceToNextSeason(career: CareerSave): {
         next.players[replId] = createdHitter;
         candidate = createdHitter;
       }
+      const prevCandTeam = candidate.teamId;
       candidate.teamId = tid;
+      if (prevCandTeam !== tid) {
+        candidate.clubTenureSeasons = 1;
+        candidate.acquiredSeason = nextSeasonNum;
+        appendPlayerTeamHistoryInPlace(
+          candidate,
+          tid,
+          nextSeasonNum,
+          `${nextSeasonNum} FA 보강 영입`,
+          {
+            transferDate: `${nextSeasonNum}-02-01`,
+            moveType: 'FA 이적',
+            fromTeamId: prevCandTeam,
+          }
+        );
+      }
       candidate.rosterTier = '1군';
       candidate.gameDayActive = true;
       if (candidate.contract.yearsRemaining <= 0) {
@@ -5980,7 +5996,23 @@ export function advanceToNextSeason(career: CareerSave): {
         next.players[replId] = createdPitcher;
         candidate = createdPitcher;
       }
+      const prevCandTeam = candidate.teamId;
       candidate.teamId = tid;
+      if (prevCandTeam !== tid) {
+        candidate.clubTenureSeasons = 1;
+        candidate.acquiredSeason = nextSeasonNum;
+        appendPlayerTeamHistoryInPlace(
+          candidate,
+          tid,
+          nextSeasonNum,
+          `${nextSeasonNum} FA 보강 영입`,
+          {
+            transferDate: `${nextSeasonNum}-02-01`,
+            moveType: 'FA 이적',
+            fromTeamId: prevCandTeam,
+          }
+        );
+      }
       candidate.rosterTier = '1군';
       candidate.gameDayActive = true;
       candidate.pitchRole = '선발';
@@ -6766,10 +6798,38 @@ export function signExternalFaPlayer(
 
     const prevAnnualSalBeforeSign = Math.max(0.33, p.previousAnnualSalary ?? p.contract.annualSalary ?? 1.0);
     p.previousAnnualSalary = prevAnnualSalBeforeSign;
+    const signDateIso = getCurrentCareerDate(next).isoDate || `${next.season}-11-24`;
     p.teamId = next.playerTeamId;
     p.formerTeamId = undefined;
     if (!isOwnFormerFa) {
       p.clubTenureSeasons = 1;
+      p.acquiredSeason = faCycleSeason;
+      appendPlayerTeamHistoryInPlace(
+        p,
+        next.playerTeamId,
+        faCycleSeason,
+        `${faCycleSeason} FA 이적 (${listing.grade}등급)`,
+        {
+          transferDate: signDateIso,
+          moveType: 'FA 이적',
+          fromTeamId: fromTeam,
+        }
+      );
+    } else if (p.careerTeamHistory && p.careerTeamHistory.length > 0) {
+      const lastHist = p.careerTeamHistory[p.careerTeamHistory.length - 1];
+      if (lastHist.teamId !== next.playerTeamId || lastHist.toSeason !== undefined) {
+        appendPlayerTeamHistoryInPlace(
+          p,
+          next.playerTeamId,
+          faCycleSeason,
+          `${faCycleSeason} 원소속팀 FA 잔류 재계약`,
+          {
+            transferDate: signDateIso,
+            moveType: 'FA 잔류',
+            fromTeamId: fromTeam,
+          }
+        );
+      }
     }
     p.rosterTier = '1군';
     p.gameDayActive = true;
