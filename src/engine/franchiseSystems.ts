@@ -555,6 +555,8 @@ export function ensureFranchiseState(career: CareerSave): void {
       p.originType !== 'real' &&
       p.rosterTier !== '은퇴' &&
       p.rosterTier !== '해외이적' &&
+      p.rosterTier !== 'FA' &&
+      p.rosterTier !== '제외후보' &&
       p.uniformNumber === undefined
   );
   const needsDevBackfill =

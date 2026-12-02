@@ -950,7 +950,36 @@ function runAllTests() {
   assert.equal(afterOpt.players[optCandidate.id].contract.optionType, '없음');
 
   assert.throws(() => retirePlayerUniformNumber(freshLG, '박용택', 'LF', 33, '이미 영구결번'));
-  const afterRetireNum = retirePlayerUniformNumber(freshLG, '오지환', 'SS', 10, '우승 주장 레전드').nextCareer;
+  // WAR 60.0 미만 원클럽맨(오지환 현재 WAR ~42.1)은 영구결번 차단
+  assert.throws(
+    () => retirePlayerUniformNumber(freshLG, '오지환', 'SS', 10, '기준 미달 테스트'),
+    /영구결번 기준/
+  );
+  // WAR 60.0+ · 구단 10시즌+ 원클럽맨은 영구결번 지정 허용
+  const retireEligibleLG = structuredClone(freshLG);
+  const ojhEligible = Object.values(retireEligibleLG.players).find(
+    (p) => p.teamId === 'LG' && p.name === '오지환'
+  )!;
+  ojhEligible.careerStats = {
+    seasons: 19,
+    G: 2300,
+    PA: 9200,
+    AB: 7800,
+    H: 2450,
+    HR: 380,
+    BB: 1150,
+    SO: 1600,
+    RBI: 1350,
+    R: 1400,
+    SB: 300,
+  };
+  const afterRetireNum = retirePlayerUniformNumber(
+    retireEligibleLG,
+    '오지환',
+    'SS',
+    10,
+    '우승 주장 레전드'
+  ).nextCareer;
   assert.ok(
     afterRetireNum.leagueHistory?.retiredNumbers.some((r) => r.teamId === 'LG' && r.number === 10)
   );
@@ -1339,14 +1368,28 @@ function runAllTests() {
   const afterPromoteStarter = togglePitcherRotationSpot(afterDemoteStarter, origRot[0]);
   assert.ok(afterPromoteStarter.teams['LG'].rotationOrder.includes(origRot[0]));
 
-  // (4) & (7) GM retired number auto-achievement + collision reassignment
-  const lgStarForRetire = Object.values(freshLG.players).find(
+  // (4) & (7) GM retired number auto-achievement + collision reassignment (WAR 60+ one-club-man)
+  const autoRetireCareer = structuredClone(freshLG);
+  const lgStarForRetire = Object.values(autoRetireCareer.players).find(
     (p) => p.teamId === 'LG' && p.name === '오지환'
   )!;
-  const autoAch = buildRealisticRetirementAchievement(lgStarForRetire, freshLG);
+  lgStarForRetire.careerStats = {
+    seasons: 19,
+    G: 2300,
+    PA: 9200,
+    AB: 7800,
+    H: 2450,
+    HR: 380,
+    BB: 1150,
+    SO: 1600,
+    RBI: 1350,
+    R: 1400,
+    SB: 300,
+  };
+  const autoAch = buildRealisticRetirementAchievement(lgStarForRetire, autoRetireCareer);
   assert.ok(autoAch.includes('통산') && autoAch.includes('경기'), `Auto retirement achievement should include realistic stats: ${autoAch}`);
   const afterAutoRetire = retirePlayerUniformNumber(
-    freshLG,
+    autoRetireCareer,
     lgStarForRetire.name,
     lgStarForRetire.position,
     lgStarForRetire.uniformNumber!,
@@ -2025,9 +2068,19 @@ function runAllTests() {
   const offStepCareer = setOffseasonStep12(deepCareer, 'SPRING_CAMP').nextCareer;
   assert.equal(offStepCareer.offseasonStep12, 'SPRING_CAMP');
 
-  // (#38) Retirement ceremony & optional uniform retirement
-  const ceremony = buildRetirementCeremony(captainCand, 2026);
-  const ceremonyCareer = { ...deepCareer, retirementCeremonies: [ceremony] };
+  // (#38) Retirement ceremony & optional uniform retirement (WAR 60+ one-club-man eligibility enforced)
+  const ceremonyBaseCareer = structuredClone(deepCareer);
+  const ceremonyLegend = ceremonyBaseCareer.players[captainCand.id];
+  ceremonyLegend.clubTenureSeasons = 12;
+  ceremonyLegend.careerTeamHistory = [
+    { teamLabel: '한화 이글스', teamId: '한화', league: 'KBO', fromSeason: 2015, note: '원클럽맨 레전드' },
+  ];
+  ceremonyLegend.careerStats =
+    ceremonyLegend.role === '투수'
+      ? { seasons: 12, G: 380, W: 195, L: 85, SV: 0, HLD: 0, outs: 7200, ER: 640, H: 2050, HR: 160, BB: 520, SO: 2250 }
+      : { seasons: 12, G: 2100, PA: 8800, AB: 7500, H: 2380, HR: 360, BB: 1100, SO: 1500, RBI: 1300, R: 1350, SB: 200 };
+  const ceremony = buildRetirementCeremony(ceremonyLegend, 2026);
+  const ceremonyCareer = { ...ceremonyBaseCareer, retirementCeremonies: [ceremony] };
   const ackedCeremony = acknowledgeRetirementCeremony(ceremonyCareer, ceremony.id, true).nextCareer;
   assert.equal(ackedCeremony.retirementCeremonies?.[0].acknowledged, true);
   assert.equal(ackedCeremony.retirementCeremonies?.[0].numberRetired, true);
@@ -2794,8 +2847,21 @@ function runAllTests() {
     assert.ok((capRes.teams['LG'].leadership?.veteranLeadership ?? 0) >= 82);
 
     // (5) Permanent Retired Number Review Committee + Club Legends HOF + Post-Retirement Hiring
+    capRes.players[ojh.id].careerStats = {
+      seasons: 19,
+      G: 2300,
+      PA: 9200,
+      AB: 7800,
+      H: 2450,
+      HR: 380,
+      BB: 1150,
+      SO: 1600,
+      RBI: 1350,
+      R: 1400,
+      SB: 300,
+    };
     const review = evaluateRetiredNumberReview(capRes, capRes.players[ojh.id]);
-    assert.equal(review.eligible, true, `Expected 오지환 eligible for retired number review, got ${review.totalScore}`);
+    assert.equal(review.eligible, true, `Expected 오지환 (WAR 60+ one-club-man) eligible for retired number review, got ${review.totalScore}`);
     const afterRetNum = approveRetiredNumberReview(capRes, ojh.id).nextCareer;
     assert.ok(
       (afterRetNum.leagueHistory?.retiredNumbers ?? []).some(

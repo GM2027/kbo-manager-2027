@@ -103,10 +103,10 @@ export function isDevelopmentalConversionWindowOpen(career: CareerSave): {
   const parts = cal.isoDate.split('-').map(Number);
   const month = parts[1] || 3;
   const day = parts[2] || 1;
-  // 정규시즌 5월 1일 이후 ~ 포스트시즌/오프시즌(11~12월) 전환 허용, 개막전(3~4월) 차단
+  // 정규시즌 5월 1일 이후 ~ 포스트시즌/오프시즌(11~2월) 전환 허용, 개막전(3~4월) 차단
   const open =
     career.phase === 'OFFSEASON'
-      ? month >= 5 || month === 11 || month === 12
+      ? month >= 5 || month === 11 || month === 12 || month === 1 || month === 2
       : month >= 5;
   return { open, isoDate: cal.isoDate, month, day };
 }

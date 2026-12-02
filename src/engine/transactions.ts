@@ -6249,15 +6249,39 @@ export function advanceToNextSeason(career: CareerSave): {
         }
       }
 
-      // 4) KBO 정식 등록선수 정원(68명) 준수: 1군+2군 합계가 68명 초과 시 2군 최하위 국내 자원을 육성선수 전환
+      // 4) KBO 정식 등록선수 정원(68명) 준수: 상무 복무자 제외 1군+2군 합계가 68명 초과 시 2군 최하위 국내 자원을 육성선수 전환
       const officialClubPlayers = Object.values(next.players).filter(
-        (p) => p.teamId === tid && (p.rosterTier === '1군' || p.rosterTier === '2군')
+        (p) =>
+          p.teamId === tid &&
+          (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+          !isMilitaryServing(p.militaryStatus)
       );
       if (officialClubPlayers.length > 68) {
         const overflow = officialClubPlayers.length - 68;
         const devDemotePool = officialClubPlayers
-          .filter((p) => p.rosterTier === '2군' && p.category === '국내')
-          .sort((a, b) => a.ability - b.ability || a.potential - b.potential);
+          .filter(
+            (p) =>
+              p.rosterTier === '2군' &&
+              p.category === '국내' &&
+              !isMilitaryServing(p.militaryStatus)
+          )
+          .sort((a, b) => {
+            // 당해 입단 1~5라운드 신인 보호
+            const aTopRookie =
+              a.acquisitionInfo?.type === '드래프트' &&
+              a.acquisitionInfo.draftYear === nextSeasonNum &&
+              (a.acquisitionInfo.draftRound ?? 99) <= 5
+                ? 1
+                : 0;
+            const bTopRookie =
+              b.acquisitionInfo?.type === '드래프트' &&
+              b.acquisitionInfo.draftYear === nextSeasonNum &&
+              (b.acquisitionInfo.draftRound ?? 99) <= 5
+                ? 1
+                : 0;
+            if (aTopRookie !== bTopRookie) return aTopRookie - bTopRookie;
+            return a.ability - b.ability || a.potential - b.potential;
+          });
         for (let i = 0; i < Math.min(overflow, devDemotePool.length); i++) {
           devDemotePool[i].rosterTier = '육성';
           devDemotePool[i].gameDayActive = false;
@@ -7214,14 +7238,22 @@ export function autoRebalanceUserClubRoster(
     calledUp++;
   }
 
-  // 3) KBO 정식 등록선수 68명 정원 초과 시 2군 최하위 국내 자원을 육성선수로 자동 전환
+  // 3) KBO 정식 등록선수 68명 정원 초과 시 상무 복무자 제외 2군 최하위 국내 자원을 육성선수로 자동 전환
   const officialPlayers = Object.values(next.players).filter(
-    (p) => p.teamId === tid && (p.rosterTier === '1군' || p.rosterTier === '2군')
+    (p) =>
+      p.teamId === tid &&
+      (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+      !isMilitaryServing(p.militaryStatus)
   );
   if (officialPlayers.length > 68) {
     const overflow = officialPlayers.length - 68;
     const devCandidates = officialPlayers
-      .filter((p) => p.rosterTier === '2군' && p.category === '국내')
+      .filter(
+        (p) =>
+          p.rosterTier === '2군' &&
+          p.category === '국내' &&
+          !isMilitaryServing(p.militaryStatus)
+      )
       .sort((a, b) => a.ability - b.ability || a.potential - b.potential);
     for (let i = 0; i < Math.min(overflow, devCandidates.length); i++) {
       devCandidates[i].rosterTier = '육성';
@@ -7237,7 +7269,10 @@ export function autoRebalanceUserClubRoster(
 
   const finalFirst = getActiveFirst().length;
   const finalOfficial = Object.values(next.players).filter(
-    (p) => p.teamId === tid && (p.rosterTier === '1군' || p.rosterTier === '2군')
+    (p) =>
+      p.teamId === tid &&
+      (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+      !isMilitaryServing(p.militaryStatus)
   ).length;
 
   const summary = `로스터 자동 정비 완료 — 1군 ${finalFirst}/${targetFirstCap}명 · 정식 ${finalOfficial}/68명 (콜업 ${calledUp} · 2군조정 ${demotedTo2nd} · 육성전환 ${movedToDev})`;
