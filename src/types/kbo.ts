@@ -2935,6 +2935,8 @@ export interface CareerSave {
   completedOffseasonSteps8?: OffseasonStep8[];
   /** 해당 오프시즌에 AI 타 구단 오프시즌 업무가 동기화된 시즌 연도 */
   aiOffseasonProcessedSeason?: number;
+  aiPostingProcessedSeason?: number;
+  lastServiceCreditedSeason?: number;
   aiOffseasonLogSummary?: string[];
   pendingFaProtection?: FaProtectionPending | null;
   pendingFaCompensationPicks?: FaCompensationPickPending[];

@@ -686,14 +686,36 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
         riskLevel: '정상',
       };
     }
-    if (!p.overseasInterest) {
-      if (p.category === '국내' && p.ability >= 85 && p.age <= 28 && p.serviceYears >= 5) {
+    const MLB_CHALLENGER_STARS = new Set(['김도영', '곽빈', '안우진']);
+    if (!p.overseasInterest || p.overseasInterest === '없음') {
+      if (
+        p.category === '국내' &&
+        p.rosterTier !== '은퇴' &&
+        p.rosterTier !== '해외이적' &&
+        p.age <= 30 &&
+        (MLB_CHALLENGER_STARS.has(p.name) || (p.ability >= 86 && p.age <= 29) || (p.ability >= 85 && p.age <= 28 && p.serviceYears >= 5))
+      ) {
         p.overseasInterest = '적극희망';
-      } else if (p.category === '국내' && p.ability >= 81 && p.age <= 27) {
+      } else if (
+        p.category === '국내' &&
+        p.rosterTier !== '은퇴' &&
+        p.rosterTier !== '해외이적' &&
+        p.ability >= 81 &&
+        p.age <= 29
+      ) {
         p.overseasInterest = '관심';
-      } else {
+      } else if (!p.overseasInterest) {
         p.overseasInterest = '없음';
       }
+    } else if (
+      p.overseasInterest === '관심' &&
+      p.category === '국내' &&
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.age <= 30 &&
+      (MLB_CHALLENGER_STARS.has(p.name) || p.ability >= 87)
+    ) {
+      p.overseasInterest = '적극희망';
     }
     if (!p.potentialTrend) {
       p.potentialTrend = '안정';
@@ -1432,7 +1454,7 @@ export function computeFaQualification(
   compensationRule: string;
 } {
   const bonusDays = p.nationalTeamBonusDays ?? 0;
-  const regDays = p.registrationDays ?? p.serviceYears * 145 + bonusDays;
+  const regDays = Math.max(p.registrationDays ?? 0, (p.serviceYears ?? 0) * 145 + bonusDays);
   const baseRegDays = Math.max(0, regDays - bonusDays);
   const creditedSeasons = Math.floor(regDays / 145);
   const baseSeasons = Math.floor(baseRegDays / 145);

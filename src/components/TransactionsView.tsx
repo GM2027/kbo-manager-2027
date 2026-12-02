@@ -1139,9 +1139,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         const userAutoBidOn = faComp?.autoBidForUserClub !== false;
         const activeBiddingClubCount = clubBidSummaries.filter((c) => c.activeBidCount > 0).length;
         const totalOpenBids = clubBidSummaries.reduce((sum, c) => sum + c.activeBidCount, 0);
-        const pendingUserApprovals = Object.values(faComp?.negotiations ?? {}).filter(
-          (n) => n.status === '단장승인대기' && n.pendingWinnerTeamId === career.playerTeamId
-        );
+        const pendingUserApprovals = Object.values(faComp?.negotiations ?? {}).filter((n) => {
+          if (n.status !== '단장승인대기' || n.pendingWinnerTeamId !== career.playerTeamId) return false;
+          const pl = career.players[n.playerId];
+          return Boolean(pl && pl.rosterTier !== '해외이적' && pl.rosterTier !== '은퇴' && pl.rosterTier !== '제외후보');
+        });
         return (
         <div className="space-y-4 text-xs">
           {/* 10개 구단 FA 영입 경쟁 컨트롤 & 외부 FA 한도 현황 */}

@@ -73,8 +73,12 @@ export function getPrimaryPlayerStatusTag(
     };
   }
 
-  // 5. FA 상태
-  if (player.rosterTier === 'FA' || player.contract.status === 'FA') {
+  // 5. FA 상태 (해외이적·은퇴 선수는 FA 배지 표시 금지)
+  if (
+    player.rosterTier !== '해외이적' &&
+    player.rosterTier !== '은퇴' &&
+    (player.rosterTier === 'FA' || player.contract.status === 'FA')
+  ) {
     return {
       label: 'FA',
       tone: 'warn',

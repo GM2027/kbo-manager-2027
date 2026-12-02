@@ -58,12 +58,14 @@ import {
   computeReverseDraftOrder,
   ensureFranchiseState,
   evaluateSeasonOwnerGrade,
+  generateEndOfSeasonPostingRequests,
   generatePostSeriesCoachFeedbackAndReports,
   generateVerifiedSeriesRecapNews,
   getActiveKboRuleModifiers,
   getTeamRetiredNumbers,
   isPlayerOnNationalTeamDuty,
   processLeagueManagerFiringsAndOtherClubGms,
+  processOffseasonOtherClubMlbPostings,
   processOverseasTrainingReturns,
   processSeriesEventsAndComplaints,
   releaseReturnedNationalTeamPlayers,
@@ -123,7 +125,10 @@ import {
 import { refreshIncomingTradeOffers } from './incomingTradeEngine';
 import { evaluateUnexpectedStarCheckpointsInPlace } from './unexpectedStarEngine';
 import { SeededRng } from './rng';
-import { releaseExpiredFaPlayersToMarket } from './transactions';
+import {
+  finalizeCompletedSeasonRegistrationInPlace,
+  releaseExpiredFaPlayersToMarket,
+} from './transactions';
 import {
   calcERA,
   calcOPS,
@@ -3578,9 +3583,15 @@ export function simulateNextPostseasonGame(
         });
       }
       archiveCompletedSeasonRecords(next, officialAwards);
-      // 오프시즌 진입(한국시리즈 종료 다음 날) -> 트레이드 시장 자동 재개방 + FA 자격 만료 선수 이탈 + 스토브리그 트레이드 제안
+      // 오프시즌 진입(한국시리즈 종료 다음 날) -> 1군 연차·등록일수 확정 + 스타 MLB 포스팅 요청/AI 포스팅 + 트레이드 시장 재개방 + FA 자격 만료 선수 이탈
       const ksEndDate = dateStr || `${next.season}-11-11`;
       const tradeReopenDate = notifyTradeMarketReopenedAfterKoreanSeriesInPlace(next, ksEndDate);
+      finalizeCompletedSeasonRegistrationInPlace(next);
+      generateEndOfSeasonPostingRequests(next);
+      processOffseasonOtherClubMlbPostings(next, rng, {
+        seasonKey: next.season,
+        postingDate: tradeReopenDate,
+      });
       releaseExpiredFaPlayersToMarket(next, tradeReopenDate);
       refreshIncomingTradeOffers(next, rng, tradeReopenDate);
     }

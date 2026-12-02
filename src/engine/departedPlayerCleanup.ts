@@ -188,6 +188,48 @@ export function detachDepartedPlayerFromClubInPlace(
     }
   }
 
+  if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') {
+    if (p.contract?.status === 'FA') {
+      p.contract.status = p.rosterTier === '해외이적' ? '확정' : '만료';
+      changed = true;
+    }
+    if (p.contract?.isFAEligible) {
+      p.contract.isFAEligible = false;
+      changed = true;
+    }
+    const faNeg = career.faCompetition?.negotiations?.[p.id];
+    if (faNeg) {
+      if (p.rosterTier === '해외이적') {
+        if (
+          faNeg.status !== '계약완료' ||
+          faNeg.bids.length > 0 ||
+          faNeg.pendingWinnerTeamId !== undefined ||
+          faNeg.mlbStatus !== 'MLB진출확정'
+        ) {
+          faNeg.status = '계약완료';
+          faNeg.mlbStatus = 'MLB진출확정';
+          faNeg.bids = [];
+          faNeg.pendingWinnerTeamId = undefined;
+          faNeg.mlbOffer = undefined;
+          changed = true;
+        }
+      } else {
+        delete career.faCompetition!.negotiations[p.id];
+        changed = true;
+      }
+    }
+    if (career.pendingFaProtection?.signedPlayerId === p.id) {
+      career.pendingFaProtection = null;
+      changed = true;
+    }
+    if (career.pendingFaCompensationPicks?.some((x) => x.signedPlayerId === p.id)) {
+      career.pendingFaCompensationPicks = career.pendingFaCompensationPicks.filter(
+        (x) => x.signedPlayerId !== p.id
+      );
+      changed = true;
+    }
+  }
+
   if (career.tradeBlock?.playerIds?.includes(p.id)) {
     career.tradeBlock.playerIds = career.tradeBlock.playerIds.filter((id) => id !== p.id);
     changed = true;
@@ -200,6 +242,7 @@ export function detachDepartedPlayerFromClubInPlace(
  * 기존 세이브 로드/이관 시 해외이적·은퇴 선수의 잔류 판정 및 이전 시즌 잔존 스탯 자동 복구
  * - 오프시즌 외(정규시즌/포스트시즌/스프링캠프/개막대기)에서는 해외이적·은퇴 선수에게 당해 시즌 스탯이 존재할 수 없으므로 초기화
  * - 오프시즌이라도 이전 시즌에 해외이적한 선수(`seasonExported < career.season`)의 묵은 스탯은 초기화
+ * - 포스팅 계약 성사 또는 MLB 진출이 확정된 선수가 기존 세이브에서 FA 명단에 남아 있으면 즉시 해외이적 정리
  */
 export function sanitizeDepartedPlayersInPlace(career: CareerSave): boolean {
   let changed = false;
@@ -214,6 +257,29 @@ export function sanitizeDepartedPlayersInPlace(career: CareerSave): boolean {
       if (prev === undefined || rec.seasonExported > prev) {
         exportedSeasonByPlayerId.set(pid, rec.seasonExported);
       }
+    }
+  }
+
+  // 기존 세이브 복구: 포스팅 계약 성사되었거나 현역 해외파로 등록된 선수가 FA로 남아 있으면 해외이적으로 일괄 보정
+  const activeOverseasPlayerIds = new Set<string>();
+  for (const rec of career.postingRecords ?? []) {
+    if (rec.status === '계약성사' && rec.playerId) {
+      activeOverseasPlayerIds.add(rec.playerId);
+    }
+  }
+  for (const ov of career.amateurAndOverseas?.overseasPlayers ?? []) {
+    if (ov.status !== 'KBO복귀완료' && ov.status !== '은퇴' && ov.sourceKboPlayerId) {
+      activeOverseasPlayerIds.add(ov.sourceKboPlayerId);
+    }
+  }
+  for (const pid of activeOverseasPlayerIds) {
+    const p = career.players[pid];
+    if (p && p.rosterTier === 'FA') {
+      p.formerTeamId = p.formerTeamId ?? p.teamId;
+      p.rosterTier = '해외이적';
+      p.contract.status = '확정';
+      p.contract.isFAEligible = false;
+      changed = true;
     }
   }
 

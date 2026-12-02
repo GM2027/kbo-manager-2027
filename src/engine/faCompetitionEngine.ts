@@ -1016,7 +1016,15 @@ export function isOverseasFaEligible(p: Player): boolean {
   ) {
     return false;
   }
-  return p.serviceYears >= 8 && (p.rosterTier === 'FA' || Boolean(p.contract.isFAEligible));
+  const creditedSeasons = Math.max(
+    p.serviceYears ?? 0,
+    Math.floor((p.registrationDays ?? 0) / 145)
+  );
+  const isAlreadyOfficialFa = p.rosterTier === 'FA' && !p.releasedAfter2026;
+  return (
+    (creditedSeasons >= 8 && (p.rosterTier === 'FA' || Boolean(p.contract.isFAEligible))) ||
+    (isAlreadyOfficialFa && creditedSeasons >= 7)
+  );
 }
 
 /**
@@ -1076,28 +1084,32 @@ export function evaluateOverseasFaMlbOffer(
   const agePenalty = p.age <= 29 ? 2 : p.age <= 31 ? 0 : p.age === 32 ? -3 : -6;
   const effectiveScore = p.ability + recent.delta + agePenalty;
 
-  // MLB 진출 장벽 높게 유지: 최소 능력치 82 이상 & 종합 평가 85 이상 최상위권 위주
-  if (p.ability < 82 || effectiveScore < 85) return null;
+  // MLB 진출 기준: 리그 최상위급 국내 스타(김도영·곽빈·안우진 등 능력치 81+ & 종합 평가 83+ 위주)
+  if (p.ability < 81 || effectiveScore < 83) return null;
 
-  const offerProb =
-    effectiveScore >= 90
-      ? 0.92
-      : effectiveScore >= 88
-      ? 0.78
+  const interestProbBonus =
+    p.overseasInterest === '적극희망' ? 0.14 : p.overseasInterest === '관심' ? 0.06 : 0;
+  const offerProb = Math.min(
+    0.98,
+    (effectiveScore >= 89
+      ? 0.94
       : effectiveScore >= 86
-      ? 0.56
-      : 0.34;
+      ? 0.80
+      : effectiveScore >= 84
+      ? 0.62
+      : 0.42) + interestProbBonus
+  );
   if (rng.next() > offerProb) return null;
 
   const mlbTeam = MLB_CLUBS[rng.int(0, MLB_CLUBS.length - 1)];
-  const ageMult = p.age <= 28 ? 1.15 : p.age <= 30 ? 1.0 : p.age <= 31 ? 0.82 : 0.62;
+  const ageMult = p.age <= 28 ? 1.18 : p.age <= 30 ? 1.02 : p.age <= 31 ? 0.84 : 0.64;
   const rawUsd =
     effectiveScore >= 90
-      ? 48 + (effectiveScore - 90) * 10 + rng.int(4, 22)
-      : effectiveScore >= 87
-      ? 24 + (effectiveScore - 87) * 7 + rng.int(2, 12)
-      : 10 + (effectiveScore - 85) * 4 + rng.int(1, 6);
-  const guaranteedUsdMillions = Math.max(6, Math.min(105, Math.round(rawUsd * ageMult)));
+      ? 52 + (effectiveScore - 90) * 10 + rng.int(6, 24)
+      : effectiveScore >= 86
+      ? 26 + (effectiveScore - 86) * 7 + rng.int(3, 14)
+      : 12 + (effectiveScore - 83) * 4 + rng.int(2, 7);
+  const guaranteedUsdMillions = Math.max(8, Math.min(110, Math.round(rawUsd * ageMult)));
   const years =
     p.age >= 32
       ? rng.int(1, 2)
@@ -1109,16 +1121,19 @@ export function evaluateOverseasFaMlbOffer(
   // $1M ≈ 13.5억 원
   const krwEquivalentBillion = Number((guaranteedUsdMillions * 13.5).toFixed(1));
 
-  const { fairTotalBillion } = evaluateFaGradeAndComp(career, p);
-  // KBO FA 점수와 직접 비교 가능한 선수 관점 MLB 평가 점수 산출
-  // (단기·소규모 MLB 보장액은 초대형 KBO FA 제안에 밀릴 수 있고, 빅리그 대형 계약은 MLB가 우세)
-  const moneyRatio = Math.min(2.0, krwEquivalentBillion / Math.max(15, fairTotalBillion * 1.55));
+  const { fairTotalBillion, fairYears } = evaluateFaGradeAndComp(career, p);
+  const fairAav = Math.max(0.5, fairTotalBillion / Math.max(1, fairYears));
+  const mlbAavKrw = krwEquivalentBillion / Math.max(1, years);
+  // KBO FA 점수(scoreBidForPlayer, 최대 ~155+)와 동일 스케일로 총액·연평균(AAV)·빅리그 위상·선수 해외 의지를 비교
+  const moneyRatio = Math.min(2.6, krwEquivalentBillion / Math.max(15, fairTotalBillion * 1.15));
+  const aavRatio = Math.min(3.2, mlbAavKrw / Math.max(1.0, fairAav * 1.15));
+  const moneyScore = clamp(moneyRatio * 52 + aavRatio * 18, 25, 145);
   const desireBonus =
-    p.overseasInterest === '적극희망' ? 11 : p.overseasInterest === '관심' ? 5 : -6;
-  const mlbPrestige = guaranteedUsdMillions >= 30 ? 12 : guaranteedUsdMillions >= 16 ? 7 : 3;
-  const yearsFit = years >= 4 ? 10 : years === 3 ? 7 : 4;
+    p.overseasInterest === '적극희망' ? 20 : p.overseasInterest === '관심' ? 11 : -4;
+  const mlbPrestige = guaranteedUsdMillions >= 40 ? 18 : guaranteedUsdMillions >= 20 ? 12 : 6;
+  const yearsFit = years >= 4 ? 11 : years === 3 ? 8 : 5;
   const score = Number(
-    clamp(moneyRatio * 56 + yearsFit + mlbPrestige + desireBonus, 40, 122).toFixed(2)
+    clamp(moneyScore + yearsFit + mlbPrestige + desireBonus, 45, 185).toFixed(2)
   );
 
   return {
@@ -1232,6 +1247,24 @@ export function syncFaCompetitionMarketInPlace(
   const standings = computeStandings(career.gamesLedger);
   const rankByTeam = new Map<TeamId, number>();
   standings.forEach((row, idx) => rankByTeam.set(row.teamId, idx + 1));
+
+  // 기존 세이브·포스팅 직후 정합성 보정: 해외이적·은퇴·제외 선수가 FA 입찰 명단에 남아 있으면 즉시 마감/정리
+  for (const [pid, neg] of Object.entries(state.negotiations)) {
+    const p = career.players[pid];
+    if (!p || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') {
+      delete state.negotiations[pid];
+      continue;
+    }
+    if (p.rosterTier === '해외이적') {
+      neg.status = '계약완료';
+      neg.mlbStatus = 'MLB진출확정';
+      neg.bids = [];
+      neg.pendingWinnerTeamId = undefined;
+      neg.mlbOffer = undefined;
+      if (p.contract.status === 'FA') p.contract.status = '확정';
+      p.contract.isFAEligible = false;
+    }
+  }
 
   const faPlayers = getAllMarketFaPlayers(career);
   const rng = new SeededRng((faCycleSeason * 9973 + state.round * 131 + 77) >>> 0);
@@ -2003,6 +2036,9 @@ export function submitUserClubFaBid(
   const state = syncFaCompetitionMarketInPlace(next, dateStr);
   const p = next.players[playerId];
   if (!p) throw new Error('대상 FA 선수를 찾을 수 없습니다.');
+  if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') {
+    throw new Error('이미 해외 진출 또는 은퇴 처리되어 FA 입찰 대상이 아닌 선수입니다.');
+  }
   if (p.signedAsFaSeason === faCycleSeason) {
     throw new Error('이미 올 시즌 FA 계약을 완료한 선수입니다 (중복 계약 방지).');
   }
@@ -2166,8 +2202,19 @@ export function advanceFaCompetitionRoundInPlace(
   for (const neg of Object.values(state.negotiations)) {
     if (neg.status !== '입찰중') continue;
     const p = next.players[neg.playerId];
-    if (!p || p.signedAsFaSeason === faCycleSeason) {
+    if (
+      !p ||
+      p.signedAsFaSeason === faCycleSeason ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === '제외후보'
+    ) {
       neg.status = '계약완료';
+      neg.bids = [];
+      neg.pendingWinnerTeamId = undefined;
+      if (p?.rosterTier === '해외이적') {
+        neg.mlbStatus = 'MLB진출확정';
+      }
       continue;
     }
 
@@ -2505,6 +2552,10 @@ export function getClubFaBidSummary(career: CareerSave): ClubFaBidSummaryItem[] 
     if (state) {
       for (const neg of Object.values(state.negotiations)) {
         if (neg.status === '계약완료') continue;
+        const pl = career.players[neg.playerId];
+        if (!pl || pl.rosterTier === '해외이적' || pl.rosterTier === '은퇴' || pl.rosterTier === '제외후보') {
+          continue;
+        }
         if (neg.bids.some((b) => b.teamId === tid)) {
           activeBidCount += 1;
         }

@@ -4026,18 +4026,49 @@ export function resolveMlbPosting(
     rec.fundsClaimedToCash = false;
 
     if (p) {
-      p.formerTeamId = p.teamId;
+      const fromTeamId = p.formerTeamId ?? p.teamId;
+      const faCycleSeason = getFaMarketCycleSeason(next);
+      const contractStartSeason = next.phase === 'OFFSEASON' ? next.season + 1 : next.season;
+      const postingDate = `${next.season}-12-01`;
+
+      p.formerTeamId = fromTeamId;
       p.rosterTier = '해외이적';
-      detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
+      p.signedAsFaSeason = faCycleSeason;
+      p.contract = {
+        ...p.contract,
+        status: '확정',
+        currency: 'USD',
+        years: offer.years,
+        yearsRemaining: offer.years,
+        annualSalary: Number((offer.guaranteedUsdMillions / Math.max(1, offer.years)).toFixed(2)),
+        totalValue: offer.guaranteedUsdMillions,
+        startSeason: contractStartSeason,
+        endSeason: contractStartSeason + Math.max(1, offer.years) - 1,
+        isFAEligible: false,
+        note: `${next.season} MLB 포스팅 진출 (${offer.mlbTeam} ${offer.years}년 $${offer.guaranteedUsdMillions}M)`,
+      };
+      if (next.faCompetition?.negotiations?.[p.id]) {
+        const faNeg = next.faCompetition.negotiations[p.id];
+        faNeg.status = '계약완료';
+        faNeg.mlbStatus = 'MLB진출확정';
+        faNeg.signedMlbTeam = offer.mlbTeam;
+        faNeg.signedMlbUsdMillions = offer.guaranteedUsdMillions;
+        faNeg.signedYears = offer.years;
+        faNeg.closedDate = postingDate;
+        faNeg.bids = [];
+        faNeg.pendingWinnerTeamId = undefined;
+        faNeg.mlbOffer = undefined;
+      }
+      detachDepartedPlayerFromClubInPlace(next, p, fromTeamId);
 
       // #2: Record exported KBO star in MLB tracker & publish MLB news
-      recordMlbExportPlayer(next, p, offer.mlbTeam, offer.years, offer.guaranteedUsdMillions, `${next.season}-12-01`);
+      recordMlbExportPlayer(next, p, offer.mlbTeam, offer.years, offer.guaranteedUsdMillions, postingDate, '포스팅');
       pushNews(next, {
-        date: `${next.season}-12-01`,
+        date: postingDate,
         category: 'MLB소식',
-        headline: `[MLB 진출 확정] ${KBO_TEAMS[p.teamId].shortName} ${p.name}, ${offer.mlbTeam} ${offer.years}년 $${offer.guaranteedUsdMillions}M 계약!`,
+        headline: `[MLB 진출 확정] ${KBO_TEAMS[fromTeamId].shortName} ${p.name}, ${offer.mlbTeam} ${offer.years}년 $${offer.guaranteedUsdMillions}M 계약!`,
         body: `${p.name}(${p.position}) 선수가 포스팅 시스템을 통해 ${offer.mlbTeam} 입단을 확정 지었습니다. 구단은 이적료 $${offer.postingFeeUsd.toLocaleString()}를 수령하게 됩니다.`,
-        teamId: p.teamId,
+        teamId: fromTeamId,
         isHighlight: true,
         fanSentimentImpact: 3,
       });
@@ -4610,8 +4641,15 @@ export function computeSeasonAwards(career: CareerSave): {
       });
     }
   }
-  // #2: 시즌 종료 후 자격 갖춘 소속 스타 선수들의 MLB 포스팅 직접 신청 요구 생성
+  // #1.5: 144경기 정규시즌 완주 선수 연차·등록일수(145일/시즌) 1회 확정 반영 (포스팅 7시즌·FA 8시즌 자격 정합화)
+  finalizeCompletedSeasonRegistrationInPlace(next);
+  // #2: 시즌 종료 후 자격 갖춘 소속 스타 선수들의 MLB 포스팅 직접 신청 요구 생성 + AI 구단 오프시즌 MLB 포스팅 처리
   generateEndOfSeasonPostingRequests(next);
+  const postseasonPostingRng = new SeededRng((next.rngState + next.season * 7919) >>> 0);
+  processOffseasonOtherClubMlbPostings(next, postseasonPostingRng, {
+    seasonKey: next.season,
+    postingDate: `${next.season}-11-15`,
+  });
   // #3: 시즌 종료 후 전체 10개 구단 공식 경쟁균형세(샐러리캡·2027+하한액) 최종 정산 (1회 차감 보장)
   settleSeasonCompetitiveBalance(next, next.season, `${next.season}-11-16`);
   // #4: 시즌 종료·FA 공시 시점에 FA 자격을 취득한 만료 선수는 소속 구단에서 자동 이탈
@@ -4692,8 +4730,9 @@ export function advanceToNextSeason(career: CareerSave): {
     }
   }
 
-  // 시즌 종료 경쟁균형세 최종 정산 (이미 시상식/오프시즌 진입 시 정산되었다면 1회 차감 보장 로직으로 자동 건너뜀)
+  // 시즌 종료 경쟁균형세 최종 정산 및 연차·등록일수 1회 확정 반영 (중복 실행 방지)
   const finishedSeasonNum = next.season;
+  finalizeCompletedSeasonRegistrationInPlace(next);
   settleSeasonCompetitiveBalance(next, finishedSeasonNum, `${finishedSeasonNum}-11-16`);
   // 미계약 잔여 FA 및 해외 복귀 선수들에 대한 AI 구단 오프시즌 최종 정리 (사용자 구단 자동 체결 없음)
   resolveRemainingAiFaCompetitionInPlace(next, `${finishedSeasonNum}-12-10`);
@@ -4779,8 +4818,11 @@ export function advanceToNextSeason(career: CareerSave): {
     exhibitionGames: [],
   };
 
-  // #2: 타 구단 KBO 특급 스타 오프시즌 MLB 진출 처리
-  processOffseasonOtherClubMlbPostings(next, rng);
+  // #2: 타 구단 KBO 특급 스타 오프시즌 MLB 진출 처리 (오프시즌 진입 시 이미 처리되었으면 중복 실행 방지)
+  processOffseasonOtherClubMlbPostings(next, rng, {
+    seasonKey: finishedSeasonNum,
+    postingDate: `${finishedSeasonNum}-12-10`,
+  });
 
   // 웨이버 미영입 자유계약선수 계약 제한 자동 해제 + 장기 미계약 독립리그/은퇴 정리 + 8/1 이후 PS 제한 해제
   unlockUnclaimedFreeAgentsForNewSeasonInPlace(next, nextSeasonNum, `${nextSeasonNum}-03-01`, rng);
@@ -4955,7 +4997,15 @@ export function advanceToNextSeason(career: CareerSave): {
       p.rosterTier === '1군' && !hadMeaningful1st && !hadMeaningful2nd && p.age <= 25;
 
     // 나이는 syncAllAgesToDateInPlace(next, `${nextSeasonNum}-01-01`)에서 생년월일 기준으로 이미 정확 동기화됨 (중복 +1 방지)
-    p.serviceYears += p.rosterTier === '1군' ? 1 : 0;
+    if (next.lastServiceCreditedSeason !== finishedSeasonNum) {
+      p.serviceYears += p.rosterTier === '1군' ? 1 : 0;
+    }
+    if (p.category === '국내') {
+      const minDaysForService = (p.serviceYears ?? 0) * 145 + (p.nationalTeamBonusDays ?? 0);
+      if ((p.registrationDays ?? 0) < minDaysForService) {
+        p.registrationDays = minDaysForService;
+      }
+    }
     if ((p.rosterTier === '1군' || p.rosterTier === '2군') && p.signedAsFaSeason !== nextSeasonNum) {
       p.clubTenureSeasons = getPlayerClubTenureSeasons(p) + 1;
     }
@@ -6199,6 +6249,44 @@ function buildFaListing(career: CareerSave, p: Player): ExternalFaListing | null
 }
 
 /**
+ * 144경기 정규시즌 완주 시 1군 소속 국내 선수의 연차(+1) 및 누적 1군 등록일수(145일/시즌)를
+ * 오프시즌 포스팅(7시즌) · FA 공시(8시즌) 직전에 1회만 확정 반영합니다.
+ * (144경기당 +1일만 누적되어 145일 기준에 1일 미달하던 오차 원천 해소 · 중복 가산 방지)
+ */
+export function finalizeCompletedSeasonRegistrationInPlace(career: CareerSave): number {
+  if (career.lastServiceCreditedSeason === career.season) return 0;
+  career.lastServiceCreditedSeason = career.season;
+  let creditedCount = 0;
+
+  for (const p of Object.values(career.players)) {
+    if (p.category !== '국내') continue;
+    if (
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === '제외후보' ||
+      p.rosterTier === 'FA'
+    ) {
+      continue;
+    }
+    if (isMilitaryServing(p.militaryStatus)) continue;
+
+    if (p.rosterTier === '1군') {
+      p.serviceYears = (p.serviceYears ?? 0) + 1;
+      creditedCount += 1;
+    }
+    const minDaysForService = (p.serviceYears ?? 0) * 145 + (p.nationalTeamBonusDays ?? 0);
+    if ((p.registrationDays ?? 0) < minDaysForService) {
+      p.registrationDays = minDaysForService;
+    }
+    const faQual = computeFaQualification(career, p);
+    p.contract.isFAEligible = faQual.isFaEligible;
+    p.contract.faGrade = faQual.grade;
+  }
+
+  return creditedCount;
+}
+
+/**
  * 시즌 종료·FA 공시 시점에 계약이 만료되고 FA 자격을 취득한 선수를 소속 구단 로스터에서 자동 이탈(rosterTier='FA')시킵니다.
  * 원소속 구단은 formerTeamId에 보존되어 재계약(무보상) 또는 타 구단 이적(A/B/C등급 보상)에 반영됩니다.
  */
@@ -6207,6 +6295,7 @@ export function releaseExpiredFaPlayersToMarket(
   dateStr = `${career.season}-11-16`
 ): Player[] {
   if (career.faReleasedSeason === career.season) return [];
+  finalizeCompletedSeasonRegistrationInPlace(career);
 
   const faCycleSeason = getFaMarketCycleSeason(career);
   const departedAll: Player[] = [];
@@ -6314,10 +6403,16 @@ export function releaseExpiredFaPlayersToMarket(
  */
 export function getMyDepartedFaPlayers(career: CareerSave): ExternalFaListing[] {
   const faCycleSeason = getFaMarketCycleSeason(career);
+  const postedDoneIds = new Set(
+    (career.postingRecords ?? [])
+      .filter((r) => r.status === '계약성사')
+      .map((r) => r.playerId)
+  );
   return Object.values(career.players)
     .filter(
       (p) =>
         p.rosterTier === 'FA' &&
+        !postedDoneIds.has(p.id) &&
         (p.formerTeamId ?? p.teamId) === career.playerTeamId &&
         p.signedAsFaSeason !== faCycleSeason
     )
@@ -6328,8 +6423,15 @@ export function getMyDepartedFaPlayers(career: CareerSave): ExternalFaListing[] 
 
 export function getExternalFaMarket(career: CareerSave): ExternalFaListing[] {
   const faCycleSeason = getFaMarketCycleSeason(career);
+  const postedDoneIds = new Set(
+    (career.postingRecords ?? [])
+      .filter((r) => r.status === '계약성사')
+      .map((r) => r.playerId)
+  );
   const allExternal = Object.values(career.players).filter((p) => {
     if (p.category !== '국내') return false;
+    if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') return false;
+    if (postedDoneIds.has(p.id)) return false;
     if (isMilitaryServing(p.militaryStatus)) return false;
     if (p.signedAsFaSeason === faCycleSeason) return false;
     const originTeam = p.formerTeamId ?? p.teamId;
@@ -6386,6 +6488,9 @@ export function signExternalFaPlayer(
 
     const p = next.players[playerId];
     if (!p) throw new Error('대상 FA 선수를 찾을 수 없습니다.');
+    if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') {
+      throw new Error('이미 해외 진출 또는 은퇴 처리되어 FA 계약 대상이 아닌 선수입니다.');
+    }
 
     const faCycleSeason = getFaMarketCycleSeason(next);
     const pendingNeg =

@@ -269,6 +269,33 @@ function pushNewsSafe(
   ].slice(0, 120);
 }
 
+const BOGUS_KBO_EXPORT_NOTE_RE = /^KBO에서 .+ 진출 \(.+ 시작 · .+\)$/;
+const START_LEAGUE_SUFFIX_RE = /\s*\((?:MLB|AAA|AA|High-A|Single-A|Rookie)\s*시작(?:\s*·\s*[^)]+)?\)$/;
+
+export function sanitizeOverseasTransferHistoryNotesInPlace(ov: OverseasPlayerRecord): boolean {
+  if (!Array.isArray(ov.transferHistory) || ov.transferHistory.length === 0) return false;
+  let changed = false;
+  const cleaned: typeof ov.transferHistory = [];
+  for (const ev of ov.transferHistory) {
+    const note = (ev.note ?? '').trim();
+    if (BOGUS_KBO_EXPORT_NOTE_RE.test(note)) {
+      changed = true;
+      continue;
+    }
+    const stripped = note.replace(START_LEAGUE_SUFFIX_RE, '').trim();
+    if (stripped !== note) {
+      cleaned.push({ ...ev, note: stripped });
+      changed = true;
+    } else {
+      cleaned.push(ev);
+    }
+  }
+  if (changed) {
+    ov.transferHistory = cleaned;
+  }
+  return changed;
+}
+
 /**
  * 기존 세이브와 완전 호환: 날짜/경기/계약/드래프트/시즌을 자동 진행하지 않고
  * 아마추어 야구 · MLB 30개 구단 스카우팅 · 해외파 상태를 안전하게 초기화한다.
@@ -350,9 +377,11 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
     const permId = p.permanentId ?? p.id;
     if (existingPermIds.has(permId) || existingNames.has(p.name)) continue;
     const mlbRec = (career.mlbExports ?? []).find((m) => m.playerName === p.name);
-    const clubName = mlbRec?.mlbTeam ?? 'LA 다저스';
     const isDomestic = p.category === '국내';
     if (!isDomestic) continue; // 해외파 한국인 선수 현황 관리 대상 (국내 출신 해외 진출자)
+    const lastMlbHist = [...(p.careerTeamHistory ?? [])].reverse().find(isMlbHistoryEntry);
+    const clubName = mlbRec?.mlbTeam ?? lastMlbHist?.mlbTeamName ?? lastMlbHist?.teamLabel;
+    if (!clubName) continue; // 실제 MLB 계약 구단 기록 없이 임의 구단(예: LA 다저스) 이력 생성 금지
     const annualUsdK = Math.round(((mlbRec?.guaranteedUsdMillions ?? 12) / Math.max(1, mlbRec?.contractYears ?? 3)) * 1000);
     const startCfg = determineInitialOverseasLeague({
       originCategory: 'KBO출신(포스팅·FA)',
@@ -363,6 +392,10 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
       guaranteedUsdMillions: mlbRec?.guaranteedUsdMillions,
       clubName,
     });
+    const routeLabel = mlbRec?.exportRoute === '해외FA' ? '해외 FA' : '포스팅';
+    const transferNote = mlbRec
+      ? `MLB ${routeLabel} ${mlbRec.contractYears}년 $${mlbRec.guaranteedUsdMillions}M 계약`
+      : '';
     state.overseasPlayers.push({
       permanentId: permId,
       sourceKboPlayerId: p.id,
@@ -375,7 +408,7 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
       ability: p.ability,
       potential: p.potential,
       originCategory: 'KBO출신(포스팅·FA)',
-      originalKboTeamId: p.teamId,
+      originalKboTeamId: p.formerTeamId ?? p.teamId,
       league: startCfg.league,
       clubName,
       contractYearsRemaining: mlbRec?.contractYears ?? 3,
@@ -385,7 +418,7 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
       rosterCompetition: startCfg.rosterCompetition,
       status: '현역',
       returnRestrictionActive: false,
-      returnRestrictionNote: `KBO 출신 해외 진출 (${KBO_TEAMS[p.teamId].shortName} 원소속) — 국내 복귀 시 원소속 구단 복귀 규정 적용`,
+      returnRestrictionNote: `KBO 출신 해외 진출 (${KBO_TEAMS[p.formerTeamId ?? p.teamId].shortName} 원소속) — 국내 복귀 시 원소속 구단 복귀 규정 적용`,
       currentSeasonStats: {
         season: career.season,
         league: startCfg.league,
@@ -401,10 +434,10 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
           date: mlbRec?.lastUpdatedDate ?? `${career.season}-01-15`,
           season: mlbRec?.seasonExported ?? career.season,
           eventType: '계약',
-          fromClub: KBO_TEAMS[p.teamId].name,
+          fromClub: KBO_TEAMS[p.formerTeamId ?? p.teamId].name,
           toClub: `${clubName} (${startCfg.league})`,
           toLeague: startCfg.league,
-          note: `KBO에서 ${clubName} 진출 (${startCfg.league} 시작 · ${startCfg.contractType})`,
+          note: transferNote,
         },
       ],
       mlbDebutSeason: startCfg.league === 'MLB' ? (mlbRec?.seasonExported ?? career.season) : undefined,
@@ -413,9 +446,10 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
     existingNames.add(p.name);
   }
 
-  // 기존 세이브 포함 모든 해외파 선수 레코드를 6단계 MLB/마이너리그 구조로 무손실 보정
+  // 기존 세이브 포함 모든 해외파 선수 레코드를 6단계 MLB/마이너리그 구조로 무손실 보정 + 기존 불필요 진출 문구 정리
   for (const ov of state.overseasPlayers) {
     ensureOverseasProgressionFieldsInPlace(ov, career.season);
+    sanitizeOverseasTransferHistoryNotesInPlace(ov);
   }
 
   // KBO 현역/2군/상무/FA 로스터와 해외 진출 목록 간 중복 등록 원천 차단

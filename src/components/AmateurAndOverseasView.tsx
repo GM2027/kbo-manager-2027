@@ -1189,7 +1189,9 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                           </div>
                           <span className="font-mono-stats text-[10px] text-slate-400 shrink-0">{ev.date}</span>
                         </div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-400">{ev.note}</div>
+                        {ev.note && ev.note.trim().length > 0 && (
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400">{ev.note}</div>
+                        )}
                       </div>
                     ))}
                   </div>

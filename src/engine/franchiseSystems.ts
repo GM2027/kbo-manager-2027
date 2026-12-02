@@ -4911,7 +4911,6 @@ export function recordMlbExportPlayer(
   dateStr: string,
   exportRoute: '포스팅' | '해외FA' | '외국인역수출' = '포스팅'
 ): void {
-  ensureFranchiseState(next);
   const fromTeamId = player.formerTeamId ?? player.teamId;
   const routeLabel =
     exportRoute === '해외FA'
@@ -4936,6 +4935,7 @@ export function recordMlbExportPlayer(
     exportRoute,
   };
   next.mlbExports = [rec, ...(next.mlbExports ?? []).filter((m) => m.playerName !== player.name)];
+  ensureFranchiseState(next);
   const endSeason = next.season + Math.max(0, years - 1);
   appendPlayerMlbHistoryInPlace(
     player,
@@ -4961,6 +4961,7 @@ export function recordMlbExportPlayer(
       guaranteedUsdMillions,
       clubName: mlbTeam,
     });
+    const cleanTransferNote = `MLB ${routeLabel} ${years}년 $${guaranteedUsdMillions}M 계약`;
     if (existing) {
       existing.league = startCfg.league;
       existing.clubName = mlbTeam;
@@ -4970,17 +4971,27 @@ export function recordMlbExportPlayer(
       existing.minorOptionsRemaining = startCfg.minorOptionsRemaining;
       existing.rosterCompetition = startCfg.rosterCompetition;
       existing.status = '현역';
+      const toClubLabel = `${mlbTeam} (${startCfg.league})`;
+      const sanitizedPrev = (existing.transferHistory ?? []).filter((ev) => {
+        const n = (ev.note ?? '').trim();
+        if (/^KBO에서 .+ 진출 \(.+ 시작 · .+\)$/.test(n)) return false;
+        // ensureAmateurAndOverseasStateInPlace에서 동일 시즌·동일 구단 계약이 이미 추가된 경우 중복 방지
+        if (ev.season === next.season && ev.eventType === '계약' && ev.toClub === toClubLabel && n === cleanTransferNote) {
+          return false;
+        }
+        return true;
+      });
       existing.transferHistory = [
         {
           date: dateStr,
           season: next.season,
           eventType: '계약',
           fromClub: KBO_TEAMS[fromTeamId].name,
-          toClub: `${mlbTeam} (${startCfg.league})`,
+          toClub: toClubLabel,
           toLeague: startCfg.league,
-          note: `MLB ${routeLabel} ${years}년 $${guaranteedUsdMillions}M 계약 (${startCfg.league} 시작)`,
+          note: cleanTransferNote,
         },
-        ...(existing.transferHistory ?? []),
+        ...sanitizedPrev,
       ];
       ensureOverseasProgressionFieldsInPlace(existing, next.season);
     } else {
@@ -5028,7 +5039,7 @@ export function recordMlbExportPlayer(
             fromClub: KBO_TEAMS[fromTeamId].name,
             toClub: `${mlbTeam} (${startCfg.league})`,
             toLeague: startCfg.league,
-            note: `MLB ${routeLabel} ${years}년 $${guaranteedUsdMillions}M 계약 (${startCfg.league} 시작)`,
+            note: cleanTransferNote,
           },
         ],
         mlbDebutSeason: startCfg.league === 'MLB' ? next.season : undefined,
@@ -5171,52 +5182,124 @@ function getRecentMlbStatScoreForAiPosting(p: Player): number {
   return delta;
 }
 
-export function processOffseasonOtherClubMlbPostings(next: CareerSave, rng: SeededRng): void {
+export function processOffseasonOtherClubMlbPostings(
+  next: CareerSave,
+  rng: SeededRng,
+  options?: { seasonKey?: number; postingDate?: string }
+): Player[] {
   ensureFranchiseState(next);
-  // AI 구단 포스팅도 능력치 + 나이 + 최근 성적 기준을 엄격하게 적용해 최상위권 선수 위주로만 발생
+  const seasonKey = options?.seasonKey ?? (next.phase === 'OFFSEASON' ? next.season : next.season - 1);
+  if (next.aiPostingProcessedSeason === seasonKey) return [];
+  next.aiPostingProcessedSeason = seasonKey;
+
+  const faCycleSeason = next.phase === 'OFFSEASON' ? next.season + 1 : next.season;
+  const contractStartSeason = next.phase === 'OFFSEASON' ? next.season + 1 : next.season;
+  const dateStr = options?.postingDate ?? `${seasonKey}-12-05`;
+
+  // AI 구단 포스팅: 김도영·곽빈·안우진 등 7시즌 이상 자격을 충족한 최정상급 국내 스타가 현실적으로 MLB 포스팅 도전
   const candidates = Object.values(next.players)
     .filter((p) => {
       if (
         p.teamId === next.playerTeamId ||
         p.category !== '국내' ||
         p.rosterTier !== '1군' ||
-        p.serviceYears < 7 ||
-        p.age < 24 ||
-        p.age > 31 ||
-        p.ability < 85
+        isMilitaryServing(p.militaryStatus) ||
+        p.postedThisYear ||
+        p.postingBlockedUntilNextNov
       ) {
         return false;
       }
+      const qualSeasons = Math.max(
+        p.serviceYears ?? 0,
+        Math.floor((p.registrationDays ?? 0) / 145)
+      );
+      if (qualSeasons < 7) return false;
+      // 이미 8시즌 이상 FA 자격을 충족해 계약이 만료된 선수는 해외 FA 경로(FA 시장 MLB 오퍼)로 진입하도록 존중
+      const isAboutToHitFa =
+        qualSeasons >= 8 && (p.contract.yearsRemaining <= 1 || Boolean(p.contract.isFAEligible));
+      if (isAboutToHitFa && rng.next() < 0.55) return false;
+
+      if (p.age < 24 || p.age > 32) return false;
+      if (p.ability < 82 && !(p.ability >= 81 && p.potential >= 88)) return false;
+
       const statDelta = getRecentMlbStatScoreForAiPosting(p);
-      const agePenalty = p.age >= 30 ? -2 : 0;
-      return p.ability + statDelta + agePenalty >= 86;
+      const ageAdj = p.age <= 28 ? 2 : p.age >= 31 ? -2 : 0;
+      const interestAdj =
+        p.overseasInterest === '적극희망' ? 3 : p.overseasInterest === '관심' ? 1 : 0;
+      return p.ability + statDelta + ageAdj + interestAdj >= 84;
     })
-    .sort(
-      (a, b) =>
-        b.ability + getRecentMlbStatScoreForAiPosting(b) - (a.ability + getRecentMlbStatScoreForAiPosting(a))
-    );
+    .sort((a, b) => {
+      const scoreOf = (p: Player) =>
+        p.ability +
+        getRecentMlbStatScoreForAiPosting(p) +
+        (p.overseasInterest === '적극희망' ? 4 : p.overseasInterest === '관심' ? 1 : 0) +
+        (p.age <= 28 ? 2 : 0);
+      return scoreOf(b) - scoreOf(a);
+    });
 
-  // 최상위권이라도 포스팅 진입 장벽 유지 (~32% 확률)
-  if (candidates.length === 0 || rng.next() > 0.32) return;
-  const target = candidates[0];
-  const mlbTeam = MLB_CLUBS[rng.int(0, MLB_CLUBS.length - 1)];
-  const years = target.age >= 30 ? rng.int(3, 4) : rng.int(4, 6);
-  const usdM = Math.round(35 + (target.ability - 85) * 10 + rng.int(0, 18));
-  const dateStr = `${next.season}-12-10`;
+  if (candidates.length === 0) return [];
 
-  target.formerTeamId = target.teamId;
-  target.rosterTier = '해외이적';
-  detachDepartedPlayerFromClubInPlace(next, target, target.teamId);
+  const postedPlayers: Player[] = [];
+  for (const target of candidates.slice(0, 3)) {
+    if (postedPlayers.length >= 2) break;
+    const statDelta = getRecentMlbStatScoreForAiPosting(target);
+    const ageAdj = target.age <= 28 ? 2 : target.age >= 31 ? -2 : 0;
+    const interestAdj =
+      target.overseasInterest === '적극희망' ? 3 : target.overseasInterest === '관심' ? 1 : 0;
+    const effective = target.ability + statDelta + ageAdj + interestAdj;
 
-  recordMlbExportPlayer(next, target, mlbTeam, years, usdM, dateStr, '포스팅');
-  pushNews(next, {
-    date: dateStr,
-    category: 'MLB소식',
-    headline: `[MLB 포스팅 진출 확정] ${KBO_TEAMS[target.teamId].shortName} ${target.name}, ${mlbTeam}과 ${years}년 $${usdM}M 계약!`,
-    body: `${KBO_TEAMS[target.teamId].name} 간판 스타 ${target.name}(${target.position}, ${target.age}세)가 구단 승인을 거쳐 포스팅 시스템을 통해 ${mlbTeam} 유니폼을 입으며 빅리그 진출에 성공했습니다.`,
-    teamId: target.teamId,
-    isHighlight: true,
-  });
+    const postProb =
+      effective >= 90 || (target.overseasInterest === '적극희망' && effective >= 87)
+        ? 0.72
+        : effective >= 86
+        ? 0.52
+        : 0.35;
+    if (rng.next() > postProb) continue;
+
+    const fromTeamId = target.formerTeamId ?? target.teamId;
+    const mlbTeam = MLB_CLUBS[rng.int(0, MLB_CLUBS.length - 1)];
+    const ageMult = target.age <= 27 ? 1.18 : target.age <= 29 ? 1.04 : 0.84;
+    const rawUsd =
+      target.ability >= 88
+        ? 56 + (target.ability - 88) * 9 + rng.int(4, 20)
+        : target.ability >= 84
+        ? 28 + (target.ability - 84) * 7 + rng.int(3, 14)
+        : 16 + (target.ability - 81) * 4 + rng.int(2, 8);
+    const usdM = Math.max(12, Math.min(115, Math.round(rawUsd * ageMult)));
+    const years =
+      target.age >= 31 ? rng.int(2, 3) : usdM >= 55 ? rng.int(5, 6) : usdM >= 26 ? rng.int(3, 4) : rng.int(2, 3);
+
+    target.formerTeamId = fromTeamId;
+    target.rosterTier = '해외이적';
+    target.postedThisYear = true;
+    target.signedAsFaSeason = faCycleSeason;
+    target.contract = {
+      ...target.contract,
+      status: '확정',
+      currency: 'USD',
+      years,
+      yearsRemaining: years,
+      annualSalary: Number((usdM / Math.max(1, years)).toFixed(2)),
+      totalValue: usdM,
+      startSeason: contractStartSeason,
+      endSeason: contractStartSeason + Math.max(1, years) - 1,
+      isFAEligible: false,
+      note: `${seasonKey} MLB 포스팅 진출 (${mlbTeam} ${years}년 $${usdM}M)`,
+    };
+    detachDepartedPlayerFromClubInPlace(next, target, fromTeamId);
+
+    recordMlbExportPlayer(next, target, mlbTeam, years, usdM, dateStr, '포스팅');
+    pushNews(next, {
+      date: dateStr,
+      category: 'MLB소식',
+      headline: `[MLB 포스팅 진출 확정] ${KBO_TEAMS[fromTeamId].shortName} ${target.name}, ${mlbTeam}과 ${years}년 $${usdM}M 계약!`,
+      body: `${KBO_TEAMS[fromTeamId].name} 간판 스타 ${target.name}(${target.position}, ${target.age}세)가 구단 승인을 거쳐 포스팅 시스템을 통해 ${mlbTeam} 유니폼을 입으며 빅리그 진출에 성공했습니다.`,
+      teamId: fromTeamId,
+      isHighlight: true,
+    });
+    postedPlayers.push(target);
+  }
+  return postedPlayers;
 }
 
 // ============================================================================
@@ -5377,19 +5460,27 @@ export function generateEndOfSeasonPostingRequests(next: CareerSave): Player[] {
   );
 
   const eligible = Object.values(next.players)
-    .filter(
-      (p) =>
-        p.teamId === myTeam &&
-        p.category === '국내' &&
-        p.rosterTier === '1군' &&
-        !p.postedThisYear &&
-        !p.postingBlockedUntilNextNov &&
-        !existingReqIds.has(p.id) &&
-        p.serviceYears >= 7 &&
-        p.age >= 24 &&
-        p.age <= 31 &&
-        p.ability >= 82
-    )
+    .filter((p) => {
+      if (
+        p.teamId !== myTeam ||
+        p.category !== '국내' ||
+        p.rosterTier !== '1군' ||
+        isMilitaryServing(p.militaryStatus) ||
+        p.postedThisYear ||
+        p.postingRequested ||
+        p.postingBlockedUntilNextNov ||
+        existingReqIds.has(p.id)
+      ) {
+        return false;
+      }
+      const qualSeasons = Math.max(
+        p.serviceYears ?? 0,
+        Math.floor((p.registrationDays ?? 0) / 145)
+      );
+      if (qualSeasons < 7) return false;
+      if (p.age < 24 || p.age > 32) return false;
+      return p.ability >= 81 || (p.overseasInterest === '적극희망' && p.ability >= 80);
+    })
     .sort((a, b) => b.ability - a.ability)
     .slice(0, 2);
 
