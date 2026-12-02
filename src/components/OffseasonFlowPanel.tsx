@@ -296,7 +296,12 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     }
   };
 
-  const nextSeasonNum = career.season + 1;
+  const isRolledOver = career.offseasonRolledOverSeason === career.season;
+  const nextSeasonNum = isRolledOver ? career.season : career.season + 1;
+  const settledSeasonNum = isRolledOver
+    ? career.lastCompletedSeasonSettlement?.season ?? career.season - 1
+    : career.season;
+  const settlementSnap = career.lastCompletedSeasonSettlement;
   const nextCapManwon = getAnnualKboCapManwon(nextSeasonNum);
   const nextFloorManwon = getAnnualKboFloorManwon(nextSeasonNum);
 
@@ -307,7 +312,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold team-accent-text">
             <span>
-              {career.season} 시즌 종료 후 오프시즌 8단계 ({currentMeta.order}/8)
+              {nextSeasonNum} 시즌 오프시즌 단장실 8단계 ({currentMeta.order}/8)
             </span>
             <span
               className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
@@ -401,29 +406,35 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
           <div className="space-y-4 text-xs">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
-                <div className="text-slate-500">{career.season} 정규시즌 최종 순위</div>
+                <div className="text-slate-500">{settledSeasonNum} 정규시즌 최종 순위</div>
                 <div className="text-lg font-black font-mono-stats text-slate-900 dark:text-white mt-1">
                   {myStanding
                     ? `${myStanding.rank}위 · ${myStanding.wins}승 ${myStanding.losses}패 ${myStanding.draws}무`
+                    : settlementSnap?.myRank
+                    ? `${settlementSnap.myRank}위 · ${settlementSnap.myWins}승 ${settlementSnap.myLosses}패 ${settlementSnap.myDraws}무`
                     : '집계 완료'}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">
                   한국시리즈 우승:{' '}
-                  {career.postseason?.champion ? KBO_TEAMS[career.postseason.champion].name : '미확정'}
+                  {career.postseason?.champion
+                    ? KBO_TEAMS[career.postseason.champion].name
+                    : settlementSnap?.championTeamId
+                    ? KBO_TEAMS[settlementSnap.championTeamId].name
+                    : '미확정'}
                 </div>
               </div>
               <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
-                <div className="text-slate-500">시즌 재정 결산 (수익 · 지출)</div>
+                <div className="text-slate-500">{settledSeasonNum} 시즌 재정 결산 (수익 · 지출)</div>
                 <div className="text-lg font-black font-mono-stats text-slate-900 dark:text-white mt-1">
-                  +{career.finances.seasonRevenueBillion.toFixed(1)}억 / -
-                  {career.finances.seasonExpenseBillion.toFixed(1)}억
+                  +{(myStanding ? career.finances.seasonRevenueBillion : settlementSnap?.seasonRevenueBillion ?? career.finances.seasonRevenueBillion).toFixed(1)}억 / -
+                  {(myStanding ? career.finances.seasonExpenseBillion : settlementSnap?.seasonExpenseBillion ?? career.finances.seasonExpenseBillion).toFixed(1)}억
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">
                   보유 현금: {(career.finances.cashBalanceBillion ?? 0).toFixed(1)}억 원
                 </div>
               </div>
               <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
-                <div className="text-slate-500">{career.season} 경쟁균형세 (샐러리캡)</div>
+                <div className="text-slate-500">{nextSeasonNum} 경쟁균형세 (샐러리캡)</div>
                 <div className="text-lg font-black font-mono-stats text-slate-900 dark:text-white mt-1">
                   {cap.teamTop40PayrollBillion.toFixed(2)}억 / {formatManwonKorean(cap.capManwon)}
                 </div>
@@ -440,10 +451,12 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
             {/* 주요 선수 성적 요약 */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
-                <div className="font-bold text-slate-800 dark:text-slate-200 mb-2">우리 구단 주요 타자 성적</div>
-                {topBatters.length === 0 ? (
+                <div className="font-bold text-slate-800 dark:text-slate-200 mb-2">
+                  우리 구단 {settledSeasonNum} 주요 타자 성적
+                </div>
+                {topBatters.length === 0 && (settlementSnap?.topBatters?.length ?? 0) === 0 ? (
                   <p className="text-slate-500">집계된 타자 시즌 기록이 없습니다.</p>
-                ) : (
+                ) : topBatters.length > 0 ? (
                   <div className="space-y-1.5">
                     {topBatters.map((b) => {
                       const bs = b.stats as BatterStats;
@@ -467,13 +480,34 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                       );
                     })}
                   </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {(settlementSnap?.topBatters ?? []).map((b) => (
+                      <div key={b.playerId} className="flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayer?.(b.playerId)}
+                          className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-white hover:text-indigo-600 cursor-pointer"
+                        >
+                          <CountryFlag nationality={b.nationality ?? '한국'} size="xs" />
+                          <span>{b.name}</span>
+                          <span className="text-[11px] font-normal text-slate-500">({b.position})</span>
+                        </button>
+                        <span className="font-mono-stats text-slate-600 dark:text-slate-300">
+                          타율 {b.avg} · {b.hr}홈런 · {b.rbi}타점
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
               <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
-                <div className="font-bold text-slate-800 dark:text-slate-200 mb-2">우리 구단 주요 투수 성적</div>
-                {topPitchers.length === 0 ? (
+                <div className="font-bold text-slate-800 dark:text-slate-200 mb-2">
+                  우리 구단 {settledSeasonNum} 주요 투수 성적
+                </div>
+                {topPitchers.length === 0 && (settlementSnap?.topPitchers?.length ?? 0) === 0 ? (
                   <p className="text-slate-500">집계된 투수 시즌 기록이 없습니다.</p>
-                ) : (
+                ) : topPitchers.length > 0 ? (
                   <div className="space-y-1.5">
                     {topPitchers.map((pt) => {
                       const ps = pt.stats as PitcherStats;
@@ -497,6 +531,25 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                         </div>
                       );
                     })}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {(settlementSnap?.topPitchers ?? []).map((pt) => (
+                      <div key={pt.playerId} className="flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayer?.(pt.playerId)}
+                          className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-white hover:text-indigo-600 cursor-pointer"
+                        >
+                          <CountryFlag nationality={pt.nationality ?? '한국'} size="xs" />
+                          <span>{pt.name}</span>
+                          <span className="text-[11px] font-normal text-slate-500">({pt.position})</span>
+                        </button>
+                        <span className="font-mono-stats text-slate-600 dark:text-slate-300">
+                          ERA {pt.era} · {pt.w}승 {pt.l}패 {pt.sv ? `${pt.sv}세` : ''} · {pt.ip}이닝
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -1396,7 +1449,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
               <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800">
                 <div className="text-slate-500">개막 대상 시즌</div>
                 <div className="text-base font-black font-mono-stats text-indigo-600 dark:text-indigo-400 mt-0.5">
-                  {career.season} → {nextSeasonNum}시즌
+                  {isRolledOver ? `${nextSeasonNum}시즌 개막` : `${career.season} → ${nextSeasonNum}시즌`}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">{nextSeasonNum}.03.28 개막 예정</div>
               </div>

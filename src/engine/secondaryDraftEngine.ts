@@ -25,10 +25,22 @@ export const SECONDARY_DRAFT_FEES_BILLION: Record<1 | 2 | 3, number> = {
 };
 
 /**
- * 실제 KBO 2차 드래프트 격년제 (홀수 시즌 종료 후 11월: 2027, 2029, 2031...)
+ * 실제 KBO 2차 드래프트 격년제 (홀수 시즌 종료 후: 2027 종료→2028 오프시즌, 2029 종료→2030 오프시즌...)
  */
 export function isSecondaryDraftSeason(season: number): boolean {
   return season % 2 === 1;
+}
+
+/**
+ * 2차 드래프트 개최 여부 판정 기준 시즌:
+ * - 다음 시즌으로 먼저 전환 후 오프시즌 단장실에 진입한 경우(offseasonRolledOverSeason === career.season)에는
+ *   직전 종료 시즌(career.season - 1)을 기준으로 홀수 시즌 여부를 판정합니다.
+ */
+export function getSecondaryDraftReferenceSeason(career: CareerSave): number {
+  if (career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season) {
+    return career.season - 1;
+  }
+  return career.season;
 }
 
 /**
@@ -70,8 +82,9 @@ export function computeSecondaryDraftOrder(career: CareerSave): TeamId[] {
  * 오프시즌 2차 드래프트 상태 초기화 (이미 해당 시즌 상태가 있으면 그대로 반환)
  */
 export function initSecondaryDraftState(career: CareerSave): CareerSave {
-  if (!isSecondaryDraftSeason(career.season)) {
-    throw new Error(`${career.season} 시즌 종료 후에는 2차 드래프트가 열리지 않습니다 (격년제).`);
+  const refSeason = getSecondaryDraftReferenceSeason(career);
+  if (!isSecondaryDraftSeason(refSeason)) {
+    throw new Error(`${refSeason} 시즌 종료 후에는 2차 드래프트가 열리지 않습니다 (격년제).`);
   }
   if (career.secondaryDraft && career.secondaryDraft.season === career.season) {
     return career;
@@ -191,7 +204,13 @@ function executeSingleSecondaryPickInPlace(
   const fromTeamId = p.teamId;
 
   // Transfer player to picking team
-  const draftSeasonForHistory = career.phase === 'OFFSEASON' ? career.season + 1 : career.season;
+  const isRolledOver =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
+  const draftSeasonForHistory = isRolledOver
+    ? career.season
+    : career.phase === 'OFFSEASON'
+    ? career.season + 1
+    : career.season;
   p.formerTeamId = fromTeamId;
   p.teamId = pickingTeamId;
   p.clubTenureSeasons = 1;
@@ -206,7 +225,7 @@ function executeSingleSecondaryPickInPlace(
     draftSeasonForHistory,
     `${draftSeasonForHistory} 2차 드래프트 지명 (${KBO_TEAMS[fromTeamId].shortName}→${KBO_TEAMS[pickingTeamId].shortName})`,
     {
-      transferDate: `${career.season}-11-22`,
+      transferDate: isRolledOver ? `${career.season}-01-12` : `${career.season}-11-22`,
       moveType: '2차 드래프트',
       fromTeamId,
     }
@@ -245,7 +264,7 @@ function executeSingleSecondaryPickInPlace(
     career,
     {
       dedupeKey: `2nd-draft-${career.season}-${round}-${overall}-${p.id}`,
-      season: career.season + 1,
+      season: draftSeasonForHistory,
       date: dateStr,
       category: '트레이드',
       playerId: p.id,

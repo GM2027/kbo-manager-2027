@@ -2875,16 +2875,29 @@ export function completeAndAdvanceOffseason8Step(
   next.completedOffseasonSteps12 = Array.from(done12);
 
   // 오프시즌 단계 전환 시 내부 게임 날짜 동기화 + FA 시장 자동 진행 연동
-  const stepDateMap: Record<OffseasonStep8, string> = {
-    SETTLEMENT: `${next.season}-11-12`,
-    OWNER_EVAL: `${next.season}-11-15`,
-    COACH_STAFF: `${next.season}-11-19`,
-    ROSTER_CLEANUP: `${next.season}-11-23`,
-    PLAYER_CONTRACTS: `${next.season}-12-08`,
-    ROSTER_UPGRADE: `${next.season}-12-22`,
-    OPENING_PREP: `${next.season + 1}-02-15`,
-    NEXT_SEASON_START: `${next.season + 1}-03-18`,
-  };
+  const isRolledOver = next.offseasonRolledOverSeason === next.season;
+  const openingYear = isRolledOver ? next.season : next.season + 1;
+  const stepDateMap: Record<OffseasonStep8, string> = isRolledOver
+    ? {
+        SETTLEMENT: `${openingYear}-01-05`,
+        OWNER_EVAL: `${openingYear}-01-08`,
+        COACH_STAFF: `${openingYear}-01-12`,
+        ROSTER_CLEANUP: `${openingYear}-01-16`,
+        PLAYER_CONTRACTS: `${openingYear}-01-22`,
+        ROSTER_UPGRADE: `${openingYear}-02-02`,
+        OPENING_PREP: `${openingYear}-02-15`,
+        NEXT_SEASON_START: `${openingYear}-03-18`,
+      }
+    : {
+        SETTLEMENT: `${next.season}-11-12`,
+        OWNER_EVAL: `${next.season}-11-15`,
+        COACH_STAFF: `${next.season}-11-19`,
+        ROSTER_CLEANUP: `${next.season}-11-23`,
+        PLAYER_CONTRACTS: `${next.season}-12-08`,
+        ROSTER_UPGRADE: `${next.season}-12-22`,
+        OPENING_PREP: `${next.season + 1}-02-15`,
+        NEXT_SEASON_START: `${next.season + 1}-03-18`,
+      };
   const stepIso = stepDateMap[targetStep];
   if (stepIso && (!next.currentDate || stepIso > next.currentDate)) {
     next.currentDate = stepIso;
@@ -2892,10 +2905,10 @@ export function completeAndAdvanceOffseason8Step(
 
   // 5단계(선수 계약) 진입 시 정상급 외국인 MLB 자동 진출 반영 + 국내 선수 연봉 요구액 자동 준비
   if (targetStep === 'PLAYER_CONTRACTS') {
-    const mlbRng = new SeededRng(((next.rngState || next.seed) + next.season * 733) >>> 0);
+    const mlbRng = new SeededRng(((next.rngState || next.seed) + openingYear * 733) >>> 0);
     processForeignPlayersMlbExportInPlace(next, mlbRng, {
-      dateStr: next.currentDate ?? `${next.season}-12-08`,
-      nextSeasonNum: next.season + 1,
+      dateStr: next.currentDate ?? `${openingYear}-01-22`,
+      nextSeasonNum: openingYear,
     });
     next.rngState = mlbRng.getState();
 
@@ -2909,10 +2922,11 @@ export function completeAndAdvanceOffseason8Step(
         p.rosterTier !== '제외후보'
       ) {
         if (p.demandedSalaryBillion === undefined) {
-          p.demandedSalaryBillion = estimateFallbackSalaryDemand(p, next.season + 1);
+          p.demandedSalaryBillion = estimateFallbackSalaryDemand(p, openingYear);
         }
         if (!p.salaryNegotiationStatus) {
-          p.salaryNegotiationStatus = p.contract.yearsRemaining > 1 ? '협상완료' : '미협상';
+          p.salaryNegotiationStatus =
+            p.contract.status === '만료' || p.contract.yearsRemaining <= 1 ? '미협상' : '협상완료';
         }
       }
     }

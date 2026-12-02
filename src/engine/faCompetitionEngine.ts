@@ -988,8 +988,11 @@ export function scoreBidForPlayer(
  * - 개막 준비(INTRO~OPENING_ROSTER) / 정규시즌: 당해 시즌(career.season) FA 시장.
  */
 export function getFaMarketCycleSeason(
-  career: Pick<CareerSave, 'season' | 'phase'>
+  career: Pick<CareerSave, 'season' | 'phase' | 'offseasonRolledOverSeason'>
 ): number {
+  if (career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season) {
+    return career.season;
+  }
   return career.phase === 'OFFSEASON' ? career.season + 1 : career.season;
 }
 

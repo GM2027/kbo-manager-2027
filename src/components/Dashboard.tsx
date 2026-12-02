@@ -63,7 +63,11 @@ import {
   simulateNextRegularSeries,
 } from '../engine/simulator';
 import { computeStandings } from '../engine/stats';
-import { acknowledgeChampionEvent, convertDevelopmentalPlayer } from '../engine/transactions';
+import {
+  acknowledgeChampionEvent,
+  convertDevelopmentalPlayer,
+  enterNextSeasonOffseason,
+} from '../engine/transactions';
 import { checkDevelopmentalConversionEligibility } from '../engine/developmentalEngine';
 import { getRookieDraftScheduleInfo } from '../engine/calendarEngine';
 import { getCurrentCareerDate, getDraftPickingTeamForSlot } from '../engine/salaryCapEngine';
@@ -1048,6 +1052,35 @@ export const Dashboard: React.FC<DashboardProps> = ({
     }
   };
 
+  const isRolledOverOffseason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
+  const targetOpeningSeason = isRolledOverOffseason ? career.season : career.season + 1;
+
+  const handleEnterNextSeasonOffseason = () => {
+    if (career.pendingAwardsCeremonySeason === career.season) {
+      setActiveTab('awards');
+      handleNotify(
+        `${career.season} KBO 공식 시상식을 먼저 확인 완료한 뒤 ${career.season + 1}시즌으로 전환해 주세요.`,
+        'info'
+      );
+      return;
+    }
+    try {
+      setActionError(null);
+      const { nextCareer, backupSnapshot } = enterNextSeasonOffseason(career);
+      applyCareerUpdate(nextCareer, backupSnapshot);
+      setActiveTab('offseason');
+      handleNotify(
+        `${nextCareer.season}시즌으로 전환되었습니다! ${nextCareer.season} 오프시즌 단장실 업무를 진행해 주세요.`,
+        'success'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '다음 시즌 전환 오류';
+      setActionError(msg);
+      handleNotify(msg, 'error');
+    }
+  };
+
   const handleOpenStep8Approval = () => {
     if (career.pendingAwardsCeremonySeason === career.season) {
       setActiveTab('awards');
@@ -1066,7 +1099,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       applyCareerUpdate(nextCareer, backupSnapshot);
       setActiveTab('offseason');
       handleNotify(
-        `오프시즌 단장실 8단계 [다음 시즌 시작]으로 이동했습니다. 필수 업무 완료 후 단장 개막 승인 버튼을 눌러 ${career.season + 1}시즌을 시작하세요.`,
+        `오프시즌 단장실 8단계 [다음 시즌 시작]으로 이동했습니다. 필수 업무 완료 후 단장 개막 승인 버튼을 눌러 ${targetOpeningSeason}시즌을 시작하세요.`,
         'info'
       );
     } catch (err) {
@@ -1318,39 +1351,48 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveTab('awards')}
-                  className="px-3.5 py-1.5 text-xs font-black rounded bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center gap-1.5 shadow-sm transition-colors"
+                  className="px-3.5 py-1.5 text-xs font-black rounded bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                 >
                   <Trophy className="w-3.5 h-3.5" />
                   <span>{career.season} KBO 시상식 입장</span>
+                </button>
+              ) : !isRolledOverOffseason ? (
+                <button
+                  type="button"
+                  onClick={handleEnterNextSeasonOffseason}
+                  className="px-3.5 py-1.5 text-xs font-black rounded bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                >
+                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>{career.season + 1}시즌 전환 · 오프시즌 단장실</span>
                 </button>
               ) : (
                 <>
                   <button
                     type="button"
                     onClick={() => setActiveTab('offseason')}
-                    className="px-2.5 py-1.5 text-xs font-bold rounded border team-accent-border team-accent-text team-accent-soft flex items-center gap-1 transition-colors"
+                    className="px-2.5 py-1.5 text-xs font-bold rounded border team-accent-border team-accent-text team-accent-soft flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     <CalendarDays className="w-3.5 h-3.5" />
                     <span>
-                      오프시즌 단장실 ({offseasonReadiness.requiredCompletedCount}/{offseasonReadiness.requiredTotalCount})
+                      {career.season} 오프시즌 단장실 ({offseasonReadiness.requiredCompletedCount}/{offseasonReadiness.requiredTotalCount})
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={handleOpenStep8Approval}
-                    className={`px-3.5 py-1.5 text-xs font-bold rounded flex items-center gap-1.5 transition-colors ${
+                    className={`px-3.5 py-1.5 text-xs font-bold rounded flex items-center gap-1.5 transition-colors cursor-pointer ${
                       offseasonReadiness.canApproveNextSeason
                         ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                         : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'
                     }`}
                     title={
                       offseasonReadiness.canApproveNextSeason
-                        ? '모든 필수 오프시즌 업무 완료 — 다음 시즌 개막 승인 가능'
-                        : '모든 필수 오프시즌 업무를 완료해야 다음 시즌을 개막할 수 있습니다'
+                        ? `모든 필수 오프시즌 업무 완료 — ${targetOpeningSeason}시즌 개막 승인 가능`
+                        : `모든 필수 오프시즌 업무를 완료해야 ${targetOpeningSeason}시즌을 개막할 수 있습니다`
                     }
                   >
                     <ArrowRight className="w-3.5 h-3.5" />
-                    <span>{career.season + 1}시즌 개막 승인</span>
+                    <span>{targetOpeningSeason}시즌 개막 승인</span>
                   </button>
                 </>
               )}
@@ -2407,19 +2449,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         <div className="text-base font-black text-white">
                           {isAwardsCeremonyPending
                             ? `${career.season}시즌 종료 — KBO 공식 시상식부터 진행하세요`
-                            : `오프시즌 단장실 필수 업무를 모두 완료해야 ${career.season + 1}시즌 경기를 진행할 수 있습니다`}
+                            : !isRolledOverOffseason
+                            ? `${career.season + 1}시즌으로 먼저 넘어간 뒤 오프시즌 단장실을 진행하세요`
+                            : `${career.season} 오프시즌 단장실 필수 업무를 완료하고 ${career.season}시즌을 개막하세요`}
                         </div>
                         <p className="text-xs text-white/85">
                           {isAwardsCeremonyPending
-                            ? 'MVP·신인왕·골든글러브 10인 수상자를 확인 완료하면 전용 오프시즌 단장실이 열립니다.'
-                            : '시즌 결산·구단주 평가·감독·코치 인사·선수 계약·개막 준비를 전용 오프시즌 화면에서 처리한 뒤 단장 최종 승인으로 개막하세요.'}
+                            ? `MVP·신인왕·골든글러브 수상자를 확인 완료하면 ${career.season + 1}시즌으로 전환되어 오프시즌 단장실이 열립니다.`
+                            : !isRolledOverOffseason
+                            ? `먼저 ${career.season + 1}시즌으로 연도·나이·계약·은퇴 정산을 완료한 뒤 ${career.season + 1} 오프시즌 단장실에서 FA·연봉·전력 보강을 진행합니다.`
+                            : `시즌 결산·구단주 평가·감독·코치 인사·선수 계약·개막 준비를 전용 오프시즌 화면에서 처리한 뒤 단장 최종 승인으로 ${career.season}시즌을 개막하세요.`}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => setActiveTab('awards')}
-                          className={`px-3.5 py-2 rounded-md text-xs font-extrabold flex items-center gap-1.5 ${
+                          className={`px-3.5 py-2 rounded-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${
                             isAwardsCeremonyPending
                               ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow'
                               : 'bg-white/15 hover:bg-white/25 text-white border border-white/30'
@@ -2428,14 +2474,25 @@ export const Dashboard: React.FC<DashboardProps> = ({
                           <Trophy className="w-3.5 h-3.5" />
                           <span>KBO 공식 시상식</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('offseason')}
-                          className="px-4 py-2 rounded-md bg-white text-slate-900 hover:bg-slate-100 text-xs font-black flex items-center gap-1.5 shadow"
-                        >
-                          <span>오프시즌 단장실 입장</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
+                        {!isAwardsCeremonyPending && !isRolledOverOffseason ? (
+                          <button
+                            type="button"
+                            onClick={handleEnterNextSeasonOffseason}
+                            className="px-4 py-2 rounded-md bg-white text-slate-900 hover:bg-slate-100 text-xs font-black flex items-center gap-1.5 shadow cursor-pointer"
+                          >
+                            <span>{career.season + 1}시즌으로 넘어가기</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('offseason')}
+                            className="px-4 py-2 rounded-md bg-white text-slate-900 hover:bg-slate-100 text-xs font-black flex items-center gap-1.5 shadow cursor-pointer"
+                          >
+                            <span>{isRolledOverOffseason ? `${career.season} 오프시즌 단장실 입장` : '오프시즌 단장실 입장'}</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}

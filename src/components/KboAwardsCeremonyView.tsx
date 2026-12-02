@@ -20,7 +20,7 @@ import {
   runRookieOfYearPressVote,
 } from '../engine/kboAwardsEngine';
 import { computeLiveAwardRaces, getClubTitleCount } from '../engine/leagueLifeEngine';
-import { computeSeasonAwards } from '../engine/transactions';
+import { computeSeasonAwards, enterNextSeasonOffseason } from '../engine/transactions';
 import { AwardEntry, CareerSave, Position, SeasonAwards, TeamId } from '../types/kbo';
 import { KoreanSeriesTrophyLogo } from './KoreanSeriesTrophyLogo';
 import { GoldenGloveIcon } from './GoldenGloveIcon';
@@ -177,8 +177,9 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
   };
 
   const handleConfirmCeremonyAndProceed = () => {
-    const { nextCareer, backupSnapshot } = confirmAwardsCeremonyAndEnterOffseason(career);
-    onUpdateCareer(nextCareer, backupSnapshot);
+    const confirmed = confirmAwardsCeremonyAndEnterOffseason(career);
+    const rolled = enterNextSeasonOffseason(confirmed.nextCareer);
+    onUpdateCareer(rolled.nextCareer, confirmed.backupSnapshot);
     onEnterOffseason();
   };
 
@@ -678,17 +679,18 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
               <span>{career.season} 한국시리즈 종료 · KBO 공식 시상식이 발표되었습니다!</span>
             </div>
             <p className="text-xs text-slate-700 dark:text-slate-300">
-              MVP, 신인왕, 골든글러브 10명의 수상 결과를 확인한 뒤 아래 버튼을 눌러 <strong>오프시즌 단장실</strong>로 이동하세요.
-              오프시즌 필수 업무를 완료하기 전에는 다음 시즌이 자동으로 시작되지 않습니다.
+              MVP, 신인왕, 골든글러브 10명의 수상 결과를 확인한 뒤 아래 버튼을 누르면 먼저{' '}
+              <strong>{career.season + 1}시즌으로 전환</strong>된 후{' '}
+              <strong>{career.season + 1} 오프시즌 단장실</strong>이 열립니다.
             </p>
           </div>
           <button
             type="button"
             onClick={handleConfirmCeremonyAndProceed}
-            className="px-5 py-2.5 rounded-md team-accent-btn font-black text-xs flex items-center gap-2 shrink-0 shadow-md"
+            className="px-5 py-2.5 rounded-md team-accent-btn font-black text-xs flex items-center gap-2 shrink-0 shadow-md cursor-pointer"
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>시상식 확인 완료 · 오프시즌 단장실로 이동</span>
+            <span>시상식 확인 완료 · {career.season + 1}시즌 전환 후 오프시즌 단장실로 이동</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -699,14 +701,19 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
         <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4" />
-            <span>{career.season} KBO 시상식 확인 완료 — 오프시즌 단장 업무를 진행해 주세요.</span>
+            <span>
+              {career.offseasonRolledOverSeason === career.season ? career.season - 1 : career.season} KBO 시상식 확인 완료 —{' '}
+              {career.offseasonRolledOverSeason === career.season ? `${career.season} ` : ''}오프시즌 단장 업무를 진행해 주세요.
+            </span>
           </span>
           <button
             type="button"
             onClick={onEnterOffseason}
             className="px-3.5 py-1.5 rounded team-accent-btn font-bold text-xs flex items-center gap-1"
           >
-            <span>오프시즌 단장실 열기</span>
+            <span>
+              {career.offseasonRolledOverSeason === career.season ? `${career.season} 오프시즌 단장실 열기` : '오프시즌 단장실 열기'}
+            </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>

@@ -4892,8 +4892,186 @@ export function computeSeasonAwards(career: CareerSave): {
 }
 
 /**
+ * 시즌 종료 후 다음 시즌(YYYY+1)으로 먼저 연도를 넘긴 뒤, 해당 시즌의 오프시즌 단장실로 진입합니다.
+ * - 기존 세이브/시상식 확인 완료 직후 호출하여 연도·나이·은퇴·군복무 전역·계약 만료·FA 시장을 새 시즌 기준으로 먼저 반영합니다.
+ */
+export function enterNextSeasonOffseason(career: CareerSave): {
+  nextCareer: CareerSave;
+  backupSnapshot: CareerSave;
+} {
+  if (career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season) {
+    return { nextCareer: career, backupSnapshot: career };
+  }
+  return advanceToNextSeason(career, { enterOffseasonFirst: true });
+}
+
+/**
+ * 이미 다음 시즌(YYYY)으로 연도 전환을 마친 오프시즌 단장실에서 모든 필수 업무를 완료한 뒤,
+ * 연도 중복 증가 없이 해당 시즌의 정규리그(YYYY-03-28)를 개막합니다.
+ */
+export function openRolledOverRegularSeason(career: CareerSave): {
+  nextCareer: CareerSave;
+  backupSnapshot: CareerSave;
+} {
+  const backupSnapshot = cloneCareer(career);
+  const next = cloneCareer(career);
+  ensureFranchiseState(next);
+  const seasonNum = next.season;
+  const rng = new SeededRng((next.rngState + seasonNum * 197) >>> 0);
+
+  // 1) 미계약 잔여 FA 및 해외 복귀 선수 최종 정리 (AI 구단 + 원클럽맨 레전드 원소속 잔류)
+  resolveRemainingAiFaCompetitionInPlace(next, `${seasonNum}-03-10`);
+  processExpiredFaCompensationDeadlinesInPlace(next, `${seasonNum}-03-12`, true);
+  runAiClubsOverseasReturneeMarketInPlace(next, {
+    dateStr: `${seasonNum}-03-10`,
+    maxSignings: 3,
+    roundSeed: seasonNum,
+    forceSign: true,
+  });
+
+  // 2) AI 구단 새 시즌 개막 외국인(3명)·아시아쿼터(1명) 정원 정합성 보정
+  reconcileAiForeignSlotsInPlace(next, rng, seasonNum, `${seasonNum}-03-15`);
+
+  // 3) 잔여 미계약 FA 선수(원클럽맨 레전드는 원소속팀 잔류) 및 만료 국내 선수 개막 전 계약 확정
+  const minSal = getKboMinSalaryBillion(seasonNum);
+  for (const p of Object.values(next.players)) {
+    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') {
+      continue;
+    }
+    if (p.rosterTier === 'FA') {
+      if (p.category !== '국내') {
+        p.rosterTier = '제외후보';
+        detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
+        continue;
+      }
+      if (p.ability <= 62 && p.age >= 33) {
+        p.rosterTier = '은퇴';
+        detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
+        assignRetiredPlayerCareerInPlace(next, p, rng);
+        continue;
+      }
+      const originTeam = p.formerTeamId ?? p.teamId;
+      const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, originTeam);
+      const aiCandidates = TEAM_IDS.filter((t) => t !== next.playerTeamId);
+      const destTeam = lifetimeRetention.isLifetimeAnchor
+        ? originTeam
+        : aiCandidates
+            .map((tid) => {
+              const cap = computeSalaryCapSummary(next, tid);
+              return { tid, score: (cap.capBillion - cap.teamTop40PayrollBillion) + (tid === originTeam ? 16 : 0) };
+            })
+            .sort((a, b) => b.score - a.score)[0]?.tid ?? originTeam;
+      const stayedOriginal = destTeam === originTeam;
+      p.teamId = destTeam;
+      p.formerTeamId = undefined;
+      p.clubTenureSeasons = stayedOriginal ? getPlayerClubTenureSeasons(p) + 1 : 1;
+      appendPlayerTeamHistoryInPlace(
+        p,
+        destTeam,
+        seasonNum,
+        stayedOriginal ? 'FA 잔류' : 'FA 이적',
+        {
+          transferDate: `${seasonNum}-03-15`,
+          moveType: stayedOriginal ? 'FA 잔류' : 'FA 이적',
+          fromTeamId: originTeam,
+        }
+      );
+      markReleasedPlayerSignedInPlace(next, p.id, destTeam, `${KBO_TEAMS[destTeam].name} FA 계약`);
+      p.rosterTier = p.ability >= 70 ? '1군' : '2군';
+      p.gameDayActive = p.rosterTier === '1군';
+      p.signedAsFaSeason = seasonNum;
+      const years =
+        p.age >= 37 ? 1 : p.age >= 35 ? (p.ability >= 78 ? 2 : 1) : Math.min(3, getMaxRealisticFaYears(p.age, p.ability));
+      const annual = Number(Math.max(1.5, (p.ability - 66) * 0.65).toFixed(1));
+      p.contract = {
+        status: '확정',
+        currency: 'KRW',
+        years,
+        yearsRemaining: years,
+        annualSalary: annual,
+        signingBonus: Number((annual * 0.8).toFixed(1)),
+        totalValue: Number((annual * years + annual * 0.8).toFixed(1)),
+        startSeason: seasonNum,
+        endSeason: seasonNum + years - 1,
+        isFAEligible: false,
+        faGrade: null,
+        optionBonusPaidBillion: 0,
+        note: `${seasonNum} FA 계약 (${KBO_TEAMS[destTeam].shortName})`,
+      };
+      reassignNonConflictingUniformNumber(next, p, destTeam);
+      if (p.rosterTier === '1군') {
+        if (p.role === '투수' && !next.teams[destTeam].rotationOrder.includes(p.id) && !next.teams[destTeam].bullpenOrder.includes(p.id)) {
+          next.teams[destTeam].bullpenOrder.push(p.id);
+        } else if (p.role === '타자' && !next.teams[destTeam].lineupOrder.includes(p.id) && !next.teams[destTeam].benchOrder.includes(p.id)) {
+          next.teams[destTeam].benchOrder.push(p.id);
+        }
+      }
+      continue;
+    }
+
+    // 개막 시점까지 만료 상태인 국내 선수 자동 1년 갱신 (연봉 조정 합의 처리)
+    if (
+      p.category === '국내' &&
+      (p.rosterTier === '1군' || p.rosterTier === '2군' || p.rosterTier === '육성') &&
+      (p.contract.status === '만료' || p.contract.yearsRemaining <= 0)
+    ) {
+      const sal = Number(Math.max(minSal, p.contract.annualSalary || minSal).toFixed(2));
+      p.contract.status = '확정';
+      p.contract.years = 1;
+      p.contract.yearsRemaining = 1;
+      p.contract.annualSalary = sal;
+      p.contract.totalValue = sal;
+      p.contract.startSeason = seasonNum;
+      p.contract.endSeason = seasonNum;
+      p.salaryNegotiationStatus = '협상완료';
+    }
+  }
+
+  // 4) 구단주 평가 목표를 새 시즌(YYYY) 기준으로 초기화 (신뢰도 보존)
+  const prevTrust = next.ownerEval?.ownerTrust ?? 68;
+  next.ownerEval = buildInitialOwnerEval(next.playerTeamId, seasonNum);
+  next.ownerEval.ownerTrust = Math.max(40, Math.min(95, prevTrust));
+
+  // 5) 전 구단 타순·불펜·등번호 최종 정비 및 정규시즌 개막 전환
+  for (const tid of TEAM_IDS) {
+    assignTeamBullpenRolesInPlace(next, tid, { forceReassign: false });
+    reconcileTeamLineupPositionsInPlace(next, tid);
+  }
+  deduplicateAllTeamsUniformNumbersInPlace(next.players);
+  ensureCareerOotpRatingsInPlace(next);
+
+  next.phase = 'REGULAR_SEASON';
+  next.currentDate = `${seasonNum}-03-28`;
+  next.gamesPlayed = 0;
+  next.currentSeriesIndex = 0;
+  next.offseasonRolledOverSeason = undefined;
+  next.lastCompletedSeasonSettlement = undefined;
+  next.offseasonStep = undefined;
+  next.offseasonStep8 = undefined;
+  next.completedOffseasonSteps8 = [];
+  next.faCompetition = undefined;
+  next.pendingAwardsCeremonySeason = null;
+
+  pushNews(next, {
+    date: `${seasonNum}-03-28`,
+    category: '경기·시리즈',
+    headline: `[${seasonNum} KBO 정규시즌 개막] 단장 최종 개막 승인 · 144경기 대장정 돌입!`,
+    body: `${seasonNum}시즌 오프시즌 준비를 마치고 정규리그가 개막합니다. ${KBO_TEAMS[next.playerTeamId].name} 시즌 목표: ${next.ownerEval.targetRankLabel}`,
+    teamId: next.playerTeamId,
+    isHighlight: true,
+  });
+
+  next.rngState = rng.getState();
+  next.version = bumpVersion(next.version);
+  next.updatedAt = new Date().toISOString();
+  return { nextCareer: next, backupSnapshot };
+}
+
+/**
  * 단장 최종 승인 기반 오프시즌 완료 → 차기 시즌 개막 실행
  * - KBO 시상식 미확인 또는 오프시즌 필수 업무(1·2·3·5·7단계) 미완료 시 차기 시즌 개막 엄격 차단
+ * - 이미 다음 시즌으로 연도 전환을 마친 뒤 오프시즌을 진행한 경우(offseasonRolledOverSeason === career.season)에는
+ *   연도 중복 증가 없이 해당 시즌의 정규리그를 개막합니다.
  */
 export function approveAndStartNextSeasonFromOffseason(career: CareerSave): {
   nextCareer: CareerSave;
@@ -4908,6 +5086,9 @@ export function approveAndStartNextSeasonFromOffseason(career: CareerSave): {
       `오프시즌 필수 업무를 모두 완료해야 다음 시즌을 개막할 수 있습니다: ${readiness.blockingReasons[0] ?? '미완료 필수 항목 존재'}`
     );
   }
+  if (career.offseasonRolledOverSeason === career.season) {
+    return openRolledOverRegularSeason(career);
+  }
   return advanceToNextSeason(career);
 }
 
@@ -4917,14 +5098,83 @@ export function approveAndStartNextSeasonFromOffseason(career: CareerSave): {
  * sets next-season draft order strictly in REVERSE of previous season standings (#36),
  * and prepares the new 144-game regular season while preserving championHistory & awardsHistory.
  */
-export function advanceToNextSeason(career: CareerSave): {
+export function advanceToNextSeason(
+  career: CareerSave,
+  options?: { enterOffseasonFirst?: boolean }
+): {
   nextCareer: CareerSave;
   backupSnapshot: CareerSave;
 } {
+  const enterOffseasonFirst = Boolean(options?.enterOffseasonFirst);
   const backupSnapshot = cloneCareer(career);
   const next = cloneCareer(career);
   ensureFranchiseState(next);
   const rng = new SeededRng(next.rngState + next.season * 31);
+
+  // 연도 전환 직전 완료된 시즌 결산 스냅샷을 보존 (오프시즌 단장실 1단계 표시용)
+  const preRolloverStandings = computeStandings(next.gamesLedger);
+  const myPreStanding = preRolloverStandings.find((s) => s.teamId === next.playerTeamId);
+  const preTopBatters = Object.values(next.players)
+    .filter((p) => p.teamId === next.playerTeamId && p.role === '타자' && ((p.stats as BatterStats)?.PA ?? 0) > 0)
+    .sort((a, b) => {
+      const sa = a.stats as BatterStats;
+      const sb = b.stats as BatterStats;
+      return (sb.HR ?? 0) * 3 + (sb.H ?? 0) - ((sa.HR ?? 0) * 3 + (sa.H ?? 0));
+    })
+    .slice(0, 3)
+    .map((b) => {
+      const bs = b.stats as BatterStats;
+      const avg = calcAVG(bs.H, bs.AB);
+      return {
+        playerId: b.id,
+        name: b.name,
+        position: b.position,
+        nationality: b.nationality,
+        avg: avg !== null ? avg.toFixed(3) : '-',
+        hr: bs.HR ?? 0,
+        rbi: bs.RBI ?? 0,
+      };
+    });
+  const preTopPitchers = Object.values(next.players)
+    .filter((p) => p.teamId === next.playerTeamId && p.role === '투수' && ((p.stats as PitcherStats)?.outs ?? 0) > 0)
+    .sort((a, b) => {
+      const sa = a.stats as PitcherStats;
+      const sb = b.stats as PitcherStats;
+      return (sb.W ?? 0) * 4 + (sb.SV ?? 0) * 3 + (sb.outs ?? 0) / 30 - ((sa.W ?? 0) * 4 + (sa.SV ?? 0) * 3 + (sa.outs ?? 0) / 30);
+    })
+    .slice(0, 3)
+    .map((pt) => {
+      const ps = pt.stats as PitcherStats;
+      const era = calcERA(ps.ER, ps.outs);
+      return {
+        playerId: pt.id,
+        name: pt.name,
+        position: pt.position,
+        nationality: pt.nationality,
+        era: era !== null ? era.toFixed(2) : '-',
+        w: ps.W ?? 0,
+        l: ps.L ?? 0,
+        sv: ps.SV ?? 0,
+        ip: formatIP(ps.outs ?? 0),
+      };
+    });
+  const preservedSettlement = enterOffseasonFirst
+    ? {
+        season: next.season,
+        myRank: myPreStanding?.rank ?? null,
+        myWins: myPreStanding?.wins ?? 0,
+        myLosses: myPreStanding?.losses ?? 0,
+        myDraws: myPreStanding?.draws ?? 0,
+        championTeamId: next.postseason?.champion ?? null,
+        seasonRevenueBillion: Number((next.finances.seasonRevenueBillion ?? 0).toFixed(1)),
+        seasonExpenseBillion: Number((next.finances.seasonExpenseBillion ?? 0).toFixed(1)),
+        topBatters: preTopBatters,
+        topPitchers: preTopPitchers,
+      }
+    : undefined;
+  const preservedOwnerEvalForOffseason = enterOffseasonFirst && next.ownerEval
+    ? structuredClone(next.ownerEval)
+    : null;
 
   // #36: Compute reverse draft order from finished season final standings (incl. Korean Series) BEFORE clearing gamesLedger
   const reverseOrder =
@@ -4966,23 +5216,25 @@ export function advanceToNextSeason(career: CareerSave): {
   const finishedSeasonNum = next.season;
   finalizeCompletedSeasonRegistrationInPlace(next);
   settleSeasonCompetitiveBalance(next, finishedSeasonNum, `${finishedSeasonNum}-11-16`);
-  // 미계약 잔여 FA 및 해외 복귀 선수들에 대한 AI 구단 오프시즌 최종 정리 (사용자 구단 자동 체결 없음)
-  resolveRemainingAiFaCompetitionInPlace(next, `${finishedSeasonNum}-12-10`);
-  processExpiredFaCompensationDeadlinesInPlace(next, `${finishedSeasonNum}-12-12`, true);
-  runAiClubsOverseasReturneeMarketInPlace(next, {
-    dateStr: `${finishedSeasonNum}-12-10`,
-    maxSignings: 3,
-    roundSeed: finishedSeasonNum,
-    forceSign: true,
-  });
+  if (!enterOffseasonFirst) {
+    // 미계약 잔여 FA 및 해외 복귀 선수들에 대한 AI 구단 오프시즌 최종 정리 (사용자 구단 자동 체결 없음)
+    resolveRemainingAiFaCompetitionInPlace(next, `${finishedSeasonNum}-12-10`);
+    processExpiredFaCompensationDeadlinesInPlace(next, `${finishedSeasonNum}-12-12`, true);
+    runAiClubsOverseasReturneeMarketInPlace(next, {
+      dateStr: `${finishedSeasonNum}-12-10`,
+      maxSignings: 3,
+      roundSeed: finishedSeasonNum,
+      forceSign: true,
+    });
+  }
 
   // 시즌 종료 프랜차이즈 지수(0~100) 및 5단계 보호 등급 재평가
   reevaluateLeagueFranchiseProtectionInPlace(next);
 
   const nextSeasonNum = next.season + 1;
   next.season = nextSeasonNum;
-  next.currentDate = `${nextSeasonNum}-01-01`;
-  // 게임 내 현재 날짜(YYYY-01-01)와 생년월일 기준으로 전원 만 나이 재동기화 (시즌 전환 중복 증가 원천 차단)
+  next.currentDate = enterOffseasonFirst ? `${nextSeasonNum}-01-05` : `${nextSeasonNum}-01-01`;
+  // 게임 내 현재 날짜와 생년월일 기준으로 전원 만 나이 재동기화 (시즌 전환 중복 증가 원천 차단)
   syncAllAgesToDateInPlace(next, next.currentDate);
   next.draftClassYear = nextSeasonNum + 1;
   next.scheduleSource = 'PROJECTED';
@@ -4998,11 +5250,13 @@ export function advanceToNextSeason(career: CareerSave): {
   }
   next.gamesPlayed = 0;
   next.currentSeriesIndex = 0;
-  next.phase = 'REGULAR_SEASON';
+  next.phase = enterOffseasonFirst ? 'OFFSEASON' : 'REGULAR_SEASON';
+  next.offseasonRolledOverSeason = enterOffseasonFirst ? nextSeasonNum : undefined;
+  next.lastCompletedSeasonSettlement = preservedSettlement;
   next.previousStandingsRanks = undefined;
   next.faCompetition = undefined;
-  next.offseasonStep = undefined;
-  next.offseasonStep8 = undefined;
+  next.offseasonStep = enterOffseasonFirst ? 'AWARDS_AND_EVAL' : undefined;
+  next.offseasonStep8 = enterOffseasonFirst ? 'SETTLEMENT' : undefined;
   next.completedOffseasonSteps8 = [];
   next.pendingAwardsCeremonySeason = null;
   next.legendTradeBlockSeason = undefined;
@@ -5133,10 +5387,14 @@ export function advanceToNextSeason(career: CareerSave): {
     if (chosen) next.otherClubSponsors[tid] = chosen.name;
   }
 
-  // Fresh Owner Evaluation goal for the new season
-  const prevTrust = next.ownerEval?.ownerTrust ?? 68;
-  next.ownerEval = buildInitialOwnerEval(next.playerTeamId, next.season);
-  next.ownerEval.ownerTrust = Math.max(40, Math.min(95, prevTrust));
+  // Fresh Owner Evaluation goal for the new season (오프시즌 우선 진입 시에는 직전 시즌 구단주 평가를 2단계 확인용으로 보존)
+  if (enterOffseasonFirst && preservedOwnerEvalForOffseason) {
+    next.ownerEval = preservedOwnerEvalForOffseason;
+  } else {
+    const prevTrust = next.ownerEval?.ownerTrust ?? 68;
+    next.ownerEval = buildInitialOwnerEval(next.playerTeamId, next.season);
+    next.ownerEval.ownerTrust = Math.max(40, Math.min(95, prevTrust));
+  }
 
   next.postseason = {
     active: false,
@@ -5465,8 +5723,15 @@ export function advanceToNextSeason(career: CareerSave): {
     }
 
     // 오프시즌 미계약 FA 선수(소속팀 이탈 상태)는 타 구단 또는 원소속 구단과 개막 전 최종 계약 체결
-    // 타 구단도 동일한 경쟁균형세 상한·하한 및 연속 초과 리스크·구단 선수단 정원(68명)을 반영해 영입 판단
+    // 단, enterOffseasonFirst(다음 시즌 먼저 전환 후 오프시즌 단장실 진입)에서는 FA 시장 협상을 위해 그대로 유지
     if (p.rosterTier === 'FA') {
+      if (enterOffseasonFirst) {
+        if (p.category !== '국내') {
+          p.rosterTier = '제외후보';
+          detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
+        }
+        continue;
+      }
       // 외국인·아시아쿼터 계약 만료 선수는 국내 FA 스윕으로 재영입하지 않음 (외국인 4명 위반 방지)
       if (p.category !== '국내') {
         p.rosterTier = '제외후보';
@@ -5824,7 +6089,10 @@ export function advanceToNextSeason(career: CareerSave): {
   }
 
   // AI 9개 구단 새 시즌 개막 외국인(정확히 3명)·아시아쿼터(정확히 1명) 정원 정합성 보정
-  reconcileAiForeignSlotsInPlace(next, rng, nextSeasonNum, `${nextSeasonNum}-03-10`);
+  // (enterOffseasonFirst 모드에서는 오프시즌 단장실 종료 후 개막 승인 시점에 실행)
+  if (!enterOffseasonFirst) {
+    reconcileAiForeignSlotsInPlace(next, rng, nextSeasonNum, `${nextSeasonNum}-03-10`);
+  }
 
   // Ensure every team starts the new season with a complete 9-man lineup, 5-man rotation, and healthy bullpen (deduplicated)
   const fallbackHitterPositions: Position[] = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'];
@@ -6462,14 +6730,28 @@ export function advanceToNextSeason(career: CareerSave): {
     }
   }
 
-  pushNews(next, {
-    date: `${next.season}-03-01`,
-    category: '경기·시리즈',
-    headline: `[${next.season} KBO 개막] 전 구단 새 시즌 출격 · 드래프트 1순위 ${reverseOrder[0]}`,
-    body: `${next.season}시즌 정규리그가 개막합니다. ${KBO_TEAMS[next.playerTeamId].name} 목표: ${next.ownerEval.targetRankLabel}${dischargedList.length > 0 ? ` · 상무 전역 복귀: ${dischargedList.join(', ')}` : ''}`,
-    teamId: next.playerTeamId,
-    isHighlight: true,
-  });
+  if (enterOffseasonFirst) {
+    // 새 시즌 오프시즌 단장실 개장: 만료 FA 선수 공시 및 새 시즌 FA 시장 동기화
+    releaseExpiredFaPlayersToMarket(next, `${next.season}-01-05`);
+    syncFaCompetitionMarketInPlace(next, `${next.season}-01-05`);
+    pushNews(next, {
+      date: `${next.season}-01-05`,
+      category: '경기·시리즈',
+      headline: `[${next.season}시즌 돌입] 새 연도 전환 완료 · ${next.season} 오프시즌 단장실 개장!`,
+      body: `${finishedSeasonNum}시즌 결산과 연도 전환이 완료되어 ${next.season}시즌 스토브리그(오프시즌 단장실)에 돌입합니다.${dischargedList.length > 0 ? ` · 상무 전역 복귀: ${dischargedList.join(', ')}` : ''}`,
+      teamId: next.playerTeamId,
+      isHighlight: true,
+    });
+  } else {
+    pushNews(next, {
+      date: `${next.season}-03-01`,
+      category: '경기·시리즈',
+      headline: `[${next.season} KBO 개막] 전 구단 새 시즌 출격 · 드래프트 1순위 ${reverseOrder[0]}`,
+      body: `${next.season}시즌 정규리그가 개막합니다. ${KBO_TEAMS[next.playerTeamId].name} 목표: ${next.ownerEval.targetRankLabel}${dischargedList.length > 0 ? ` · 상무 전역 복귀: ${dischargedList.join(', ')}` : ''}`,
+      teamId: next.playerTeamId,
+      isHighlight: true,
+    });
+  }
 
   next.transactionLogs.unshift({
     id: `tx-newseason-${next.season}`,

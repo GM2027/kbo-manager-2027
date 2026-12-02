@@ -11,6 +11,7 @@ import {
 import { KBO_TEAMS } from '../data/kboTeams';
 import { getOffseason8StepReadiness, OFFSEASON_8_STEPS } from '../engine/leagueLifeEngine';
 import { getCurrentCareerDate } from '../engine/salaryCapEngine';
+import { enterNextSeasonOffseason } from '../engine/transactions';
 import { CareerSave } from '../types/kbo';
 import { OffseasonFlowPanel } from './OffseasonFlowPanel';
 import { SecondaryDraftPanel } from './SecondaryDraftPanel';
@@ -102,6 +103,66 @@ export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
     );
   }
 
+  const isRolledOver = career.offseasonRolledOverSeason === career.season;
+  const openingSeasonNum = isRolledOver ? career.season : career.season + 1;
+  const awardsSeasonNum = isRolledOver ? career.season - 1 : career.season;
+
+  // 시즌 종료 직후 아직 다음 시즌으로 연도 전환 전이라면 먼저 다음 시즌으로 넘어가도록 안내
+  if (!isRolledOver) {
+    return (
+      <div className="space-y-4">
+        <div className="team-banner-grad rounded-xl p-6 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="p-2 rounded-lg bg-white/15 border border-white/25 shrink-0">
+              <TeamLogo teamId={career.playerTeamId} size="md" />
+            </div>
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white/15 border border-white/25 text-[11px] font-bold text-white">
+                <CalendarClock className="w-3.5 h-3.5" />
+                <span>{career.season}시즌 종료 · 차기 시즌 전환 대기</span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black text-white mt-1 tracking-tight">
+                {career.season + 1}시즌으로 먼저 넘어간 후 오프시즌 단장실 시작
+              </h1>
+              <p className="text-xs text-white/85 mt-1">
+                {readiness.awardsCeremonyPending
+                  ? `${career.season} KBO 공식 시상식을 먼저 확인 완료하면 자동으로 ${career.season + 1}시즌으로 전환되어 오프시즌 단장실이 열립니다.`
+                  : `먼저 ${career.season + 1}시즌으로 연도·나이·은퇴·계약 만료 정산을 진행한 뒤 ${career.season + 1} 오프시즌 단장실에서 FA·연봉 협상·전력 보강을 진행합니다.`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {readiness.awardsCeremonyPending ? (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('awards')}
+                className="px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow cursor-pointer"
+              >
+                <Trophy className="w-4 h-4" />
+                <span>{career.season} KBO 시상식 확인하러 가기</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  const { nextCareer, backupSnapshot } = enterNextSeasonOffseason(career);
+                  onUpdateCareer(nextCareer, backupSnapshot);
+                }}
+                className="px-5 py-2.5 rounded-lg bg-white text-slate-900 hover:bg-slate-100 text-xs font-black flex items-center gap-1.5 shadow cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4 text-indigo-600" />
+                <span>{career.season + 1}시즌으로 넘어가기 (오프시즌 단장실 시작)</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* 오프시즌 전용 단장실 헤더 배너 (구단 팀컬러 적용) */}
@@ -115,14 +176,14 @@ export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
               <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white/15 border border-white/25 text-[11px] font-bold text-white">
                 <CalendarClock className="w-3.5 h-3.5" />
                 <span>
-                  {career.season}–{career.season + 1} 스토브리그 · {currentDate.displayDate}
+                  {openingSeasonNum} 스토브리그 · {currentDate.displayDate}
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-white mt-1 tracking-tight">
-                {teamInfo.name} 오프시즌 단장실
+                {teamInfo.name} {openingSeasonNum} 오프시즌 단장실
               </h1>
               <p className="text-xs text-white/85 mt-0.5">
-                오프시즌 필수 업무를 모두 완료하고 단장 최종 개막 승인을 마쳐야 {career.season + 1} 시즌 정규경기를 시작할 수 있습니다.
+                오프시즌 필수 업무를 모두 완료하고 단장 최종 개막 승인을 마쳐야 {openingSeasonNum} 시즌 정규경기를 시작할 수 있습니다.
               </p>
             </div>
           </div>
@@ -131,10 +192,10 @@ export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('awards')}
-              className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-xs"
+              className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-xs cursor-pointer"
             >
               <Trophy className="w-3.5 h-3.5" />
-              <span>{career.season} KBO 시상식 보기</span>
+              <span>{awardsSeasonNum} KBO 시상식 보기</span>
             </button>
           </div>
         </div>
@@ -151,7 +212,7 @@ export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
                 )}
                 <span>
                   {readiness.canApproveNextSeason
-                    ? `오프시즌 필수 업무 완료 — 8단계에서 ${career.season + 1}시즌 개막 최종 승인이 가능합니다!`
+                    ? `오프시즌 필수 업무 완료 — 8단계에서 ${openingSeasonNum}시즌 개막 최종 승인이 가능합니다!`
                     : `정규시즌 경기 잠금 중 — 필수 업무 ${readiness.requiredCompletedCount}/${readiness.requiredTotalCount}단계 완료`}
                 </span>
               </span>

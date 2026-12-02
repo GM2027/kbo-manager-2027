@@ -4,6 +4,7 @@ import { KBO_TEAMS } from '../data/kboTeams';
 import {
   applyAutoRecommendedProtection,
   autoCompleteSecondaryDraft,
+  getSecondaryDraftReferenceSeason,
   getUnprotectedSecondaryDraftPool,
   initSecondaryDraftState,
   isSecondaryDraftProtectEligible,
@@ -37,7 +38,7 @@ export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
   const [roleFilter, setRoleFilter] = useState<'전체' | PlayerRole>('전체');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const isHeld = isSecondaryDraftSeason(career.season);
+  const isHeld = isSecondaryDraftSeason(getSecondaryDraftReferenceSeason(career));
   const sd =
     career.secondaryDraft && career.secondaryDraft.season === career.season
       ? career.secondaryDraft

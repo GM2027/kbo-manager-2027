@@ -2620,6 +2620,11 @@ export function negotiateDomesticSalary(
     const yearsRem = Math.max(1, p.contract.yearsRemaining);
     p.contract.annualSalary = Number(offeredAnnualBillion.toFixed(2));
     p.contract.years = Math.max(1, yearsRem);
+    p.contract.yearsRemaining = yearsRem;
+    if (next.offseasonRolledOverSeason === next.season) {
+      p.contract.startSeason = next.season;
+      p.contract.endSeason = next.season + yearsRem - 1;
+    }
     p.contract.totalValue = Number((offeredAnnualBillion * yearsRem + (p.contract.signingBonus ?? 0)).toFixed(2));
     p.contract.status = '확정';
     p.salaryNegotiationStatus = '협상완료';
@@ -2632,7 +2637,7 @@ export function negotiateDomesticSalary(
     if (p.dissatisfaction < 50) p.tradeRequested = false;
     next.transactionLogs.unshift({
       id: `tx-sal-${Date.now()}`,
-      date: `${next.season}-12-20`,
+      date: next.currentDate ?? `${next.season}-01-22`,
       type: '계약',
       teamId: next.playerTeamId,
       summary: `연봉 협상 타결: ${p.name} 연봉 ${offeredAnnualBillion.toFixed(2)}억 원 (요구 ${demand.toFixed(2)}억)`,

@@ -2952,6 +2952,39 @@ export interface CareerSave {
   /** 간소화 8단계 오프시즌 진행 상태 (단장 승인 전 자동 개막 금지) */
   offseasonStep8?: OffseasonStep8;
   completedOffseasonSteps8?: OffseasonStep8[];
+  /** 다음 시즌(YYYY)으로 연도 전환을 먼저 마친 뒤 해당 시즌의 오프시즌 단장실을 진행 중인 시즌 연도 */
+  offseasonRolledOverSeason?: number;
+  /** 연도 전환 직전 완료된 직전 시즌의 결산 요약(오프시즌 단장실 1단계 표시용) */
+  lastCompletedSeasonSettlement?: {
+    season: number;
+    myRank: number | null;
+    myWins: number;
+    myLosses: number;
+    myDraws: number;
+    championTeamId: TeamId | null;
+    seasonRevenueBillion: number;
+    seasonExpenseBillion: number;
+    topBatters: {
+      playerId: string;
+      name: string;
+      position: Position;
+      nationality?: string;
+      avg: string;
+      hr: number;
+      rbi: number;
+    }[];
+    topPitchers: {
+      playerId: string;
+      name: string;
+      position: Position;
+      nationality?: string;
+      era: string;
+      w: number;
+      l: number;
+      sv: number;
+      ip: string;
+    }[];
+  };
   /** 해당 오프시즌에 AI 타 구단 오프시즌 업무가 동기화된 시즌 연도 */
   aiOffseasonProcessedSeason?: number;
   aiPostingProcessedSeason?: number;
