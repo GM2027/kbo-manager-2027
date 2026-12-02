@@ -65,7 +65,8 @@ import {
   simulateNextRegularSeries,
 } from '../engine/simulator';
 import { computeStandings } from '../engine/stats';
-import { acknowledgeChampionEvent } from '../engine/transactions';
+import { acknowledgeChampionEvent, convertDevelopmentalPlayer } from '../engine/transactions';
+import { checkDevelopmentalConversionEligibility } from '../engine/developmentalEngine';
 import { getRookieDraftScheduleInfo } from '../engine/calendarEngine';
 import { getCurrentCareerDate, getDraftPickingTeamForSlot } from '../engine/salaryCapEngine';
 import { CareerSummaryItem, getLastSaveError, saveManualCareer } from '../storage/careerStorage';
@@ -2386,7 +2387,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </div>
                   )}
 
-                  {/* #9: Season-Start Coach Developmental Recruit & Official Conversion Banner */}
+                  {/* #9: Season-Start GM Developmental Recruit & Official Conversion Banner */}
                   {coachDevAdvice &&
                     (coachDevAdvice.recruitRecommendations.length > 0 ||
                       coachDevAdvice.conversionRecommendations.length > 0) && (
@@ -2394,14 +2395,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="font-extrabold text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5">
                             <Sparkles className="w-4 h-4" />
-                            <span>{career.season}시즌 개막 코치 추천: 육성선수 영입 · 정식선수 전환</span>
+                            <span>{career.season}시즌 단장 육성선수 관리: 영입 · 정식선수 전환</span>
                           </div>
                           <button
                             type="button"
                             onClick={() => setActiveTab('roster')}
-                            className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:underline"
+                            className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer"
                           >
-                            전체 육성 명단 보기
+                            전체 육성 명단·관리 보기
                           </button>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -2412,7 +2413,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             >
                               <div className="min-w-0">
                                 <div className="font-bold truncate">
-                                  [영입 추천] {candidate.name} ({candidate.position} · {candidate.ability}/{candidate.potential} ·{' '}
+                                  [영입 후보] {candidate.name} ({candidate.position} · {candidate.ability}/{candidate.potential} ·{' '}
                                   {formatKrwBillionKorean(candidate.signingCostBillion)})
                                 </div>
                                 <div className="text-[11px] text-slate-500 truncate">{reason}</div>
@@ -2435,28 +2436,64 @@ export const Dashboard: React.FC<DashboardProps> = ({
                                     );
                                   }
                                 }}
-                                className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] shrink-0"
+                                className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] shrink-0 cursor-pointer"
                               >
                                 육성 영입
                               </button>
                             </div>
                           ))}
-                          {coachDevAdvice.conversionRecommendations.slice(0, 2).map(({ player, reason }) => (
-                            <div
-                              key={player.id}
-                              className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
-                            >
-                              <div className="min-w-0">
-                                <div className="font-bold truncate">
-                                  [코치 자동 전환 후보] {player.name} ({player.position} · {player.ability}/{player.potential})
+                          {coachDevAdvice.conversionRecommendations.slice(0, 2).map(({ player, reason }) => {
+                            const audit = checkDevelopmentalConversionEligibility(
+                              career,
+                              player.id,
+                              career.playerTeamId
+                            );
+                            return (
+                              <div
+                                key={player.id}
+                                className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-bold truncate">
+                                    [정식 전환 검토] {player.name} ({player.position} · {player.ability}/{player.potential})
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 truncate">{reason}</div>
                                 </div>
-                                <div className="text-[11px] text-slate-500 truncate">{reason}</div>
+                                <button
+                                  type="button"
+                                  disabled={!audit.eligible}
+                                  title={
+                                    audit.eligible
+                                      ? `정식선수(2군)로 전환합니다. (${audit.draftAuditNote})`
+                                      : audit.reasons.join(' / ')
+                                  }
+                                  onClick={() => {
+                                    try {
+                                      const nextCareer = convertDevelopmentalPlayer(career, player.id);
+                                      onUpdateCareer(nextCareer);
+                                      const conv = nextCareer.players[player.id];
+                                      handleNotify(
+                                        `${player.name} 선수를 정식선수(2군 · #${conv?.uniformNumber ?? '-'})로 전환했습니다!`,
+                                        'success'
+                                      );
+                                    } catch (err) {
+                                      handleNotify(
+                                        err instanceof Error ? err.message : '정식선수 전환 실패',
+                                        'error'
+                                      );
+                                    }
+                                  }}
+                                  className={`px-2.5 py-1 rounded font-bold text-[11px] shrink-0 ${
+                                    audit.eligible
+                                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                                      : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                                  }`}
+                                >
+                                  {audit.eligible ? '정식 전환' : !audit.isAfterMay1 ? '5/1 이후' : '정원 초과'}
+                                </button>
                               </div>
-                              <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] shrink-0">
-                                코치 자동 판정
-                              </span>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     )}

@@ -6364,7 +6364,7 @@ export function recruitDevelopmentalCandidate(
     date: getCareerCurrentIsoDate(next),
     category: '이적·계약',
     headline: `[육성선수 영입] ${KBO_TEAMS[teamId].shortName}, ${cand.originNote} 출신 ${newPlayer.name}(${newPlayer.position}) 영입`,
-    body: `코칭스태프 추천으로 육성선수 ${newPlayer.name}(${newPlayer.age}세, 잠재력 ${newPlayer.potential}, 등번호 #${devNum}) 선수가 입단했습니다.`,
+    body: `구단 단장 결정으로 육성선수 ${newPlayer.name}(${newPlayer.age}세, 잠재력 ${newPlayer.potential}, 등번호 #${devNum}) 선수가 입단했습니다.`,
     teamId,
   });
 

@@ -3389,11 +3389,13 @@ export function releaseDevelopmentalPlayer(
   p.rosterTier = 'FA';
   p.formerTeamId = teamId;
   p.gameDayActive = false;
+  p.uniformNumber = undefined;
   p.contract = {
     ...p.contract,
     status: '만료',
+    annualSalary: 0,
     yearsRemaining: 0,
-    note: `${isoDate} 육성선수 자유 방출`,
+    note: `${isoDate} 단장 결정 육성선수 자유 방출`,
   };
   const t = next.teams[teamId];
   t.lineupOrder = t.lineupOrder.filter((id) => id !== playerId);
@@ -3401,13 +3403,41 @@ export function releaseDevelopmentalPlayer(
   t.rotationOrder = t.rotationOrder.filter((id) => id !== playerId);
   t.bullpenOrder = t.bullpenOrder.filter((id) => id !== playerId);
 
+  next.releasedPlayersTracker = [
+    {
+      id: `rel-gm-dev-${next.season}-${p.id}-${Date.now()}`,
+      playerId: p.id,
+      permanentId: p.permanentId,
+      playerName: p.name,
+      position: p.position,
+      age: p.age,
+      ability: p.ability,
+      releasedFromTeamId: teamId,
+      releasedSeason: next.season,
+      releasedDate: isoDate,
+      status: '자유계약(무적)' as const,
+      currentTeamLabel: '무소속 (FA)',
+      statusUpdatedDate: isoDate,
+      note: `단장 결정 육성선수 자유 방출 (${p.ability}/${p.potential} · 위약금 없음)`,
+    },
+    ...(next.releasedPlayersTracker ?? []),
+  ].slice(0, 160);
+
   next.transactionLogs.unshift({
     id: `tx-dev-rel-${Date.now()}`,
     date: isoDate,
     type: '육성',
     teamId,
     summary: `육성선수 자유 방출: ${p.name} (${p.position} · 위약금 없음)`,
-    detail: '육성선수 규정상 정식 68인 정원 및 구단 자금 부담 없이 자유 방출 완료',
+    detail: '단장 결정으로 육성선수 규정상 정식 68인 정원 및 구단 자금 부담 없이 자유 방출 완료',
+  });
+
+  pushNews(next, {
+    date: isoDate,
+    category: '이적·계약',
+    headline: `[육성선수 방출] ${KBO_TEAMS[teamId].shortName}, 육성선수 ${p.name} 자유 방출`,
+    body: `${KBO_TEAMS[teamId].name} 단장 결정으로 육성선수 ${p.name}(${p.position} · ${p.age}세)을 위약금 없이 자유 방출했습니다.`,
+    teamId,
   });
 
   next.updatedAt = new Date().toISOString();

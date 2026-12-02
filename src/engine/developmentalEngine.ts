@@ -293,17 +293,17 @@ export function applyDevelopmentalConversionInPlace(
 }
 
 /**
- * 전체 10개 구단(유저 구단 포함)의 육성선수를 코칭스태프가 자동 평가하여
+ * AI 구단의 육성선수를 코칭스태프가 자동 평가하여
  * 정식선수(2군) 전환 계약 및 위약금 없는 자동 방출을 처리합니다.
+ * - 유저 구단(career.playerTeamId)은 단장이 직접 영입·정식전환·방출을 결정하므로
+ *   기본값(includeUserClub = false)에서는 자동 전환·자동 방출을 실행하지 않습니다.
+ * - 단, 1군 라인업/엔트리 육성선수 출전 차단 규정은 전 10개 구단에 동일하게 적용합니다.
  * - KBO 규약 준수: 5월 1일 이후 전환, 정식 정원 68명 미만, 육성선수 1군 출전 불가
- * - 코칭스태프 판단 기준:
- *   1) 자동 정식선수 계약: 능력치 66 이상 또는 (능력치 63 이상 & 잠재력 76 이상 & 23세 이하) 또는 실전 활약 우수
- *   2) 자동 방출(위약금 없음): 시즌 중반(36경기 이후) 또는 오프시즌 기준 성장 정체(26세+ 능력치 60 이하 & 잠재력 65 이하, 28세+ 능력치 62 이하, 24세+ 능력치 55 이하 & 잠재력 62 이하)
  */
 export function processCoachDevelopmentalDecisionsInPlace(
   next: CareerSave,
   getRetiredNumbers: (career: CareerSave, teamId: TeamId) => number[],
-  includeUserClub: boolean = true
+  includeUserClub: boolean = false
 ): { converted: Array<{ teamId: TeamId; playerId: string; playerName: string; newNumber: number }>; released: Array<{ teamId: TeamId; playerId: string; playerName: string }> } {
   const win = isDevelopmentalConversionWindowOpen(next);
   const converted: Array<{ teamId: TeamId; playerId: string; playerName: string; newNumber: number }> = [];
@@ -313,9 +313,7 @@ export function processCoachDevelopmentalDecisionsInPlace(
     (next.gamesPlayed >= 36 && next.gamesPlayed % 12 === 0);
 
   for (const tid of TEAM_IDS) {
-    if (!includeUserClub && tid === next.playerTeamId) continue;
-
-    // 1. 1군 로스터/라인업에 육성선수가 잘못 포함되지 않도록 전 구단 동일 차단
+    // 1. 1군 로스터/라인업에 육성선수가 잘못 포함되지 않도록 전 10개 구단 동일 차단
     const t = next.teams[tid];
     const devIds = new Set(
       Object.values(next.players)
@@ -331,6 +329,9 @@ export function processCoachDevelopmentalDecisionsInPlace(
         if (next.players[id]) next.players[id].gameDayActive = false;
       }
     }
+
+    // 유저 구단은 단장이 직접 육성선수 정식전환·방출을 관리 (코치 자동 실행 금지)
+    if (!includeUserClub && tid === next.playerTeamId) continue;
 
     const headCoachName =
       next.coaches?.[tid]?.find((c) => c.role === '감독')?.name ??
@@ -484,11 +485,12 @@ export function processCoachDevelopmentalDecisionsInPlace(
 }
 
 /**
- * 전체 10개 구단(AI 구단 + 유저 구단)에 동일한 코칭스태프 육성선수 자동 관리 규칙을 적용합니다.
+ * AI 9개 구단의 육성선수 자동 관리 규칙(정식전환·방출)을 적용하고,
+ * 유저 구단은 1군 육성선수 출전 차단 규정만 검사합니다. (유저 구단 육성선수는 단장이 직접 관리)
  */
 export function processAiClubsDevelopmentalRules(
   next: CareerSave,
   getRetiredNumbers: (career: CareerSave, teamId: TeamId) => number[]
 ): void {
-  processCoachDevelopmentalDecisionsInPlace(next, getRetiredNumbers, true);
+  processCoachDevelopmentalDecisionsInPlace(next, getRetiredNumbers, false);
 }

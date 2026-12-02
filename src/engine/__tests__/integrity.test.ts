@@ -4540,27 +4540,29 @@ function runAllTests() {
     );
   }
 
-  // 60. 코칭스태프 육성선수 자동 정식계약·자동 방출 + 고해상도 10개 구단 로고 + 이벤트 애니메이션 1회 재생 키
+  // 60. 유저 구단 육성선수 단장 직접 관리(코치 자동 전환·방출 비활성) + AI 구단 자동 관리 + 고해상도 10개 구단 로고 + 이벤트 애니메이션 1회 재생 키
   {
     const devCareer = createNewCareer({ teamId: 'LG', gmName: '단장', seed: 6001 });
     devCareer.phase = 'REGULAR_SEASON';
     devCareer.gamesPlayed = 48; // 5월 1일 이후 & 36경기 이상 (12의 배수)
     devCareer.currentSeriesIndex = 16;
 
-    // 68인 정식 정원이 가득 찬 경우 1자리 확보
-    const lgOfficial60 = Object.values(devCareer.players).filter(
-      (p) => p.teamId === 'LG' && (p.rosterTier === '1군' || p.rosterTier === '2군')
-    );
-    if (lgOfficial60.length >= KBO_OFFICIAL_ROSTER_LIMIT) {
-      const slotCand = lgOfficial60.find((p) => p.rosterTier === '2군' && p.category === '국내')!;
-      slotCand.rosterTier = 'FA';
+    // 68인 정식 정원이 가득 찬 경우 LG 및 AI 구단(삼성) 1자리 확보
+    for (const checkTid of ['LG', '삼성'] as const) {
+      const clubOfficial60 = Object.values(devCareer.players).filter(
+        (p) => p.teamId === checkTid && (p.rosterTier === '1군' || p.rosterTier === '2군')
+      );
+      if (clubOfficial60.length >= KBO_OFFICIAL_ROSTER_LIMIT) {
+        const slotCand = clubOfficial60.find((p) => p.rosterTier === '2군' && p.category === '국내')!;
+        slotCand.rosterTier = 'FA';
+      }
     }
 
     // 유저 구단(LG)에 우수 육성선수 1명 + 성장 정체 육성선수 1명 배치
     const devPlayers = Object.values(devCareer.players).filter(
       (p) => p.teamId === 'LG' && p.rosterTier === '육성'
     );
-    assert.ok(devPlayers.length >= 2, 'LG must have at least 2 developmental players for coach auto-decision test');
+    assert.ok(devPlayers.length >= 2, 'LG must have at least 2 developmental players for GM-control test');
     const starDev = devPlayers[0];
     const stagnantDev = devPlayers[1];
     starDev.ability = 68;
@@ -4570,27 +4572,56 @@ function runAllTests() {
     stagnantDev.ability = 56;
     stagnantDev.potential = 61;
 
-    const beforeCash = devCareer.finances.cashBalanceBillion;
-    const outcome = processCoachDevelopmentalDecisionsInPlace(
+    // AI 구단(삼성)에도 우수 육성선수 1명 + 성장 정체 육성선수 1명 배치
+    const aiDevPlayers = Object.values(devCareer.players).filter(
+      (p) => p.teamId === '삼성' && p.rosterTier === '육성'
+    );
+    assert.ok(aiDevPlayers.length >= 2, 'AI club must have at least 2 developmental players');
+    const aiStarDev = aiDevPlayers[0];
+    const aiStagnantDev = aiDevPlayers[1];
+    aiStarDev.ability = 68;
+    aiStarDev.potential = 79;
+    aiStarDev.age = 21;
+    aiStagnantDev.age = 27;
+    aiStagnantDev.ability = 56;
+    aiStagnantDev.potential = 61;
+
+    // 기본(유저 구단 제외) 코치 자동 평가 실행: 유저 구단(LG)은 절대 건드리지 않고 AI 구단만 자동 처리
+    const aiOutcome = processCoachDevelopmentalDecisionsInPlace(
       devCareer,
-      getTeamRetiredNumbers,
-      true
+      getTeamRetiredNumbers
+    );
+    assert.equal(
+      aiOutcome.converted.some((c) => c.teamId === 'LG'),
+      false,
+      'Coaches must NOT auto-convert user club developmental players'
+    );
+    assert.equal(
+      aiOutcome.released.some((r) => r.teamId === 'LG'),
+      false,
+      'Coaches must NOT auto-release user club developmental players'
+    );
+    assert.equal(devCareer.players[starDev.id].rosterTier, '육성', 'User club ready developmental player must remain 육성 until GM converts');
+    assert.equal(devCareer.players[stagnantDev.id].rosterTier, '육성', 'User club stagnant developmental player must remain 육성 until GM releases');
+    assert.ok(
+      aiOutcome.converted.some((c) => c.teamId === '삼성' && c.playerId === aiStarDev.id),
+      'AI clubs must continue auto-converting ready developmental players'
+    );
+    assert.ok(
+      aiOutcome.released.some((r) => r.teamId === '삼성' && r.playerId === aiStagnantDev.id),
+      'AI clubs must continue auto-releasing stagnant developmental players'
     );
 
+    // 단장이 직접 정식선수 전환 + 자유 방출(위약금 0) 수행 검증
+    const beforeCash = devCareer.finances.cashBalanceBillion;
+    const afterGmConv = convertDevelopmentalPlayer(devCareer, starDev.id);
+    assert.equal(afterGmConv.players[starDev.id].rosterTier, '2군', 'GM-converted developmental player must move to 2군');
+    const { nextCareer: afterGmRel } = releaseDevelopmentalPlayer(afterGmConv, stagnantDev.id);
+    assert.equal(afterGmRel.players[stagnantDev.id].rosterTier, 'FA', 'GM-released developmental player must move to FA');
+    assert.equal(afterGmRel.finances.cashBalanceBillion, beforeCash, 'GM-releasing developmental player must incur zero buyout penalty');
     assert.ok(
-      outcome.converted.some((c) => c.teamId === 'LG' && c.playerId === starDev.id),
-      'Coaches must auto-convert ready developmental player on user club into official 2군 player'
-    );
-    assert.equal(devCareer.players[starDev.id].rosterTier, '2군', 'Converted developmental player must move to 2군');
-    assert.ok(
-      outcome.released.some((r) => r.teamId === 'LG' && r.playerId === stagnantDev.id),
-      'Coaches must auto-release stagnant developmental player on user club'
-    );
-    assert.equal(devCareer.players[stagnantDev.id].rosterTier, 'FA', 'Auto-released developmental player must move to FA');
-    assert.equal(devCareer.finances.cashBalanceBillion, beforeCash, 'Auto-releasing developmental player must incur zero buyout penalty');
-    assert.ok(
-      (devCareer.releasedPlayersTracker ?? []).some((r) => r.playerId === stagnantDev.id),
-      'Auto-released developmental player must be recorded in releasedPlayersTracker'
+      (afterGmRel.releasedPlayersTracker ?? []).some((r) => r.playerId === stagnantDev.id),
+      'GM-released developmental player must be recorded in releasedPlayersTracker'
     );
 
     // 10개 구단 고해상도 로고(/logos/hd/*.svg 또는 512px+ *.png, 쿼리 파라미터 허용) 확인

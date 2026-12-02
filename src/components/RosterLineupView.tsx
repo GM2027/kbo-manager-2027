@@ -65,7 +65,9 @@ import {
   autoRebalanceUserClubRoster,
   callUpPlayer,
   computeRecommendedTrainingFocus,
+  convertDevelopmentalPlayer,
   demotePlayer,
+  releaseDevelopmentalPlayer,
   releaseForeignPlayer,
   reorderBullpen,
   reorderLineupOrder,
@@ -180,6 +182,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   const [labPlayerId, setLabPlayerId] = useState<string>('');
   const [labProgramId, setLabProgramId] = useState<PlayerLabProgramId>('NEW_PITCH');
   const [labPitchType, setLabPitchType] = useState<PitchTypeName>('스위퍼');
+  const [confirmReleaseDevId, setConfirmReleaseDevId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selectedPlayer) return;
@@ -367,6 +370,44 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
       );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : '육성선수 영입 오류');
+    }
+  };
+
+  const handleConvertDevPlayer = (playerId: string) => {
+    try {
+      setNotice(null);
+      setConfirmReleaseDevId(null);
+      const next = convertDevelopmentalPlayer(career, playerId);
+      onUpdateCareer(next);
+      const converted = next.players[playerId];
+      if (selectedPlayer?.id === playerId && converted) {
+        setSelectedPlayer(converted);
+      }
+      setNotice(
+        `${converted?.name ?? '육성선수'} 선수를 정식선수(2군 · #${converted?.uniformNumber ?? '-'})로 전환했습니다.`
+      );
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : '정식선수 전환 오류');
+    }
+  };
+
+  const handleReleaseDevPlayer = (playerId: string) => {
+    if (confirmReleaseDevId !== playerId) {
+      setConfirmReleaseDevId(playerId);
+      return;
+    }
+    try {
+      setNotice(null);
+      setConfirmReleaseDevId(null);
+      const targetName = career.players[playerId]?.name ?? '육성선수';
+      const { nextCareer, backupSnapshot } = releaseDevelopmentalPlayer(career, playerId);
+      onUpdateCareer(nextCareer, backupSnapshot);
+      if (selectedPlayer?.id === playerId) {
+        setSelectedPlayer(null);
+      }
+      setNotice(`${targetName} 육성선수를 위약금 없이 자유 방출했습니다.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : '육성선수 방출 오류');
     }
   };
 
@@ -1766,7 +1807,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   </span>
                   <span className="text-slate-400">·</span>
                   <span className="text-indigo-700 dark:text-indigo-300 font-semibold">
-                    육성선수 {quota.developmentalCount}명 (코칭스태프 자동 정식계약 · 자동 방출 관리 · 1군 출전 불가)
+                    육성선수 {quota.developmentalCount}명 (단장 직접 영입 · 정식전환 · 자유방출 관리 · 1군 출전 불가)
                   </span>
                   <span className="text-slate-400">·</span>
                   <span className="text-slate-600 dark:text-slate-300">
@@ -1799,8 +1840,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                     }`}
                   >
                     {quota.isConversionWindowOpen
-                      ? `코치 자동 정식전환 가동 중 (5/1 이후 · ${quota.currentDateIso})`
-                      : `정식 전환 5월 1일 개시 대기 · 코치 자동평가 (현재 ${quota.currentDateIso})`}
+                      ? `단장 정식선수 전환 가능 (5/1 이후 · ${quota.currentDateIso})`
+                      : `정식 전환 5월 1일 개시 예정 · 단장 직접 관리 (현재 ${quota.currentDateIso})`}
                   </span>
                 </div>
               </div>
@@ -1872,105 +1913,180 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
             </div>
           )}
 
-          {/* #9: Season-Start Coach Developmental Player Recruitment & Official Conversion Recommendations */}
-          {(coachDevAdvice.recruitRecommendations.length > 0 ||
-            coachDevAdvice.conversionRecommendations.length > 0) && (
-            <div className="border border-indigo-500/40 bg-indigo-50/40 dark:bg-indigo-950/15 rounded-md p-3.5 space-y-3 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-extrabold text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{career.season}시즌 코칭스태프 추천: 육성선수 영입 · 정식선수 전환</span>
-                </div>
-                <span className="text-[11px] text-slate-500">{coachDevAdvice.coachName}</span>
-              </div>
+          {/* #9: GM Direct Developmental Player Recruitment, Official Conversion & Release Panel */}
+          {(() => {
+            const unsignedMarket = (career.developmentalMarket ?? []).filter((c) => !c.signed);
+            const coachRecMap = new Map(
+              coachDevAdvice.recruitRecommendations.map((r) => [r.candidate.id, r.reason])
+            );
+            const coachConvMap = new Map(
+              coachDevAdvice.conversionRecommendations.map((r) => [r.player.id, r.reason])
+            );
+            const sortedMarket = [...unsignedMarket].sort((a, b) => {
+              const recA = coachRecMap.has(a.id) ? 1 : 0;
+              const recB = coachRecMap.has(b.id) ? 1 : 0;
+              if (recB !== recA) return recB - recA;
+              return b.potential * 1.3 + b.ability - (a.potential * 1.3 + a.ability);
+            });
+            const myActiveDevPlayers = myPlayers
+              .filter((p) => p.rosterTier === '육성' && !isMilitaryServing(p.militaryStatus))
+              .sort((a, b) => b.ability * 1.4 + b.potential - (a.ability * 1.4 + a.potential));
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                <div className="space-y-2">
-                  <div className="font-bold text-indigo-700 dark:text-indigo-300">
-                    신규 육성선수 영입 추천 ({coachDevAdvice.recruitRecommendations.length}명)
+            if (sortedMarket.length === 0 && myActiveDevPlayers.length === 0) return null;
+
+            return (
+              <div className="border border-indigo-500/40 bg-indigo-50/40 dark:bg-indigo-950/15 rounded-md p-3.5 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-extrabold text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{career.season}시즌 단장 육성선수 관리: 영입 · 정식선수 전환 · 자유 방출</span>
                   </div>
-                  {coachDevAdvice.recruitRecommendations.length === 0 ? (
-                    <div className="p-2.5 rounded border border-dashed border-slate-300 dark:border-slate-700 text-slate-500">
-                      이번 시즌 추천 육성선수 영입을 모두 완료했습니다.
+                  <span className="text-[11px] text-slate-500">
+                    단장 직접 결정 (코치 참고 의견: {coachDevAdvice.coachName})
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <div className="font-bold text-indigo-700 dark:text-indigo-300">
+                      신규 육성선수 영입 시장 ({sortedMarket.length}명)
                     </div>
-                  ) : (
-                    coachDevAdvice.recruitRecommendations.map(({ candidate, reason }) => (
-                      <div
-                        key={candidate.id}
-                        className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-bold flex items-center gap-1.5 flex-wrap">
-                            <span>{candidate.name}</span>
-                            <span className="text-slate-500 font-normal">
-                              ({candidate.position} · {candidate.age}세)
-                            </span>
-                            <span className="font-mono-stats text-indigo-600 dark:text-indigo-400">
-                              {candidate.ability}/{candidate.potential}
-                            </span>
-                            <span className="font-mono-stats text-[10px] text-orange-600 dark:text-orange-400">
-                              {formatKrwBillionKorean(candidate.signingCostBillion)}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-500 truncate mt-0.5">{reason}</div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRecruitDevCandidate(candidate.id)}
-                          className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] shrink-0"
-                        >
-                          육성 영입
-                        </button>
+                    {sortedMarket.length === 0 ? (
+                      <div className="p-2.5 rounded border border-dashed border-slate-300 dark:border-slate-700 text-slate-500">
+                        이번 시즌 육성선수 영입 시장의 후보를 모두 영입했습니다.
                       </div>
-                    ))
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <div className="font-bold text-emerald-700 dark:text-emerald-400">
-                    코칭스태프 육성 자동 판정 대기 ({coachDevAdvice.conversionRecommendations.length}명)
-                  </div>
-                  <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                    육성선수의 정식선수(2군) 계약 전환과 성장 정체 선수 방출은 코칭스태프가 경기 진행에 맞춰 자동으로 결정합니다.
-                  </div>
-                  {coachDevAdvice.conversionRecommendations.length === 0 ? (
-                    <div className="p-2.5 rounded border border-dashed border-slate-300 dark:border-slate-700 text-slate-500">
-                      현재 정식 전환 후보로 평가 중인 육성선수가 없습니다.
-                    </div>
-                  ) : (
-                    coachDevAdvice.conversionRecommendations.map(({ player, reason }) => (
-                      <div
-                        key={player.id}
-                        className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-bold flex items-center gap-1.5 flex-wrap">
+                    ) : (
+                      sortedMarket.map((candidate) => {
+                        const coachNote = coachRecMap.get(candidate.id);
+                        return (
+                          <div
+                            key={candidate.id}
+                            className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-bold flex items-center gap-1.5 flex-wrap">
+                                <span>{candidate.name}</span>
+                                <span className="text-slate-500 font-normal">
+                                  ({candidate.position} · {candidate.age}세)
+                                </span>
+                                <span className="font-mono-stats text-indigo-600 dark:text-indigo-400">
+                                  {candidate.ability}/{candidate.potential}
+                                </span>
+                                <span className="font-mono-stats text-[10px] text-orange-600 dark:text-orange-400">
+                                  {formatKrwBillionKorean(candidate.signingCostBillion)}
+                                </span>
+                                {coachNote && (
+                                  <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                                    스카우트 추천
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                                {coachNote ?? `${candidate.originNote} · ${candidate.coachNote}`}
+                              </div>
+                            </div>
                             <button
                               type="button"
-                              onClick={() => setSelectedPlayer(player)}
-                              className="hover:text-orange-600 dark:hover:text-orange-400 hover:underline text-left cursor-pointer"
+                              onClick={() => handleRecruitDevCandidate(candidate.id)}
+                              className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] shrink-0 cursor-pointer"
                             >
-                              {player.name}
+                              육성 영입
                             </button>
-                            <span className="text-slate-500 font-normal">
-                              ({player.position} · {player.age}세)
-                            </span>
-                            <span className="font-mono-stats text-emerald-700 dark:text-emerald-400">
-                              {player.ability}/{player.potential}
-                            </span>
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate mt-0.5">{reason}</div>
-                        </div>
-                        <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] shrink-0">
-                          코치 자동 전환 예정
-                        </span>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="font-bold text-emerald-700 dark:text-emerald-400">
+                      보유 육성선수 직접 관리 ({myActiveDevPlayers.length}명)
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                      단장이 직접 정식선수(2군 · 5월 1일 이후 · 정원 68명 이내) 전환 및 위약금 없는 자유 방출을 결정합니다.
+                    </div>
+                    {myActiveDevPlayers.length === 0 ? (
+                      <div className="p-2.5 rounded border border-dashed border-slate-300 dark:border-slate-700 text-slate-500">
+                        현재 보유 중인 육성선수가 없습니다.
                       </div>
-                    ))
-                  )}
+                    ) : (
+                      myActiveDevPlayers.map((player) => {
+                        const audit = checkDevelopmentalConversionEligibility(career, player.id, teamId);
+                        const convNote = coachConvMap.get(player.id);
+                        const isConfirmingRelease = confirmReleaseDevId === player.id;
+                        return (
+                          <div
+                            key={player.id}
+                            className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-bold flex items-center gap-1.5 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedPlayer(player)}
+                                  className="hover:text-orange-600 dark:hover:text-orange-400 hover:underline text-left cursor-pointer"
+                                >
+                                  {player.name}
+                                </button>
+                                <span className="text-slate-500 font-normal">
+                                  ({player.position} · {player.age}세 · #{player.uniformNumber ?? '100+'})
+                                </span>
+                                <span className="font-mono-stats text-emerald-700 dark:text-emerald-400">
+                                  {player.ability}/{player.potential}
+                                </span>
+                                {convNote && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                                    전환 추천
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                                {convNote ?? (audit.eligible ? audit.draftAuditNote : audit.reasons[0])}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={!audit.eligible}
+                                onClick={() => handleConvertDevPlayer(player.id)}
+                                title={
+                                  audit.eligible
+                                    ? `정식선수(2군)로 전환 등록합니다. (${audit.draftAuditNote})`
+                                    : audit.reasons.join(' / ')
+                                }
+                                className={`px-2 py-1 rounded font-bold text-[11px] whitespace-nowrap transition-colors ${
+                                  audit.eligible
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                                    : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                                }`}
+                              >
+                                정식 전환
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleReleaseDevPlayer(player.id)}
+                                onBlur={() => {
+                                  if (isConfirmingRelease) setConfirmReleaseDevId(null);
+                                }}
+                                title="육성선수 규정상 위약금 없이 자유 방출합니다"
+                                className={`px-2 py-1 rounded font-bold text-[11px] whitespace-nowrap border transition-colors cursor-pointer ${
+                                  isConfirmingRelease
+                                    ? 'bg-rose-600 border-rose-600 text-white'
+                                    : 'border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                                }`}
+                              >
+                                {isConfirmingRelease ? '방출 확인?' : '방출'}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* FA 자격 취득 이탈 선수 안내 */}
           {departedFaPlayers.length > 0 && (
@@ -2317,17 +2433,42 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           ) : p.rosterTier === '육성' ? (
                             (() => {
                               const audit = checkDevelopmentalConversionEligibility(career, p.id, teamId);
+                              const isConfirming = confirmReleaseDevId === p.id;
                               return (
-                                <span
-                                  title={
-                                    audit.eligible
-                                      ? `코칭스태프가 능력치·성장세를 평가해 정식선수 계약 또는 자동 방출을 결정합니다. (${audit.draftAuditNote})`
-                                      : audit.reasons.join(' / ')
-                                  }
-                                  className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-500/10 border border-indigo-400/40 text-indigo-700 dark:text-indigo-300 whitespace-nowrap"
-                                >
-                                  코치 자동 관리
-                                </span>
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={!audit.eligible}
+                                    onClick={() => handleConvertDevPlayer(p.id)}
+                                    title={
+                                      audit.eligible
+                                        ? `정식선수(2군)로 전환합니다. (${audit.draftAuditNote})`
+                                        : audit.reasons.join(' / ')
+                                    }
+                                    className={`px-2 py-0.5 rounded text-[11px] font-bold whitespace-nowrap ${
+                                      audit.eligible
+                                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                                        : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                                    }`}
+                                  >
+                                    정식전환
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReleaseDevPlayer(p.id)}
+                                    onBlur={() => {
+                                      if (isConfirming) setConfirmReleaseDevId(null);
+                                    }}
+                                    title="육성선수 위약금 없는 자유 방출"
+                                    className={`px-2 py-0.5 rounded text-[11px] font-semibold border whitespace-nowrap cursor-pointer ${
+                                      isConfirming
+                                        ? 'bg-rose-600 border-rose-600 text-white'
+                                        : 'border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                                    }`}
+                                  >
+                                    {isConfirming ? '방출확인?' : '방출'}
+                                  </button>
+                                </>
                               );
                             })()
                           ) : isMilitaryServing(p.militaryStatus) ? (
@@ -3541,9 +3682,46 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                       2군 강등(말소) ↓
                     </button>
                   ) : selectedPlayer.rosterTier === '육성' ? (
-                    <span className="px-3 py-1 rounded bg-indigo-500/10 border border-indigo-400/40 text-indigo-700 dark:text-indigo-300 font-bold text-xs">
-                      코치 자동 관리 (정식 전환·방출 자동)
-                    </span>
+                    (() => {
+                      const audit = checkDevelopmentalConversionEligibility(career, selectedPlayer.id, teamId);
+                      const isConfirming = confirmReleaseDevId === selectedPlayer.id;
+                      return (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            disabled={!audit.eligible}
+                            onClick={() => handleConvertDevPlayer(selectedPlayer.id)}
+                            title={
+                              audit.eligible
+                                ? `정식선수(2군)로 전환합니다. (${audit.draftAuditNote})`
+                                : audit.reasons.join(' / ')
+                            }
+                            className={`px-3 py-1 rounded font-bold text-xs ${
+                              audit.eligible
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                                : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                            }`}
+                          >
+                            정식선수 전환 (2군)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleReleaseDevPlayer(selectedPlayer.id)}
+                            onBlur={() => {
+                              if (isConfirming) setConfirmReleaseDevId(null);
+                            }}
+                            title="육성선수 위약금 없이 자유 방출"
+                            className={`px-3 py-1 rounded font-bold text-xs border cursor-pointer ${
+                              isConfirming
+                                ? 'bg-rose-600 border-rose-600 text-white'
+                                : 'border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                            }`}
+                          >
+                            {isConfirming ? '자유 방출 확인?' : '육성 자유 방출'}
+                          </button>
+                        </div>
+                      );
+                    })()
                   ) : isMilitaryServing(selectedPlayer.militaryStatus) ? (
                     <button
                       type="button"

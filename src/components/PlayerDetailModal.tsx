@@ -72,7 +72,12 @@ import {
 import {
   formatCompactPlayerPosition,
 } from '../engine/positionEngine';
-import { switchTwoWayPlayerRole } from '../engine/transactions';
+import { checkDevelopmentalConversionEligibility } from '../engine/developmentalEngine';
+import {
+  convertDevelopmentalPlayer,
+  releaseDevelopmentalPlayer,
+  switchTwoWayPlayerRole,
+} from '../engine/transactions';
 import {
   dispatchScoutForPlayer,
   getScoutedRatingDisplay,
@@ -112,11 +117,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const [scoutNotice, setScoutNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [editingNumber, setEditingNumber] = useState(false);
   const [numberInput, setNumberInput] = useState('');
+  const [confirmDevRelease, setConfirmDevRelease] = useState(false);
 
   useEffect(() => {
     setScoutNotice(null);
     setEditingNumber(false);
     setNumberInput('');
+    setConfirmDevRelease(false);
   }, [playerId]);
   useEffect(() => {
     if (!playerId) return;
@@ -291,9 +298,86 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   </span>
                 )}
                 {player.rosterTier === '육성' && (
-                  <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-indigo-600 text-white">
-                    육성선수
-                  </span>
+                  <>
+                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-indigo-600 text-white">
+                      육성선수
+                    </span>
+                    {onUpdateCareer && player.teamId === career.playerTeamId && !isMilitaryServing(player.militaryStatus) && (() => {
+                      const audit = checkDevelopmentalConversionEligibility(
+                        career,
+                        player.id,
+                        career.playerTeamId
+                      );
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            disabled={!audit.eligible}
+                            title={
+                              audit.eligible
+                                ? `정식선수(2군)로 전환합니다. (${audit.draftAuditNote})`
+                                : audit.reasons.join(' / ')
+                            }
+                            onClick={() => {
+                              try {
+                                const next = convertDevelopmentalPlayer(career, player.id);
+                                onUpdateCareer(next);
+                                const conv = next.players[player.id];
+                                setScoutNotice({
+                                  type: 'ok',
+                                  text: `${player.name} 선수를 정식선수(2군 · #${conv?.uniformNumber ?? '-'})로 전환했습니다.`,
+                                });
+                              } catch (err) {
+                                setScoutNotice({
+                                  type: 'err',
+                                  text: err instanceof Error ? err.message : '정식선수 전환 오류',
+                                });
+                              }
+                            }}
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded transition-colors ${
+                              audit.eligible
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                                : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                            }`}
+                          >
+                            정식선수 전환
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!confirmDevRelease) {
+                                setConfirmDevRelease(true);
+                                return;
+                              }
+                              try {
+                                const { nextCareer } = releaseDevelopmentalPlayer(career, player.id);
+                                onUpdateCareer(nextCareer);
+                                setConfirmDevRelease(false);
+                                setScoutNotice({
+                                  type: 'ok',
+                                  text: `${player.name} 육성선수를 위약금 없이 자유 방출했습니다.`,
+                                });
+                              } catch (err) {
+                                setScoutNotice({
+                                  type: 'err',
+                                  text: err instanceof Error ? err.message : '육성선수 방출 오류',
+                                });
+                              }
+                            }}
+                            onBlur={() => setConfirmDevRelease(false)}
+                            title="육성선수 위약금 없이 자유 방출"
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded border transition-colors cursor-pointer ${
+                              confirmDevRelease
+                                ? 'bg-rose-600 border-rose-600 text-white'
+                                : 'border-rose-400/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                            }`}
+                          >
+                            {confirmDevRelease ? '방출 확인?' : '자유 방출'}
+                          </button>
+                        </>
+                      );
+                    })()}
+                  </>
                 )}
                 {player.isTwoWay && (
                   <span className="text-[11px] font-extrabold px-2 py-0.5 rounded bg-gradient-to-r from-violet-600 to-amber-500 text-white shadow-sm">
