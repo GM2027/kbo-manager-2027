@@ -1321,7 +1321,8 @@ export function signForeignCandidate(
     let assignedPortraitUrl: string | undefined =
       'portraitUrl' in candidate ? candidate.portraitUrl : undefined;
     if (isVirtCand) {
-      const usedUrls = collectUsedVirtualPortraitUrls(next.players);
+      const remainingMarket = (next.virtualForeignMarket ?? []).filter((m) => m.id !== candidate.id);
+      const usedUrls = collectUsedVirtualPortraitUrls(next.players, remainingMarket);
       const norm = normalizeVirtualPortraitPath(assignedPortraitUrl);
       const natKey = normalizeVirtualPortraitNationality(nationality, candidate.category);
       const natPool = VIRTUAL_FOREIGN_PORTRAIT_POOLS[natKey];

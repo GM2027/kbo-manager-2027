@@ -1,6 +1,10 @@
 import { getCareerCurrentIsoDate } from './ageEngine';
 import { mapKboPlayerMilitaryToOverseas } from '../data/amateurAndOverseasData';
 import {
+  allocateUniqueVirtualForeignPortraitUrl,
+  ensureVirtualForeignPortraitsInPlace,
+} from '../data/virtualForeignPortraits';
+import {
   buildCoachSubRatings,
   COACH_ROLE_METADATA,
   COACH_ROLES,
@@ -303,6 +307,7 @@ export function ensureFranchiseState(career: CareerSave): void {
   ensureGlobalPlayerRegistryInPlace(career);
   ensureAmateurAndOverseasStateInPlace(career);
   ensureLeagueLifeStateInPlace(career);
+  ensureVirtualForeignPortraitsInPlace(career);
   if (!career.newsFeed) {
     career.newsFeed = [
       {
@@ -2859,9 +2864,18 @@ export function dispatchOverseasScout(
   const salaryUsd = totalUsd - bonusUsd;
   const initialAdaptation = cfg.category === '아시아쿼터' ? rng.int(72, 86) : rng.int(58, 76);
 
+  const scoutCandId = `scout-${region}-${Date.now()}`;
+  const scoutCandName = rng.pick(cfg.names);
+  const scoutUsedUrls = collectUsedVirtualPortraitUrls(next.players, next.virtualForeignMarket);
+  const scoutPortraitUrl = allocateUniqueVirtualForeignPortraitUrl(
+    cfg.nat,
+    cfg.category,
+    scoutUsedUrls,
+    `${scoutCandId}::${scoutCandName}`
+  );
   const cand: VirtualForeignPoolItem = {
-    id: `scout-${region}-${Date.now()}`,
-    name: rng.pick(cfg.names),
+    id: scoutCandId,
+    name: scoutCandName,
     nationality: cfg.nat,
     category: cfg.category,
     role: isPitcher ? '투수' : '타자',
@@ -2876,6 +2890,7 @@ export function dispatchOverseasScout(
     suggestedSalaryUsd: salaryUsd,
     scoutingNote: `${region} 현지 스카우트 단독 발굴 · 초기 KBO 적응도 ${initialAdaptation}% 예상`,
     isVirtual: true,
+    portraitUrl: scoutPortraitUrl,
   };
 
   // In offseason or paused, complete immediately; during regular season complete in 2 series (6 games)

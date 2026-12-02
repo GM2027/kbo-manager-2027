@@ -15,9 +15,9 @@ export type VirtualPortraitNationalityKey =
   | '쿠바';
 
 /**
- * 국가별 가상 외국인·아시아쿼터 선수 전용 투명 PNG 프로필 풀 (총 28장)
- * - 아시아쿼터(13장): 일본(5), 대만(4), 호주(4)
- * - 일반 외국인(15장): 미국(4), 도미니카(4), 베네수엘라(3), 쿠바(4)
+ * 국가별 가상 외국인·아시아쿼터 선수 전용 투명 PNG 프로필 풀 (총 73장)
+ * - 아시아쿼터(34장): 일본(12), 대만(11), 호주(11)
+ * - 일반 외국인(39장): 미국(11), 도미니카(10), 베네수엘라(7), 쿠바(11)
  * - 모든 파일은 투명 배경 480px PNG이며, 국적에 맞춰 리그·마켓 내 중복 없이 자동 배정됩니다.
  */
 export const VIRTUAL_FOREIGN_PORTRAIT_POOLS: Record<
@@ -30,41 +30,86 @@ export const VIRTUAL_FOREIGN_PORTRAIT_POOLS: Record<
     '/portraits/virtual/japan/jp_3.png',
     '/portraits/virtual/japan/jp_4.png',
     '/portraits/virtual/japan/jp_5.png',
+    '/portraits/virtual/japan/jp_6.png',
+    '/portraits/virtual/japan/jp_7.png',
+    '/portraits/virtual/japan/jp_8.png',
+    '/portraits/virtual/japan/jp_9.png',
+    '/portraits/virtual/japan/jp_10.png',
+    '/portraits/virtual/japan/jp_11.png',
+    '/portraits/virtual/japan/jp_12.png',
   ],
   대만: [
     '/portraits/virtual/taiwan/tw_1.png',
     '/portraits/virtual/taiwan/tw_2.png',
     '/portraits/virtual/taiwan/tw_3.png',
     '/portraits/virtual/taiwan/tw_4.png',
+    '/portraits/virtual/taiwan/tw_5.png',
+    '/portraits/virtual/taiwan/tw_6.png',
+    '/portraits/virtual/taiwan/tw_7.png',
+    '/portraits/virtual/taiwan/tw_8.png',
+    '/portraits/virtual/taiwan/tw_9.png',
+    '/portraits/virtual/taiwan/tw_10.png',
+    '/portraits/virtual/taiwan/tw_11.png',
   ],
   호주: [
     '/portraits/virtual/australia/au_1.png',
     '/portraits/virtual/australia/au_2.png',
     '/portraits/virtual/australia/au_3.png',
     '/portraits/virtual/australia/au_4.png',
+    '/portraits/virtual/australia/au_5.png',
+    '/portraits/virtual/australia/au_6.png',
+    '/portraits/virtual/australia/au_7.png',
+    '/portraits/virtual/australia/au_8.png',
+    '/portraits/virtual/australia/au_9.png',
+    '/portraits/virtual/australia/au_10.png',
+    '/portraits/virtual/australia/au_11.png',
   ],
   미국: [
     '/portraits/virtual/usa/us_1.png',
     '/portraits/virtual/usa/us_2.png',
     '/portraits/virtual/usa/us_3.png',
     '/portraits/virtual/usa/us_4.png',
+    '/portraits/virtual/usa/us_5.png',
+    '/portraits/virtual/usa/us_6.png',
+    '/portraits/virtual/usa/us_7.png',
+    '/portraits/virtual/usa/us_8.png',
+    '/portraits/virtual/usa/us_9.png',
+    '/portraits/virtual/usa/us_10.png',
+    '/portraits/virtual/usa/us_11.png',
   ],
   도미니카: [
     '/portraits/virtual/dominican/do_1.png',
     '/portraits/virtual/dominican/do_2.png',
     '/portraits/virtual/dominican/do_3.png',
     '/portraits/virtual/dominican/do_4.png',
+    '/portraits/virtual/dominican/do_5.png',
+    '/portraits/virtual/dominican/do_6.png',
+    '/portraits/virtual/dominican/do_7.png',
+    '/portraits/virtual/dominican/do_8.png',
+    '/portraits/virtual/dominican/do_9.png',
+    '/portraits/virtual/dominican/do_10.png',
   ],
   베네수엘라: [
     '/portraits/virtual/venezuela/ve_1.png',
     '/portraits/virtual/venezuela/ve_2.png',
     '/portraits/virtual/venezuela/ve_3.png',
+    '/portraits/virtual/venezuela/ve_4.png',
+    '/portraits/virtual/venezuela/ve_5.png',
+    '/portraits/virtual/venezuela/ve_6.png',
+    '/portraits/virtual/venezuela/ve_7.png',
   ],
   쿠바: [
     '/portraits/virtual/cuba/cu_1.png',
     '/portraits/virtual/cuba/cu_2.png',
     '/portraits/virtual/cuba/cu_3.png',
     '/portraits/virtual/cuba/cu_4.png',
+    '/portraits/virtual/cuba/cu_5.png',
+    '/portraits/virtual/cuba/cu_6.png',
+    '/portraits/virtual/cuba/cu_7.png',
+    '/portraits/virtual/cuba/cu_8.png',
+    '/portraits/virtual/cuba/cu_9.png',
+    '/portraits/virtual/cuba/cu_10.png',
+    '/portraits/virtual/cuba/cu_11.png',
   ],
 };
 
@@ -218,6 +263,8 @@ export function pickNationalityWithAvailablePortrait(
 
 /**
  * 국적에 맞고 현재 사용 중인 이미지와 겹치지 않는 가상 프로필 이미지 URL 할당
+ * - 1순위: 해당 국적 풀의 미사용 사진
+ * - 2순위: 해당 국적 풀이 모두 사용 중이면 동일 카테고리(외국인/아시아쿼터) 타 국적 미사용 사진으로 중복 차단
  * - 할당된 URL은 usedUrls에 즉시 추가되어 동일 호출 배치에서도 중복을 차단합니다.
  */
 export function allocateUniqueVirtualForeignPortraitUrl(
@@ -228,12 +275,25 @@ export function allocateUniqueVirtualForeignPortraitUrl(
 ): string {
   const natKey = normalizeVirtualPortraitNationality(nationality, category);
   const pool = VIRTUAL_FOREIGN_PORTRAIT_POOLS[natKey];
-  const unused = pool.filter((u) => !usedUrls.has(u));
+  const unusedInNat = pool.filter((u) => !usedUrls.has(u));
 
-  const picked =
-    unused.length > 0
-      ? unused[hashSeedString(seedStr) % unused.length]
-      : pool[hashSeedString(seedStr) % pool.length];
+  let picked: string;
+  if (unusedInNat.length > 0) {
+    picked = unusedInNat[hashSeedString(seedStr) % unusedInNat.length];
+  } else {
+    const siblingNats =
+      category === '아시아쿼터'
+        ? ASIAN_QUOTA_NATIONALITIES
+        : REGULAR_FOREIGN_NATIONALITIES;
+    const unusedInCategory = siblingNats
+      .flatMap((k) => VIRTUAL_FOREIGN_PORTRAIT_POOLS[k])
+      .filter((u) => !usedUrls.has(u));
+    if (unusedInCategory.length > 0) {
+      picked = unusedInCategory[hashSeedString(seedStr) % unusedInCategory.length];
+    } else {
+      picked = pool[hashSeedString(seedStr) % pool.length];
+    }
+  }
 
   usedUrls.add(picked);
   return picked;
@@ -245,15 +305,29 @@ export function allocateUniqueVirtualForeignPortraitUrl(
 export function isVirtualForeignOrAsianPlayer(player: Player): boolean {
   if (player.category !== '외국인' && player.category !== '아시아쿼터') return false;
   if (player.originType === 'virtual') return true;
+  if (normalizeVirtualPortraitPath(player.licensedPhotoUrl)) return true;
   if (
     player.id.startsWith('ai-for-rep-') ||
     player.id.startsWith('vfor-') ||
+    player.id.startsWith('vasia-') ||
     player.id.includes('-F-vfor-') ||
+    player.id.includes('-F-vasia-') ||
+    player.id.includes('-F-scout-') ||
     player.id.includes('-F-AUTO-')
   ) {
     return true;
   }
   return false;
+}
+
+function getCategoryVirtualPortraitPool(
+  category: PlayerCategory | '외국인' | '아시아쿼터'
+): string[] {
+  const keys =
+    category === '아시아쿼터'
+      ? ASIAN_QUOTA_NATIONALITIES
+      : REGULAR_FOREIGN_NATIONALITIES;
+  return keys.flatMap((k) => VIRTUAL_FOREIGN_PORTRAIT_POOLS[k]);
 }
 
 /**
@@ -275,16 +349,15 @@ export function ensureVirtualForeignPortraitsInPlace(career: CareerSave): boolea
   for (const p of activePlayers) {
     if (!isVirtualForeignOrAsianPlayer(p)) continue;
     const norm = normalizeVirtualPortraitPath(p.licensedPhotoUrl);
-    const natKey = normalizeVirtualPortraitNationality(p.nationality, p.category);
-    const natPool = VIRTUAL_FOREIGN_PORTRAIT_POOLS[natKey];
+    const catPool = getCategoryVirtualPortraitPool(p.category);
 
-    // 이미 본인 국적 풀의 사진이고 중복이 아니면 유지
-    if (norm && natPool.includes(norm) && !used.has(norm)) {
+    // 이미 본인 카테고리 풀의 유효한 사진이고 중복이 아니면 유지
+    if (norm && catPool.includes(norm) && !used.has(norm)) {
       used.add(norm);
       continue;
     }
 
-    // 미배정·국적 불일치·중복 사진인 경우 비중복 이미지 재할당
+    // 미배정·카테고리 불일치·중복 사진인 경우 비중복 이미지 재할당
     const allocated = allocateUniqueVirtualForeignPortraitUrl(
       p.nationality,
       p.category,
@@ -302,10 +375,9 @@ export function ensureVirtualForeignPortraitsInPlace(career: CareerSave): boolea
     for (const cand of career.virtualForeignMarket) {
       if (!cand.isVirtual) continue;
       const norm = normalizeVirtualPortraitPath(cand.portraitUrl);
-      const natKey = normalizeVirtualPortraitNationality(cand.nationality, cand.category);
-      const natPool = VIRTUAL_FOREIGN_PORTRAIT_POOLS[natKey];
+      const catPool = getCategoryVirtualPortraitPool(cand.category);
 
-      if (norm && natPool.includes(norm) && !used.has(norm)) {
+      if (norm && catPool.includes(norm) && !used.has(norm)) {
         used.add(norm);
         continue;
       }
