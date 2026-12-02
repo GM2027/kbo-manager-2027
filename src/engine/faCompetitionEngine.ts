@@ -22,7 +22,10 @@ import {
   resolveFaProtectionAndCompensationSelection,
   resolveKboFaGradeWithExceptions,
 } from './faCompensationEngine';
-import { evaluateFranchiseStar } from './franchiseStarEngine';
+import {
+  evaluateFranchiseStar,
+  isLifetimeOneClubFaRetentionPlayer,
+} from './franchiseStarEngine';
 import { getBreakoutSalaryDemandBoostPct } from './unexpectedStarEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { appendPlayerTeamHistoryInPlace } from './leagueLifeEngine';
@@ -1467,6 +1470,54 @@ function buildClubAutoBidOffer(
   };
 }
 
+function buildGuaranteedOriginalClubRetentionBid(
+  career: CareerSave,
+  p: Player,
+  tid: TeamId,
+  comp: ReturnType<typeof evaluateFaGradeAndComp>,
+  rankByTeam: Map<TeamId, number>,
+  dateStr: string,
+  ctx?: FaMarketPassContext
+): FaClubBid {
+  const maxYears = getMaxRealisticFaYears(p.age, p.ability, {
+    isMegaFranchise: comp.isMegaFranchise,
+    franchiseScore: comp.franchiseScore,
+    potential: p.potential,
+  });
+  const offerYears = clamp(comp.fairYears, 1, maxYears);
+  const minFloor = Number((Math.max(0.33, career.season >= 2027 ? 0.33 : 0.3) * offerYears).toFixed(1));
+  const offerTotal = Number(Math.max(minFloor, comp.fairTotalBillion * 1.02).toFixed(1));
+  const annualBillion = Number((offerTotal / offerYears).toFixed(2));
+  const need = computeClubPositionalNeed(career, tid, p, ctx);
+  const clubProfile =
+    ctx?.clubProfileByTeam.get(tid) ?? getClubMarketProfile(career, tid, rankByTeam);
+  const scored = scoreBidForPlayer(
+    career,
+    p,
+    {
+      teamId: tid,
+      years: offerYears,
+      totalBillion: offerTotal,
+      annualBillion,
+      isOriginalClub: true,
+      submittedDate: dateStr,
+    },
+    rankByTeam,
+    { comp, need, clubProfile }
+  );
+  return {
+    teamId: tid,
+    years: offerYears,
+    totalBillion: offerTotal,
+    annualBillion,
+    isOriginalClub: true,
+    submittedDate: dateStr,
+    score: Math.max(scored.score, 98),
+    note: '원소속 종신 프랜차이즈 예우 재계약',
+    isAutoBid: true,
+  };
+}
+
 function evaluateAiClubBidsForPlayerInPlace(
   career: CareerSave,
   state: FaCompetitionState,
@@ -1479,14 +1530,20 @@ function evaluateAiClubBidsForPlayerInPlace(
 ): void {
   const comp = getCachedFaValuation(career, p, ctx);
   const isMega = comp.isMegaFranchise;
+  const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(career, p, neg.formerTeamId);
+  if (lifetimeRetention.isLifetimeAnchor) {
+    // 원클럽맨 종신 프랜차이즈 레전드는 타 구단 입찰을 배제하고 원소속팀과 우선 재계약 협상
+    neg.bids = neg.bids.filter((b) => b.teamId === neg.formerTeamId);
+  }
   const existingTopTotal = neg.bids.reduce((m, b) => Math.max(m, b.totalBillion), 0);
   const userAutoEnabled = state.autoBidForUserClub !== false;
 
   for (const tid of TEAM_IDS) {
     const isUserClub = tid === career.playerTeamId;
+    const isOriginalClub = tid === neg.formerTeamId;
+    if (lifetimeRetention.isLifetimeAnchor && !isOriginalClub) continue;
     if (isUserClub && !userAutoEnabled) continue;
     // 사용자 구단에 미제출 보호명단이 남아있으면 외부 FA 추가 자동 입찰 보류 (원소속 재계약은 허용)
-    const isOriginalClub = tid === neg.formerTeamId;
     if (isUserClub && !isOriginalClub && career.pendingFaProtection) continue;
 
     const extCount = state.externalSigningsByTeam[tid] ?? 0;
@@ -1644,7 +1701,30 @@ function evaluateAiClubBidsForPlayerInPlace(
     );
     if (builtBid) {
       neg.bids.push(builtBid);
+    } else if (lifetimeRetention.isLifetimeAnchor && isOriginalClub && !isUserClub) {
+      neg.bids.push(
+        buildGuaranteedOriginalClubRetentionBid(career, p, tid, comp, rankByTeam, dateStr, ctx)
+      );
     }
+  }
+
+  // 원클럽맨 상징 레전드(AI 원소속팀): 어떤 예산·관심도 필터에도 걸리지 않고 원소속팀 잔류 오퍼 보장
+  if (
+    lifetimeRetention.isLifetimeAnchor &&
+    neg.formerTeamId !== career.playerTeamId &&
+    !neg.bids.some((b) => b.teamId === neg.formerTeamId)
+  ) {
+    neg.bids.push(
+      buildGuaranteedOriginalClubRetentionBid(
+        career,
+        p,
+        neg.formerTeamId,
+        comp,
+        rankByTeam,
+        dateStr,
+        ctx
+      )
+    );
   }
 
   neg.bids.sort((a, b) => b.score - a.score || b.totalBillion - a.totalBillion);
@@ -1692,6 +1772,9 @@ function ensureBroadClubFaParticipationInPlace(
         const neg = state.negotiations[p.id];
         if (!neg || neg.bids.some((b) => b.teamId === tid)) return false;
         const isOrig = neg.formerTeamId === tid;
+        if (!isOrig && isLifetimeOneClubFaRetentionPlayer(career, p, neg.formerTeamId).isLifetimeAnchor) {
+          return false;
+        }
         if (!isOrig && extCount >= MAX_EXTERNAL_FA_PER_CLUB) return false;
         if (isUserClub && !isOrig && career.pendingFaProtection) return false;
         return true;
@@ -1742,6 +1825,23 @@ function ensureBroadClubFaParticipationInPlace(
     if (!neg || neg.bids.length > 0) continue;
 
     const comp = getCachedFaValuation(career, p, ctx);
+    const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(career, p, neg.formerTeamId);
+    if (lifetimeRetention.isLifetimeAnchor) {
+      if (neg.formerTeamId !== career.playerTeamId) {
+        neg.bids.push(
+          buildGuaranteedOriginalClubRetentionBid(
+            career,
+            p,
+            neg.formerTeamId,
+            comp,
+            rankByTeam,
+            dateStr,
+            ctx
+          )
+        );
+      }
+      continue;
+    }
     const suitors = TEAM_IDS.filter((tid) => {
       const isUserClub = tid === career.playerTeamId;
       if (isUserClub && !userAutoEnabled) return false;
@@ -2073,6 +2173,12 @@ export function submitUserClubFaBid(
   }
 
   const isOriginalClub = neg.formerTeamId === next.playerTeamId;
+  const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, neg.formerTeamId);
+  if (!isOriginalClub && lifetimeRetention.isLifetimeAnchor) {
+    throw new Error(
+      `[원소속팀 종신 잔류 의사] ${p.name} 선수는 ${KBO_TEAMS[neg.formerTeamId].name} 원클럽맨으로서 원소속팀 재계약만을 희망해 타 구단 입찰을 사절했습니다.`
+    );
+  }
   const extCount = state.externalSigningsByTeam[next.playerTeamId] ?? 0;
   if (!isOriginalClub && extCount >= MAX_EXTERNAL_FA_PER_CLUB) {
     throw new Error(
@@ -2142,17 +2248,20 @@ export function submitUserClubFaBid(
   neg.roundCount += 1;
 
   const topBid = neg.bids[0];
-  const minAcceptRatio = comp.isMegaFranchise
-    ? isOriginalClub
-      ? 0.92
-      : 0.98
-    : comp.tierLabel === '정상급 특급'
-    ? isOriginalClub
-      ? 0.9
-      : 0.96
-    : isOriginalClub
-    ? 0.88
-    : 0.94;
+  const minAcceptRatio =
+    isOriginalClub && lifetimeRetention.isLifetimeAnchor
+      ? 0.84
+      : comp.isMegaFranchise
+      ? isOriginalClub
+        ? 0.92
+        : 0.98
+      : comp.tierLabel === '정상급 특급'
+      ? isOriginalClub
+        ? 0.9
+        : 0.96
+      : isOriginalClub
+      ? 0.88
+      : 0.94;
   const minAcceptYears =
     comp.isMegaFranchise && p.age <= 33
       ? Math.min(maxRealisticYears, Math.min(5, Math.max(4, comp.fairYears - 2)))
@@ -2440,6 +2549,27 @@ export function resolveRemainingAiFaCompetitionInPlace(
     if (!p || p.rosterTier !== 'FA' || p.signedAsFaSeason === faCycleSeason) continue;
 
     evaluateAiClubBidsForPlayerInPlace(career, state, neg, p, rankByTeam, dateStr, rng);
+    const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(career, p, neg.formerTeamId);
+    if (lifetimeRetention.isLifetimeAnchor) {
+      if (neg.formerTeamId === career.playerTeamId) {
+        // 유저 구단 소속 원클럽맨 레전드는 AI 타 구단이 가로채지 않음 (시즌 개막 시 원소속 잔류 처리)
+        continue;
+      }
+      const origBid =
+        neg.bids.find((b) => b.teamId === neg.formerTeamId) ??
+        buildGuaranteedOriginalClubRetentionBid(
+          career,
+          p,
+          neg.formerTeamId,
+          evaluateFaGradeAndComp(career, p),
+          rankByTeam,
+          dateStr
+        );
+      finalizeAiClubFaSigningInPlace(career, state, neg, p, origBid, dateStr);
+      summaries.push(`${KBO_TEAMS[neg.formerTeamId].shortName} ← ${p.name} (원클럽맨 잔류)`);
+      continue;
+    }
+
     const activeMlbOffer = neg.mlbStatus === 'MLB제안접수' ? neg.mlbOffer : undefined;
     const aiWinner = neg.bids.find((b) => {
       if (b.teamId === career.playerTeamId) return false;

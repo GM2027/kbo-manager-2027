@@ -78,6 +78,7 @@ import {
   scoreCompensationCandidateForTeam,
 } from '../engine/faCompensationEngine';
 import { formatCompactPlayerPosition } from '../engine/positionEngine';
+import { isLifetimeOneClubFaRetentionPlayer } from '../engine/franchiseStarEngine';
 import { renderPlayerSilhouetteDataUrl } from '../engine/playerPortraitEngine';
 import { resolveLicensedPortraitByPermanentId } from '../data/playerPortraitRegistry';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
@@ -277,6 +278,18 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
               {p.name}
             </button>
             <FranchiseStarIcon active={isFranchiseStar} />
+            {(() => {
+              const lr = isLifetimeOneClubFaRetentionPlayer(career, p, p.formerTeamId ?? p.teamId);
+              if (!lr.isLifetimeAnchor) return null;
+              return (
+                <span
+                  title={lr.reason}
+                  className="px-1.5 py-0.5 rounded bg-indigo-600/15 border border-indigo-500/50 text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300 shrink-0"
+                >
+                  {mode === 'own' ? '원클럽맨 잔류 희망' : '원소속 잔류 의사'}
+                </span>
+              );
+            })()}
             {item.isMegaFranchise ? (
               <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/50 text-[10px] font-extrabold text-amber-800 dark:text-amber-300 shrink-0">
                 {mode === 'own' ? `FA · ${item.tierLabel}` : `FA ${item.grade}등급 · ${item.tierLabel}`}
@@ -429,66 +442,85 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
             >
               원소속 재계약 제안
             </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                disabled={Boolean(career.pendingFaProtection)}
-                onClick={() => {
-                  const amt = Number(totalStr);
-                  if (!Number.isFinite(amt) || amt <= 0) {
-                    onNotice({ type: 'err', text: '올바른 FA 입찰 총액을 입력해 주세요.' });
-                    return;
-                  }
-                  try {
-                    onNotice(null);
-                    const res = submitUserClubFaBid(career, p.id, effectiveYears, amt);
-                    onUpdateCareer(res.nextCareer, res.backupSnapshot);
-                    onNotice({ type: 'ok', text: res.message });
-                  } catch (err) {
-                    onNotice({
-                      type: 'err',
-                      text: err instanceof Error ? err.message : 'FA 입찰 오류',
+          ) : (() => {
+            const extLifetime = isLifetimeOneClubFaRetentionPlayer(
+              career,
+              p,
+              p.formerTeamId ?? p.teamId
+            );
+            if (extLifetime.isLifetimeAnchor) {
+              return (
+                <button
+                  type="button"
+                  disabled
+                  title={extLifetime.reason}
+                  className="px-3 py-1.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold cursor-not-allowed"
+                >
+                  원소속팀 재계약 희망
+                </button>
+              );
+            }
+            return (
+              <>
+                <button
+                  type="button"
+                  disabled={Boolean(career.pendingFaProtection)}
+                  onClick={() => {
+                    const amt = Number(totalStr);
+                    if (!Number.isFinite(amt) || amt <= 0) {
+                      onNotice({ type: 'err', text: '올바른 FA 입찰 총액을 입력해 주세요.' });
+                      return;
+                    }
+                    try {
+                      onNotice(null);
+                      const res = submitUserClubFaBid(career, p.id, effectiveYears, amt);
+                      onUpdateCareer(res.nextCareer, res.backupSnapshot);
+                      onNotice({ type: 'ok', text: res.message });
+                    } catch (err) {
+                      onNotice({
+                        type: 'err',
+                        text: err instanceof Error ? err.message : 'FA 입찰 오류',
+                      });
+                    }
+                  }}
+                  className="px-2.5 py-1.5 rounded border border-indigo-500/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10 disabled:opacity-40 font-bold"
+                >
+                  입찰 참여
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(career.pendingFaProtection)}
+                  onClick={() => {
+                    const amt = Number(totalStr);
+                    if (!Number.isFinite(amt) || amt <= 0) {
+                      onNotice({ type: 'err', text: '올바른 FA 제안 총액을 입력해 주세요.' });
+                      return;
+                    }
+                    onOpenPendingContract({
+                      preview: livePreview,
+                      confirmLabel: '단장 승인 · 외부 FA 공식 제안',
+                      execute: () => {
+                        try {
+                          onNotice(null);
+                          const res = signExternalFaPlayer(career, p.id, effectiveYears, amt);
+                          onUpdateCareer(res.nextCareer, res.backupSnapshot);
+                          onNotice({ type: res.accepted ? 'ok' : 'err', text: res.message });
+                        } catch (err) {
+                          onNotice({
+                            type: 'err',
+                            text: err instanceof Error ? err.message : 'FA 제안 오류',
+                          });
+                        }
+                      },
                     });
-                  }
-                }}
-                className="px-2.5 py-1.5 rounded border border-indigo-500/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10 disabled:opacity-40 font-bold"
-              >
-                입찰 참여
-              </button>
-              <button
-                type="button"
-                disabled={Boolean(career.pendingFaProtection)}
-                onClick={() => {
-                  const amt = Number(totalStr);
-                  if (!Number.isFinite(amt) || amt <= 0) {
-                    onNotice({ type: 'err', text: '올바른 FA 제안 총액을 입력해 주세요.' });
-                    return;
-                  }
-                  onOpenPendingContract({
-                    preview: livePreview,
-                    confirmLabel: '단장 승인 · 외부 FA 공식 제안',
-                    execute: () => {
-                      try {
-                        onNotice(null);
-                        const res = signExternalFaPlayer(career, p.id, effectiveYears, amt);
-                        onUpdateCareer(res.nextCareer, res.backupSnapshot);
-                        onNotice({ type: res.accepted ? 'ok' : 'err', text: res.message });
-                      } catch (err) {
-                        onNotice({
-                          type: 'err',
-                          text: err instanceof Error ? err.message : 'FA 제안 오류',
-                        });
-                      }
-                    },
-                  });
-                }}
-                className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-bold"
-              >
-                공식 제안
-              </button>
-            </>
-          )}
+                  }}
+                  className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-bold"
+                >
+                  공식 제안
+                </button>
+              </>
+            );
+          })()}
         </div>
       </div>
     );

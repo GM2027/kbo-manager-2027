@@ -744,6 +744,64 @@ export function evaluateRetiredNumberReview(
   };
 }
 
+export const LIFETIME_ONE_CLUB_FA_ICONS: Record<string, TeamId> = {
+  류현진: '한화',
+  김광현: 'SSG',
+  양현종: 'KIA',
+  최정: 'SSG',
+  오지환: 'LG',
+  구자욱: '삼성',
+  정수빈: '두산',
+  전준우: '롯데',
+  박민우: 'NC',
+  고영표: 'KT',
+};
+
+/**
+ * 김광현·류현진·양현종·최정·오지환 등 KBO 원클럽맨 프랜차이즈 상징 레전드가
+ * FA 자격을 취득했을 때 타 구단으로 이적하지 않고 원소속팀과 재계약 잔류를 최우선으로 선택해야 하는지 판정합니다.
+ * - 구단이 직접 웨이버/방출(releasedAfter2026)한 경우는 예외적으로 타 구단 계약 허용
+ * - MLB 등 해외 진출 경력은 무관하며 KBO 원소속 원클럽맨 자격 기준
+ */
+export function isLifetimeOneClubFaRetentionPlayer(
+  career: CareerSave,
+  player: Player,
+  formerTeamId?: TeamId
+): { isLifetimeAnchor: boolean; teamId: TeamId; reason: string } {
+  const originTeam = formerTeamId ?? player.formerTeamId ?? player.teamId;
+  if (player.category !== '국내' || player.releasedAfter2026) {
+    return { isLifetimeAnchor: false, teamId: originTeam, reason: '' };
+  }
+
+  const oneClub = evaluateKboOneClubManStatus(player);
+  if (!oneClub.isOneClubMan) {
+    return { isLifetimeAnchor: false, teamId: originTeam, reason: '' };
+  }
+
+  // 1) KBO 대표 종신 원클럽맨 상징 레전드 (류현진·김광현·양현종·최정·오지환·구자욱·정수빈·전준우·박민우·고영표)
+  const iconTeam = LIFETIME_ONE_CLUB_FA_ICONS[player.name];
+  if (iconTeam && iconTeam === originTeam && player.originType !== 'virtual' && !player.rookieInfo?.draftId) {
+    return {
+      isLifetimeAnchor: true,
+      teamId: originTeam,
+      reason: `${KBO_TEAMS[originTeam].name} 종신 프랜차이즈 원클럽맨 — 원소속팀 재계약 최우선`,
+    };
+  }
+
+  // 2) 다시즌 진행 중 성장한 차세대 원클럽맨 프랜차이즈 레전드 (구단 9시즌+ & 프랜차이즈 S등급 88+ 또는 통산 WAR 45+)
+  const assessment = evaluateFranchiseStar(career, player);
+  const careerWar = estimatePlayerCareerWar(player);
+  if (assessment.tenureSeasons >= 9 && (assessment.score >= 88 || careerWar >= 45.0)) {
+    return {
+      isLifetimeAnchor: true,
+      teamId: originTeam,
+      reason: `${KBO_TEAMS[originTeam].name} ${assessment.tenureSeasons}시즌 원클럽맨 프랜차이즈 레전드 — 원소속팀 잔류 희망`,
+    };
+  }
+
+  return { isLifetimeAnchor: false, teamId: originTeam, reason: '' };
+}
+
 export function approveRetiredNumberReview(
   career: CareerSave,
   playerId: string

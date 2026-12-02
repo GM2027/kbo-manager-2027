@@ -68,6 +68,7 @@ import {
   ensureLeagueAcquisitionsInPlace,
   recordLeagueAcquisitionInPlace,
 } from './leagueAcquisitionsEngine';
+import { isLifetimeOneClubFaRetentionPlayer } from './franchiseStarEngine';
 import { assignTeamBullpenRolesInPlace } from './pitchingUsageEngine';
 import { optimizeBattingLineup } from './lineupOptimizer';
 import {
@@ -5481,6 +5482,7 @@ export function advanceToNextSeason(career: CareerSave): {
         continue;
       }
       const originTeam = p.formerTeamId ?? p.teamId;
+      const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, originTeam);
       const aiCandidates = TEAM_IDS.filter((t) => t !== next.playerTeamId);
       const countActiveClubRoster = (tid: TeamId): number =>
         Object.values(next.players).filter(
@@ -5505,7 +5507,10 @@ export function advanceToNextSeason(career: CareerSave): {
           return { tid, score };
         })
         .sort((a, b) => b.score - a.score);
-      const destTeam = scoredClubs[0]?.tid ?? TEAM_IDS.find((t) => t !== next.playerTeamId) ?? originTeam;
+      // 김광현·류현진·양현종·최정·오지환 등 원클럽맨 상징 프랜차이즈 레전드는 타 구단 이적 없이 원소속팀 잔류 재계약
+      const destTeam = lifetimeRetention.isLifetimeAnchor
+        ? originTeam
+        : scoredClubs[0]?.tid ?? TEAM_IDS.find((t) => t !== next.playerTeamId) ?? originTeam;
       const stayedOriginal = destTeam === originTeam;
       p.previousAnnualSalary = p.contract.annualSalary;
       p.teamId = destTeam;
@@ -5560,8 +5565,12 @@ export function advanceToNextSeason(career: CareerSave): {
         pushNews(next, {
           date: `${nextSeasonNum}-01-25`,
           category: '이적·계약',
-          headline: `[FA 이적 확정] ${p.name}, ${KBO_TEAMS[destTeam].shortName}와 ${years}년 ${p.contract.totalValue}억 계약`,
-          body: `FA 자격으로 팀을 떠났던 ${p.name} 선수가 ${KBO_TEAMS[destTeam].name}와 최종 계약하며 이적을 확정했습니다.`,
+          headline: stayedOriginal
+            ? `[원클럽맨 FA 잔류] ${p.name}, ${KBO_TEAMS[destTeam].shortName}와 ${years}년 ${p.contract.totalValue}억 재계약`
+            : `[FA 이적 확정] ${p.name}, ${KBO_TEAMS[destTeam].shortName}와 ${years}년 ${p.contract.totalValue}억 계약`,
+          body: stayedOriginal
+            ? `구단 상징 원클럽맨 ${p.name} 선수가 타 구단 이적 대신 ${KBO_TEAMS[destTeam].name}와 최종 재계약을 체결하며 잔류를 확정했습니다.`
+            : `FA 자격으로 팀을 떠났던 ${p.name} 선수가 ${KBO_TEAMS[destTeam].name}와 최종 계약하며 이적을 확정했습니다.`,
           teamId: next.playerTeamId,
           isHighlight: true,
         });
@@ -6822,6 +6831,15 @@ export function signExternalFaPlayer(
     const originTeam = pendingNeg?.formerTeamId ?? p.formerTeamId ?? p.teamId;
     const isOwnFormerFa = p.rosterTier === 'FA' && originTeam === next.playerTeamId;
     const isReleasedFreeAgent = Boolean(p.releasedAfter2026);
+    const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, originTeam);
+
+    if (!isOwnFormerFa && !isReleasedFreeAgent && lifetimeRetention.isLifetimeAnchor) {
+      return {
+        accepted: false,
+        message: `[원소속팀 종신 잔류 의사] ${p.name} 선수는 ${KBO_TEAMS[originTeam].name} 원클럽맨으로서 원소속팀 재계약만을 희망합니다.`,
+        needsProtectionList: false,
+      };
+    }
 
     if (!isOwnFormerFa && p.teamId === next.playerTeamId && p.rosterTier !== 'FA') {
       throw new Error('이미 우리 구단과 계약되어 있는 선수입니다 (중복 계약 방지).');
@@ -6876,7 +6894,9 @@ export function signExternalFaPlayer(
     }
 
     // 단장 최종 승인 대기(이미 선수가 우리 구단 제안을 최우선 수락한 상태)에서는 에이전트 재심사·경쟁 거절을 재실행하지 않고 즉시 체결
-    const ownClubFairBase = listing.isMegaFranchise
+    const ownClubFairBase = lifetimeRetention.isLifetimeAnchor
+      ? Number((listing.fairTotalBillion * 0.88).toFixed(1))
+      : listing.isMegaFranchise
       ? Number((listing.fairTotalBillion * 0.96).toFixed(1))
       : Number((listing.fairTotalBillion * 0.94).toFixed(1));
     const evalRes = isPendingGmApproval
