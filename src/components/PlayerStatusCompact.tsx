@@ -193,3 +193,143 @@ export const PlayerForeignFlag: React.FC<{ player: Player }> = ({ player }) => {
     </span>
   );
 };
+
+export interface PlayerFaCountdownInfo {
+  seasonsUntilFa: number;
+  creditedSeasons: number;
+  requiredSeasons: number;
+  label: string;
+  shortLabel: string;
+  tone: 'urgent' | 'soon' | 'normal';
+  title: string;
+}
+
+/**
+ * 국내 선수의 FA 취득(또는 다년계약 만료 후 차기 FA)까지 남은 시즌 수를 O(1)로 계산합니다.
+ * - 선수 상세 카드를 열지 않고 선수단·계약·트레이드 목록에서 바로 확인하기 위한 용도
+ */
+export function getPlayerFaCountdownInfo(
+  career: CareerSave,
+  player: Player
+): PlayerFaCountdownInfo | null {
+  if (
+    player.category !== '국내' ||
+    player.rosterTier === '은퇴' ||
+    player.rosterTier === '해외이적'
+  ) {
+    return null;
+  }
+
+  const bonusDays = player.nationalTeamBonusDays ?? 0;
+  const regDays = Math.max(
+    player.registrationDays ?? 0,
+    (player.serviceYears ?? 0) * 145 + bonusDays
+  );
+  const creditedSeasons = Math.floor(regDays / 145);
+  const requiredSeasons = player.rookieInfo?.originType === '대학' ? 7 : 8;
+  const qualSeasonsLeft = Math.max(0, requiredSeasons - creditedSeasons);
+
+  if (player.rosterTier === 'FA') {
+    return {
+      seasonsUntilFa: 0,
+      creditedSeasons,
+      requiredSeasons,
+      label: 'FA 신분',
+      shortLabel: 'FA',
+      tone: 'urgent',
+      title: `현재 FA 시장 등록 상태 (${creditedSeasons}/${requiredSeasons}시즌 충족)`,
+    };
+  }
+
+  const contractStart = player.contract.startSeason ?? career.season;
+  const contractEnd =
+    player.contract.endSeason ?? contractStart + Math.max(0, (player.contract.years ?? 1) - 1);
+  const hasMultiYearLock =
+    player.contract.status === '확정' && contractEnd > career.season;
+  const contractSeasonsLeft = hasMultiYearLock
+    ? Math.max(1, contractEnd - career.season + (career.phase === 'OFFSEASON' ? 0 : 1))
+    : Math.max(0, player.contract.yearsRemaining ?? 0);
+
+  // FA 자격 도달 연차와 현재 확정 계약 만료 시점 중 더 늦은 시점이 실제 FA 시점
+  const seasonsUntilFa = Math.max(qualSeasonsLeft, hasMultiYearLock ? contractSeasonsLeft : 0);
+
+  if (seasonsUntilFa === 0) {
+    if (career.phase !== 'OFFSEASON' && (player.contract.yearsRemaining ?? 0) >= 1) {
+      return {
+        seasonsUntilFa: 1,
+        creditedSeasons,
+        requiredSeasons,
+        label: '올 시즌 후 FA',
+        shortLabel: 'FA D-1',
+        tone: 'urgent',
+        title: `FA 자격 충족(${creditedSeasons}/${requiredSeasons}시즌) · ${career.season}시즌 종료 후 FA 예정`,
+      };
+    }
+    return {
+      seasonsUntilFa: 0,
+      creditedSeasons,
+      requiredSeasons,
+      label: 'FA 자격',
+      shortLabel: 'FA 자격',
+      tone: 'urgent',
+      title: `FA 자격 충족 (${creditedSeasons}/${requiredSeasons}시즌)`,
+    };
+  }
+
+  if (seasonsUntilFa === 1) {
+    return {
+      seasonsUntilFa: 1,
+      creditedSeasons,
+      requiredSeasons,
+      label: hasMultiYearLock ? `FA까지 1년 (~${contractEnd})` : 'FA까지 1년',
+      shortLabel: 'FA D-1년',
+      tone: 'urgent',
+      title: `현재 1군 등록 ${creditedSeasons}/${requiredSeasons}시즌 · 1시즌 후 FA 예정`,
+    };
+  }
+
+  return {
+    seasonsUntilFa,
+    creditedSeasons,
+    requiredSeasons,
+    label:
+      hasMultiYearLock && contractSeasonsLeft >= qualSeasonsLeft
+        ? `FA까지 ${seasonsUntilFa}년 (~${contractEnd})`
+        : `FA까지 ${seasonsUntilFa}년`,
+    shortLabel: `FA D-${seasonsUntilFa}년`,
+    tone: seasonsUntilFa <= 2 ? 'soon' : 'normal',
+    title: `현재 1군 등록 ${creditedSeasons}/${requiredSeasons}시즌${
+      bonusDays > 0 ? ` (국대 포상 +${bonusDays}일 포함)` : ''
+    } · ${
+      hasMultiYearLock && contractSeasonsLeft >= qualSeasonsLeft
+        ? `${contractEnd}시즌 계약 종료 후 FA 예정`
+        : `${seasonsUntilFa}시즌 뒤 FA 취득 예상`
+    }`,
+  };
+}
+
+/**
+ * 자팀 선수 목록·계약 화면용 FA 잔여 기간 컴팩트 배지
+ */
+export const PlayerFaCountdownBadge: React.FC<{
+  career: CareerSave;
+  player: Player;
+  compact?: boolean;
+}> = ({ career, player, compact = false }) => {
+  const info = getPlayerFaCountdownInfo(career, player);
+  if (!info) return null;
+  const toneClass =
+    info.tone === 'urgent'
+      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
+      : info.tone === 'soon'
+      ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
+      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+  return (
+    <span
+      title={info.title}
+      className={`inline-flex items-center px-1.5 py-0.5 rounded border font-mono-stats text-[10px] font-bold whitespace-nowrap shrink-0 leading-none ${toneClass}`}
+    >
+      {compact ? info.shortLabel : info.label}
+    </span>
+  );
+};

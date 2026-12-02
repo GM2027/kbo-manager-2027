@@ -39,6 +39,7 @@ import {
 } from '../engine/recommendations';
 import {
   autoSignAiPendingDomesticContracts,
+  computeSuggestedTradeCashAdjustment,
   evaluateForeignPlayerSeasonOutcome,
   evaluateTradeProposal,
   executeTradeProposal,
@@ -129,6 +130,7 @@ import {
   FranchiseStarIcon,
   isFranchiseStarPlayer,
   PlayerCompactTag,
+  PlayerFaCountdownBadge,
   PlayerForeignFlag,
 } from './PlayerStatusCompact';
 import { TeamLogo } from './TeamLogo';
@@ -533,7 +535,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const [giveIds, setGiveIds] = useState<string[]>([]);
   const [receiveIds, setReceiveIds] = useState<string[]>([]);
   const [cashInclude, setCashInclude] = useState<number>(0);
+  const [receiveCashInclude, setReceiveCashInclude] = useState<number>(0);
   const [draftPickRound, setDraftPickRound] = useState<1 | 2 | 3 | null>(null);
+  const [receiveDraftPickRound, setReceiveDraftPickRound] = useState<1 | 2 | 3 | null>(null);
   const [tradeEval, setTradeEval] = useState<TradeEvaluationResult | null>(null);
   const [protectedSelection, setProtectedSelection] = useState<string[]>([]);
   const [pendingContract, setPendingContract] = useState<{
@@ -909,9 +913,31 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       giveIds,
       receiveIds,
       cashInclude,
-      draftPickRound
+      draftPickRound,
+      {
+        receiveCashBillion: receiveCashInclude,
+        receiveDraftPickRound,
+      }
     );
     setTradeEval(res);
+  };
+
+  const handleAutoAdjustTradeCash = () => {
+    const adj = computeSuggestedTradeCashAdjustment(
+      career,
+      targetTeam,
+      giveIds,
+      receiveIds,
+      draftPickRound,
+      receiveDraftPickRound
+    );
+    setCashInclude(adj.giveCashBillion);
+    setReceiveCashInclude(adj.receiveCashBillion);
+    setTradeEval(null);
+    setNotice({
+      type: adj.accepted ? 'ok' : 'err',
+      text: adj.message,
+    });
   };
 
   const handleExecuteTrade = (forceAcceptCounter = false) => {
@@ -919,10 +945,19 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       setNotice(null);
       let finalGive = [...giveIds];
       let finalCash = cashInclude;
+      let finalReceiveCash = receiveCashInclude;
       let finalPick = draftPickRound;
       if (forceAcceptCounter && tradeEval?.counterOffer) {
         if (tradeEval.counterOffer.extraCashBillion) {
-          finalCash = Number((finalCash + tradeEval.counterOffer.extraCashBillion).toFixed(1));
+          const extraNeed = tradeEval.counterOffer.extraCashBillion;
+          if (finalReceiveCash > 0) {
+            const cut = Math.min(finalReceiveCash, extraNeed);
+            finalReceiveCash = Number((finalReceiveCash - cut).toFixed(1));
+            const rem = Number((extraNeed - cut).toFixed(1));
+            if (rem > 0) finalCash = Number(Math.min(10, finalCash + rem).toFixed(1));
+          } else {
+            finalCash = Number(Math.min(10, finalCash + extraNeed).toFixed(1));
+          }
         }
         if (tradeEval.counterOffer.requestedPickRound) {
           finalPick = tradeEval.counterOffer.requestedPickRound;
@@ -942,13 +977,19 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         receiveIds,
         finalCash,
         finalPick,
-        forceAcceptCounter
+        forceAcceptCounter,
+        {
+          receiveCashBillion: finalReceiveCash,
+          receiveDraftPickRound,
+        }
       );
       onUpdateCareer(nextCareer, backupSnapshot);
       setGiveIds([]);
       setReceiveIds([]);
       setCashInclude(0);
+      setReceiveCashInclude(0);
       setDraftPickRound(null);
+      setReceiveDraftPickRound(null);
       setTradeEval(null);
       setNotice({
         type: 'ok',
@@ -2366,17 +2407,20 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           {p.ability}/{p.potential}
                         </td>
                         <td className="py-2 px-2">
-                          <span
-                            className={`text-[11px] font-semibold ${
-                              p.contract.status === '확정'
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-amber-600 dark:text-amber-400'
-                            }`}
-                          >
-                            {p.contract.status} ({p.contract.yearsRemaining}년)
-                          </span>
-                          <div className="text-[10px] font-mono-stats text-slate-400">
-                            {p.contract.startSeason ?? career.season}~
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                p.contract.status === '확정'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              }`}
+                            >
+                              {p.contract.status} ({p.contract.yearsRemaining}년)
+                            </span>
+                            <PlayerFaCountdownBadge career={career} player={p} />
+                          </div>
+                          <div className="text-[10px] font-mono-stats text-slate-400 mt-0.5">
+                            계약 {p.contract.startSeason ?? career.season}~
                             {p.contract.endSeason ??
                               (p.contract.startSeason ?? career.season) +
                                 Math.max(0, p.contract.years - 1)}
@@ -3169,10 +3213,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               setGiveIds([...offer.requestPlayerIds]);
                               setReceiveIds([...offer.offerPlayerIds]);
                               setCashInclude(0);
+                              setReceiveCashInclude(Number((offer.offerCashBillion ?? 0).toFixed(1)));
+                              setDraftPickRound(null);
+                              setReceiveDraftPickRound(offer.offerDraftPickRound ?? null);
                               setTradeEval(null);
                               setNotice({
                                 type: 'ok',
-                                text: `${KBO_TEAMS[offer.fromTeamId].shortName} 제안을 아래 트레이드 협상 테이블에 불러왔습니다. 조건을 조정해 역제안하세요.`,
+                                text: `${KBO_TEAMS[offer.fromTeamId].shortName} 제안(현금·지명권 조건 포함)을 아래 트레이드 협상 테이블에 불러왔습니다. 조건을 조정해 역제안하세요.`,
                               });
                             }}
                             className="px-3 py-1.5 rounded border border-indigo-500/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10 disabled:opacity-40 font-bold whitespace-nowrap"
@@ -3294,6 +3341,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 onChange={(e) => {
                   setTargetTeam(e.target.value as TeamId);
                   setReceiveIds([]);
+                  setReceiveCashInclude(0);
+                  setReceiveDraftPickRound(null);
                   setTradeEval(null);
                 }}
                 className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
@@ -3382,6 +3431,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 <span className="font-semibold shrink-0">{p.name}</span>
                                 <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                                 <PlayerCompactTag career={career} player={p} />
+                                <PlayerFaCountdownBadge career={career} player={p} compact />
                                 <span className="text-[11px] text-slate-400 truncate">
                                   {p.rosterTier}·{p.position}·{p.age}세
                                 </span>
@@ -3497,49 +3547,216 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
             );
           })()}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <span>추가 현금 포함 (최대 10억):</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={10}
-                  step={0.5}
-                  value={cashInclude}
-                  onChange={(e) => {
-                    setTradeEval(null);
-                    setCashInclude(Math.min(10, Math.max(0, Number(e.target.value) || 0)));
-                  }}
-                  className="w-20 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
-                />
+          {(() => {
+            const myShort = KBO_TEAMS[career.playerTeamId].shortName;
+            const targetShort = KBO_TEAMS[targetTeam].shortName;
+            const setGiveCashClean = (val: number) => {
+              const clamped = Math.min(10, Math.max(0, Number(val.toFixed(1))));
+              setTradeEval(null);
+              setCashInclude(clamped);
+              if (clamped > 0) setReceiveCashInclude(0);
+            };
+            const setReceiveCashClean = (val: number) => {
+              const clamped = Math.min(10, Math.max(0, Number(val.toFixed(1))));
+              setTradeEval(null);
+              setReceiveCashInclude(clamped);
+              if (clamped > 0) setCashInclude(0);
+            };
+            return (
+              <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {/* 좌측: 우리 구단 → 상대 구단 보내는 현금 & 지명권 */}
+                  <div className="p-3 rounded border border-orange-500/35 bg-orange-50/40 dark:bg-orange-950/15 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold text-orange-800 dark:text-orange-300">
+                        우리 구단({myShort}) → {targetShort} 보내는 자산
+                      </span>
+                      <span className="text-[10px] font-mono-stats text-slate-500">
+                        {myShort} 지급 · 양도
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">
+                          보내는 현금 ({myShort} 지급, 최대 10억):
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            max={10}
+                            step={0.5}
+                            value={cashInclude}
+                            onChange={(e) => setGiveCashClean(Number(e.target.value) || 0)}
+                            className="w-20 px-2 py-1 rounded border border-orange-300 dark:border-orange-800 bg-white dark:bg-slate-950 font-mono-stats text-right font-bold"
+                          />
+                          <span className="text-slate-500">억</span>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {[-1, -0.5, 0.5, 1].map((delta) => (
+                          <button
+                            key={`give-${delta}`}
+                            type="button"
+                            onClick={() => setGiveCashClean(cashInclude + delta)}
+                            className="px-2 py-0.5 rounded border border-orange-300/80 dark:border-orange-800/80 bg-white dark:bg-slate-900 hover:bg-orange-100/70 dark:hover:bg-orange-950/50 font-mono-stats text-[11px] font-semibold cursor-pointer"
+                          >
+                            {delta > 0 ? `+${delta}억` : `${delta}억`}
+                          </button>
+                        ))}
+                        {cashInclude > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setGiveCashClean(0)}
+                            className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 text-[11px] cursor-pointer"
+                          >
+                            초기화
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-orange-200/70 dark:border-orange-900/40">
+                      <span className="font-semibold text-slate-700 dark:text-slate-200 shrink-0">
+                        {myShort} 지명권 양도:
+                      </span>
+                      <select
+                        value={draftPickRound ?? ''}
+                        onChange={(e) => {
+                          setTradeEval(null);
+                          setDraftPickRound(e.target.value ? (Number(e.target.value) as 1 | 2 | 3) : null);
+                        }}
+                        className="px-2 py-1 rounded border border-orange-300 dark:border-orange-800 bg-white dark:bg-slate-950 font-semibold max-w-[230px]"
+                      >
+                        <option value="">양도 안 함</option>
+                        <option value="1">우리 구단 차기 1R 지명권 양도</option>
+                        <option value="2">우리 구단 차기 2R 지명권 양도</option>
+                        <option value="3">우리 구단 차기 3R 지명권 양도</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* 우측: 상대 구단 → 우리 구단 받는 현금 & 지명권 */}
+                  <div className="p-3 rounded border border-emerald-500/35 bg-emerald-50/40 dark:bg-emerald-950/15 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold text-emerald-800 dark:text-emerald-300">
+                        상대 구단({targetShort}) → {myShort} 받는 자산
+                      </span>
+                      <span className="text-[10px] font-mono-stats text-slate-500">
+                        {targetShort} 지급 · 수취 요청
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">
+                          받는 현금 ({targetShort}에게 요청, 최대 10억):
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            max={10}
+                            step={0.5}
+                            value={receiveCashInclude}
+                            onChange={(e) => setReceiveCashClean(Number(e.target.value) || 0)}
+                            className="w-20 px-2 py-1 rounded border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-950 font-mono-stats text-right font-bold"
+                          />
+                          <span className="text-slate-500">억</span>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {[-1, -0.5, 0.5, 1].map((delta) => (
+                          <button
+                            key={`recv-${delta}`}
+                            type="button"
+                            onClick={() => setReceiveCashClean(receiveCashInclude + delta)}
+                            className="px-2 py-0.5 rounded border border-emerald-300/80 dark:border-emerald-800/80 bg-white dark:bg-slate-900 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50 font-mono-stats text-[11px] font-semibold cursor-pointer"
+                          >
+                            {delta > 0 ? `+${delta}억` : `${delta}억`}
+                          </button>
+                        ))}
+                        {receiveCashInclude > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setReceiveCashClean(0)}
+                            className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 text-[11px] cursor-pointer"
+                          >
+                            초기화
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-emerald-200/70 dark:border-emerald-900/40">
+                      <span className="font-semibold text-slate-700 dark:text-slate-200 shrink-0">
+                        {targetShort} 지명권 요청:
+                      </span>
+                      <select
+                        value={receiveDraftPickRound ?? ''}
+                        onChange={(e) => {
+                          setTradeEval(null);
+                          setReceiveDraftPickRound(
+                            e.target.value ? (Number(e.target.value) as 1 | 2 | 3) : null
+                          );
+                        }}
+                        className="px-2 py-1 rounded border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-950 font-semibold max-w-[230px]"
+                      >
+                        <option value="">요청 안 함</option>
+                        <option value="1">{targetShort} 차기 1R 지명권 요청</option>
+                        <option value="2">{targetShort} 차기 2R 지명권 요청</option>
+                        <option value="3">{targetShort} 차기 3R 지명권 요청</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 현금·지명권 방향 요약 + 현금 자동 조정 + 평가 요청 */}
+                <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="font-bold text-slate-600 dark:text-slate-300">거래 자산 요약:</span>
+                    {cashInclude > 0 ? (
+                      <span className="px-2 py-0.5 rounded bg-orange-500/15 text-orange-700 dark:text-orange-300 font-mono-stats font-bold">
+                        {myShort} → {targetShort} 현금 -{cashInclude.toFixed(1)}억 지급
+                      </span>
+                    ) : receiveCashInclude > 0 ? (
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono-stats font-bold">
+                        {targetShort} → {myShort} 현금 +{receiveCashInclude.toFixed(1)}억 수취
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">현금 이동 없음</span>
+                    )}
+                    {draftPickRound && (
+                      <span className="px-2 py-0.5 rounded bg-orange-500/10 text-orange-700 dark:text-orange-300 font-semibold">
+                        {myShort} {draftPickRound}R 양도
+                      </span>
+                    )}
+                    {receiveDraftPickRound && (
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold">
+                        {targetShort} {receiveDraftPickRound}R 수취
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isTradeClosed || giveIds.length === 0 || receiveIds.length === 0}
+                      onClick={handleAutoAdjustTradeCash}
+                      className="px-3 py-1.5 rounded border border-indigo-500/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10 disabled:opacity-40 disabled:cursor-not-allowed font-bold cursor-pointer"
+                      title="선택한 선수·지명권의 가치 차액을 계산해 지급 또는 수취 현금을 자동 조정합니다"
+                    >
+                      가치 차액 현금 자동 조정
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isTradeClosed}
+                      onClick={handleEvaluateTrade}
+                      className="px-4 py-1.5 rounded bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      {isTradeClosed ? '트레이드 기간 종료 (제안 불가)' : '2단계: 상대 구단 평가 요청'}
+                    </button>
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span>신인 지명권 포함:</span>
-                <select
-                  value={draftPickRound ?? ''}
-                  onChange={(e) => {
-                    setTradeEval(null);
-                    setDraftPickRound(e.target.value ? (Number(e.target.value) as 1 | 2 | 3) : null);
-                  }}
-                  className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
-                >
-                  <option value="">포함 안 함</option>
-                  <option value="1">차기 1라운드 지명권 (최상위 가치)</option>
-                  <option value="2">차기 2라운드 지명권 (중상위 가치)</option>
-                  <option value="3">차기 3라운드 지명권 (보조 가치)</option>
-                </select>
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={isTradeClosed}
-              onClick={handleEvaluateTrade}
-              className="px-4 py-2 rounded bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {isTradeClosed ? '트레이드 기간 종료 (제안 불가)' : '2단계: 상대 구단 평가 요청'}
-            </button>
-          </div>
+            );
+          })()}
 
           {tradeEval && (
             <div
@@ -3647,9 +3864,20 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       onClick={() => {
                         const co = tradeEval.counterOffer!;
                         if (co.extraCashBillion) {
-                          setCashInclude((prev) =>
-                            Math.min(10, Number((prev + co.extraCashBillion!).toFixed(1)))
-                          );
+                          const need = co.extraCashBillion;
+                          if (receiveCashInclude > 0) {
+                            const cut = Math.min(receiveCashInclude, need);
+                            const nextRecv = Number((receiveCashInclude - cut).toFixed(1));
+                            const rem = Number((need - cut).toFixed(1));
+                            setReceiveCashInclude(nextRecv);
+                            if (rem > 0) {
+                              setCashInclude((prev) => Math.min(10, Number((prev + rem).toFixed(1))));
+                            }
+                          } else {
+                            setCashInclude((prev) =>
+                              Math.min(10, Number((prev + need).toFixed(1)))
+                            );
+                          }
                         }
                         if (co.requestedPickRound) {
                           setDraftPickRound(co.requestedPickRound);

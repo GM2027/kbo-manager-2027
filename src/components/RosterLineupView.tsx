@@ -140,6 +140,7 @@ import {
   FranchiseStarIcon,
   isFranchiseStarPlayer,
   PlayerCompactTag,
+  PlayerFaCountdownBadge,
   PlayerForeignFlag,
 } from './PlayerStatusCompact';
 import { TeamLogo } from './TeamLogo';
@@ -2158,19 +2159,22 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             p.previousAnnualSalary
                           );
                           return (
-                            <div className="text-[10px] font-mono-stats text-slate-500">
-                              연봉 {p.contract.annualSalary.toFixed(1)}억{' '}
-                              <span
-                                className={
-                                  yoy.direction === 'up'
-                                    ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                                    : yoy.direction === 'down'
-                                    ? 'text-rose-600 dark:text-rose-400 font-bold'
-                                    : 'text-slate-400'
-                                }
-                              >
-                                ({yoy.label})
+                            <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-mono-stats text-slate-500 mt-0.5">
+                              <span>
+                                연봉 {p.contract.annualSalary.toFixed(1)}억{' '}
+                                <span
+                                  className={
+                                    yoy.direction === 'up'
+                                      ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                                      : yoy.direction === 'down'
+                                      ? 'text-rose-600 dark:text-rose-400 font-bold'
+                                      : 'text-slate-400'
+                                  }
+                                >
+                                  ({yoy.label})
+                                </span>
                               </span>
+                              <PlayerFaCountdownBadge career={career} player={p} />
                             </div>
                           );
                         })()}
