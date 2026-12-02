@@ -1,4 +1,5 @@
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { archiveCareerSeasonStatsToHistoricalInPlace } from '../data/playerMetadata';
 import {
   AwardEntry,
   BatterStats,
@@ -1884,6 +1885,9 @@ export function confirmAwardsCeremonyAndEnterOffseason(career: CareerSave): {
   if (!next.offseasonStep8) {
     next.offseasonStep8 = 'SETTLEMENT';
   }
+  // 당해 시즌 종료 공식 성적을 연도별 공식 성적(historicalSeasons)에 먼저 확정 기록 (외국인 MLB 이탈 전 소속팀 보존)
+  archiveCareerSeasonStatsToHistoricalInPlace(next, next.season);
+
   // 시즌 종료 오프시즌 진입 즉시 KBO 정상급 활약 외국인·아시아쿼터 선수 자동 MLB 역수출 처리 (전 10구단)
   const mlbRng = new SeededRng(((next.rngState || next.seed) + next.season * 991) >>> 0);
   processForeignPlayersMlbExportInPlace(next, mlbRng, {

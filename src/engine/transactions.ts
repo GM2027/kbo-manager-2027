@@ -5099,21 +5099,25 @@ export function advanceToNextSeason(career: CareerSave): {
   // 새 시즌 전환 시 리그 전체 예상치 못한 스타 각성 추적기 초기화 및 미완료 각성/임시상승세 정산
   rolloverUnexpectedBreakoutsForNewSeasonInPlace(next, nextSeasonNum, rng);
 
+  const lockedSeasonsSet = new Set(next.lockedHistoricalSeasons ?? []);
+  lockedSeasonsSet.add(finishedSeasonNum);
+  next.lockedHistoricalSeasons = Array.from(lockedSeasonsSet).sort((a, b) => a - b);
+
   for (const p of Object.values(next.players)) {
     if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') {
-      // 직전 시즌 KBO 출전 기록이 남아있으면 통산 기록에 1회 반영한 뒤 새 시즌 스탯 및 구단 잔류 상태를 완전히 초기화
+      // 직전 시즌 KBO 출전 기록이 남아있으면 통산·연도별 공식 성적에 1회 반영한 뒤 새 시즌 스탯 및 구단 잔류 상태를 완전히 초기화
       if (hasNonEmptySeasonStats(p)) {
         ensurePlayerRichMetadata(p);
-        commitSeasonStatsToCareer(p);
+        commitSeasonStatsToCareer(p, finishedSeasonNum);
       }
       resetPlayerSeasonStatsInPlace(p);
       detachDepartedPlayerFromClubInPlace(next, p);
       continue;
     }
 
-    // #6: Permanently commit finished season stats into careerStats & update recent3YrScore BEFORE wiping stats
+    // #6: Permanently commit finished season stats into careerStats & historicalSeasons BEFORE wiping stats
     ensurePlayerRichMetadata(p);
-    commitSeasonStatsToCareer(p);
+    commitSeasonStatsToCareer(p, finishedSeasonNum);
 
     // 비시즌 유망주 성장 현실화용 시즌 실전 출전·성적 스냅샷 (통계 초기화 전 캡처)
     let hadMeaningful1st = false;

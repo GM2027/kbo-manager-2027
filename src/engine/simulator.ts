@@ -8,6 +8,7 @@ import {
   TEAM_IDS,
   upsertChampionRecord,
 } from '../data/kboTeams';
+import { archiveCareerSeasonStatsToHistoricalInPlace } from '../data/playerMetadata';
 import { enforceOvrPotInvariantInPlace } from '../data/v18Importer';
 import {
   ensurePlayerOotpRatingsInPlace,
@@ -3072,6 +3073,8 @@ function simulateRegularGames(
         earnedDate: seriesDate,
       });
     }
+    // 정규시즌 종료 시점: 당해 연도(2027, 2028, 2029...) 전 선수 KBO 1군 공식 성적을 연도별 기록에 자동 보존
+    archiveCareerSeasonStatsToHistoricalInPlace(next, next.season);
     next.phase = 'POSTSEASON';
     next.postseason = {
       active: true,
@@ -3379,6 +3382,7 @@ export function simulateNextPostseasonGame(
       ps.currentRound = 'FINISHED';
       ps.champion = winner;
       ps.currentSeries = null;
+      archiveCareerSeasonStatsToHistoricalInPlace(next, next.season);
       next.phase = 'OFFSEASON';
 
       const runnerUp =

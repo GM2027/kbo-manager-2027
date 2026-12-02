@@ -214,10 +214,34 @@ function estimateRecent3YrPerformanceAndWar(p: Player): {
     }
   }
 
-  // 2) 최근 3개년 historicalSeasons 성적 반영
-  const hist = [...(p.historicalSeasons ?? [])].sort((a, b) => (b.season ?? 0) - (a.season ?? 0)).slice(0, 3);
+  // 2) 최근 3개년 historicalSeasons 성적 반영 (오프시즌 중 당해 시즌 기록이 이미 archived된 경우 중복 합산 방지)
+  const hadLiveSample = seasonWars.length > 0;
+  const hist = [...(p.historicalSeasons ?? [])].sort((a, b) => (b.season ?? 0) - (a.season ?? 0)).slice(0, 4);
   for (const h of hist) {
     if (seasonWars.length >= 3) break;
+    if (hadLiveSample) {
+      if (p.role === '타자') {
+        const bs = p.stats as BatterStats;
+        if (
+          (h.G ?? -1) === (bs?.G ?? -2) &&
+          (h.PA ?? -1) === (bs?.PA ?? -2) &&
+          (h.H ?? -1) === (bs?.H ?? -2) &&
+          (h.HR ?? -1) === (bs?.HR ?? -2)
+        ) {
+          continue;
+        }
+      } else {
+        const ps = p.stats as PitcherStats;
+        if (
+          (h.G ?? -1) === (ps?.G ?? -2) &&
+          (h.W ?? -1) === (ps?.W ?? -2) &&
+          (h.SO ?? -1) === (ps?.SO ?? -2) &&
+          (h.ER ?? -1) === (ps?.ER ?? -2)
+        ) {
+          continue;
+        }
+      }
+    }
     if (p.role === '타자') {
       const pa = Number(h.PA ?? h.AB ?? 0);
       if (!Number.isFinite(pa) || pa < 50) continue;

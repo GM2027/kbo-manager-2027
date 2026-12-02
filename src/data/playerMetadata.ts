@@ -3,14 +3,16 @@ import {
   BatterStats,
   CareerBatterStats,
   CareerPitcherStats,
+  CareerSave,
   PitcherStats,
   Player,
   PlayerAcquisitionInfo,
   PlayerContract,
   Position,
   TeamId,
+  V18SeasonStatRecord,
 } from '../types/kbo';
-import { TEAM_IDS } from './kboTeams';
+import { KBO_TEAMS, TEAM_IDS } from './kboTeams';
 
 /**
  * 국적별 국기 이모지 및 표시 유틸
@@ -1077,9 +1079,138 @@ export function getLiveCareerStats(player: Player): CareerBatterStats | CareerPi
 }
 
 /**
- * 시즌 종료 후 다음 시즌으로 넘어갈 때 현재 시즌 기록을 영구 통산 기록에 합산
+ * 완료된 시즌(2027, 2028, 2029...)의 KBO 1군 공식 성적을 player.historicalSeasons에 1회 기록(동일 시즌 중복 방지·최신순 정렬)
  */
-export function commitSeasonStatsToCareer(player: Player): void {
+export function recordCompletedSeasonToHistoricalSeasonsInPlace(
+  player: Player,
+  season: number
+): boolean {
+  if (!Number.isFinite(season) || season < 2000) return false;
+
+  const teamIdForSeason: TeamId =
+    (player.rosterTier === '해외이적' || player.rosterTier === 'FA') && player.formerTeamId
+      ? player.formerTeamId
+      : player.teamId;
+  const teamShort = KBO_TEAMS[teamIdForSeason]?.shortName ?? teamIdForSeason;
+
+  let record: V18SeasonStatRecord | null = null;
+  if (player.role === '타자') {
+    const bs = player.stats as BatterStats | undefined;
+    const g = bs?.G ?? 0;
+    const pa = bs?.PA ?? 0;
+    const ab = bs?.AB ?? 0;
+    if (g <= 0 && pa <= 0 && ab <= 0) return false;
+
+    const h = bs?.H ?? 0;
+    const b2 = bs?.B2 ?? 0;
+    const b3 = bs?.B3 ?? 0;
+    const hr = bs?.HR ?? 0;
+    const rbi = bs?.RBI ?? 0;
+    const r = bs?.R ?? 0;
+    const bb = bs?.BB ?? 0;
+    const hbp = bs?.HBP ?? 0;
+    const so = bs?.SO ?? 0;
+    const sb = bs?.SB ?? 0;
+    const tb = bs?.TB ?? h + b2 + b3 * 2 + hr * 3;
+    const effPa = Math.max(pa, ab + bb + hbp);
+    const avg = ab > 0 ? Number((h / ab).toFixed(3)) : 0;
+    const obp = effPa > 0 ? Number(((h + bb + hbp) / effPa).toFixed(3)) : 0;
+    const slg = ab > 0 ? Number((tb / ab).toFixed(3)) : 0;
+    const ops = Number((obp + slg).toFixed(3));
+
+    record = {
+      season,
+      playerId: player.kboOfficialId ?? player.id,
+      team: teamShort,
+      G: g,
+      PA: effPa,
+      AB: ab,
+      R: r,
+      H: h,
+      B2: b2,
+      B3: b3,
+      HR: hr,
+      RBI: rbi,
+      BB: bb,
+      SO: so,
+      SB: sb,
+      AVG: avg,
+      OBP: obp,
+      SLG: slg,
+      OPS: ops,
+    };
+  } else {
+    const ps = player.stats as PitcherStats | undefined;
+    const g = ps?.G ?? 0;
+    const outs = ps?.outs ?? 0;
+    if (g <= 0 && outs <= 0) return false;
+
+    const w = ps?.W ?? 0;
+    const l = ps?.L ?? 0;
+    const sv = ps?.SV ?? 0;
+    const hld = ps?.HLD ?? 0;
+    const so = ps?.SO ?? 0;
+    const er = ps?.ER ?? 0;
+    const bb = ps?.BB ?? 0;
+    const h = ps?.H ?? 0;
+    const ipStr = `${Math.floor(outs / 3)}.${outs % 3}`;
+    const era = outs > 0 ? Number(((er * 27) / outs).toFixed(2)) : 0;
+    const whip = outs > 0 ? Number((((h + bb) * 3) / outs).toFixed(2)) : 0;
+
+    record = {
+      season,
+      playerId: player.kboOfficialId ?? player.id,
+      team: teamShort,
+      G: g,
+      W: w,
+      L: l,
+      SV: sv,
+      HLD: hld,
+      IP: ipStr,
+      SO: so,
+      ER: er,
+      BB: bb,
+      H: h,
+      ERA: era,
+      WHIP: whip,
+    };
+  }
+
+  const prev = (player.historicalSeasons ?? []).filter((row) => row.season !== season);
+  player.historicalSeasons = [record, ...prev].sort(
+    (a, b) => b.season - a.season || (b.stintOrder ?? 1) - (a.stintOrder ?? 1)
+  );
+  return true;
+}
+
+/**
+ * 전체 선수단의 해당 시즌 KBO 1군 공식 성적을 historicalSeasons에 일괄 기록 (중복 안전)
+ */
+export function archiveCareerSeasonStatsToHistoricalInPlace(
+  career: CareerSave,
+  season: number = career.season
+): number {
+  let recorded = 0;
+  for (const p of Object.values(career.players)) {
+    if (recordCompletedSeasonToHistoricalSeasonsInPlace(p, season)) {
+      recorded++;
+    }
+  }
+  if (recorded > 0) {
+    const locked = new Set(career.lockedHistoricalSeasons ?? []);
+    locked.add(season);
+    career.lockedHistoricalSeasons = Array.from(locked).sort((a, b) => a - b);
+  }
+  return recorded;
+}
+
+/**
+ * 시즌 종료 후 다음 시즌으로 넘어갈 때 현재 시즌 기록을 영구 통산 기록 및 연도별 공식 성적에 합산
+ */
+export function commitSeasonStatsToCareer(player: Player, finishedSeason?: number): void {
+  if (typeof finishedSeason === 'number') {
+    recordCompletedSeasonToHistoricalSeasonsInPlace(player, finishedSeason);
+  }
   const live = getLiveCareerStats(player);
   player.careerStats = live;
   player.careerSeasons = live.seasons;
