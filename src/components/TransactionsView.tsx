@@ -95,6 +95,7 @@ import {
 import {
   acceptIncomingTradeOffer,
   getPendingIncomingTradeOffers,
+  getTradeBlockIneligibilityReason,
   MAX_TRADE_BLOCK_PLAYERS,
   rejectIncomingTradeOffer,
   setTradeBlockPreference,
@@ -2904,8 +2905,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
             const blockIds = (career.tradeBlock?.playerIds ?? []).filter(
               (id) => career.players[id]?.teamId === career.playerTeamId
             );
+            const eligibleBlockIds = blockIds.filter((id) => {
+              const pl = career.players[id];
+              return Boolean(pl && getTradeBlockIneligibilityReason(career, pl) === null);
+            });
             const blockPref = career.tradeBlock?.preference ?? '유망주 패키지';
-            const myBlockEligible = Object.values(career.players)
+            const myBlockCandidates = Object.values(career.players)
               .filter(
                 (p) =>
                   p.teamId === career.playerTeamId &&
@@ -2914,7 +2919,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   !p.injury &&
                   !isMilitaryServing(p.militaryStatus)
               )
-              .sort((a, b) => b.ability - a.ability || b.potential - a.potential);
+              .sort((a, b) => {
+                const aBlocked = getTradeBlockIneligibilityReason(career, a) ? 1 : 0;
+                const bBlocked = getTradeBlockIneligibilityReason(career, b) ? 1 : 0;
+                return aBlocked - bBlocked || b.ability - a.ability || b.potential - a.potential;
+              });
 
             return (
               <div className="border border-amber-500/40 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3 text-xs">
@@ -2925,7 +2934,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       <span>트레이드 블록 (매물 공개 · {blockIds.length}/{MAX_TRADE_BLOCK_PLAYERS}명)</span>
                     </div>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      이적 가능 선수를 매물로 공개하고 원하는 대가를 지정하면, 관심 있는 AI 구단 2~4곳의 경쟁 오퍼를 즉시 수신함으로 받아볼 수 있습니다.
+                      트레이드 가능한 선수를 매물로 공개하고 원하는 대가를 지정하면, 관심 있는 AI 구단 2~4곳의 경쟁 오퍼를 즉시 수신함으로 받아볼 수 있습니다. (프랜차이즈 스타 등 트레이드 불가 선수는 자동 제외)
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -2949,7 +2958,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     </select>
                     <button
                       type="button"
-                      disabled={isTradeClosed || blockIds.length === 0}
+                      disabled={isTradeClosed || eligibleBlockIds.length === 0}
                       onClick={() => {
                         try {
                           setNotice(null);
@@ -2968,7 +2977,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       }}
                       className="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white font-extrabold whitespace-nowrap cursor-pointer"
                     >
-                      경쟁 오퍼 모집 ({blockIds.length}명)
+                      경쟁 오퍼 모집 ({eligibleBlockIds.length}명)
                     </button>
                   </div>
                 </div>
@@ -2983,14 +2992,25 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     blockIds.map((pid) => {
                       const pl = career.players[pid];
                       if (!pl) return null;
+                      const blockedReason = getTradeBlockIneligibilityReason(career, pl);
                       return (
                         <span
                           key={pid}
-                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 font-bold text-[11px]"
+                          title={blockedReason ?? undefined}
+                          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border font-bold text-[11px] ${
+                            blockedReason
+                              ? 'border-rose-500/50 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                              : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                          }`}
                         >
                           <span>
                             {pl.name} ({pl.position} · {pl.ability}/{pl.potential})
                           </span>
+                          {blockedReason && (
+                            <span className="text-[10px] font-extrabold text-rose-600 dark:text-rose-400">
+                              [트레이드 불가]
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -3024,13 +3044,17 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-semibold"
                     >
                       <option value="">+ 매물 선수 등록...</option>
-                      {myBlockEligible
+                      {myBlockCandidates
                         .filter((p) => !blockIds.includes(p.id))
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            [{p.rosterTier}] {p.name} ({p.position} · {p.age}세 · {p.ability}/{p.potential})
-                          </option>
-                        ))}
+                        .map((p) => {
+                          const blockedReason = getTradeBlockIneligibilityReason(career, p);
+                          return (
+                            <option key={p.id} value={p.id} disabled={Boolean(blockedReason)}>
+                              [{p.rosterTier}] {p.name} ({p.position} · {p.age}세 · {p.ability}/{p.potential})
+                              {blockedReason ? ' — 트레이드 불가' : ''}
+                            </option>
+                          );
+                        })}
                     </select>
                   )}
                 </div>

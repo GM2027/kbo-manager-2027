@@ -3,6 +3,7 @@ import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { CareerSave, IncomingTradeOffer, Player, TeamId, TradeBlockPreference } from '../types/kbo';
 import {
   ensureDeepFranchiseState,
+  getScheduleTradeDeadlineRound,
   getTradeWindowStatus,
   reassignNonConflictingUniformNumber,
   validateTradeCompliance,
@@ -41,8 +42,15 @@ function getClubStance(career: CareerSave, teamId: TeamId): '우승도전' | '�
   return '균형운영';
 }
 
-function isBasicTradeEligible(career: CareerSave, p: Player): boolean {
-  if (p.category !== '국내') return false;
+/**
+ * 선수가 트레이드 블록(매물 공개)에 등록 및 타 구단 오퍼를 받을 수 없는 사유를 반환합니다.
+ * - 등록 가능하면 null 반환
+ * - 프랜차이즈 스타/레전드 트레이드 불가, 부상, 군복무, 국대 소집, 당해 FA, 신인 보호, 외국인/육성 등을 사전 차단
+ */
+export function getTradeBlockIneligibilityReason(career: CareerSave, p: Player): string | null {
+  if (p.category !== '국내') {
+    return `외국인·아시아쿼터 선수(${p.name})는 KBO 규정상 트레이드 대상이 아닙니다.`;
+  }
   if (
     p.rosterTier === '은퇴' ||
     p.rosterTier === '해외이적' ||
@@ -50,15 +58,38 @@ function isBasicTradeEligible(career: CareerSave, p: Player): boolean {
     p.rosterTier === '육성' ||
     p.rosterTier === '제외후보'
   ) {
-    return false;
+    return `${p.name} 선수는 현재 ${p.rosterTier} 상태라 트레이드할 수 없습니다.`;
   }
-  if (isMilitaryServing(p.militaryStatus)) return false;
-  if (p.nationalTeamDuty) return false;
-  if (p.signedAsFaSeason === career.season) return false;
-  if (p.injury) return false;
+  if (isMilitaryServing(p.militaryStatus)) {
+    return `${p.name} 선수는 상무 피닉스 군 복무 중이라 트레이드 불가 대상입니다.`;
+  }
+  if (p.nationalTeamDuty && career.gamesPlayed <= p.nationalTeamDuty.endRound) {
+    return `${p.name} 선수는 국가대표 소집 중이라 트레이드 블록에 등록할 수 없습니다.`;
+  }
+  if (p.signedAsFaSeason === career.season) {
+    return `${p.name} 선수는 당해 연도 FA 신규 계약 선수로 KBO 규정상 1년간 트레이드가 제한됩니다.`;
+  }
+  if (
+    p.rookieInfo &&
+    p.serviceYears === 0 &&
+    p.age <= 20 &&
+    career.phase === 'REGULAR_SEASON' &&
+    career.gamesPlayed < 30
+  ) {
+    return `${p.name} 선수는 당해 연도 신인 등록 보호 기간 중이라 트레이드가 제한됩니다.`;
+  }
+  if (p.injury) {
+    return `${p.name} 선수는 현재 부상 중이라 트레이드 블록에 등록할 수 없습니다.`;
+  }
   const legendGate = evaluateLegendTradeAvailability(career, p);
-  if (legendGate.isLegend && !legendGate.available) return false;
-  return true;
+  if (legendGate.isLegend && !legendGate.available) {
+    return legendGate.reason;
+  }
+  return null;
+}
+
+function isBasicTradeEligible(career: CareerSave, p: Player): boolean {
+  return getTradeBlockIneligibilityReason(career, p) === null;
 }
 
 function isPlayerTradeable(career: CareerSave, p: Player): boolean {
@@ -148,7 +179,14 @@ function isPendingOfferStillValidAndRealistic(
   o: IncomingTradeOffer
 ): boolean {
   if (o.status !== '대기') return false;
-  if (career.phase === 'REGULAR_SEASON' && career.gamesPlayed > o.expiresRound) return false;
+  const tradeWin = getTradeWindowStatus(career);
+  if (!tradeWin.isOpen) return false;
+  const deadlineRound = getScheduleTradeDeadlineRound(career);
+  const effectiveExpiresRound =
+    o.expiresRound <= 100 && deadlineRound > 100 && career.gamesPlayed <= deadlineRound
+      ? Math.max(o.expiresRound, deadlineRound)
+      : o.expiresRound;
+  if (career.phase === 'REGULAR_SEASON' && career.gamesPlayed > effectiveExpiresRound) return false;
   if (o.requestPlayerIds.length === 0 || o.offerPlayerIds.length === 0) return false;
 
   const tradeBlockSet = new Set(career.tradeBlock?.playerIds ?? []);
@@ -194,6 +232,36 @@ function isPendingOfferStillValidAndRealistic(
 export function getPendingIncomingTradeOffers(career: CareerSave): IncomingTradeOffer[] {
   const offers = career.incomingTradeOffers ?? [];
   return offers.filter((o) => isPendingOfferStillValidAndRealistic(career, o));
+}
+
+/**
+ * 화면에 노출되지 않는 유령/만료/트레이드불가 대기 제안을 즉시 만료 정리하여
+ * 타 구단 트레이드 문의 슬롯과 구단 중복 차단 칸을 차지하지 않도록 보장합니다.
+ */
+export function pruneInvalidPendingIncomingOffersInPlace(career: CareerSave): number {
+  if (!Array.isArray(career.incomingTradeOffers)) return 0;
+  let pruned = 0;
+  for (const o of career.incomingTradeOffers) {
+    if (o.status !== '대기') continue;
+    if (!isPendingOfferStillValidAndRealistic(career, o)) {
+      o.status = '만료';
+      pruned += 1;
+    }
+  }
+  return pruned;
+}
+
+function trimIncomingTradeOffersHistoryInPlace(career: CareerSave, maxTotal = 24): void {
+  if (!Array.isArray(career.incomingTradeOffers) || career.incomingTradeOffers.length <= maxTotal) return;
+  const validPending = career.incomingTradeOffers.filter(
+    (o) => o.status === '대기' && isPendingOfferStillValidAndRealistic(career, o)
+  );
+  const validIds = new Set(validPending.map((o) => o.id));
+  const history = career.incomingTradeOffers.filter((o) => !validIds.has(o.id));
+  career.incomingTradeOffers = [
+    ...validPending,
+    ...history.slice(0, Math.max(0, maxTotal - validPending.length)),
+  ];
 }
 
 function craftSingleIncomingOffer(
@@ -395,12 +463,13 @@ function craftSingleIncomingOffer(
       ? `중장기 리빌딩 핵심 유망주 확보를 위해 ${requestedPlayer.name}(${requestedPlayer.age}세) 영입을 적극 타진합니다.${pickNote}`
       : `양 구단의 포지션 취약점을 상호 보완할 수 있는 균형 트레이드 제안입니다.${pickNote}`;
 
+  const deadlineRound = getScheduleTradeDeadlineRound(career);
   const expiresRound =
     career.phase === 'OFFSEASON'
       ? 144
-      : Math.min(career.tradeDeadlineRound ?? 106, career.gamesPlayed + 9);
+      : Math.min(Math.max(deadlineRound, career.gamesPlayed), career.gamesPlayed + 9);
 
-  return {
+  const builtOffer: IncomingTradeOffer = {
     id: `in-trade-${career.season}-${career.gamesPlayed}-${fromTeamId}-${rng.int(1000, 9999)}`,
     fromTeamId,
     createdDate: dateStr,
@@ -413,6 +482,8 @@ function craftSingleIncomingOffer(
     aiStance: stance,
     status: '대기',
   };
+  if (!isPendingOfferStillValidAndRealistic(career, builtOffer)) return null;
+  return builtOffer;
 }
 
 /**
@@ -427,17 +498,12 @@ export function refreshIncomingTradeOffers(
   if (!career.incomingTradeOffers) career.incomingTradeOffers = [];
 
   // Expire outdated, invalid, or legacy unrealistic pending offers
-  for (const o of career.incomingTradeOffers) {
-    if (o.status !== '대기') continue;
-    if (!isIncomingTradeWindowOpen(career) || !isPendingOfferStillValidAndRealistic(career, o)) {
-      o.status = '만료';
-    }
-  }
+  pruneInvalidPendingIncomingOffersInPlace(career);
 
   const tradeWin = getTradeWindowStatus(career, dateStr);
   if (!tradeWin.isOpen) return null;
 
-  const activePending = career.incomingTradeOffers.filter((o) => o.status === '대기');
+  const activePending = getPendingIncomingTradeOffers(career);
   const maxPending = tradeWin.isDeadlineWeek ? 4 : 3;
   if (activePending.length >= maxPending) return null;
 
@@ -463,10 +529,8 @@ export function refreshIncomingTradeOffers(
   if (!created) return null;
 
   career.incomingTradeOffers.unshift(created);
-  // Keep history bounded
-  if (career.incomingTradeOffers.length > 20) {
-    career.incomingTradeOffers = career.incomingTradeOffers.slice(0, 20);
-  }
+  // Keep history bounded while preserving every valid pending offer
+  trimIncomingTradeOffersHistoryInPlace(career, 20);
 
   const reqNames = created.requestPlayerIds.map((id) => career.players[id]?.name ?? '').join('·');
   const offNames = created.offerPlayerIds.map((id) => career.players[id]?.name ?? '').join('·');
@@ -503,27 +567,28 @@ export function solicitIncomingTradeOffers(career: CareerSave): {
   ensureDeepFranchiseState(next);
   if (!next.incomingTradeOffers) next.incomingTradeOffers = [];
 
-  const rng = new SeededRng((next.rngState || 12345) + Date.now() % 100000);
-  const dateStr =
-    next.phase === 'OFFSEASON'
-      ? `${next.season}-11-18`
-      : next.schedule[next.currentSeriesIndex]?.dates?.[0] ?? `${next.season}-05-15`;
+  // 보이지 않는 유령/트레이드불가 대기 제안을 먼저 만료 정리해 실제 빈 슬롯을 정확히 확보
+  pruneInvalidPendingIncomingOffersInPlace(next);
 
-  const existingTeams = new Set<TeamId>(
-    next.incomingTradeOffers.filter((o) => o.status === '대기').map((o) => o.fromTeamId)
-  );
+  const rng = new SeededRng((next.rngState || 12345) + Date.now() % 100000);
+  const dateStr = getCurrentCareerDate(next).isoDate;
+
+  const visiblePending = getPendingIncomingTradeOffers(next);
+  const existingTeams = new Set<TeamId>(visiblePending.map((o) => o.fromTeamId));
 
   const newOffers: IncomingTradeOffer[] = [];
   const targetCount = Math.max(1, 2 - existingTeams.size);
-  // 여러 구단·선수 조합을 탐색해 실제로 균형 잡힌 현실적 제안만 생성
-  for (let attempt = 0; attempt < 12 && newOffers.length < targetCount; attempt++) {
+  // 여러 구단·선수 조합을 탐색해 실제로 화면에 표시되고 성사 가능한 현실적 제안만 생성
+  for (let attempt = 0; attempt < 24 && newOffers.length < targetCount; attempt++) {
     const offer = craftSingleIncomingOffer(next, rng, dateStr, existingTeams);
-    if (offer) {
+    if (offer && isPendingOfferStillValidAndRealistic(next, offer)) {
       existingTeams.add(offer.fromTeamId);
       next.incomingTradeOffers.unshift(offer);
       newOffers.push(offer);
     }
   }
+
+  trimIncomingTradeOffersHistoryInPlace(next, 24);
 
   if (newOffers.length === 0) {
     throw new Error('현재 추가 트레이드 제안을 보낼 수 있는 상대 구단이 없습니다. 기존 대기 제안을 먼저 처리하세요.');
@@ -826,15 +891,9 @@ export function togglePlayerOnTradeBlock(
     if (curIds.length >= MAX_TRADE_BLOCK_PLAYERS) {
       throw new Error(`트레이드 블록에는 최대 ${MAX_TRADE_BLOCK_PLAYERS}명까지 등록할 수 있습니다.`);
     }
-    if (
-      p.category !== '국내' ||
-      p.rosterTier === '육성' ||
-      p.rosterTier === '은퇴' ||
-      p.rosterTier === '해외이적' ||
-      p.rosterTier === 'FA' ||
-      p.rosterTier === '제외후보'
-    ) {
-      throw new Error('트레이드 가능한 국내 정식 선수만 블록에 등록할 수 있습니다.');
+    const blockReason = getTradeBlockIneligibilityReason(career, p);
+    if (blockReason) {
+      throw new Error(`트레이드 블록 등록 불가: ${blockReason}`);
     }
   }
 
@@ -885,18 +944,33 @@ export function solicitTradeBlockCompetingOffers(
     throw new Error('현재 트레이드 마감 기간으로 트레이드 블록 오퍼를 받을 수 없습니다.');
   }
 
-  const blockIds = (career.tradeBlock?.playerIds ?? []).filter((id) => {
+  const rawBlockIds = (career.tradeBlock?.playerIds ?? []).filter((id) => {
     const p = career.players[id];
-    return p && p.teamId === career.playerTeamId && p.category === '국내' && !p.injury && !isMilitaryServing(p.militaryStatus);
+    return Boolean(p && p.teamId === career.playerTeamId);
+  });
+  if (rawBlockIds.length === 0) {
+    throw new Error('트레이드 블록에 최소 1명 이상의 선수를 먼저 등록하세요.');
+  }
+  const blockIds = rawBlockIds.filter((id) => {
+    const p = career.players[id];
+    return Boolean(p && isBasicTradeEligible(career, p));
   });
   if (blockIds.length === 0) {
-    throw new Error('트레이드 블록에 최소 1명 이상의 선수를 먼저 등록하세요.');
+    const firstBlocked = career.players[rawBlockIds[0]];
+    const reason = firstBlocked ? getTradeBlockIneligibilityReason(career, firstBlocked) : null;
+    throw new Error(
+      reason
+        ? `등록된 선수가 트레이드 불가 상태입니다 (${reason}). 트레이드 가능한 선수를 등록해 주세요.`
+        : '등록된 선수 중 현재 트레이드 가능한 선수가 없습니다. 트레이드 불가 선수를 제외하고 다시 시도하세요.'
+    );
   }
 
   const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   if (!next.incomingTradeOffers) next.incomingTradeOffers = [];
+  // 보이지 않는 유령/트레이드불가 대기 제안을 먼저 정리해 수신함 슬롯 점유를 원천 방지
+  pruneInvalidPendingIncomingOffersInPlace(next);
 
   const pref: TradeBlockPreference = next.tradeBlock?.preference ?? '유망주 패키지';
   const rng = new SeededRng(
@@ -906,6 +980,7 @@ export function solicitTradeBlockCompetingOffers(
   const rivals = TEAM_IDS.filter((t) => t !== next.playerTeamId).sort(() => rng.next() - 0.5);
   const usedTeams = new Set<TeamId>();
   const newOffers: IncomingTradeOffer[] = [];
+  const deadlineRound = getScheduleTradeDeadlineRound(next);
 
   for (const fromTeamId of rivals) {
     if (newOffers.length >= 4) break;
@@ -989,7 +1064,7 @@ export function solicitTradeBlockCompetingOffers(
     const expiresRound =
       next.phase === 'OFFSEASON'
         ? 144
-        : Math.min(next.tradeDeadlineRound ?? 106, next.gamesPlayed + 9);
+        : Math.min(Math.max(deadlineRound, next.gamesPlayed), next.gamesPlayed + 9);
     const pickNote = offerDraftPickRound ? ` + 차기 ${offerDraftPickRound}R 지명권` : '';
 
     const offer: IncomingTradeOffer = {
@@ -1006,6 +1081,9 @@ export function solicitTradeBlockCompetingOffers(
       status: '대기',
     };
 
+    // 생성 직후 실제 수신함 표시/유효성 기준을 통과하는 오퍼만 저장 (보이지 않는 유령 오퍼 차단)
+    if (!isPendingOfferStillValidAndRealistic(next, offer)) continue;
+
     usedTeams.add(fromTeamId);
     newOffers.push(offer);
     next.incomingTradeOffers.unshift(offer);
@@ -1015,7 +1093,7 @@ export function solicitTradeBlockCompetingOffers(
     throw new Error('현재 트레이드 블록 매물에 대해 조건이 맞는 타 구단 오퍼가 형성되지 않았습니다. 희망 대가나 매물을 조정해 보세요.');
   }
 
-  next.incomingTradeOffers = next.incomingTradeOffers.slice(0, 24);
+  trimIncomingTradeOffersHistoryInPlace(next, 24);
   next.updatedAt = new Date().toISOString();
   return { nextCareer: next, backupSnapshot, newOffers };
 }

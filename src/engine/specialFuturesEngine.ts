@@ -336,8 +336,7 @@ export function getUlsanTransferWindowStatus(career: CareerSave): UlsanTransferW
   }
 
   const deadlineDate = `${career.season}-07-31`;
-  const deadlineRound = career.tradeDeadlineRound ?? ULSAN_SPECIAL_RULES_SUMMARY.transferDeadlineRound;
-  if (career.gamesPlayed >= deadlineRound || currentDate > deadlineDate) {
+  if (currentDate > deadlineDate) {
     return {
       isOpen: false,
       currentDate,

@@ -628,9 +628,10 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     career.leagueEnv = buildLeagueEnvironment(career.season, career.seed);
   }
 
-  // #29: Trade Deadline (7월 31일 = 100G)
-  if (!career.tradeDeadlineRound) {
-    career.tradeDeadlineRound = 100;
+  // #29: Trade Deadline (실제 일정상 7월 31일까지의 누적 경기 수와 정확히 동기화 — 기존 세이브 100G 조기 마감 보정)
+  const scheduleDeadlineRound = getScheduleTradeDeadlineRound(career);
+  if (!career.tradeDeadlineRound || career.tradeDeadlineRound < scheduleDeadlineRound) {
+    career.tradeDeadlineRound = scheduleDeadlineRound;
   }
 
   // #4: Facility Condition
@@ -2226,8 +2227,26 @@ function addOneDayIso(iso: string): string {
 }
 
 /**
+ * 실제 시즌 일정(career.schedule)에서 7월 31일(포함)까지 배정된 총 경기 수를 계산합니다.
+ * - 우천 취소/일정 밀림과 무관하게 7월 31일 이전(예: 100G·7월 24일)에 조기 마감되는 오류를 방지합니다.
+ */
+export function getScheduleTradeDeadlineRound(career: CareerSave): number {
+  const deadlineIsoDate = `${career.season}-07-31`;
+  if (!Array.isArray(career.schedule) || career.schedule.length === 0) {
+    return Math.max(106, career.tradeDeadlineRound ?? 106);
+  }
+  let count = 0;
+  for (const s of career.schedule) {
+    for (const d of s.dates ?? []) {
+      if (d <= deadlineIsoDate) count += 1;
+    }
+  }
+  return count > 0 ? count : Math.max(106, career.tradeDeadlineRound ?? 106);
+}
+
+/**
  * KBO 공식 트레이드 기간 판정:
- * - 트레이드 가능 기간: 한국시리즈 종료 다음 날(오프시즌 개시) ~ 다음 해 7월 31일
+ * - 트레이드 가능 기간: 한국시리즈 종료 다음 날(오프시즌 개시) ~ 다음 해 7월 31일 (7월 31일 당일 포함)
  * - 트레이드 금지 기간: 8월 1일 ~ 한국시리즈 종료일 (정규시즌 8/1~종료 + 포스트시즌 전체)
  */
 export function getTradeWindowStatus(career: CareerSave, overrideIsoDate?: string): TradeWindowStatus {
@@ -2267,20 +2286,15 @@ export function getTradeWindowStatus(career: CareerSave, overrideIsoDate?: strin
     };
   }
 
-  // 3) 정규시즌: 7월 31일까지 개방, 8월 1일부터 전면 금지
-  //    (레거시 테스트 등에서 일정 인덱스 변경 없이 gamesPlayed만 수동 조작한 경우도 안전하게 차단)
-  const expectedSeriesGames =
-    career.schedule
-      .slice(0, career.currentSeriesIndex)
-      .reduce((acc, s) => acc + Math.max(1, s.dates.length), 0) +
-    (career.schedule[career.currentSeriesIndex]?.completedRounds ?? 0);
-  const manualRoundOverrideClosed =
+  // 3) 정규시즌: 실제 달력 날짜 기준 7월 31일(포함)까지 개방, 8월 1일부터 전면 금지
+  //    (우천 취소 등으로 경기 수와 시리즈 인덱스가 달라져도 7월 31일 이전에 조기 마감하지 않음)
+  const noScheduleFallbackClosed =
     !overrideIsoDate &&
-    expectedSeriesGames !== career.gamesPlayed &&
-    career.gamesPlayed >= (career.tradeDeadlineRound ?? 100);
+    (!Array.isArray(career.schedule) || career.schedule.length === 0) &&
+    career.gamesPlayed > getScheduleTradeDeadlineRound(career);
 
   const daysUntil = diffIsoDays(currentIsoDate, deadlineIsoDate);
-  if (daysUntil < 0 || manualRoundOverrideClosed) {
+  if (daysUntil < 0 || noScheduleFallbackClosed) {
     return {
       isOpen: false,
       currentIsoDate,
