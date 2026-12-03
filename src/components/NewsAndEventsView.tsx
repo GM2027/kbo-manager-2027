@@ -39,7 +39,14 @@ import {
   PRESS_CONFERENCES,
   PressConferenceId,
 } from '../engine/teamMoraleMediaEngine';
-import { CareerSave, GmMeetingAction, NewsArticle, Player, TeamId } from '../types/kbo';
+import {
+  CareerSave,
+  GmMeetingAction,
+  MlbExportPlayerRecord,
+  NewsArticle,
+  Player,
+  TeamId,
+} from '../types/kbo';
 import { getBreakoutStatusBadge } from '../engine/unexpectedStarEngine';
 import { MlbTeamLogo } from './MlbTeamLogo';
 import { TeamLogo } from './TeamLogo';
@@ -82,6 +89,29 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
       : 'news'
   );
   const [newsCategory, setNewsCategory] = useState<'ALL' | NewsArticle['category']>('ALL');
+  const [mlbExportFilter, setMlbExportFilter] = useState<'ALL' | 'KOREAN' | 'FOREIGN'>('ALL');
+
+  const { koreanMlbExports, foreignMlbExports } = useMemo(() => {
+    const exportsList = career.mlbExports ?? [];
+    const playerCategoryByName = new Map<string, Player['category']>();
+    for (const p of Object.values(career.players)) {
+      if (!playerCategoryByName.has(p.name) || p.rosterTier === '해외이적') {
+        playerCategoryByName.set(p.name, p.category);
+      }
+    }
+    const korean: MlbExportPlayerRecord[] = [];
+    const foreign: MlbExportPlayerRecord[] = [];
+    for (const ex of exportsList) {
+      const isForeign =
+        ex.exportRoute === '외국인역수출' ||
+        (ex.exportRoute === undefined &&
+          playerCategoryByName.has(ex.playerName) &&
+          playerCategoryByName.get(ex.playerName) !== '국내');
+      if (isForeign) foreign.push(ex);
+      else korean.push(ex);
+    }
+    return { koreanMlbExports: korean, foreignMlbExports: foreign };
+  }, [career.mlbExports, career.players]);
 
   const currentSeasonNews = useMemo(() => {
     const all = career.newsFeed ?? [];
@@ -446,74 +476,153 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
             )}
           </div>
 
-          {/* MLB 진출 한국인 선수 실시간 현황 */}
-          {(career.mlbExports ?? []).length > 0 && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <span>⚾ MLB · 마이너리그 진출 선수 현황 ({(career.mlbExports ?? []).length}명)</span>
-                </h3>
-                <span className="text-[11px] text-slate-500">
-                  정규시즌 진행 중 메이저리그 현지 성적과 MLB 진출 소식이 자동 업데이트됩니다
-                </span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
-                {(career.mlbExports ?? []).map((ex) => (
-                  <div
-                    key={ex.id}
-                    className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <MlbTeamLogo teamName={ex.mlbTeam} size="sm" />
-                        <div className="min-w-0">
-                          <div className="font-extrabold text-slate-900 dark:text-white truncate">
-                            {ex.playerName}{' '}
-                            <span className="text-[11px] font-normal text-slate-500">
-                              ({ex.position})
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-500 truncate">
-                            {ex.mlbTeam} · 전 {KBO_TEAMS[ex.fromKboTeamId].shortName} ({ex.seasonExported} 진출)
-                          </div>
-                        </div>
+          {/* MLB · 마이너리그 진출 선수 현황 (한국인 선수 / 외국인 선수 분리) */}
+          {(career.mlbExports ?? []).length > 0 && (() => {
+            const renderMlbExportCard = (ex: MlbExportPlayerRecord, isForeign: boolean) => (
+              <div
+                key={ex.id}
+                className={`p-3 rounded border space-y-1.5 ${
+                  isForeign
+                    ? 'border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MlbTeamLogo teamName={ex.mlbTeam} size="sm" />
+                    <div className="min-w-0">
+                      <div className="font-extrabold text-slate-900 dark:text-white truncate flex items-center gap-1">
+                        <span className="truncate">{ex.playerName}</span>
+                        <span className="text-[11px] font-normal text-slate-500 shrink-0">
+                          ({ex.position})
+                        </span>
                       </div>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                          ex.status === '올스타급 활약'
-                            ? 'bg-orange-600 text-white'
-                            : ex.status === '메이저리그 주전'
-                            ? 'bg-emerald-600 text-white'
-                            : ex.status === '마이너 AAA'
-                            ? 'bg-indigo-600 text-white'
-                            : ex.status === '마이너리그'
-                            ? 'bg-amber-600 text-white'
-                            : ex.status === 'FA/방출'
-                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/40'
-                            : ex.status === '부상자 명단'
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        {ex.status}
-                      </span>
-                    </div>
-                    <div className="text-[11px] font-mono-stats font-semibold text-slate-700 dark:text-slate-200">
-                      {ex.latestStatLine}
-                    </div>
-                    <div className="text-[11px] text-slate-500 flex items-center justify-between">
-                      <span>
-                        {ex.contractTier === '마이너계약'
-                          ? `마이너 계약 · 초청 (승격 시 $${ex.guaranteedUsdMillions}M)`
-                          : `계약: ${ex.contractYears}년 $${ex.guaranteedUsdMillions}M`}
-                      </span>
-                      <span className="font-mono-stats">{ex.lastUpdatedDate}</span>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {ex.mlbTeam} · 전 {KBO_TEAMS[ex.fromKboTeamId].shortName} ({ex.seasonExported} 진출)
+                      </div>
                     </div>
                   </div>
-                ))}
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      ex.status === '올스타급 활약'
+                        ? 'bg-orange-600 text-white'
+                        : ex.status === '메이저리그 주전'
+                        ? 'bg-emerald-600 text-white'
+                        : ex.status === '마이너 AAA'
+                        ? 'bg-indigo-600 text-white'
+                        : ex.status === '마이너리그'
+                        ? 'bg-amber-600 text-white'
+                        : ex.status === 'FA/방출'
+                        ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/40'
+                        : ex.status === '부상자 명단'
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {ex.status}
+                  </span>
+                </div>
+                <div className="text-[11px] font-mono-stats font-semibold text-slate-700 dark:text-slate-200">
+                  {ex.latestStatLine}
+                </div>
+                <div className="text-[11px] text-slate-500 flex items-center justify-between gap-2">
+                  <span className="truncate">
+                    {ex.contractTier === '마이너계약'
+                      ? `마이너 계약 · 초청 (승격 시 $${ex.guaranteedUsdMillions}M)`
+                      : `계약: ${ex.contractYears}년 $${ex.guaranteedUsdMillions}M`}
+                  </span>
+                  <span className="font-mono-stats shrink-0">{ex.lastUpdatedDate}</span>
+                </div>
               </div>
-            </div>
-          )}
+            );
+
+            return (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <span>
+                        ⚾ MLB · 마이너리그 진출 선수 현황 ({(career.mlbExports ?? []).length}명)
+                      </span>
+                    </h3>
+                    <span className="text-[11px] text-slate-500">
+                      정규시즌 진행 중 메이저리그 현지 성적과 MLB 진출 소식이 자동 업데이트됩니다
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px]">
+                    {(
+                      [
+                        ['ALL', `전체 (${(career.mlbExports ?? []).length})`],
+                        ['KOREAN', `한국인 선수 (${koreanMlbExports.length})`],
+                        ['FOREIGN', `외국인 선수 (${foreignMlbExports.length})`],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setMlbExportFilter(key)}
+                        className={`px-2.5 py-1 rounded font-bold border transition-colors cursor-pointer ${
+                          mlbExportFilter === key
+                            ? 'team-accent-btn border-transparent'
+                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 1. 한국인 MLB · 마이너리그 진출 선수 */}
+                {(mlbExportFilter === 'ALL' || mlbExportFilter === 'KOREAN') && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-white">
+                        <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-black">
+                          한국인
+                        </span>
+                        <span>한국인 MLB · 마이너 진출 선수 ({koreanMlbExports.length}명)</span>
+                      </div>
+                      <span className="text-[11px] text-slate-500">포스팅 · 해외 FA 진출</span>
+                    </div>
+                    {koreanMlbExports.length === 0 ? (
+                      <div className="py-4 text-center text-xs text-slate-500">
+                        현재 등록된 한국인 MLB · 마이너 진출 선수가 없습니다.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                        {koreanMlbExports.map((ex) => renderMlbExportCard(ex, false))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 2. 외국인 KBO → MLB · 마이너리그 역수출 선수 */}
+                {(mlbExportFilter === 'ALL' || mlbExportFilter === 'FOREIGN') && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-indigo-200/70 dark:border-indigo-900/60">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-white">
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">
+                          외국인
+                        </span>
+                        <span>외국인 MLB · 마이너 역수출 선수 ({foreignMlbExports.length}명)</span>
+                      </div>
+                      <span className="text-[11px] text-slate-500">KBO 출신 외국인 역수출</span>
+                    </div>
+                    {foreignMlbExports.length === 0 ? (
+                      <div className="py-4 text-center text-xs text-slate-500">
+                        현재 MLB · 마이너리그로 역수출된 외국인 선수가 없습니다.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                        {foreignMlbExports.map((ex) => renderMlbExportCard(ex, true))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Other 9 Clubs GM Status (Sponsors & Manager Changes) (#10) */}
           {career.otherClubSponsors && Object.keys(career.otherClubSponsors).length > 0 && (
