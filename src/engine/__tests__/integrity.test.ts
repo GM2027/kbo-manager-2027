@@ -2089,6 +2089,43 @@ function runAllTests() {
   ];
   const afterRet = signOverseasReturnee(retCareer, 'ret_test_1').nextCareer;
   assert.ok(Object.values(afterRet.players).some((p) => p.name === '테스트복귀' && p.teamId === '한화'));
+  // Non-original club cannot sign a KBO-posting overseas returnee (e.g., 송성문 -> 키움 exclusive rights)
+  const blockedRetCareer = createNewCareer({ teamId: 'LG', gmName: '단장테스트' });
+  blockedRetCareer.finances.cashBalanceBillion = 120;
+  const songOv = blockedRetCareer.amateurAndOverseas?.overseasPlayers.find(
+    (p) => p.permanentId === 'KBO-OVR-0009' || p.name === '송성문'
+  );
+  assert.ok(songOv, '송성문 overseas record must exist');
+  assert.equal(songOv.contractType, '메이저보장', '송성문 must start on guaranteed MLB contract');
+  assert.ok(songOv.contractYearsRemaining >= 3, '송성문 must have multi-year MLB contract remaining');
+  // Simulate future release/FA return eligibility to test KBO exclusive original-club rights
+  songOv.status = '방출대기';
+  songOv.league = 'FA/방출';
+  songOv.contractYearsRemaining = 0;
+  songOv.domesticEligibleDate = '2026-01-01';
+  blockedRetCareer.overseasReturnPool = [
+    {
+      id: 'ret_song_exclusive',
+      permanentId: 'KBO-OVR-0009',
+      playerName: '송성문',
+      originalKboTeamId: '키움',
+      returnPath: '포스팅·임의탈퇴복귀',
+      role: '타자',
+      position: '3B',
+      age: 31,
+      ability: 82,
+      potential: 84,
+      overseasClub: 'MLB 샌디에이고 파드리스',
+      overseasSummary: '키움 원소속 포스팅 진출 선수',
+      demandedYears: 4,
+      demandedTotalBillion: 60,
+    },
+  ];
+  assert.throws(
+    () => signOverseasReturnee(blockedRetCareer, 'ret_song_exclusive'),
+    /원소속 구단/,
+    'Non-original KBO club must be blocked from signing KBO-posting returnee 송성문'
+  );
 
   // (#35) 12-step offseason progression
   assert.equal(OFFSEASON_12_STEPS.length, 12);

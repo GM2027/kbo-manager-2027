@@ -460,8 +460,11 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
     ensureOverseasProgressionFieldsInPlace(ov, career.season);
     sanitizeOverseasTransferHistoryNotesInPlace(ov);
 
-    // 1) 실존 해외파 검증 베이스라인(이정후·김하성·김혜성·장현석 면제, 송성문 군필 등) 병역 보정
+    // 1) 실존 해외파 검증 베이스라인(이정후·김하성·김혜성·장현석 면제, 송성문 군필·메이저보장 계약 등) 보정
     const baseVerified = verifiedByPerm.get(ov.permanentId) ?? verifiedByName.get(ov.name);
+    if (baseVerified?.contractType === '메이저보장' && ov.league === 'MLB' && !ov.contractType) {
+      ov.contractType = '메이저보장';
+    }
     if (baseVerified?.militaryStatus) {
       const isResolvedBase = baseVerified.militaryStatus === '면제' || baseVerified.militaryStatus === '군필';
       if (!ov.militaryStatus || (isResolvedBase && ov.militaryStatus === '미필')) {
@@ -1945,8 +1948,9 @@ export function advanceAmateurAndOverseasSeasonInPlace(
             isHighlight: true,
           });
         } else if (
-          (ov.slumpSeasonsCount ?? 0) >= 2 ||
-          (prevEval.grade === '극심부진' && ov.annualSalaryUsdThousands <= 9000 && rng.next() < 0.62)
+          !(ov.contractType === '메이저보장' && ov.contractYearsRemaining >= 2) &&
+          ((ov.slumpSeasonsCount ?? 0) >= 2 ||
+            (prevEval.grade === '극심부진' && ov.annualSalaryUsdThousands <= 9000 && rng.next() < 0.62))
         ) {
           markOverseasReleased(
             ov,

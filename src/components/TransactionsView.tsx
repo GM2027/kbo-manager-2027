@@ -1945,7 +1945,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               <div>
                 <div className="text-sm font-extrabold">해외 리그 복귀 · 해외 직행 선수 시장</div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  MLB 포스팅 진출 선수(김하성·이정후·송성문 등)는 원소속 구단 우선협상권이 적용되며, 고교 졸업 후 해외 직행 선수(박효준·배지환 등)는 전 구단 동등 조건으로 영입할 수 있습니다. (타 구단 AI도 FA 라운드·시즌 진행 중 영입 경쟁에 참여)
+                  KBO 규약상 MLB 포스팅 진출 선수(김하성·이정후·김혜성·송성문 등)는 국내 복귀 시 원소속 구단 단독 복귀권이 적용되어 타 구단 FA 이적이 불가하며, 고교 졸업 후 해외 직행 선수(박효준·배지환 등)는 전 구단 동등 조건으로 영입할 수 있습니다.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -2015,7 +2015,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       </div>
                       <button
                         type="button"
+                        disabled={hasOrig && !isOrig}
                         onClick={() => {
+                          if (hasOrig && !isOrig) return;
                           const preview = previewContractSalaryCapImpact(career, {
                             title: `${cand.playerName} 해외 복귀 계약 승인 (${years}년 총액 ${finalTotal}억 원)`,
                             items: [
@@ -2044,10 +2046,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             },
                           });
                         }}
-                        className="w-full py-1.5 rounded bg-slate-900 dark:bg-indigo-600 text-white font-bold cursor-pointer"
+                        className={`w-full py-1.5 rounded font-bold ${
+                          hasOrig && !isOrig
+                            ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                            : 'bg-slate-900 dark:bg-indigo-600 text-white cursor-pointer'
+                        }`}
                       >
-                        {years}년 {finalTotal}억 영입{' '}
-                        {!hasOrig ? '(동등 조건)' : isOrig ? '(우선권 12% 할인)' : '(원소속 외 +12%)'}
+                        {hasOrig && !isOrig
+                          ? `원소속 ${KBO_TEAMS[cand.originalKboTeamId!].shortName} 단독 복귀권 (타구단 영입 불가)`
+                          : `${years}년 ${finalTotal}억 영입 ${!hasOrig ? '(동등 조건)' : '(원소속 복귀 12% 할인)'}`}
                       </button>
                     </div>
                   );

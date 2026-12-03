@@ -3235,6 +3235,13 @@ export function signOverseasReturneeForTeamInPlace(
     allowReturnPoolWaiver: true,
   });
 
+  // KBO 공식 규약: 포스팅·임의탈퇴로 해외 진출한 KBO 출신 선수는 국내 복귀 시 원소속 구단 단독 복귀권 적용 (타 구단 FA 이적 불가)
+  if (cand.originalKboTeamId !== null && teamId !== cand.originalKboTeamId) {
+    throw new Error(
+      `KBO 규약상 포스팅·해외 진출 선수(${cand.playerName})는 국내 복귀 시 원소속 구단(${KBO_TEAMS[cand.originalKboTeamId].name})과만 복귀 계약을 체결할 수 있습니다.`
+    );
+  }
+
   const dateStr = options?.dateStr ?? getCurrentCareerDate(next).isoDate;
   const terms = getOverseasReturneeContractTerms(cand, teamId, options?.priceScale ?? 1.0);
   const { hasOriginalClub, isOriginalClub, years: finalYears, finalTotal, signingBonus, annualSalary } = terms;
@@ -3582,9 +3589,11 @@ function evaluateAiClubNeedForReturnee(
   allowNonOriginalClub: boolean
 ): number {
   const isOrig = cand.originalKboTeamId !== null && cand.originalKboTeamId === teamId;
-  if (cand.originalKboTeamId !== null && !isOrig && !allowNonOriginalClub) {
+  // KBO 포스팅 진출 선수(originalKboTeamId !== null)는 원소속 구단 외 타 구단이 절대 가로챌 수 없음
+  if (cand.originalKboTeamId !== null && !isOrig) {
     return -999;
   }
+  void allowNonOriginalClub;
 
   const terms = getOverseasReturneeContractTerms(cand, teamId);
   const currentPayroll = estimateClubPayrollBillion(career, teamId);

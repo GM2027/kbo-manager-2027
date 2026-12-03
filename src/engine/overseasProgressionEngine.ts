@@ -1269,9 +1269,12 @@ export function processBiweeklyOverseasProgressionInPlace(
         });
       }
     } else if (verdict.action === 'DFA_RISK') {
+      // 다년 메이저 보장 계약(잔여 2년 이상)을 보유한 선수는 1년 부진만으로 즉시 방출하지 않고 타 MLB 구단 트레이드/유지 우선 처리
+      const hasMultiYearMajorGuarantee =
+        ov.contractType === '메이저보장' && ov.contractYearsRemaining >= 2;
       // 옵션 없는 MLB 부진 선수 -> 타 구단 트레이드/클레임, 마이너(AAA) 강등 수락, 또는 방출(KBO 복귀/FA)
       const dfaRoll = rng.next();
-      if (ov.ability >= 73 && dfaRoll < 0.44) {
+      if (ov.ability >= 73 && (hasMultiYearMajorGuarantee || dfaRoll < 0.44)) {
         const destPool = MLB_30_CLUBS_SEED.filter(
           (c) => c.clubName !== ov.clubName && inferClubRosterCompetition(c.clubName) !== '치열'
         );
