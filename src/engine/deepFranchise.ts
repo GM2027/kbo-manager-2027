@@ -541,10 +541,10 @@ export function buildLeagueEnvironment(season: number, seed: number): LeagueEnvi
     return {
       season,
       regime: '균형',
-      ballCOR: 0.417,
+      ballCOR: 0.416,
       runMultiplier: 1.0,
-      hrMultiplier: 1.02,
-      note: '현대 KBO 표준 공인구 반발계수(0.417)와 활발한 장타 환경이 유지되는 균형 시즌입니다.',
+      hrMultiplier: 1.0,
+      note: '현대 KBO 표준 공인구 반발계수(0.416)와 균형 잡힌 타격·장타 환경이 유지되는 시즌입니다.',
     };
   }
   const microRun = ((hMicro % 5) - 2) * 0.006; // -0.012 ~ +0.012

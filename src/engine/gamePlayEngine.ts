@@ -1142,30 +1142,30 @@ export function simulateRealisticBaseballGame(
       // KBO 최근 시즌(2024~2026) 실측 분포 기반 타석 결과 확률 계산 (타격 친화 균형 · 거포 홈런 변별력 강화 · 투고타저 완화)
       // 1) 삼진(SO): 투수 구위 vs 타자 삼진 회피 (BABIP/컨택 미중복)
       const pSO = clamp(
-        0.190 + (pSkill.stuff - bSkill.avoidK - splitEdge * 0.45) * 0.00262 + framingDelta,
+        0.187 + (pSkill.stuff - bSkill.avoidK - splitEdge * 0.45) * 0.0026 + framingDelta,
         0.046,
         0.415
       );
       // 2) 볼넷(BB) / 사구(HBP): 타자 선구안 vs 투수 제구력
       const pBB = clamp(
-        (0.089 + (bSkill.eye - pSkill.control) * 0.0020 - framingDelta * 0.8) * (0.94 + safeEnv * 0.06),
+        (0.091 + (bSkill.eye - pSkill.control) * 0.0020 - framingDelta * 0.8) * (0.94 + safeEnv * 0.06),
         0.024,
-        0.222
+        0.224
       );
       const pHBP = clamp(0.012 + (68 - pSkill.control) * 0.00022, 0.005, 0.022);
-      // 3) 홈런(HR): 비선형 파워 곡선 — 2024~2026 KBO 거포 35~48홈런 현실화 + 저파워 타자 변별력 유지
+      // 3) 홈런(HR): 가파른 비선형 파워 곡선 — 최상위 거포(35~45홈런) 변별력은 유지하되 20·30홈런 타자 수(각 ~18명·~6명) KBO 실측 수준으로 제어
       const hrEdge = bSkill.hrPower - pSkill.hrPrevent + splitEdge * 0.3;
-      const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 32) / 42, 0.16, 1.84), 1.44);
+      const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 42) / 38, 0.12, 1.92), 2.15);
       const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.012, 0.73, 1.55);
       const pHR = clamp(
-        0.0238 *
+        0.0180 *
           batterPowerScale *
           pitcherHrSuppress *
-          clamp(1 + hrEdge * 0.0070, 0.70, 1.55) *
+          clamp(1 + hrEdge * 0.0076, 0.70, 1.58) *
           safePark *
           safeHrMult *
           safeEnv,
-        0.0019,
+        0.0014,
         0.112
       );
 
@@ -1177,13 +1177,13 @@ export function simulateRealisticBaseballGame(
       const weightedRangeDef =
         teamDefMetrics.infieldRange * gbShare + teamDefMetrics.outfieldRange * (1 - gbShare);
       const babip = clamp(
-        (0.3145 +
+        (0.3225 +
           (bSkill.babip - pSkill.hitPrevent + splitEdge * 0.48) * 0.00215 -
           (weightedRangeDef - 64) * 0.00114) *
           (0.95 + safePark * 0.05) *
           (0.94 + safeEnv * 0.06),
-        0.202,
-        0.418
+        0.205,
+        0.425
       );
 
       const pHitBip = bipProb * babip;
@@ -1365,13 +1365,13 @@ export function simulateRealisticBaseballGame(
         pitcherLine.PC += rng.int(2, 5);
 
         const doubleShare = clamp(
-          0.189 +
-            (bSkill.gapPower - 70) * 0.00305 +
+          0.198 +
+            (bSkill.gapPower - 70) * 0.0031 +
             (bSkill.speed - 66) * 0.0008 +
             (bSkill.baserunning - 66) * 0.0005 +
             (safePark - 1) * 0.08,
-          0.092,
-          0.38
+          0.095,
+          0.39
         );
         const tripleShare = clamp(
           0.017 + (bSkill.speed - 64) * 0.00085 + (bSkill.gapPower - 64) * 0.00045,
