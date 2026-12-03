@@ -1153,19 +1153,19 @@ export function simulateRealisticBaseballGame(
         0.224
       );
       const pHBP = clamp(0.012 + (68 - pSkill.control) * 0.00022, 0.005, 0.022);
-      // 3) 홈런(HR): 가파른 비선형 파워 곡선 — 최상위 거포(35~45홈런) 변별력은 유지하되 20·30홈런 타자 수(각 ~18명·~6명) KBO 실측 수준으로 제어
+      // 3) 홈런(HR): 고파워 집중 비선형 곡선 — 홈런왕(32~42홈런) 변별력은 유지하고 30/20/10홈런 타자 수를 슬림하게 제어
       const hrEdge = bSkill.hrPower - pSkill.hrPrevent + splitEdge * 0.3;
-      const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 42) / 38, 0.12, 1.92), 2.15);
+      const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 50) / 34, 0.08, 2.08), 2.85);
       const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.012, 0.73, 1.55);
       const pHR = clamp(
-        0.0180 *
+        0.0142 *
           batterPowerScale *
           pitcherHrSuppress *
-          clamp(1 + hrEdge * 0.0076, 0.70, 1.58) *
+          clamp(1 + hrEdge * 0.0080, 0.70, 1.62) *
           safePark *
           safeHrMult *
           safeEnv,
-        0.0014,
+        0.0007,
         0.112
       );
 
@@ -1177,13 +1177,13 @@ export function simulateRealisticBaseballGame(
       const weightedRangeDef =
         teamDefMetrics.infieldRange * gbShare + teamDefMetrics.outfieldRange * (1 - gbShare);
       const babip = clamp(
-        (0.3225 +
+        (0.326 +
           (bSkill.babip - pSkill.hitPrevent + splitEdge * 0.48) * 0.00215 -
           (weightedRangeDef - 64) * 0.00114) *
           (0.95 + safePark * 0.05) *
           (0.94 + safeEnv * 0.06),
         0.205,
-        0.425
+        0.428
       );
 
       const pHitBip = bipProb * babip;
@@ -1365,13 +1365,13 @@ export function simulateRealisticBaseballGame(
         pitcherLine.PC += rng.int(2, 5);
 
         const doubleShare = clamp(
-          0.198 +
+          0.205 +
             (bSkill.gapPower - 70) * 0.0031 +
             (bSkill.speed - 66) * 0.0008 +
             (bSkill.baserunning - 66) * 0.0005 +
             (safePark - 1) * 0.08,
           0.095,
-          0.39
+          0.395
         );
         const tripleShare = clamp(
           0.017 + (bSkill.speed - 64) * 0.00085 + (bSkill.gapPower - 64) * 0.00045,
