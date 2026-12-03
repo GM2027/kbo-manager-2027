@@ -1158,15 +1158,15 @@ export function simulateRealisticBaseballGame(
       const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 50) / 34, 0.08, 2.08), 2.85);
       const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.012, 0.73, 1.55);
       const pHR = clamp(
-        0.0142 *
+        0.0155 *
           batterPowerScale *
           pitcherHrSuppress *
           clamp(1 + hrEdge * 0.0080, 0.70, 1.62) *
           safePark *
           safeHrMult *
           safeEnv,
-        0.0007,
-        0.112
+        0.0008,
+        0.116
       );
 
       const nonBipTotal = pSO + pBB + pHBP + pHR;
@@ -1177,13 +1177,13 @@ export function simulateRealisticBaseballGame(
       const weightedRangeDef =
         teamDefMetrics.infieldRange * gbShare + teamDefMetrics.outfieldRange * (1 - gbShare);
       const babip = clamp(
-        (0.326 +
-          (bSkill.babip - pSkill.hitPrevent + splitEdge * 0.48) * 0.00215 -
+        (0.322 +
+          (bSkill.babip - pSkill.hitPrevent + splitEdge * 0.48) * 0.00210 -
           (weightedRangeDef - 64) * 0.00114) *
           (0.95 + safePark * 0.05) *
           (0.94 + safeEnv * 0.06),
         0.205,
-        0.428
+        0.418
       );
 
       const pHitBip = bipProb * babip;
