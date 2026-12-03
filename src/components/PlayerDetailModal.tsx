@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
-import { getLiveCareerStats, getNationalityDisplay } from '../data/playerMetadata';
+import { getLiveCareerStats, getNationalityDisplay, getTwoWayLiveCareerStats } from '../data/playerMetadata';
 import {
   formatKrwContractSummary,
   isPlayerOnNationalTeamDuty,
@@ -1768,7 +1768,54 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               <Award className="w-3.5 h-3.5 text-amber-500" />
               <span>KBO 통산 누적 기록 (실시간 합산)</span>
             </div>
-            {'AB' in liveCareer ? (
+            {player.isTwoWay ? (() => {
+              const dual = getTwoWayLiveCareerStats(player);
+              return (
+                <div className="space-y-1.5">
+                  <div className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 font-mono-stats flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 font-sans text-[10px] font-bold">
+                      투구 통산
+                    </span>
+                    <span>통산 {dual.pitching.G.toLocaleString()}경기</span>
+                    <span>
+                      <strong className="text-orange-600 dark:text-orange-400">
+                        {dual.pitching.W}승 {dual.pitching.L}패
+                      </strong>
+                    </span>
+                    <span>{dual.pitching.SV}세이브</span>
+                    <span>{dual.pitching.HLD}홀드</span>
+                    <span>{formatIP(dual.pitching.outs)}이닝</span>
+                    <span>
+                      ERA{' '}
+                      <strong className="text-emerald-700 dark:text-emerald-400">
+                        {formatRate2(dual.pitching.outs > 0 ? (dual.pitching.ER * 27) / dual.pitching.outs : 0)}
+                      </strong>
+                    </span>
+                    <span>{dual.pitching.SO.toLocaleString()}탈삼진</span>
+                  </div>
+                  <div className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 font-mono-stats flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-sans text-[10px] font-bold">
+                      타격 통산
+                    </span>
+                    <span>통산 {dual.batting.G.toLocaleString()}경기</span>
+                    <span>
+                      타율{' '}
+                      <strong className="text-orange-600 dark:text-orange-400">
+                        {formatRate3(dual.batting.AB > 0 ? dual.batting.H / dual.batting.AB : 0)}
+                      </strong>
+                    </span>
+                    <span>{dual.batting.H.toLocaleString()}안타</span>
+                    <span>
+                      <strong className="text-slate-900 dark:text-white">{dual.batting.HR}홈런</strong>
+                    </span>
+                    <span>{dual.batting.RBI.toLocaleString()}타점</span>
+                    <span>{dual.batting.R.toLocaleString()}득점</span>
+                    <span>{dual.batting.SB}도루</span>
+                    <span>{dual.batting.BB.toLocaleString()}볼넷</span>
+                  </div>
+                </div>
+              );
+            })() : 'AB' in liveCareer ? (
               <div className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 font-mono-stats flex flex-wrap gap-x-4 gap-y-1">
                 <span>통산 {liveCareer.G.toLocaleString()}경기</span>
                 <span>

@@ -78,9 +78,11 @@ import {
 import {
   DEVELOPMENTAL_PLAYERS_SEED,
   allocateTeamUniformNumber,
+  commitSeasonStatsToCareer,
   ensurePlayerRichMetadata,
   getLiveCareerStats,
   getNationalityDisplay,
+  getTwoWayLiveCareerStats,
   REAL_KBO_HISTORICAL_LEGENDS,
   REAL_KBO_RETIRED_NUMBERS,
   sanitizePlayerAgeAndServiceYearsInPlace,
@@ -250,6 +252,7 @@ import {
   stepNextDraftPick,
   submitMlbPosting,
   swapRotationWithBullpen,
+  switchTwoWayPlayerRole,
   terminateCoachContract,
   togglePitcherRotationSpot,
   updateRosterPlacement,
@@ -6191,6 +6194,41 @@ function runAllTests() {
       true,
       'After rolling into 2028 offseason, newly signed foreign player must STILL be confirmed without second signing'
     );
+  }
+
+  // (#72) Two-way player career stats must never produce NaN across role switches or mismatched legacy saves
+  {
+    let twCareer = createNewCareer({ teamId: '키움', gmName: '투타테스터', seed: 72001 });
+    const ha = Object.values(twCareer.players).find((p) => p.isTwoWay || p.name === '하현승');
+    assert.ok(ha, 'Two-way player 하현승 must exist');
+    ha.isTwoWay = true;
+    // Record pitching season stats, then switch to batter role
+    ha.role = '투수';
+    ha.stats = { G: 10, GS: 10, outs: 150, W: 5, L: 2, SV: 0, HLD: 0, SO: 62, BB: 18, H: 44, HR: 4, ER: 16, R: 18, PC: 820 };
+    ha.careerStats = { seasons: 1, G: 12, outs: 180, W: 6, L: 3, SV: 0, HLD: 0, SO: 70, ER: 20, BB: 22, H: 50 };
+
+    // Simulate legacy corrupted save: role changed to 타자 while careerStats is still CareerPitcherStats
+    const corruptedClone = structuredClone(ha);
+    corruptedClone.role = '타자';
+    corruptedClone.stats = { G: 15, PA: 55, AB: 50, H: 15, B2: 3, B3: 0, HR: 4, RBI: 12, R: 9, BB: 5, HBP: 0, SF: 0, SO: 11, SB: 2, TB: 30 };
+    const safeBat = getLiveCareerStats(corruptedClone);
+    assert.ok('HR' in safeBat && Number.isFinite(safeBat.HR) && safeBat.HR === 4, `Expected finite HR=4, got ${(safeBat as { HR?: number }).HR}`);
+    assert.ok('AB' in safeBat && Number.isFinite(safeBat.AB) && safeBat.AB === 50);
+
+    // Proper role switch via switchTwoWayPlayerRole preserves BOTH pitching & batting career stats cleanly
+    twCareer = switchTwoWayPlayerRole(twCareer, ha.id);
+    const haAsBatter = twCareer.players[ha.id];
+    assert.equal(haAsBatter.role, '타자');
+    haAsBatter.stats = { G: 20, PA: 80, AB: 72, H: 22, B2: 4, B3: 1, HR: 6, RBI: 18, R: 14, BB: 8, HBP: 0, SF: 0, SO: 15, SB: 3, TB: 46 };
+    const dual = getTwoWayLiveCareerStats(haAsBatter);
+    assert.equal(dual.pitching.W, 11, 'Pitching career W must preserve 6 prior + 5 current');
+    assert.equal(dual.pitching.SO, 132, 'Pitching career SO must preserve 70 prior + 62 current');
+    assert.equal(dual.batting.HR, 6, 'Batting career HR must be finite 6');
+    assert.equal(dual.batting.AB, 72, 'Batting career AB must be finite 72');
+
+    commitSeasonStatsToCareer(haAsBatter, twCareer.season);
+    assert.ok(haAsBatter.careerStats && 'HR' in haAsBatter.careerStats && haAsBatter.careerStats.HR === 6);
+    assert.ok(haAsBatter.twoWayAltCareerStats && 'W' in haAsBatter.twoWayAltCareerStats && haAsBatter.twoWayAltCareerStats.W === 11);
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

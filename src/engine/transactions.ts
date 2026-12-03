@@ -7613,11 +7613,32 @@ export function switchTwoWayPlayerRole(career: CareerSave, playerId: string): Ca
     p.twoWayAltStats ??
     (nextRole === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false));
 
+  // 투구·타격 통산 기록도 역할 전환에 맞춰 안전하게 스왑 (기존 세이브 불일치 데이터도 자동 정리)
+  const prevBatCareer =
+    p.careerStats && 'AB' in p.careerStats
+      ? p.careerStats
+      : p.twoWayAltCareerStats && 'AB' in p.twoWayAltCareerStats
+        ? p.twoWayAltCareerStats
+        : { seasons: 0, G: 0, PA: 0, AB: 0, H: 0, HR: 0, RBI: 0, R: 0, BB: 0, SB: 0 };
+  const prevPitCareer =
+    p.careerStats && 'outs' in p.careerStats
+      ? p.careerStats
+      : p.twoWayAltCareerStats && 'outs' in p.twoWayAltCareerStats
+        ? p.twoWayAltCareerStats
+        : { seasons: 0, G: 0, outs: 0, W: 0, L: 0, SV: 0, HLD: 0, SO: 0, ER: 0, BB: 0, H: 0 };
+
   p.role = nextRole;
   p.position = nextPos;
   p.twoWaySecondaryPosition = prevPos;
   p.twoWayAltStats = prevStats;
   p.stats = nextStats;
+  if (nextRole === '타자') {
+    p.careerStats = prevBatCareer;
+    p.twoWayAltCareerStats = prevPitCareer;
+  } else {
+    p.careerStats = prevPitCareer;
+    p.twoWayAltCareerStats = prevBatCareer;
+  }
 
   if (nextRole === '투수') {
     p.pitchRole = nextPos === 'SP' ? '선발' : p.pitchRole ?? '선발';

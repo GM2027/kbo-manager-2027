@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ExternalLink, GripVertical, Lock, MessageSquare, Plane, ShieldAlert, Sparkles, TrendingUp, UserMinus, Users, X } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
-import { getLiveCareerStats, getNationalityDisplay } from '../data/playerMetadata';
+import { getLiveCareerStats, getNationalityDisplay, getTwoWayLiveCareerStats } from '../data/playerMetadata';
 import {
   applyAllCoachFormRecommendations,
   applyCoachFormRecommendation,
@@ -4100,6 +4100,33 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
 
               {/* KBO 통산 기록 (실시간 시즌 누적 자동 합산) */}
               {(() => {
+                if (selectedPlayer.isTwoWay) {
+                  const dual = getTwoWayLiveCareerStats(selectedPlayer);
+                  const cb = dual.batting;
+                  const cp = dual.pitching;
+                  const cAvg = cb.AB > 0 ? cb.H / cb.AB : 0;
+                  const cObp = cb.AB + cb.BB > 0 ? (cb.H + cb.BB) / (cb.AB + cb.BB) : 0;
+                  const cSlg = cb.AB > 0 ? (cb.H + cb.HR * 2.2) / cb.AB : 0;
+                  const cEra = cp.outs > 0 ? (cp.ER * 27) / cp.outs : 0;
+                  return (
+                    <div className="space-y-1.5">
+                      <div className="font-bold flex items-center justify-between">
+                        <span>KBO 통산 투타겸업 기록 (실시간 반영)</span>
+                        <span className="text-[10px] font-normal text-slate-400">
+                          경기 진행 시 자동 갱신
+                        </span>
+                      </div>
+                      <div className="p-2.5 rounded border team-accent-surface font-mono-stats text-slate-800 dark:text-slate-200">
+                        <span className="font-sans font-bold text-sky-600 dark:text-sky-400 mr-1.5">[투구]</span>
+                        통산 {cp.G}경기 · {formatIP(cp.outs)}이닝 · {cp.W}승 {cp.L}패 {cp.SV}세이브 {cp.HLD}홀드 · ERA {formatRate2(cEra)} · 탈삼진 {cp.SO}
+                      </div>
+                      <div className="p-2.5 rounded border team-accent-surface font-mono-stats text-slate-800 dark:text-slate-200">
+                        <span className="font-sans font-bold text-amber-600 dark:text-amber-400 mr-1.5">[타격]</span>
+                        통산 {cb.G}경기 · 타율 {formatRate3(cAvg)} · {cb.H}안타 · {cb.HR}홈런 · {cb.RBI}타점 · {cb.R}득점 · {cb.SB}도루 · OPS {formatRate3(cObp + cSlg)}
+                      </div>
+                    </div>
+                  );
+                }
                 const liveCareer = getLiveCareerStats(selectedPlayer);
                 if (selectedPlayer.role === '타자' && 'AB' in liveCareer) {
                   const cb = liveCareer;
