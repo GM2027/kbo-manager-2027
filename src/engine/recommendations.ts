@@ -442,12 +442,25 @@ export function getRecommendedReleaseCandidates(
   limit = 6
 ): ReleaseRecommendationItem[] {
   const myTeam = career.playerTeamId;
+  const waiverIdSet = new Set((career.waiverPool ?? []).map((w) => w.player.id));
+  const unattachedReleasedIdSet = new Set(
+    (career.releasedPlayersTracker ?? [])
+      .filter((r) => r.status === '자유계약(무적)')
+      .map((r) => r.playerId)
+  );
   const activePool = Object.values(career.players).filter(
     (p) =>
       p.teamId === myTeam &&
       p.rosterTier !== '은퇴' &&
       p.rosterTier !== '해외이적' &&
       p.rosterTier !== '제외후보' &&
+      p.rosterTier !== 'FA' &&
+      p.contract.status !== '만료' &&
+      p.contract.status !== 'FA' &&
+      (p.contract.yearsRemaining ?? 0) > 0 &&
+      !p.releasedAfter2026 &&
+      !waiverIdSet.has(p.id) &&
+      !unattachedReleasedIdSet.has(p.id) &&
       !isMilitaryServing(p.militaryStatus)
   );
 

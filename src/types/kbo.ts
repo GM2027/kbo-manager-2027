@@ -535,6 +535,8 @@ export interface Player {
   awardHonors?: PlayerAwardHonor[];
   /** 시즌 종료 후 정리(방출) 예정 지정 여부 */
   markedForOffseasonRelease?: boolean;
+  /** 단장 지정 트레이드 불가(Untouchable) 여부 — 설정 시 트레이드 및 타 구단 AI 트레이드 제안에서 완전 제외 */
+  userTradeBlocked?: boolean;
   /** 직전 시즌 개인 주요 수상 효과 (MVP / 신인왕 / 골든글러브) */
   lastSeasonAwards?: ('MVP' | '신인왕' | '골든글러브')[];
   /** KBO 올스타전 베스트12 선정 시즌 연도 목록 */

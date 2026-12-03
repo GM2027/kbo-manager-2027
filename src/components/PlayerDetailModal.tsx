@@ -5,6 +5,7 @@ import {
   Briefcase,
   CalendarDays,
   Globe2,
+  Lock,
   Scale,
   Shield,
   TrendingUp,
@@ -29,6 +30,7 @@ import {
   evaluateFranchiseStar,
   evaluatePlayerTradeValuationDetailed,
 } from '../engine/franchiseStarEngine';
+import { togglePlayerTradeBlocked } from '../engine/incomingTradeEngine';
 import { formatOverseasLeagueLabel } from '../engine/overseasProgressionEngine';
 import { getBreakoutStatusBadge } from '../engine/unexpectedStarEngine';
 import { evaluateOpeningDayRookieEligibility } from '../engine/kboAwardsEngine';
@@ -296,6 +298,45 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       ? `FA ${expiryAlert.faGrade} 만료 예정`
                       : '외국인 계약 만료 예정'}
                   </span>
+                )}
+                {canEditUniformNumber && player.category === '국내' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!onUpdateCareer) return;
+                      try {
+                        const { nextCareer, blocked, prunedOffersCount } = togglePlayerTradeBlocked(
+                          career,
+                          player.id
+                        );
+                        onUpdateCareer(nextCareer);
+                        setScoutNotice({
+                          type: 'ok',
+                          text: blocked
+                            ? `${player.name} 선수를 트레이드 불가로 설정했습니다.${
+                                prunedOffersCount > 0
+                                  ? ` (관련 타 구단 트레이드 제안 ${prunedOffersCount}건 자동 만료)`
+                                  : ''
+                              }`
+                            : `${player.name} 선수의 트레이드 불가 설정을 해제했습니다.`,
+                        });
+                      } catch (err) {
+                        setScoutNotice({
+                          type: 'err',
+                          text: err instanceof Error ? err.message : '트레이드 불가 설정 오류',
+                        });
+                      }
+                    }}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-flex items-center gap-1 cursor-pointer ${
+                      player.userTradeBlocked
+                        ? 'bg-amber-600 border-amber-600 text-white hover:bg-amber-700'
+                        : 'border-amber-500/50 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                    }`}
+                    title="트레이드 불가로 설정하면 트레이드 대상 및 타 구단 AI 트레이드 제안에서 완전히 제외됩니다."
+                  >
+                    <Lock className="w-2.5 h-2.5" />
+                    <span>{player.userTradeBlocked ? '트레이드 불가 ✓' : '트레이드 불가 설정'}</span>
+                  </button>
                 )}
                 {player.rosterTier === '육성' && (
                   <>

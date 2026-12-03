@@ -104,6 +104,7 @@ import {
   solicitIncomingTradeOffers,
   solicitTradeBlockCompetingOffers,
   togglePlayerOnTradeBlock,
+  togglePlayerTradeBlocked,
   TRADE_BLOCK_PREFERENCES,
 } from '../engine/incomingTradeEngine';
 import {
@@ -3451,21 +3452,22 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     <label
                       key={p.id}
                       className={`py-1.5 px-1 flex flex-col gap-0.5 ${
-                        !evaluateLegendTradeAvailability(career, p).available
-                          ? 'opacity-65 cursor-not-allowed bg-rose-500/5'
+                        Boolean(p.userTradeBlocked) || !evaluateLegendTradeAvailability(career, p).available
+                          ? 'opacity-75 cursor-not-allowed bg-rose-500/5'
                           : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40'
                       }`}
                     >
                       {(() => {
                         const legendGate = evaluateLegendTradeAvailability(career, p);
-                        const locked = legendGate.isLegend && !legendGate.available;
+                        const isUserLocked = Boolean(p.userTradeBlocked);
+                        const locked = isUserLocked || (legendGate.isLegend && !legendGate.available);
                         return (
                           <>
                             <div className="flex items-center justify-between gap-2">
                               <span className="flex items-center gap-1 min-w-0 whitespace-nowrap">
                                 <input
                                   type="checkbox"
-                                  checked={checked}
+                                  checked={checked && !locked}
                                   disabled={locked}
                                   onChange={() => {
                                     if (locked) return;
@@ -3495,16 +3497,64 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                   {p.rosterTier}·{p.position}·{p.age}세
                                 </span>
                               </span>
-                              <span className="font-mono-stats text-right shrink-0 whitespace-nowrap">
+                              <span className="font-mono-stats text-right shrink-0 whitespace-nowrap flex items-center gap-1.5">
                                 <span>{p.ability}/{p.potential}</span>
-                                <span className="ml-1.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
                                   가치 {tv.index}
                                 </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    try {
+                                      const { nextCareer, blocked, prunedOffersCount } =
+                                        togglePlayerTradeBlocked(career, p.id);
+                                      if (blocked) {
+                                        setGiveIds((prev) => prev.filter((x) => x !== p.id));
+                                        setTradeEval(null);
+                                      }
+                                      onUpdateCareer(nextCareer);
+                                      setNotice({
+                                        type: 'ok',
+                                        text: blocked
+                                          ? `${p.name} 선수를 트레이드 불가로 설정했습니다.${
+                                              prunedOffersCount > 0
+                                                ? ` (관련 타 구단 제안 ${prunedOffersCount}건 자동 만료)`
+                                                : ''
+                                            }`
+                                          : `${p.name} 선수의 트레이드 불가 설정을 해제했습니다.`,
+                                      });
+                                    } catch (err) {
+                                      setNotice({
+                                        type: 'err',
+                                        text:
+                                          err instanceof Error ? err.message : '트레이드 불가 설정 오류',
+                                      });
+                                    }
+                                  }}
+                                  title={
+                                    isUserLocked
+                                      ? '트레이드 불가 설정 해제'
+                                      : '트레이드 불가 설정 (타 구단 트레이드 제안 차단)'
+                                  }
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold border inline-flex items-center gap-0.5 cursor-pointer ${
+                                    isUserLocked
+                                      ? 'bg-amber-600 border-amber-600 text-white'
+                                      : 'border-slate-300 dark:border-slate-700 text-slate-500 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400'
+                                  }`}
+                                >
+                                  <Lock className="w-2.5 h-2.5" />
+                                  <span>{isUserLocked ? '트불✓' : '트불'}</span>
+                                </button>
                               </span>
                             </div>
                             {locked && (
                               <div className="pl-5 text-[10px] text-rose-600 dark:text-rose-400 font-medium">
-                                거래 불가: {legendGate.reason}
+                                거래 불가:{' '}
+                                {isUserLocked
+                                  ? '단장 지정 트레이드 불가 (타 구단 AI 제안 차단됨)'
+                                  : legendGate.reason}
                               </div>
                             )}
                           </>

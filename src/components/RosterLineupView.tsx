@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ExternalLink, GripVertical, MessageSquare, Plane, ShieldAlert, Sparkles, TrendingUp, UserMinus, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, GripVertical, Lock, MessageSquare, Plane, ShieldAlert, Sparkles, TrendingUp, UserMinus, Users, X } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { getLiveCareerStats, getNationalityDisplay } from '../data/playerMetadata';
 import {
@@ -52,6 +52,7 @@ import {
   getClubRosterQuotaSummary,
 } from '../engine/developmentalEngine';
 import { evaluateFranchiseStar } from '../engine/franchiseStarEngine';
+import { togglePlayerTradeBlocked } from '../engine/incomingTradeEngine';
 import {
   computeYoYSalaryChange,
   executeMarkedOffseasonReleases,
@@ -163,6 +164,12 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   const [subTab, setSubTab] = useState<'lineup' | 'roster' | 'growth' | 'injuries'>('lineup');
   const [showDiamondView, setShowDiamondView] = useState<boolean>(true);
   const [tierFilter, setTierFilter] = useState<'ALL' | RosterTier>('1군');
+  const [roleFilter, setRoleFilter] = useState<'ALL' | '타자' | '투수'>('ALL');
+  const [positionFilter, setPositionFilter] = useState<'ALL' | Position>('ALL');
+  const [sortKey, setSortKey] = useState<
+    'uniformNumber' | 'name' | 'salary' | 'position' | 'age' | 'ability' | 'potential' | 'form' | 'rosterTier'
+  >('ability');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [growthScope, setGrowthScope] = useState<'team' | 'league'>('team');
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedPlayerRaw, setSelectedPlayer] = useState<Player | null>(null);
@@ -521,9 +528,127 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
     (r) => r.teamId === teamId && r.status === '복귀완료'
   );
 
-  const filteredRoster = myPlayers
-    .filter((p) => (tierFilter === 'ALL' ? true : p.rosterTier === tierFilter))
-    .sort((a, b) => b.ability - a.ability);
+  const handleToggleTradeLock = (playerId: string) => {
+    try {
+      setNotice(null);
+      const { nextCareer, blocked, prunedOffersCount } = togglePlayerTradeBlocked(career, playerId);
+      onUpdateCareer(nextCareer);
+      if (selectedPlayer?.id === playerId) {
+        setSelectedPlayer(nextCareer.players[playerId]);
+      }
+      const targetName = nextCareer.players[playerId]?.name ?? '선수';
+      setNotice(
+        blocked
+          ? `${targetName} 선수를 트레이드 불가로 설정했습니다.${
+              prunedOffersCount > 0 ? ` (관련 타 구단 트레이드 제안 ${prunedOffersCount}건 자동 만료)` : ''
+            }`
+          : `${targetName} 선수의 트레이드 불가 설정을 해제했습니다.`
+      );
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : '트레이드 불가 설정 오류');
+    }
+  };
+
+  const handleToggleSort = (
+    key: 'uniformNumber' | 'name' | 'salary' | 'position' | 'age' | 'ability' | 'potential' | 'form' | 'rosterTier'
+  ) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      const defaultAsc =
+        key === 'uniformNumber' || key === 'name' || key === 'position' || key === 'age' || key === 'rosterTier';
+      setSortDir(defaultAsc ? 'asc' : 'desc');
+    }
+  };
+
+  const matchesRosterPositionFilter = (p: Player, pos: Position): boolean => {
+    if (pos === 'SP') return p.role === '투수' && (p.position === 'SP' || p.pitchRole === '선발');
+    if (pos === 'CL') return p.role === '투수' && (p.position === 'CL' || p.pitchRole === '마무리');
+    if (pos === 'RP') {
+      return (
+        p.role === '투수' &&
+        !(p.position === 'SP' || p.pitchRole === '선발') &&
+        !(p.position === 'CL' || p.pitchRole === '마무리')
+      );
+    }
+    return p.role === '타자' && p.position === pos;
+  };
+
+  const tierPlayers = useMemo(
+    () => myPlayers.filter((p) => (tierFilter === 'ALL' ? true : p.rosterTier === tierFilter)),
+    [myPlayers, tierFilter]
+  );
+
+  const POS_SORT_ORDER: Record<Position, number> = {
+    SP: 1,
+    RP: 2,
+    CL: 3,
+    C: 4,
+    '1B': 5,
+    '2B': 6,
+    '3B': 7,
+    SS: 8,
+    LF: 9,
+    CF: 10,
+    RF: 11,
+    DH: 12,
+  };
+  const TIER_SORT_ORDER: Record<string, number> = {
+    '1군': 1,
+    '2군': 2,
+    육성: 3,
+    대기: 4,
+  };
+
+  const filteredRoster = useMemo(() => {
+    const base = tierPlayers.filter((p) => {
+      if (roleFilter !== 'ALL' && p.role !== roleFilter) return false;
+      if (positionFilter !== 'ALL' && !matchesRosterPositionFilter(p, positionFilter)) return false;
+      return true;
+    });
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...base].sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case 'uniformNumber': {
+          const ua = a.uniformNumber ?? 9999;
+          const ub = b.uniformNumber ?? 9999;
+          cmp = ua - ub;
+          break;
+        }
+        case 'name':
+          cmp = a.name.localeCompare(b.name, 'ko');
+          break;
+        case 'salary': {
+          const sa = a.contract.currency === 'USD' ? (a.contract.annualSalary / 1_000_000) * 14 : a.contract.annualSalary;
+          const sb = b.contract.currency === 'USD' ? (b.contract.annualSalary / 1_000_000) * 14 : b.contract.annualSalary;
+          cmp = sa - sb;
+          break;
+        }
+        case 'position':
+          cmp = (POS_SORT_ORDER[a.position] ?? 99) - (POS_SORT_ORDER[b.position] ?? 99);
+          break;
+        case 'age':
+          cmp = a.age - b.age;
+          break;
+        case 'ability':
+          cmp = a.ability - b.ability;
+          break;
+        case 'potential':
+          cmp = a.potential - b.potential;
+          break;
+        case 'form':
+          cmp = a.form - b.form;
+          break;
+        case 'rosterTier':
+          cmp = (TIER_SORT_ORDER[a.rosterTier] ?? 99) - (TIER_SORT_ORDER[b.rosterTier] ?? 99);
+          break;
+      }
+      if (cmp !== 0) return cmp * dir;
+      return b.ability - a.ability || a.name.localeCompare(b.name, 'ko');
+    });
+  }, [tierPlayers, roleFilter, positionFilter, sortKey, sortDir]);
 
   return (
     <div className="space-y-4">
@@ -2243,20 +2368,244 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
               </div>
             </div>
 
+            {/* 야수 / 투수 및 세부 포지션별 필터 바 */}
+            <div className="flex flex-col gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+              <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                <span className="text-[10px] font-bold text-slate-400 mr-1">역할</span>
+                {(
+                  [
+                    ['ALL', `전체 (${tierPlayers.length})`],
+                    ['타자', `야수 (${tierPlayers.filter((p) => p.role === '타자').length})`],
+                    ['투수', `투수 (${tierPlayers.filter((p) => p.role === '투수').length})`],
+                  ] as const
+                ).map(([rk, label]) => (
+                  <button
+                    key={rk}
+                    type="button"
+                    onClick={() => {
+                      setRoleFilter(rk);
+                      if (
+                        rk === '타자' &&
+                        (positionFilter === 'SP' || positionFilter === 'RP' || positionFilter === 'CL')
+                      ) {
+                        setPositionFilter('ALL');
+                      } else if (
+                        rk === '투수' &&
+                        positionFilter !== 'ALL' &&
+                        positionFilter !== 'SP' &&
+                        positionFilter !== 'RP' &&
+                        positionFilter !== 'CL'
+                      ) {
+                        setPositionFilter('ALL');
+                      }
+                    }}
+                    className={`px-2 py-0.5 rounded font-bold border transition-colors cursor-pointer ${
+                      roleFilter === rk && positionFilter === 'ALL'
+                        ? 'team-accent-btn border-transparent'
+                        : roleFilter === rk
+                        ? 'border-orange-400 bg-orange-500/10 text-orange-700 dark:text-orange-300'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+                {(roleFilter !== 'ALL' || positionFilter !== 'ALL') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoleFilter('ALL');
+                      setPositionFilter('ALL');
+                    }}
+                    className="ml-1 px-2 py-0.5 rounded text-[10px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline cursor-pointer"
+                  >
+                    필터 초기화
+                  </button>
+                )}
+                <span className="ml-auto text-[11px] font-mono-stats text-slate-500">
+                  표시 <strong className="text-slate-800 dark:text-slate-200">{filteredRoster.length}</strong>명 · 헤더 클릭으로 오름/내림차순 정렬
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                <span className="text-[10px] font-bold text-slate-400 mr-1">포지션</span>
+                {(['SP', 'RP', 'CL'] as const).map((pos) => {
+                  const cnt = tierPlayers.filter((p) => matchesRosterPositionFilter(p, pos)).length;
+                  const active = positionFilter === pos;
+                  return (
+                    <button
+                      key={pos}
+                      type="button"
+                      onClick={() => {
+                        if (active) {
+                          setPositionFilter('ALL');
+                        } else {
+                          setRoleFilter('투수');
+                          setPositionFilter(pos);
+                        }
+                      }}
+                      className={`px-2 py-0.5 rounded font-mono-stats font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-sky-600 text-white border-sky-600'
+                          : cnt === 0
+                          ? 'border-slate-200/70 dark:border-slate-800 text-slate-400 opacity-60'
+                          : 'border-sky-200 dark:border-sky-900/60 bg-sky-50/50 dark:bg-sky-950/20 text-sky-700 dark:text-sky-300 hover:border-sky-400'
+                      }`}
+                    >
+                      {pos} {cnt}
+                    </button>
+                  );
+                })}
+                <span className="mx-0.5 text-slate-300 dark:text-slate-700">|</span>
+                {(['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'] as const).map((pos) => {
+                  const cnt = tierPlayers.filter((p) => matchesRosterPositionFilter(p, pos)).length;
+                  const active = positionFilter === pos;
+                  return (
+                    <button
+                      key={pos}
+                      type="button"
+                      onClick={() => {
+                        if (active) {
+                          setPositionFilter('ALL');
+                        } else {
+                          setRoleFilter('타자');
+                          setPositionFilter(pos);
+                        }
+                      }}
+                      className={`px-2 py-0.5 rounded font-mono-stats font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : cnt === 0
+                          ? 'border-slate-200/70 dark:border-slate-800 text-slate-400 opacity-60'
+                          : 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 hover:border-emerald-400'
+                      }`}
+                    >
+                      {pos} {cnt}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded max-h-[520px] overflow-y-auto">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 dark:bg-slate-800/80 sticky top-0 z-10 text-slate-500">
                   <tr className="whitespace-nowrap">
-                    <th className="py-2 px-2 text-right w-12">등번호</th>
-                    <th className="py-2 px-3">선수</th>
-                    <th className="py-2 px-2">구분</th>
-                    <th className="py-2 px-2">포지션</th>
-                    <th className="py-2 px-2 text-right">나이</th>
-                    <th className="py-2 px-2 text-right">능력/잠재</th>
-                    <th className="py-2 px-2 text-right">컨디션</th>
+                    <th className="py-2 px-2 text-right w-14">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSort('uniformNumber')}
+                        className="inline-flex items-center gap-0.5 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer"
+                      >
+                        <span>등번호</span>
+                        <span className="text-[10px]">
+                          {sortKey === 'uniformNumber' ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}
+                        </span>
+                      </button>
+                    </th>
+                    <th className="py-2 px-3">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSort('name')}
+                        className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer"
+                      >
+                        <span>선수</span>
+                        <span className="text-[10px]">
+                          {sortKey === 'name' ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}
+                        </span>
+                      </button>
+                    </th>
+                    <th className="py-2 px-2">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSort('salary')}
+                        className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer"
+                      >
+                        <span>구분 · 연봉</span>
+                        <span className="text-[10px]">
+                          {sortKey === 'salary' ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}
+                        </span>
+                      </button>
+                    </th>
+                    <th className="py-2 px-2">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSort('position')}
+                        className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer"
+                      >
+                        <span>포지션</span>
+                        <span className="text-[10px]">
+                          {sortKey === 'position' ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}
+                        </span>
+                      </button>
+                    </th>
+                    <th className="py-2 px-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSort('age')}
+                        className="inline-flex items-center gap-0.5 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer"
+                      >
+                        <span>나이</span>
+                        <span className="text-[10px]">
+                          {sortKey === 'age' ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}
+                        </span>
+                      </button>
+                    </th>
+                    <th className="py-2 px-2 text-right">
+                      <span className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSort('ability')}
+                          className={`inline-flex items-center gap-0.5 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer ${
+                            sortKey === 'ability' ? 'text-orange-600 dark:text-orange-400' : ''
+                          }`}
+                        >
+                          <span>능력</span>
+                          <span className="text-[10px]">
+                            {sortKey === 'ability' ? (sortDir === 'asc' ? '▲' : '▼') : ''}
+                          </span>
+                        </button>
+                        <span className="text-slate-300 dark:text-slate-600">/</span>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSort('potential')}
+                          className={`inline-flex items-center gap-0.5 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer ${
+                            sortKey === 'potential' ? 'text-orange-600 dark:text-orange-400' : ''
+                          }`}
+                        >
+                          <span>잠재</span>
+                          <span className="text-[10px]">
+                            {sortKey === 'potential' ? (sortDir === 'asc' ? '▲' : '▼') : ''}
+                          </span>
+                        </button>
+                      </span>
+                    </th>
+                    <th className="py-2 px-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSort('form')}
+                        className="inline-flex items-center gap-0.5 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer"
+                      >
+                        <span>컨디션</span>
+                        <span className="text-[10px]">
+                          {sortKey === 'form' ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}
+                        </span>
+                      </button>
+                    </th>
                     <th className="py-2 px-2">훈련 (추천)</th>
-                    <th className="py-2 px-2">소속</th>
-                    <th className="py-2 px-3 text-right">엔트리 · 전환</th>
+                    <th className="py-2 px-2">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSort('rosterTier')}
+                        className="inline-flex items-center gap-0.5 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer"
+                      >
+                        <span>소속</span>
+                        <span className="text-[10px]">
+                          {sortKey === 'rosterTier' ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}
+                        </span>
+                      </button>
+                    </th>
+                    <th className="py-2 px-3 text-right">엔트리 · 보호 · 전환</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -2275,6 +2624,15 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         >
                           <PlayerPortrait player={p} season={career.season} size="xs" showTeamBadge={false} showSourceTag={false} />
                           <span>{p.name}</span>
+                          {p.userTradeBlocked && (
+                            <span
+                              title="단장 지정 트레이드 불가 (타 구단 트레이드 제안 차단)"
+                              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40 text-[9px] font-extrabold"
+                            >
+                              <Lock className="w-2.5 h-2.5" />
+                              트불
+                            </span>
+                          )}
                           <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                           <PlayerForeignFlag player={p} />
                           <PlayerCompactTag career={career} player={p} />
@@ -2487,6 +2845,25 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
                             >
                               1군 콜업↑
+                            </button>
+                          )}
+                          {p.category === '국내' && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTradeLock(p.id)}
+                              title={
+                                p.userTradeBlocked
+                                  ? '트레이드 불가 설정 해제 (다시 트레이드 및 타 구단 제안 허용)'
+                                  : '트레이드 불가 설정 (타 구단 트레이드 제안 및 트레이드 대상에서 완전 제외)'
+                              }
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-flex items-center gap-0.5 cursor-pointer ${
+                                p.userTradeBlocked
+                                  ? 'bg-amber-600 border-amber-600 text-white'
+                                  : 'border-slate-300 dark:border-slate-700 text-slate-500 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400'
+                              }`}
+                            >
+                              <Lock className="w-2.5 h-2.5" />
+                              <span>{p.userTradeBlocked ? '트불✓' : '트불'}</span>
                             </button>
                           )}
                           <button
@@ -3298,9 +3675,15 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                       const rAlert = getPlayerRetirementAlert(selectedPlayer);
                       const eAlert = getPlayerContractExpiryAlert(career, selectedPlayer);
                       const showExpiry = eAlert && eAlert.kind !== '연봉 재계약 예정';
-                      if (!rAlert && !showExpiry && !selectedPlayer.markedForOffseasonRelease) return null;
+                      if (!rAlert && !showExpiry && !selectedPlayer.markedForOffseasonRelease && !selectedPlayer.userTradeBlocked) return null;
                       return (
                         <div className="flex flex-wrap gap-1.5 text-[10px] font-bold pt-0.5">
+                          {selectedPlayer.userTradeBlocked && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/40">
+                              <Lock className="w-2.5 h-2.5" />
+                              트레이드 불가 설정
+                            </span>
+                          )}
                           {showExpiry && (
                             <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30">
                               {eAlert.kind === 'FA 자격 만료'
@@ -3401,6 +3784,24 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   </div>
                 </div>
                 <div className="space-y-2">
+                  {selectedPlayer.teamId === teamId && selectedPlayer.category === '국내' && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTradeLock(selectedPlayer.id)}
+                      className={`w-full px-2.5 py-1.5 rounded border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                        selectedPlayer.userTradeBlocked
+                          ? 'bg-amber-600 border-amber-600 text-white hover:bg-amber-700'
+                          : 'border-amber-500/50 bg-amber-50/60 dark:bg-amber-950/25 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40'
+                      }`}
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>
+                        {selectedPlayer.userTradeBlocked
+                          ? '트레이드 불가 설정됨 (클릭하여 해제)'
+                          : '트레이드 불가로 설정 (타 구단 제안 차단)'}
+                      </span>
+                    </button>
+                  )}
                   <div className="space-y-1">
                     <div className="font-bold">개별 집중 훈련</div>
                     <select

@@ -2497,6 +2497,12 @@ export function validateTradeCompliance(
   }
 
   for (const p of [...allMy, ...allTheir]) {
+    if (p.userTradeBlocked && p.teamId === career.playerTeamId) {
+      return {
+        valid: false,
+        reason: `${p.name} 선수는 단장이 트레이드 불가로 설정한 선수입니다. 해제 후 트레이드를 진행해 주세요.`,
+      };
+    }
     if (
       p.rosterTier === '은퇴' ||
       p.rosterTier === '해외이적' ||

@@ -49,6 +49,9 @@ function getClubStance(career: CareerSave, teamId: TeamId): '우승도전' | '�
  * - 프랜차이즈 스타/레전드 트레이드 불가, 부상, 군복무, 국대 소집, 당해 FA, 신인 보호, 외국인/육성 등을 사전 차단
  */
 export function getTradeBlockIneligibilityReason(career: CareerSave, p: Player): string | null {
+  if (p.userTradeBlocked) {
+    return `${p.name} 선수는 단장이 트레이드 불가로 설정한 선수입니다.`;
+  }
   if (p.category !== '국내') {
     return `외국인·아시아쿼터 선수(${p.name})는 KBO 규정상 트레이드 대상이 아닙니다.`;
   }
@@ -250,6 +253,43 @@ export function pruneInvalidPendingIncomingOffersInPlace(career: CareerSave): nu
     }
   }
   return pruned;
+}
+
+/**
+ * 단장이 특정 우리 구단 선수의 트레이드 불가(Untouchable) 상태를 설정/해제합니다.
+ * - 설정 시 트레이드 블록에서 자동 제거되며, 해당 선수를 요청하던 대기 중 타 구단 AI 트레이드 제안도 즉시 만료 정리됩니다.
+ */
+export function togglePlayerTradeBlocked(
+  career: CareerSave,
+  playerId: string,
+  blocked?: boolean
+): { nextCareer: CareerSave; blocked: boolean; prunedOffersCount: number } {
+  const next: CareerSave = structuredClone(career);
+  const p = next.players[playerId];
+  if (!p || p.teamId !== next.playerTeamId) {
+    throw new Error('우리 구단 소속 선수만 트레이드 불가 설정을 변경할 수 있습니다.');
+  }
+  if (
+    p.rosterTier === '은퇴' ||
+    p.rosterTier === '해외이적' ||
+    p.rosterTier === 'FA' ||
+    p.rosterTier === '제외후보'
+  ) {
+    throw new Error(`${p.name} 선수는 현재 ${p.rosterTier} 상태라 트레이드 불가 설정을 변경할 수 없습니다.`);
+  }
+  const nextBlocked = blocked !== undefined ? blocked : !Boolean(p.userTradeBlocked);
+  p.userTradeBlocked = nextBlocked ? true : undefined;
+
+  let prunedOffersCount = 0;
+  if (nextBlocked) {
+    if (next.tradeBlock?.playerIds?.includes(playerId)) {
+      next.tradeBlock.playerIds = next.tradeBlock.playerIds.filter((id) => id !== playerId);
+    }
+    prunedOffersCount = pruneInvalidPendingIncomingOffersInPlace(next);
+  }
+
+  next.updatedAt = new Date().toISOString();
+  return { nextCareer: next, blocked: nextBlocked, prunedOffersCount };
 }
 
 function trimIncomingTradeOffersHistoryInPlace(career: CareerSave, maxTotal = 24): void {

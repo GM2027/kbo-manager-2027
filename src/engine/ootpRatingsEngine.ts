@@ -1,5 +1,6 @@
 import { REAL_KBO_BATTER_PROFILES, REAL_KBO_PITCHER_PROFILES } from '../data/kboRealMetrics';
 import {
+  CareerPitcherStats,
   CareerSave,
   OotpBaserunningRatings,
   OotpBatterRatings,
@@ -56,11 +57,55 @@ export function computeDerivedContactPair(bat: OotpBatterRatings): OotpRatingPai
   return { cur, pot };
 }
 
+export interface PitcherRoleFitContext {
+  position?: Position;
+  pitchRole?: Player['pitchRole'];
+  age?: number;
+  isTwoWay?: boolean;
+  careerPitcherStats?: CareerPitcherStats;
+}
+
+function getPlayerCareerPitcherStats(p: Player): CareerPitcherStats | undefined {
+  if (!p.careerStats) return undefined;
+  return 'outs' in p.careerStats ? (p.careerStats as CareerPitcherStats) : undefined;
+}
+
 /**
- * 구종 구성과 체력·능력치 기반 선발 / 불펜 적합도 산출 (0~100)
+ * 불펜 전문 투수(마무리·필승조·장기 불펜)의 현실적 체력 상한 산출
+ * - 선발(SP / 선발) 또는 투타겸업 투수는 제한 없음(null)
+ */
+export function computeBullpenStaminaCap(ctx?: PitcherRoleFitContext): number | null {
+  if (!ctx) return null;
+  const isStarter = ctx.position === 'SP' || ctx.pitchRole === '선발' || Boolean(ctx.isTwoWay);
+  if (isStarter) return null;
+
+  const cs = ctx.careerPitcherStats;
+  const careerSV = cs?.SV ?? 0;
+  const careerHLD = cs?.HLD ?? 0;
+  const careerG = cs?.G ?? 0;
+  const careerIpPerG = careerG > 0 && cs ? cs.outs / 3 / careerG : null;
+  const age = ctx.age ?? 25;
+
+  const isCloser = ctx.position === 'CL' || ctx.pitchRole === '마무리' || careerSV >= 20;
+  if (isCloser) {
+    return careerSV >= 40 || age >= 29 ? 44 : 48;
+  }
+  const isEstablishedReliever =
+    age >= 27 ||
+    careerHLD >= 20 ||
+    (careerG >= 120 && careerIpPerG !== null && careerIpPerG <= 1.85);
+  if (isEstablishedReliever) {
+    return 50;
+  }
+  return 56;
+}
+
+/**
+ * 구종 구성과 체력·능력치·커리어 보직 기반 선발 / 불펜 적합도 산출 (0~100)
  */
 export function evaluatePitcherRoleFit(
-  pt: Pick<OotpPitcherRatings, 'pitches' | 'stamina' | 'stuff' | 'control' | 'movement' | 'groundballRate'>
+  pt: Pick<OotpPitcherRatings, 'pitches' | 'stamina' | 'stuff' | 'control' | 'movement' | 'groundballRate'>,
+  roleCtx?: PitcherRoleFitContext
 ): { starterFit: number; relieverFit: number } {
   const sortedPitches = [...pt.pitches].sort((a, b) => b.cur - a.cur);
   const usablePitches = sortedPitches.filter((x) => x.cur >= 45);
@@ -85,19 +130,57 @@ export function evaluatePitcherRoleFit(
   const staminaStarterScore =
     pt.stamina >= 68
       ? 80 + (pt.stamina - 68) * 0.65
-      : pt.stamina >= 56
-      ? 58 + (pt.stamina - 56) * 1.8
-      : Math.max(15, pt.stamina * 0.95);
+      : pt.stamina >= 58
+      ? 60 + (pt.stamina - 58) * 2.0
+      : pt.stamina >= 48
+      ? 32 + (pt.stamina - 48) * 2.6
+      : Math.max(10, pt.stamina * 0.65);
 
-  const starterFit = rInt(
-    pitchDepthScore * 0.42 +
-      staminaStarterScore * 0.36 +
-      pt.control.cur * 0.12 +
-      pt.movement.cur * 0.06 +
-      (strongPitches.length >= 3 ? 6 : 0),
-    10,
-    99
-  );
+  let rawStarterFit =
+    pitchDepthScore * 0.4 +
+    staminaStarterScore * 0.4 +
+    pt.control.cur * 0.12 +
+    pt.movement.cur * 0.06 +
+    (strongPitches.length >= 3 && pt.stamina >= 58 ? 5 : 0);
+
+  // 체력 병목 상한: 선발 투구 수(90~100구)를 소화할 체력이 부족하면 3구종이어도 선발 적합도 상한 제한
+  if (pt.stamina <= 44) rawStarterFit = Math.min(rawStarterFit, 44);
+  else if (pt.stamina <= 48) rawStarterFit = Math.min(rawStarterFit, 50);
+  else if (pt.stamina <= 52) rawStarterFit = Math.min(rawStarterFit, 56);
+  else if (pt.stamina <= 56) rawStarterFit = Math.min(rawStarterFit, 62);
+
+  // 장기 전문 불펜·마무리(예: 김원중·김재윤·정해영 등) 보직 특화 보정
+  if (roleCtx) {
+    const isStarter =
+      roleCtx.position === 'SP' || roleCtx.pitchRole === '선발' || Boolean(roleCtx.isTwoWay);
+    if (!isStarter) {
+      const cs = roleCtx.careerPitcherStats;
+      const careerSV = cs?.SV ?? 0;
+      const careerHLD = cs?.HLD ?? 0;
+      const careerG = cs?.G ?? 0;
+      const careerIpPerG = careerG > 0 && cs ? cs.outs / 3 / careerG : null;
+      const age = roleCtx.age ?? 25;
+      const isCloser = roleCtx.position === 'CL' || roleCtx.pitchRole === '마무리' || careerSV >= 20;
+      const isEstablishedReliever =
+        age >= 28 ||
+        careerHLD >= 25 ||
+        (careerG >= 140 && careerIpPerG !== null && careerIpPerG <= 1.85);
+
+      if (isCloser) {
+        rawStarterFit -= 8;
+        if (careerSV >= 40 || age >= 29) {
+          rawStarterFit = Math.min(rawStarterFit, 45);
+        } else {
+          rawStarterFit = Math.min(rawStarterFit, 52);
+        }
+      } else if (isEstablishedReliever) {
+        rawStarterFit -= 6;
+        rawStarterFit = Math.min(rawStarterFit, 54);
+      }
+    }
+  }
+
+  const starterFit = rInt(rawStarterFit, 10, 99);
 
   // 불펜 적합도: 상위 2구종 위력 + 구위(Stuff) + 제구·피홈런 억제 (체력/3구종 부족해도 높게 평가)
   const relieverFit = rInt(
@@ -365,7 +448,14 @@ export function syncLegacyRatingsFromOotpInPlace(p: Player, preserveCurrentOvrPo
       p.battingProfile.vsRightEdge = rInt((o.batting.vsRHP.cur - 65) * 0.24, -8, 8);
     }
   } else if (p.role === '투수' && o.pitching) {
-    const fit = evaluatePitcherRoleFit(o.pitching);
+    const roleCtx: PitcherRoleFitContext = {
+      position: p.position,
+      pitchRole: p.pitchRole,
+      age: p.age,
+      isTwoWay: p.isTwoWay,
+      careerPitcherStats: getPlayerCareerPitcherStats(p),
+    };
+    const fit = evaluatePitcherRoleFit(o.pitching, roleCtx);
     o.pitching.starterFit = fit.starterFit;
     o.pitching.relieverFit = fit.relieverFit;
 
@@ -826,13 +916,23 @@ export function buildOotpRatingsForPlayer(p: Player): OotpPlayerRatings {
     98
   );
 
-  const stamina = rInt(
+  const roleCtx: PitcherRoleFitContext = {
+    position: p.position,
+    pitchRole: p.pitchRole,
+    age: p.age,
+    isTwoWay: isTwoWay,
+    careerPitcherStats: getPlayerCareerPitcherStats(p),
+  };
+  const bullpenStaminaCap = computeBullpenStaminaCap(roleCtx);
+  const rawStamina = rInt(
     legacyP?.stamina_proxy ??
       p.pitchRepertoire?.stamina ??
-      (isStarter ? Math.max(62, targetOvr + 2) : Math.min(58, Math.max(36, targetOvr - 12))),
+      (isStarter ? Math.max(62, targetOvr + 2) : Math.min(54, Math.max(36, targetOvr - 16))),
     30,
     96
   );
+  const stamina =
+    bullpenStaminaCap !== null ? Math.min(rawStamina, bullpenStaminaCap) : rawStamina;
   const holdRunner = rInt(
     (isLefty ? 68 : 58) + (controlCur - 62) * 0.35 + hashOffset(hKey + 'hld', 10),
     25,
@@ -962,7 +1062,7 @@ export function buildOotpRatingsForPlayer(p: Player): OotpPlayerRatings {
   }
 
   alignOotpPitcherToTarget(pitching, isStarter, targetOvr, targetPot);
-  const fit = evaluatePitcherRoleFit(pitching);
+  const fit = evaluatePitcherRoleFit(pitching, roleCtx);
   pitching.starterFit = fit.starterFit;
   pitching.relieverFit = fit.relieverFit;
 
@@ -1146,7 +1246,24 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
         pitch.cur = rInt(pitch.cur, 1, 100);
         pitch.pot = rInt(Math.max(pitch.cur, pitch.pot), pitch.cur, 100);
       }
-      const fit = evaluatePitcherRoleFit(pt);
+      const roleCtx: PitcherRoleFitContext = {
+        position: p.position,
+        pitchRole: p.pitchRole,
+        age: p.age,
+        isTwoWay: p.isTwoWay,
+        careerPitcherStats: getPlayerCareerPitcherStats(p),
+      };
+      const bullpenStaminaCap = computeBullpenStaminaCap(roleCtx);
+      if (bullpenStaminaCap !== null && pt.stamina > bullpenStaminaCap) {
+        pt.stamina = bullpenStaminaCap;
+        if (p.v18Ratings?.pitching) {
+          p.v18Ratings.pitching.stamina_proxy = Math.min(
+            p.v18Ratings.pitching.stamina_proxy,
+            bullpenStaminaCap
+          );
+        }
+      }
+      const fit = evaluatePitcherRoleFit(pt, roleCtx);
       pt.starterFit = fit.starterFit;
       pt.relieverFit = fit.relieverFit;
     }

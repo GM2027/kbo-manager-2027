@@ -222,11 +222,11 @@ export function evaluateForeignPlayerSeasonOutcome(player: Player): ForeignSeaso
     : '시즌 실전 기록 대기';
 
   // 1) MLB 메이저리그 보장 계약 역수출 기준 (에릭 테임즈급 KBO 리그 지배 타자)
-  const isHistoricAge32 =
-    player.age <= 32 && pa >= 460 && hr >= 38 && ops !== null && ops >= 1.04;
+  const isHistoricAge34 =
+    player.age <= 34 && pa >= 460 && hr >= 37 && ops !== null && ops >= 1.035;
   const batterMajorAgeOk = player.age <= 31;
   const qualifiedForMlbMajor =
-    isHistoricAge32 ||
+    isHistoricAge34 ||
     (batterMajorAgeOk &&
       pa >= 450 &&
       ((ops !== null && ops >= 1.03 && hr >= 34) ||
@@ -612,8 +612,8 @@ export function processForeignPlayersMlbExportInPlace(
   }
   career.foreignMlbExportProcessedSeason = nextSeasonNum;
 
-  // 현실적인 KBO 외국인 MLB·마이너 역수출 상한: 시즌당 메이저 최대 1명, 마이너 최대 1명, 합계 최대 2명 (평균 0~1명)
-  const MAX_LEAGUE_FOREIGN_MAJOR_EXPORTS = 1;
+  // 현실적인 KBO 외국인 MLB·마이너 역수출 상한: 리그 전체 합계 연간 최대 2명 (마이너 최대 1명 · 평균 0~1명)
+  const MAX_LEAGUE_FOREIGN_MAJOR_EXPORTS = 2;
   const MAX_LEAGUE_FOREIGN_MINOR_EXPORTS = 1;
   const MAX_LEAGUE_FOREIGN_TOTAL_EXPORTS = 2;
 
@@ -665,16 +665,10 @@ export function processForeignPlayersMlbExportInPlace(
   let majorAdded = 0;
   for (const c of majorPool) {
     if (remainingTotalSlots <= 0 || majorAdded >= MAX_LEAGUE_FOREIGN_MAJOR_EXPORTS) break;
-    const p = c.player;
-    const baseMajorProb = p.category === '외국인' ? 0.58 : 0.35;
-    const ageAdj = p.age <= 28 ? 0.14 : p.age <= 30 ? 0.06 : p.age >= 32 ? -0.12 : 0;
-    const abilAdj = p.ability >= 85 ? 0.08 : p.ability <= 78 ? -0.08 : 0;
-    const acceptProb = Math.max(0.3, Math.min(0.78, baseMajorProb + ageAdj + abilAdj));
-    if (rng.next() <= acceptProb) {
-      selectedExports.push({ player: p, ev: c.ev, contractTier: '메이저계약' });
-      majorAdded++;
-      remainingTotalSlots--;
-    }
+    // 역대급 MVP 성적(투수 ERA<=2.40+155IP / 타자 OPS>=1.03+34HR)으로 메이저 보장 기준을 통과한 극소수 선수만 역수출
+    selectedExports.push({ player: c.player, ev: c.ev, contractTier: '메이저계약' });
+    majorAdded++;
+    remainingTotalSlots--;
   }
 
   let minorAdded = 0;
