@@ -1451,34 +1451,142 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                 })}
               </div>
 
-              {/* 1군 대기 야수 교체 */}
+              {/* 1군 벤치 야수 */}
               {benchHitters.length > 0 && (
-                <div className="pt-2 space-y-1.5">
-                  <div className="text-xs font-semibold text-slate-500">
-                    1군 벤치 야수 ({benchHitters.length}명 · 상단 [교체▾]로 즉시 선발 투입)
+                <div className="pt-2 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      1군 벤치 야수 ({benchHitters.length}명)
+                    </h4>
+                    <span className="text-[11px] text-slate-500">
+                      클릭 시 상세 · 우측 [선발 투입▾] 또는 상단 [교체▾]로 즉시 교체
+                    </span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {benchHitters.map((bh) => (
-                      <button
-                        key={bh.id}
-                        type="button"
-                        onClick={() => setSelectedPlayer(bh)}
-                        className="px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
-                      >
-                        <PlayerPortrait player={bh} season={career.season} size="xs" showTeamBadge={false} showSourceTag={false} />
-                        {bh.uniformNumber !== undefined && (
-                          <span className="font-mono-stats text-[10px] text-slate-400">#{bh.uniformNumber}</span>
-                        )}
-                        <span className="font-semibold">{bh.name}</span>
-                        <PlayerHandednessBadge player={bh} />
-                        <FranchiseStarIcon active={isFranchiseStarPlayer(career, bh)} />
-                        <PlayerForeignFlag player={bh} />
-                        <span className="text-slate-500">
-                          {formatCompactPlayerPosition(bh)} · {bh.ability} ({bh.form >= 0 ? `+${bh.form}` : bh.form})
-                        </span>
-                        <PlayerCompactTag career={career} player={bh} />
-                      </button>
-                    ))}
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
+                    {benchHitters.map((bh) => {
+                      const bs = bh.stats as BatterStats;
+                      const onNt = isPlayerOnNationalTeamDuty(bh, career.gamesPlayed);
+                      const posLabel = formatCompactPlayerPosition(bh);
+                      const hasSecondaryPos = posLabel !== bh.position;
+                      return (
+                        <div
+                          key={bh.id}
+                          className={`px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
+                            onNt ? 'bg-blue-500/5' : ''
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPlayer(bh)}
+                            className="min-w-0 flex-1 flex items-center gap-2 text-left"
+                          >
+                            <PlayerPortrait
+                              player={bh}
+                              season={career.season}
+                              size="xs"
+                              showTeamBadge={false}
+                              showSourceTag={false}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="px-1.5 py-px rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 shrink-0">
+                                  {bh.position}
+                                </span>
+                                {bh.uniformNumber !== undefined && (
+                                  <span className="font-mono-stats text-[11px] text-slate-400 shrink-0">
+                                    #{bh.uniformNumber}
+                                  </span>
+                                )}
+                                <span className="font-semibold truncate">{bh.name}</span>
+                                <PlayerHandednessBadge player={bh} />
+                                <FranchiseStarIcon active={isFranchiseStarPlayer(career, bh)} />
+                                <PlayerForeignFlag player={bh} />
+                                <PlayerCompactTag career={career} player={bh} />
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 font-mono-stats">
+                                {hasSecondaryPos && (
+                                  <span className="font-sans text-slate-500 dark:text-slate-400">
+                                    {posLabel}
+                                  </span>
+                                )}
+                                {(bs.AB ?? 0) > 0 ? (
+                                  <span>
+                                    타율 {formatRate3(calcAVG(bs.H, bs.AB))} · {bs.HR ?? 0}홈런 · OPS {formatRate3(calcOPS(bs))}
+                                  </span>
+                                ) : (
+                                  <span className="font-sans text-slate-400">
+                                    {(bs.G ?? 0) > 0 ? `${bs.G}경기 출장` : '출전 대기'}
+                                  </span>
+                                )}
+                                {bh.fatigue >= 45 && (
+                                  <span className="text-amber-600 dark:text-amber-400">
+                                    피로 {Math.round(bh.fatigue)}%
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={`font-mono-stats text-xs ${
+                                bh.form >= 2
+                                  ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                                  : bh.form <= -2
+                                    ? 'text-rose-600 dark:text-rose-400 font-bold'
+                                    : 'text-slate-500'
+                              }`}
+                            >
+                              {bh.ability} ({bh.form >= 0 ? `+${bh.form}` : bh.form})
+                            </span>
+                            {lineupPlayers.length > 0 && (
+                              <select
+                                value=""
+                                onChange={(e) => {
+                                  const rawVal = e.target.value;
+                                  if (!rawVal) return;
+                                  const slotIdx = Number(rawVal);
+                                  const currentStarter = lineupPlayers[slotIdx];
+                                  if (!currentStarter) return;
+                                  const slotPos =
+                                    teamState.lineupPositions?.[currentStarter.id] ?? currentStarter.position;
+                                  try {
+                                    setNotice(null);
+                                    const repEff = computeEffectiveFieldingAtPosition(bh, slotPos);
+                                    onUpdateCareer(setLineupSlot(career, slotIdx, bh.id, slotPos));
+                                    setNotice(
+                                      slotPos !== 'DH' && repEff.proficiency < 60
+                                        ? `${slotIdx + 1}번 타순(${slotPos}): ${currentStarter.name} ↔ ${bh.name} 교체 완료 (숙련도 ${repEff.proficiency} · 미숙 페널티 -${Math.round(repEff.penalty)})`
+                                        : `${slotIdx + 1}번 타순(${slotPos}): ${currentStarter.name} ↔ ${bh.name} 선수를 교체했습니다.`
+                                    );
+                                  } catch (err) {
+                                    setNotice(err instanceof Error ? err.message : '선발 투입 불가');
+                                  }
+                                }}
+                                aria-label={`${bh.name} 선발 타순 투입`}
+                                title="선택한 선발 타순 자리에 즉시 투입"
+                                className="px-1.5 py-0.5 rounded border team-accent-border bg-white dark:bg-slate-950 text-[11px] max-w-[118px]"
+                              >
+                                <option value="">선발 투입▾</option>
+                                {lineupPlayers.map((starter, sIdx) => {
+                                  const slotPos =
+                                    teamState.lineupPositions?.[starter.id] ?? starter.position;
+                                  const prof = slotPos === 'DH' ? 90 : getPositionProficiency(bh, slotPos);
+                                  const fitMark =
+                                    slotPos === 'DH' ? '' : prof >= 60 ? `·숙${prof}` : `·숙${prof}⚠`;
+                                  return (
+                                    <option key={starter.id} value={sIdx}>
+                                      {sIdx + 1}번 {starter.name}({slotPos}
+                                      {fitMark})
+                                    </option>
+                                  );
+                                })}
+                              </select>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
