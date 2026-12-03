@@ -672,12 +672,14 @@ function runAllTests() {
   assert.equal(afterLowPost.postingRecords[0].offers.length, 0);
   assert.ok(afterLowPost.postingRecords[0].rejectionReason);
 
-  const highStar = afterLowPost.players[domPlayers[1].id];
+  // Separate career slot for high-ability star posting (since club is capped at 1 posting per season)
+  const highPostBase = createNewCareer({ teamId: 'LG', seed: 54321 });
+  const highStar = highPostBase.players[domPlayers[1].id];
   highStar.serviceYears = 8;
   highStar.ability = 88;
   highStar.age = 26;
   highStar.postingBlockedUntilNextNov = false;
-  const afterHighPost = submitMlbPosting(afterLowPost, highStar.id).nextCareer;
+  const afterHighPost = submitMlbPosting(highPostBase, highStar.id).nextCareer;
   assert.equal(afterHighPost.postingRecords[0].status, '협상중');
   assert.ok(afterHighPost.postingRecords[0].offers.length >= 1);
   // Prevent duplicate posting spam for same player while negotiating
@@ -864,15 +866,16 @@ function runAllTests() {
   assert.ok(!afterSpendOffers.includes('BONUS'), 'Used one-time spend offer must rotate out');
 
   // 20. Age-Aware MLB Posting (35+ rejected; prime 26yo star realistic $30M-$115M)
-  const agingVet = afterHighPost.players[domPlayers[2].id];
+  const agingPostBase = createNewCareer({ teamId: 'LG', seed: 54321 });
+  const agingVet = agingPostBase.players[domPlayers[2].id];
   agingVet.serviceYears = 10;
   agingVet.registrationDays = 1450;
   agingVet.ability = 84;
   agingVet.age = 35;
   agingVet.postingBlockedUntilNextNov = false;
-  const ageEval = evaluateMlbPostingReadiness(agingVet);
+  const ageEval = evaluateMlbPostingReadiness(agingVet, agingPostBase);
   assert.equal(ageEval.ageSuitability, '부적합');
-  const afterOldPost = submitMlbPosting(afterHighPost, agingVet.id).nextCareer;
+  const afterOldPost = submitMlbPosting(agingPostBase, agingVet.id).nextCareer;
   assert.equal(afterOldPost.postingRecords[0].status, '협상결렬');
   const highOfferM = afterHighPost.postingRecords[0].offers[0].guaranteedUsdMillions;
   assert.ok(highOfferM >= 15 && highOfferM <= 120, `Unexpected realistic MLB scale: $${highOfferM}M`);
@@ -6229,6 +6232,93 @@ function runAllTests() {
     commitSeasonStatsToCareer(haAsBatter, twCareer.season);
     assert.ok(haAsBatter.careerStats && 'HR' in haAsBatter.careerStats && haAsBatter.careerStats.HR === 6);
     assert.ok(haAsBatter.twoWayAltCareerStats && 'W' in haAsBatter.twoWayAltCareerStats && haAsBatter.twoWayAltCareerStats.W === 11);
+  }
+
+  // (#73) MLB Posting strictly 1-time limit (per club/season + per player lifetime) & remaining stars go to MLB via Overseas FA
+  {
+    const baseCareer = createNewCareer({ teamId: 'KIA', gmName: '포스팅테스터', seed: 73001 });
+    baseCareer.phase = 'OFFSEASON';
+    const kiaDom = Object.values(baseCareer.players).filter(
+      (p) => p.teamId === 'KIA' && p.category === '국내' && p.rosterTier === '1군'
+    );
+    const starA = kiaDom[0];
+    const starB = kiaDom[1];
+    const starC = kiaDom[2];
+    for (const s of [starA, starB, starC]) {
+      s.serviceYears = 8;
+      s.registrationDays = 1200;
+      s.age = 27;
+      s.ability = 88;
+      s.postingBlockedUntilNextNov = false;
+      s.postedThisYear = false;
+      s.mlbPostingAttempted = false;
+    }
+
+    // 1st posting succeeds (or is recorded) and consumes the club's 1-time posting quota for the season
+    const afterFirstPost = submitMlbPosting(baseCareer, starA.id).nextCareer;
+    assert.equal(afterFirstPost.players[starA.id].mlbPostingAttempted, true);
+
+    // 2nd posting in the SAME season for another star must be blocked and direct to FA
+    assert.equal(evaluateMlbPostingReadiness(afterFirstPost.players[starB.id], afterFirstPost).eligible, false);
+    assert.throws(
+      () => submitMlbPosting(afterFirstPost, starB.id),
+      /1회.*이미 사용|해외 FA/,
+      'Second MLB posting in same season must throw'
+    );
+
+    // Rolling over winter offseason (same cycle before Opening Day) must STILL block a 2nd posting
+    const rolledSameOffseason = structuredClone(afterFirstPost);
+    rolledSameOffseason.season = baseCareer.season + 1;
+    rolledSameOffseason.phase = 'OFFSEASON';
+    rolledSameOffseason.offseasonRolledOverSeason = rolledSameOffseason.season;
+    rolledSameOffseason.players[starB.id].postedThisYear = false;
+    assert.throws(
+      () => submitMlbPosting(rolledSameOffseason, starB.id),
+      /1회.*이미 사용|해외 FA/,
+      'Second MLB posting across same winter offseason rollover must still throw'
+    );
+
+    // Next regular season: SAME player who already attempted posting once cannot re-post even after flags reset
+    const nextSeasonCareer = structuredClone(afterFirstPost);
+    nextSeasonCareer.season = baseCareer.season + 1;
+    nextSeasonCareer.phase = 'REGULAR_SEASON';
+    nextSeasonCareer.players[starA.id].rosterTier = '1군';
+    nextSeasonCareer.players[starA.id].postedThisYear = false;
+    nextSeasonCareer.players[starA.id].postingBlockedUntilNextNov = false;
+    nextSeasonCareer.postingRecords[0].status = '협상결렬';
+    assert.throws(
+      () => submitMlbPosting(nextSeasonCareer, starA.id),
+      /1회만 신청 가능|이미 MLB 포스팅을 신청한 이력/,
+      'Same player cannot apply for MLB posting a second time in a later season'
+    );
+
+    // Already-FA player cannot use posting — must go to MLB via Overseas FA
+    const faPostCheck = structuredClone(baseCareer);
+    faPostCheck.players[starC.id].rosterTier = 'FA';
+    assert.throws(
+      () => submitMlbPosting(faPostCheck, starC.id),
+      /이미 FA 신분|해외 FA/,
+      'FA player must use Overseas FA route instead of posting'
+    );
+
+    // Remaining non-posted star (starB, OVR 80 with strong season) hitting FA gets MLB offer and transfers via FA
+    const faMlbCareer = structuredClone(afterFirstPost);
+    const faStarB = faMlbCareer.players[starB.id];
+    faStarB.ability = 80;
+    faStarB.age = 27;
+    faStarB.role = '타자';
+    faStarB.overseasInterest = '적극희망';
+    faStarB.rosterTier = 'FA';
+    faStarB.formerTeamId = 'KIA';
+    faStarB.contract.yearsRemaining = 0;
+    faStarB.contract.isFAEligible = true;
+    faStarB.stats = {
+      G: 140, PA: 560, AB: 490, H: 160, B2: 32, B3: 3, HR: 30, RBI: 95, R: 98,
+      BB: 64, HBP: 6, SF: 0, SO: 82, SB: 15, TB: 288,
+    };
+    assert.equal(isOverseasFaEligible(faStarB), true, 'Remaining non-posted star must be Overseas FA eligible');
+    const offerB = evaluateOverseasFaMlbOffer(faMlbCareer, faStarB, `${faMlbCareer.season}-11-20`, new SeededRng(73002));
+    assert.ok(offerB && offerB.guaranteedUsdMillions >= 6, 'Remaining 80-OVR star hitting FA must be able to receive MLB FA offer');
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

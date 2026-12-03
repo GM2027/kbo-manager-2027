@@ -1894,17 +1894,34 @@ export function processSeriesEventsAndComplaints(
         !isMilitaryServing(p.militaryStatus) &&
         (p.rosterTier === '2군' || tState.benchOrder.includes(p.id))
     );
-    const postingStar = Object.values(next.players).find(
-      (p) =>
-        p.teamId === myTeam &&
-        !alreadyIds.has(p.id) &&
-        p.category === '국내' &&
-        !isInactiveRosterTier(p.rosterTier) &&
-        p.serviceYears >= 7 &&
-        p.ability >= 82 &&
-        p.age <= 30 &&
-        !p.postingRequested
+    const userPostingCycleSeason =
+      next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason === next.season
+        ? next.season - 1
+        : next.season;
+    const clubAlreadyUsedPostingThisSeason = (next.postingRecords ?? []).some(
+      (r) =>
+        r.teamId === myTeam &&
+        (r.status === '협상중' ||
+          (r.cycleSeason ?? Number(r.requestedDate?.slice(0, 4) ?? NaN)) === userPostingCycleSeason)
     );
+    const postedPlayerIdsEver = new Set((next.postingRecords ?? []).map((r) => r.playerId));
+    const postingStar = clubAlreadyUsedPostingThisSeason
+      ? undefined
+      : Object.values(next.players).find(
+          (p) =>
+            p.teamId === myTeam &&
+            !alreadyIds.has(p.id) &&
+            p.category === '국내' &&
+            !isInactiveRosterTier(p.rosterTier) &&
+            p.rosterTier !== 'FA' &&
+            p.serviceYears >= 7 &&
+            p.ability >= 82 &&
+            p.age <= 30 &&
+            !p.postingRequested &&
+            !p.postedThisYear &&
+            !p.mlbPostingAttempted &&
+            !postedPlayerIdsEver.has(p.id)
+        );
     const resolvedSalaryIdsThisSeason = new Set(
       (next.complaints ?? [])
         .filter(
@@ -5497,7 +5514,17 @@ export function processOffseasonOtherClubMlbPostings(
   const contractStartSeason = next.phase === 'OFFSEASON' ? next.season + 1 : next.season;
   const dateStr = options?.postingDate ?? `${seasonKey}-12-05`;
 
-  // AI 구단 포스팅: 김도영·곽빈·안우진 등 7시즌 이상 자격을 충족한 최정상급 국내 스타가 현실적으로 MLB 포스팅 도전
+  // AI 구단 포스팅: 구단 시즌당 최대 1회 · 선수당 통산 1회 제한 적용 (나머지 8시즌+ FA 대상은 해외 FA로 MLB 진출)
+  const postedPlayerIdsEver = new Set((next.postingRecords ?? []).map((r) => r.playerId));
+  const postedTeamsThisSeason = new Set<TeamId>(
+    (next.postingRecords ?? [])
+      .filter(
+        (r) =>
+          r.status === '협상중' ||
+          (r.cycleSeason ?? Number(r.requestedDate?.slice(0, 4) ?? NaN)) === seasonKey
+      )
+      .map((r) => r.teamId)
+  );
   const candidates = Object.values(next.players)
     .filter((p) => {
       if (
@@ -5506,7 +5533,10 @@ export function processOffseasonOtherClubMlbPostings(
         p.rosterTier !== '1군' ||
         isMilitaryServing(p.militaryStatus) ||
         p.postedThisYear ||
-        p.postingBlockedUntilNextNov
+        p.postingBlockedUntilNextNov ||
+        p.mlbPostingAttempted ||
+        postedPlayerIdsEver.has(p.id) ||
+        postedTeamsThisSeason.has(p.teamId)
       ) {
         return false;
       }
@@ -5515,10 +5545,10 @@ export function processOffseasonOtherClubMlbPostings(
         Math.floor((p.registrationDays ?? 0) / 145)
       );
       if (qualSeasons < 7) return false;
-      // 이미 8시즌 이상 FA 자격을 충족해 계약이 만료된 선수는 해외 FA 경로(FA 시장 MLB 오퍼)로 진입하도록 존중
+      // 이미 8시즌 이상 FA 자격을 충족해 계약이 만료되는 선수는 포스팅 대신 해외 FA 경로(FA 시장 MLB 오퍼)로 진출
       const isAboutToHitFa =
         qualSeasons >= 8 && (p.contract.yearsRemaining <= 1 || Boolean(p.contract.isFAEligible));
-      if (isAboutToHitFa && rng.next() < 0.55) return false;
+      if (isAboutToHitFa) return false;
 
       if (p.age < 24 || p.age > 32) return false;
       if (p.ability < 82 && !(p.ability >= 81 && p.potential >= 88)) return false;
@@ -5541,8 +5571,10 @@ export function processOffseasonOtherClubMlbPostings(
   if (candidates.length === 0) return [];
 
   const postedPlayers: Player[] = [];
-  for (const target of candidates.slice(0, 3)) {
+  for (const target of candidates.slice(0, 4)) {
     if (postedPlayers.length >= 2) break;
+    const fromTeamId = target.formerTeamId ?? target.teamId;
+    if (postedTeamsThisSeason.has(fromTeamId)) continue;
     const statDelta = getRecentMlbStatScoreForAiPosting(target);
     const ageAdj = target.age <= 28 ? 2 : target.age >= 31 ? -2 : 0;
     const interestAdj =
@@ -5557,7 +5589,6 @@ export function processOffseasonOtherClubMlbPostings(
         : 0.35;
     if (rng.next() > postProb) continue;
 
-    const fromTeamId = target.formerTeamId ?? target.teamId;
     const mlbTeam = MLB_CLUBS[rng.int(0, MLB_CLUBS.length - 1)];
     const ageMult = target.age <= 27 ? 1.18 : target.age <= 29 ? 1.04 : 0.84;
     const rawUsd =
@@ -5573,6 +5604,8 @@ export function processOffseasonOtherClubMlbPostings(
     target.formerTeamId = fromTeamId;
     target.rosterTier = '해외이적';
     target.postedThisYear = true;
+    target.mlbPostingAttempted = true;
+    postedTeamsThisSeason.add(fromTeamId);
     target.signedAsFaSeason = faCycleSeason;
     target.contract = {
       ...target.contract,
@@ -5753,6 +5786,19 @@ export function formatKrwContractSummary(params: {
 export function generateEndOfSeasonPostingRequests(next: CareerSave): Player[] {
   ensureFranchiseState(next);
   const myTeam = next.playerTeamId;
+  const cycleSeason =
+    next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason === next.season
+      ? next.season - 1
+      : next.season;
+  const clubUsedPosting = (next.postingRecords ?? []).some(
+    (r) =>
+      r.teamId === myTeam &&
+      (r.status === '협상중' ||
+        (r.cycleSeason ?? Number(r.requestedDate?.slice(0, 4) ?? NaN)) === cycleSeason)
+  );
+  if (clubUsedPosting) return [];
+
+  const postedPlayerIdsEver = new Set((next.postingRecords ?? []).map((r) => r.playerId));
   const dateStr = `${next.season}-11-12`;
   const existingReqIds = new Set(
     (next.complaints ?? [])
@@ -5770,6 +5816,8 @@ export function generateEndOfSeasonPostingRequests(next: CareerSave): Player[] {
         p.postedThisYear ||
         p.postingRequested ||
         p.postingBlockedUntilNextNov ||
+        p.mlbPostingAttempted ||
+        postedPlayerIdsEver.has(p.id) ||
         existingReqIds.has(p.id)
       ) {
         return false;
@@ -5783,7 +5831,7 @@ export function generateEndOfSeasonPostingRequests(next: CareerSave): Player[] {
       return p.ability >= 81 || (p.overseasInterest === '적극희망' && p.ability >= 80);
     })
     .sort((a, b) => b.ability - a.ability)
-    .slice(0, 2);
+    .slice(0, 1);
 
   for (const p of eligible) {
     p.postingRequested = true;

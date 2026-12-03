@@ -420,6 +420,8 @@ export interface Player {
   serviceYears: number;
   postedThisYear?: boolean;
   postingBlockedUntilNextNov?: boolean;
+  /** MLB 포스팅 신청 이력 (선수당 통산 1회 제한 · 기사용 시 이후 MLB 진출은 해외 FA로만 가능) */
+  mlbPostingAttempted?: boolean;
   seasonRatingDelta: number; // capped per season
   lastEvaluatedAtTeamGames: number;
   rookieInfo?: RookieProfile;
@@ -1949,6 +1951,8 @@ export interface PostingRecord {
   playerId: string;
   playerName: string;
   teamId: TeamId;
+  /** 포스팅이 속한 시즌 사이클 (동일 오프시즌 내 시즌 롤오버 전/후 중복 신청 방지) */
+  cycleSeason?: number;
   requestedDate: string;
   announcedDate: string;
   deadlineDate: string;

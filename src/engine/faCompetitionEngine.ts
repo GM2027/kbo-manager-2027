@@ -1170,20 +1170,23 @@ export function evaluateOverseasFaMlbOffer(
   const agePenalty = p.age <= 29 ? 2 : p.age <= 31 ? 0 : p.age === 32 ? -3 : -6;
   const effectiveScore = p.ability + recent.delta + agePenalty;
 
-  // MLB 진출 기준: 리그 최상위급 국내 스타(김도영·곽빈·안우진 등 능력치 81+ & 종합 평가 83+ 위주)
-  if (p.ability < 81 || effectiveScore < 83) return null;
+  // MLB 진출 기준: 포스팅 1회 제한 이후 나머지 상위권 국내 FA(능력치 79+ & 종합 평가 81+ 위주)가 해외 FA로 빅리그 진출 가능
+  if (p.ability < 79 || effectiveScore < 81) return null;
 
   const interestProbBonus =
-    p.overseasInterest === '적극희망' ? 0.14 : p.overseasInterest === '관심' ? 0.06 : 0;
+    (p.overseasInterest === '적극희망' ? 0.14 : p.overseasInterest === '관심' ? 0.06 : 0) +
+    (p.mlbPostingAttempted ? 0.10 : 0);
   const offerProb = Math.min(
     0.98,
     (effectiveScore >= 89
       ? 0.94
       : effectiveScore >= 86
-      ? 0.80
+      ? 0.82
       : effectiveScore >= 84
-      ? 0.62
-      : 0.42) + interestProbBonus
+      ? 0.66
+      : effectiveScore >= 82
+      ? 0.48
+      : 0.36) + interestProbBonus
   );
   if (rng.next() > offerProb) return null;
 
@@ -1194,10 +1197,12 @@ export function evaluateOverseasFaMlbOffer(
       ? 52 + (effectiveScore - 90) * 10 + rng.int(6, 24)
       : effectiveScore >= 86
       ? 26 + (effectiveScore - 86) * 7 + rng.int(3, 14)
-      : 12 + (effectiveScore - 83) * 4 + rng.int(2, 7);
-  const guaranteedUsdMillions = Math.max(8, Math.min(110, Math.round(rawUsd * ageMult)));
+      : effectiveScore >= 83
+      ? 12 + (effectiveScore - 83) * 4 + rng.int(2, 7)
+      : 7 + (effectiveScore - 81) * 2.5 + rng.int(1, 5);
+  const guaranteedUsdMillions = Math.max(6, Math.min(110, Math.round(rawUsd * ageMult)));
   const years =
-    p.age >= 32
+    p.age >= 32 || guaranteedUsdMillions < 12
       ? rng.int(1, 2)
       : guaranteedUsdMillions >= 52
       ? rng.int(4, 5)

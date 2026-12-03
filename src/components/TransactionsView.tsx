@@ -302,6 +302,14 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
                   : `· FA ${item.grade}등급 (${item.tierLabel})`}
               </span>
             )}
+            {isOverseasFaEligible(p) && p.age < 34 && !neg?.mlbOffer && neg?.mlbStatus !== 'MLB협상결렬' && (
+              <span
+                title="해외 FA 자격 보유 — 구단 승인 없이 FA 시장에서 MLB 구단 제안을 받아 직접 진출 가능"
+                className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/45 text-[10px] font-bold text-sky-700 dark:text-sky-300 shrink-0"
+              >
+                해외 FA · MLB 가능
+              </span>
+            )}
             <span className="font-mono-stats text-slate-500 dark:text-slate-400 shrink-0">
               {p.position} · 만 {p.age}세 · OVR{' '}
               {mode === 'external'
@@ -365,7 +373,7 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
                     </span>
                   </span>
                 )}
-                {mode === 'external' && neg.mlbStatus === 'MLB협상결렬' && (
+                {neg.mlbStatus === 'MLB협상결렬' && (
                   <span className="px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold">
                     MLB 협상 결렬 · KBO FA 잔류 협상 중
                   </span>
@@ -1347,6 +1355,68 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 </div>
               ))}
             </div>
+
+            {/* 해외 FA → MLB 직접 진출 협상 / 확정 현황 */}
+            {(() => {
+              const allNegs = Object.values(faComp?.negotiations ?? {});
+              const activeMlbNegs = allNegs.filter(
+                (n) => n.status !== '계약완료' && n.mlbStatus === 'MLB제안접수' && Boolean(n.mlbOffer)
+              );
+              const signedMlbNegs = allNegs.filter(
+                (n) => n.mlbStatus === 'MLB진출확정' && Boolean(n.signedMlbTeam)
+              );
+              if (activeMlbNegs.length === 0 && signedMlbNegs.length === 0) return null;
+              return (
+                <div className="p-3 rounded border border-sky-500/45 bg-sky-500/10 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-extrabold text-sky-900 dark:text-sky-200">
+                      해외 FA → MLB 직접 진출 현황 (제안 {activeMlbNegs.length}건 · 진출 확정 {signedMlbNegs.length}명)
+                    </div>
+                    <span className="text-[10px] text-sky-800/80 dark:text-sky-300/80">
+                      포스팅(1회 제한) 외 나머지 해외 FA 선수는 구단 승인 없이 MLB 오퍼를 비교해 직접 진출합니다
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeMlbNegs.map((n) => {
+                      const offer = n.mlbOffer!;
+                      const meta = getMlbClubMeta(offer.mlbTeam);
+                      return (
+                        <button
+                          key={`mlb-offer-${n.playerId}`}
+                          type="button"
+                          onClick={() => onSelectPlayer?.(n.playerId)}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-sky-500/50 bg-white dark:bg-slate-900 text-[11px] hover:border-sky-400"
+                        >
+                          <MlbTeamLogo teamName={offer.mlbTeam} size="xs" />
+                          <span className="font-bold">{n.playerName}</span>
+                          <span className="font-mono-stats text-sky-700 dark:text-sky-300 font-bold">
+                            {meta.koreanName} {offer.years}년 ${offer.guaranteedUsdMillions}M 제안
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {signedMlbNegs.map((n) => {
+                      const mlbTeam = n.signedMlbTeam!;
+                      const meta = getMlbClubMeta(mlbTeam);
+                      return (
+                        <button
+                          key={`mlb-signed-${n.playerId}`}
+                          type="button"
+                          onClick={() => onSelectPlayer?.(n.playerId)}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-emerald-500/50 bg-emerald-500/10 text-[11px] hover:border-emerald-400"
+                        >
+                          <MlbTeamLogo teamName={mlbTeam} size="xs" />
+                          <span className="font-bold">{n.playerName}</span>
+                          <span className="font-mono-stats text-emerald-700 dark:text-emerald-300 font-bold">
+                            {meta.koreanName} {n.signedYears ?? 2}년 ${n.signedMlbUsdMillions ?? 10}M 확정
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* 단장 최종 승인 대기 배너 (사용자 구단 자동 체결 금지 보장) */}
             {pendingUserApprovals.length > 0 && (
