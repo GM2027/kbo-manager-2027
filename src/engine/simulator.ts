@@ -3603,6 +3603,10 @@ export function simulateNextPostseasonGame(
         seasonKey: next.season,
         postingDate: tradeReopenDate,
       });
+      // 직전 오프시즌 연도 전환으로 잔류한 faReleasedSeason(당해 시즌)이 남아 있는 기존 세이브도 자동 정화해 당해 만료 FA 정상 공시
+      if (next.faReleasedSeason === next.season) {
+        next.faReleasedSeason = undefined;
+      }
       releaseExpiredFaPlayersToMarket(next, tradeReopenDate);
       refreshIncomingTradeOffers(next, rng, tradeReopenDate);
     }

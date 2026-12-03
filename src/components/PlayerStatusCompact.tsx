@@ -241,17 +241,25 @@ export function getPlayerFaCountdownInfo(
     };
   }
 
+  const isRolledOverOffseason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
   const contractStart = player.contract.startSeason ?? career.season;
-  const contractEnd =
-    player.contract.endSeason ?? contractStart + Math.max(0, (player.contract.years ?? 1) - 1);
-  const hasMultiYearLock =
-    player.contract.status === '확정' && contractEnd > career.season;
-  const contractSeasonsLeft = hasMultiYearLock
-    ? Math.max(1, contractEnd - career.season + (career.phase === 'OFFSEASON' ? 0 : 1))
+  const contractEnd = Math.max(
+    player.contract.endSeason ?? 0,
+    contractStart + Math.max(0, (player.contract.years ?? 1) - 1)
+  );
+  const hasActiveContractLock =
+    player.contract.status === '확정' &&
+    (isRolledOverOffseason ? contractEnd >= career.season : contractEnd > career.season);
+  const contractSeasonsLeft = hasActiveContractLock
+    ? Math.max(
+        1,
+        contractEnd - career.season + (career.phase === 'OFFSEASON' && !isRolledOverOffseason ? 0 : 1)
+      )
     : Math.max(0, player.contract.yearsRemaining ?? 0);
 
   // FA 자격 도달 연차와 현재 확정 계약 만료 시점 중 더 늦은 시점이 실제 FA 시점
-  const seasonsUntilFa = Math.max(qualSeasonsLeft, hasMultiYearLock ? contractSeasonsLeft : 0);
+  const seasonsUntilFa = Math.max(qualSeasonsLeft, hasActiveContractLock ? contractSeasonsLeft : 0);
 
   if (seasonsUntilFa === 0) {
     if (career.phase !== 'OFFSEASON' && (player.contract.yearsRemaining ?? 0) >= 1) {
@@ -281,7 +289,7 @@ export function getPlayerFaCountdownInfo(
       seasonsUntilFa: 1,
       creditedSeasons,
       requiredSeasons,
-      label: hasMultiYearLock ? `FA까지 1년 (~${contractEnd})` : 'FA까지 1년',
+      label: hasActiveContractLock ? `FA까지 1년 (~${contractEnd})` : 'FA까지 1년',
       shortLabel: 'FA D-1년',
       tone: 'urgent',
       title: `현재 1군 등록 ${creditedSeasons}/${requiredSeasons}시즌 · 1시즌 후 FA 예정`,
@@ -293,7 +301,7 @@ export function getPlayerFaCountdownInfo(
     creditedSeasons,
     requiredSeasons,
     label:
-      hasMultiYearLock && contractSeasonsLeft >= qualSeasonsLeft
+      hasActiveContractLock && contractSeasonsLeft >= qualSeasonsLeft
         ? `FA까지 ${seasonsUntilFa}년 (~${contractEnd})`
         : `FA까지 ${seasonsUntilFa}년`,
     shortLabel: `FA D-${seasonsUntilFa}년`,
@@ -301,7 +309,7 @@ export function getPlayerFaCountdownInfo(
     title: `현재 1군 등록 ${creditedSeasons}/${requiredSeasons}시즌${
       bonusDays > 0 ? ` (국대 포상 +${bonusDays}일 포함)` : ''
     } · ${
-      hasMultiYearLock && contractSeasonsLeft >= qualSeasonsLeft
+      hasActiveContractLock && contractSeasonsLeft >= qualSeasonsLeft
         ? `${contractEnd}시즌 계약 종료 후 FA 예정`
         : `${seasonsUntilFa}시즌 뒤 FA 취득 예상`
     }`,

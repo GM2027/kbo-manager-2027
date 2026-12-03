@@ -2467,12 +2467,28 @@ export function getPlayerContractExpiryAlert(
     return null;
   }
 
-  const endSeason = p.contract.endSeason ?? career.season + Math.max(0, (p.contract.yearsRemaining ?? 1) - 1);
+  const isRolledOverOffseason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
+  const contractYears = Math.max(1, p.contract.years ?? 1);
+  const rawEndSeason = Math.max(
+    p.contract.endSeason ?? 0,
+    typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
+      ? p.contract.startSeason + contractYears - 1
+      : 0,
+    typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason > 0
+      ? p.signedAsFaSeason + contractYears - 1
+      : 0
+  );
+  const endSeason =
+    rawEndSeason > 0
+      ? rawEndSeason
+      : career.season + Math.max(0, (p.contract.yearsRemaining ?? 1) - 1);
   const yearsRem = p.contract.yearsRemaining ?? Math.max(0, endSeason - career.season + 1);
-  const isExpiring =
-    p.contract.status === '만료' ||
-    yearsRem <= 1 ||
-    endSeason <= career.season;
+  // 이미 차기 시즌으로 연도가 전환된 오프시즌(예: 2029 오프시즌)에서는
+  // 2029시즌까지 확정 계약이 남아 있는 선수(예: 2028~2029 2년 FA의 2년차)는 이번 오프시즌 만료/FA 대상이 아님
+  const isExpiring = isRolledOverOffseason
+    ? p.contract.status === '만료' || yearsRem <= 0 || endSeason < career.season
+    : p.contract.status === '만료' || yearsRem <= 1 || endSeason <= career.season;
 
   if (!isExpiring) return null;
 
@@ -2961,8 +2977,11 @@ export function completeAndAdvanceOffseason8Step(
           p.demandedSalaryBillion = estimateFallbackSalaryDemand(p, openingYear);
         }
         if (!p.salaryNegotiationStatus) {
-          p.salaryNegotiationStatus =
-            p.contract.status === '만료' || p.contract.yearsRemaining <= 1 ? '미협상' : '협상완료';
+          const alreadyGuaranteedForSeason =
+            p.contract.status === '확정' &&
+            ((p.contract.endSeason ?? 0) >= openingYear ||
+              (isRolledOver ? p.contract.yearsRemaining >= 1 : p.contract.yearsRemaining > 1));
+          p.salaryNegotiationStatus = alreadyGuaranteedForSeason ? '협상완료' : '미협상';
         }
       }
     }

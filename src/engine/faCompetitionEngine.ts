@@ -1028,7 +1028,9 @@ export function getFaMarketCycleSeason(
   if (career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season) {
     return career.season;
   }
-  return career.phase === 'OFFSEASON' ? career.season + 1 : career.season;
+  return career.phase === 'OFFSEASON' || career.phase === 'POSTSEASON'
+    ? career.season + 1
+    : career.season;
 }
 
 export function getTeamExternalFaSigningCount(career: CareerSave, teamId: TeamId): number {

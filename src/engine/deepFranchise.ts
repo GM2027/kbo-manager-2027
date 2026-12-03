@@ -2646,12 +2646,19 @@ export function negotiateDomesticSalary(
     }
 
     const yearsRem = Math.max(1, p.contract.yearsRemaining);
+    const prevTotalYears = Math.max(1, p.contract.years ?? yearsRem);
+    const targetStart =
+      next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason === next.season
+        ? next.season
+        : next.phase === 'OFFSEASON' || next.phase === 'POSTSEASON'
+        ? next.season + 1
+        : next.season;
     p.contract.annualSalary = Number(offeredAnnualBillion.toFixed(2));
-    p.contract.years = Math.max(1, yearsRem);
+    p.contract.years = Math.max(prevTotalYears, yearsRem);
     p.contract.yearsRemaining = yearsRem;
-    if (next.offseasonRolledOverSeason === next.season) {
-      p.contract.startSeason = next.season;
-      p.contract.endSeason = next.season + yearsRem - 1;
+    if (p.contract.status === '만료' || !p.contract.startSeason || (p.contract.endSeason ?? 0) < targetStart) {
+      p.contract.startSeason = targetStart;
+      p.contract.endSeason = Math.max(p.contract.endSeason ?? 0, targetStart + yearsRem - 1);
     }
     p.contract.totalValue = Number((offeredAnnualBillion * yearsRem + (p.contract.signingBonus ?? 0)).toFixed(2));
     p.contract.status = '확정';
@@ -3235,6 +3242,13 @@ export function signOverseasReturneeForTeamInPlace(
           (p.name === cand.playerName && matchedOv?.birthYear && p.birthYear === matchedOv.birthYear))
     );
 
+  const contractStartSeason =
+    next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason === next.season
+      ? next.season
+      : next.phase === 'OFFSEASON' || next.phase === 'POSTSEASON'
+      ? next.season + 1
+      : next.season;
+
   let player: Player;
   if (existingDeparted) {
     if (next.phase !== 'OFFSEASON') {
@@ -3258,8 +3272,8 @@ export function signOverseasReturneeForTeamInPlace(
       annualSalary,
       signingBonus,
       totalValue: finalTotal,
-      startSeason: next.season,
-      endSeason: next.season + finalYears - 1,
+      startSeason: contractStartSeason,
+      endSeason: contractStartSeason + finalYears - 1,
       note: hasOriginalClub
         ? `해외 복귀 계약 (${displayOverseasClub} · 원소속 ${KBO_TEAMS[cand.originalKboTeamId!].shortName})`
         : `해외 직행 선수 KBO 입단 계약 (${displayOverseasClub} · 원소속 없음)`,
@@ -3339,8 +3353,8 @@ export function signOverseasReturneeForTeamInPlace(
         annualSalary,
         signingBonus,
         totalValue: finalTotal,
-        startSeason: next.season,
-        endSeason: next.season + finalYears - 1,
+        startSeason: contractStartSeason,
+        endSeason: contractStartSeason + finalYears - 1,
         note: hasOriginalClub
           ? `해외 복귀 계약 (${displayOverseasClub} · 원소속 ${KBO_TEAMS[cand.originalKboTeamId!].shortName})`
           : `해외 직행 선수 KBO 입단 계약 (${displayOverseasClub} · 원소속 없음)`,

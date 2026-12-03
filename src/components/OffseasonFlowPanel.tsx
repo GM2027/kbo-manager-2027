@@ -173,12 +173,20 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
             !isMilitaryServing(p.militaryStatus)
         )
         .sort((a, b) => {
-          const aExp = a.contract.yearsRemaining <= 1 || a.contract.status === '만료' ? 1 : 0;
-          const bExp = b.contract.yearsRemaining <= 1 || b.contract.status === '만료' ? 1 : 0;
+          const isRolled =
+            career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
+          const needsRenewal = (pl: typeof a) =>
+            isRolled
+              ? pl.contract.status === '만료' ||
+                pl.contract.yearsRemaining <= 0 ||
+                (pl.contract.endSeason ?? 0) < career.season
+              : pl.contract.yearsRemaining <= 1 || pl.contract.status === '만료';
+          const aExp = needsRenewal(a) ? 1 : 0;
+          const bExp = needsRenewal(b) ? 1 : 0;
           return bExp - aExp || b.ability - a.ability;
         })
         .slice(0, 12),
-    [career.players, career.playerTeamId]
+    [career.players, career.playerTeamId, career.phase, career.offseasonRolledOverSeason, career.season]
   );
 
   const myProspects = useMemo(

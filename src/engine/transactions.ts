@@ -853,8 +853,8 @@ export function approveBatchContracts(
       }
 
       const total = Number((item.years * item.annualSalaryBillion + item.signingBonusBillion).toFixed(2));
-      const startSeason = next.season;
-      const endSeason = next.season + item.years - 1;
+      const startSeason = getFaMarketCycleSeason(next);
+      const endSeason = startSeason + item.years - 1;
       const spanLabel = startSeason === endSeason ? `${startSeason}` : `${startSeason}~${endSeason}`;
       p.contract = {
         status: '확정',
@@ -4318,7 +4318,7 @@ export function resolveMlbPosting(
     if (p) {
       const fromTeamId = p.formerTeamId ?? p.teamId;
       const faCycleSeason = getFaMarketCycleSeason(next);
-      const contractStartSeason = next.phase === 'OFFSEASON' ? next.season + 1 : next.season;
+      const contractStartSeason = faCycleSeason;
       const postingDate = `${next.season}-12-01`;
 
       p.formerTeamId = fromTeamId;
@@ -5167,6 +5167,7 @@ export function openRolledOverRegularSeason(career: CareerSave): {
   next.gamesPlayed = 0;
   next.currentSeriesIndex = 0;
   next.offseasonRolledOverSeason = undefined;
+  next.faReleasedSeason = undefined;
   next.lastCompletedSeasonSettlement = undefined;
   next.offseasonStep = undefined;
   next.offseasonStep8 = undefined;
@@ -5982,8 +5983,19 @@ export function advanceToNextSeason(
       continue;
     }
 
-    if (p.contract.status === '확정' && (p.contract.endSeason ?? 0) >= nextSeasonNum) {
-      p.contract.yearsRemaining = Math.max(1, (p.contract.endSeason ?? nextSeasonNum) - nextSeasonNum + 1);
+    const contractYears = Math.max(1, p.contract.years ?? 1);
+    const effectiveEndSeason = Math.max(
+      p.contract.endSeason ?? 0,
+      typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
+        ? p.contract.startSeason + contractYears - 1
+        : 0,
+      typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason > 0
+        ? p.signedAsFaSeason + contractYears - 1
+        : 0
+    );
+    if (p.contract.status === '확정' && effectiveEndSeason >= nextSeasonNum) {
+      p.contract.endSeason = effectiveEndSeason;
+      p.contract.yearsRemaining = Math.max(1, effectiveEndSeason - nextSeasonNum + 1);
     } else if (p.contract.yearsRemaining > 1) {
       p.contract.yearsRemaining -= 1;
     } else if (p.contract.status === '확정') {
@@ -7059,7 +7071,22 @@ export function releaseExpiredFaPlayersToMarket(
       career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season
         ? career.season
         : career.season + 1;
-    if (p.contract.status === '확정' && (p.contract.endSeason ?? 0) >= activeContractMinEndSeason) continue;
+    const contractYears = Math.max(1, p.contract.years ?? 1);
+    const effectiveEndSeason = Math.max(
+      p.contract.endSeason ?? 0,
+      typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
+        ? p.contract.startSeason + contractYears - 1
+        : 0,
+      typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason > 0
+        ? p.signedAsFaSeason + contractYears - 1
+        : 0
+    );
+    if (p.contract.status === '확정' && effectiveEndSeason >= activeContractMinEndSeason) {
+      if ((p.contract.endSeason ?? 0) < effectiveEndSeason) {
+        p.contract.endSeason = effectiveEndSeason;
+      }
+      continue;
+    }
 
     // 시즌 종료 시점에 잔여 계약이 1년 이하(해당 시즌 만료)이며 FA 자격을 충족한 경우
     if (p.contract.yearsRemaining > 1) continue;
