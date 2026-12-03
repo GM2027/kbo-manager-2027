@@ -38,6 +38,7 @@ import {
   normalizeVirtualPortraitPath,
   VIRTUAL_FOREIGN_PORTRAIT_POOLS,
 } from '../data/virtualForeignPortraits';
+import { assignUniqueVirtualRookiePortraitInPlace } from '../data/virtualRookiePortraits';
 import {
   allocateTeamUniformNumber,
   commitSeasonStatsToCareer,
@@ -2830,6 +2831,8 @@ function addDraftedCandidateToCareer(
     });
   } else {
     next.players[pid] = draftedPlayer;
+    // 오프시즌(시즌 종료 후) 즉시 합류 드래프트인 경우 구단별 비중복 가상 신인 프로필 사진 배정
+    assignUniqueVirtualRookiePortraitInPlace(next, draftedPlayer);
   }
 
   markUlsanPlayerDrafted(next, cand.name, teamId, `${next.season}-09-15`);

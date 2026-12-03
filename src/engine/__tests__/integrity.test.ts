@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { getCareerCurrentIsoDate, resolveAgeAtDate } from '../ageEngine';
+import { joinPendingDraftedRookiesInPlace } from '../rookieJoinEngine';
+import {
+  ensureVirtualDraftedRookiePortraitsInPlace,
+  isVirtualDraftedRookie,
+  VIRTUAL_ROOKIE_PORTRAIT_POOLS,
+} from '../../data/virtualRookiePortraits';
 import { SeededRng } from '../rng';
 import { createPreservedHanwhaCareer } from '../../data/masterImport';
 import { createNewCareer } from '../../data/newGameTemplate';
@@ -5773,6 +5781,126 @@ function runAllTests() {
     assert.ok(
       !compCareer.teams[aiTid].lineupOrder.includes(slumpingStarter.id),
       'Demoted slumping regular must leave starting lineup'
+    );
+  }
+
+  // (#66) 10-team drafted virtual rookie portraits: season-end assignment & strict zero-overlap
+  {
+    const allPoolUrls = TEAM_IDS.flatMap((tid) => VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid]);
+    assert.equal(allPoolUrls.length, 360, 'All 10 KBO teams must have 360 total unique rookie portraits');
+    assert.equal(
+      new Set(allPoolUrls).size,
+      allPoolUrls.length,
+      'Rookie portrait pool URLs across all 10 teams must be 100% unique'
+    );
+    for (const tid of TEAM_IDS) {
+      assert.ok(
+        VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid].length >= 34,
+        `${tid} must have at least 34 unique virtual rookie portraits`
+      );
+      for (const relUrl of VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid]) {
+        const diskPath = path.resolve(process.cwd(), 'public', relUrl.replace(/^\//, ''));
+        assert.ok(existsSync(diskPath), `Rookie portrait asset must exist on disk: ${diskPath}`);
+      }
+    }
+
+    // 1. Mid-season draft -> deferred in pendingDraftedRookies WITHOUT portrait until season ends
+    let rookieCareer = createNewCareer({ teamId: '한화', gmName: '신인테스터', seed: 66001 });
+    rookieCareer.phase = 'REGULAR_SEASON';
+    rookieCareer.currentDate = `${rookieCareer.season}-09-15`;
+    rookieCareer.draftState.season = rookieCareer.season + 1;
+    rookieCareer.draftState.completed = false;
+    rookieCareer = autoCompleteRemainingDraft(rookieCareer).nextCareer;
+
+    const pendingCount = rookieCareer.pendingDraftedRookies?.length ?? 0;
+    assert.equal(pendingCount, 110, 'Mid-season 11-round draft must defer 110 rookies until season end');
+    const pendingWithPhoto = (rookieCareer.pendingDraftedRookies ?? []).filter(
+      (e) => Boolean(e.player.licensedPhotoUrl)
+    );
+    assert.equal(
+      pendingWithPhoto.length,
+      0,
+      'Pending mid-season drafted rookies must NOT receive team portraits before season ends'
+    );
+    // Calling save backfill mid-season must not touch pending rookies or real players
+    ensureVirtualDraftedRookiePortraitsInPlace(rookieCareer);
+    assert.equal(
+      (rookieCareer.pendingDraftedRookies ?? []).filter((e) => Boolean(e.player.licensedPhotoUrl)).length,
+      0,
+      'Backfill must not assign portraits to pending rookies prior to season end'
+    );
+
+    // 2. Season ends -> joinPendingDraftedRookiesInPlace adds rookies & assigns non-overlapping team portraits
+    const joinRes = joinPendingDraftedRookiesInPlace(rookieCareer, {
+      dateStr: `${rookieCareer.season}-11-12`,
+      targetJoinSeason: rookieCareer.season + 1,
+    });
+    assert.equal(joinRes.joinedCount, 110, 'All 110 drafted rookies must join after season end');
+
+    const joinedVirtualRookies = Object.values(rookieCareer.players).filter((p) =>
+      isVirtualDraftedRookie(p)
+    );
+    assert.ok(
+      joinedVirtualRookies.length >= 100,
+      `Expected >=100 joined virtual rookies, got ${joinedVirtualRookies.length}`
+    );
+
+    const assignedUrls: string[] = [];
+    for (const r of joinedVirtualRookies) {
+      assert.ok(r.licensedPhotoUrl, `Joined virtual rookie ${r.name} (${r.teamId}) must receive a portrait`);
+      assert.ok(
+        VIRTUAL_ROOKIE_PORTRAIT_POOLS[r.teamId].includes(r.licensedPhotoUrl!),
+        `Rookie ${r.name} portrait ${r.licensedPhotoUrl} must belong to drafted club ${r.teamId}`
+      );
+      assignedUrls.push(r.licensedPhotoUrl!);
+    }
+    assert.equal(
+      new Set(assignedUrls).size,
+      assignedUrls.length,
+      'No two active drafted rookies may share the same portrait face'
+    );
+
+    // 3. Overflow protection: 40 active virtual rookies on LG (34 portraits) -> 34 unique + 6 silhouette (0 duplicates!)
+    const lgPoolSize = VIRTUAL_ROOKIE_PORTRAIT_POOLS.LG.length;
+    const sampleRookie = joinedVirtualRookies.find((r) => r.teamId === 'LG')!;
+    const addedLgIds: string[] = [];
+    for (let i = 0; i < 30; i++) {
+      const clone = structuredClone(sampleRookie);
+      clone.id = `LG-신인-2030-extra-${i}`;
+      clone.permanentId = `KBO-VIRT-TEST-LG-${i}`;
+      clone.name = `테스트신인${i}`;
+      clone.licensedPhotoUrl = undefined;
+      clone.acquisitionInfo = { type: '드래프트', draftYear: 2030, draftRound: (i % 11) + 1, draftPick: i + 1, label: '테스트' };
+      clone.rookieInfo = { ...sampleRookie.rookieInfo!, draftId: 9000 + i, round: (i % 11) + 1, pickInRound: 1 };
+      rookieCareer.players[clone.id] = clone;
+      addedLgIds.push(clone.id);
+    }
+    ensureVirtualDraftedRookiePortraitsInPlace(rookieCareer);
+    const activeLgRookies = Object.values(rookieCareer.players).filter(
+      (p) => p.teamId === 'LG' && isVirtualDraftedRookie(p) && p.rosterTier !== '은퇴'
+    );
+    const lgAssigned = activeLgRookies.filter((p) => Boolean(p.licensedPhotoUrl)).map((p) => p.licensedPhotoUrl!);
+    assert.equal(
+      lgAssigned.length,
+      lgPoolSize,
+      `LG must assign at most its ${lgPoolSize} unique portraits with zero active overlap`
+    );
+    assert.equal(
+      new Set(lgAssigned).size,
+      lgAssigned.length,
+      'LG active rookies must have strictly zero duplicate faces even when roster exceeds pool size'
+    );
+
+    // 4. Retiring one assigned LG rookie frees that portrait for an unassigned active LG rookie
+    const assignedLgRookie = activeLgRookies.find((p) => Boolean(p.licensedPhotoUrl))!;
+    const freedUrl = assignedLgRookie.licensedPhotoUrl!;
+    const waitingLgRookie = activeLgRookies.find((p) => !p.licensedPhotoUrl)!;
+    assignedLgRookie.rosterTier = '은퇴';
+    ensureVirtualDraftedRookiePortraitsInPlace(rookieCareer);
+    assert.equal(
+      waitingLgRookie.licensedPhotoUrl,
+      freedUrl,
+      'Retiring a rookie must free their face for an unassigned active rookie without active overlap'
     );
   }
 

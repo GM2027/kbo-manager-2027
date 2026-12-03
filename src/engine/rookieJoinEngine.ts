@@ -4,6 +4,7 @@ import {
   ensurePlayerRichMetadata,
   REAL_KBO_RETIRED_NUMBERS,
 } from '../data/playerMetadata';
+import { ensureVirtualDraftedRookiePortraitsInPlace } from '../data/virtualRookiePortraits';
 import { CareerSave, TeamId } from '../types/kbo';
 import { ensurePlayerOotpRatingsInPlace } from './ootpRatingsEngine';
 
@@ -72,6 +73,8 @@ export function joinPendingDraftedRookiesInPlace(
   career.pendingDraftedRookies = remaining;
 
   if (joinedCount > 0) {
+    // 시즌 종료 후 각 구단 정식 합류 시점에 구단별 비중복 가상 신인 프로필 사진 자동 배정
+    ensureVirtualDraftedRookiePortraitsInPlace(career);
     const classYear = joinedSeason ?? maxJoinSeason;
     if (!career.newsFeed) career.newsFeed = [];
     const newsId = `news-rookie-join-${classYear}`;

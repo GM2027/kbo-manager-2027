@@ -2,6 +2,7 @@ import { createPreservedHanwhaCareer } from '../data/masterImport';
 import { sanitizePlayerAgeAndServiceYearsInPlace } from '../data/playerMetadata';
 import { sanitizeCareerOvrPotInPlace } from '../data/v18Importer';
 import { ensureVirtualForeignPortraitsInPlace } from '../data/virtualForeignPortraits';
+import { ensureVirtualDraftedRookiePortraitsInPlace } from '../data/virtualRookiePortraits';
 import { ensureBenchCoachesInPlace } from '../data/coachesData';
 import { ensureAmateurAndOverseasStateInPlace } from '../engine/amateurOverseasEngine';
 import { sanitizeDepartedPlayersInPlace } from '../engine/departedPlayerCleanup';
@@ -1149,6 +1150,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
     sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season);
     sanitizeCareerOvrPotInPlace(migrated);
     ensureVirtualForeignPortraitsInPlace(migrated);
+    ensureVirtualDraftedRookiePortraitsInPlace(migrated);
     sanitizeDepartedPlayersInPlace(migrated);
     return migrated;
   }
@@ -1172,6 +1174,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
   sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season);
   sanitizeCareerOvrPotInPlace(migrated);
   ensureVirtualForeignPortraitsInPlace(migrated);
+  ensureVirtualDraftedRookiePortraitsInPlace(migrated);
   sanitizeDepartedPlayersInPlace(migrated);
   return migrated;
 }
@@ -1738,6 +1741,7 @@ export function importCareerJson(rawJson: string): CareerSave {
   sanitizePlayerAgeAndServiceYearsInPlace(imported.players, imported.season);
   sanitizeCareerOvrPotInPlace(imported);
   ensureVirtualForeignPortraitsInPlace(imported);
+  ensureVirtualDraftedRookiePortraitsInPlace(imported);
   sanitizeDepartedPlayersInPlace(imported);
   saveCareer(imported, undefined, { mode: 'manual', skipAutoBackup: true });
   return imported;

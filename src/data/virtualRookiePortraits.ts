@@ -1,0 +1,246 @@
+import { CareerSave, Player, TeamId } from '../types/kbo';
+import {
+  BUNDLED_REAL_PLAYER_PORTRAITS,
+  KBO_OFFICIAL_ID_TO_PORTRAIT_PID,
+} from './licensedRealPortraits';
+
+function buildTeamRookiePortraitUrls(code: string, count: number): readonly string[] {
+  return Array.from({ length: count }, (_, idx) => `/portraits/virtual/rookies/${code}/${code}_${idx + 1}.png`);
+}
+
+/**
+ * KBO 10개 구단별 신인 드래프트 가상 선수 전용 투명 PNG 프로필 풀 (총 360장, 구단별 34~40장)
+ * - 신인 드래프트에서 지명된 가상 신인이 시즌 종료 후 구단에 정식 합류할 때
+ *   소속 구단 유니폼에 맞춰 얼굴이 겹치지 않도록 자동 배정됩니다.
+ */
+export const VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = {
+  한화: buildTeamRookiePortraitUrls('hh', 40),
+  LG: buildTeamRookiePortraitUrls('lg', 34),
+  삼성: buildTeamRookiePortraitUrls('ss', 36),
+  SSG: buildTeamRookiePortraitUrls('ssg', 34),
+  롯데: buildTeamRookiePortraitUrls('lt', 40),
+  KT: buildTeamRookiePortraitUrls('kt', 35),
+  KIA: buildTeamRookiePortraitUrls('kia', 35),
+  두산: buildTeamRookiePortraitUrls('ob', 36),
+  키움: buildTeamRookiePortraitUrls('wo', 35),
+  NC: buildTeamRookiePortraitUrls('nc', 35),
+};
+
+const ALL_VIRTUAL_ROOKIE_PORTRAIT_SET = new Set<string>(
+  Object.values(VIRTUAL_ROOKIE_PORTRAIT_POOLS).flat()
+);
+
+function hashSeedString(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * URL에서 가상 신인 프로필 경로(`/portraits/virtual/rookies/...`)를 정규화 추출
+ */
+export function normalizeVirtualRookiePortraitPath(url?: string | null): string | null {
+  if (!url) return null;
+  const idx = url.indexOf('/portraits/virtual/rookies/');
+  if (idx < 0) return null;
+  const clean = url.slice(idx).split('?')[0];
+  return clean || null;
+}
+
+function hasBundledRealPortrait(player: Player): boolean {
+  const keys = [player.permanentId, player.kboOfficialId, player.v18SourceId, player.id].filter(
+    (v): v is string => typeof v === 'string' && v.trim().length > 0
+  );
+  for (const rawKey of keys) {
+    const key = rawKey.trim();
+    const mapped = KBO_OFFICIAL_ID_TO_PORTRAIT_PID[key];
+    if (BUNDLED_REAL_PLAYER_PORTRAITS[key] || (mapped && BUNDLED_REAL_PLAYER_PORTRAITS[mapped])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 신인 드래프트를 통해 입단한 가상 국내 신인 선수 여부 판별
+ * - 실존 KBO 선수 및 번들 실사 프로필 보유 선수는 절대 건드리지 않습니다.
+ */
+export function isVirtualDraftedRookie(player: Player): boolean {
+  if (player.category !== '국내') return false;
+  if (hasBundledRealPortrait(player)) return false;
+  if (normalizeVirtualRookiePortraitPath(player.licensedPhotoUrl)) return true;
+  if (player.originType !== 'virtual') return false;
+  if (player.kboOfficialId || player.v18SourceId) return false;
+  return (
+    Boolean(player.rookieInfo) ||
+    player.acquisitionInfo?.type === '드래프트' ||
+    player.id.includes('-신인-') ||
+    player.id.startsWith('draft-')
+  );
+}
+
+function isPlayerActiveForPortrait(player: Player): boolean {
+  return (
+    player.rosterTier !== '은퇴' &&
+    player.rosterTier !== '제외후보' &&
+    player.rosterTier !== '해외이적'
+  );
+}
+
+function compareDraftPriority(a: Player, b: Player): number {
+  const yearA = a.acquisitionInfo?.draftYear ?? a.contract?.startSeason ?? 9999;
+  const yearB = b.acquisitionInfo?.draftYear ?? b.contract?.startSeason ?? 9999;
+  if (yearA !== yearB) return yearA - yearB;
+  const roundA = a.rookieInfo?.round ?? a.acquisitionInfo?.draftRound ?? 99;
+  const roundB = b.rookieInfo?.round ?? b.acquisitionInfo?.draftRound ?? 99;
+  if (roundA !== roundB) return roundA - roundB;
+  const pickA = a.rookieInfo?.pickInRound ?? a.acquisitionInfo?.draftPick ?? 999;
+  const pickB = b.rookieInfo?.pickInRound ?? b.acquisitionInfo?.draftPick ?? 999;
+  if (pickA !== pickB) return pickA - pickB;
+  return a.id.localeCompare(b.id);
+}
+
+/**
+ * 소속 구단 풀에서 얼굴이 겹치지 않는 가상 신인 프로필 URL 할당
+ * - 1순위: 리그 전체(은퇴 포함)에서 한 번도 사용되지 않은 구단 전용 미사용 사진
+ * - 2순위: 현역 선수 중 사용되지 않은 구단 전용 사진 (다시즌 경과 후 은퇴 선수분 재활용)
+ * - 3순위: 해당 구단 풀의 모든 사진이 현역 선수에게 배정 중이면 null 반환 (현역 얼굴 중복 원천 차단)
+ */
+export function allocateUniqueVirtualRookiePortraitUrl(
+  teamId: TeamId,
+  usedByActive: Set<string>,
+  usedByAny: Set<string>,
+  seedStr: string
+): string | null {
+  const pool = VIRTUAL_ROOKIE_PORTRAIT_POOLS[teamId];
+  if (!pool || pool.length === 0) return null;
+
+  const neverUsed = pool.filter((u) => !usedByAny.has(u));
+  if (neverUsed.length > 0) {
+    const picked = neverUsed[hashSeedString(seedStr) % neverUsed.length];
+    usedByActive.add(picked);
+    usedByAny.add(picked);
+    return picked;
+  }
+
+  const unusedByActive = pool.filter((u) => !usedByActive.has(u));
+  if (unusedByActive.length > 0) {
+    const picked = unusedByActive[hashSeedString(seedStr) % unusedByActive.length];
+    usedByActive.add(picked);
+    usedByAny.add(picked);
+    return picked;
+  }
+
+  return null;
+}
+
+/**
+ * 단일 가상 신인 선수에게 구단별 비중복 프로필 사진 즉시 배정 (오프시즌 즉시 합류 드래프트용)
+ */
+export function assignUniqueVirtualRookiePortraitInPlace(
+  career: CareerSave,
+  player: Player
+): boolean {
+  if (!isVirtualDraftedRookie(player)) return false;
+
+  const usedByActive = new Set<string>();
+  const usedByAny = new Set<string>();
+  for (const existing of Object.values(career.players)) {
+    if (existing.id === player.id) continue;
+    const norm = normalizeVirtualRookiePortraitPath(existing.licensedPhotoUrl);
+    if (!norm) continue;
+    usedByAny.add(norm);
+    if (isPlayerActiveForPortrait(existing)) {
+      usedByActive.add(norm);
+    }
+  }
+
+  const currentNorm = normalizeVirtualRookiePortraitPath(player.licensedPhotoUrl);
+  if (
+    currentNorm &&
+    ALL_VIRTUAL_ROOKIE_PORTRAIT_SET.has(currentNorm) &&
+    !usedByActive.has(currentNorm)
+  ) {
+    return false;
+  }
+
+  const allocated = allocateUniqueVirtualRookiePortraitUrl(
+    player.teamId,
+    usedByActive,
+    usedByAny,
+    `${player.permanentId || player.id}::${player.name}::${player.teamId}`
+  );
+  if (allocated) {
+    player.licensedPhotoUrl = allocated;
+    return true;
+  }
+  if (currentNorm && usedByActive.has(currentNorm)) {
+    player.licensedPhotoUrl = undefined;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 커리어 내 정식 합류 완료된(`career.players`) 가상 신인 선수들에게
+ * 구단별 비중복 프로필 사진을 일괄 보정(시즌 종료 합류 · 기존 세이브 자동 백필 · 중복 해소)합니다.
+ * - 시즌 종료 전 합류 대기 중인 `pendingDraftedRookies`는 건드리지 않습니다.
+ */
+export function ensureVirtualDraftedRookiePortraitsInPlace(career: CareerSave): boolean {
+  let changed = false;
+  const usedByActive = new Set<string>();
+  const usedByAny = new Set<string>();
+
+  const allPlayers = Object.values(career.players);
+  for (const p of allPlayers) {
+    const norm = normalizeVirtualRookiePortraitPath(p.licensedPhotoUrl);
+    if (norm && ALL_VIRTUAL_ROOKIE_PORTRAIT_SET.has(norm)) {
+      usedByAny.add(norm);
+    }
+  }
+
+  const activeRookies = allPlayers
+    .filter((p) => isPlayerActiveForPortrait(p) && isVirtualDraftedRookie(p))
+    .sort(compareDraftPriority);
+
+  const needsAllocation: Player[] = [];
+
+  // 1패스: 이미 유효하고 현역 내 중복 없는 가상 신인 프로필은 그대로 유지 (이적 후에도 얼굴 보존)
+  for (const p of activeRookies) {
+    // 사용자가 직접 등록한 외부/커스텀 사진(가상 신인 풀 경로가 아닌 경우)은 보존
+    if (p.licensedPhotoUrl && !normalizeVirtualRookiePortraitPath(p.licensedPhotoUrl)) {
+      continue;
+    }
+    const norm = normalizeVirtualRookiePortraitPath(p.licensedPhotoUrl);
+    if (norm && ALL_VIRTUAL_ROOKIE_PORTRAIT_SET.has(norm) && !usedByActive.has(norm)) {
+      usedByActive.add(norm);
+      continue;
+    }
+    needsAllocation.push(p);
+  }
+
+  // 2패스: 미배정 또는 중복 충돌 신인에게 드래프트 순위 우선으로 구단별 비중복 사진 배정
+  for (const p of needsAllocation) {
+    const allocated = allocateUniqueVirtualRookiePortraitUrl(
+      p.teamId,
+      usedByActive,
+      usedByAny,
+      `${p.permanentId || p.id}::${p.name}::${p.teamId}`
+    );
+    if (allocated) {
+      if (p.licensedPhotoUrl !== allocated) {
+        p.licensedPhotoUrl = allocated;
+        changed = true;
+      }
+    } else if (p.licensedPhotoUrl) {
+      // 모든 구단 사진이 현역 선수에게 배정된 극단적 상황에서는 중복 얼굴 대신 실루엣 유지
+      p.licensedPhotoUrl = undefined;
+      changed = true;
+    }
+  }
+
+  return changed;
+}

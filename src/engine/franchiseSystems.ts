@@ -4,6 +4,7 @@ import {
   allocateUniqueVirtualForeignPortraitUrl,
   ensureVirtualForeignPortraitsInPlace,
 } from '../data/virtualForeignPortraits';
+import { ensureVirtualDraftedRookiePortraitsInPlace } from '../data/virtualRookiePortraits';
 import {
   buildCoachSubRatings,
   COACH_ROLE_METADATA,
@@ -308,6 +309,7 @@ export function ensureFranchiseState(career: CareerSave): void {
   ensureAmateurAndOverseasStateInPlace(career);
   ensureLeagueLifeStateInPlace(career);
   ensureVirtualForeignPortraitsInPlace(career);
+  ensureVirtualDraftedRookiePortraitsInPlace(career);
   if (!career.newsFeed) {
     career.newsFeed = [
       {
