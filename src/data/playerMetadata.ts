@@ -1267,6 +1267,53 @@ export function ensurePlayerRichMetadata(player: Player): void {
       player.careerSO = (base as CareerPitcherStats).SO;
     }
   }
+  // 신규 생성 외국인·신인·육성·복귀 선수 포함 모든 선수의 투타(throws/bats) 누락 방지
+  if (!player.throws || !player.bats) {
+    const seedStr = `${player.permanentId || player.id}::${player.name}`;
+    let h = 2166136261;
+    for (let i = 0; i < seedStr.length; i++) {
+      h ^= seedStr.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const u = h >>> 0;
+    if (player.role === '투수') {
+      if (!player.throws) {
+        const repT = player.pitchRepertoire?.throws;
+        player.throws = repT ? (repT.includes('좌') ? 'L' : 'R') : u % 10 < 3 ? 'L' : 'R';
+      }
+      if (!player.bats) {
+        const profB = player.battingProfile?.bats;
+        player.bats = profB
+          ? profB === '좌타'
+            ? 'L'
+            : profB === '양타'
+              ? 'S'
+              : 'R'
+          : player.throws === 'L'
+            ? 'L'
+            : 'R';
+      }
+    } else {
+      if (!player.bats) {
+        const profB = player.battingProfile?.bats;
+        if (profB) {
+          player.bats = profB === '좌타' ? 'L' : profB === '양타' ? 'S' : 'R';
+        } else {
+          const r = u % 100;
+          player.bats = r < 38 ? 'L' : r < 42 ? 'S' : 'R';
+        }
+      }
+      if (!player.throws) {
+        const canThrowLeft =
+          player.position === '1B' ||
+          player.position === 'LF' ||
+          player.position === 'CF' ||
+          player.position === 'RF' ||
+          player.position === 'DH';
+        player.throws = canThrowLeft && player.bats === 'L' && ((u >>> 8) % 10) < 6 ? 'L' : 'R';
+      }
+    }
+  }
 }
 
 /**
@@ -2934,6 +2981,8 @@ export function allocateTeamUniformNumber(
       p.teamId === teamId &&
       p.rosterTier !== '은퇴' &&
       p.rosterTier !== '해외이적' &&
+      p.rosterTier !== 'FA' &&
+      p.rosterTier !== '제외후보' &&
       p.uniformNumber !== undefined
     ) {
       used.add(p.uniformNumber);
@@ -2941,13 +2990,15 @@ export function allocateTeamUniformNumber(
   }
 
   if (isDevelopmental) {
-    if (preferred !== undefined && preferred >= 101 && preferred <= 139 && !used.has(preferred)) {
+    if (preferred !== undefined && preferred >= 101 && preferred <= 149 && !used.has(preferred)) {
       return preferred;
     }
-    for (let n = 101; n <= 139; n++) {
+    for (let n = 101; n <= 199; n++) {
       if (!used.has(n)) return n;
     }
-    return 140 + used.size;
+    let fallbackDev = 200;
+    while (used.has(fallbackDev)) fallbackDev++;
+    return fallbackDev;
   }
 
   if (
@@ -2965,7 +3016,13 @@ export function allocateTeamUniformNumber(
     if (!retired.has(n) && !used.has(n)) return n;
   }
   if (!retired.has(0) && !used.has(0)) return 0;
-  return 99;
+  // 0~99 두 자리 번호가 모두 소진된 다시즌 대규모 로스터에서는 실제 KBO 2군·육성 번호대(100~199)로 비중복 배정
+  for (let n = 100; n <= 199; n++) {
+    if (!used.has(n)) return n;
+  }
+  let fallbackNum = 200;
+  while (used.has(fallbackNum)) fallbackNum++;
+  return fallbackNum;
 }
 
 /**

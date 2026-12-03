@@ -76,6 +76,8 @@ import {
 } from '../leagueAcquisitionsEngine';
 import {
   DEVELOPMENTAL_PLAYERS_SEED,
+  allocateTeamUniformNumber,
+  ensurePlayerRichMetadata,
   getLiveCareerStats,
   getNationalityDisplay,
   REAL_KBO_HISTORICAL_LEGENDS,
@@ -6082,6 +6084,42 @@ function runAllTests() {
     assert.equal(septOpenInfo.isLockedBeforeDate, false, 'Draft must not be locked on 2028-09-15');
     const afterSeptStep = stepNextDraftPick(septCareer).nextCareer;
     assert.equal(afterSeptStep.draftState.picks.length, 1, 'Draft pick must succeed on September 15');
+  }
+
+  // (#70) Uniform number overflow falls back to unique 100+ numbers (never duplicating #99) & rich metadata populates throws/bats
+  {
+    const uniCareer = createNewCareer({ teamId: 'SSG', gmName: '등번호테스터', seed: 70001 });
+    const sampleP = Object.values(uniCareer.players).find((p) => p.teamId === 'SSG' && p.role === '타자')!;
+    // Fill all 0..99 uniform numbers on SSG
+    const syntheticPlayers: Record<string, typeof sampleP> = {};
+    for (let n = 0; n <= 99; n++) {
+      const cp = structuredClone(sampleP);
+      cp.id = `ssg-fill-${n}`;
+      cp.rosterTier = '2군';
+      cp.uniformNumber = n;
+      syntheticPlayers[cp.id] = cp;
+    }
+    const extra1 = allocateTeamUniformNumber(syntheticPlayers, 'SSG', false);
+    assert.equal(extra1, 100, 'When 0..99 are full, allocator must assign #100 instead of duplicating #99');
+    const cp100 = structuredClone(sampleP);
+    cp100.id = 'ssg-fill-100';
+    cp100.rosterTier = '2군';
+    cp100.uniformNumber = extra1;
+    syntheticPlayers[cp100.id] = cp100;
+    const extra2 = allocateTeamUniformNumber(syntheticPlayers, 'SSG', false);
+    assert.equal(extra2, 101, 'Next overflow player must get #101 with zero collision');
+
+    // ensurePlayerRichMetadata must always hydrate throws/bats (e.g. AI foreign replacements)
+    const noHandPlayer = structuredClone(sampleP);
+    noHandPlayer.id = 'ai-for-rep-test-999';
+    noHandPlayer.throws = undefined;
+    noHandPlayer.bats = undefined;
+    ensurePlayerRichMetadata(noHandPlayer);
+    assert.ok(noHandPlayer.throws === 'R' || noHandPlayer.throws === 'L', 'throws must be hydrated');
+    assert.ok(
+      noHandPlayer.bats === 'R' || noHandPlayer.bats === 'L' || noHandPlayer.bats === 'S',
+      'bats must be hydrated'
+    );
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
