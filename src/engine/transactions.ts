@@ -1238,7 +1238,13 @@ export function signForeignCandidate(
       );
     }
 
-    // KBO 공식 외국인 교체 횟수 규정 검사 (시즌당 일반 교체 최대 2회 · 6주 장기부상 대체는 별도 허용)
+    // 연도 전환 전 오프시즌(11~12월) 영입은 차기 시즌(season+1) 계약, 연도 전환 후 겨울 오프시즌·정규시즌은 당해 시즌(season) 계약
+    const isOffseasonPhase = next.phase === 'OFFSEASON';
+    const isPreRolloverOffseason =
+      isOffseasonPhase && next.offseasonRolledOverSeason !== next.season;
+    const contractSeason = isPreRolloverOffseason ? next.season + 1 : next.season;
+
+    // KBO 공식 외국인 교체 횟수 규정 검사 (정규시즌·포스트시즌 일반 교체 최대 2회 · 오프시즌 교체는 횟수 제한 및 데드머니 제외)
     const repKey = `${next.season}-${teamId}`;
     next.foreignReplacementsUsedByTeam = next.foreignReplacementsUsedByTeam ?? {};
     const repCounter = next.foreignReplacementsUsedByTeam[repKey] ?? { regular: 0, injury: 0 };
@@ -1247,15 +1253,20 @@ export function signForeignCandidate(
       const oldP = next.players[replacePlayerId];
       if (oldP && oldP.teamId === teamId) {
         const isSixWeekInjuryReplacement = Boolean(oldP.injury && oldP.injury.daysRemaining >= 42);
-        if (oldP.category === '외국인' && !isSixWeekInjuryReplacement && repCounter.regular >= 2) {
+        if (
+          !isOffseasonPhase &&
+          oldP.category === '외국인' &&
+          !isSixWeekInjuryReplacement &&
+          repCounter.regular >= 2
+        ) {
           throw new Error('[공식 KBO 규정] 정규시즌 일반 외국인 선수 교체는 구단당 최대 2회까지 허용됩니다. (6주 이상 부상 대체 제외)');
         }
-        if (oldP.category === '외국인') {
+        if (!isOffseasonPhase && oldP.category === '외국인') {
           if (isSixWeekInjuryReplacement) repCounter.injury += 1;
           else repCounter.regular += 1;
           next.foreignReplacementsUsedByTeam[repKey] = repCounter;
         }
-        const deadKrw = usdToKrwBillion(oldP.contract.annualSalary || 0);
+        const deadKrw = isOffseasonPhase ? 0 : usdToKrwBillion(oldP.contract.annualSalary || 0);
         if (deadKrw > 0) {
           next.finances.deadMoneyEntries = next.finances.deadMoneyEntries ?? [];
           next.finances.deadMoneyEntries.push({
@@ -1384,20 +1395,20 @@ export function signForeignCandidate(
       ),
       acquisitionInfo: {
         type: candidate.category === '아시아쿼터' ? '아시아쿼터' : '외국인',
-        draftYear: next.season,
-        label: `${next.season}년 ${candidate.category === '아시아쿼터' ? '아시아쿼터' : '외국인'} 영입 (${nationality})`,
+        draftYear: contractSeason,
+        label: `${contractSeason}년 ${candidate.category === '아시아쿼터' ? '아시아쿼터' : '외국인'} 영입 (${nationality})`,
       },
       contract: {
         status: '확정',
         currency: 'USD',
         years: 1,
-        yearsRemaining: 1,
-        startSeason: next.season,
-        endSeason: next.season,
+        yearsRemaining: Math.max(1, contractSeason - next.season + 1),
+        startSeason: contractSeason,
+        endSeason: contractSeason,
         annualSalary: candidate.suggestedSalaryUsd,
         signingBonus: candidate.suggestedSigningBonusUsd,
         totalValue: candidate.suggestedTotalUsd,
-        note: `${next.season} ${candidate.category} 신규 계약 ($${candidate.suggestedTotalUsd.toLocaleString()})`,
+        note: `${contractSeason} ${candidate.category} 신규 계약 ($${candidate.suggestedTotalUsd.toLocaleString()})`,
       },
       injury: null,
       morale: '만족',

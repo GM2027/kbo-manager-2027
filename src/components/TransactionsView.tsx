@@ -859,9 +859,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           );
           onUpdateCareer(nextCareer, backupSnapshot);
           setReplaceId('');
+          const signedSeason =
+            nextCareer.phase === 'OFFSEASON' && nextCareer.offseasonRolledOverSeason !== nextCareer.season
+              ? nextCareer.season + 1
+              : nextCareer.season;
           setNotice({
             type: 'ok',
-            text: `${cand.name} [${cand.category}] 1년 총액 ${formatKrwBillionKorean(krw)} 계약 체결 완료 (${nextCareer.season}시즌 · $${cand.suggestedTotalUsd.toLocaleString()})`,
+            text: `${cand.name} [${cand.category}] 1년 총액 ${formatKrwBillionKorean(krw)} 계약 체결 완료 (${signedSeason}시즌 · $${cand.suggestedTotalUsd.toLocaleString()})`,
           });
         } catch (err) {
           setNotice({ type: 'err', text: err instanceof Error ? err.message : '외국인 영입 오류' });
@@ -2585,7 +2589,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               className="text-[10px] font-semibold text-slate-500"
                             />
                           )}
-                          {ev.tier === 'MLB자동진출' ? (
+                          {quote.alreadyRenewedForTarget ? (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                              {quote.targetSeason} 계약 확정
+                            </span>
+                          ) : ev.tier === 'MLB자동진출' ? (
                             <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">
                               MLB 메이저 진출권
                             </span>
@@ -2600,10 +2608,6 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           ) : ev.tier === '부진_교체검토' ? (
                             <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
                               부진 · 해지/유지 선택
-                            </span>
-                          ) : quote.alreadyRenewedForTarget ? (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                              {quote.targetSeason} 재계약 확정
                             </span>
                           ) : (
                             <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">

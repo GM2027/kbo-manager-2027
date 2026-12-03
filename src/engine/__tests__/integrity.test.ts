@@ -5,6 +5,7 @@ import { getCareerCurrentIsoDate, resolveAgeAtDate } from '../ageEngine';
 import { joinPendingDraftedRookiesInPlace } from '../rookieJoinEngine';
 import { buildPreGameAnalysis } from '../preGameAnalysisEngine';
 import { getRookieDraftScheduleInfo } from '../calendarEngine';
+import { quoteForeignPlayerRenewal } from '../foreignLifecycleEngine';
 import {
   ensureVirtualDraftedRookiePortraitsInPlace,
   isVirtualDraftedRookie,
@@ -206,6 +207,7 @@ import {
   applyRecommendedTrainingBatch,
   approveAndStartNextSeasonFromOffseason,
   autoCompleteRemainingDraft,
+  enterNextSeasonOffseason,
   calculateMlbPostingFeeUsd,
   callUpPlayer,
   claimPostingFeeToCash,
@@ -6119,6 +6121,75 @@ function runAllTests() {
     assert.ok(
       noHandPlayer.bats === 'R' || noHandPlayer.bats === 'L' || noHandPlayer.bats === 'S',
       'bats must be hydrated'
+    );
+  }
+
+  // (#71) Foreign replacement signing in rolled-over & pre-rollover offseason must NOT require signing twice
+  {
+    // Case A: Rolled-over next-season offseason (season=2028, offseasonRolledOverSeason=2028)
+    let fCareer = createNewCareer({ teamId: '한화', gmName: '외인테스터', seed: 71001 });
+    fCareer.season = 2028;
+    fCareer.phase = 'OFFSEASON';
+    fCareer.offseasonRolledOverSeason = 2028;
+    fCareer.currentDate = '2028-01-10';
+    fCareer.finances.cashBalanceBillion = 120;
+    const oldForeignPitcher = Object.values(fCareer.players).find(
+      (p) => p.teamId === '한화' && p.category === '외국인' && p.role === '투수' && p.rosterTier === '1군'
+    )!;
+    assert.ok(oldForeignPitcher, 'Hanwha must have an active foreign pitcher to replace');
+    const market = getForeignScoutMarket(fCareer);
+    const candPitcher = market.find((m) => m.category === '외국인' && m.role === '투수')!;
+    assert.ok(candPitcher, 'Foreign pitcher scout candidate must exist');
+    const afterSignA = signForeignCandidate(fCareer, candPitcher, oldForeignPitcher.id).nextCareer;
+    const signedA = Object.values(afterSignA.players).find(
+      (p) => p.teamId === '한화' && p.name === candPitcher.name && p.rosterTier === '1군'
+    )!;
+    assert.ok(signedA, 'New foreign replacement must join 1군 roster');
+    assert.equal(signedA.contract.startSeason, 2028);
+    assert.equal(signedA.contract.endSeason, 2028);
+    const quoteA = quoteForeignPlayerRenewal(afterSignA, signedA);
+    assert.equal(quoteA.targetSeason, 2028, 'Rolled-over offseason renewal target must be current season 2028');
+    assert.equal(
+      quoteA.alreadyRenewedForTarget,
+      true,
+      'Newly signed replacement foreign player in rolled-over offseason must NOT require a second signing'
+    );
+    assert.equal(
+      afterSignA.foreignReplacementsUsedByTeam?.['2028-한화']?.regular ?? 0,
+      0,
+      'Offseason foreign replacement must NOT consume regular-season 2-replacement quota'
+    );
+
+    // Case B: Pre-rollover offseason (season=2027, phase=OFFSEASON, offseasonRolledOverSeason=undefined)
+    let fPre = createNewCareer({ teamId: '한화', gmName: '외인테스터2', seed: 71002 });
+    fPre.season = 2027;
+    fPre.phase = 'OFFSEASON';
+    fPre.offseasonRolledOverSeason = undefined;
+    fPre.currentDate = '2027-11-25';
+    fPre.finances.cashBalanceBillion = 120;
+    const oldFp2 = Object.values(fPre.players).find(
+      (p) => p.teamId === '한화' && p.category === '외국인' && p.role === '투수' && p.rosterTier === '1군'
+    )!;
+    const cand2 = getForeignScoutMarket(fPre).find((m) => m.category === '외국인' && m.role === '투수')!;
+    const afterSignB = signForeignCandidate(fPre, cand2, oldFp2.id).nextCareer;
+    const signedB = Object.values(afterSignB.players).find(
+      (p) => p.teamId === '한화' && p.name === cand2.name && p.rosterTier === '1군'
+    )!;
+    assert.equal(signedB.contract.startSeason, 2028, 'Pre-rollover offseason signing must start in next season 2028');
+    assert.equal(signedB.contract.endSeason, 2028, 'Pre-rollover offseason signing must cover 2028');
+    const quoteB = quoteForeignPlayerRenewal(afterSignB, signedB);
+    assert.equal(quoteB.targetSeason, 2028);
+    assert.equal(quoteB.alreadyRenewedForTarget, true);
+    // Rolling over to 2028 winter offseason must keep signedB confirmed for 2028 (no second contract!)
+    const afterRolloverB = enterNextSeasonOffseason(afterSignB).nextCareer;
+    const rolledPlayerB = afterRolloverB.players[signedB.id];
+    assert.ok(rolledPlayerB, 'Signed replacement foreign player must survive rollover into 2028');
+    assert.equal(rolledPlayerB.contract.status, '확정');
+    assert.equal(rolledPlayerB.contract.endSeason, 2028);
+    assert.equal(
+      quoteForeignPlayerRenewal(afterRolloverB, rolledPlayerB).alreadyRenewedForTarget,
+      true,
+      'After rolling into 2028 offseason, newly signed foreign player must STILL be confirmed without second signing'
     );
   }
 

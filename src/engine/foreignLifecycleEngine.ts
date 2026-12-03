@@ -340,9 +340,15 @@ export function quoteForeignPlayerRenewal(
   const curEnd = player.contract.endSeason ?? career.season;
   const isExpiredNow =
     player.contract.status === '만료' || (player.contract.yearsRemaining ?? 0) <= 0;
+  // 다음 시즌으로 연도가 넘어온 오프시즌(offseasonRolledOverSeason === career.season)은
+  // 다가오는 당해 시즌(career.season) 계약이 목표이며, 연도 전환 전 오프시즌은 career.season + 1이 목표입니다.
+  const isRolledOverOffseason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
   const targetSeason =
     career.phase === 'OFFSEASON'
-      ? career.season + 1
+      ? isRolledOverOffseason
+        ? career.season
+        : career.season + 1
       : isExpiredNow
       ? career.season
       : career.season + 1;
