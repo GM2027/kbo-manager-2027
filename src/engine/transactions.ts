@@ -4015,19 +4015,33 @@ export function getPlayerPostingQualification(player: Player): {
 
 export function evaluateMlbPostingReadiness(player: Player): MlbPostingReadiness {
   const qual = getPlayerPostingQualification(player);
-  if (player.category !== '국내' || !qual.meetsSevenSeasonRule || player.postingBlockedUntilNextNov) {
+  const alreadyDeparted = player.rosterTier === '해외이적' || player.rosterTier === '은퇴';
+  if (
+    player.category !== '국내' ||
+    alreadyDeparted ||
+    !qual.meetsSevenSeasonRule ||
+    player.postingBlockedUntilNextNov ||
+    player.postedThisYear
+  ) {
     return {
       eligible: false,
       tier: '부적합',
       ageSuitability: player.age >= 33 ? '부적합' : '양호',
       acceptanceChancePct: 0,
-      estimatedGuaranteeRange: '자격 요건 미충족',
-      reason:
-        !qual.meetsSevenSeasonRule
-          ? `KBO 규약상 1군 등록일수 7시즌(1,015일) 충족 필요 — 현재 ${qual.qualifiedSeasons}시즌(${qual.registrationDays}일)`
-          : player.postingBlockedUntilNextNov
-          ? '이전 협상 결렬로 차기 11월까지 제한'
-          : '국내 선수만 가능',
+      estimatedGuaranteeRange: alreadyDeparted
+        ? '해외 진출 완료'
+        : player.postedThisYear
+        ? '금시즌 공시 완료'
+        : '자격 요건 미충족',
+      reason: alreadyDeparted
+        ? '이미 해외 진출 또는 은퇴한 선수입니다.'
+        : !qual.meetsSevenSeasonRule
+        ? `KBO 규약상 1군 등록일수 7시즌(1,015일) 충족 필요 — 현재 ${qual.qualifiedSeasons}시즌(${qual.registrationDays}일)`
+        : player.postingBlockedUntilNextNov
+        ? '이전 협상 결렬로 차기 11월까지 제한'
+        : player.postedThisYear
+        ? '이번 시즌 이미 MLB 포스팅 공시/협상이 진행 중이거나 완료되었습니다.'
+        : '국내 선수만 가능',
     };
   }
 
@@ -4110,6 +4124,24 @@ export function submitMlbPosting(
   const p = career.players[playerId];
   if (!p || p.teamId !== career.playerTeamId) throw new Error('선수를 찾을 수 없습니다.');
   if (p.category !== '국내') throw new Error('국내 선수만 MLB 포스팅 신청이 가능합니다.');
+  if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴') {
+    throw new Error(`${p.name} 선수는 이미 해외 진출 또는 은퇴 상태입니다.`);
+  }
+  const existingActive = (career.postingRecords ?? []).find(
+    (r) => r.playerId === playerId && r.status === '협상중'
+  );
+  if (existingActive) {
+    throw new Error(`${p.name} 선수는 이미 MLB 포스팅 협상이 진행 중입니다. (중복 공시 불가)`);
+  }
+  const existingSignedThisSeason = (career.postingRecords ?? []).find(
+    (r) =>
+      r.playerId === playerId &&
+      r.status === '계약성사' &&
+      r.requestedDate?.startsWith(`${career.season}-`)
+  );
+  if (existingSignedThisSeason) {
+    throw new Error(`${p.name} 선수는 이미 이번 시즌 MLB 포스팅 계약이 성사되었습니다.`);
+  }
   const qual = getPlayerPostingQualification(p);
   if (!qual.meetsSevenSeasonRule) {
     throw new Error(
@@ -4118,6 +4150,9 @@ export function submitMlbPosting(
   }
   if (p.postingBlockedUntilNextNov) {
     throw new Error(`${p.name} 선수는 이전 포스팅 협상 결렬로 다음 해 11월 1일까지 재신청이 제한됩니다.`);
+  }
+  if (p.postedThisYear) {
+    throw new Error(`${p.name} 선수는 이번 시즌 이미 MLB 포스팅 공시를 진행했습니다. (동일 시즌 중복 공시 불가)`);
   }
 
   const backupSnapshot = cloneCareer(career);
@@ -4149,6 +4184,7 @@ export function submitMlbPosting(
     };
     next.postingRecords.unshift(failedRec);
     next.players[playerId].postedThisYear = true;
+    next.players[playerId].postingRequested = false;
     next.players[playerId].postingBlockedUntilNextNov = true;
     next.transactionLogs.unshift({
       id: `tx-post-reject-${Date.now()}`,
@@ -4213,6 +4249,7 @@ export function submitMlbPosting(
 
   next.postingRecords.unshift(rec);
   next.players[playerId].postedThisYear = true;
+  next.players[playerId].postingRequested = false;
   next.transactionLogs.unshift({
     id: `tx-post-${Date.now()}`,
     date: `${next.season}-11-06`,
@@ -4252,10 +4289,31 @@ export function resolveMlbPosting(
   } else {
     const offer = rec.offers[acceptedOfferIndex];
     if (!offer) throw new Error('유효하지 않은 MLB 제안입니다.');
+    const recYear = rec.requestedDate?.slice(0, 4) ?? String(next.season);
+    const alreadySignedDuplicate = next.postingRecords.some(
+      (r) =>
+        r.id !== rec.id &&
+        r.playerId === rec.playerId &&
+        r.status === '계약성사' &&
+        (r.requestedDate?.slice(0, 4) ?? String(next.season)) === recYear
+    );
+    if ((p && p.rosterTier === '해외이적') || alreadySignedDuplicate) {
+      throw new Error(`${rec.playerName} 선수는 이미 MLB 포스팅 계약이 확정되어 중복 계약을 수락할 수 없습니다.`);
+    }
     rec.status = '계약성사';
     rec.acceptedOffer = offer;
     rec.feePaidUsd = offer.postingFeeUsd;
     rec.fundsClaimedToCash = false;
+
+    // 기존 세이브에 동일 선수의 중복 '협상중' 포스팅 레코드가 남아 있더라도 즉시 자동 종료해 중복 계약·이적료 수령 원천 차단
+    for (const other of next.postingRecords) {
+      if (other.id !== rec.id && other.playerId === rec.playerId && other.status === '협상중') {
+        other.status = '협상결렬';
+        other.feePaidUsd = 0;
+        other.offers = [];
+        other.rejectionReason = '동일 선수의 MLB 포스팅 계약이 이미 성사되어 중복 공시가 자동 종료되었습니다.';
+      }
+    }
 
     if (p) {
       const fromTeamId = p.formerTeamId ?? p.teamId;
@@ -4338,6 +4396,17 @@ export function claimPostingFeeToCash(
   }
   if (rec.fundsClaimedToCash) {
     throw new Error('이미 구단 운영 자금으로 정산 완료된 이적료입니다.');
+  }
+  const recYear = rec.requestedDate?.slice(0, 4) ?? String(next.season);
+  const alreadyClaimedForPlayer = next.postingRecords.some(
+    (r) =>
+      r.id !== rec.id &&
+      r.playerId === rec.playerId &&
+      r.fundsClaimedToCash &&
+      (r.requestedDate?.slice(0, 4) ?? String(next.season)) === recYear
+  );
+  if (alreadyClaimedForPlayer) {
+    throw new Error(`${rec.playerName} 선수의 포스팅 이적료는 이미 정산 완료되어 중복 수령할 수 없습니다.`);
   }
 
   if (next.finances.cashBalanceBillion === null) {

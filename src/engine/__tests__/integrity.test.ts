@@ -662,12 +662,24 @@ function runAllTests() {
   const afterHighPost = submitMlbPosting(afterLowPost, highStar.id).nextCareer;
   assert.equal(afterHighPost.postingRecords[0].status, '협상중');
   assert.ok(afterHighPost.postingRecords[0].offers.length >= 1);
+  // Prevent duplicate posting spam for same player while negotiating
+  assert.throws(
+    () => submitMlbPosting(afterHighPost, highStar.id),
+    /중복 공시 불가|이미 MLB 포스팅/,
+    'Duplicate submitMlbPosting while already negotiating must throw'
+  );
+  assert.equal(evaluateMlbPostingReadiness(afterHighPost.players[highStar.id]).eligible, false);
   const acceptedPost = resolveMlbPosting(
     afterHighPost,
     afterHighPost.postingRecords[0].id,
     0
   ).nextCareer;
   assert.equal(acceptedPost.postingRecords[0].status, '계약성사');
+  assert.throws(
+    () => submitMlbPosting(acceptedPost, highStar.id),
+    /해외 진출|계약이 성사|중복/,
+    'Duplicate submitMlbPosting after signing must throw'
+  );
   const preClaimCash = acceptedPost.finances.cashBalanceBillion!;
   const afterClaimCash = claimPostingFeeToCash(
     acceptedPost,
@@ -675,6 +687,19 @@ function runAllTests() {
   ).nextCareer;
   assert.equal(afterClaimCash.postingRecords[0].fundsClaimedToCash, true);
   assert.ok(afterClaimCash.finances.cashBalanceBillion! > preClaimCash);
+  // Prevent duplicate posting fee claim even if legacy save had duplicate signed records
+  const legacyDupClaimCareer = structuredClone(afterClaimCash);
+  const dupSignedRec = {
+    ...legacyDupClaimCareer.postingRecords[0],
+    id: `${legacyDupClaimCareer.postingRecords[0].id}-dup`,
+    fundsClaimedToCash: false,
+  };
+  legacyDupClaimCareer.postingRecords.unshift(dupSignedRec);
+  assert.throws(
+    () => claimPostingFeeToCash(legacyDupClaimCareer, dupSignedRec.id),
+    /중복 수령/,
+    'Duplicate posting fee claim for same player/season must throw'
+  );
 
   // Master save optional starting fund activation + cash-backed obligation payment
   const masterFunded = initializeStartingFunds(master).nextCareer;

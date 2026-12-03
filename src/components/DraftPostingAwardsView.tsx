@@ -55,8 +55,23 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
         b.ability - a.ability
     );
 
+  const activePostingPlayerIds = new Set(
+    (career.postingRecords ?? [])
+      .filter((r) => r.status === '협상중')
+      .map((r) => r.playerId)
+  );
+  const signedPostingPlayerIds = new Set(
+    (career.postingRecords ?? [])
+      .filter((r) => r.status === '계약성사' && r.requestedDate?.startsWith(`${career.season}-`))
+      .map((r) => r.playerId)
+  );
+
   const postingRequestedPlayers = postingCandidates.filter(
-    (p) => p.postingRequested && !p.postedThisYear
+    (p) =>
+      p.postingRequested &&
+      !p.postedThisYear &&
+      !activePostingPlayerIds.has(p.id) &&
+      !signedPostingPlayerIds.has(p.id)
   );
 
   const handleSubmitPosting = (pid: string) => {
@@ -248,6 +263,13 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
                   {postingCandidates.map((p) => {
                     const readiness = evaluateMlbPostingReadiness(p);
                     const qual = getPlayerPostingQualification(p);
+                    const isNegotiating = activePostingPlayerIds.has(p.id);
+                    const isSignedThisSeason = signedPostingPlayerIds.has(p.id);
+                    const canSubmitNow =
+                      readiness.eligible &&
+                      !p.postedThisYear &&
+                      !isNegotiating &&
+                      !isSignedThisSeason;
                     return (
                       <tr key={p.id} title={readiness.reason}>
                         <td className="py-1.5 px-3 font-semibold">
@@ -261,7 +283,7 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
                           <span className="text-[11px] font-mono-stats font-normal text-slate-400">
                             ({p.age}세)
                           </span>
-                          {p.postingRequested && !p.postedThisYear && (
+                          {p.postingRequested && !p.postedThisYear && !isNegotiating && (
                             <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-600 text-white">
                               포스팅 요청
                             </span>
@@ -292,7 +314,7 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
                           <span className="text-[10px] text-slate-500 ml-1">
                             · 연령 {readiness.ageSuitability}
                           </span>
-                          {readiness.eligible && (
+                          {canSubmitNow && (
                             <span className="text-[11px] text-slate-400 ml-1 font-mono-stats">
                               ({readiness.acceptanceChancePct}%)
                             </span>
@@ -309,18 +331,24 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
                         <td className="py-1.5 px-3 text-right">
                           <button
                             type="button"
-                            disabled={!readiness.eligible}
+                            disabled={!canSubmitNow}
                             onClick={() => handleSubmitPosting(p.id)}
                             className={`px-2.5 py-1 rounded font-semibold disabled:opacity-30 ${
-                              readiness.tier === '부적합' && readiness.eligible
+                              readiness.tier === '부적합' && canSubmitNow
                                 ? 'border border-red-400 text-red-600 dark:text-red-400'
                                 : 'bg-orange-600 text-white'
                             }`}
                           >
-                            {!readiness.eligible
+                            {isNegotiating
+                              ? '협상 진행중'
+                              : isSignedThisSeason
+                              ? '계약 완료'
+                              : !canSubmitNow
                               ? !qual.meetsSevenSeasonRule
                                 ? '7시즌 미만'
-                                : '재신청 제한'
+                                : p.postingBlockedUntilNextNov
+                                ? '재신청 제한'
+                                : '공시 완료'
                               : readiness.tier === '부적합'
                               ? '도전 공시'
                               : '포스팅 공시'}
@@ -420,6 +448,16 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
                           {rec.fundsClaimedToCash ? (
                             <span className="font-mono-stats font-bold text-slate-500">
                               구단 자금 편입 완료 (+{(rec.convertedCashBillion ?? estimatedKrwBillion).toFixed(2)}억 원)
+                            </span>
+                          ) : career.postingRecords.some(
+                              (other) =>
+                                other.id !== rec.id &&
+                                other.playerId === rec.playerId &&
+                                other.fundsClaimedToCash &&
+                                (other.requestedDate?.slice(0, 4) ?? '') === (rec.requestedDate?.slice(0, 4) ?? '')
+                            ) ? (
+                            <span className="font-mono-stats font-bold text-slate-400">
+                              동일 선수 이적료 기정산 (중복 수령 불가)
                             </span>
                           ) : (
                             <button
