@@ -879,48 +879,64 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
             </div>
 
             <div className="max-h-[540px] overflow-y-auto overscroll-contain divide-y divide-slate-100 dark:divide-slate-800/80 border border-slate-200/80 dark:border-slate-800 rounded-lg">
-              {filteredKboPlayers.slice(0, 120).map((p) => {
-                const active = selectedPlayerId === p.id;
-                const edited = isPlayerEdited(p.id);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleSelectKboPlayer(p)}
-                    className={`w-full px-2.5 py-2 text-left flex items-center justify-between gap-2 text-xs transition-colors ${
-                      active
-                        ? 'team-accent-soft font-bold'
-                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <TeamLogo teamId={p.teamId} size="xs" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold truncate">{p.name}</span>
-                          {p.uniformNumber !== undefined && (
-                            <span className="text-[10px] font-mono-stats text-slate-400">#{p.uniformNumber}</span>
-                          )}
-                          {edited && (
-                            <span className="px-1 py-0.2 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[9px] font-extrabold">
-                              수정됨
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                          {KBO_TEAMS[p.teamId].shortName} · {formatCompactPlayerPosition(p, 1)}
-                          {p.role === '투수' && p.pitchRole ? `(${p.pitchRole})` : ''} ·{' '}
-                          {isMilitaryServing(p.militaryStatus) ? '상무복무' : p.rosterTier} · {p.age}세
+              {(() => {
+                const visibleList = filteredKboPlayers.slice(0, 120);
+                const nameFreq = new Map<string, number>();
+                for (const pl of visibleList) {
+                  nameFreq.set(pl.name, (nameFreq.get(pl.name) ?? 0) + 1);
+                }
+                return visibleList.map((p) => {
+                  const active = selectedPlayerId === p.id;
+                  const edited = isPlayerEdited(p.id);
+                  const isHomonym = (nameFreq.get(p.name) ?? 0) > 1;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleSelectKboPlayer(p)}
+                      className={`w-full px-2.5 py-2 text-left flex items-center justify-between gap-2 text-xs transition-colors ${
+                        active
+                          ? 'team-accent-soft font-bold'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <TeamLogo teamId={p.teamId} size="xs" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold truncate">{p.name}</span>
+                            {p.uniformNumber !== undefined && (
+                              <span className="text-[10px] font-mono-stats text-slate-400">#{p.uniformNumber}</span>
+                            )}
+                            {isHomonym && (
+                              <span
+                                title={`동명이인 구분 ID: ${p.id}`}
+                                className="px-1 py-0.2 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[9px] font-bold shrink-0"
+                              >
+                                {p.age}세
+                              </span>
+                            )}
+                            {edited && (
+                              <span className="px-1 py-0.2 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[9px] font-extrabold">
+                                수정됨
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            {KBO_TEAMS[p.teamId].shortName} · {formatCompactPlayerPosition(p, 1)}
+                            {p.role === '투수' && p.pitchRole ? `(${p.pitchRole})` : ''} ·{' '}
+                            {isMilitaryServing(p.militaryStatus) ? '상무복무' : p.rosterTier} · {p.age}세
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <span className="font-mono-stats text-[11px] font-bold shrink-0">
-                      {p.ability}
-                      <span className="text-slate-400 font-normal">/{p.potential}</span>
-                    </span>
-                  </button>
-                );
-              })}
+                      <span className="font-mono-stats text-[11px] font-bold shrink-0">
+                        {p.ability}
+                        <span className="text-slate-400 font-normal">/{p.potential}</span>
+                      </span>
+                    </button>
+                  );
+                });
+              })()}
 
               {filteredOverseasPlayers.map((ov) => {
                 const active = selectedOverseasId === ov.permanentId;

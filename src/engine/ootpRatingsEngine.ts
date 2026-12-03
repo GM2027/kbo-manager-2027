@@ -1,4 +1,8 @@
-import { REAL_KBO_BATTER_PROFILES, REAL_KBO_PITCHER_PROFILES } from '../data/kboRealMetrics';
+import {
+  REAL_KBO_BATTER_PROFILES,
+  REAL_KBO_PITCHER_PROFILES,
+  REAL_KBO_PLAYER_TOOL_OVERRIDES,
+} from '../data/kboRealMetrics';
 import {
   CareerPitcherStats,
   CareerSave,
@@ -1226,6 +1230,109 @@ function alignOotpPitcherToTarget(
   }
 }
 
+function applyRealKboToolOverridesInPlace(p: Player, o: OotpPlayerRatings): void {
+  if (p.role !== '타자') return;
+
+  // 1) 리그 공통: 젊은 중견수·유격수·2루수(만 25세 이하)가 일반 추정치로 주력 50대에 머물지 않도록 현실적 운동능력 하한 보정
+  if (p.age <= 25) {
+    if (p.position === 'CF' || p.position === 'SS') {
+      if (o.baserunning.speed < 66) o.baserunning.speed = 66;
+      if (o.baserunning.stealAbility < 58) o.baserunning.stealAbility = 58;
+    } else if (p.position === '2B') {
+      if (o.baserunning.speed < 62) o.baserunning.speed = 62;
+    }
+  }
+
+  // 2) 실존 KBO 선수 스카우팅 리포트 기반 주력·수비·포지션 현실화 보정 (나이 가드로 동명이인 충돌 차단)
+  const ov = REAL_KBO_PLAYER_TOOL_OVERRIDES[p.name];
+  if (!ov) return;
+  if (ov.minAge !== undefined && p.age < ov.minAge) return;
+  if (ov.maxAge !== undefined && p.age > ov.maxAge) return;
+
+  if (ov.position && p.name === '정현창' && p.position === '3B' && p.secondaryPositions?.includes('1B')) {
+    p.position = ov.position;
+    if (ov.secondaryPositions) p.secondaryPositions = [...ov.secondaryPositions];
+    if (ov.positionProficiency) {
+      p.positionProficiency = { ...(p.positionProficiency ?? {}), ...ov.positionProficiency };
+    }
+  } else if (ov.positionProficiency) {
+    p.positionProficiency = { ...(p.positionProficiency ?? {}) };
+    for (const [posKey, profVal] of Object.entries(ov.positionProficiency)) {
+      const pk = posKey as Position;
+      if (typeof profVal === 'number') {
+        if (pk === '1B' && ov.position === 'SS') {
+          p.positionProficiency[pk] = Math.min(p.positionProficiency[pk] ?? profVal, profVal);
+        } else {
+          p.positionProficiency[pk] = Math.max(p.positionProficiency[pk] ?? 0, profVal);
+        }
+      }
+    }
+  }
+
+  if (ov.speed !== undefined) o.baserunning.speed = Math.max(o.baserunning.speed, ov.speed);
+  if (ov.stealAbility !== undefined) {
+    o.baserunning.stealAbility = Math.max(o.baserunning.stealAbility, ov.stealAbility);
+  }
+  if (ov.stealTendency !== undefined) {
+    o.baserunning.stealTendency = Math.max(o.baserunning.stealTendency, ov.stealTendency);
+  }
+  if (ov.baserunningIQ !== undefined) {
+    o.baserunning.baserunning = Math.max(o.baserunning.baserunning, ov.baserunningIQ);
+  }
+  if (ov.outfieldRange !== undefined) {
+    o.defense.outfieldRange = Math.max(o.defense.outfieldRange, ov.outfieldRange);
+  }
+  if (ov.outfieldError !== undefined) {
+    o.defense.outfieldError = Math.max(o.defense.outfieldError, ov.outfieldError);
+  }
+  if (ov.outfieldArm !== undefined) {
+    o.defense.outfieldArm = Math.max(o.defense.outfieldArm, ov.outfieldArm);
+  }
+  if (ov.infieldRange !== undefined) {
+    o.defense.infieldRange = Math.max(o.defense.infieldRange, ov.infieldRange);
+  }
+  if (ov.infieldError !== undefined) {
+    o.defense.infieldError = Math.max(o.defense.infieldError, ov.infieldError);
+  }
+  if (ov.infieldArm !== undefined) {
+    o.defense.infieldArm = Math.max(o.defense.infieldArm, ov.infieldArm);
+  }
+  if (ov.turnDP !== undefined) {
+    o.defense.turnDP = Math.max(o.defense.turnDP, ov.turnDP);
+  }
+
+  // 레거시 v18Ratings.batting 표시 수치도 동기화 (원본 캐시 객체 오염 방지를 위해 반드시 새 객체로 복사)
+  if (p.v18Ratings?.batting) {
+    const nextBat = {
+      ...p.v18Ratings.batting,
+      speed: o.baserunning.speed,
+      steal_production: rInt(
+        o.baserunning.stealAbility * 0.65 + o.baserunning.stealTendency * 0.35,
+        20,
+        99
+      ),
+    };
+    const isOf = ['LF', 'CF', 'RF'].includes(p.position);
+    const isIf = ['1B', '2B', '3B', 'SS'].includes(p.position);
+    if (isOf) {
+      nextBat.fielding = rInt(
+        o.defense.outfieldRange * 0.62 + o.defense.outfieldError * 0.38,
+        25,
+        99
+      );
+      nextBat.arm = o.defense.outfieldArm;
+    } else if (isIf) {
+      nextBat.fielding = rInt(
+        o.defense.infieldRange * 0.52 + o.defense.infieldError * 0.33 + o.defense.turnDP * 0.15,
+        25,
+        99
+      );
+      nextBat.arm = o.defense.infieldArm;
+    }
+    p.v18Ratings = { ...p.v18Ratings, batting: nextBat };
+  }
+}
+
 /**
  * 단일 선수 OOTP 세부 능력치 보장 (없으면 생성 후 기존 레거시 필드와 동기화)
  */
@@ -1233,6 +1340,7 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
   const missingTwoWayHalf = Boolean(p.isTwoWay && (!p.ootpRatings?.batting || !p.ootpRatings?.pitching));
   if (!p.ootpRatings || p.ootpRatings.version !== 1 || missingTwoWayHalf) {
     p.ootpRatings = buildOotpRatingsForPlayer(p);
+    applyRealKboToolOverridesInPlace(p, p.ootpRatings);
     syncLegacyRatingsFromOotpInPlace(p, true);
   } else {
     // 보직 적합도 최신화 및 cur <= pot 불변식 검증
@@ -1257,10 +1365,13 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
       if (bullpenStaminaCap !== null && pt.stamina > bullpenStaminaCap) {
         pt.stamina = bullpenStaminaCap;
         if (p.v18Ratings?.pitching) {
-          p.v18Ratings.pitching.stamina_proxy = Math.min(
-            p.v18Ratings.pitching.stamina_proxy,
-            bullpenStaminaCap
-          );
+          p.v18Ratings = {
+            ...p.v18Ratings,
+            pitching: {
+              ...p.v18Ratings.pitching,
+              stamina_proxy: Math.min(p.v18Ratings.pitching.stamina_proxy, bullpenStaminaCap),
+            },
+          };
         }
       }
       const fit = evaluatePitcherRoleFit(pt, roleCtx);
@@ -1273,6 +1384,7 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
         b[k].cur = rInt(b[k].cur, 1, 100);
         b[k].pot = rInt(Math.max(b[k].cur, b[k].pot), b[k].cur, 100);
       }
+      applyRealKboToolOverridesInPlace(p, p.ootpRatings);
     }
   }
   return p.ootpRatings;

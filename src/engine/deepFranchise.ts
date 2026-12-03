@@ -1971,10 +1971,20 @@ export function evaluatePlayerContractAcceptance(
     fairTotalBillion * agent.greedFactor * diff.agentSelectivity * awardDemand.multiplier;
   const moneyRatio = offerTotalBillion / Math.max(1, requiredTotal);
 
-  // 정상급/초특급 프랜차이즈 선수의 비현실적 저가 후려치기 제안 원천 거절 (우승권·충성도 보너스로 저가 수락 불가)
+  // 정상급/초특급/일반 FA 선수의 비현실적 저가 후려치기 제안 원천 거절 (우승권·충성도 보너스로 저가 수락 불가)
   const isTopStar = player.ability >= 84 || fairTotalBillion >= 110;
   const isCoreStarter = player.ability >= 78 || fairTotalBillion >= 40;
-  const hardMoneyFloorRatio = isTopStar ? 0.86 : isCoreStarter ? 0.78 : 0.65;
+  const hardMoneyFloorRatio = isTopStar ? 0.88 : isCoreStarter ? 0.84 : 0.80;
+  const isOfficialFaMarketPlayer =
+    !player.releasedAfter2026 &&
+    (player.rosterTier === 'FA' || Boolean(player.contract.isFAEligible));
+  const offerAav = offerTotalBillion / Math.max(1, offerYears);
+  if (isOfficialFaMarketPlayer && offerAav < 1.35) {
+    return {
+      accepted: false,
+      reason: `[${agent.agency} ${agent.name} · ${agent.persona}] KBO 공식 FA 시장 최저 기준(연평균 1.4억 원 이상)에 크게 미달하는 제안(${offerYears}년 ${offerTotalBillion.toFixed(1)}억)은 수락할 수 없습니다.`,
+    };
+  }
   if (offerTotalBillion < fairTotalBillion * hardMoneyFloorRatio) {
     return {
       accepted: false,
@@ -2564,8 +2574,20 @@ export function computePlayerSalaryDemand(p: Player): number {
     }
   }
   const baseTarget = Math.max(0.35, cur * perfFactor * agent.greedFactor);
-  const floorByAbility = p.ability >= 85 ? 5.5 : p.ability >= 80 ? 3.2 : p.ability >= 75 ? 1.5 : 0.4;
-  return Number(Math.max(floorByAbility, Math.min(25, baseTarget)).toFixed(2));
+  const floorByAbility =
+    p.ability >= 85
+      ? 6.5
+      : p.ability >= 80
+      ? 3.8
+      : p.ability >= 75
+      ? 2.0
+      : p.ability >= 70
+      ? 1.1
+      : p.ability >= 65
+      ? 0.65
+      : 0.35;
+  const veteranPrevFloor = cur >= 1.0 && p.ability >= 68 ? cur * 0.78 : 0;
+  return Number(Math.max(floorByAbility, veteranPrevFloor, Math.min(25, baseTarget)).toFixed(2));
 }
 
 export function negotiateDomesticSalary(

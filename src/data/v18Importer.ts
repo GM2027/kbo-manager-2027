@@ -422,6 +422,21 @@ const REAL_KBO_2027_POSITION_OVERRIDES: Record<
     secondaryPositions: ['LF', '1B'],
     positionProficiency: { DH: 94, LF: 72, '1B': 66 },
   },
+  'KIA::정현창': {
+    position: 'SS',
+    secondaryPositions: ['2B', '3B'],
+    positionProficiency: { SS: 84, '2B': 82, '3B': 78, '1B': 30, DH: 82 },
+  },
+  'KIA::김호령': {
+    position: 'CF',
+    secondaryPositions: ['LF', 'RF'],
+    positionProficiency: { CF: 96, LF: 88, RF: 86, DH: 84 },
+  },
+  'KIA::박재현': {
+    position: 'CF',
+    secondaryPositions: ['LF', 'RF'],
+    positionProficiency: { CF: 86, LF: 80, RF: 78, DH: 86 },
+  },
 };
 
 function findVerifiedPositionOverride(teamId: TeamId, name: string) {

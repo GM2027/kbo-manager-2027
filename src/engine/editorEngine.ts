@@ -347,18 +347,27 @@ export function validatePlayerEditorDraft(
     errors.push('전역 예정일 형식이 올바르지 않습니다 (YYYY-MM-DD).');
   }
 
-  // Duplicate active player collision check
+  // 동명이인 안내 (KBO 실존 동명이인 예: KIA 김선빈 2명, KIA 김현수 2명, SSG 김민준 2명 등의 정상 편집을 차단하지 않음)
   const normName = trimmedName.replace(/\s+/g, '');
+  const origNormName = original.name.replace(/\s+/g, '');
   const dup = Object.values(career.players).find(
     (other) =>
       other.id !== original.id &&
       other.rosterTier !== '은퇴' &&
       other.name.replace(/\s+/g, '') === normName &&
       ((draft.birthDate && other.birthDate && other.birthDate === draft.birthDate) ||
-        (other.teamId === draft.teamId && other.role === draft.role && !draft.birthDate))
+        (other.teamId === draft.teamId && other.role === draft.role))
   );
   if (dup) {
-    errors.push(`동일 선수 중복 등록 감지: ${KBO_TEAMS[dup.teamId].shortName} ${dup.name} (${dup.id})`);
+    if (normName !== origNormName && draft.birthDate && dup.birthDate && dup.birthDate === draft.birthDate) {
+      warnings.push(
+        `동명이인·동일 생년월일 선수(${KBO_TEAMS[dup.teamId].shortName} ${dup.name} · ${dup.age}세)가 존재합니다. 별도 고유 ID로 저장됩니다.`
+      );
+    } else {
+      warnings.push(
+        `동명이인 선수(${KBO_TEAMS[dup.teamId].shortName} ${dup.name} · ${dup.age}세 · ${dup.rosterTier})가 리그에 존재합니다 — 선택한 선수(${original.id})만 개별 수정됩니다.`
+      );
+    }
   }
 
   // Uniform number warning (auto-handled safely)

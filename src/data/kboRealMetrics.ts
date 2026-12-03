@@ -803,4 +803,250 @@ export const REAL_KBO_BATTER_PROFILES: Record<string, RealBatterStatcastProfile>
     hardHitPct: 47.6,
     sprintSpeedMs: 8.2,
   },
+  박재현: {
+    bats: '좌타',
+    sprayTendency: '스프레이',
+    avgExitVelocityKmh: 138.6,
+    maxExitVelocityKmh: 165.4,
+    launchAngleDeg: 10.2,
+    barrelPct: 4.5,
+    hardHitPct: 33.8,
+    sprintSpeedMs: 9.0,
+  },
+  김호령: {
+    bats: '우타',
+    sprayTendency: '스프레이',
+    avgExitVelocityKmh: 141.2,
+    maxExitVelocityKmh: 169.5,
+    launchAngleDeg: 12.1,
+    barrelPct: 6.2,
+    hardHitPct: 37.5,
+    sprintSpeedMs: 8.8,
+  },
+  정현창: {
+    bats: '좌타',
+    sprayTendency: '스프레이',
+    avgExitVelocityKmh: 137.4,
+    maxExitVelocityKmh: 163.8,
+    launchAngleDeg: 10.8,
+    barrelPct: 4.0,
+    hardHitPct: 32.5,
+    sprintSpeedMs: 8.5,
+  },
+};
+
+export interface RealKboPlayerToolOverride {
+  minAge?: number;
+  maxAge?: number;
+  position?: 'C' | '1B' | '2B' | '3B' | 'SS' | 'LF' | 'CF' | 'RF' | 'DH';
+  secondaryPositions?: Array<'C' | '1B' | '2B' | '3B' | 'SS' | 'LF' | 'CF' | 'RF' | 'DH'>;
+  positionProficiency?: Partial<Record<'C' | '1B' | '2B' | '3B' | 'SS' | 'LF' | 'CF' | 'RF' | 'DH', number>>;
+  speed?: number;
+  stealAbility?: number;
+  stealTendency?: number;
+  baserunningIQ?: number;
+  outfieldRange?: number;
+  outfieldError?: number;
+  outfieldArm?: number;
+  infieldRange?: number;
+  infieldError?: number;
+  infieldArm?: number;
+  turnDP?: number;
+}
+
+/**
+ * 실제 KBO 스카우팅 리포트 기반 대표 주력·수비·포지션 현실화 보정 테이블
+ * - 기존 v18 추정치에서 과소평가된 준족 외야수·수비 요정·중앙 내야 유망주 보정 (기존 세이브 자동 반영)
+ */
+export const REAL_KBO_PLAYER_TOOL_OVERRIDES: Record<string, RealKboPlayerToolOverride> = {
+  박재현: {
+    maxAge: 26,
+    position: 'CF',
+    secondaryPositions: ['LF', 'RF'],
+    positionProficiency: { CF: 86, LF: 80, RF: 78, DH: 86 },
+    speed: 85,
+    stealAbility: 81,
+    stealTendency: 80,
+    baserunningIQ: 76,
+    outfieldRange: 80,
+    outfieldError: 76,
+    outfieldArm: 74,
+  },
+  김호령: {
+    minAge: 28,
+    position: 'CF',
+    secondaryPositions: ['LF', 'RF'],
+    positionProficiency: { CF: 96, LF: 88, RF: 86, DH: 84 },
+    speed: 82,
+    stealAbility: 76,
+    stealTendency: 72,
+    baserunningIQ: 82,
+    outfieldRange: 92,
+    outfieldError: 90,
+    outfieldArm: 82,
+  },
+  정현창: {
+    maxAge: 26,
+    position: 'SS',
+    secondaryPositions: ['2B', '3B'],
+    positionProficiency: { SS: 84, '2B': 82, '3B': 78, '1B': 30, DH: 82 },
+    speed: 76,
+    stealAbility: 70,
+    stealTendency: 66,
+    baserunningIQ: 72,
+    infieldRange: 77,
+    infieldError: 73,
+    infieldArm: 75,
+    turnDP: 75,
+  },
+  박해민: {
+    minAge: 30,
+    speed: 86,
+    stealAbility: 86,
+    stealTendency: 84,
+    baserunningIQ: 88,
+    outfieldRange: 93,
+    outfieldError: 90,
+    outfieldArm: 80,
+  },
+  신민재: {
+    speed: 88,
+    stealAbility: 86,
+    stealTendency: 84,
+    baserunningIQ: 82,
+    infieldRange: 85,
+    infieldError: 82,
+    turnDP: 84,
+  },
+  정수빈: {
+    minAge: 30,
+    speed: 84,
+    stealAbility: 82,
+    stealTendency: 78,
+    baserunningIQ: 86,
+    outfieldRange: 92,
+    outfieldError: 90,
+    outfieldArm: 80,
+  },
+  조수행: {
+    speed: 93,
+    stealAbility: 92,
+    stealTendency: 92,
+    baserunningIQ: 84,
+    outfieldRange: 86,
+    outfieldError: 82,
+  },
+  박찬호: {
+    minAge: 26,
+    speed: 85,
+    stealAbility: 84,
+    stealTendency: 80,
+    baserunningIQ: 82,
+    infieldRange: 88,
+    infieldError: 84,
+    infieldArm: 84,
+    turnDP: 84,
+  },
+  김도영: {
+    maxAge: 28,
+    speed: 92,
+    stealAbility: 88,
+    stealTendency: 84,
+    baserunningIQ: 84,
+    infieldArm: 84,
+  },
+  김지찬: {
+    speed: 91,
+    stealAbility: 88,
+    stealTendency: 84,
+    baserunningIQ: 84,
+    outfieldRange: 84,
+    outfieldError: 80,
+  },
+  김성윤: {
+    speed: 89,
+    stealAbility: 86,
+    stealTendency: 82,
+    baserunningIQ: 82,
+    outfieldRange: 86,
+    outfieldError: 84,
+    outfieldArm: 82,
+  },
+  배정대: {
+    speed: 82,
+    stealAbility: 76,
+    outfieldRange: 89,
+    outfieldError: 87,
+    outfieldArm: 82,
+  },
+  심우준: {
+    speed: 86,
+    stealAbility: 84,
+    stealTendency: 82,
+    infieldRange: 88,
+    infieldError: 84,
+    infieldArm: 84,
+    turnDP: 84,
+  },
+  이원석: {
+    maxAge: 32,
+    speed: 87,
+    stealAbility: 84,
+    stealTendency: 82,
+    outfieldRange: 83,
+    outfieldError: 80,
+  },
+  최지훈: {
+    speed: 88,
+    stealAbility: 86,
+    stealTendency: 82,
+    baserunningIQ: 84,
+    outfieldRange: 90,
+    outfieldError: 88,
+    outfieldArm: 80,
+  },
+  박성한: {
+    speed: 78,
+    infieldRange: 85,
+    infieldError: 84,
+    infieldArm: 83,
+    turnDP: 84,
+  },
+  황성빈: {
+    speed: 92,
+    stealAbility: 90,
+    stealTendency: 90,
+    baserunningIQ: 82,
+    outfieldRange: 84,
+    outfieldError: 80,
+  },
+  윤동희: {
+    speed: 80,
+    outfieldRange: 82,
+    outfieldError: 81,
+    outfieldArm: 86,
+  },
+  김주원: {
+    speed: 84,
+    stealAbility: 82,
+    infieldRange: 84,
+    infieldArm: 86,
+    turnDP: 82,
+  },
+  최원준: {
+    minAge: 25,
+    speed: 84,
+    stealAbility: 80,
+    outfieldRange: 82,
+    outfieldError: 80,
+    outfieldArm: 82,
+  },
+  이주형: {
+    maxAge: 30,
+    speed: 85,
+    stealAbility: 80,
+    outfieldRange: 82,
+    outfieldError: 80,
+    outfieldArm: 80,
+  },
 };

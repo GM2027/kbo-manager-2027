@@ -3189,11 +3189,22 @@ export function applyRealPlayerMetadataAndNumbers(
     }
   }
 
-  // 2) Apply realistic ages & realistic multi-year contracts (only during initial setup; never clobber in-game mutations)
+  // 2) Apply realistic ages & realistic multi-year contracts (only during initial setup; never clobber in-game mutations or young rookie homonyms)
   if (!options.preserveExistingContractsAndAges) {
   for (const p of Object.values(players)) {
+    const isYoungDraftOrDevRookie =
+      p.id.startsWith('D2027-') ||
+      p.id.startsWith('dev-') ||
+      Boolean(p.rookieInfo) ||
+      p.rosterTier === '육성';
     const realAge = REAL_KBO_PLAYER_AGES[p.teamId]?.[p.name];
-    if (realAge !== undefined && !(options.preserveHanwhaMasterContracts && p.teamId === '한화')) {
+    const isHomonymAgeMismatch =
+      realAge !== undefined && (isYoungDraftOrDevRookie || Math.abs((p.age ?? realAge) - realAge) >= 6);
+    if (
+      realAge !== undefined &&
+      !isHomonymAgeMismatch &&
+      !(options.preserveHanwhaMasterContracts && p.teamId === '한화')
+    ) {
       p.age = realAge;
       const realSy = REAL_KBO_2026_SERVICE_YEARS[p.name];
       if (realSy !== undefined) {
@@ -3209,7 +3220,8 @@ export function applyRealPlayerMetadataAndNumbers(
     }
 
     const contractOverride = REAL_KBO_CONTRACTS[p.teamId]?.[p.name];
-    if (contractOverride) {
+    // 신인·육성 동명이인(예: KIA 19세 신인 김선빈 D2027-043)이 37세 베테랑 김선빈의 3년 30억 FA 계약을 오상속하지 않도록 차단
+    if (contractOverride && !isHomonymAgeMismatch && !isYoungDraftOrDevRookie) {
       if (options.preserveHanwhaMasterContracts && p.teamId === '한화') {
         // Keep v4.60.30 master contract status intact, only enrich years/note where already multi-year or unconfirmed
         if (p.contract.status === '미확인' || p.name === '류현진') {

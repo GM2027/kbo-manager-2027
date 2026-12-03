@@ -398,7 +398,11 @@ export function evaluateFaGradeAndComp(
       : 'C');
   const grade = resolveKboFaGradeWithExceptions(p, rawGrade, career.season).grade;
   const minSal = career.season >= 2027 ? 0.33 : 0.3;
-  const prevSal = Math.max(minSal, p.previousAnnualSalary ?? p.contract.annualSalary ?? 1.0);
+  const prevSal = Math.max(
+    minSal,
+    p.previousAnnualSalary ?? 0,
+    p.contract.currency === 'KRW' ? p.contract.annualSalary ?? 0 : 0
+  );
   const protectionLimit = grade === 'A' ? 20 : grade === 'B' ? 25 : 0;
   const cashCompBillion = Number(
     (grade === 'A' ? prevSal * 2.0 : grade === 'B' ? prevSal * 1.0 : prevSal * 1.5).toFixed(2)
@@ -428,15 +432,15 @@ export function evaluateFaGradeAndComp(
   );
   const ageMult =
     p.age >= 39
-      ? 0.30
+      ? 0.52
       : p.age >= 38
-      ? 0.36
+      ? 0.58
       : p.age >= 36
-      ? 0.50
+      ? 0.68
       : p.age >= 34
-      ? 0.69
+      ? 0.80
       : p.age >= 32
-      ? 0.87
+      ? 0.90
       : p.age >= 30
       ? 1.0
       : 1.06;
@@ -572,6 +576,29 @@ export function evaluateFaGradeAndComp(
     );
   }
 
+  // KBO 공식 FA(8시즌 이상 1군 자격, 방출 자유계약 제외) 현실 최저 연평균 하한선 — 2년 1억 등 비현실적 헐값 계약 원천 방지
+  const isOfficialKboFa = !p.releasedAfter2026;
+  const abilityFaAnnualFloor = !isOfficialKboFa
+    ? minSal + 0.15
+    : p.ability >= 82
+    ? 9.5
+    : p.ability >= 78
+    ? 6.2
+    : p.ability >= 75
+    ? 4.4
+    : p.ability >= 71
+    ? 3.0
+    : p.ability >= 67
+    ? 2.2
+    : 1.6;
+  const prevSalFaFloor = isOfficialKboFa
+    ? Math.min(13.0, prevSal * (p.age >= 37 ? 0.65 : p.age >= 35 ? 0.72 : 0.85))
+    : minSal + 0.15;
+  const faAnnualFloor = Math.max(abilityFaAnnualFloor, prevSalFaFloor);
+  if (!isMegaFranchise) {
+    adjustedAnnual = Math.max(adjustedAnnual, faAnnualFloor);
+  }
+
   // 예상치 못한 스타 각성 활약에 따른 FA 연봉 요구액 가산 반영
   const breakoutFaBoost = getBreakoutSalaryDemandBoostPct(p);
   if (breakoutFaBoost > 0) {
@@ -582,28 +609,36 @@ export function evaluateFaGradeAndComp(
   const elderlyOrBackupCap: number | null =
     !isMegaFranchise && p.age >= 38
       ? p.ability >= 84
-        ? 26
-        : 10
+        ? 30
+        : p.ability >= 76
+        ? 16
+        : 12
       : !isMegaFranchise && p.age >= 36
       ? p.ability >= 82
-        ? 34
+        ? 38
+        : p.ability >= 75
+        ? 24
         : 16
       : !isMegaFranchise && p.age >= 34
       ? p.ability >= 83
-        ? 60
-        : 30
+        ? 62
+        : 34
       : tierLabel === '백업·유틸'
-      ? 12
+      ? 16
       : null;
 
-  const rawBaseTotal = Math.max(Math.max(0.6, minSal * fairYears), adjustedAnnual * fairYears);
+  const minTotalFloor = isOfficialKboFa
+    ? Number(Math.max(1.6 * fairYears, faAnnualFloor * fairYears * 0.88).toFixed(1))
+    : Math.max(0.6, minSal * fairYears);
+  const rawBaseTotal = Math.max(minTotalFloor, adjustedAnnual * fairYears);
   const baseTotalBillion = Number(
     (elderlyOrBackupCap !== null ? Math.min(rawBaseTotal, elderlyOrBackupCap) : rawBaseTotal).toFixed(1)
   );
 
   // 6) 실시간 시장 수요(경쟁 구단 수 상승) 및 장기 미계약(라운드 경과 시 점진적 하락) 반영
+  const faCycleSeasonForNeg = getFaMarketCycleSeason(career);
   const neg =
-    career.faCompetition?.season === career.season
+    career.faCompetition?.season === faCycleSeasonForNeg
       ? career.faCompetition.negotiations[p.id]
       : undefined;
   const competingClubCount = neg
@@ -649,7 +684,7 @@ export function evaluateFaGradeAndComp(
       : 0;
   const marketDemandMult = Number(clamp(1 + competitionBoost - unclaimedDecay, 0.74, 1.26).toFixed(3));
 
-  const rawFairTotal = Math.max(Math.max(0.5, minSal * fairYears), baseTotalBillion * marketDemandMult);
+  const rawFairTotal = Math.max(minTotalFloor, baseTotalBillion * marketDemandMult);
   const fairTotalBillion = Number(
     (elderlyOrBackupCap !== null ? Math.min(rawFairTotal, elderlyOrBackupCap * 1.1) : rawFairTotal).toFixed(1)
   );
