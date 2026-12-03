@@ -69,6 +69,7 @@ import {
   acknowledgeChampionEvent,
   convertDevelopmentalPlayer,
   enterNextSeasonOffseason,
+  syncUpcomingSeasonDraftState,
 } from '../engine/transactions';
 import { checkDevelopmentalConversionEligibility } from '../engine/developmentalEngine';
 import { getRookieDraftScheduleInfo } from '../engine/calendarEngine';
@@ -1062,6 +1063,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const draftScheduleInfo = useMemo(() => getRookieDraftScheduleInfo(career), [career]);
   const isRookieDraftOpenLive = draftScheduleInfo.isOpen && !career.draftState.completed;
+
+  // 이전 연도 드래프트가 완료 상태로 남아 있는 세이브도 매년 9월 개막 전에 차기 드래프트 보드를 자동 준비
+  useEffect(() => {
+    if (!career.draftState?.completed || career.draftState.season > career.season) return;
+    const synced = syncUpcomingSeasonDraftState(career);
+    if (synced.upgraded) {
+      onUpdateCareer(synced.nextCareer);
+    }
+  }, [career, onUpdateCareer]);
   const offseasonReadiness = useMemo(() => getOffseason8StepReadiness(career), [career]);
   const isAwardsCeremonyPending = career.pendingAwardsCeremonySeason === career.season;
 

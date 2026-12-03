@@ -1177,7 +1177,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>신인 드래프트</span>
+                    <span>{isRolledOver ? '차기 드래프트 미리보기 (9월 개막)' : '신인 드래프트'}</span>
                   </button>
                 </div>
               </div>

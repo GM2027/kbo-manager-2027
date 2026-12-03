@@ -4,6 +4,7 @@ import path from 'node:path';
 import { getCareerCurrentIsoDate, resolveAgeAtDate } from '../ageEngine';
 import { joinPendingDraftedRookiesInPlace } from '../rookieJoinEngine';
 import { buildPreGameAnalysis } from '../preGameAnalysisEngine';
+import { getRookieDraftScheduleInfo } from '../calendarEngine';
 import {
   ensureVirtualDraftedRookiePortraitsInPlace,
   isVirtualDraftedRookie,
@@ -6043,6 +6044,44 @@ function runAllTests() {
         'Existing save sanitizer must restore primary catcher 양의지 from 1B back to C'
       );
     }
+  }
+
+  // (#69) Annual Rookie Draft must stay locked during winter rolled-over offseason and open every September 15
+  {
+    const septCareer = createNewCareer({ teamId: '한화', gmName: '드래프트일정테스터', seed: 69001 });
+    // Simulate season rollover into next year's winter offseason (e.g., 2028-01-05, draftClassYear=2029)
+    septCareer.season = 2028;
+    septCareer.phase = 'OFFSEASON';
+    septCareer.offseasonRolledOverSeason = 2028;
+    septCareer.currentDate = '2028-01-05';
+    septCareer.draftClassYear = 2029;
+    septCareer.draftState.season = 2029;
+    septCareer.draftState.completed = false;
+
+    const winterInfo = getRookieDraftScheduleInfo(septCareer);
+    assert.equal(winterInfo.scheduledDate, '2028-09-15', '2028 season draft must be scheduled for 2028-09-15');
+    assert.equal(winterInfo.isOpen, false, 'Rolled-over winter offseason (Jan) must NOT unlock September rookie draft');
+    assert.equal(winterInfo.isLockedBeforeDate, true, 'Rolled-over winter offseason must keep rookie draft locked');
+    assert.throws(
+      () => stepNextDraftPick(septCareer),
+      /2028년 9월 15일/,
+      'Engine must block rookie draft picks during rolled-over winter offseason'
+    );
+
+    // Regular season before Sept 15 -> still locked
+    septCareer.phase = 'REGULAR_SEASON';
+    septCareer.offseasonRolledOverSeason = undefined;
+    septCareer.currentDate = '2028-09-14';
+    const preSeptInfo = getRookieDraftScheduleInfo(septCareer);
+    assert.equal(preSeptInfo.isLockedBeforeDate, true, 'Draft must stay locked on 2028-09-14');
+
+    // September 15 -> automatically opens
+    septCareer.currentDate = '2028-09-15';
+    const septOpenInfo = getRookieDraftScheduleInfo(septCareer);
+    assert.equal(septOpenInfo.isOpen, true, 'Draft must open automatically on 2028-09-15');
+    assert.equal(septOpenInfo.isLockedBeforeDate, false, 'Draft must not be locked on 2028-09-15');
+    const afterSeptStep = stepNextDraftPick(septCareer).nextCareer;
+    assert.equal(afterSeptStep.draftState.picks.length, 1, 'Draft pick must succeed on September 15');
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

@@ -45,8 +45,8 @@ function diffIsoDays(fromIso: string, toIso: string): number {
 
 /**
  * KBO 신인 드래프트 공식 개최일(매년 9월 15일) 기준 개막·잠금 판정
- * - 공식 개최일 이전에는 스카우팅·순번 확인만 가능하고 지명(픽 진행)은 잠금 처리
- * - 공식 개최일 도달(또는 포스트시즌·오프시즌 진입) 시 자동 개방
+ * - 새 시즌 전환 직후 겨울 오프시즌(1~3월) 및 정규시즌 9월 15일 이전에는 스카우팅·순번 확인만 가능하고 지명(픽 진행) 잠금
+ * - 매년 9월 15일 도달(또는 당해 시즌 포스트시즌·시즌 종료 오프시즌 미완료 분) 시 자동 개방
  */
 export function getRookieDraftScheduleInfo(career: CareerSave): RookieDraftScheduleInfo {
   const season = career.season;
@@ -56,10 +56,14 @@ export function getRookieDraftScheduleInfo(career: CareerSave): RookieDraftSched
   const isCompleted = Boolean(career.draftState?.completed);
   const isSpecialOnboardingDraft =
     career.phase === 'SPECIAL_DRAFT' && !career.draftCompletedSeasons?.includes(season);
+  // 새 시즌으로 연도가 넘어온 겨울 오프시즌(1~3월)에는 차기 드래프트가 9월 15일까지 잠금 유지되어야 함
+  const isRolledOverPreSeasonOffseason =
+    career.phase === 'OFFSEASON' &&
+    (career.offseasonRolledOverSeason === season || currentDate < `${season}-04-01`);
   const isDateReached =
     currentDate >= scheduledDate ||
-    career.phase === 'POSTSEASON' ||
-    career.phase === 'OFFSEASON';
+    (!isRolledOverPreSeasonOffseason &&
+      (career.phase === 'POSTSEASON' || career.phase === 'OFFSEASON'));
   const daysRemaining = isDateReached ? 0 : Math.max(1, diffIsoDays(currentDate, scheduledDate));
 
   const openingDate = career.schedule?.[0]?.dates?.[0] ?? `${season}-03-27`;

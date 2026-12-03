@@ -3496,11 +3496,16 @@ export function advanceOffseasonStep(
       injectUndraftedUlsanPlayersIntoDraft(next, next.draftState);
       ensureDraftPickProvenanceInPlace(next);
       const r1Order = next.draftState.round1DraftOrder ?? next.draftState.draftOrder;
+      const isRolledOverWinter = next.offseasonRolledOverSeason === next.season;
       pushNews(next, {
-        date: `${next.season}-11-20`,
+        date: isRolledOverWinter ? (next.currentDate ?? `${next.season}-01-20`) : `${next.season}-11-20`,
         category: '이적·계약',
-        headline: `[${nextDraftSeason} 신인 드래프트 개막] ${next.season}시즌 성적 역순 지명 시작 (1R 1순위 ${r1Order[0]})`,
+        headline: isRolledOverWinter
+          ? `[${nextDraftSeason} 신인 드래프트 순번 확정] ${next.season}년 9월 15일 개막 예정 (1R 1순위 ${r1Order[0]})`
+          : `[${nextDraftSeason} 신인 드래프트 개막] ${next.season}시즌 성적 역순 지명 시작 (1R 1순위 ${r1Order[0]})`,
         body: `1R 지명 순서: ${r1Order.map((tid, idx) => `${idx + 1}순위 ${tid}`).join(' → ')}${
+          isRolledOverWinter ? ` / 공식 지명은 ${next.season}년 9월 15일부터 시작됩니다.` : ''
+        }${
           penaltyRes.penaltyNotes.length > 0
             ? ` / 경쟁균형세 제재 반영: ${penaltyRes.penaltyNotes.map((n) => `${n.teamId}(${n.fromPick}→${n.toPick}순위)`).join(', ')}`
             : ''
