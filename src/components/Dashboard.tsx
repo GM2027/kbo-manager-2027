@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   Clock,
   Crown,
+  Flag,
   Flame,
   Globe2,
   Heart,
@@ -27,6 +28,7 @@ import {
   Scale,
   Search,
   Settings,
+  Shield,
   ShieldCheck,
   Sliders,
   Sparkles,
@@ -150,7 +152,10 @@ type NavTab =
   | 'acquisitions'
   | 'draft'
   | 'amateur'
-  | 'hub'
+  | 'futures'
+  | 'national'
+  | 'military'
+  | 'militaryQueue'
   | 'leagueLife'
   | 'history'
   | 'finances'
@@ -174,11 +179,18 @@ type NavGroupId =
   | 'home'
   | 'season'
   | 'squad'
+  | 'analytics'
   | 'frontOffice'
   | 'prospects'
+  | 'amateur'
   | 'leagueOps'
+  | 'futures'
+  | 'national'
+  | 'military'
   | 'records'
-  | 'finances';
+  | 'history'
+  | 'finances'
+  | 'editor';
 
 interface NavSubItem {
   id: NavTab;
@@ -219,14 +231,19 @@ const NAV_GROUPS: NavGroupItem[] = [
   },
   {
     id: 'squad',
-    label: '선수단 · 분석',
+    label: '선수단 · 타순',
     section: '구단 · 경기',
     icon: Users,
     defaultTab: 'roster',
-    tabs: [
-      { id: 'roster', label: '선수단 · 타순 · 육성', icon: Users },
-      { id: 'analytics', label: '데이터 분석센터', icon: BarChart3 },
-    ],
+    tabs: [{ id: 'roster', label: '선수단 · 타순 · 육성', icon: Users }],
+  },
+  {
+    id: 'analytics',
+    label: '데이터 분석센터',
+    section: '구단 · 경기',
+    icon: BarChart3,
+    defaultTab: 'analytics',
+    tabs: [{ id: 'analytics', label: '데이터 분석센터', icon: BarChart3 }],
   },
   {
     id: 'frontOffice',
@@ -242,48 +259,89 @@ const NAV_GROUPS: NavGroupItem[] = [
   },
   {
     id: 'prospects',
-    label: '드래프트 · 해외',
+    label: '드래프트 · 포스팅',
     section: '프런트 · 전력',
     icon: Sparkles,
     defaultTab: 'draft',
-    tabs: [
-      { id: 'draft', label: '드래프트 · 포스팅', icon: Sparkles },
-      { id: 'amateur', label: '아마추어 · 해외파 · 제107조', icon: Globe2 },
-    ],
+    tabs: [{ id: 'draft', label: '드래프트 · 포스팅', icon: Sparkles }],
+  },
+  {
+    id: 'amateur',
+    label: '아마추어 · 해외파',
+    section: '프런트 · 전력',
+    icon: Globe2,
+    defaultTab: 'amateur',
+    tabs: [{ id: 'amateur', label: '아마추어 · 해외파 · 제107조', icon: Globe2 }],
   },
   {
     id: 'leagueOps',
-    label: '뉴스 · 리그운영',
+    label: '뉴스 · 은퇴 · 방출',
     section: '리그 · 관리',
     icon: Newspaper,
     defaultTab: 'news',
     tabs: [
       { id: 'news', label: '뉴스 · 사건 · 면담', icon: Newspaper },
-      { id: 'hub', label: '퓨처스 · 병역 · 국대', icon: Layers },
-      { id: 'leagueLife', label: '은퇴 · 방출 · 군입대', icon: ClipboardCheck },
+      { id: 'leagueLife', label: '은퇴 · 방출 근황', icon: ClipboardCheck },
+    ],
+  },
+  {
+    id: 'futures',
+    label: '퓨처스리그',
+    section: '리그 · 관리',
+    icon: Layers,
+    defaultTab: 'futures',
+    tabs: [{ id: 'futures', label: '퓨처스리그 · 울산 · 올스타', icon: Layers }],
+  },
+  {
+    id: 'national',
+    label: '국가대표',
+    section: '리그 · 관리',
+    icon: Flag,
+    defaultTab: 'national',
+    tabs: [{ id: 'national', label: '국가대표 차출 · 국제대회', icon: Flag }],
+  },
+  {
+    id: 'military',
+    label: '병역 · 군대',
+    section: '리그 · 관리',
+    icon: Shield,
+    defaultTab: 'military',
+    tabs: [
+      { id: 'military', label: '상무 피닉스 · 병역 관리', icon: Shield },
+      { id: 'militaryQueue', label: '군입대 예정자 명단', icon: ClipboardCheck },
     ],
   },
   {
     id: 'records',
-    label: '시상 · 기록실',
+    label: '시상식 · 수상',
     section: '리그 · 관리',
     icon: Trophy,
     defaultTab: 'awards',
-    tabs: [
-      { id: 'awards', label: '시상식 · 수상 · 트로피', icon: Trophy },
-      { id: 'history', label: '역사 · 트로피 · 유니폼 · 규정', icon: BookOpen },
-    ],
+    tabs: [{ id: 'awards', label: '시상식 · 수상 · 트로피', icon: Trophy }],
+  },
+  {
+    id: 'history',
+    label: '역사 · 트로피 · 규정 · 유니폼',
+    section: '리그 · 관리',
+    icon: BookOpen,
+    defaultTab: 'history',
+    tabs: [{ id: 'history', label: '역사 · 트로피 · 규정 · 유니폼', icon: BookOpen }],
   },
   {
     id: 'finances',
-    label: '재정 · 설정',
+    label: '재정 · 시설 · 세이브',
     section: '리그 · 관리',
     icon: Wallet,
     defaultTab: 'finances',
-    tabs: [
-      { id: 'finances', label: '재정 · 시설 · 세이브', icon: Wallet },
-      { id: 'editor', label: '에디터 · 설정', icon: Sliders },
-    ],
+    tabs: [{ id: 'finances', label: '재정 · 시설 · 세이브', icon: Wallet }],
+  },
+  {
+    id: 'editor',
+    label: '에디터 · 설정',
+    section: '리그 · 관리',
+    icon: Sliders,
+    defaultTab: 'editor',
+    tabs: [{ id: 'editor', label: '에디터 · 설정', icon: Sliders }],
   },
 ];
 
@@ -1561,14 +1619,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </nav>
 
-      {/* Main Layout: Compact 8-Group Sidebar + Work Canvas */}
+      {/* Main Layout: Dedicated Left Sidebar + Work Canvas */}
       <div className="flex-1 flex max-w-[1440px] w-full mx-auto">
-        <aside className="hidden lg:flex w-60 shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-3 space-y-3">
+        <aside className="hidden lg:flex w-64 shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-3 space-y-2.5 lg:sticky lg:top-14 lg:max-h-[calc(100vh-3.5rem)] lg:overflow-y-auto">
           {NAV_SECTIONS.map((sec) => {
             const groupsInSec = NAV_GROUPS.filter((g) => g.section === sec);
             return (
-              <div key={sec} className="space-y-1">
-                <div className="px-2.5 text-[10px] font-bold tracking-wider text-slate-400 dark:text-slate-500 uppercase">
+              <div key={sec} className="space-y-0.5">
+                <div className="px-2.5 pb-0.5 text-[10px] font-bold tracking-wider text-slate-400 dark:text-slate-500 uppercase">
                   {sec}
                 </div>
                 {groupsInSec.map((grp) => {
@@ -1581,7 +1639,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       type="button"
                       onClick={() => handleSelectNavGroup(grp)}
                       title={subCount > 1 ? grp.tabs.map((t) => t.label).join(' · ') : grp.label}
-                      className={`w-full px-3 py-2 rounded-md text-xs font-semibold flex items-center justify-between gap-2 transition-all ${
+                      className={`w-full px-3 py-1.5 rounded-md text-xs font-semibold flex items-center justify-between gap-2 transition-all ${
                         active
                           ? 'team-accent-bg kbo-club-nav-active'
                           : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -3175,10 +3233,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
             />
           )}
 
-          {activeTab === 'hub' && (
+          {activeTab === 'futures' && (
             <LeagueHubView
+              key="hub-futures"
               career={career}
-              section="operations"
+              section="futures"
               fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onUpdateCareer={applyCareerUpdate}
               onNotify={handleNotify}
@@ -3186,15 +3245,51 @@ export const Dashboard: React.FC<DashboardProps> = ({
             />
           )}
 
+          {activeTab === 'national' && (
+            <LeagueHubView
+              key="hub-national"
+              career={career}
+              section="national"
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
+              onUpdateCareer={applyCareerUpdate}
+              onNotify={handleNotify}
+              onSelectPlayer={setSelectedPlayerId}
+            />
+          )}
+
+          {activeTab === 'military' && (
+            <LeagueHubView
+              key="hub-military"
+              career={career}
+              section="military"
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
+              onUpdateCareer={applyCareerUpdate}
+              onNotify={handleNotify}
+              onSelectPlayer={setSelectedPlayerId}
+            />
+          )}
+
+          {activeTab === 'militaryQueue' && (
+            <LeagueLifeHubSection
+              key="life-military"
+              career={career}
+              defaultSubTab="military"
+              onSelectPlayer={setSelectedPlayerId}
+            />
+          )}
+
           {activeTab === 'leagueLife' && (
             <LeagueLifeHubSection
+              key="life-retired"
               career={career}
+              defaultSubTab="retired"
               onSelectPlayer={setSelectedPlayerId}
             />
           )}
 
           {activeTab === 'history' && (
             <LeagueHubView
+              key="hub-history"
               career={career}
               section="history"
               onUpdateCareer={applyCareerUpdate}

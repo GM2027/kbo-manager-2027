@@ -60,7 +60,7 @@ import { FuturesTeamLogo, TeamLogo } from './TeamLogo';
 
 interface LeagueHubViewProps {
   career: CareerSave;
-  section?: 'operations' | 'history';
+  section?: 'operations' | 'futures' | 'military' | 'national' | 'history';
   fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
@@ -77,8 +77,29 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
   onNotify,
   onSelectPlayer,
 }) => {
-  const [hubTab, setHubTab] = useState<HubTab>(section === 'history' ? 'history' : 'futures');
-  const effectiveTab: HubTab = section === 'history' ? 'history' : hubTab === 'history' ? 'futures' : hubTab;
+  const defaultTabForSection: HubTab =
+    section === 'history'
+      ? 'history'
+      : section === 'military'
+        ? 'sangmu'
+        : section === 'national'
+          ? 'national'
+          : 'futures';
+  const [hubTab, setHubTab] = useState<HubTab>(defaultTabForSection);
+  const effectiveTab: HubTab =
+    section === 'history'
+      ? 'history'
+      : section === 'military'
+        ? 'sangmu'
+        : section === 'national'
+          ? 'national'
+          : section === 'futures'
+            ? hubTab === 'futures' || hubTab === 'ulsan' || hubTab === 'allstar'
+              ? hubTab
+              : 'futures'
+            : hubTab === 'history'
+              ? 'futures'
+              : hubTab;
   const [selectedRetirePlayerId, setSelectedRetirePlayerId] = useState<string>('');
   const [retireName, setRetireName] = useState('');
   const [retireNum, setRetireNum] = useState('99');
@@ -444,32 +465,58 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
           <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
             {section === 'history' ? (
               <BookOpen className="w-5 h-5 text-orange-600 dark:text-orange-400" />
+            ) : section === 'military' ? (
+              <Shield className="w-5 h-5 text-orange-600 dark:text-orange-400" />
+            ) : section === 'national' ? (
+              <Flag className="w-5 h-5 text-orange-600 dark:text-orange-400" />
             ) : (
               <Layers className="w-5 h-5 text-orange-600 dark:text-orange-400" />
             )}
             {section === 'history'
-              ? '트로피 · KBO 역대 통산 기록 · 영구결번 · 규정'
-              : '퓨처스리그 · 상무 병역 · 국가대표'}
+              ? '역사 · 트로피 · 규정 · 유니폼'
+              : section === 'military'
+                ? '병역 · 상무 피닉스 관리'
+                : section === 'national'
+                  ? '국가대표 차출 · 국제대회'
+                  : section === 'futures'
+                    ? '퓨처스리그 · 울산 웨일즈 · 올스타전'
+                    : '퓨처스리그 · 상무 병역 · 국가대표'}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {section === 'history'
-              ? '역대 한국시리즈 우승 기록, 구단 트로피 진열장, KBO 레전드 통산 기록, 영구결번 지정 및 시즌별 KBO 규정을 확인합니다.'
-              : '2군 퓨처스 북부·남부 순위, 상무 피닉스(1년 6개월) 병역 관리 및 국제대회 국가대표 차출(병역 특례)을 운영합니다.'}
+              ? '역대 한국시리즈 우승 기록, 구단 트로피 진열장, KBO 레전드 통산 기록, 영구결번 지정, 구단 유니폼 및 시즌별 KBO 규정을 확인합니다.'
+              : section === 'military'
+                ? '상무 피닉스(1년 6개월) 입대 신청·복무 현황·전역 일정을 관리합니다.'
+                : section === 'national'
+                  ? 'WBC · 프리미어12 · 아시안게임 등 국제대회 국가대표 차출 및 병역 특례를 운영합니다.'
+                  : section === 'futures'
+                    ? '2군 퓨처스 북부·남부 순위, 퓨처스 개인 기록, 울산 웨일즈 영입 및 KBO 올스타전을 관리합니다.'
+                    : '2군 퓨처스 북부·남부 순위, 상무 피닉스(1년 6개월) 병역 관리 및 국제대회 국가대표 차출(병역 특례)을 운영합니다.'}
           </p>
         </div>
 
-        {section === 'operations' && (
+        {(section === 'operations' || section === 'futures') && (
           <div className="flex flex-wrap gap-1.5">
-            {[
-              { id: 'futures' as const, label: '2군 퓨처스리그' },
-              { id: 'sangmu' as const, label: `상무 피닉스 (${allSangmuServing.length})` },
-              { id: 'ulsan' as const, label: `울산 웨일즈 (${ulsanActiveRoster.length})` },
-              { id: 'national' as const, label: '국가대표 차출' },
-              {
-                id: 'allstar' as const,
-                label: `KBO 올스타전${(career.allStarHistory ?? []).some((a) => a.season === career.season) ? ' ★' : ''}`,
-              },
-            ].map((t) => (
+            {(section === 'futures'
+              ? [
+                  { id: 'futures' as const, label: '2군 퓨처스리그' },
+                  { id: 'ulsan' as const, label: `울산 웨일즈 (${ulsanActiveRoster.length})` },
+                  {
+                    id: 'allstar' as const,
+                    label: `KBO 올스타전${(career.allStarHistory ?? []).some((a) => a.season === career.season) ? ' ★' : ''}`,
+                  },
+                ]
+              : [
+                  { id: 'futures' as const, label: '2군 퓨처스리그' },
+                  { id: 'sangmu' as const, label: `상무 피닉스 (${allSangmuServing.length})` },
+                  { id: 'ulsan' as const, label: `울산 웨일즈 (${ulsanActiveRoster.length})` },
+                  { id: 'national' as const, label: '국가대표 차출' },
+                  {
+                    id: 'allstar' as const,
+                    label: `KBO 올스타전${(career.allStarHistory ?? []).some((a) => a.season === career.season) ? ' ★' : ''}`,
+                  },
+                ]
+            ).map((t) => (
               <button
                 key={t.id}
                 onClick={() => setHubTab(t.id)}
