@@ -79,6 +79,7 @@ import {
   applyOffDayPitcherRecoveryInPlace,
   buildRealisticPitchingPlan,
   evaluatePitcherCompetitionAndRolesInPlace,
+  getLastStartInfo,
   PitcherGamePlan,
   simulateInningByInningPitchingBox,
   updatePitcherWorkloadAfterGameInPlace,
@@ -1203,7 +1204,11 @@ function applyLockedStarterOverride(
   teamId: TeamId,
   plan: PitcherGamePlan,
   lockedStarterId: string,
-  lockedUsageType: PitcherGamePlan['starterUsageType']
+  lockedUsageType: PitcherGamePlan['starterUsageType'],
+  date: string,
+  round: number,
+  prevNextStarterIdx: number,
+  isPostseason: boolean
 ): PitcherGamePlan {
   if (plan.starter.id === lockedStarterId) return plan;
   const lockedSp = career.players[lockedStarterId];
@@ -1218,6 +1223,30 @@ function applyLockedStarterOverride(
   ) {
     return plan;
   }
+  // 직전 경기(또는 더블헤더 1차전)에서 이미 선발 등판한 투수는 잠금 플랜이라도 2경기 연속 선발 차단
+  const lastStart = getLastStartInfo(lockedSp, date, round);
+  if (lastStart.startedImmediatelyBefore) {
+    return plan;
+  }
+
+  // 잠금 선발 적용 시 nextStarterIdx가 잠금 선발 본인에게 멈춰 다음 경기에 2연속 선발되는 오류 방지
+  const tState = career.teams[teamId];
+  if (tState) {
+    const rawRot = tState.rotationOrder
+      .map((id) => career.players[id])
+      .filter((p): p is Player => Boolean(p && p.rosterTier === '1군' && !p.injury));
+    const effRot = isPostseason
+      ? rawRot.slice(0, Math.min(4, Math.max(3, rawRot.length)))
+      : rawRot.slice(0, 5);
+    const lockedIdx = effRot.findIndex((p) => p.id === lockedSp.id);
+    if (lockedIdx >= 0 && effRot.length > 0) {
+      tState.nextStarterIdx = (lockedIdx + 1) % effRot.length;
+    } else if (effRot.length > 0) {
+      // 비로테이션 임시/대체선발 잠금 적용 시 정규 로테이션 순번은 기존 값 보존
+      tState.nextStarterIdx = ((prevNextStarterIdx % effRot.length) + effRot.length) % effRot.length;
+    }
+  }
+
   const nextRelievers = plan.relievers.filter((r) => r.id !== lockedSp.id);
   return {
     ...plan,
@@ -1263,6 +1292,9 @@ function simulateSingleGame(
     lockedPlan!.isPostseason === isPostseason &&
     !isDoubleheaderGame2;
 
+  const prevAwayNextStarterIdx = career.teams[awayTeam]?.nextStarterIdx ?? 0;
+  const prevHomeNextStarterIdx = career.teams[homeTeam]?.nextStarterIdx ?? 0;
+
   let awayPitchPlan = getTeamPitchingPlan(
     career,
     awayTeam,
@@ -1285,14 +1317,22 @@ function simulateSingleGame(
       awayTeam,
       awayPitchPlan,
       lockedPlan.awayStarterId,
-      lockedPlan.awayStarterUsageType
+      lockedPlan.awayStarterUsageType,
+      date,
+      round,
+      prevAwayNextStarterIdx,
+      isPostseason
     );
     homePitchPlan = applyLockedStarterOverride(
       career,
       homeTeam,
       homePitchPlan,
       lockedPlan.homeStarterId,
-      lockedPlan.homeStarterUsageType
+      lockedPlan.homeStarterUsageType,
+      date,
+      round,
+      prevHomeNextStarterIdx,
+      isPostseason
     );
   }
   const onNtDutyForGame = (p: Player) =>

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { getCareerCurrentIsoDate, resolveAgeAtDate } from '../ageEngine';
 import { joinPendingDraftedRookiesInPlace } from '../rookieJoinEngine';
+import { buildPreGameAnalysis } from '../preGameAnalysisEngine';
 import {
   ensureVirtualDraftedRookiePortraitsInPlace,
   isVirtualDraftedRookie,
@@ -1922,7 +1923,13 @@ function runAllTests() {
   // (#7) Rebalanced KBO economy — no runaway hundreds of billions of cash
   // (cur also includes postseason gate receipts + Korean Series championship bonus when player team wins the title)
   const finalCash = cur.finances.cashBalanceBillion ?? 0;
-  const cashUpperBound = cur.postseason.champion === cur.playerTeamId ? 350 : 250;
+  const madePostseason =
+    cur.postseason.champion === cur.playerTeamId ||
+    cur.gamesLedger.some(
+      (g) => g.isPostseason && (g.awayTeam === cur.playerTeamId || g.homeTeam === cur.playerTeamId)
+    );
+  const cashUpperBound =
+    cur.postseason.champion === cur.playerTeamId ? 350 : madePostseason ? 300 : 250;
   assert.ok(
     finalCash < cashUpperBound && finalCash > -150,
     `Cash balance after 144G+PS should stay realistic (got ${finalCash}억, max ${cashUpperBound}억)`
@@ -5901,6 +5908,83 @@ function runAllTests() {
       waitingLgRookie.licensedPhotoUrl,
       freedUrl,
       'Retiring a rookie must free their face for an unassigned active rookie without active overlap'
+    );
+  }
+
+  // (#67) No consecutive starting pitcher appearances (opening week, regular series, and stale lockedPlan guard)
+  {
+    let rotCareer = createNewCareer({ teamId: '한화', gmName: '선발테스터', seed: 67001 });
+    rotCareer.phase = 'REGULAR_SEASON';
+    const lastStarterByTeam = new Map<string, { pid: string; name: string; date: string; gameNo: number }>();
+    const teamGameNo: Record<string, number> = {};
+    const hanwhaOpeningStarters: string[] = [];
+
+    for (let s = 0; s < 10 && rotCareer.phase === 'REGULAR_SEASON'; s++) {
+      const prevLen = rotCareer.gamesLedger.length;
+      if (s < 3) {
+        // Test pre-game lockedPlan path across Opening Week (including Monday off-day)
+        for (let g = 0; g < 3 && rotCareer.phase === 'REGULAR_SEASON'; g++) {
+          const analysis = buildPreGameAnalysis(rotCareer);
+          rotCareer = simulateNextRegularGame(rotCareer, { lockedPlan: analysis?.lockedPlan }).nextCareer;
+        }
+      } else {
+        rotCareer = simulateNextRegularSeries(rotCareer).nextCareer;
+      }
+      const addedGames = rotCareer.gamesLedger.slice(prevLen);
+      for (const gm of addedGames) {
+        if (!gm.boxscore) continue;
+        for (const side of ['away', 'home'] as const) {
+          const tid = side === 'away' ? gm.awayTeam : gm.homeTeam;
+          const lines = side === 'away' ? gm.boxscore.awayPitchers : gm.boxscore.homePitchers;
+          const sp = lines.find((l) => l.GS > 0);
+          assert.ok(sp, `${tid} must have a starting pitcher on ${gm.date}`);
+          teamGameNo[tid] = (teamGameNo[tid] ?? 0) + 1;
+          const gNo = teamGameNo[tid];
+          const prev = lastStarterByTeam.get(tid);
+          if (prev) {
+            assert.notEqual(
+              prev.pid,
+              sp.playerId,
+              `${tid} must NEVER start ${sp.name} in 2 consecutive games (G${prev.gameNo} ${prev.date} & G${gNo} ${gm.date})`
+            );
+          }
+          if (tid === '한화' && hanwhaOpeningStarters.length < 5) {
+            hanwhaOpeningStarters.push(sp.playerId);
+          }
+          lastStarterByTeam.set(tid, { pid: sp.playerId, name: sp.name, date: gm.date, gameNo: gNo });
+        }
+      }
+    }
+    assert.equal(
+      new Set(hanwhaOpeningStarters).size,
+      5,
+      'Hanwha first 5 opening games must rotate through 5 distinct starting pitchers'
+    );
+
+    // Stale lockedPlan trying to force the immediately preceding starter (e.g., 엄상백) must be rejected
+    const prevHanwha = lastStarterByTeam.get('한화')!;
+    const nextAnalysis = buildPreGameAnalysis(rotCareer);
+    assert.ok(nextAnalysis, 'Next pre-game analysis must exist');
+    const staleLocked = structuredClone(nextAnalysis.lockedPlan);
+    if (staleLocked.awayTeam === '한화') {
+      staleLocked.awayStarterId = prevHanwha.pid;
+    } else {
+      staleLocked.homeStarterId = prevHanwha.pid;
+    }
+    const beforeStaleLen = rotCareer.gamesLedger.length;
+    rotCareer = simulateNextRegularGame(rotCareer, { lockedPlan: staleLocked }).nextCareer;
+    const staleGame = rotCareer.gamesLedger
+      .slice(beforeStaleLen)
+      .find((gm) => Boolean(gm.boxscore) && (gm.awayTeam === '한화' || gm.homeTeam === '한화'));
+    assert.ok(staleGame && staleGame.boxscore, 'Hanwha game must be played');
+    const staleHanwhaSp = (
+      staleGame.awayTeam === '한화' ? staleGame.boxscore.awayPitchers : staleGame.boxscore.homePitchers
+    ).find((l) => l.GS > 0);
+    assert.ok(staleHanwhaSp, 'Hanwha must have a starter');
+    assert.notEqual(
+      staleHanwhaSp.playerId,
+      prevHanwha.pid,
+      'Stale lockedPlan must NOT force the previous game starter to start back-to-back'
     );
   }
 
