@@ -3026,13 +3026,38 @@ function simulateRegularGames(
   // 월별 고교·대학 전국대회, MLB 30개 구단 해외 스카우팅, 해외파 성적·승격·이적 자동 경량 산출 (월 1회 가드)
   processMonthlyAmateurAndOverseasInPlace(next, rng, seriesDate);
 
+  // 현재 진행/종료된 시리즈의 누적 경기 목록 (1경기씩 진행해 시리즈를 마친 경우에도 전체 시리즈 승/패/스윕을 정확히 집계)
+  const seriesEndPlayedRound = series.startRound + Math.max(0, series.completedRounds - 1);
+  const seriesGamesSoFar = next.gamesLedger.filter(
+    (g) =>
+      !g.isPostseason &&
+      g.round >= series.startRound &&
+      g.round <= seriesEndPlayedRound &&
+      (g.awayTeam === next.playerTeamId || g.homeTeam === next.playerTeamId)
+  );
+  const fullSeriesRainouts = seriesGamesSoFar.filter((g) => g.isRainoutRescheduled).length;
+  const seriesFeedbackGames =
+    completedWholeSeries && seriesGamesSoFar.length >= playerTeamGames.length
+      ? seriesGamesSoFar
+      : playerTeamGames;
+
   // Coach feedback + real-time slump swap reports + club events/news/complaints
   const { feedback, reports } = generatePostSeriesCoachFeedbackAndReports(
     next,
-    playerTeamGames,
-    rainoutCountInSeries
+    seriesFeedbackGames,
+    completedWholeSeries ? fullSeriesRainouts : rainoutCountInSeries,
+    {
+      seriesLength,
+      isSeriesComplete: completedWholeSeries,
+      seriesGamesSoFar,
+    }
   );
-  processSeriesEventsAndComplaints(next, rng, seriesDate, playerTeamGames);
+  processSeriesEventsAndComplaints(
+    next,
+    rng,
+    seriesDate,
+    completedWholeSeries ? seriesFeedbackGames : playerTeamGames
+  );
   // 주 1회(최소 6경기 또는 7일 경과 시) 사용자·AI 10개 구단 전체 선수 불만도(0~100) 자동 평가
   evaluateLeagueWeeklyDissatisfactionInPlace(next, rng, seriesDate);
   if (completedWholeSeries) {
@@ -3062,8 +3087,8 @@ function simulateRegularGames(
     processLeagueManagerFiringsAndOtherClubGms(next, rng, seriesDate);
     simulateMlbExportsAndOtherClubNews(next, rng, seriesDate, allNewGames);
     refreshIncomingTradeOffers(next, rng, seriesDate);
+    generateVerifiedSeriesRecapNews(next, seriesFeedbackGames, seriesDate);
   }
-  generateVerifiedSeriesRecapNews(next, playerTeamGames, seriesDate);
   checkCareerMilestonesAndRecords(next, seriesDate);
 
   // 시즌 초반 미계약 FA 잔여 시 전 구단 자동 입찰·계약 1라운드 자동 진행 (사용자 구단 최종 승인 보호)
@@ -3078,13 +3103,21 @@ function simulateRegularGames(
   }
 
   const seriesRec = `${winsInSeries}승 ${lossesInSeries}패${drawsInSeries > 0 ? ` ${drawsInSeries}무` : ''}`;
+  const fullSeriesWins = seriesGamesSoFar.filter((g) => g.winner === next.playerTeamId).length;
+  const fullSeriesLosses = seriesGamesSoFar.filter((g) => g.loser === next.playerTeamId).length;
+  const fullSeriesDraws = seriesGamesSoFar.filter((g) => g.isDraw).length;
+  const fullSeriesRec = `${fullSeriesWins}승 ${fullSeriesLosses}패${fullSeriesDraws > 0 ? ` ${fullSeriesDraws}무` : ''}`;
+  const isSplitCompletedSeries = completedWholeSeries && seriesGamesSoFar.length > playerTeamGames.length;
   const modeLabel =
     gamesToRunNow === 1
       ? `${opponentTeam ?? '리그'}전 ${series.completedRounds}차전 종료`
       : `${opponentTeam ?? '리그'} ${gamesToRunNow}연전 종료`;
+  const titleRecordChunk = isSplitCompletedSeries
+    ? `시리즈 ${fullSeriesRec} · 시즌 ${playerStandings?.wins ?? 0}승 ${playerStandings?.losses ?? 0}패`
+    : `${seriesRec} · 시즌 ${playerStandings?.wins ?? 0}승 ${playerStandings?.losses ?? 0}패`;
   next.lastSeriesReport = {
     id: `report-s${series.seriesIndex}-g${series.completedRounds}`,
-    title: `${modeLabel} (${seriesRec} · 시즌 ${playerStandings?.wins ?? 0}승 ${playerStandings?.losses ?? 0}패)`,
+    title: `${modeLabel} (${titleRecordChunk})`,
     isPostseason: false,
     playerTeamGames,
     allGamesInWindow: allNewGames,

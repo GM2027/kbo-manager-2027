@@ -1180,12 +1180,18 @@ export function evaluateBatterPositionFitForCoachRecommendation(
 }
 
 /**
- * 감독·코치 3연전 피드백 및 실시간 컨디션 저하 선수 교체 추천 리포트 생성
+ * 감독·코치 경기/시리즈 피드백 및 실시간 컨디션 저하 선수 교체 추천 리포트 생성
+ * - 1경기 진행, 2연전, 3연전, 무승부 포함 모든 경우의 승/패/무를 정확히 반영 (스윕/위닝/균형/루징/스윕패 오판 방지)
  */
 export function generatePostSeriesCoachFeedbackAndReports(
   next: CareerSave,
   playerTeamGames: GameRecord[],
-  rainoutCountInSeries: number
+  rainoutCountInSeries: number,
+  options?: {
+    seriesLength?: number;
+    isSeriesComplete?: boolean;
+    seriesGamesSoFar?: GameRecord[];
+  }
 ): { feedback: SeriesFeedback; reports: CoachSwapReport[] } {
   ensureFranchiseState(next);
   const myTeam = next.playerTeamId;
@@ -1194,47 +1200,93 @@ export function generatePostSeriesCoachFeedbackAndReports(
   const hitCoach = staff.find((c) => c.role === '타격코치');
   const pitchCoach = staff.find((c) => c.role === '투수코치');
 
-  const wins = playerTeamGames.filter((g) => g.winner === myTeam).length;
-  const losses = playerTeamGames.filter((g) => g.loser === myTeam).length;
-  const runsFor = playerTeamGames.reduce(
+  const isSeriesComplete = options?.isSeriesComplete ?? playerTeamGames.length >= 2;
+  const evalGames =
+    isSeriesComplete && options?.seriesGamesSoFar && options.seriesGamesSoFar.length >= playerTeamGames.length
+      ? options.seriesGamesSoFar
+      : playerTeamGames;
+  const gameCount = Math.max(1, evalGames.length);
+
+  const wins = evalGames.filter((g) => g.winner === myTeam).length;
+  const losses = evalGames.filter((g) => g.loser === myTeam).length;
+  const draws = evalGames.filter((g) => g.isDraw).length;
+  const runsFor = evalGames.reduce(
     (s, g) => s + (g.homeTeam === myTeam ? g.homeRuns : g.awayRuns),
     0
   );
-  const runsAgainst = playerTeamGames.reduce(
+  const runsAgainst = evalGames.reduce(
     (s, g) => s + (g.homeTeam === myTeam ? g.awayRuns : g.homeRuns),
     0
   );
 
   const styleTag = manager?.tacticalStyle ? `[${manager.tacticalStyle}]` : '';
-  const summary =
-    wins === 3
-      ? `${manager?.name ?? '감독'} ${styleTag}: 완벽한 스윕입니다. 선수단 집중력과 경기 운영이 이상적으로 맞아떨어졌습니다.`
-      : wins === 2
-      ? `${manager?.name ?? '감독'} ${styleTag}: 위닝 시리즈를 확보했습니다. 핵심 승부처에서 집중력이 돋보였습니다.`
-      : wins === 1
-      ? `${manager?.name ?? '감독'} ${styleTag}: 루징 시리즈로 아쉽습니다. 컨디션이 떨어진 자원의 조정이 필요합니다.`
-      : `${manager?.name ?? '감독'} ${styleTag}: 스윕패는 무겁게 받아들여야 합니다. 타순과 불펜 운용을 재정비하겠습니다.`;
+  const managerPrefix = `${manager?.name ?? '감독'}${styleTag ? ` ${styleTag}` : ''}`;
+  const recStr = `${wins}승 ${losses}패${draws > 0 ? ` ${draws}무` : ''}`;
+
+  let summary: string;
+  if (isSeriesComplete && gameCount >= 2) {
+    const isSweepWin = wins === gameCount && losses === 0 && draws === 0;
+    const isSweepLoss = losses === gameCount && wins === 0 && draws === 0;
+    if (isSweepWin) {
+      summary = `${managerPrefix}: ${gameCount}연전 완벽한 스윕(${recStr})입니다. 선수단 집중력과 경기 운영이 이상적으로 맞아떨어졌습니다.`;
+    } else if (isSweepLoss) {
+      summary = `${managerPrefix}: ${gameCount}연전 스윕패(${recStr})는 무겁게 받아들여야 합니다. 타순과 불펜 운용을 재정비하겠습니다.`;
+    } else if (wins > losses) {
+      summary = `${managerPrefix}: 위닝 시리즈(${recStr})를 확보했습니다. 핵심 승부처에서 집중력이 돋보였습니다.`;
+    } else if (losses > wins) {
+      summary = `${managerPrefix}: 루징 시리즈(${recStr})로 아쉽습니다. 컨디션이 떨어진 자원의 조정이 필요합니다.`;
+    } else {
+      summary = `${managerPrefix}: ${recStr}로 팽팽한 균형을 맞췄습니다. 다음 시리즈에서 확실한 우세를 노리겠습니다.`;
+    }
+  } else {
+    // 단일 경기 또는 시리즈 진행 중 브리핑 (누적 시리즈 전적 포함)
+    const cumGames = options?.seriesGamesSoFar && options.seriesGamesSoFar.length > 0
+      ? options.seriesGamesSoFar
+      : evalGames;
+    const cumWins = cumGames.filter((g) => g.winner === myTeam).length;
+    const cumLosses = cumGames.filter((g) => g.loser === myTeam).length;
+    const cumDraws = cumGames.filter((g) => g.isDraw).length;
+    const cumRec = `${cumWins}승 ${cumLosses}패${cumDraws > 0 ? ` ${cumDraws}무` : ''}`;
+    const seriesProgressTag =
+      cumGames.length > 1 || (options?.seriesLength ?? 1) > 1
+        ? ` (시리즈 ${cumRec})`
+        : '';
+
+    if (wins > losses) {
+      summary = `${managerPrefix}: 값진 승리를 거두며 좋은 흐름을 이어갔습니다.${seriesProgressTag}`;
+    } else if (losses > wins) {
+      summary = `${managerPrefix}: 아쉽게 패배했습니다. 다음 경기에서 바로 반격할 수 있도록 재정비하겠습니다.${seriesProgressTag}`;
+    } else {
+      summary = `${managerPrefix}: 팽팽한 접전 끝에 무승부를 기록했습니다. 다음 경기에서 승부를 가를 집중력이 필요합니다.${seriesProgressTag}`;
+    }
+  }
+
+  const avgRunsFor = runsFor / gameCount;
+  const avgRunsAgainst = runsAgainst / gameCount;
+  const gameCountLabel = gameCount === 1 ? '이번 경기' : `${gameCount}경기`;
 
   const offenseNote =
-    runsFor >= 16
-      ? `${hitCoach?.name ?? '타격코치'}: 3경기 ${runsFor}득점으로 타선 응집력이 매우 높았습니다.`
-      : runsFor <= 8
-      ? `${hitCoach?.name ?? '타격코치'}: 3경기 ${runsFor}득점 빈타에 그쳤습니다. 폼 저하 주전의 휴식 또는 2군 콜업을 권고합니다.`
-      : `${hitCoach?.name ?? '타격코치'}: 3경기 ${runsFor}득점으로 무난한 흐름이며 득점권 집중력을 더 끌어올릴 필요가 있습니다.`;
+    avgRunsFor >= 5.3
+      ? `${hitCoach?.name ?? '타격코치'}: ${gameCountLabel} ${runsFor}득점으로 타선 응집력이 매우 높았습니다.`
+      : avgRunsFor <= 2.7
+      ? `${hitCoach?.name ?? '타격코치'}: ${gameCountLabel} ${runsFor}득점 빈타에 그쳤습니다. 폼 저하 주전의 휴식 또는 2군 콜업을 권고합니다.`
+      : `${hitCoach?.name ?? '타격코치'}: ${gameCountLabel} ${runsFor}득점으로 무난한 흐름이며 득점권 집중력을 더 끌어올릴 필요가 있습니다.`;
 
   const pitchingNote =
-    runsAgainst <= 9
-      ? `${pitchCoach?.name ?? '투수코치'}: 3경기 ${runsAgainst}실점으로 선발·불펜 밸런스가 탄탄했습니다.`
-      : runsAgainst >= 18
-      ? `${pitchCoach?.name ?? '투수코치'}: 3경기 ${runsAgainst}실점으로 마운드 피로도가 누적됐습니다. 필승조 휴식이 시급합니다.`
-      : `${pitchCoach?.name ?? '투수코치'}: 3경기 ${runsAgainst}실점을 기록했습니다. 투구 수 관리와 불펜 분업을 점검하겠습니다.`;
+    avgRunsAgainst <= 3.0
+      ? `${pitchCoach?.name ?? '투수코치'}: ${gameCountLabel} ${runsAgainst}실점으로 선발·불펜 밸런스가 탄탄했습니다.`
+      : avgRunsAgainst >= 6.0
+      ? `${pitchCoach?.name ?? '투수코치'}: ${gameCountLabel} ${runsAgainst}실점으로 마운드 피로도가 누적됐습니다. 필승조 휴식이 시급합니다.`
+      : `${pitchCoach?.name ?? '투수코치'}: ${gameCountLabel} ${runsAgainst}실점을 기록했습니다. 투구 수 관리와 불펜 분업을 점검하겠습니다.`;
 
   const nextSeriesFocus =
-    runsAgainst >= 16
+    avgRunsAgainst >= 5.3
       ? '불펜 피로 회복 및 2군 컨디션 우수 투수 콜업 검토'
-      : runsFor <= 9
+      : avgRunsFor <= 3.0
       ? '상위 타순 재배치 및 폼 양호 벤치 자원 선발 기용'
-      : '상승세 유지 · 주전 체력 안배와 스윕 흐름 이어가기';
+      : wins > losses
+      ? '상승세 유지 · 주전 체력 안배와 연승 흐름 이어가기'
+      : '투타 밸런스 점검 및 승부처 집중력 강화';
 
   const feedback: SeriesFeedback = {
     managerName: manager?.name ?? '구단 감독',
@@ -1552,73 +1604,83 @@ export function processSeriesEventsAndComplaints(
       : playerTeamGames[0]?.awayTeam;
   const rivalryProfile = opp ? getRivalryEffectProfile(next, myTeam, opp) : null;
   const rivalryName = rivalryProfile?.rivalry.name ?? null;
+  const totalSeriesGames = playerTeamGames.length;
+  const draws = playerTeamGames.filter((g) => g.isDraw).length;
+  const isSweepWin = totalSeriesGames >= 2 && wins === totalSeriesGames && losses === 0 && draws === 0;
+  const isSweepLoss = totalSeriesGames >= 2 && losses === totalSeriesGames && wins === 0 && draws === 0;
+  const isWinningSeries = totalSeriesGames >= 2 && wins > losses;
+  const isLosingSeries = totalSeriesGames >= 2 && losses > wins;
+  const seriesTypeLabel = `${Math.max(2, totalSeriesGames)}연전`;
+
   let sentimentDelta = (wins - losses) * 2 + (policyDelta > 0 ? 1 : policyDelta < 0 ? -1 : 0);
   if (rivalryProfile) {
-    if (wins >= 2) {
+    if (isWinningSeries || (totalSeriesGames === 1 && wins > losses)) {
       sentimentDelta += Math.round(3 * rivalryProfile.sentimentMult);
       tState.popularity = Math.min(100, (tState.popularity ?? 70) + (rivalryProfile.tier === '숙적' ? 3 : 2));
-    } else if (losses >= 2) {
+    } else if (isLosingSeries || (totalSeriesGames === 1 && losses > wins)) {
       sentimentDelta -= Math.round(2.5 * rivalryProfile.sentimentMult);
       tState.popularity = Math.max(30, (tState.popularity ?? 70) - (rivalryProfile.tier === '숙적' ? 2 : 1));
     }
   }
-  if (wins === 3) sentimentDelta += 2;
+  if (isSweepWin) sentimentDelta += 2;
 
   tState.fanSentiment = Math.max(15, Math.min(100, (tState.fanSentiment ?? 65) + sentimentDelta));
   tState.fanSentimentReason =
-    rivalryName && wins >= 2
+    rivalryName && isSweepWin
+      ? `[${rivalryName}] ${seriesTypeLabel} 스윕으로 팬 열기·인기도 폭발`
+      : rivalryName && isWinningSeries
       ? `[${rivalryName}] 위닝시리즈로 팬 열기·인기도 급상승`
-      : rivalryName && losses >= 2
+      : rivalryName && isLosingSeries
       ? `[${rivalryName}] 루징시리즈로 라이벌전 자존심 타격`
-      : wins === 3
-      ? `${opp} 3연전 스윕 달성에 팬덤 환호`
-      : losses === 3
-      ? `${opp} 3연전 스윕패로 팬 여론 악화`
-      : `최근 시리즈 ${wins}승 ${losses}패 (${policy} 티켓 정책)`;
+      : isSweepWin
+      ? `${opp} ${seriesTypeLabel} 스윕 달성에 팬덤 환호`
+      : isSweepLoss
+      ? `${opp} ${seriesTypeLabel} 스윕패로 팬 여론 악화`
+      : `최근 시리즈 ${wins}승 ${losses}패${draws > 0 ? ` ${draws}무` : ''} (${policy} 티켓 정책)`;
 
   // Owner trust live update (rivalry wins/losses carry extra weight with ownership)
   if (next.ownerEval && myRow) {
     const rankGap = next.ownerEval.targetRank - myRow.rank;
-    let trustDelta = rankGap >= 0 ? (wins >= 2 ? 2 : 0) : wins === 0 ? -3 : -1;
-    if (rivalryProfile && wins >= 2) trustDelta += 2;
-    if (rivalryProfile && losses === 3) trustDelta -= 2;
+    let trustDelta = rankGap >= 0 ? (wins > losses ? 2 : 0) : isSweepLoss ? -3 : losses > wins ? -1 : 0;
+    if (rivalryProfile && wins > losses) trustDelta += 2;
+    if (rivalryProfile && isSweepLoss) trustDelta -= 2;
     next.ownerEval.ownerTrust = Math.max(10, Math.min(100, next.ownerEval.ownerTrust + trustDelta));
   }
 
   // Headline news for sweep or rivalry clash
-  if (wins === 3 && opp) {
+  if (isSweepWin && opp) {
     pushNews(next, {
       date: dateStr,
       category: '경기·시리즈',
       headline: rivalryName
-        ? `[${rivalryName} 스윕] ${KBO_TEAMS[myTeam].shortName}, 숙적 ${KBO_TEAMS[opp].shortName} 3연전 완파`
-        : `[스윕] ${KBO_TEAMS[myTeam].shortName}, ${KBO_TEAMS[opp].shortName} 3연전 싹쓸이… 리그 ${myRow?.rank ?? '-'}위 질주`,
-      body: `${KBO_TEAMS[myTeam].name}이(가) ${rivalryName ? `[${rivalryName}] ` : ''}${opp}와의 3연전을 모두 쓸어 담으며 팬덤 열기와 구단 인기도를 크게 끌어올렸습니다.`,
+        ? `[${rivalryName} 스윕] ${KBO_TEAMS[myTeam].shortName}, 숙적 ${KBO_TEAMS[opp].shortName} ${seriesTypeLabel} 완파`
+        : `[스윕] ${KBO_TEAMS[myTeam].shortName}, ${KBO_TEAMS[opp].shortName} ${seriesTypeLabel} 싹쓸이… 리그 ${myRow?.rank ?? '-'}위 질주`,
+      body: `${KBO_TEAMS[myTeam].name}이(가) ${rivalryName ? `[${rivalryName}] ` : ''}${opp}와의 ${seriesTypeLabel}을 모두 쓸어 담으며 팬덤 열기와 구단 인기도를 크게 끌어올렸습니다.`,
       teamId: myTeam,
       isHighlight: true,
     });
     unlockTrophy(next, {
-      title: rivalryName ? `${rivalryName} 스윕` : '3연전 스윕 달성',
+      title: rivalryName ? `${rivalryName} 스윕` : `${seriesTypeLabel} 스윕 달성`,
       category: '시즌기록',
-      description: `${KBO_TEAMS[opp].shortName} 상대 3연전 전승 스윕`,
+      description: `${KBO_TEAMS[opp].shortName} 상대 ${seriesTypeLabel} 전승 스윕`,
       earnedDate: dateStr,
     });
-  } else if (rivalryProfile && wins >= 2 && opp) {
+  } else if (rivalryProfile && isWinningSeries && opp) {
     pushNews(next, {
       date: dateStr,
       category: '경기·시리즈',
       headline: `[${rivalryProfile.rivalry.name}] ${KBO_TEAMS[myTeam].shortName}, ${KBO_TEAMS[opp].shortName}전 위닝시리즈 확보 (열기 ${rivalryProfile.rivalry.intensity})`,
-      body: `관중 열기와 선수단 투지가 폭발한 라이벌 시리즈에서 ${KBO_TEAMS[myTeam].shortName}이(가) ${wins}승 ${losses}패로 우세를 점하며 팬 여론이 크게 상승했습니다.`,
+      body: `관중 열기와 선수단 투지가 폭발한 라이벌 시리즈에서 ${KBO_TEAMS[myTeam].shortName}이(가) ${wins}승 ${losses}패${draws > 0 ? ` ${draws}무` : ''}로 우세를 점하며 팬 여론이 크게 상승했습니다.`,
       teamId: myTeam,
       isHighlight: true,
     });
-  } else if (losses === 3 && opp) {
+  } else if (isSweepLoss && opp) {
     pushNews(next, {
       date: dateStr,
       category: '경기·시리즈',
       headline: rivalryName
-        ? `[${rivalryName} 충격패] ${KBO_TEAMS[myTeam].shortName}, ${KBO_TEAMS[opp].shortName}전 3연패`
-        : `[위기] ${KBO_TEAMS[myTeam].shortName}, ${KBO_TEAMS[opp].shortName}전 3연패… 팬 여론 냉각`,
+        ? `[${rivalryName} 충격패] ${KBO_TEAMS[myTeam].shortName}, ${KBO_TEAMS[opp].shortName}전 ${totalSeriesGames}연패`
+        : `[위기] ${KBO_TEAMS[myTeam].shortName}, ${KBO_TEAMS[opp].shortName}전 ${totalSeriesGames}연패… 팬 여론 냉각`,
       body: `타선 침묵과 마운드 난조 속에 스윕패를 당하며 단장실의 결단이 요구되고 있습니다.`,
       teamId: myTeam,
     });
@@ -4501,18 +4563,22 @@ export function generateVerifiedSeriesRecapNews(
     ? `${bestPit.name}(${formatIP(bestPit.outs)}이닝 ${bestPit.ER}자책 ${bestPit.SO}K${bestPit.W > 0 ? ` ${bestPit.W}승` : ''}${bestPit.SV > 0 ? ` ${bestPit.SV}세이브` : ''})`
     : '';
 
+  const totalGames = playerTeamGames.length;
+  const isSweepWin = totalGames >= 2 && wins === totalGames && losses === 0 && draws === 0;
+  const isSweepLoss = totalGames >= 2 && losses === totalGames && wins === 0 && draws === 0;
+  const seriesKindLabel = totalGames >= 2 ? `${totalGames}연전` : '경기';
   const recLabel = `${wins}승 ${losses}패${draws > 0 ? ` ${draws}무` : ''}`;
-  const fanSentimentImpact = wins === 3 ? 4 : wins === 2 ? 2 : losses === 3 ? -4 : -1;
-  const attendanceImpactPct = wins === 3 ? 5 : wins === 2 ? 2 : losses === 3 ? -5 : -2;
-  const ownerTrustImpact = wins === 3 ? 3 : wins === 2 ? 1 : losses === 3 ? -3 : -1;
+  const fanSentimentImpact = isSweepWin ? 4 : wins > losses ? 2 : isSweepLoss ? -4 : losses > wins ? -1 : 0;
+  const attendanceImpactPct = isSweepWin ? 5 : wins > losses ? 2 : isSweepLoss ? -5 : losses > wins ? -2 : 0;
+  const ownerTrustImpact = isSweepWin ? 3 : wins > losses ? 1 : isSweepLoss ? -3 : losses > wins ? -1 : 0;
 
   pushNews(next, {
     date: dateStr,
     category: '경기·시리즈',
-    headline: `[시리즈 결산] ${KBO_TEAMS[myTeam].shortName}, ${KBO_TEAMS[opp].shortName} 3연전 ${recLabel} (${scoreStrings.join(' · ')})`,
+    headline: `[시리즈 결산] ${KBO_TEAMS[myTeam].shortName}, ${KBO_TEAMS[opp].shortName} ${seriesKindLabel} ${recLabel} (${scoreStrings.join(' · ')})`,
     body: `공식 기록 검증 완료 — ${[batLine ? `타선 핵심 ${batLine}` : '', pitLine ? `마운드 핵심 ${pitLine}` : ''].filter(Boolean).join(' / ')}. 팬 여론(${fanSentimentImpact >= 0 ? `+${fanSentimentImpact}` : fanSentimentImpact}) 및 홈 관중 수요(${attendanceImpactPct >= 0 ? `+${attendanceImpactPct}%` : `${attendanceImpactPct}%`})에 즉시 반영되었습니다.`,
     teamId: myTeam,
-    isHighlight: wins === 3 || losses === 3,
+    isHighlight: isSweepWin || isSweepLoss,
     verifiedStats: allVerified,
     fanSentimentImpact,
     attendanceImpactPct,

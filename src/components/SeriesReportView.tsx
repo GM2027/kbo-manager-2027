@@ -123,7 +123,11 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
       <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="text-xs font-semibold team-accent-text">
-            {report.isPostseason ? '포스트시즌 1경기 리포트' : '정규시즌 3연전 종료 리포트 (v4.60.27)'}
+            {report.isPostseason
+              ? '포스트시즌 1경기 리포트'
+              : report.playerTeamGames.length === 1
+              ? '정규시즌 경기 결과 리포트'
+              : `정규시즌 ${report.playerTeamGames.length}연전 종료 리포트`}
           </div>
           <h2 className="text-lg font-extrabold mt-0.5">{report.title}</h2>
         </div>
@@ -245,7 +249,12 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="font-bold text-sm flex items-center gap-1.5">
                   <ClipboardCheck className="w-4 h-4 team-accent-text" />
-                  <span>{report.seriesFeedback.managerName} 감독 3연전 브리핑</span>
+                  <span>
+                    {report.seriesFeedback.managerName}{' '}
+                    {report.playerTeamGames.length === 1 && !report.title.includes('시리즈')
+                      ? '감독 경기 브리핑'
+                      : '감독 시리즈 브리핑'}
+                  </span>
                 </div>
                 <span className="font-mono-stats font-bold team-accent-text">
                   {report.seriesFeedback.summary}
@@ -344,7 +353,14 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-bold">
             <CalendarDays className="w-4 h-4 team-accent-text" />
-            <span>1. {report.isPostseason ? '포스트시즌 경기 결과' : '이번 3연전 경기 결과'}</span>
+            <span>
+              1.{' '}
+              {report.isPostseason
+                ? '포스트시즌 경기 결과'
+                : report.playerTeamGames.length === 1
+                ? '이번 경기 결과'
+                : `이번 ${report.playerTeamGames.length}연전 경기 결과`}
+            </span>
           </div>
           <span className="text-xs text-slate-500 dark:text-slate-400">
             경기를 클릭하면 이닝별 스코어 및 검증된 박스스코어를 확인할 수 있습니다

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import type { GameRecord } from '../../types/kbo';
 import { getCareerCurrentIsoDate, resolveAgeAtDate } from '../ageEngine';
 import { joinPendingDraftedRookiesInPlace } from '../rookieJoinEngine';
 import { buildPreGameAnalysis } from '../preGameAnalysisEngine';
@@ -92,6 +93,7 @@ import {
   computeLiveOwnerEvaluationReport,
   computeNationalTeamCompensationDays,
   evaluateSeasonOwnerGrade,
+  generatePostSeriesCoachFeedbackAndReports,
   getNewsArticleSeason,
   getTeamRetiredNumbers,
   processMandatorySangmuEnlistments,
@@ -6319,6 +6321,90 @@ function runAllTests() {
     assert.equal(isOverseasFaEligible(faStarB), true, 'Remaining non-posted star must be Overseas FA eligible');
     const offerB = evaluateOverseasFaMlbOffer(faMlbCareer, faStarB, `${faMlbCareer.season}-11-20`, new SeededRng(73002));
     assert.ok(offerB && offerB.guaranteedUsdMillions >= 6, 'Remaining 80-OVR star hitting FA must be able to receive MLB FA offer');
+  }
+
+  // (#74) Series result & Manager Briefing must always match (2G sweep, 3G sweep, 1G win/loss, 1-by-1 sweep, draws)
+  {
+    const brCareer = createNewCareer({ teamId: 'LG', gmName: '브리핑테스터', seed: 74001 });
+    const makeGame = (round: number, myRuns: number, oppRuns: number): GameRecord => {
+      const isDraw = myRuns === oppRuns;
+      return {
+        id: `test-br-${round}`,
+        round,
+        date: `2027-04-0${round}`,
+        awayTeam: 'LG',
+        homeTeam: '두산',
+        awayRuns: myRuns,
+        homeRuns: oppRuns,
+        awayHits: 10,
+        homeHits: 7,
+        awayErrors: 0,
+        homeErrors: 1,
+        innings: null,
+        isDraw,
+        winner: isDraw ? '무승부' : myRuns > oppRuns ? 'LG' : '두산',
+        loser: isDraw ? '무승부' : myRuns > oppRuns ? '두산' : 'LG',
+        isPostseason: false,
+        source: 'TEST',
+        isSynthetic: true,
+        verified: true,
+        boxscore: null,
+        keyPerformers: [],
+      };
+    };
+
+    // 1) 1-game win must NEVER say '루징' or '3경기 빈타'
+    const g1Win = makeGame(1, 6, 2);
+    const fb1Win = generatePostSeriesCoachFeedbackAndReports(brCareer, [g1Win], 0, {
+      seriesLength: 3,
+      isSeriesComplete: false,
+      seriesGamesSoFar: [g1Win],
+    }).feedback;
+    assert.ok(!fb1Win.summary.includes('루징'), `1-game win must not say 루징: ${fb1Win.summary}`);
+    assert.ok(fb1Win.summary.includes('승리'), `1-game win must say 승리: ${fb1Win.summary}`);
+    assert.ok(!fb1Win.offenseNote.includes('3경기') && !fb1Win.offenseNote.includes('빈타'), `1-game 6-run win must not say 3경기 빈타: ${fb1Win.offenseNote}`);
+
+    // 2) 1-game loss must NEVER say '스윕패'
+    const g1Loss = makeGame(1, 2, 5);
+    const fb1Loss = generatePostSeriesCoachFeedbackAndReports(brCareer, [g1Loss], 0, {
+      seriesLength: 3,
+      isSeriesComplete: false,
+      seriesGamesSoFar: [g1Loss],
+    }).feedback;
+    assert.ok(!fb1Loss.summary.includes('스윕패'), `1-game loss must not say 스윕패: ${fb1Loss.summary}`);
+
+    // 3) 3-game sweep played 1-by-1 (final call only had [g3], seriesGamesSoFar has all 3 wins) must say 스윕!
+    const g2Win = makeGame(2, 5, 1);
+    const g3Win = makeGame(3, 7, 3);
+    const fbSplitSweep = generatePostSeriesCoachFeedbackAndReports(brCareer, [g3Win], 0, {
+      seriesLength: 3,
+      isSeriesComplete: true,
+      seriesGamesSoFar: [g1Win, g2Win, g3Win],
+    }).feedback;
+    assert.ok(fbSplitSweep.summary.includes('스윕') && fbSplitSweep.summary.includes('3승 0패'), `Split 3-0 sweep must say 스윕 (3승 0패): ${fbSplitSweep.summary}`);
+    assert.ok(!fbSplitSweep.summary.includes('루징'), `Split 3-0 sweep must never say 루징: ${fbSplitSweep.summary}`);
+
+    // 4) 2-game opening series sweep (2승 0패) must say 2연전 스윕!
+    const fb2Sweep = generatePostSeriesCoachFeedbackAndReports(brCareer, [g1Win, g2Win], 0, {
+      seriesLength: 2,
+      isSeriesComplete: true,
+      seriesGamesSoFar: [g1Win, g2Win],
+    }).feedback;
+    assert.ok(fb2Sweep.summary.includes('2연전') && fb2Sweep.summary.includes('스윕'), `2-game sweep must say 2연전 스윕: ${fb2Sweep.summary}`);
+
+    // 5) 3-game 1승 1패 1무 tie must NOT say 루징, and 1승 0패 2무 must say 위닝!
+    const gDraw1 = makeGame(2, 3, 3);
+    const gDraw2 = makeGame(3, 4, 4);
+    const fbTie = generatePostSeriesCoachFeedbackAndReports(brCareer, [g1Win, gDraw1, makeGame(3, 1, 4)], 0, {
+      seriesLength: 3,
+      isSeriesComplete: true,
+    }).feedback;
+    assert.ok(!fbTie.summary.includes('루징') && fbTie.summary.includes('균형'), `1W-1L-1D must say 균형, not 루징: ${fbTie.summary}`);
+    const fbDrawWin = generatePostSeriesCoachFeedbackAndReports(brCareer, [g1Win, gDraw1, gDraw2], 0, {
+      seriesLength: 3,
+      isSeriesComplete: true,
+    }).feedback;
+    assert.ok(fbDrawWin.summary.includes('위닝'), `1W-0L-2D must say 위닝: ${fbDrawWin.summary}`);
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
