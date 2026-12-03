@@ -497,6 +497,8 @@ export function buildRealisticGameLineupAndBench(
 
       for (const b of benchPool) {
         if (b.id === s.restedRegularId) continue;
+        // 주포지션 포수는 휴식 중 1루 등 타 야수 포지션 대체 투입 차단 (포수 또는 DH만 허용)
+        if (b.position === 'C' && pos !== 'DH') continue;
         const posFit = getPositionFitScore(b, pos);
         if (posFit < 3) continue;
 

@@ -815,22 +815,28 @@ export function optimizeBattingLineup(
           ? 11.0
           : p.position === '1B' || p.position === 'LF'
             ? 2.8
-            : 0;
-      const vetDhBonus = p.age >= 35 ? 3.5 : 0;
+            : p.position === 'C'
+              ? -5.5
+              : 0;
+      // 주전 포수(양의지·강민호 등)가 나이 보너스로 DH에 밀려 백업 포수가 C를 차지하는 왜곡 방지
+      const vetDhBonus = p.age >= 35 && p.position !== 'C' ? 3.5 : 0;
       return batVal * 1.06 + defWeight + vetDhBonus;
     }
     const prof = getPositionProficiency(p, slot);
     const eff = computeEffectiveFieldingAtPosition(p, slot);
     // 포수 자리는 숙련도 45 미만 강력 억제
     if (slot === 'C' && prof < 45) return -180 + batVal * 0.2;
-    const primaryBonus = p.position === slot ? 6.5 : 0;
+    const primaryBonus = p.position === slot ? (slot === 'C' ? 14.0 : 6.5) : 0;
     const secondaryBonus = p.position !== slot && prof >= 60 ? 2.2 : 0;
+    // 주전 포수(position === 'C')가 1루수 등 타 야수 포지션으로 밀려나는 비현실적 배치 강력 억제
+    const catcherOutOfPosPenalty = p.position === 'C' && slot !== 'C' ? -32 : 0;
     const unfamiliarPenalty = prof < 60 ? (60 - prof) * 0.88 : 0;
     return (
       batVal * 1.0 +
       eff.effectiveFielding * defEmphasis +
       primaryBonus +
-      secondaryBonus -
+      secondaryBonus +
+      catcherOutOfPosPenalty -
       eff.penalty * 0.9 -
       unfamiliarPenalty
     );

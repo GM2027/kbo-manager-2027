@@ -437,6 +437,16 @@ const REAL_KBO_2027_POSITION_OVERRIDES: Record<
     secondaryPositions: ['LF', 'RF'],
     positionProficiency: { CF: 86, LF: 80, RF: 78, DH: 86 },
   },
+  '두산::양의지': {
+    position: 'C',
+    secondaryPositions: [],
+    positionProficiency: { C: 94, '1B': 38, DH: 88 },
+  },
+  '삼성::강민호': {
+    position: 'C',
+    secondaryPositions: [],
+    positionProficiency: { C: 93, '1B': 38, DH: 88 },
+  },
 };
 
 function findVerifiedPositionOverride(teamId: TeamId, name: string) {
@@ -2125,6 +2135,53 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         reconcileAllTeamsLineupPositionsInPlace(career);
       }
       career.databaseVersion = 'v42_lotte_park_chanhyung_rebalance';
+    }
+
+    // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
+    for (const tid of TEAM_IDS) {
+      const ts = career.teams[tid];
+      if (!ts || !ts.lineupOrder || !ts.lineupPositions) continue;
+      const catcherAt1BId = ts.lineupOrder.find((pid) => {
+        const pl = career.players[pid];
+        return pl && pl.position === 'C' && ts.lineupPositions[pid] === '1B';
+      });
+      if (!catcherAt1BId) continue;
+      const currentCId = ts.lineupOrder.find((pid) => ts.lineupPositions[pid] === 'C');
+      const primaryCatcher = career.players[catcherAt1BId];
+      const currentCatcher = currentCId ? career.players[currentCId] : undefined;
+      if (!primaryCatcher) continue;
+
+      if (currentCatcher && currentCatcher.id !== primaryCatcher.id && currentCatcher.position === 'C' && primaryCatcher.ability >= currentCatcher.ability) {
+        // 더 높은 능력치의 주전 포수를 포수(C)로 복귀시키고, 백업 포수 대신 1군 벤치 최상위 1루/내야수를 1B로 투입
+        const bench1BCand = (ts.benchOrder ?? [])
+          .map((id) => career.players[id])
+          .filter(
+            (p): p is Player =>
+              Boolean(p && p.teamId === tid && p.role === '타자' && p.rosterTier === '1군' && !p.injury && p.position !== 'C')
+          )
+          .sort((a, b) => {
+            const fitA = (a.position === '1B' ? 30 : a.secondaryPositions?.includes('1B') ? 16 : a.position === '3B' || a.position === '2B' ? 8 : 0) + a.ability;
+            const fitB = (b.position === '1B' ? 30 : b.secondaryPositions?.includes('1B') ? 16 : b.position === '3B' || b.position === '2B' ? 8 : 0) + b.ability;
+            return fitB - fitA;
+          })[0];
+
+        ts.lineupPositions[primaryCatcher.id] = 'C';
+        if (bench1BCand) {
+          const cIdx = ts.lineupOrder.indexOf(currentCatcher.id);
+          if (cIdx >= 0) {
+            ts.lineupOrder[cIdx] = bench1BCand.id;
+            delete ts.lineupPositions[currentCatcher.id];
+            ts.lineupPositions[bench1BCand.id] = '1B';
+            ts.benchOrder = [
+              currentCatcher.id,
+              ...(ts.benchOrder ?? []).filter((id) => id !== bench1BCand.id && id !== currentCatcher.id),
+            ];
+          }
+        } else {
+          ts.lineupPositions[currentCatcher.id] = 'DH';
+        }
+        reconcileAllTeamsLineupPositionsInPlace(career);
+      }
     }
 
     // 2026 공식 확정 수상(MVP 김도영 · 신인왕 허인서) 기존 세이브 상시 동기화

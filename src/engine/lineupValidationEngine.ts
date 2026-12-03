@@ -259,6 +259,8 @@ export function solveUniqueLineupPositions(
       const isSecondary = !isPrimary && (p.secondaryPositions?.includes(pos) || prof >= 60);
       const isCurrentBonus = curPos === pos ? 16 : 0;
       const catcherPenalty = pos === 'C' && prof < 45 ? -260 : 0;
+      // 주전 포수(position === 'C')는 포수 자리 최우선 배정, 1루 등 타 야수 수비 강제 전환 억제
+      const primaryCatcherAnchor = p.position === 'C' ? (pos === 'C' ? 14 : -42) : 0;
       const ssPenalty = pos === 'SS' && prof < 45 ? -75 : 0;
       const primaryBonus = isPrimary ? 34 : 0;
       const secondaryBonus = isSecondary ? 16 : 0;
@@ -269,7 +271,8 @@ export function solveUniqueLineupPositions(
         eff.effectiveFielding * 0.3 +
         primaryBonus +
         secondaryBonus +
-        isCurrentBonus -
+        isCurrentBonus +
+        primaryCatcherAnchor -
         eff.penalty * 1.1 -
         unfamiliarPenalty +
         catcherPenalty +

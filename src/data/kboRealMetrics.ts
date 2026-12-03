@@ -872,6 +872,18 @@ export const REAL_KBO_PLAYER_TOOL_OVERRIDES: Record<string, RealKboPlayerToolOve
     outfieldError: 76,
     outfieldArm: 74,
   },
+  양의지: {
+    minAge: 34,
+    position: 'C',
+    secondaryPositions: [],
+    positionProficiency: { C: 94, '1B': 38, DH: 88 },
+  },
+  강민호: {
+    minAge: 35,
+    position: 'C',
+    secondaryPositions: [],
+    positionProficiency: { C: 93, '1B': 38, DH: 88 },
+  },
   김호령: {
     minAge: 28,
     position: 'CF',

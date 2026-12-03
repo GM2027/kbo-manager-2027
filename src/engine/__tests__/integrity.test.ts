@@ -12,6 +12,7 @@ import {
 import { SeededRng } from '../rng';
 import { createPreservedHanwhaCareer } from '../../data/masterImport';
 import { createNewCareer } from '../../data/newGameTemplate';
+import { sanitizeCareerOvrPotInPlace } from '../../data/v18Importer';
 import {
   adjustAiLineupsAndRotationByFormInPlace,
   computePlayerGameDayPerformanceDelta,
@@ -5986,6 +5987,62 @@ function runAllTests() {
       prevHanwha.pid,
       'Stale lockedPlan must NOT force the previous game starter to start back-to-back'
     );
+  }
+
+  // (#68) Primary starting catchers (e.g. 두산 양의지) must play C rather than being shifted to 1B
+  {
+    const catcherCareer = createNewCareer({ teamId: '두산', gmName: '포수테스터', seed: 68001 });
+    const yang = Object.values(catcherCareer.players).find((p) => p.name === '양의지' && p.teamId === '두산');
+    assert.ok(yang, '두산 양의지 must exist');
+    assert.equal(yang.position, 'C', '양의지 primary position must be C');
+    assert.ok(
+      !(yang.secondaryPositions ?? []).includes('1B'),
+      '양의지 must not carry 1B as an automatic secondary position'
+    );
+
+    // Even if 두산 primary 1B 양석환 is injured, optimizer must keep 양의지 at C (never 1B)
+    const yangSeok = Object.values(catcherCareer.players).find((p) => p.name === '양석환' && p.teamId === '두산');
+    if (yangSeok) {
+      yangSeok.injury = {
+        id: 'inj-test-1b',
+        playerId: yangSeok.id,
+        playerName: yangSeok.name,
+        teamId: '두산',
+        description: '테스트 부상',
+        severity: '보통',
+        daysTotal: 15,
+        daysRemaining: 15,
+        occurredRound: 1,
+        occurredDate: '2027-04-01',
+      };
+    }
+    const optDoosan = optimizeBattingLineup(catcherCareer, '두산');
+    assert.equal(
+      optDoosan.lineupPositions[yang.id],
+      'C',
+      `양의지 must stay at C even when 1B is injured (got ${optDoosan.lineupPositions[yang.id]})`
+    );
+
+    // Existing save auto-fix: if 양의지 was stuck at 1B with a backup catcher at C, sanitize restores 양의지 to C
+    const backupC = Object.values(catcherCareer.players).find(
+      (p) => p.teamId === '두산' && p.position === 'C' && p.rosterTier === '1군' && p.id !== yang.id
+    );
+    if (backupC) {
+      const ds = catcherCareer.teams['두산'];
+      ds.lineupPositions[yang.id] = '1B';
+      if (!ds.lineupOrder.includes(backupC.id)) {
+        const idx1B = ds.lineupOrder.findIndex((id) => ds.lineupPositions[id] === '1B' && id !== yang.id);
+        const replaceIdx = idx1B >= 0 ? idx1B : 8;
+        ds.lineupOrder[replaceIdx] = backupC.id;
+      }
+      ds.lineupPositions[backupC.id] = 'C';
+      sanitizeCareerOvrPotInPlace(catcherCareer);
+      assert.equal(
+        catcherCareer.teams['두산'].lineupPositions[yang.id],
+        'C',
+        'Existing save sanitizer must restore primary catcher 양의지 from 1B back to C'
+      );
+    }
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

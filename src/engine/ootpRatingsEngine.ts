@@ -1255,6 +1255,24 @@ function applyRealKboToolOverridesInPlace(p: Player, o: OotpPlayerRatings): void
     if (ov.positionProficiency) {
       p.positionProficiency = { ...(p.positionProficiency ?? {}), ...ov.positionProficiency };
     }
+  } else if (ov.position === 'C' && p.position === 'C') {
+    // 양의지·강민호 등 정통 주전 포수는 1루 보조 포지션 자동 배정 차단 (기존 세이브 보정 포함)
+    if (ov.secondaryPositions) {
+      p.secondaryPositions = [...ov.secondaryPositions];
+    }
+    if (ov.positionProficiency) {
+      p.positionProficiency = { ...(p.positionProficiency ?? {}) };
+      for (const [posKey, profVal] of Object.entries(ov.positionProficiency)) {
+        const pk = posKey as Position;
+        if (typeof profVal === 'number') {
+          if (pk === '1B') {
+            p.positionProficiency[pk] = Math.min(p.positionProficiency[pk] ?? profVal, profVal);
+          } else {
+            p.positionProficiency[pk] = Math.max(p.positionProficiency[pk] ?? 0, profVal);
+          }
+        }
+      }
+    }
   } else if (ov.positionProficiency) {
     p.positionProficiency = { ...(p.positionProficiency ?? {}) };
     for (const [posKey, profVal] of Object.entries(ov.positionProficiency)) {
