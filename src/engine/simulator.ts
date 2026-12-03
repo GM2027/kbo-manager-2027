@@ -1630,6 +1630,12 @@ function simulateSingleGame(
   const accumulateBatter = (line: BoxscoreBatterLine) => {
     const p = career.players[line.playerId];
     if (!p) return;
+    if (isPostseason && (!p.postseasonStats || !('AB' in p.postseasonStats))) {
+      p.postseasonStats = emptyBatterStats(false);
+    }
+    if (!isPostseason && (!p.stats || !('AB' in p.stats))) {
+      p.stats = emptyBatterStats(false);
+    }
     const target = isPostseason
       ? (p.postseasonStats as BatterStats)
       : (p.stats as BatterStats);
@@ -1683,6 +1689,12 @@ function simulateSingleGame(
   const accumulatePitcher = (line: BoxscorePitcherLine) => {
     const p = career.players[line.playerId];
     if (!p) return;
+    if (isPostseason && (!p.postseasonStats || !('outs' in p.postseasonStats))) {
+      p.postseasonStats = emptyPitcherStats(false);
+    }
+    if (!isPostseason && (!p.stats || !('outs' in p.stats))) {
+      p.stats = emptyPitcherStats(false);
+    }
     const target = isPostseason
       ? (p.postseasonStats as PitcherStats)
       : (p.stats as PitcherStats);
@@ -3278,14 +3290,22 @@ export function simulateNextPostseasonGame(
     }
   }
 
-  if (res.game.winner === series.higherSeedTeam) series.higherWins += 1;
-  else if (res.game.winner === series.lowerSeedTeam) series.lowerWins += 1;
+  if (res.game.winner === series.higherSeedTeam) {
+    series.higherWins += 1;
+  } else if (res.game.winner === series.lowerSeedTeam) {
+    series.lowerWins += 1;
+  } else if (res.game.isDraw && series.round === 'WILDCARD') {
+    // KBO 규약상 와일드카드 결정전(4위 vs 5위)은 무승부 시 상위 시드(4위)가 즉시 진출
+    series.winnerTeam = series.higherSeedTeam;
+  }
 
   // Check series winner
-  if (series.higherWins >= series.winsRequiredHigher) {
-    series.winnerTeam = series.higherSeedTeam;
-  } else if (series.lowerWins >= series.winsRequiredLower) {
-    series.winnerTeam = series.lowerSeedTeam;
+  if (!series.winnerTeam) {
+    if (series.higherWins >= series.winsRequiredHigher) {
+      series.winnerTeam = series.higherSeedTeam;
+    } else if (series.lowerWins >= series.winsRequiredLower) {
+      series.winnerTeam = series.lowerSeedTeam;
+    }
   }
 
   let psFinancialSummary: SeriesFinancialSummary | undefined;

@@ -6407,6 +6407,48 @@ function runAllTests() {
     assert.ok(fbDrawWin.summary.includes('위닝'), `1W-0L-2D must say 위닝: ${fbDrawWin.summary}`);
   }
 
+  // (#75) Two-way postseasonStats role swap, rolled-over offseason MLB posting date, and Wildcard draw rule
+  {
+    // 1) Two-way player role switch cleanly swaps postseasonStats without shape mismatch
+    let twPsCareer = createNewCareer({ teamId: '키움', gmName: '투타PS테스터', seed: 75001 });
+    const ha = Object.values(twPsCareer.players).find((p) => p.isTwoWay || p.name === '하현승')!;
+    assert.ok(ha, '하현승 must exist');
+    ha.isTwoWay = true;
+    ha.role = '투수';
+    ha.postseasonStats = { G: 2, GS: 1, outs: 18, W: 1, L: 0, SV: 0, HLD: 0, SO: 8, BB: 2, H: 5, HR: 0, ER: 1, R: 1, PC: 92 };
+    twPsCareer = switchTwoWayPlayerRole(twPsCareer, ha.id);
+    const haBat = twPsCareer.players[ha.id];
+    assert.equal(haBat.role, '타자');
+    assert.ok('AB' in haBat.postseasonStats, 'Switched batter must have BatterStats postseasonStats');
+    assert.ok(haBat.twoWayAltPostseasonStats && 'outs' in haBat.twoWayAltPostseasonStats && haBat.twoWayAltPostseasonStats.outs === 18);
+    // Switch back to pitcher -> original pitching postseasonStats restored cleanly
+    twPsCareer = switchTwoWayPlayerRole(twPsCareer, ha.id);
+    const haPit = twPsCareer.players[ha.id];
+    assert.equal(haPit.role, '투수');
+    assert.ok('outs' in haPit.postseasonStats && haPit.postseasonStats.outs === 18);
+
+    // 2) Rolled-over Jan offseason MLB posting resolve uses current game date (NOT future December date)
+    const janPostCareer = createNewCareer({ teamId: 'LG', gmName: '포스팅날짜테스터', seed: 75002 });
+    janPostCareer.season = 2028;
+    janPostCareer.phase = 'OFFSEASON';
+    janPostCareer.offseasonRolledOverSeason = 2028;
+    janPostCareer.currentDate = '2028-01-18';
+    const postStar = Object.values(janPostCareer.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군'
+    )!;
+    postStar.serviceYears = 8;
+    postStar.registrationDays = 1200;
+    postStar.age = 26;
+    postStar.ability = 90;
+    postStar.postedThisYear = false;
+    postStar.postingBlockedUntilNextNov = false;
+    postStar.mlbPostingAttempted = false;
+    const submitted = submitMlbPosting(janPostCareer, postStar.id).nextCareer;
+    assert.equal(submitted.postingRecords[0].status, '협상중');
+    const resolved = resolveMlbPosting(submitted, submitted.postingRecords[0].id, 0).nextCareer;
+    assert.equal(resolved.transactionLogs[0].date, '2028-01-18', 'Resolved posting log must use current game date, not future Dec date');
+  }
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 

@@ -4367,6 +4367,8 @@ export function resolveMlbPosting(
   if (!rec || rec.status !== '협상중') throw new Error('협상 중인 포스팅 건을 찾을 수 없습니다.');
 
   const p = next.players[rec.playerId];
+  const resolvedDate = getCareerCurrentIsoDate(next);
+  const recCycleSeason = rec.cycleSeason ?? getMlbPostingCycleSeason(next);
   if (acceptedOfferIndex === null) {
     rec.status = '협상결렬';
     rec.rejectionReason = '구단/선수 협상 조건 미합의로 30일 마감 시한 만료';
@@ -4376,7 +4378,7 @@ export function resolveMlbPosting(
     }
     next.transactionLogs.unshift({
       id: `tx-post-fail-${Date.now()}`,
-      date: `${next.season}-12-06`,
+      date: resolvedDate,
       type: '포스팅',
       teamId: next.playerTeamId,
       summary: `${rec.playerName} MLB 포스팅 협상 만료/결렬 → 원소속 잔류 (재포스팅 불가 · 이후 FA로 MLB 진출 가능)`,
@@ -4384,13 +4386,13 @@ export function resolveMlbPosting(
   } else {
     const offer = rec.offers[acceptedOfferIndex];
     if (!offer) throw new Error('유효하지 않은 MLB 제안입니다.');
-    const recYear = rec.requestedDate?.slice(0, 4) ?? String(next.season);
+    const recYear = rec.requestedDate?.slice(0, 4) ?? String(recCycleSeason);
     const alreadySignedDuplicate = next.postingRecords.some(
       (r) =>
         r.id !== rec.id &&
         r.playerId === rec.playerId &&
         r.status === '계약성사' &&
-        (r.requestedDate?.slice(0, 4) ?? String(next.season)) === recYear
+        (r.requestedDate?.slice(0, 4) ?? String(recCycleSeason)) === recYear
     );
     if ((p && p.rosterTier === '해외이적') || alreadySignedDuplicate) {
       throw new Error(`${rec.playerName} 선수는 이미 MLB 포스팅 계약이 확정되어 중복 계약을 수락할 수 없습니다.`);
@@ -4414,7 +4416,7 @@ export function resolveMlbPosting(
       const fromTeamId = p.formerTeamId ?? p.teamId;
       const faCycleSeason = getFaMarketCycleSeason(next);
       const contractStartSeason = faCycleSeason;
-      const postingDate = `${next.season}-12-01`;
+      const postingDate = resolvedDate;
 
       p.formerTeamId = fromTeamId;
       p.rosterTier = '해외이적';
@@ -4430,7 +4432,7 @@ export function resolveMlbPosting(
         startSeason: contractStartSeason,
         endSeason: contractStartSeason + Math.max(1, offer.years) - 1,
         isFAEligible: false,
-        note: `${next.season} MLB 포스팅 진출 (${offer.mlbTeam} ${offer.years}년 $${offer.guaranteedUsdMillions}M)`,
+        note: `${recCycleSeason} MLB 포스팅 진출 (${offer.mlbTeam} ${offer.years}년 $${offer.guaranteedUsdMillions}M)`,
       };
       if (next.faCompetition?.negotiations?.[p.id]) {
         const faNeg = next.faCompetition.negotiations[p.id];
@@ -4461,7 +4463,7 @@ export function resolveMlbPosting(
 
     next.transactionLogs.unshift({
       id: `tx-post-ok-${Date.now()}`,
-      date: `${next.season}-12-01`,
+      date: resolvedDate,
       type: '포스팅',
       teamId: next.playerTeamId,
       summary: `${rec.playerName} → ${offer.mlbTeam} 계약 승인 (${offer.years}년 $${offer.guaranteedUsdMillions}M · 이적료 $${offer.postingFeeUsd.toLocaleString()})`,
@@ -5764,6 +5766,7 @@ export function advanceToNextSeason(
     p.ktSeriesBatting = undefined;
     p.stats = p.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false);
     p.postseasonStats = p.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false);
+    p.twoWayAltPostseasonStats = undefined;
     p.futuresStats = emptyFuturesStats();
     if (p.role === '투수') {
       p.lastPitchedRound = -5;
@@ -7691,8 +7694,24 @@ export function switchTwoWayPlayerRole(career: CareerSave, playerId: string): Ca
 
   const prevStats = p.stats;
   const nextStats =
-    p.twoWayAltStats ??
-    (nextRole === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false));
+    p.twoWayAltStats &&
+    ((nextRole === '타자' && 'AB' in p.twoWayAltStats) ||
+      (nextRole === '투수' && 'outs' in p.twoWayAltStats))
+      ? p.twoWayAltStats
+      : nextRole === '타자'
+        ? emptyBatterStats(false)
+        : emptyPitcherStats(false);
+
+  // 포스트시즌 기록도 역할 전환에 맞춰 안전하게 스왑 (타자/투수 구조 불일치 NaN 방지)
+  const prevPsStats = p.postseasonStats;
+  const nextPsStats =
+    p.twoWayAltPostseasonStats &&
+    ((nextRole === '타자' && 'AB' in p.twoWayAltPostseasonStats) ||
+      (nextRole === '투수' && 'outs' in p.twoWayAltPostseasonStats))
+      ? p.twoWayAltPostseasonStats
+      : nextRole === '타자'
+        ? emptyBatterStats(false)
+        : emptyPitcherStats(false);
 
   // 투구·타격 통산 기록도 역할 전환에 맞춰 안전하게 스왑 (기존 세이브 불일치 데이터도 자동 정리)
   const prevBatCareer =
@@ -7713,6 +7732,8 @@ export function switchTwoWayPlayerRole(career: CareerSave, playerId: string): Ca
   p.twoWaySecondaryPosition = prevPos;
   p.twoWayAltStats = prevStats;
   p.stats = nextStats;
+  p.twoWayAltPostseasonStats = prevPsStats;
+  p.postseasonStats = nextPsStats;
   if (nextRole === '타자') {
     p.careerStats = prevBatCareer;
     p.twoWayAltCareerStats = prevPitCareer;

@@ -1605,13 +1605,37 @@ export function simulateRealisticBaseballGame(
     extraInn += 1;
   }
 
-  // 포스트시즌 15회까지 동점 시 서든데스 1이닝 추가 (무승부 불가)
-  while (isPostseason && awayRuns === homeRuns && extraInn <= 18) {
+  // 포스트시즌 15회까지 동점 시 서든데스 연장 진행 (무승부 방지 · 24회 한도 내 승부 미결정 시 최종 서든데스 승부치기 결판)
+  while (isPostseason && awayRuns === homeRuns && extraInn <= 24) {
     const ar = simulateHalfInning(extraInn, false, true);
     awayInnings.push(ar);
     const hr = simulateHalfInning(extraInn, true, true);
     homeInnings.push(hr);
     extraInn += 1;
+  }
+  if (isPostseason && awayRuns === homeRuns) {
+    // 24회 이후에도 극히 드물게 동점인 경우 홈 끝내기 1득점으로 반드시 승부 결정 (박스스코어 득점/실점 합계 일치 보존)
+    homeRuns += 1;
+    if (homeInnings.length > 0 && typeof homeInnings[homeInnings.length - 1] === 'number') {
+      homeInnings[homeInnings.length - 1] = (homeInnings[homeInnings.length - 1] as number) + 1;
+    } else {
+      awayInnings.push(0);
+      homeInnings.push(1);
+    }
+    isWalkOff = true;
+    const homeLeadBat = home.batterOrder.length > 0 ? home.batterMap.get(home.batterOrder[0]) : undefined;
+    if (homeLeadBat) {
+      homeLeadBat.R = (homeLeadBat.R ?? 0) + 1;
+    }
+    const homePit = home.pitchers[home.pitchers.length - 1];
+    const awayPit = away.pitchers[away.pitchers.length - 1];
+    if (awayPit) {
+      awayPit.line.R = (awayPit.line.R ?? 0) + 1;
+      awayLosingPitcherId = awayPit.player.id;
+    }
+    if (homePit) {
+      homeGoAheadPitcherId = homePit.player.id;
+    }
   }
 
   // 승리/패전/세이브/홀드/QS/완투/완봉/노히트/퍼펙트 공식 기록 정산

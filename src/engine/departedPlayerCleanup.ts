@@ -94,6 +94,8 @@ export function resetPlayerSeasonStatsInPlace(p: Player): void {
   p.ktSeriesBatting = undefined;
   p.stats = p.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false);
   p.postseasonStats = p.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false);
+  p.twoWayAltStats = undefined;
+  p.twoWayAltPostseasonStats = undefined;
   p.futuresStats = createEmptyFuturesStats();
   if (p.role === '투수') {
     p.lastPitchedRound = -5;
