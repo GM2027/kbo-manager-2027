@@ -145,6 +145,7 @@ import {
   PlayerCompactTag,
   PlayerFaCountdownBadge,
   PlayerForeignFlag,
+  PlayerHandednessBadge,
 } from './PlayerStatusCompact';
 import { TeamLogo } from './TeamLogo';
 
@@ -1282,6 +1283,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           </span>
                         )}
                         <span className="truncate">{p.name}</span>
+                        <PlayerHandednessBadge player={p} />
                         <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                         <PlayerForeignFlag player={p} />
                         <span
@@ -1468,6 +1470,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           <span className="font-mono-stats text-[10px] text-slate-400">#{bh.uniformNumber}</span>
                         )}
                         <span className="font-semibold">{bh.name}</span>
+                        <PlayerHandednessBadge player={bh} />
                         <FranchiseStarIcon active={isFranchiseStarPlayer(career, bh)} />
                         <PlayerForeignFlag player={bh} />
                         <span className="text-slate-500">
@@ -1575,6 +1578,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               </span>
                             )}
                             <span className="truncate">{p.name}</span>
+                            <PlayerHandednessBadge player={p} />
                             <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                             <PlayerForeignFlag player={p} />
                             <PlayerCompactTag career={career} player={p} />
@@ -1783,6 +1787,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               </span>
                             )}
                             <span className="truncate font-semibold">{p.name}</span>
+                            <PlayerHandednessBadge player={p} />
                             <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                             <PlayerForeignFlag player={p} />
                             <PlayerCompactTag career={career} player={p} />
@@ -2624,6 +2629,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         >
                           <PlayerPortrait player={p} season={career.season} size="xs" showTeamBadge={false} showSourceTag={false} />
                           <span>{p.name}</span>
+                          <PlayerHandednessBadge player={p} />
                           {p.userTradeBlocked && (
                             <span
                               title="단장 지정 트레이드 불가 (타 구단 트레이드 제안 차단)"
@@ -3731,7 +3737,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           {selectedPlayer.heightCm && selectedPlayer.weightKg
                             ? `${selectedPlayer.heightCm}cm/${selectedPlayer.weightKg}kg`
                             : '신체 미확인'}{' '}
-                          · 투타 {formatThrowsBatsKorean(selectedPlayer.throws, selectedPlayer.bats)} · 출신교{' '}
+                          · 투타 {formatThrowsBatsKorean(selectedPlayer.throws, selectedPlayer.bats, selectedPlayer)} · 출신교{' '}
                           {selectedPlayer.school ?? '미확인'}
                         </strong>
                       </div>

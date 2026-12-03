@@ -121,12 +121,78 @@ export function getMilitaryBadgeToneClass(status: MilitaryStatus): string {
   }
 }
 
+export function getPlayerHandednessSummary(player: {
+  role: '타자' | '투수';
+  throws?: 'L' | 'R' | null;
+  bats?: 'L' | 'R' | 'S' | null;
+  battingProfile?: { bats?: '우타' | '좌타' | '양타' } | null;
+  pitchRepertoire?: { throws?: '우투' | '좌투' | '우언' | '우사' } | null;
+}): {
+  shortLabel: '우타' | '좌타' | '양타' | '우투' | '좌투' | '우언' | '우사';
+  fullLabel: string;
+  throwsCode: 'L' | 'R';
+  batsCode: 'L' | 'R' | 'S';
+} {
+  const repThrows = player.pitchRepertoire?.throws;
+  const profBats = player.battingProfile?.bats;
+
+  const throwsCode: 'L' | 'R' =
+    player.throws === 'L' || player.throws === 'R'
+      ? player.throws
+      : repThrows?.includes('좌')
+        ? 'L'
+        : 'R';
+
+  const batsCode: 'L' | 'R' | 'S' =
+    player.bats === 'L' || player.bats === 'R' || player.bats === 'S'
+      ? player.bats
+      : profBats === '좌타'
+        ? 'L'
+        : profBats === '양타'
+          ? 'S'
+          : profBats === '우타'
+            ? 'R'
+            : player.role === '투수' && throwsCode === 'L'
+              ? 'L'
+              : 'R';
+
+  const throwsLabel =
+    repThrows && ((repThrows.includes('좌') && throwsCode === 'L') || (!repThrows.includes('좌') && throwsCode === 'R'))
+      ? repThrows
+      : throwsCode === 'L'
+        ? '좌투'
+        : '우투';
+  const batsLabel: '우타' | '좌타' | '양타' =
+    batsCode === 'L' ? '좌타' : batsCode === 'S' ? '양타' : '우타';
+
+  return {
+    shortLabel: player.role === '투수' ? throwsLabel : batsLabel,
+    fullLabel: `${throwsLabel}${batsLabel}`,
+    throwsCode,
+    batsCode,
+  };
+}
+
 export function formatThrowsBatsKorean(
   throws?: 'L' | 'R' | null,
-  bats?: 'L' | 'R' | 'S' | null
+  bats?: 'L' | 'R' | 'S' | null,
+  playerFallback?: {
+    role: '타자' | '투수';
+    throws?: 'L' | 'R' | null;
+    bats?: 'L' | 'R' | 'S' | null;
+    battingProfile?: { bats?: '우타' | '좌타' | '양타' } | null;
+    pitchRepertoire?: { throws?: '우투' | '좌투' | '우언' | '우사' } | null;
+  }
 ): string {
-  if (!throws && !bats) return '미확인';
-  const t = throws === 'L' ? '좌투' : throws === 'R' ? '우투' : '투구 미확인';
+  if (playerFallback) {
+    return getPlayerHandednessSummary({
+      ...playerFallback,
+      throws: throws ?? playerFallback.throws,
+      bats: bats ?? playerFallback.bats,
+    }).fullLabel;
+  }
+  if (!throws && !bats) return '우투우타';
+  const t = throws === 'L' ? '좌투' : throws === 'R' ? '우투' : '우투';
   const b =
     bats === 'L'
       ? '좌타'
@@ -134,7 +200,6 @@ export function formatThrowsBatsKorean(
       ? '우타'
       : bats === 'S'
       ? '양타'
-      : '타격 미확인';
-  if (throws && bats) return `${t}${b}`;
-  return `${t} · ${b}`;
+      : '우타';
+  return `${t}${b}`;
 }

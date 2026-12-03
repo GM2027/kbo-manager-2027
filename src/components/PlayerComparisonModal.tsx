@@ -534,7 +534,7 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
                 <span>·</span>
                 <span>만 {age ?? p.age}세</span>
                 <span>·</span>
-                <span>{formatThrowsBatsKorean(p.throws, p.bats)}</span>
+                <span>{formatThrowsBatsKorean(p.throws, p.bats, p)}</span>
               </div>
             </div>
           </div>

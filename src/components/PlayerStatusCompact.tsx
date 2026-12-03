@@ -2,7 +2,7 @@ import React from 'react';
 import { getNationalityDisplay } from '../data/playerMetadata';
 import { evaluateFranchiseStar } from '../engine/franchiseStarEngine';
 import { isPlayerOnNationalTeamDuty } from '../engine/franchiseSystems';
-import { isMilitaryServing } from '../engine/militaryEngine';
+import { getPlayerHandednessSummary, isMilitaryServing } from '../engine/militaryEngine';
 import {
   getPlayerContractExpiryAlert,
   getPlayerRetirementAlert,
@@ -190,6 +190,38 @@ export const PlayerForeignFlag: React.FC<{ player: Player }> = ({ player }) => {
       title={`${player.category} · ${label}`}
     >
       <CountryFlag nationality={player.nationality} size="xs" />
+    </span>
+  );
+};
+
+/**
+ * 타자(우타·좌타·양타) / 투수(우투·좌투·우언·우사) 투타 성향 컴팩트 배지
+ */
+export const PlayerHandednessBadge: React.FC<{
+  player: Player;
+  showFull?: boolean;
+}> = ({ player, showFull = false }) => {
+  const info = getPlayerHandednessSummary(player);
+  const label = showFull ? info.fullLabel : info.shortLabel;
+  const toneClass =
+    player.role === '타자'
+      ? info.batsCode === 'L'
+        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+        : info.batsCode === 'S'
+          ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/35'
+          : 'bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-500/30'
+      : info.shortLabel === '좌투'
+        ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35'
+        : info.shortLabel === '우언' || info.shortLabel === '우사'
+          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
+          : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-slate-700';
+
+  return (
+    <span
+      title={`투타: ${info.fullLabel}`}
+      className={`inline-flex items-center px-1.5 py-px rounded border text-[10px] font-bold leading-tight shrink-0 ${toneClass}`}
+    >
+      {label}
     </span>
   );
 };

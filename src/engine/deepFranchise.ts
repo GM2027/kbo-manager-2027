@@ -252,18 +252,30 @@ function stableHash(str: string): number {
 const KNOWN_LEFTY_PITCHERS = new Set([
   '류현진', '양현종', '김광현', '손주영', '구창모', '차우찬', '이의리', '황준서',
   '김범수', '백정현', '이승현', '김진욱', '최승용', '윤영철', '최성영', '오원석',
-  '임기영', '엔스', '헤이수스', '반즈', '네일', '크로우', '에르난데스', '알칸타라',
+  '곽도규', '김기훈', '최지민', '김영규', '이병헌', '성영탁', '엔스', '헤이수스', '반즈', '잭로그',
 ]);
 
 const KNOWN_SUBMARINE_PITCHERS = new Set([
   '고영표', '박종훈', '엄상백', '임기영', '정우영', '최원준', '서진용', '이태양',
 ]);
 
+const KNOWN_SWITCH_BATTERS = new Set([
+  '로하스', '페라자', '레이예스', '김주원',
+]);
+
+const KNOWN_RIGHTY_BATTERS = new Set([
+  '김도영', '노시환', '최정', '오스틴', '박건우', '윤동희', '전준우', '박찬호',
+  '양의지', '강민호', '김선빈', '김호령', '양석환', '에레디아', '채은성', '데이비슨',
+  '한동희', '김형준', '고명준', '박동원', '안현민', '심우준', '허경민', '허인서',
+  '카스트로', '김휘집', '류지혁', '김상수', '황재균', '이재원', '박병호',
+]);
+
 const KNOWN_LEFTY_BATTERS = new Set([
   '김혜성', '홍창기', '박해민', '문보경', '구자욱', '김지찬', '손아섭', '나성범',
-  '최형우', '박건우', '정수빈', '강백호', '이정후', '김현수', '문현빈', '최지훈',
-  '김도영', '송성문', '박민우', '서건창', '황성빈', '윤동희', '전준우', '오지환',
-  '박찬호', '로하스', '페라자', '오스틴', '디아즈', '레이예스',
+  '최형우', '정수빈', '강백호', '이정후', '김현수', '문현빈', '최지훈', '송성문',
+  '박민우', '서건창', '황성빈', '오지환', '디아즈', '하주석', '신민재', '김재환',
+  '김성윤', '나승엽', '김영웅', '최원준', '이주형', '박성한', '박재현', '정현창',
+  '힐리어드', '소크라테스',
 ]);
 
 const AGENT_DIRECTORY: { name: string; agency: string; persona: AgentPersona }[] = [
@@ -383,8 +395,16 @@ export function buildBattingProfile(p: Player): BattingProfile {
 
   const bats: BattingProfile['bats'] = realBat
     ? realBat.bats
-    : p.name.includes('로하스') || p.name.includes('스위치') || h % 17 === 0
+    : p.bats === 'S'
     ? '양타'
+    : p.bats === 'L'
+    ? '좌타'
+    : p.bats === 'R'
+    ? '우타'
+    : KNOWN_SWITCH_BATTERS.has(p.name) || p.name.includes('로하스') || p.name.includes('스위치')
+    ? '양타'
+    : KNOWN_RIGHTY_BATTERS.has(p.name)
+    ? '우타'
     : KNOWN_LEFTY_BATTERS.has(p.name) || h % 10 < 4
     ? '좌타'
     : '우타';
@@ -670,6 +690,30 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     }
     if (p.role === '타자' && (!p.battingProfile || p.battingProfile.avgExitVelocityKmh === undefined)) {
       p.battingProfile = buildBattingProfile(p);
+    }
+    // 모든 선수(기존 세이브 포함)에 투타(throws/bats) 필드를 프로파일과 일치하도록 자동 채움
+    if (p.role === '타자') {
+      const profBats = p.battingProfile?.bats ?? '우타';
+      if (!p.bats) {
+        p.bats = profBats === '좌타' ? 'L' : profBats === '양타' ? 'S' : 'R';
+      }
+      if (!p.throws) {
+        const canThrowLeft =
+          p.position === '1B' ||
+          p.position === 'LF' ||
+          p.position === 'CF' ||
+          p.position === 'RF' ||
+          p.position === 'DH';
+        p.throws = canThrowLeft && p.bats === 'L' && stableHash(`${p.id}-th`) % 10 < 6 ? 'L' : 'R';
+      }
+    } else {
+      const repThrows = p.pitchRepertoire?.throws ?? '우투';
+      if (!p.throws) {
+        p.throws = repThrows.includes('좌') ? 'L' : 'R';
+      }
+      if (!p.bats) {
+        p.bats = p.throws === 'L' ? 'L' : 'R';
+      }
     }
     if (!p.hiddenTrait) {
       p.hiddenTrait = buildHiddenTrait(p);

@@ -97,6 +97,7 @@ import {
 } from './PlayerVisualCharts';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
 import { PlayerPortrait } from './PlayerPortrait';
+import { PlayerHandednessBadge } from './PlayerStatusCompact';
 import { FuturesTeamLogo, TeamLogo } from './TeamLogo';
 
 interface PlayerDetailModalProps {
@@ -553,6 +554,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   {lineupIdx >= 0 ? ` · ${lineupIdx + 1}번 타자` : ''}
                   {rotIdx >= 0 ? ` · ${rotIdx + 1}선발` : ''}
                 </span>
+                <PlayerHandednessBadge player={player} showFull />
                 <span>·</span>
                 <span className="font-mono-stats">
                   만 {displayAge}세{player.birthYear ? ` (${player.birthYear}년생)` : ''} · {player.rosterTier} ·{' '}
@@ -911,7 +913,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             <div>
               <span className="text-slate-400">투타: </span>
               <span className="font-semibold text-slate-800 dark:text-slate-200">
-                {formatThrowsBatsKorean(player.throws, player.bats)}
+                {formatThrowsBatsKorean(player.throws, player.bats, player)}
               </span>
             </div>
             <div>
