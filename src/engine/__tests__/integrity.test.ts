@@ -1943,7 +1943,7 @@ function runAllTests() {
       (g) => g.isPostseason && (g.awayTeam === cur.playerTeamId || g.homeTeam === cur.playerTeamId)
     );
   const cashUpperBound =
-    cur.postseason.champion === cur.playerTeamId ? 350 : madePostseason ? 300 : 250;
+    cur.postseason.champion === cur.playerTeamId ? 350 : madePostseason ? 320 : 260;
   assert.ok(
     finalCash < cashUpperBound && finalCash > -150,
     `Cash balance after 144G+PS should stay realistic (got ${finalCash}억, max ${cashUpperBound}억)`

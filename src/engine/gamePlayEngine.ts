@@ -1153,20 +1153,20 @@ export function simulateRealisticBaseballGame(
         0.224
       );
       const pHBP = clamp(0.012 + (68 - pSkill.control) * 0.00022, 0.005, 0.022);
-      // 3) 홈런(HR): 고파워 집중 비선형 곡선 — 홈런왕(32~42홈런) 변별력은 유지하고 30/20/10홈런 타자 수를 슬림하게 제어
+      // 3) 홈런(HR): 실제 KBO 2024~2026 분포 기반 (리그 1,200~1,380HR · 홈런왕 38~48HR · 주전 중장거리 타자 12~25HR)
       const hrEdge = bSkill.hrPower - pSkill.hrPrevent + splitEdge * 0.3;
-      const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 50) / 34, 0.08, 2.08), 2.85);
-      const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.012, 0.73, 1.55);
+      const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 45) / 34, 0.10, 2.08), 2.20);
+      const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.011, 0.74, 1.52);
       const pHR = clamp(
-        0.0155 *
+        0.0174 *
           batterPowerScale *
           pitcherHrSuppress *
-          clamp(1 + hrEdge * 0.0080, 0.70, 1.62) *
+          clamp(1 + hrEdge * 0.0075, 0.72, 1.58) *
           safePark *
           safeHrMult *
           safeEnv,
-        0.0008,
-        0.116
+        0.0010,
+        0.118
       );
 
       const nonBipTotal = pSO + pBB + pHBP + pHR;
@@ -1177,13 +1177,13 @@ export function simulateRealisticBaseballGame(
       const weightedRangeDef =
         teamDefMetrics.infieldRange * gbShare + teamDefMetrics.outfieldRange * (1 - gbShare);
       const babip = clamp(
-        (0.322 +
+        (0.317 +
           (bSkill.babip - pSkill.hitPrevent + splitEdge * 0.48) * 0.00210 -
           (weightedRangeDef - 64) * 0.00114) *
           (0.95 + safePark * 0.05) *
           (0.94 + safeEnv * 0.06),
         0.205,
-        0.418
+        0.415
       );
 
       const pHitBip = bipProb * babip;
