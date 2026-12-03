@@ -1008,6 +1008,13 @@ export function getTeamExternalFaSigningCount(career: CareerSave, teamId: TeamId
  */
 export function getAllMarketFaPlayers(career: CareerSave): Player[] {
   const faCycleSeason = getFaMarketCycleSeason(career);
+  const faComp =
+    career.faCompetition?.season === faCycleSeason ? career.faCompetition : undefined;
+  const postedDoneIds = new Set(
+    (career.postingRecords ?? [])
+      .filter((r) => r.status === '계약성사')
+      .map((r) => r.playerId)
+  );
   return Object.values(career.players)
     .filter((p) => {
       if (p.category !== '국내') return false;
@@ -1018,8 +1025,20 @@ export function getAllMarketFaPlayers(career: CareerSave): Player[] {
       ) {
         return false;
       }
+      if (postedDoneIds.has(p.id)) return false;
       if (isMilitaryServing(p.militaryStatus)) return false;
       if (p.signedAsFaSeason === faCycleSeason) return false;
+      const neg = faComp?.negotiations[p.id];
+      if (neg && (neg.status === '계약완료' || neg.mlbStatus === 'MLB진출확정')) {
+        return false;
+      }
+      if (
+        p.rosterTier !== 'FA' &&
+        p.contract.status === '확정' &&
+        (p.contract.endSeason ?? 0) >= faCycleSeason
+      ) {
+        return false;
+      }
       // 실제 FA 신분(rosterTier === 'FA' 또는 contract.status === 'FA')만 시장 대상 — 계약 유지 중인 현역 1·2군 선수 오인 방지
       if (p.rosterTier === 'FA' || p.contract.status === 'FA') return true;
       return (
@@ -1278,7 +1297,7 @@ export function syncFaCompetitionMarketInPlace(
   const rankByTeam = new Map<TeamId, number>();
   standings.forEach((row, idx) => rankByTeam.set(row.teamId, idx + 1));
 
-  // 기존 세이브·포스팅 직후 정합성 보정: 해외이적·은퇴·제외 선수가 FA 입찰 명단에 남아 있으면 즉시 마감/정리
+  // 기존 세이브·포스팅 직후 정합성 보정: 해외이적·은퇴·제외·기계약 선수가 FA 입찰 명단에 남아 있으면 즉시 마감/정리
   for (const [pid, neg] of Object.entries(state.negotiations)) {
     const p = career.players[pid];
     if (!p || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') {
@@ -1293,6 +1312,35 @@ export function syncFaCompetitionMarketInPlace(
       neg.mlbOffer = undefined;
       if (p.contract.status === 'FA') p.contract.status = '확정';
       p.contract.isFAEligible = false;
+      continue;
+    }
+    if (
+      p.signedAsFaSeason === faCycleSeason ||
+      (p.rosterTier !== 'FA' && p.contract.status === '확정' && (p.contract.endSeason ?? 0) >= faCycleSeason)
+    ) {
+      neg.status = '계약완료';
+      neg.signedTeamId = neg.signedTeamId ?? p.teamId;
+      neg.pendingWinnerTeamId = undefined;
+      neg.mlbOffer = undefined;
+      neg.bids = neg.signedTeamId ? neg.bids.filter((b) => b.teamId === neg.signedTeamId).slice(0, 1) : [];
+      continue;
+    }
+    if (neg.status === '계약완료' && p.rosterTier === 'FA') {
+      if (neg.mlbStatus === 'MLB진출확정') {
+        p.rosterTier = '해외이적';
+        p.gameDayActive = false;
+        p.signedAsFaSeason = faCycleSeason;
+        p.contract.status = '확정';
+        p.contract.isFAEligible = false;
+      } else if (neg.signedTeamId) {
+        p.teamId = neg.signedTeamId;
+        p.formerTeamId = undefined;
+        p.rosterTier = '1군';
+        p.gameDayActive = true;
+        p.signedAsFaSeason = faCycleSeason;
+        p.contract.status = '확정';
+        p.contract.isFAEligible = false;
+      }
     }
   }
 
@@ -2710,7 +2758,14 @@ export function getClubFaBidSummary(career: CareerSave): ClubFaBidSummaryItem[] 
       for (const neg of Object.values(state.negotiations)) {
         if (neg.status === '계약완료') continue;
         const pl = career.players[neg.playerId];
-        if (!pl || pl.rosterTier === '해외이적' || pl.rosterTier === '은퇴' || pl.rosterTier === '제외후보') {
+        if (
+          !pl ||
+          pl.rosterTier === '해외이적' ||
+          pl.rosterTier === '은퇴' ||
+          pl.rosterTier === '제외후보' ||
+          pl.signedAsFaSeason === faCycleSeason ||
+          (pl.rosterTier !== 'FA' && pl.contract.status === '확정' && (pl.contract.endSeason ?? 0) >= faCycleSeason)
+        ) {
           continue;
         }
         if (neg.bids.some((b) => b.teamId === tid)) {

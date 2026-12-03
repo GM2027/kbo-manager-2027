@@ -620,7 +620,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     if (subTab !== 'fa') return;
     const allOpenFa = [...myDepartedFa, ...externalFaMarket];
     if (allOpenFa.length === 0) return;
-    const faComp = career.faCompetition?.season === career.season ? career.faCompetition : undefined;
+    const faCycleSeason = getFaMarketCycleSeason(career);
+    const faComp = career.faCompetition?.season === faCycleSeason ? career.faCompetition : undefined;
     const hasMissingNeg =
       !faComp ||
       allOpenFa.some((item) => {
@@ -628,7 +629,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         return !neg || (neg.status === '입찰중' && neg.bids.length === 0);
       });
     if (!hasMissingNeg) return;
-    const syncKey = `${career.careerId}-${career.season}-${allOpenFa.length}-${faComp?.round ?? 0}-${faComp?.autoBidForUserClub ?? 'u'}`;
+    const syncKey = `${career.careerId}-${faCycleSeason}-${allOpenFa.length}-${faComp?.round ?? 0}-${faComp?.autoBidForUserClub ?? 'u'}`;
     if (autoFaSyncKeyRef.current === syncKey) return;
     autoFaSyncKeyRef.current = syncKey;
     const res = syncAllClubsAutoFaBids(career);
@@ -1216,7 +1217,14 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         const pendingUserApprovals = Object.values(faComp?.negotiations ?? {}).filter((n) => {
           if (n.status !== '단장승인대기' || n.pendingWinnerTeamId !== career.playerTeamId) return false;
           const pl = career.players[n.playerId];
-          return Boolean(pl && pl.rosterTier !== '해외이적' && pl.rosterTier !== '은퇴' && pl.rosterTier !== '제외후보');
+          if (!pl || pl.rosterTier === '해외이적' || pl.rosterTier === '은퇴' || pl.rosterTier === '제외후보') {
+            return false;
+          }
+          if (pl.signedAsFaSeason === faCycleSeason) return false;
+          if (pl.rosterTier !== 'FA' && pl.contract.status === '확정' && (pl.contract.endSeason ?? 0) >= faCycleSeason) {
+            return false;
+          }
+          return true;
         });
         return (
         <div className="space-y-4 text-xs">

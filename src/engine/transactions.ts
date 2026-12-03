@@ -5216,7 +5216,13 @@ export function advanceToNextSeason(
   const finishedSeasonNum = next.season;
   finalizeCompletedSeasonRegistrationInPlace(next);
   settleSeasonCompetitiveBalance(next, finishedSeasonNum, `${finishedSeasonNum}-11-16`);
-  if (!enterOffseasonFirst) {
+  if (enterOffseasonFirst) {
+    // 다음 시즌으로 넘어가기 직전(finishedSeasonNum 기준)에 계약이 만료된 FA 자격 선수만 1회 정확히 공시
+    // (연도 전환 및 계약 연차 차감 이후 재실행하면 차기 시즌 계약이 남은 선수까지 FA로 오분류되므로 반드시 전환 전 실행)
+    if (next.faReleasedSeason !== finishedSeasonNum) {
+      releaseExpiredFaPlayersToMarket(next, `${finishedSeasonNum}-11-16`);
+    }
+  } else {
     // 미계약 잔여 FA 및 해외 복귀 선수들에 대한 AI 구단 오프시즌 최종 정리 (사용자 구단 자동 체결 없음)
     resolveRemainingAiFaCompetitionInPlace(next, `${finishedSeasonNum}-12-10`);
     processExpiredFaCompensationDeadlinesInPlace(next, `${finishedSeasonNum}-12-12`, true);
@@ -5261,7 +5267,7 @@ export function advanceToNextSeason(
   next.pendingAwardsCeremonySeason = null;
   next.legendTradeBlockSeason = undefined;
   next.legendTradeBlockPlayerIds = undefined;
-  next.faReleasedSeason = undefined;
+  next.faReleasedSeason = enterOffseasonFirst ? nextSeasonNum : undefined;
   next.incomingTradeOffers = [];
   next.nextSeasonDraftOrder = undefined;
   next.rainoutCount = 0;
@@ -6731,8 +6737,7 @@ export function advanceToNextSeason(
   }
 
   if (enterOffseasonFirst) {
-    // 새 시즌 오프시즌 단장실 개장: 만료 FA 선수 공시 및 새 시즌 FA 시장 동기화
-    releaseExpiredFaPlayersToMarket(next, `${next.season}-01-05`);
+    // 새 시즌 오프시즌 단장실 개장: 전환 전 공시된 만료 FA 선수 기준으로 새 시즌 FA 시장 동기화
     syncFaCompetitionMarketInPlace(next, `${next.season}-01-05`);
     pushNews(next, {
       date: `${next.season}-01-05`,
@@ -6916,8 +6921,12 @@ export function releaseExpiredFaPlayersToMarket(
     }
     if (isMilitaryServing(p.militaryStatus)) continue;
     if (p.signedAsFaSeason === faCycleSeason) continue;
-    // 차기 시즌(career.season + 1 이상)까지 이미 다년·연장 계약이 남아 있는 선수는 만료 FA로 오분류하지 않음
-    if (p.contract.status === '확정' && (p.contract.endSeason ?? 0) > career.season) continue;
+    // 차기 시즌(또는 전환된 오프시즌 당해 시즌)까지 이미 확정 계약이 남아 있는 선수는 만료 FA로 오분류하지 않음
+    const activeContractMinEndSeason =
+      career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season
+        ? career.season
+        : career.season + 1;
+    if (p.contract.status === '확정' && (p.contract.endSeason ?? 0) >= activeContractMinEndSeason) continue;
 
     // 시즌 종료 시점에 잔여 계약이 1년 이하(해당 시즌 만료)이며 FA 자격을 충족한 경우
     if (p.contract.yearsRemaining > 1) continue;
@@ -7002,6 +7011,27 @@ export function releaseExpiredFaPlayersToMarket(
 }
 
 /**
+ * 해당 선수가 현재 FA 시장에서 이미 계약이 마감되었거나(계약완료·MLB진출확정·기계약) 시장 대상이 아닌지 판정
+ */
+function isPlayerClosedInFaMarket(career: CareerSave, p: Player, faCycleSeason: number): boolean {
+  if (p.signedAsFaSeason === faCycleSeason) return true;
+  const faComp =
+    career.faCompetition?.season === faCycleSeason ? career.faCompetition : undefined;
+  const neg = faComp?.negotiations[p.id];
+  if (neg && (neg.status === '계약완료' || neg.mlbStatus === 'MLB진출확정')) {
+    return true;
+  }
+  if (
+    p.rosterTier !== 'FA' &&
+    p.contract.status === '확정' &&
+    (p.contract.endSeason ?? 0) >= faCycleSeason
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * 우리 구단 소속이었다가 FA 자격 취득으로 자동 이탈해 FA 시장에 나와 있는 선수 목록 (원소속 재계약 대상 · 보상 없음)
  */
 export function getMyDepartedFaPlayers(career: CareerSave): ExternalFaListing[] {
@@ -7017,7 +7047,7 @@ export function getMyDepartedFaPlayers(career: CareerSave): ExternalFaListing[] 
         p.rosterTier === 'FA' &&
         !postedDoneIds.has(p.id) &&
         (p.formerTeamId ?? p.teamId) === career.playerTeamId &&
-        p.signedAsFaSeason !== faCycleSeason
+        !isPlayerClosedInFaMarket(career, p, faCycleSeason)
     )
     .map((p) => buildFaListing(career, p))
     .filter((x): x is ExternalFaListing => x !== null)
@@ -7031,27 +7061,23 @@ export function getExternalFaMarket(career: CareerSave): ExternalFaListing[] {
       .filter((r) => r.status === '계약성사')
       .map((r) => r.playerId)
   );
-  const allExternal = Object.values(career.players).filter((p) => {
+  const pool = Object.values(career.players).filter((p) => {
     if (p.category !== '국내') return false;
     if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') return false;
     if (postedDoneIds.has(p.id)) return false;
     if (isMilitaryServing(p.militaryStatus)) return false;
-    if (p.signedAsFaSeason === faCycleSeason) return false;
+    if (isPlayerClosedInFaMarket(career, p, faCycleSeason)) return false;
     const originTeam = p.formerTeamId ?? p.teamId;
     if (originTeam === career.playerTeamId) return false;
-    return true;
+    // 실제 공시된 FA 또는 오프시즌 계약 만료(0년) FA 자격 선수만 시장에 노출 (기계약 1·2군 선수 오노출 원천 차단)
+    if (p.rosterTier === 'FA' || p.contract.status === 'FA') return true;
+    return (
+      career.phase === 'OFFSEASON' &&
+      (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+      p.contract.yearsRemaining <= 0 &&
+      Boolean(p.contract.isFAEligible)
+    );
   });
-
-  // 실제 FA 시장에 공시·등록된 선수가 있으면 전원 누락 없이 반환 (임의 slice 절단 금지)
-  const registeredFas = allExternal.filter((p) => p.rosterTier === 'FA');
-  const pool =
-    registeredFas.length > 0
-      ? registeredFas
-      : allExternal.filter(
-          (p) =>
-            (p.rosterTier === '1군' || p.rosterTier === '2군') &&
-            p.contract.yearsRemaining <= 1
-        );
 
   return pool
     .map((p) => buildFaListing(career, p))
