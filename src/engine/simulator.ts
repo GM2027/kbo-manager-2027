@@ -1526,6 +1526,7 @@ function simulateSingleGame(
     parkFactor,
     weather,
     envRunMult,
+    envHrMult: leagueEnv?.hrMultiplier ?? 1.0,
     ruleMods: {
       runEnvMultiplier: ruleMods.runEnvMultiplier,
       extraInningCap: ruleMods.extraInningCap,

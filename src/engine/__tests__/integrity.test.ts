@@ -1887,10 +1887,12 @@ function runAllTests() {
   assert.equal(repaired.nextCareer.finances.facilityCondition!.stadium, 100);
 
   // (#7) Rebalanced KBO economy — no runaway hundreds of billions of cash
+  // (cur also includes postseason gate receipts + Korean Series championship bonus when player team wins the title)
   const finalCash = cur.finances.cashBalanceBillion ?? 0;
+  const cashUpperBound = cur.postseason.champion === cur.playerTeamId ? 350 : 250;
   assert.ok(
-    finalCash < 250 && finalCash > -150,
-    `Cash balance after 144G should stay realistic (got ${finalCash}억)`
+    finalCash < cashUpperBound && finalCash > -150,
+    `Cash balance after 144G+PS should stay realistic (got ${finalCash}억, max ${cashUpperBound}억)`
   );
 
   // (#9) Analytics center report

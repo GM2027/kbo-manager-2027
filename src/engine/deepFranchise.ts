@@ -535,16 +535,16 @@ export function buildPlayerAgent(p: Player): PlayerAgent {
 export function buildLeagueEnvironment(season: number, seed: number): LeagueEnvironmentState {
   const h = stableHash(`kbo-env-${season}-${seed}`);
   const hMicro = stableHash(`kbo-env-micro-${season}-${seed}`);
-  // 2026 starts balanced; subsequent seasons shift naturally among 투고타저 / 균형 / 타고투저
+  // 2026~2027 starts in lively modern KBO balance; subsequent seasons shift naturally without extreme dead-ball
   // with subtle deterministic per-season hitting/pitching micro-variation
-  if (season === 2026) {
+  if (season <= 2027) {
     return {
       season,
       regime: '균형',
-      ballCOR: 0.415,
+      ballCOR: 0.417,
       runMultiplier: 1.0,
-      hrMultiplier: 1.0,
-      note: '표준 KBO 공인구 반발계수(0.415)와 중립 스트라이크존이 유지되는 균형 시즌입니다.',
+      hrMultiplier: 1.02,
+      note: '현대 KBO 표준 공인구 반발계수(0.417)와 활발한 장타 환경이 유지되는 균형 시즌입니다.',
     };
   }
   const microRun = ((hMicro % 5) - 2) * 0.006; // -0.012 ~ +0.012
@@ -552,21 +552,21 @@ export function buildLeagueEnvironment(season: number, seed: number): LeagueEnvi
   const microCor = ((hMicro % 3) - 1) * 0.001; // -0.001 ~ +0.001
   const roll = h % 3;
   if (roll === 0) {
-    const runMult = Number(Math.max(0.93, Math.min(0.97, 0.945 + microRun)).toFixed(3));
-    const hrMult = Number(Math.max(0.87, Math.min(0.93, 0.895 + microHr)).toFixed(3));
-    const cor = Number((0.411 + microCor).toFixed(3));
+    const runMult = Number(Math.max(0.965, Math.min(0.99, 0.978 + microRun)).toFixed(3));
+    const hrMult = Number(Math.max(0.94, Math.min(0.98, 0.96 + microHr)).toFixed(3));
+    const cor = Number((0.414 + microCor).toFixed(3));
     return {
       season,
       regime: '투고타저',
       ballCOR: cor,
       runMultiplier: runMult,
       hrMultiplier: hrMult,
-      note: `공인구 반발계수(${cor.toFixed(3)}) 소폭 하락 및 ABS 스트라이크존 안정화로 투수 친화 환경이 형성되었습니다.`,
+      note: `공인구 반발계수(${cor.toFixed(3)}) 미세 안정화로 투수진이 소폭 유리한 시즌입니다.`,
     };
   }
   if (roll === 2) {
-    const runMult = Number(Math.max(1.03, Math.min(1.07, 1.055 + microRun)).toFixed(3));
-    const hrMult = Number(Math.max(1.09, Math.min(1.14, 1.12 + microHr)).toFixed(3));
+    const runMult = Number(Math.max(1.03, Math.min(1.06, 1.045 + microRun)).toFixed(3));
+    const hrMult = Number(Math.max(1.08, Math.min(1.14, 1.11 + microHr)).toFixed(3));
     const cor = Number((0.42 + microCor).toFixed(3));
     return {
       season,
@@ -574,19 +574,19 @@ export function buildLeagueEnvironment(season: number, seed: number): LeagueEnvi
       ballCOR: cor,
       runMultiplier: runMult,
       hrMultiplier: hrMult,
-      note: `공인구 반발력(${cor.toFixed(3)}) 상승 및 타자 친화 존 적용으로 장타와 득점이 증가하는 시즌입니다.`,
+      note: `공인구 반발력(${cor.toFixed(3)}) 상승 및 타자 친화 존 적용으로 홈런과 득점이 활발한 시즌입니다.`,
     };
   }
-  const runMult = Number(Math.max(0.985, Math.min(1.015, 1.0 + microRun)).toFixed(3));
-  const hrMult = Number(Math.max(0.97, Math.min(1.03, 1.0 + microHr)).toFixed(3));
-  const cor = Number((0.415 + microCor).toFixed(3));
+  const runMult = Number(Math.max(0.99, Math.min(1.015, 1.002 + microRun)).toFixed(3));
+  const hrMult = Number(Math.max(1.0, Math.min(1.04, 1.02 + microHr)).toFixed(3));
+  const cor = Number((0.417 + microCor).toFixed(3));
   return {
     season,
     regime: '균형',
     ballCOR: cor,
     runMultiplier: runMult,
     hrMultiplier: hrMult,
-    note: `표준 KBO 공인구 반발계수(${cor.toFixed(3)})와 중립 스트라이크존이 유지되는 균형 시즌입니다.`,
+    note: `표준 KBO 공인구 반발계수(${cor.toFixed(3)})와 활발한 장타 환경이 유지되는 균형 시즌입니다.`,
   };
 }
 

@@ -701,6 +701,7 @@ export interface RealisticGameSimInput {
   parkFactor: number;
   weather: GameWeather;
   envRunMult: number;
+  envHrMult?: number;
   ruleMods: { runEnvMultiplier: number; extraInningCap: number; hasTiebreaker: boolean };
   round: number;
   isPostseason: boolean;
@@ -750,6 +751,7 @@ export function simulateRealisticBaseballGame(
     parkFactor,
     weather,
     envRunMult,
+    envHrMult = 1.0,
     ruleMods,
     isPostseason,
     getPerfDelta,
@@ -773,8 +775,8 @@ export function simulateRealisticBaseballGame(
   let homeLosingPitcherId: string | null = null;
 
   const safePark = clamp(num(parkFactor, 1.0), 0.86, 1.16);
-  const safeEnv = clamp(num(envRunMult, 1.0) * num(ruleMods.runEnvMultiplier, 1.0), 0.93, 1.07);
-  const safeHrMult = clamp(num(weather?.hrMult, 1.0), 0.82, 1.2);
+  const safeEnv = clamp(num(envRunMult, 1.0) * num(ruleMods.runEnvMultiplier, 1.0), 0.94, 1.09);
+  const safeHrMult = clamp(num(weather?.hrMult, 1.0) * num(envHrMult, 1.0), 0.85, 1.32);
   const weatherCtrlDelta = clamp(num(weather?.pitchControlDelta, 0), -4, 4);
 
   const getTeamDefenseMetrics = (
@@ -1137,34 +1139,34 @@ export function simulateRealisticBaseballGame(
       // 포수 프레이밍(스트라이크 존 보정: 삼진 미세 상승, 볼넷 미세 감소 — 1회 반영)
       const framingDelta = (teamDefMetrics.catcherFraming - 64) * 0.00024;
 
-      // KBO 최근 3시즌 실측 분포 기반 타석 결과 확률 계산 (각 세부 능력치 직교 1회 반영 · OVR 변별력 + 에이스 ERA 현실화)
+      // KBO 최근 시즌(2024~2026) 실측 분포 기반 타석 결과 확률 계산 (타격 친화 균형 · 거포 홈런 변별력 강화 · 투고타저 완화)
       // 1) 삼진(SO): 투수 구위 vs 타자 삼진 회피 (BABIP/컨택 미중복)
       const pSO = clamp(
-        0.194 + (pSkill.stuff - bSkill.avoidK - splitEdge * 0.45) * 0.00265 + framingDelta,
-        0.048,
-        0.42
+        0.190 + (pSkill.stuff - bSkill.avoidK - splitEdge * 0.45) * 0.00262 + framingDelta,
+        0.046,
+        0.415
       );
       // 2) 볼넷(BB) / 사구(HBP): 타자 선구안 vs 투수 제구력
       const pBB = clamp(
-        (0.088 + (bSkill.eye - pSkill.control) * 0.0020 - framingDelta * 0.8) * (0.94 + safeEnv * 0.06),
+        (0.089 + (bSkill.eye - pSkill.control) * 0.0020 - framingDelta * 0.8) * (0.94 + safeEnv * 0.06),
         0.024,
-        0.22
+        0.222
       );
       const pHBP = clamp(0.012 + (68 - pSkill.control) * 0.00022, 0.005, 0.022);
-      // 3) 홈런(HR): 비선형 파워 곡선 — 저파워 타자 억제 + 고파워 거포 변별력 + 최상위 에이스 피홈런 하한 현실화
+      // 3) 홈런(HR): 비선형 파워 곡선 — 2024~2026 KBO 거포 35~48홈런 현실화 + 저파워 타자 변별력 유지
       const hrEdge = bSkill.hrPower - pSkill.hrPrevent + splitEdge * 0.3;
-      const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 32) / 42, 0.16, 1.78), 1.38);
-      const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.013, 0.70, 1.55);
+      const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 32) / 42, 0.16, 1.84), 1.44);
+      const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.012, 0.73, 1.55);
       const pHR = clamp(
-        0.0208 *
+        0.0238 *
           batterPowerScale *
           pitcherHrSuppress *
-          clamp(1 + hrEdge * 0.0068, 0.68, 1.52) *
+          clamp(1 + hrEdge * 0.0070, 0.70, 1.55) *
           safePark *
           safeHrMult *
           safeEnv,
-        0.0018,
-        0.098
+        0.0019,
+        0.112
       );
 
       const nonBipTotal = pSO + pBB + pHBP + pHR;
@@ -1175,13 +1177,13 @@ export function simulateRealisticBaseballGame(
       const weightedRangeDef =
         teamDefMetrics.infieldRange * gbShare + teamDefMetrics.outfieldRange * (1 - gbShare);
       const babip = clamp(
-        (0.312 +
+        (0.3145 +
           (bSkill.babip - pSkill.hitPrevent + splitEdge * 0.48) * 0.00215 -
-          (weightedRangeDef - 64) * 0.00115) *
+          (weightedRangeDef - 64) * 0.00114) *
           (0.95 + safePark * 0.05) *
           (0.94 + safeEnv * 0.06),
-        0.20,
-        0.415
+        0.202,
+        0.418
       );
 
       const pHitBip = bipProb * babip;
@@ -1363,13 +1365,13 @@ export function simulateRealisticBaseballGame(
         pitcherLine.PC += rng.int(2, 5);
 
         const doubleShare = clamp(
-          0.185 +
-            (bSkill.gapPower - 70) * 0.003 +
+          0.189 +
+            (bSkill.gapPower - 70) * 0.00305 +
             (bSkill.speed - 66) * 0.0008 +
             (bSkill.baserunning - 66) * 0.0005 +
             (safePark - 1) * 0.08,
-          0.09,
-          0.37
+          0.092,
+          0.38
         );
         const tripleShare = clamp(
           0.017 + (bSkill.speed - 64) * 0.00085 + (bSkill.gapPower - 64) * 0.00045,
