@@ -184,6 +184,7 @@ type NavGroupId =
   | 'prospects'
   | 'amateur'
   | 'leagueOps'
+  | 'leagueLife'
   | 'futures'
   | 'national'
   | 'military'
@@ -275,14 +276,19 @@ const NAV_GROUPS: NavGroupItem[] = [
   },
   {
     id: 'leagueOps',
-    label: '뉴스 · 은퇴 · 방출',
+    label: '뉴스 · 사건 · 면담',
     section: '리그 · 관리',
     icon: Newspaper,
     defaultTab: 'news',
-    tabs: [
-      { id: 'news', label: '뉴스 · 사건 · 면담', icon: Newspaper },
-      { id: 'leagueLife', label: '은퇴 · 방출 근황', icon: ClipboardCheck },
-    ],
+    tabs: [{ id: 'news', label: '뉴스 · 사건 · 면담', icon: Newspaper }],
+  },
+  {
+    id: 'leagueLife',
+    label: '은퇴 · 방출 근황',
+    section: '리그 · 관리',
+    icon: ClipboardCheck,
+    defaultTab: 'leagueLife',
+    tabs: [{ id: 'leagueLife', label: '은퇴 · 방출 근황', icon: ClipboardCheck }],
   },
   {
     id: 'futures',
