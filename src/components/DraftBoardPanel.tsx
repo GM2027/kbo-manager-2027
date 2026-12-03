@@ -1,20 +1,35 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Award, CalendarClock, Crown, FastForward, Lock, Play, Search, Sparkles, StepForward, X } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Award,
+  CalendarClock,
+  Crown,
+  FastForward,
+  LayoutGrid,
+  Lock,
+  Play,
+  Search,
+  Sparkles,
+  StepForward,
+  X,
+} from 'lucide-react';
 import { audioManager } from '../audio/audioManager';
 import { getRecommendedDraftCandidates } from '../data/draftPool';
-import { KBO_TEAMS } from '../data/kboTeams';
+import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { TEAM_UI_THEMES } from '../data/realKboHistories';
 import { getRookieDraftScheduleInfo } from '../engine/calendarEngine';
+import { computeReverseDraftOrder } from '../engine/franchiseSystems';
 import {
   advanceDraftUntilUserTurn,
   autoCompleteRemainingDraft,
   pickDraftCandidateForUser,
   scoutDraftCandidate,
   stepNextDraftPick,
+  syncUpcomingSeasonDraftState,
 } from '../engine/transactions';
 import { getDraftPickingTeamForSlot } from '../engine/salaryCapEngine';
-import { CareerSave, DraftCandidate, DraftState } from '../types/kbo';
+import { CareerSave, DraftCandidate, DraftPickProvenance, DraftState, TeamId } from '../types/kbo';
 import { TeamLogo } from './TeamLogo';
 
 type DraftPickItem = DraftState['picks'][number];
@@ -43,6 +58,12 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
   const [roleFilter, setRoleFilter] = useState<'전체' | '투수' | '타자'>('전체');
   const [originFilter, setOriginFilter] = useState<'전체' | '고졸' | '대학' | '독립리그'>('전체');
   const [notice, setNotice] = useState<string | null>(null);
+  const [orderViewMode, setOrderViewMode] = useState<'CURRENT' | 'NEXT_PREVIEW'>(() =>
+    career.draftState.completed ? 'NEXT_PREVIEW' : 'CURRENT'
+  );
+  const [selectedOrderRound, setSelectedOrderRound] = useState<number | 'ALL'>(() =>
+    career.draftState.completed ? 1 : career.draftState.currentRound
+  );
   const [round1Spotlight, setRound1Spotlight] = useState<{
     pick: DraftPickItem;
     school: string;
@@ -50,9 +71,81 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
     scoutTag?: string;
     isMyTeam: boolean;
   } | null>(null);
+  const autoUpgradedDraftKeyRef = useRef<string>('');
 
   const ds = career.draftState;
   const draftSchedule = getRookieDraftScheduleInfo(career);
+
+  // 기존 세이브 보정: 새 시즌(career.season)에 진입했는데 이전 연도 완료 드래프트(ds.season <= career.season)에 머물러 있으면 차기 드래프트 즉시 개설
+  useEffect(() => {
+    if (!ds.completed || ds.season > career.season) return;
+    const key = `${career.careerId}-${career.season}-${ds.season}`;
+    if (autoUpgradedDraftKeyRef.current === key) return;
+    autoUpgradedDraftKeyRef.current = key;
+    const res = syncUpcomingSeasonDraftState(career);
+    if (res.upgraded) {
+      onUpdateCareer(res.nextCareer);
+    }
+  }, [career, ds.completed, ds.season, onUpdateCareer]);
+
+  useEffect(() => {
+    if (ds.completed) {
+      setOrderViewMode('NEXT_PREVIEW');
+    } else {
+      setOrderViewMode('CURRENT');
+      setSelectedOrderRound((prev) => (prev === 'ALL' ? 'ALL' : ds.currentRound));
+    }
+  }, [ds.completed, ds.currentRound, ds.season]);
+
+  // 차기 연도 드래프트(ds.season + 1) 예상 순번 및 지명권 트레이드 현황 계산
+  const nextYearPreview = useMemo(() => {
+    const previewSeason = ds.season + 1;
+    const baseOrder: TeamId[] =
+      career.nextSeasonDraftOrder && career.nextSeasonDraftOrder.length === 10
+        ? [...career.nextSeasonDraftOrder]
+        : career.gamesLedger.length > 0
+        ? computeReverseDraftOrder(career)
+        : ds.draftOrder && ds.draftOrder.length === 10
+        ? [...ds.draftOrder]
+        : [...TEAM_IDS];
+
+    const relevantTrades = (career.tradedDraftPicks ?? []).filter((t) => {
+      if (t.targetDraftSeason !== undefined) {
+        return t.targetDraftSeason === previewSeason;
+      }
+      // 드래프트가 이미 완료된 뒤 기록된 무지정 트레이드는 차기 연도 드래프트용으로 표시
+      return ds.completed;
+    });
+
+    const provenance: DraftPickProvenance[] = [];
+    for (let r = 1; r <= 11; r += 1) {
+      for (const origTid of baseOrder) {
+        const traded = relevantTrades.find((t) => t.round === r && t.originalTeamId === origTid);
+        provenance.push({
+          round: r,
+          originalTeamId: origTid,
+          ownerTeamId: traded ? traded.ownerTeamId : origTid,
+          acquiredViaTradeNote: traded?.acquiredViaTradeNote,
+          acquiredDate: traded?.acquiredDate,
+          targetDraftSeason: previewSeason,
+        });
+      }
+    }
+
+    const orderSourceLabel =
+      career.nextSeasonDraftOrder && career.nextSeasonDraftOrder.length === 10
+        ? `${career.season}시즌 최종 순위 역순 확정`
+        : career.gamesLedger.length > 0
+        ? `현재 ${career.season} 정규시즌 순위 역순 기준 (실시간 변동)`
+        : '전년도 기본 순번 기준';
+
+    return {
+      season: previewSeason,
+      baseOrder,
+      provenance,
+      orderSourceLabel,
+    };
+  }, [career, ds.season, ds.completed, ds.draftOrder]);
   const isDraftLocked = draftSchedule.isLockedBeforeDate;
   // Expanded manual picking to ALL 1~11 rounds (110 picks total), unlocked strictly from official draft date
   const isManualRounds = !ds.completed && !isDraftLocked && ds.currentRound <= 11;
@@ -507,7 +600,7 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                     </span>
                     <span>·</span>
                     <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      사전 스카우팅 및 1라운드 지명 순번 열람 모드
+                      사전 스카우팅 및 1~11라운드 지명 순번·트레이드 현황 열람 모드
                     </span>
                   </>
                 ) : currentPickingTeam ? (
@@ -605,61 +698,368 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
           </div>
         )}
 
-        {/* Visual 10-team round order indicator with Pick Provenance (#13) */}
-        {!ds.completed && ds.currentRound <= 11 && (
-          <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px]">
-            {activeRoundOrder.map((origTid, idx) => {
-              const slotNum = idx + 1;
-              const prov = ds.pickProvenance?.find(
-                (pr) => pr.round === ds.currentRound && pr.originalTeamId === origTid
-              );
-              const ownerTid = prov?.ownerTeamId ?? origTid;
-              const isTraded = Boolean(prov && prov.ownerTeamId !== prov.originalTeamId);
-              const isCurrent = !isDraftLocked && slotNum === ds.currentPickInRound;
-              const isDone = !isDraftLocked && slotNum < ds.currentPickInRound;
-              const isMine = ownerTid === career.playerTeamId;
-              const hasR1Penalty =
-                ds.currentRound === 1 &&
-                Boolean(ds.round1PenaltyNotes?.some((n) => n.teamId === origTid));
-              return (
-                <motion.div
-                  key={`${ownerTid}-${slotNum}`}
-                  title={
-                    isTraded && prov
-                      ? `${prov.originalTeamId} 원래 지명권 → 트레이드로 ${prov.ownerTeamId} 획득`
-                      : `${ownerTid} 원래 구단 지명권`
-                  }
-                  animate={isCurrent && !prefersReducedMotion ? { scale: [1, 1.05, 1] } : { scale: 1 }}
-                  transition={{ duration: 0.3 }}
-                  className={`px-1.5 py-1 rounded border text-center font-mono-stats ${
-                    isCurrent
-                      ? 'border-orange-600 bg-orange-600/15 font-extrabold text-orange-700 dark:text-orange-300 shadow-sm'
-                      : isDone
-                      ? 'border-slate-200 dark:border-slate-800 opacity-45'
-                      : hasR1Penalty
-                      ? 'border-rose-500/60 bg-rose-500/10 font-bold text-rose-700 dark:text-rose-300'
-                      : isTraded
-                      ? 'border-indigo-500/60 bg-indigo-500/10 font-bold text-indigo-700 dark:text-indigo-300'
-                      : isMine
-                      ? 'border-emerald-500/50 bg-emerald-500/5 font-bold'
-                      : 'border-slate-200 dark:border-slate-800'
+        {/* Multi-Round (1~11R) & Next-Year Draft Order + Traded Picks Explorer */}
+        {(() => {
+          const isPreview = orderViewMode === 'NEXT_PREVIEW';
+          const displaySeason = isPreview ? nextYearPreview.season : ds.season;
+          const getOrderForRound = (r: number): TeamId[] => {
+            if (isPreview) return nextYearPreview.baseOrder;
+            return r === 1 && ds.round1DraftOrder && ds.round1DraftOrder.length === ds.draftOrder.length
+              ? ds.round1DraftOrder
+              : ds.draftOrder;
+          };
+          const activeProvenance: DraftPickProvenance[] = isPreview
+            ? nextYearPreview.provenance
+            : ds.pickProvenance && ds.pickProvenance.length > 0
+            ? ds.pickProvenance
+            : Array.from({ length: 11 }, (_, idx) => idx + 1).flatMap((r) => {
+                const ord = getOrderForRound(r);
+                return ord.map((origTid) => {
+                  const traded = (career.tradedDraftPicks ?? []).find(
+                    (t) =>
+                      t.round === r &&
+                      t.originalTeamId === origTid &&
+                      (t.targetDraftSeason === undefined || t.targetDraftSeason === ds.season)
+                  );
+                  return {
+                    round: r,
+                    originalTeamId: origTid,
+                    ownerTeamId: traded ? traded.ownerTeamId : origTid,
+                    acquiredViaTradeNote: traded?.acquiredViaTradeNote,
+                    acquiredDate: traded?.acquiredDate,
+                    targetDraftSeason: ds.season,
+                  };
+                });
+              });
+
+          const tradedSlotsAllRounds = activeProvenance.filter(
+            (pr) => pr.ownerTeamId !== pr.originalTeamId
+          );
+          const tradedCountByRound = new Map<number, number>();
+          for (const tr of tradedSlotsAllRounds) {
+            tradedCountByRound.set(tr.round, (tradedCountByRound.get(tr.round) ?? 0) + 1);
+          }
+
+          const viewRoundNum =
+            selectedOrderRound === 'ALL'
+              ? null
+              : Math.max(1, Math.min(11, selectedOrderRound));
+
+          return (
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+              {/* Header: Current vs Next-Year Toggle + Traded Picks Count */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setOrderViewMode('CURRENT')}
+                    className={`px-2.5 py-1 rounded font-bold border transition-colors cursor-pointer ${
+                      !isPreview
+                        ? 'team-accent-btn border-transparent'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {ds.season} 드래프트 순번{ds.completed ? ' (완료)' : ''}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOrderViewMode('NEXT_PREVIEW')}
+                    className={`px-2.5 py-1 rounded font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                      isPreview
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'border-indigo-400/50 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40'
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>차기 {nextYearPreview.season} 드래프트 예상 순번</span>
+                  </button>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {isPreview
+                      ? nextYearPreview.orderSourceLabel
+                      : `${ds.season} 신인 드래프트 전체 1~11라운드 순번 및 지명권 보유 현황`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold font-mono-stats ${
+                      tradedSlotsAllRounds.length > 0
+                        ? 'bg-indigo-500/15 border border-indigo-500/40 text-indigo-700 dark:text-indigo-300'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    <ArrowLeftRight className="w-3 h-3" />
+                    <span>지명권 트레이드 {tradedSlotsAllRounds.length}건</span>
+                  </span>
+                </div>
+              </div>
+
+              {/* Round Selector Pills (1R..11R + Full 1~11R Matrix) */}
+              <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                {Array.from({ length: 11 }, (_, idx) => idx + 1).map((r) => {
+                  const tradedCnt = tradedCountByRound.get(r) ?? 0;
+                  const isActive = selectedOrderRound === r;
+                  const isLiveCurrent = !isPreview && !ds.completed && r === ds.currentRound;
+                  return (
+                    <button
+                      key={`round-tab-${r}`}
+                      type="button"
+                      onClick={() => setSelectedOrderRound(r)}
+                      className={`px-2 py-1 rounded font-mono-stats font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                        isActive
+                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
+                          : isLiveCurrent
+                          ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300'
+                          : tradedCnt > 0
+                          ? 'border-indigo-400/60 bg-indigo-50/60 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 hover:border-indigo-500'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span>{r}R</span>
+                      {tradedCnt > 0 && (
+                        <span
+                          className={`px-1 rounded text-[9px] font-black ${
+                            isActive
+                              ? 'bg-indigo-500 text-white'
+                              : 'bg-indigo-600 text-white'
+                          }`}
+                        >
+                          거래{tradedCnt}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrderRound('ALL')}
+                  className={`ml-auto px-2.5 py-1 rounded font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                    selectedOrderRound === 'ALL'
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
+                      : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  <div>#{slotNum}</div>
-                  <div className="font-sans truncate">
-                    {ownerTid}
-                    {hasR1Penalty ? '↓' : ''}
+                  <LayoutGrid className="w-3 h-3" />
+                  <span>전체 1~11R 표</span>
+                </button>
+              </div>
+
+              {/* Single-Round 10-Team Order Grid */}
+              {viewRoundNum !== null ? (
+                <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 text-[11px]">
+                  {getOrderForRound(viewRoundNum).map((origTid, idx) => {
+                    const slotNum = idx + 1;
+                    const overallNo = (viewRoundNum - 1) * 10 + slotNum;
+                    const prov = activeProvenance.find(
+                      (pr) => pr.round === viewRoundNum && pr.originalTeamId === origTid
+                    );
+                    const ownerTid = prov?.ownerTeamId ?? origTid;
+                    const isTraded = Boolean(prov && prov.ownerTeamId !== prov.originalTeamId);
+                    const existingPick = !isPreview
+                      ? ds.picks.find(
+                          (pk) => pk.round === viewRoundNum && pk.pickInRound === slotNum
+                        )
+                      : undefined;
+                    const isCurrent =
+                      !isPreview &&
+                      !ds.completed &&
+                      !isDraftLocked &&
+                      viewRoundNum === ds.currentRound &&
+                      slotNum === ds.currentPickInRound;
+                    const isDone = Boolean(existingPick);
+                    const isMine = ownerTid === career.playerTeamId;
+                    const hasR1Penalty =
+                      !isPreview &&
+                      viewRoundNum === 1 &&
+                      Boolean(ds.round1PenaltyNotes?.some((n) => n.teamId === origTid));
+                    return (
+                      <motion.div
+                        key={`${displaySeason}-r${viewRoundNum}-${ownerTid}-${slotNum}`}
+                        title={
+                          isTraded && prov
+                            ? `${displaySeason} ${viewRoundNum}R #${slotNum} (전체 #${overallNo}): ${prov.originalTeamId} 원래 지명권 → 트레이드로 ${prov.ownerTeamId} 획득${prov.acquiredDate ? ` (${prov.acquiredDate})` : ''}`
+                            : `${displaySeason} ${viewRoundNum}R #${slotNum} (전체 #${overallNo}): ${ownerTid} 원래 구단 지명권`
+                        }
+                        animate={
+                          isCurrent && !prefersReducedMotion ? { scale: [1, 1.05, 1] } : { scale: 1 }
+                        }
+                        transition={{ duration: 0.3 }}
+                        className={`px-1.5 py-1.5 rounded border text-center font-mono-stats ${
+                          isCurrent
+                            ? 'border-orange-600 bg-orange-600/15 font-extrabold text-orange-700 dark:text-orange-300 shadow-sm'
+                            : isTraded
+                            ? 'border-indigo-500/70 bg-indigo-500/10 font-bold text-indigo-700 dark:text-indigo-300'
+                            : hasR1Penalty
+                            ? 'border-rose-500/60 bg-rose-500/10 font-bold text-rose-700 dark:text-rose-300'
+                            : isMine
+                            ? 'border-emerald-500/60 bg-emerald-500/10 font-bold'
+                            : isDone
+                            ? 'border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50 opacity-80'
+                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+                        }`}
+                      >
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {viewRoundNum}R #{slotNum}
+                        </div>
+                        <div className="font-sans font-extrabold truncate text-slate-900 dark:text-white">
+                          {KBO_TEAMS[ownerTid].shortName}
+                          {hasR1Penalty ? '↓' : ''}
+                        </div>
+                        {isTraded && prov && (
+                          <div className="text-[9px] font-sans font-bold text-indigo-600 dark:text-indigo-300 truncate">
+                            ←{KBO_TEAMS[prov.originalTeamId].shortName}
+                          </div>
+                        )}
+                        {existingPick && (
+                          <div className="text-[9px] font-sans text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                            {existingPick.playerName}
+                          </div>
+                        )}
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              ) : (
+                /* Full 1~11 Round Matrix Table */
+                <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900">
+                  <table className="w-full text-[11px] text-center border-collapse">
+                    <thead className="bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300">
+                      <tr>
+                        <th className="py-1.5 px-2 text-left font-bold sticky left-0 bg-slate-100/95 dark:bg-slate-800/95">
+                          라운드
+                        </th>
+                        {Array.from({ length: 10 }, (_, idx) => (
+                          <th key={`hdr-${idx}`} className="py-1.5 px-1.5 font-mono-stats font-bold">
+                            #{idx + 1}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {Array.from({ length: 11 }, (_, idx) => idx + 1).map((r) => {
+                        const rowOrder = getOrderForRound(r);
+                        return (
+                          <tr
+                            key={`mat-r-${r}`}
+                            className="hover:bg-slate-50/80 dark:hover:bg-slate-800/30"
+                          >
+                            <td className="py-1.5 px-2 text-left font-mono-stats font-extrabold text-slate-700 dark:text-slate-200 sticky left-0 bg-white dark:bg-slate-900 whitespace-nowrap">
+                              {r}R
+                              {(tradedCountByRound.get(r) ?? 0) > 0 && (
+                                <span className="ml-1 px-1 rounded bg-indigo-600 text-white text-[9px]">
+                                  {tradedCountByRound.get(r)}
+                                </span>
+                              )}
+                            </td>
+                            {rowOrder.map((origTid, slotIdx) => {
+                              const slotNum = slotIdx + 1;
+                              const prov = activeProvenance.find(
+                                (pr) => pr.round === r && pr.originalTeamId === origTid
+                              );
+                              const ownerTid = prov?.ownerTeamId ?? origTid;
+                              const isTraded = Boolean(
+                                prov && prov.ownerTeamId !== prov.originalTeamId
+                              );
+                              const isMine = ownerTid === career.playerTeamId;
+                              const existingPick = !isPreview
+                                ? ds.picks.find(
+                                    (pk) => pk.round === r && pk.pickInRound === slotNum
+                                  )
+                                : undefined;
+                              return (
+                                <td
+                                  key={`mat-r${r}-s${slotNum}`}
+                                  title={
+                                    isTraded && prov
+                                      ? `${r}R #${slotNum}: ${prov.originalTeamId}→${prov.ownerTeamId} 트레이드${prov.acquiredDate ? ` (${prov.acquiredDate})` : ''}`
+                                      : `${r}R #${slotNum}: ${ownerTid} 원래 지명권`
+                                  }
+                                  className={`py-1 px-1 whitespace-nowrap ${
+                                    isTraded
+                                      ? 'bg-indigo-500/12 text-indigo-800 dark:text-indigo-200 font-bold'
+                                      : isMine
+                                      ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 font-bold'
+                                      : 'text-slate-700 dark:text-slate-300'
+                                  }`}
+                                >
+                                  <div>{KBO_TEAMS[ownerTid].shortName}</div>
+                                  {isTraded && prov && (
+                                    <div className="text-[9px] text-indigo-600 dark:text-indigo-300">
+                                      ←{KBO_TEAMS[prov.originalTeamId].shortName}
+                                    </div>
+                                  )}
+                                  {existingPick && (
+                                    <div className="text-[9px] text-slate-500 dark:text-slate-400 truncate max-w-[68px] mx-auto">
+                                      {existingPick.playerName}
+                                    </div>
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Traded Draft Picks Summary Bar */}
+              <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/70 px-3 py-2 text-[11px]">
+                {tradedSlotsAllRounds.length === 0 ? (
+                  <div className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {displaySeason} KBO 신인 드래프트에 반영된 지명권 트레이드 내역이 아직 없습니다. 구단 간 지명권 트레이드 체결 시 해당 라운드 순번과 출처가 즉시 표시됩니다.
+                    </span>
                   </div>
-                  {isTraded && prov && (
-                    <div className="text-[9px] font-sans text-indigo-600 dark:text-indigo-300 truncate">
-                      ←{prov.originalTeamId}
+                ) : (
+                  <div className="space-y-1.5">
+                    <div className="font-extrabold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                      <ArrowLeftRight className="w-3.5 h-3.5" />
+                      <span>
+                        {displaySeason} 드래프트 지명권 트레이드 현황 ({tradedSlotsAllRounds.length}건)
+                      </span>
                     </div>
-                  )}
-                </motion.div>
-              );
-            })}
-          </div>
-        )}
+                    <div className="flex flex-wrap gap-1.5">
+                      {tradedSlotsAllRounds
+                        .sort((a, b) => a.round - b.round)
+                        .map((tr) => {
+                          const ord = getOrderForRound(tr.round);
+                          const slotNo = ord.indexOf(tr.originalTeamId) + 1;
+                          const involvesMine =
+                            tr.ownerTeamId === career.playerTeamId ||
+                            tr.originalTeamId === career.playerTeamId;
+                          return (
+                            <button
+                              key={`tr-chip-${tr.round}-${tr.originalTeamId}`}
+                              type="button"
+                              onClick={() => setSelectedOrderRound(tr.round)}
+                              className={`px-2 py-1 rounded border text-[11px] font-mono-stats inline-flex items-center gap-1 cursor-pointer ${
+                                involvesMine
+                                  ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 font-bold'
+                                  : 'border-indigo-400/50 bg-indigo-500/10 text-indigo-800 dark:text-indigo-200 font-semibold'
+                              }`}
+                            >
+                              <span>
+                                {tr.round}R{slotNo > 0 ? ` #${slotNo}` : ''}
+                              </span>
+                              <span className="font-sans">
+                                {KBO_TEAMS[tr.originalTeamId].shortName} →{' '}
+                                <strong>{KBO_TEAMS[tr.ownerTeamId].shortName}</strong>
+                              </span>
+                              {tr.acquiredDate && (
+                                <span className="text-[10px] opacity-75">({tr.acquiredDate})</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Animated Draft Pick Announcement Banner (PICK IS IN — Club Colored for 1R) */}

@@ -117,8 +117,10 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
                 <span>드래프트 개막 진행 중</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold">
-                <span>{career.draftState.season} 드래프트 완료</span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/35 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold">
+                <span>
+                  {career.draftState.season} 드래프트 완료 · 차기 {career.draftState.season + 1} 예상 순번 열람 가능
+                </span>
               </span>
             )}
           </div>

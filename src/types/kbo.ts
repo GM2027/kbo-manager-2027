@@ -1894,6 +1894,8 @@ export interface DraftPickProvenance {
   ownerTeamId: TeamId;
   acquiredViaTradeNote?: string;
   acquiredDate?: string;
+  /** 이 지명권 트레이드가 적용될 대상 드래프트 연도 (예: 2029 KBO 신인 드래프트) */
+  targetDraftSeason?: number;
 }
 
 export interface PendingDraftedRookieEntry {

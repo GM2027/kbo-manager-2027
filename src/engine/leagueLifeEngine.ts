@@ -792,7 +792,10 @@ export function ensureDraftPickProvenanceInPlace(career: CareerSave): void {
       const order = round === 1 && ds.round1DraftOrder ? ds.round1DraftOrder : baseOrder;
       for (const origTeam of order) {
         const traded = (career.tradedDraftPicks ?? []).find(
-          (t) => t.round === round && t.originalTeamId === origTeam
+          (t) =>
+            t.round === round &&
+            t.originalTeamId === origTeam &&
+            (t.targetDraftSeason === undefined || t.targetDraftSeason === ds.season)
         );
         prov.push({
           round,
@@ -800,10 +803,27 @@ export function ensureDraftPickProvenanceInPlace(career: CareerSave): void {
           ownerTeamId: traded ? traded.ownerTeamId : origTeam,
           acquiredViaTradeNote: traded?.acquiredViaTradeNote,
           acquiredDate: traded?.acquiredDate,
+          targetDraftSeason: ds.season,
         });
       }
     }
     ds.pickProvenance = prov;
+  } else if (!ds.completed && (career.tradedDraftPicks?.length ?? 0) > 0) {
+    // 진행 전·진행 중 드래프트에 대상 연도 트레이드 지명권이 추가된 경우 즉시 동기화
+    for (const traded of career.tradedDraftPicks ?? []) {
+      if (traded.targetDraftSeason !== undefined && traded.targetDraftSeason !== ds.season) {
+        continue;
+      }
+      const slot = ds.pickProvenance.find(
+        (p) => p.round === traded.round && p.originalTeamId === traded.originalTeamId
+      );
+      if (slot) {
+        slot.ownerTeamId = traded.ownerTeamId;
+        slot.acquiredViaTradeNote = traded.acquiredViaTradeNote;
+        slot.acquiredDate = traded.acquiredDate;
+        slot.targetDraftSeason = ds.season;
+      }
+    }
   }
 
   // 드래프트 후보에 고교/대학 최대어 & 현장 초청 배지 반영 (#21)
@@ -848,8 +868,16 @@ export function recordDraftPickTradeInPlace(
   date: string
 ): void {
   if (!career.tradedDraftPicks) career.tradedDraftPicks = [];
+  const targetDraftSeason = career.draftState
+    ? career.draftState.completed
+      ? career.draftState.season + 1
+      : career.draftState.season
+    : career.draftClassYear ?? career.season + 1;
   const existing = career.tradedDraftPicks.find(
-    (p) => p.round === round && p.ownerTeamId === fromTeamId
+    (p) =>
+      p.round === round &&
+      p.ownerTeamId === fromTeamId &&
+      (p.targetDraftSeason === undefined || p.targetDraftSeason === targetDraftSeason)
   );
   const originalTeamId = existing ? existing.originalTeamId : fromTeamId;
   const note =
@@ -861,6 +889,7 @@ export function recordDraftPickTradeInPlace(
     existing.ownerTeamId = toTeamId;
     existing.acquiredViaTradeNote = note;
     existing.acquiredDate = date;
+    existing.targetDraftSeason = targetDraftSeason;
   } else {
     career.tradedDraftPicks.push({
       round,
@@ -868,11 +897,17 @@ export function recordDraftPickTradeInPlace(
       ownerTeamId: toTeamId,
       acquiredViaTradeNote: note,
       acquiredDate: date,
+      targetDraftSeason,
     });
   }
 
-  // 현재 드래프트 상태가 미완료면 즉시 반영
-  if (career.draftState && !career.draftState.completed && career.draftState.pickProvenance) {
+  // 현재 드래프트 상태가 미완료이고 대상 연도가 일치하면 즉시 반영
+  if (
+    career.draftState &&
+    !career.draftState.completed &&
+    career.draftState.season === targetDraftSeason &&
+    career.draftState.pickProvenance
+  ) {
     const slot = career.draftState.pickProvenance.find(
       (p) => p.round === round && p.originalTeamId === originalTeamId
     );
@@ -880,6 +915,7 @@ export function recordDraftPickTradeInPlace(
       slot.ownerTeamId = toTeamId;
       slot.acquiredViaTradeNote = note;
       slot.acquiredDate = date;
+      slot.targetDraftSeason = targetDraftSeason;
     }
   }
 }

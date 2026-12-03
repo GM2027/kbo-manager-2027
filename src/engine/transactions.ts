@@ -4609,6 +4609,59 @@ export function setTicketPricePolicy(
   return { nextCareer: next, backupSnapshot };
 }
 
+/**
+ * 기존 세이브 보정 및 새 시즌 차기 드래프트 동기화:
+ * - 현재 시즌(career.season)에 열려야 할 공식 신인 드래프트(career.season + 1)가
+ *   이전 패치 버그 등으로 직전 연도 완료 상태(ds.season <= career.season && ds.completed)에 머물러 있으면
+ *   즉시 차기 연도 드래프트 보드(순위 + 1R 제재 + 트레이드 지명권 + 유망주 풀)를 생성합니다.
+ */
+export function syncUpcomingSeasonDraftState(career: CareerSave): {
+  nextCareer: CareerSave;
+  upgraded: boolean;
+} {
+  const ds = career.draftState;
+  const targetDraftClassYear = career.season + 1;
+  if (!ds || !ds.completed || ds.season > career.season) {
+    return { nextCareer: career, upgraded: false };
+  }
+  const next = cloneCareer(career);
+  const baseOrder =
+    next.nextSeasonDraftOrder && next.nextSeasonDraftOrder.length === 10
+      ? [...next.nextSeasonDraftOrder]
+      : next.gamesLedger.length > 0
+      ? computeReverseDraftOrder(next)
+      : ds.draftOrder && ds.draftOrder.length === 10
+      ? [...ds.draftOrder]
+      : [...TEAM_IDS];
+
+  if (Array.isArray(next.tradedDraftPicks)) {
+    next.tradedDraftPicks = next.tradedDraftPicks.filter(
+      (t) => t.targetDraftSeason === undefined || t.targetDraftSeason >= targetDraftClassYear
+    );
+  }
+
+  const penaltyRes = applyCompetitiveBalanceDraftPenalties(next, targetDraftClassYear, baseOrder);
+  next.draftClassYear = targetDraftClassYear;
+  next.draftState = createFreshDraftState(
+    targetDraftClassYear,
+    next.seed + targetDraftClassYear,
+    penaltyRes.baseOrder
+  );
+  if (penaltyRes.penaltyNotes.length > 0) {
+    next.draftState.round1DraftOrder = penaltyRes.round1Order;
+    next.draftState.round1PenaltyNotes = penaltyRes.penaltyNotes;
+  }
+  next.draftState.candidates = integrateAmateurAndOverseasIntoDraftCandidates(
+    next,
+    next.draftState.candidates,
+    targetDraftClassYear
+  );
+  injectUndraftedUlsanPlayersIntoDraft(next, next.draftState);
+  ensureDraftPickProvenanceInPlace(next);
+  next.updatedAt = new Date().toISOString();
+  return { nextCareer: next, upgraded: true };
+}
+
 export function scoutDraftCandidate(
   career: CareerSave,
   candidateId: number
@@ -5330,11 +5383,22 @@ export function advanceToNextSeason(
   }
   syncMlbExportsWithOverseasInPlace(next, `${nextSeasonNum}-03-01`);
 
-  // Keep already-completed next-season offseason draft; otherwise create fresh draft with exact reverse order + non-duplicate 1R CB penalties
+  // 새 시즌(nextSeasonNum)에 열릴 차기 신인 드래프트(nextSeasonNum + 1)를 직전 시즌 최종 순위 역순 + 1R 제재 + 지명권 트레이드로 생성
   resetUlsanWhalesForNewSeason(next, nextSeasonNum);
-  if (!(next.draftState.season === nextSeasonNum && next.draftState.completed)) {
-    const penaltyRes = applyCompetitiveBalanceDraftPenalties(next, nextSeasonNum, reverseOrder);
-    next.draftState = createFreshDraftState(nextSeasonNum, next.seed + nextSeasonNum, penaltyRes.baseOrder);
+  const nextDraftClassYear = nextSeasonNum + 1;
+  if (!(next.draftState.season === nextDraftClassYear && next.draftState.completed)) {
+    const prevDraftCompleted = Boolean(next.draftState?.completed);
+    // 이미 완료된 이전 연도 드래프트에서 소진된 지명권 트레이드 기록 정리 (차기 연도 대상 트레이드는 보존)
+    if (Array.isArray(next.tradedDraftPicks)) {
+      next.tradedDraftPicks = next.tradedDraftPicks.filter((t) => {
+        if (t.targetDraftSeason !== undefined) {
+          return t.targetDraftSeason >= nextDraftClassYear;
+        }
+        return !prevDraftCompleted;
+      });
+    }
+    const penaltyRes = applyCompetitiveBalanceDraftPenalties(next, nextDraftClassYear, reverseOrder);
+    next.draftState = createFreshDraftState(nextDraftClassYear, next.seed + nextDraftClassYear, penaltyRes.baseOrder);
     if (penaltyRes.penaltyNotes.length > 0) {
       next.draftState.round1DraftOrder = penaltyRes.round1Order;
       next.draftState.round1PenaltyNotes = penaltyRes.penaltyNotes;
@@ -5342,7 +5406,7 @@ export function advanceToNextSeason(
     next.draftState.candidates = integrateAmateurAndOverseasIntoDraftCandidates(
       next,
       next.draftState.candidates,
-      nextSeasonNum
+      nextDraftClassYear
     );
     injectUndraftedUlsanPlayersIntoDraft(next, next.draftState);
     ensureDraftPickProvenanceInPlace(next);
