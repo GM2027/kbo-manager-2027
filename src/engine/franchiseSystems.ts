@@ -5284,6 +5284,21 @@ export const INITIAL_MLB_EXPORTS: MlbExportPlayerRecord[] = [
  * - MLB 타 구단 트레이드·FA 이적, 마이너(AAA/AA) 강등, 부상자 명단, 방출을 실시간 반영
  * - KBO 복귀 완료 또는 은퇴한 선수는 현역 MLB 진출 현황에서 자동 제외
  */
+function sanitizeUnrealisticMlbPitcherExportInPlace(exp: MlbExportPlayerRecord): boolean {
+  if (exp.role !== '투수') return false;
+  const isStarter = exp.position === 'SP';
+  const maxG = isStarter ? 34 : 75;
+  if (exp.mlbGames <= maxG) return false;
+  const fixedG = isStarter
+    ? Math.min(33, Math.max(1, Math.round(exp.mlbGames * 0.22)))
+    : Math.min(72, Math.max(1, Math.round(exp.mlbGames * 0.46)));
+  exp.mlbGames = fixedG;
+  if (exp.latestStatLine) {
+    exp.latestStatLine = exp.latestStatLine.replace(/\b\d+G\b/, `${fixedG}G`);
+  }
+  return true;
+}
+
 export function syncMlbExportsWithOverseasInPlace(
   career: CareerSave,
   dateStr?: string
@@ -5327,7 +5342,8 @@ export function syncMlbExportsWithOverseasInPlace(
   for (const exp of career.mlbExports) {
     const ov = ovByName.get(exp.playerName);
     if (!ov) {
-      // 외국인 역수출 등 overseasPlayers에 없는 항목은 그대로 유지
+      // 외국인 역수출 등 overseasPlayers에 없는 항목은 그대로 유지 (구 세이브 비정상 투수 등판수 자동 보정)
+      sanitizeUnrealisticMlbPitcherExportInPlace(exp);
       synced.push(exp);
       continue;
     }
@@ -5660,9 +5676,10 @@ export function simulateMlbExportsAndOtherClubNews(
     );
     for (const exp of next.mlbExports!) {
       if (trackedNames.has(exp.playerName)) continue; // 이미 overseasPlayers에서 실제 성적·소속팀 동기화 완료!
+      sanitizeUnrealisticMlbPitcherExportInPlace(exp);
       const isMinorAaa = exp.status === '마이너 AAA' || exp.status === '마이너리그';
-      exp.mlbGames = Math.min(162, exp.mlbGames + rng.int(8, 12));
       if (exp.role === '타자') {
+        exp.mlbGames = Math.min(158, exp.mlbGames + rng.int(8, 12));
         const avg = isMinorAaa
           ? Number((0.235 + rng.next() * 0.085).toFixed(3))
           : Number((0.205 + rng.next() * 0.09).toFixed(3));
@@ -5696,37 +5713,64 @@ export function simulateMlbExportsAndOtherClubNews(
           exp.latestStatLine = `MLB ${exp.mlbGames}G 타율 ${avg.toFixed(3).replace(/^0/, '')} · ${exp.mlbHR}홈런 (${exp.mlbTeam})`;
         }
       } else {
-        const era = isMinorAaa
+        // 투수는 선발(SP: 5인 로테이션 기준 4시리즈당 2~3경기 · 시즌 최대 34G) / 불펜(RP·CL: 4시리즈당 4~6경기 · 시즌 최대 75G) 분리 적용
+        const isStarter = exp.position === 'SP';
+        const maxSeasonPitcherG = isStarter ? 34 : 75;
+        const rawAddG = isStarter ? (rng.next() < 0.55 ? 2 : 3) : rng.int(4, 6);
+        const addG = Math.max(0, Math.min(maxSeasonPitcherG - exp.mlbGames, rawAddG));
+        const prevG = exp.mlbGames;
+        exp.mlbGames = prevG + addG;
+
+        const periodEra = isMinorAaa
           ? Number((2.75 + rng.next() * 2.35).toFixed(2))
           : Number((3.15 + rng.next() * 2.25).toFixed(2));
+        const era =
+          prevG > 0 && exp.mlbERA !== undefined && addG > 0
+            ? Number(((exp.mlbERA * prevG + periodEra * addG) / (prevG + addG)).toFixed(2))
+            : exp.mlbERA ?? periodEra;
         exp.mlbERA = era;
-        exp.mlbWins = (exp.mlbWins ?? 0) + (rng.next() < 0.34 ? 1 : 0);
-        exp.mlbSO = (exp.mlbSO ?? 0) + rng.int(5, 13);
+
+        if (addG > 0) {
+          let addWins = 0;
+          const winChancePerGame = isStarter ? (era <= 3.5 ? 0.42 : 0.28) : 0.09;
+          for (let k = 0; k < addG; k++) {
+            if (rng.next() < winChancePerGame) addWins += 1;
+          }
+          const addSO = isStarter
+            ? Math.round(addG * (4.4 + rng.next() * 2.7))
+            : Math.round(addG * (0.85 + rng.next() * 0.55));
+          exp.mlbWins = (exp.mlbWins ?? 0) + addWins;
+          exp.mlbSO = (exp.mlbSO ?? 0) + addSO;
+        }
+
+        const callUpMinG = isStarter ? 10 : 18;
+        const allStarMinG = isStarter ? 16 : 28;
+        const starterMinG = isStarter ? 8 : 16;
         if (isMinorAaa) {
-          const calledUp = exp.mlbGames >= 20 && era <= 3.05 && rng.next() < 0.22;
+          const calledUp = exp.mlbGames >= callUpMinG && era <= 3.15 && rng.next() < 0.22;
           if (calledUp) {
             exp.status = '메이저리그 로스터';
-            exp.latestStatLine = `MLB 승격 · ${exp.mlbGames}G ${exp.mlbWins}승 · ${exp.mlbSO}K · ERA ${era.toFixed(2)} (${exp.mlbTeam})`;
+            exp.latestStatLine = `MLB 승격 · ${exp.mlbGames}G ${exp.mlbWins ?? 0}승 · ${exp.mlbSO ?? 0}K · ERA ${era.toFixed(2)} (${exp.mlbTeam})`;
             pushNews(next, {
               date: dateStr,
               category: 'MLB소식',
               headline: `[MLB 빅리그 콜업] 전 KBO 외국인 ${exp.playerName}, ${exp.mlbTeam} 메이저리그 승격!`,
-              body: `마이너리그 계약으로 도전을 이어온 전 ${KBO_TEAMS[exp.fromKboTeamId].shortName} ${exp.playerName} 투수가 트리플A 호투(ERA ${era.toFixed(2)} · ${exp.mlbSO}K)에 힘입어 ${exp.mlbTeam} 빅리그 로스터에 승격됐습니다.`,
+              body: `마이너리그 계약으로 도전을 이어온 전 ${KBO_TEAMS[exp.fromKboTeamId].shortName} ${exp.playerName} 투수가 트리플A 호투(ERA ${era.toFixed(2)} · ${exp.mlbSO ?? 0}K)에 힘입어 ${exp.mlbTeam} 빅리그 로스터에 승격됐습니다.`,
               teamId: exp.fromKboTeamId,
               isHighlight: true,
             });
           } else {
             exp.status = '마이너 AAA';
-            exp.latestStatLine = `AAA ${exp.mlbGames}G ${exp.mlbWins}승 · ${exp.mlbSO}K · ERA ${era.toFixed(2)} (${exp.mlbTeam} 산하)`;
+            exp.latestStatLine = `AAA ${exp.mlbGames}G ${exp.mlbWins ?? 0}승 · ${exp.mlbSO ?? 0}K · ERA ${era.toFixed(2)} (${exp.mlbTeam} 산하)`;
           }
         } else {
           exp.status =
-            exp.mlbGames >= 20 && era <= 2.95
+            exp.mlbGames >= allStarMinG && era <= (isStarter ? 2.95 : 2.65)
               ? '올스타급 활약'
-              : exp.mlbGames >= 12 && era <= 3.85
+              : exp.mlbGames >= starterMinG && era <= (isStarter ? 3.85 : 3.55)
                 ? '메이저리그 주전'
                 : '메이저리그 로스터';
-          exp.latestStatLine = `MLB ${exp.mlbGames}G ${exp.mlbWins}승 · ${exp.mlbSO}K · ERA ${era.toFixed(2)} (${exp.mlbTeam})`;
+          exp.latestStatLine = `MLB ${exp.mlbGames}G ${exp.mlbWins ?? 0}승 · ${exp.mlbSO ?? 0}K · ERA ${era.toFixed(2)} (${exp.mlbTeam})`;
         }
       }
       exp.lastUpdatedDate = dateStr;

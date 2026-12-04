@@ -528,6 +528,23 @@ export function migrateAndValidateCareerSave(
   }
   ensureStadiumSystemInPlace(target);
 
+  // 구 세이브에서 MLB 진출 투수의 비정상 등판수(144G 등) 자동 보정 (선발 최대 34G · 불펜 최대 75G)
+  for (const exp of target.mlbExports ?? []) {
+    if (exp.role !== '투수') continue;
+    const isStarter = exp.position === 'SP';
+    const maxG = isStarter ? 34 : 75;
+    if (exp.mlbGames > maxG) {
+      const fixedG = isStarter
+        ? Math.min(33, Math.max(1, Math.round(exp.mlbGames * 0.22)))
+        : Math.min(72, Math.max(1, Math.round(exp.mlbGames * 0.46)));
+      exp.mlbGames = fixedG;
+      if (exp.latestStatLine) {
+        exp.latestStatLine = exp.latestStatLine.replace(/\b\d+G\b/, `${fixedG}G`);
+      }
+      migrated = true;
+    }
+  }
+
   // Verify finances numbers (preserve cashBalanceBillion === null for preserved master save!)
   if (target.finances) {
     if (

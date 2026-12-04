@@ -831,7 +831,13 @@ function simulate14DaysStatsInPlace(
   } else {
     const isStarter = ov.position === 'SP';
     const useAsMlbLongReliever = activeLevel === 'MLB' && isStarter && mlbStanding === 'BENCH';
-    const addG =
+    // 현실적인 MLB/마이너 투수 단일 시즌 총 등판 상한 (선발 34G · 롱릴리프 52G · 불펜/마무리 75G)
+    const totalSeasonPitcherG = Object.values(ov.seasonStatsByLevel).reduce(
+      (sum, line) => sum + (line?.g ?? 0),
+      0
+    );
+    const maxSeasonPitcherG = useAsMlbLongReliever ? 52 : isStarter ? 34 : 75;
+    const rawAddG =
       ov.status === '재활경기'
         ? isStarter
           ? 2
@@ -841,15 +847,21 @@ function simulate14DaysStatsInPlace(
           : isStarter
             ? activeLevel === 'MLB' && mlbStanding === 'PLATOON'
               ? rng.int(1, 2)
-              : rng.int(2, 3)
+              : rng.next() < 0.55
+                ? 2
+                : 3
             : activeLevel === 'MLB' && mlbStanding === 'BENCH'
               ? rng.int(2, 4)
               : rng.int(4, 6);
-    const addIp = useAsMlbLongReliever
-      ? Number((addG * (1.4 + rng.next() * 1.1)).toFixed(1))
-      : isStarter
-        ? Number((addG * (activeLevel === 'MLB' && mlbStanding === 'PLATOON' ? 4.2 + rng.next() * 1.2 : 4.7 + rng.next() * 1.4)).toFixed(1))
-        : Number((addG * (0.9 + rng.next() * 0.42)).toFixed(1));
+    const addG = Math.max(0, Math.min(maxSeasonPitcherG - totalSeasonPitcherG, rawAddG));
+    const addIp =
+      addG === 0
+        ? 0
+        : useAsMlbLongReliever
+          ? Number((addG * (1.4 + rng.next() * 1.1)).toFixed(1))
+          : isStarter
+            ? Number((addG * (activeLevel === 'MLB' && mlbStanding === 'PLATOON' ? 4.2 + rng.next() * 1.2 : 4.7 + rng.next() * 1.4)).toFixed(1))
+            : Number((addG * (0.9 + rng.next() * 0.42)).toFixed(1));
     const expectedEra = Math.max(1.4, Math.min(8.5, 4.02 - edge * 0.98 + (rng.next() - 0.5) * 1.2));
     const addEr = Number(Math.max(0, (expectedEra * addIp) / 9).toFixed(2));
     const expectedWhip = Math.max(0.78, Math.min(2.25, 1.29 - edge * 0.22 + (rng.next() - 0.5) * 0.26));
@@ -862,8 +874,8 @@ function simulate14DaysStatsInPlace(
     const addL = Math.max(0, Math.round((isStarter && !useAsMlbLongReliever ? 0.29 : 0.11) * addG * Math.max(0.2, 1 - edge * 0.24) * rng.next() * 1.4));
     const svProb = activeLevel === 'MLB' ? (mlbStanding === 'STARTER' ? 0.65 : mlbStanding === 'PLATOON' ? 0.22 : 0.05) : 0.72;
     const hldProb = activeLevel === 'MLB' ? (mlbStanding === 'STARTER' ? 0.62 : mlbStanding === 'PLATOON' ? 0.38 : 0.12) : 0.65;
-    const addSV = !isStarter && ov.position === 'CL' && rng.next() < svProb ? rng.int(1, 3) : 0;
-    const addHLD = !isStarter && ov.position !== 'CL' && rng.next() < hldProb ? rng.int(1, 2) : 0;
+    const addSV = addG > 0 && !isStarter && ov.position === 'CL' && rng.next() < svProb ? rng.int(1, Math.min(3, addG)) : 0;
+    const addHLD = addG > 0 && !isStarter && ov.position !== 'CL' && rng.next() < hldProb ? rng.int(1, Math.min(2, addG)) : 0;
 
     delta.g = addG;
     delta.ip = addIp;
