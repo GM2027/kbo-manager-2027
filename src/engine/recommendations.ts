@@ -7,6 +7,7 @@ import { CareerSave, Player, TrainingFocus, VirtualForeignPoolItem } from '../ty
 import {
   generateAiDomesticContract,
   getForeignSlotCounts,
+  getKboFirstTeamRosterLimits,
   usdToKrwBillion,
 } from './transactions';
 
@@ -71,7 +72,8 @@ export function getClubGmRecommendations(career: CareerSave): GmRecommendationIt
         ctaLabel: '엔트리 조정 이동',
       });
     }
-  } else if (firstTeam.length < 28 && futuresTeam.length > 0) {
+  } else if (firstTeam.length < getKboFirstTeamRosterLimits(career).targetStandardCap && futuresTeam.length > 0) {
+    const rosterLimits = getKboFirstTeamRosterLimits(career);
     const topFuture = [...futuresTeam].sort((a, b) => b.ability * 0.7 + b.potential * 0.3 - (a.ability * 0.7 + a.potential * 0.3))[0];
     if (topFuture) {
       recs.push({
@@ -79,7 +81,7 @@ export function getClubGmRecommendations(career: CareerSave): GmRecommendationIt
         priority: '추천',
         category: '2군·엔트리',
         title: `1군 여력 확보: 2군 유망주 ${topFuture.name} 콜업 검토`,
-        description: `현재 1군 엔트리가 ${firstTeam.length}/30명입니다. 2군 핵심 자원 ${topFuture.name}(${topFuture.age}세 · ${topFuture.ability}/${topFuture.potential})을 콜업해 출전 경험을 부여하세요.`,
+        description: `현재 1군 엔트리가 ${firstTeam.length}/${rosterLimits.maxRegistered}명입니다. 2군 핵심 자원 ${topFuture.name}(${topFuture.age}세 · ${topFuture.ability}/${topFuture.potential})을 콜업해 출전 경험을 부여하세요.`,
         targetTab: 'roster',
         ctaLabel: '2군 콜업 이동',
       });

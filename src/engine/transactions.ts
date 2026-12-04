@@ -3192,6 +3192,50 @@ export function autoCompleteRemainingDraft(career: CareerSave): {
   return { nextCareer: next, backupSnapshot };
 }
 
+export interface FirstTeamRosterLimits {
+  isExpandedPeriod: boolean;
+  /** 1군 등록 정원 (정규 30명 · 9월 확대 엔트리 33명) */
+  maxRegistered: number;
+  /** 당일 출장 정원 (정규 28명 · 9월 확대 엔트리 33명 · 포스트시즌 30명) */
+  maxGameDayActive: number;
+  /** 표준 자동 정비 정원 (정규 28명 · 9월 확대 엔트리 33명) */
+  targetStandardCap: number;
+  label: string;
+}
+
+/**
+ * KBO 공식 1군 엔트리 정원 조회 (정규 등록 30/출장 28 · 9월 1일 이후 확대 엔트리 33명 · 포스트시즌 30명)
+ */
+export function getKboFirstTeamRosterLimits(career: CareerSave): FirstTeamRosterLimits {
+  const dateIso = getCurrentCareerDate(career).isoDate;
+  const month = Number(dateIso.slice(5, 7)) || 3;
+  if (month >= 9 && career.phase === 'REGULAR_SEASON') {
+    return {
+      isExpandedPeriod: true,
+      maxRegistered: 33,
+      maxGameDayActive: 33,
+      targetStandardCap: 33,
+      label: '9월 확대 엔트리 (최대 33명)',
+    };
+  }
+  if (career.phase === 'POSTSEASON') {
+    return {
+      isExpandedPeriod: false,
+      maxRegistered: 30,
+      maxGameDayActive: 30,
+      targetStandardCap: 30,
+      label: '포스트시즌 엔트리 (최대 30명)',
+    };
+  }
+  return {
+    isExpandedPeriod: false,
+    maxRegistered: 30,
+    maxGameDayActive: 28,
+    targetStandardCap: 28,
+    label: '정규 엔트리 (등록 30명 · 출장 28명)',
+  };
+}
+
 export function updateRosterPlacement(
   career: CareerSave,
   playerId: string,
@@ -3205,6 +3249,7 @@ export function updateRosterPlacement(
   const next = cloneCareer(career);
   const p = next.players[playerId];
   if (!p || p.teamId !== next.playerTeamId) return career;
+  const limits = getKboFirstTeamRosterLimits(next);
 
   if (action.rosterTier !== undefined) {
     if (action.rosterTier === '1군') {
@@ -3219,10 +3264,13 @@ export function updateRosterPlacement(
       const current1st = Object.values(next.players).filter(
         (x) => x.teamId === next.playerTeamId && x.rosterTier === '1군'
       );
-      if (current1st.length >= 30 && p.rosterTier !== '1군') {
-        throw new Error('1군 등록 엔트리는 최대 30명입니다. 먼저 다른 선수를 2군으로 내리세요.');
+      if (current1st.length >= limits.maxRegistered && p.rosterTier !== '1군') {
+        throw new Error(
+          `1군 등록 엔트리는 최대 ${limits.maxRegistered}명(${limits.isExpandedPeriod ? '9월 확대 엔트리' : '정규'})입니다. 먼저 다른 선수를 2군으로 내리세요.`
+        );
       }
     }
+    const wasInLineup = next.teams[next.playerTeamId].lineupOrder.includes(playerId);
     p.rosterTier = action.rosterTier;
     if (action.rosterTier !== '1군') {
       p.gameDayActive = false;
@@ -3231,10 +3279,26 @@ export function updateRosterPlacement(
       t.benchOrder = t.benchOrder.filter((id) => id !== playerId);
       t.rotationOrder = t.rotationOrder.filter((id) => id !== playerId);
       t.bullpenOrder = t.bullpenOrder.filter((id) => id !== playerId);
-    } else if (p.role === '타자') {
-      next.teams[next.playerTeamId].benchOrder.push(playerId);
+      delete t.lineupPositions[playerId];
+      if (wasInLineup && t.lineupOrder.length < 9) {
+        reconcileTeamLineupPositionsInPlace(next, next.playerTeamId);
+      }
     } else {
-      next.teams[next.playerTeamId].bullpenOrder.push(playerId);
+      const activeCount = Object.values(next.players).filter(
+        (x) => x.teamId === next.playerTeamId && x.rosterTier === '1군' && x.gameDayActive && x.id !== playerId
+      ).length;
+      if (action.gameDayActive === undefined) {
+        p.gameDayActive = !p.injury && activeCount < limits.maxGameDayActive;
+      }
+      if (p.role === '타자') {
+        if (!next.teams[next.playerTeamId].lineupOrder.includes(playerId) && !next.teams[next.playerTeamId].benchOrder.includes(playerId)) {
+          next.teams[next.playerTeamId].benchOrder.push(playerId);
+        }
+      } else {
+        if (!next.teams[next.playerTeamId].rotationOrder.includes(playerId) && !next.teams[next.playerTeamId].bullpenOrder.includes(playerId)) {
+          next.teams[next.playerTeamId].bullpenOrder.push(playerId);
+        }
+      }
     }
   }
 
@@ -3252,8 +3316,10 @@ export function updateRosterPlacement(
       const activeCount = Object.values(next.players).filter(
         (x) => x.teamId === next.playerTeamId && x.rosterTier === '1군' && x.gameDayActive
       ).length;
-      if (activeCount >= 28 && !p.gameDayActive) {
-        throw new Error('당일 출장 엔트리는 최대 28명입니다.');
+      if (activeCount >= limits.maxGameDayActive && !p.gameDayActive) {
+        throw new Error(
+          `당일 출장 엔트리는 최대 ${limits.maxGameDayActive}명(${limits.isExpandedPeriod ? '9월 확대 엔트리' : '정규'})입니다.`
+        );
       }
     }
     p.gameDayActive = action.gameDayActive;
@@ -3308,16 +3374,19 @@ export function callUpPlayer(career: CareerSave, playerId: string): CareerSave {
   const next = cloneCareer(career);
   const teamId = next.playerTeamId;
   const p = next.players[playerId];
+  const limits = getKboFirstTeamRosterLimits(next);
   const current1st = Object.values(next.players).filter(
     (x) => x.teamId === teamId && x.rosterTier === '1군'
   );
-  if (current1st.length >= 30) {
-    throw new Error('1군 등록 엔트리(최대 30명)가 가득 찼습니다. 먼저 다른 선수를 2군으로 강등하세요.');
+  if (current1st.length >= limits.maxRegistered) {
+    throw new Error(
+      `1군 등록 엔트리(최대 ${limits.maxRegistered}명${limits.isExpandedPeriod ? ' · 9월 확대 엔트리' : ''})가 가득 찼습니다. 먼저 다른 선수를 2군으로 강등하세요.`
+    );
   }
 
   const activeCount = current1st.filter((x) => x.gameDayActive).length;
   p.rosterTier = '1군';
-  p.gameDayActive = !p.injury && activeCount < 28;
+  p.gameDayActive = !p.injury && activeCount < limits.maxGameDayActive;
   p.morale = '만족';
 
   const t = next.teams[teamId];
@@ -3325,6 +3394,7 @@ export function callUpPlayer(career: CareerSave, playerId: string): CareerSave {
   t.benchOrder = t.benchOrder.filter((id) => id !== playerId);
   t.rotationOrder = t.rotationOrder.filter((id) => id !== playerId);
   t.bullpenOrder = t.bullpenOrder.filter((id) => id !== playerId);
+  delete t.lineupPositions[playerId];
 
   if (p.role === '투수') {
     if (p.pitchRole === '선발' && t.rotationOrder.length < 5) {
@@ -3381,6 +3451,7 @@ export function demotePlayer(career: CareerSave, playerId: string): CareerSave {
   t.benchOrder = t.benchOrder.filter((id) => id !== playerId);
   t.rotationOrder = t.rotationOrder.filter((id) => id !== playerId);
   t.bullpenOrder = t.bullpenOrder.filter((id) => id !== playerId);
+  delete t.lineupPositions[playerId];
 
   // Auto-fill vacated lineup slot from healthy 1군 bench hitter (ensuring 9 unique positions)
   if (wasInLineup && t.lineupOrder.length < 9) {
@@ -3487,6 +3558,7 @@ export function releaseDevelopmentalPlayer(
   t.benchOrder = t.benchOrder.filter((id) => id !== playerId);
   t.rotationOrder = t.rotationOrder.filter((id) => id !== playerId);
   t.bullpenOrder = t.bullpenOrder.filter((id) => id !== playerId);
+  delete t.lineupPositions[playerId];
 
   next.releasedPlayersTracker = [
     {
@@ -7920,8 +7992,8 @@ export function autoRebalanceUserClubRoster(
   const tid = next.playerTeamId;
   const t = next.teams[tid];
   const dateIso = getCurrentCareerDate(next).isoDate;
-  const month = Number(dateIso.slice(5, 7)) || 3;
-  const targetFirstCap = month >= 9 && next.phase === 'REGULAR_SEASON' ? 33 : 28;
+  const limits = getKboFirstTeamRosterLimits(next);
+  const targetFirstCap = limits.targetStandardCap;
   const targetPitchers = targetFirstCap >= 33 ? 16 : 14;
 
   const getActiveFirst = () =>

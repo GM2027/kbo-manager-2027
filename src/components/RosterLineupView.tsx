@@ -73,6 +73,7 @@ import {
   computeRecommendedTrainingFocus,
   convertDevelopmentalPlayer,
   demotePlayer,
+  getKboFirstTeamRosterLimits,
   releaseDevelopmentalPlayer,
   releaseForeignPlayer,
   reorderBullpen,
@@ -665,6 +666,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
     });
   }, [tierPlayers, roleFilter, positionFilter, sortKey, sortDir]);
 
+  const rosterLimits = getKboFirstTeamRosterLimits(career);
+
   return (
     <div className="space-y-4">
       {/* Header Summary */}
@@ -674,18 +677,23 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
             <TeamLogo teamId={teamId} size="md" />
           </div>
           <div>
-            <div className="flex items-center gap-2 text-base font-extrabold tracking-tight">
+            <div className="flex items-center gap-2 text-base font-extrabold tracking-tight flex-wrap">
               <Users className="w-4 h-4 team-accent-text" />
               <span>{KBO_TEAMS[teamId].name} 선수단 · 타순 · 육성</span>
+              {rosterLimits.isExpandedPeriod && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35">
+                  9월 확대 엔트리 (33명)
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono-stats mt-0.5">
-              <span>1군 등록 <strong className="text-slate-800 dark:text-slate-200">{firstTeamCount}</strong>/30명</span>
+              <span>1군 등록 <strong className="text-slate-800 dark:text-slate-200">{firstTeamCount}</strong>/{rosterLimits.maxRegistered}명</span>
               <span>·</span>
               <span>2군 <strong className="text-slate-800 dark:text-slate-200">{futuresCount}</strong>명</span>
               <span>·</span>
               <span>육성 <strong className="text-slate-800 dark:text-slate-200">{devCount}</strong>명</span>
               <span>·</span>
-              <span>당일 출장 <strong className="text-slate-800 dark:text-slate-200">{activeCount}</strong>/28명</span>
+              <span>당일 출장 <strong className="text-slate-800 dark:text-slate-200">{activeCount}</strong>/{rosterLimits.maxGameDayActive}명</span>
               <span>·</span>
               <span className={injuredPlayers.length > 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : ''}>
                 부상 {injuredPlayers.length}명
@@ -4276,6 +4284,11 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
 
               {/* Morale Meeting + Quick 1군/2군 Move */}
               <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                {notice && (
+                  <div className="px-3 py-2 rounded border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 text-xs font-semibold">
+                    {notice}
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-bold flex items-center gap-1.5">
                     <MessageSquare className="w-3.5 h-3.5 team-accent-text" />
