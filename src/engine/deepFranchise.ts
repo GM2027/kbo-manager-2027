@@ -4163,7 +4163,21 @@ export function resolveDeepClubEvent(
       const backup = Object.values(next.players).find(
         (x) => x.teamId === next.playerTeamId && x.id !== p?.id && x.position === p?.position && x.age <= 25
       );
-      if (backup) backup.potential = Math.min(95, backup.potential + 2);
+      if (backup) {
+        const potDelta = Math.max(0, Math.min(95, backup.potential + 2) - backup.potential);
+        if (potDelta > 0) {
+          const evRng = new SeededRng((next.rngState + next.gamesPlayed * 41 + backup.ability * 13) >>> 0);
+          evolvePlayerOotpSubRatingsInPlace({
+            player: backup,
+            season: next.season,
+            date: next.currentDate || `${next.season}-07-01`,
+            ovrDelta: 0,
+            potDelta,
+            reason: '핵심 해외진출 대비 대체 유망주 집중 육성',
+            rng: evRng,
+          });
+        }
+      }
       summary = `${p?.name ?? '핵심 선수'}의 도전을 지지하며 대체 유망주(${backup?.name ?? '2군 유망주'}) 집중 육성에 6억 원을 투자했습니다.`;
     } else {
       const cost = 8;

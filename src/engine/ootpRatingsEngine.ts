@@ -1359,6 +1359,20 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
   if (!p.ootpRatings || p.ootpRatings.version !== 1 || missingTwoWayHalf) {
     p.ootpRatings = buildOotpRatingsForPlayer(p);
     applyRealKboToolOverridesInPlace(p, p.ootpRatings);
+    // 실존 주력·수비 보정 이후에도 표기 OVR/POT와 세부능력치 계산값이 일치하도록 재정렬
+    if (p.role === '타자' && p.ootpRatings.batting) {
+      const targetOvr = rInt(p.ability, 25, 99);
+      const targetPot = rInt(Math.max(targetOvr, p.potential), targetOvr, 99);
+      alignOotpBatterToTarget(
+        p.ootpRatings.batting,
+        p.ootpRatings.defense,
+        p.ootpRatings.baserunning,
+        p.position,
+        targetOvr,
+        targetPot,
+        getPositionProficiency(p, p.position)
+      );
+    }
     syncLegacyRatingsFromOotpInPlace(p, true);
   } else {
     // 보직 적합도 최신화 및 cur <= pot 불변식 검증
@@ -1380,8 +1394,10 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
         careerPitcherStats: getPlayerCareerPitcherStats(p),
       };
       const bullpenStaminaCap = computeBullpenStaminaCap(roleCtx);
+      let staminaCapped = false;
       if (bullpenStaminaCap !== null && pt.stamina > bullpenStaminaCap) {
         pt.stamina = bullpenStaminaCap;
+        staminaCapped = true;
         if (p.v18Ratings?.pitching) {
           p.v18Ratings = {
             ...p.v18Ratings,
@@ -1391,6 +1407,13 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
             },
           };
         }
+      }
+      if (staminaCapped && p.role === '투수') {
+        const isStarter = p.position === 'SP' || p.pitchRole === '선발';
+        const targetOvr = rInt(p.ability, 25, 99);
+        const targetPot = rInt(Math.max(targetOvr, p.potential), targetOvr, 99);
+        alignOotpPitcherToTarget(pt, isStarter, targetOvr, targetPot);
+        syncLegacyRatingsFromOotpInPlace(p, true);
       }
       const fit = evaluatePitcherRoleFit(pt, roleCtx);
       pt.starterFit = fit.starterFit;
@@ -1402,7 +1425,24 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
         b[k].cur = rInt(b[k].cur, 1, 100);
         b[k].pot = rInt(Math.max(b[k].cur, b[k].pot), b[k].cur, 100);
       }
+      const beforeSpd = p.ootpRatings.baserunning.speed;
+      const beforeDef = computeOotpDefenseForPosition(p.ootpRatings.defense, p.position);
       applyRealKboToolOverridesInPlace(p, p.ootpRatings);
+      const afterDef = computeOotpDefenseForPosition(p.ootpRatings.defense, p.position);
+      if (p.role === '타자' && (p.ootpRatings.baserunning.speed !== beforeSpd || afterDef !== beforeDef)) {
+        const targetOvr = rInt(p.ability, 25, 99);
+        const targetPot = rInt(Math.max(targetOvr, p.potential), targetOvr, 99);
+        alignOotpBatterToTarget(
+          b,
+          p.ootpRatings.defense,
+          p.ootpRatings.baserunning,
+          p.position,
+          targetOvr,
+          targetPot,
+          getPositionProficiency(p, p.position)
+        );
+        syncLegacyRatingsFromOotpInPlace(p, true);
+      }
     }
   }
   return p.ootpRatings;

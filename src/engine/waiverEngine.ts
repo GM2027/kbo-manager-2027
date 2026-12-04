@@ -22,6 +22,7 @@ import {
   recordPlayerReleaseHistoryInPlace,
   recordReleasedPlayerInPlace,
 } from './leagueLifeEngine';
+import { evolvePlayerOotpSubRatingsInPlace } from './ootpRatingsEngine';
 import { SeededRng } from './rng';
 import { getCurrentCareerDate } from './salaryCapEngine';
 import { computeStandings } from './stats';
@@ -737,7 +738,15 @@ export function unlockUnclaimedFreeAgentsForNewSeasonInPlace(
       } else if (fa.status === '독립리그') {
         // Independent league players can sharpen slight ability if young, or retire if older
         if (fa.player.age <= 27 && fa.player.potential > fa.player.ability) {
-          fa.player.ability = Math.min(fa.player.potential, fa.player.ability + 1);
+          evolvePlayerOotpSubRatingsInPlace({
+            player: fa.player,
+            season: newSeason,
+            date: dateIso,
+            ovrDelta: 1,
+            potDelta: 0,
+            reason: `${fa.independentClubName ?? '독립리그'} 개인 훈련 성장`,
+            rng: localRng,
+          });
         }
         fa.statusNote = `${fa.independentClubName ?? '독립리그'} 소속 — ${newSeason}시즌 KBO 복귀 계약 가능`;
       }

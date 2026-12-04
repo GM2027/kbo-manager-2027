@@ -344,11 +344,18 @@ export function ensureSeasonPlayerArcsInPlace(career: CareerSave): void {
       if (!t) continue;
 
       // AI 구단 신인왕 후보: 현실적인 소폭 성장(+4 이내, 최대 73)만 부여해 기존 주전을 무리하게 밀어내지 않음
+      // 기존 성장 이력·세부 개성을 보존하기 위해 evolvePlayerOotpSubRatingsInPlace로 반영
       const targetOvr = Math.min(p.potential, p.ability + 4, 71 + (bh % 3));
       if (p.ability < targetOvr) {
-        p.ability = targetOvr;
-        p.ootpRatings = undefined;
-        ensurePlayerOotpRatingsInPlace(p);
+        evolvePlayerOotpSubRatingsInPlace({
+          player: p,
+          season,
+          date: `${season}-03-28`,
+          ovrDelta: targetOvr - p.ability,
+          potDelta: 0,
+          reason: '시즌 초 신인 유망주 개화',
+          rng: new SeededRng((bh ^ season) >>> 0),
+        });
       }
 
       if (p.rosterTier !== '1군' && p.ability >= 67) {
@@ -2254,20 +2261,23 @@ function runTenGameGrowthEvaluation(
       if (delta === 0) continue;
 
       // #8: 성적·부상·출전기회·훈련환경에 따른 잠재력(potential) 자체 변동 (90+ 인플레이션 방지)
+      const prevPotential = p.potential;
       let potDelta = 0;
       if (!isFuturesOnly && perfScore >= 2.2 && p.age <= 26 && p.potential < 91 && rng.next() < 0.35) {
-        potDelta = 1;
-        p.potential = Math.min(92, p.potential + potDelta);
-        p.potentialTrend = '급상승';
+        const nextPot = Math.min(92, p.potential + 1);
+        potDelta = nextPot - prevPotential;
+        p.potential = nextPot;
+        if (potDelta > 0) p.potentialTrend = '급상승';
       } else if (
         (!isFuturesOnly && perfScore <= -1.55 && p.age <= 26 && rng.next() < 0.4) ||
         (!isFuturesOnly && perfScore <= -1.7 && p.age >= 27) ||
         (delta < 0 && p.age >= 34) ||
         ((p.injuryHistoryCount ?? 0) >= 3 && delta < 0)
       ) {
-        potDelta = -1;
-        p.potential = Math.max(Math.max(45, p.ability), p.potential - 1);
-        p.potentialTrend = p.age <= 25 ? '정체' : '하락';
+        const nextPot = Math.max(Math.max(45, p.ability), p.potential - 1);
+        potDelta = nextPot - prevPotential;
+        p.potential = nextPot;
+        if (potDelta < 0) p.potentialTrend = p.age <= 25 ? '정체' : '하락';
       }
 
       const prevAbility = p.ability;
@@ -2306,9 +2316,9 @@ function runTenGameGrowthEvaluation(
       }
 
       // OOTP 개별 세부 능력치(현재·잠재·구종·수비·주루) 단계적 변화 + OVR/POT 공식 재산출 + 성장 이력 기록
-      // (p.potential은 위에서 이미 potDelta가 반영되어 있으므로 원복 후 evolvePlayerOotpSubRatingsInPlace에 전달)
+      // (p.potential은 위에서 이미 potDelta가 반영되어 있으므로 정확한 prevPotential 원복 후 전달)
       p.ability = prevAbility;
-      p.potential = Math.max(prevAbility, p.potential - potDelta);
+      p.potential = prevPotential;
       evolvePlayerOotpSubRatingsInPlace({
         player: p,
         season: career.season,
