@@ -2833,6 +2833,17 @@ function addDraftedCandidateToCareer(
   ensurePlayerOotpRatingsInPlace(draftedPlayer);
   if (!cand.isOverseasReturnee) {
     draftedPlayer.originType = 'virtual';
+  } else {
+    const matchedOv = next.amateurAndOverseas?.overseasPlayers.find(
+      (o) => o.permanentId === permId || o.name === cand.name
+    );
+    if (matchedOv?.militaryStatus === '군필') {
+      draftedPlayer.militaryStatus = '군필';
+      draftedPlayer.militaryNote = matchedOv.militaryNote ?? '해외 복귀 유예기간 중 병역 의무 이행 완료 (군필)';
+    } else if (matchedOv?.militaryStatus === '면제') {
+      draftedPlayer.militaryStatus = '예술·체육요원';
+      draftedPlayer.militaryNote = matchedOv.militaryNote ?? '병역 면제 (예술·체육요원)';
+    }
   }
 
   if (shouldDeferUntilSeasonEnd) {

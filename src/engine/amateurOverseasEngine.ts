@@ -73,6 +73,31 @@ function addYearsIso(isoDate: string, years: number): string {
   return `${ny}-${mm}-${dd}`;
 }
 
+function addMonthsIso(isoDate: string, months: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const baseMonthIndex = ((y || 2026) * 12) + ((m || 1) - 1) + months;
+  const ny = Math.floor(baseMonthIndex / 12);
+  const nm = (baseMonthIndex % 12) + 1;
+  const maxDay = nm === 2 ? 28 : [4, 6, 9, 11].includes(nm) ? 30 : 31;
+  const nd = Math.min(d || 1, maxDay);
+  return `${ny}-${String(nm).padStart(2, '0')}-${String(nd).padStart(2, '0')}`;
+}
+
+function computeEarliestKboSeasonFromEligibleDate(
+  eligibleDate: string | null,
+  currentIsoDate: string
+): number {
+  const curYear = Number(currentIsoDate.slice(0, 4)) || 2027;
+  if (!eligibleDate) {
+    // 지금 당장 해외 생활을 접더라도 2년 유예기간 경과 후 신인 드래프트 참가 필요 (2027 기준 최소 2029시즌)
+    return Math.max(2029, curYear + 2);
+  }
+  const eligYear = Number(eligibleDate.slice(0, 4)) || curYear + 2;
+  const eligMmDd = eligibleDate.slice(5, 10);
+  // 9월 1일(신인 드래프트 참가 기준일) 이후 유예가 만료되면 차기 연도 시즌부터 KBO 출전 가능
+  return eligMmDd > '09-01' ? eligYear + 1 : eligYear;
+}
+
 function compareIsoDate(a: string, b: string): number {
   return a.localeCompare(b);
 }
@@ -471,14 +496,36 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
   const verifiedByName = new Map(verifiedBaselineList.map((b) => [b.name, b]));
   const domesticPlayersList = Object.values(career.players).filter((p) => p.category === '국내');
 
+  // 기존 세이브에 누락된 공식 해외 직행 선수(예: 박효준 KBO-OVR-0010)를 중복 없이 자동 합류
+  const activeKboNameSet = new Set(
+    Object.values(career.players)
+      .filter((p) => p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적')
+      .map((p) => p.name)
+  );
+  const currentOvPermIds = new Set(state.overseasPlayers.map((o) => o.permanentId));
+  const currentOvNames = new Set(state.overseasPlayers.map((o) => o.name));
+  for (const baseOv of verifiedBaselineList) {
+    if (baseOv.originCategory !== '아마추어직행') continue;
+    if (currentOvPermIds.has(baseOv.permanentId) || currentOvNames.has(baseOv.name)) continue;
+    if (activeKboNameSet.has(baseOv.name)) continue;
+    const clonedBase = structuredClone(baseOv);
+    ensureOverseasProgressionFieldsInPlace(clonedBase, career.season);
+    state.overseasPlayers.push(clonedBase);
+    currentOvPermIds.add(clonedBase.permanentId);
+    currentOvNames.add(clonedBase.name);
+  }
+
   for (const ov of state.overseasPlayers) {
     ensureOverseasProgressionFieldsInPlace(ov, career.season);
     sanitizeOverseasTransferHistoryNotesInPlace(ov);
 
-    // 1) 실존 해외파 검증 베이스라인(이정후·김하성·김혜성·장현석 면제, 송성문 군필·메이저보장 계약 등) 보정
+    // 1) 실존 해외파 검증 베이스라인(이정후·김하성·김혜성·장현석 면제, 송성문 군필, 배지환·박효준 병역 연기·제107조 안내 등) 보정
     const baseVerified = verifiedByPerm.get(ov.permanentId) ?? verifiedByName.get(ov.name);
     if (baseVerified?.contractType === '메이저보장' && ov.league === 'MLB' && !ov.contractType) {
       ov.contractType = '메이저보장';
+    }
+    if (baseVerified?.militaryDeferralReason && !ov.militaryDeferralReason) {
+      ov.militaryDeferralReason = baseVerified.militaryDeferralReason;
     }
     if (baseVerified?.militaryStatus) {
       const isResolvedBase = baseVerified.militaryStatus === '면제' || baseVerified.militaryStatus === '군필';
@@ -487,7 +534,20 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
         if (!ov.militaryNote && baseVerified.militaryNote) {
           ov.militaryNote = baseVerified.militaryNote;
         }
+      } else if (
+        ov.militaryStatus === '미필' &&
+        baseVerified.militaryNote &&
+        (!ov.militaryNote || ov.militaryNote === '미필')
+      ) {
+        ov.militaryNote = baseVerified.militaryNote;
       }
+    }
+    if (
+      ov.originCategory === '아마추어직행' &&
+      baseVerified?.returnRestrictionNote &&
+      !ov.returnRestrictionNote.includes('병역 의무 해결')
+    ) {
+      ov.returnRestrictionNote = baseVerified.returnRestrictionNote;
     }
 
     // 2) KBO 출신 MLB 진출 선수: 원본 KBO Player의 군필·면제·예술체육요원 병역 상태 자동 동기화
@@ -524,6 +584,14 @@ export interface DomesticReturnAudit {
   canSignOriginalClub: boolean;
   canApplyRookieDraft: boolean;
   blockedByArticle107: boolean;
+  /** 아마추어 해외 직행 미필·복무중 선수에게 유예기간 중 병역 의무 해결이 필요한지 여부 */
+  requiresMilitaryResolution: boolean;
+  /** 병역 미해결(미필·복무중)로 인해 KBO 신인 드래프트 참가·활동이 제한되는지 여부 */
+  blockedByMilitaryDuty: boolean;
+  /** KBO 출전 가능 최소 시즌 (예: 2029) */
+  earliestKboSeason: number | null;
+  /** 병역 의무 해결 요구 상세 안내 */
+  militaryRequirementNote: string | null;
   daysRemaining: number;
   domesticEligibleDate: string | null;
   reason: string;
@@ -540,6 +608,10 @@ export function evaluateOverseasReturnEligibility(
         canSignOriginalClub: false,
         canApplyRookieDraft: false,
         blockedByArticle107: false,
+        requiresMilitaryResolution: false,
+        blockedByMilitaryDuty: false,
+        earliestKboSeason: null,
+        militaryRequirementNote: null,
         daysRemaining: 0,
         domesticEligibleDate: null,
         reason: ov.status === '은퇴' ? '현역 은퇴 선수' : '이미 KBO 복귀 완료',
@@ -551,6 +623,10 @@ export function evaluateOverseasReturnEligibility(
         canSignOriginalClub: false,
         canApplyRookieDraft: false,
         blockedByArticle107: false,
+        requiresMilitaryResolution: false,
+        blockedByMilitaryDuty: false,
+        earliestKboSeason: null,
+        militaryRequirementNote: null,
         daysRemaining: 0,
         domesticEligibleDate: ov.overseasContractEndDate ?? null,
         reason: `해외 구단(${ov.clubName}) 계약 기간 중 (잔여 ${ov.contractYearsRemaining}년) — 계약 종료 또는 방출 시 원소속 구단(${ov.originalKboTeamId ? KBO_TEAMS[ov.originalKboTeamId].shortName : '자유'}) 복귀 가능`,
@@ -560,6 +636,10 @@ export function evaluateOverseasReturnEligibility(
       canSignOriginalClub: true,
       canApplyRookieDraft: false,
       blockedByArticle107: false,
+      requiresMilitaryResolution: false,
+      blockedByMilitaryDuty: false,
+      earliestKboSeason: Number(currentIsoDate.slice(0, 4)) || null,
+      militaryRequirementNote: null,
       daysRemaining: 0,
       domesticEligibleDate: currentIsoDate,
       reason: ov.originalKboTeamId
@@ -568,39 +648,90 @@ export function evaluateOverseasReturnEligibility(
     };
   }
 
-  // 아마추어 해외 직행 선수 — KBO 규약 제107조 (해외 계약 종료일로부터 2년간 국내 계약 금지 + 신인 드래프트 의무)
+  // 아마추어 해외 직행 선수 (배지환·박효준·심준석 등)
+  // 1) KBO 규약 제107조 2년 유예기간 규정 + 신인 드래프트 참가 의무
+  // 2) 병역 의무 해결 필요 (영주권 추진 등으로 병역 연기 상태라도 유예기간 중 현역·사회복무요원 등 군 문제 해결 필수)
   if (ov.status === '은퇴' || ov.status === 'KBO복귀완료') {
     return {
       canSignOriginalClub: false,
       canApplyRookieDraft: false,
       blockedByArticle107: false,
+      requiresMilitaryResolution: false,
+      blockedByMilitaryDuty: false,
+      earliestKboSeason: null,
+      militaryRequirementNote: null,
       daysRemaining: 0,
       domesticEligibleDate: ov.domesticEligibleDate ?? null,
       reason: ov.status === '은퇴' ? '현역 은퇴 선수' : '이미 KBO 복귀 완료',
     };
   }
 
+  const isMilitaryDischargedByDate =
+    ov.militaryStatus === '복무중' &&
+    Boolean(ov.militaryServiceEndDate) &&
+    compareIsoDate(currentIsoDate, ov.militaryServiceEndDate!) >= 0;
+  const isMilitaryResolved =
+    ov.militaryStatus === '군필' || ov.militaryStatus === '면제' || isMilitaryDischargedByDate;
+  const requiresMilitaryResolution = !isMilitaryResolved;
+  const blockedByMilitaryDuty = requiresMilitaryResolution;
+
+  const militaryRequirementNote = !requiresMilitaryResolution
+    ? null
+    : ov.militaryStatus === '복무중'
+      ? `병역 의무 이행 중 (${ov.militaryServiceType ?? '현역/사회복무요원'} · 전역 예정 ${ov.militaryServiceEndDate ?? '미정'}) — 전역 후 KBO 활동 가능`
+      : `병역 미필 (${ov.militaryDeferralReason ?? '미국 영주권 추진 등으로 병역 연기'}) — KBO 활동을 위해 유예기간 동안 현역·사회복무요원 등으로 군 문제 해결 필수`;
+
   if (!ov.overseasContractEndDate) {
+    const earliestSeason = computeEarliestKboSeasonFromEligibleDate(null, currentIsoDate);
     return {
       canSignOriginalClub: false,
       canApplyRookieDraft: false,
       blockedByArticle107: true,
+      requiresMilitaryResolution,
+      blockedByMilitaryDuty,
+      earliestKboSeason: earliestSeason,
+      militaryRequirementNote,
       daysRemaining: 730,
       domesticEligibleDate: null,
-      reason: `해외 구단(${ov.clubName}) 소속 현역 — 계약 종료 후 KBO 규약 제107조에 따라 2년 유예 경과 시 신인 드래프트 참가 가능`,
+      reason: `해외 구단(${ov.clubName}) 소속 현역 — 지금 해외 생활을 종료해도 KBO 규약 제107조 2년 유예(최소 ${earliestSeason}시즌~) 후 신인 드래프트 참가 필요${requiresMilitaryResolution ? ' · 유예기간 중 병역 의무(현역·사회복무요원) 해결 필수' : ''}`,
     };
   }
 
   const eligibleDate = ov.domesticEligibleDate ?? addYearsIso(ov.overseasContractEndDate, 2);
+  const earliestSeason = computeEarliestKboSeasonFromEligibleDate(eligibleDate, currentIsoDate);
   if (compareIsoDate(currentIsoDate, eligibleDate) < 0) {
     const daysRem = daysBetweenIso(currentIsoDate, eligibleDate);
     return {
       canSignOriginalClub: false,
       canApplyRookieDraft: false,
       blockedByArticle107: true,
+      requiresMilitaryResolution,
+      blockedByMilitaryDuty,
+      earliestKboSeason: earliestSeason,
+      militaryRequirementNote,
       daysRemaining: daysRem,
       domesticEligibleDate: eligibleDate,
-      reason: `KBO 규약 제107조 복귀 제한 기간 (해외 계약 종료 ${ov.overseasContractEndDate} → 국내 가능일 ${eligibleDate}, 잔여 ${daysRem}일) — 정식·육성선수 우회 영입 전면 금지`,
+      reason: `KBO 규약 제107조 2년 유예기간 중 (해외 계약 종료 ${ov.overseasContractEndDate} → 국내 가능일 ${eligibleDate}, 잔여 ${daysRem}일 · 최소 ${earliestSeason}시즌~) — 정식·육성선수 우회 영입 전면 금지${requiresMilitaryResolution ? ' · 유예기간 중 병역 의무 해결 필요' : ''}`,
+    };
+  }
+
+  if (blockedByMilitaryDuty) {
+    return {
+      canSignOriginalClub: false,
+      canApplyRookieDraft: false,
+      blockedByArticle107: false,
+      requiresMilitaryResolution: true,
+      blockedByMilitaryDuty: true,
+      earliestKboSeason: Math.max(
+        earliestSeason,
+        ov.militaryServiceEndDate
+          ? computeEarliestKboSeasonFromEligibleDate(ov.militaryServiceEndDate, currentIsoDate)
+          : earliestSeason
+      ),
+      militaryRequirementNote,
+      daysRemaining: 0,
+      domesticEligibleDate: eligibleDate,
+      reason: `2년 유예기간은 만료(${eligibleDate})되었으나 병역 의무 미해결 — KBO 활동을 위해 현역·사회복무요원 등으로 군 문제를 해결해야 신인 드래프트 참가 가능`,
     };
   }
 
@@ -608,20 +739,23 @@ export function evaluateOverseasReturnEligibility(
     canSignOriginalClub: false,
     canApplyRookieDraft: true,
     blockedByArticle107: false,
+    requiresMilitaryResolution: false,
+    blockedByMilitaryDuty: false,
+    earliestKboSeason: earliestSeason,
+    militaryRequirementNote: null,
     daysRemaining: 0,
     domesticEligibleDate: eligibleDate,
-    reason: `KBO 규약 제107조 2년 유예 만료 (${eligibleDate}) — 신인 드래프트 참가 신청 및 자격 심사 통과 시 지명 가능`,
+    reason: `KBO 규약 제107조 2년 유예 만료(${eligibleDate}) 및 병역 의무 해결 완료 — ${earliestSeason} KBO 신인 드래프트 참가 신청 및 지명 가능`,
   };
 }
 
 /**
- * 정식선수·육성선수 계약을 통한 KBO 규약 제107조 우회 영입 차단 검사
+ * 정식선수·육성선수·자유계약(해외 복귀 시장 포함)을 통한 KBO 규약 제107조 우회 영입 차단 검사
  */
 export function assertNotBlockedByArticle107(
   career: CareerSave,
   playerName: string,
-  permanentId?: string,
-  options?: { allowReturnPoolWaiver?: boolean }
+  permanentId?: string
 ): void {
   const state = career.amateurAndOverseas;
   if (!state) return;
@@ -632,25 +766,28 @@ export function assertNotBlockedByArticle107(
       (ov.name === playerName && ov.originCategory === '아마추어직행')
   );
   if (!match) return;
+  if (match.status === 'KBO복귀완료' || match.status === '은퇴') return;
   const audit = evaluateOverseasReturnEligibility(match, isoDate);
-  if (!audit.blockedByArticle107) return;
 
-  // 해외 복귀 시장(overseasReturnPool)에 공식 등재된 선수는 실제 2년 유예 징계(계약 종료 후 2년 제한) 상태일 때만 차단
-  if (
-    options?.allowReturnPoolWaiver &&
-    !match.returnRestrictionActive &&
-    !match.overseasContractEndDate
-  ) {
-    return;
+  if (match.originCategory === '아마추어직행') {
+    if (audit.blockedByArticle107) {
+      throw new Error(
+        `[KBO 규약 제107조 · 2년 유예기간 위반] ${match.name} 선수는 고교 졸업 후 해외 직행 선수로, 해외 계약 종료 후 2년 유예기간(${audit.domesticEligibleDate ?? `최소 ${audit.earliestKboSeason ?? 2029}시즌~`})을 거쳐 KBO 신인 드래프트로만 입단할 수 있습니다.`
+      );
+    }
+    if (audit.blockedByMilitaryDuty) {
+      throw new Error(
+        `[KBO 복귀 병역 의무 미해결] ${match.name} 선수는 KBO 활동을 위해 유예기간 중 현역·사회복무요원 등으로 병역 의무를 해결해야 합니다.`
+      );
+    }
+    throw new Error(
+      `[KBO 규약 제107조 위반] 고교 졸업 후 해외 직행 선수(${match.name})는 자유계약·정식·육성 우회 영입이 불가하며, KBO 신인 드래프트 지명을 통해서만 입단할 수 있습니다.`
+    );
   }
-
-  throw new Error(
-    `[KBO 규약 제107조 위반] ${match.name} 선수는 해외 계약 종료 후 2년 유예 기간(${audit.domesticEligibleDate ?? '계약중'}) 중이므로 정식선수 또는 육성선수 계약을 통한 우회 영입이 불가합니다.`
-  );
 }
 
 /**
- * 해외파 신인 드래프트 참가 신청 및 자격 심사 (참가 기준일 + 신청 마감일 + 제107조 검증)
+ * 해외파 신인 드래프트 참가 신청 및 자격 심사 (참가 기준일 + 마감일 + 제107조 2년 유예 + 병역 의무 해결 검증)
  */
 export function applyOverseasPlayerForDraft(
   career: CareerSave,
@@ -668,7 +805,7 @@ export function applyOverseasPlayerForDraft(
   const audit = evaluateOverseasReturnEligibility(ov, eligibilityRefDate);
 
   let approved = true;
-  let reviewReason = `${targetSeason} KBO 신인 드래프트 참가 자격 심사 통과 (기준일 ${eligibilityRefDate} · 마감일 ${applicationDeadlineDate})`;
+  let reviewReason = `${targetSeason} KBO 신인 드래프트 참가 자격 심사 통과 (2년 유예 만료 · 병역 의무 해결 · 기준일 ${eligibilityRefDate})`;
 
   if (ov.originCategory !== '아마추어직행') {
     approved = false;
@@ -676,6 +813,9 @@ export function applyOverseasPlayerForDraft(
   } else if (audit.blockedByArticle107) {
     approved = false;
     reviewReason = audit.reason;
+  } else if (audit.blockedByMilitaryDuty) {
+    approved = false;
+    reviewReason = audit.militaryRequirementNote ?? audit.reason;
   } else if (compareIsoDate(currentIso, applicationDeadlineDate) > 0 && !next.draftState.completed && next.draftState.picks.length > 0) {
     approved = false;
     reviewReason = `${targetSeason} 신인 드래프트 참가 신청 마감일(${applicationDeadlineDate})이 경과했습니다. 차기 연도 드래프트로 신청하세요.`;
@@ -1529,6 +1669,84 @@ function processMlbAmateurScoutingAndSigningsInPlace(
 }
 
 /**
+ * 아마추어 해외 직행 선수의 2년 유예기간 중 병역 의무 이행(현역·사회복무요원 입대 및 전역) 자동 처리
+ */
+function processOverseasReturneeMilitaryObligationInPlace(
+  career: CareerSave,
+  state: AmateurAndOverseasState,
+  rng: SeededRng,
+  isoDate: string
+): void {
+  const season = Number(isoDate.slice(0, 4)) || career.season;
+  for (const ov of state.overseasPlayers) {
+    if (ov.status === '은퇴' || ov.status === 'KBO복귀완료') continue;
+    if (ov.originCategory !== '아마추어직행') continue;
+
+    // 1) 유예기간 중 병역 복무 완료(전역) 판정
+    if (
+      ov.militaryStatus === '복무중' &&
+      ov.militaryServiceEndDate &&
+      compareIsoDate(isoDate, ov.militaryServiceEndDate) >= 0
+    ) {
+      const srvType = ov.militaryServiceType ?? '현역';
+      ov.militaryStatus = '군필';
+      ov.militaryNote = `KBO 복귀 유예기간 중 ${srvType} 병역 의무 이행 완료 (${ov.militaryServiceEndDate} 전역)`;
+      ov.transferHistory.unshift({
+        date: ov.militaryServiceEndDate,
+        season,
+        eventType: '병역전역',
+        fromClub: `${srvType} 복무`,
+        toClub: '병역 의무 해결 (군필)',
+        note: `유예기간 중 ${srvType} 병역 의무 이행 완료 — KBO 신인 드래프트 참가 병역 요건 충족`,
+      });
+      pushNewsSafe(career, {
+        date: isoDate,
+        category: '국제·병역',
+        headline: `[병역 의무 해결] 해외 직행파 ${ov.name}, ${srvType} 전역 — KBO 신인 드래프트 참가 자격 요건 충족`,
+        body: `${ov.name}(${ov.position} · 만 ${ov.age}세) 선수가 2년 유예기간 중 ${srvType} 병역 의무를 마치고 전역했습니다. 유예기간 만료 시 KBO 신인 드래프트 참가가 가능합니다.`,
+        isHighlight: true,
+      });
+      continue;
+    }
+
+    // 2) 해외 계약 종료(방출대기)된 미필 해외 직행 선수는 KBO 복귀를 위해 유예기간 중 현역/사회복무요원 입대
+    if (
+      ov.status === '방출대기' &&
+      ov.overseasContractEndDate &&
+      (!ov.militaryStatus || ov.militaryStatus === '미필')
+    ) {
+      const startIso =
+        compareIsoDate(isoDate, ov.overseasContractEndDate) >= 0
+          ? isoDate
+          : ov.overseasContractEndDate;
+      const srvType: '현역' | '사회복무요원' = rng.next() < 0.65 ? '현역' : '사회복무요원';
+      const serviceMonths = srvType === '현역' ? 18 : 21;
+      const endIso = addMonthsIso(startIso, serviceMonths);
+      ov.militaryStatus = '복무중';
+      ov.militaryServiceType = srvType;
+      ov.militaryServiceStartDate = startIso;
+      ov.militaryServiceEndDate = endIso;
+      ov.militaryNote = `KBO 복귀 유예기간 중 ${srvType} 복무 중 (${startIso} 입대 · ${endIso} 전역 예정)`;
+      ov.transferHistory.unshift({
+        date: startIso,
+        season,
+        eventType: '병역입대',
+        fromClub: 'FA/방출 (국외 체류 연기 종료)',
+        toClub: `${srvType} 복무`,
+        note: `KBO 복귀를 위해 2년 유예기간 내 ${srvType} 병역 의무 이행 개시 (전역 예정 ${endIso})`,
+      });
+      pushNewsSafe(career, {
+        date: isoDate,
+        category: '국제·병역',
+        headline: `[병역 의무 이행] 해외 직행파 ${ov.name}, KBO 복귀 유예기간 중 ${srvType} 입대`,
+        body: `해외 계약을 종료한 ${ov.name}(${ov.position} · 만 ${ov.age}세) 선수가 KBO 복귀 요건을 충족하기 위해 2년 유예기간 동안 ${srvType} 병역 의무를 이행합니다. (전역 예정 ${endIso})`,
+        isHighlight: true,
+      });
+    }
+  }
+}
+
+/**
  * 시리즈 종료 시 호출되는 월별 자동 처리 진입점 (동일 월 중복 실행 차단)
  */
 export function processMonthlyAmateurAndOverseasInPlace(
@@ -1544,6 +1762,9 @@ export function processMonthlyAmateurAndOverseasInPlace(
   const monthNum = Number(isoDate.slice(5, 7)) || 4;
   if (state.lastMonthlyProcessedKey === monthKey) return;
   state.lastMonthlyProcessedKey = monthKey;
+
+  // 1.5) 해외 직행 유예기간 중 병역 의무 이행(입대/전역) 자동 갱신
+  processOverseasReturneeMilitaryObligationInPlace(career, state, rng, isoDate);
 
   // 2) 고교·대학 전국대회 자동 진행 및 스카우팅 갱신
   runScheduledAmateurTournamentInPlace(career, state, rng, monthNum, isoDate);
@@ -2215,6 +2436,9 @@ export function advanceAmateurAndOverseasSeasonInPlace(
       }
     }
   }
+
+  // 시즌 전환 시점에도 아마추어 해외 직행 유예기간 중 병역 의무 이행(입대·전역) 동기화
+  processOverseasReturneeMilitaryObligationInPlace(career, state, rng, isoDate);
 }
 
 export function toggleAmateurProspectWatchlist(

@@ -1045,21 +1045,20 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
       (c) => !activeKboPlayerNames.has(c.playerName)
     );
   } else {
-    career.overseasReturnPool = career.overseasReturnPool.filter(
-      (cand) => cand.signed || !activeKboPlayerNames.has(cand.playerName)
-    );
-    for (const cand of career.overseasReturnPool) {
-      if (cand.playerName === '박효준' && !cand.permanentId) {
-        cand.permanentId = 'KBO-OVR-0010';
-      } else if (cand.playerName === '배지환' && !cand.permanentId) {
-        cand.permanentId = 'KBO-OVR-0005';
+    // KBO 규약 제107조: 고교 졸업 후 해외 직행 선수(배지환·박효준 등)는 2년 유예 + 병역 해결 + 신인 드래프트 대상이므로
+    // 자유계약 해외 복귀 시장(overseasReturnPool)의 미체결 후보에서 제거 (이미 체결된 기록은 보존)
+    career.overseasReturnPool = career.overseasReturnPool.filter((cand) => {
+      if (cand.signed) return true;
+      if (activeKboPlayerNames.has(cand.playerName)) return false;
+      if (
+        cand.returnPath === '해외직행(원소속없음)' ||
+        cand.playerName === '박효준' ||
+        cand.playerName === '배지환'
+      ) {
+        return false;
       }
-      if (cand.signed) continue;
-      if (cand.playerName === '박효준' || cand.playerName === '배지환') {
-        cand.originalKboTeamId = null;
-        cand.returnPath = '해외직행(원소속없음)';
-      }
-    }
+      return true;
+    });
   }
   syncEligibleAlumniToOverseasReturnPoolInPlace(career);
   if (!career.incomingTradeOffers) career.incomingTradeOffers = [];
@@ -1070,41 +1069,12 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
   if (!career.offseasonStep12) career.offseasonStep12 = 'FINAL_SETTLEMENT';
 }
 
-function buildInitialOverseasReturnPool(season: number): OverseasReturnCandidate[] {
-  return [
-    {
-      id: `ovr-ret-2-${season}`,
-      permanentId: 'KBO-OVR-0010',
-      playerName: '박효준',
-      originalKboTeamId: null,
-      returnPath: '해외직행(원소속없음)',
-      role: '타자',
-      position: '2B',
-      age: 30 + Math.max(0, season - 2026),
-      ability: 76,
-      potential: 78,
-      overseasClub: '미국 독립리그 · 마이너 FA',
-      overseasSummary: '고교 졸업 후 MLB 직행 · KBO 원소속 구단 없음 (전 구단 동등 조건 영입 가능)',
-      demandedYears: 3,
-      demandedTotalBillion: 20,
-    },
-    {
-      id: `ovr-ret-3-${season}`,
-      permanentId: 'KBO-OVR-0005',
-      playerName: '배지환',
-      originalKboTeamId: null,
-      returnPath: '해외직행(원소속없음)',
-      role: '타자',
-      position: 'CF',
-      age: 27 + Math.max(0, season - 2026),
-      ability: 76,
-      potential: 80,
-      overseasClub: 'MLB 밀워키 브루어스 · AAA',
-      overseasSummary: '고교 졸업 후 MLB 직행 · KBO 원소속 구단 없음 (최상위 주루·컨택 리드오프)',
-      demandedYears: 4,
-      demandedTotalBillion: 38,
-    },
-  ];
+function buildInitialOverseasReturnPool(_season: number): OverseasReturnCandidate[] {
+  // KBO 규약 제107조 반영:
+  // - 고교 졸업 후 해외 직행 선수(배지환·박효준 등)는 해외 계약 종료 후 2년 유예(최소 2029시즌~) + 병역 의무 해결 + KBO 신인 드래프트 대상이므로
+  //   자유계약 해외 복귀 시장(overseasReturnPool)에 초기 등재하지 않고 amateurAndOverseas.overseasPlayers에서 통합 추적한다.
+  // - KBO 출신(포스팅·FA) 해외파(이정후·김하성·김혜성·송성문 등)는 해외 계약 종료·방출 시 syncEligibleAlumniToOverseasReturnPoolInPlace()로 자동 편입된다.
+  return [];
 }
 
 // =============================================================================
@@ -3408,8 +3378,8 @@ export function syncEligibleAlumniToOverseasReturnPoolInPlace(career: CareerSave
       return false;
     }
     if (matchedOv.originCategory === '아마추어직행') {
-      // 실제 해외 계약 종료 후 KBO 규약 제107조 2년 제한이 활성 중인 선수는 풀 진입 차단 (초기 공식 복귀 풀 등재 선수는 유지)
-      return !(matchedOv.returnRestrictionActive && matchedOv.overseasContractEndDate);
+      // KBO 규약 제107조: 고교 졸업 후 해외 직행 선수는 2년 유예 + 병역 의무 해결 + 신인 드래프트 대상 (자유계약 복귀 풀 진입 전면 차단)
+      return false;
     }
     if (
       matchedOv.status === '현역' ||
@@ -3482,10 +3452,13 @@ export function signOverseasReturneeForTeamInPlace(
     throw new Error(`${cand.playerName} 선수는 이미 KBO 구단에 등록되어 있습니다.`);
   }
 
-  // KBO 규약 제107조 2년 유예 징계 기간 중 우회 영입 차단 (단, 공식 복귀 시장 풀 등재 현역은 허용)
-  assertNotBlockedByArticle107(next, cand.playerName, cand.permanentId, {
-    allowReturnPoolWaiver: true,
-  });
+  // KBO 규약 제107조: 고교 졸업 후 해외 직행 선수(배지환·박효준 등)는 2년 유예기간 + 병역 의무 해결 + 신인 드래프트로만 입단 가능
+  if (cand.returnPath === '해외직행(원소속없음)') {
+    throw new Error(
+      `[KBO 규약 제107조 위반] 고교 졸업 후 해외 직행 선수(${cand.playerName})는 해외 계약 종료 후 2년 유예기간 및 유예기간 내 병역 의무 해결 후 KBO 신인 드래프트를 통해서만 입단할 수 있습니다.`
+    );
+  }
+  assertNotBlockedByArticle107(next, cand.playerName, cand.permanentId);
 
   // KBO 공식 규약: 포스팅·임의탈퇴로 해외 진출한 KBO 출신 선수는 국내 복귀 시 원소속 구단 단독 복귀권 적용 (타 구단 FA 이적 불가)
   if (cand.originalKboTeamId !== null && teamId !== cand.originalKboTeamId) {
@@ -3914,11 +3887,10 @@ export function runAiClubsOverseasReturneeMarketInPlace(
   for (const cand of unsigned) {
     if (signedSummaries.length >= maxSignings) break;
 
-    // 제107조 실제 2년 제한 대상자는 AI 구단도 영입 불가
+    // 제107조 2년 유예·병역 의무 미해결 해외 직행 선수는 AI 구단도 자유계약 영입 불가
+    if (cand.returnPath === '해외직행(원소속없음)') continue;
     try {
-      assertNotBlockedByArticle107(career, cand.playerName, cand.permanentId, {
-        allowReturnPoolWaiver: true,
-      });
+      assertNotBlockedByArticle107(career, cand.playerName, cand.permanentId);
     } catch {
       continue;
     }

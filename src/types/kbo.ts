@@ -2686,6 +2686,8 @@ export interface OverseasTransferEvent {
     | 'MLB데뷔'
     | '국내복귀신청'
     | 'KBO복귀'
+    | '병역입대'
+    | '병역전역'
     | '은퇴';
   fromClub?: string;
   toClub: string;
@@ -2760,9 +2762,16 @@ export interface OverseasPlayerRecord {
   transferHistory: OverseasTransferEvent[];
   mlbDebutSeason?: number;
   isVerifiedRealPlayer?: boolean;
-  /** 해외파 병역 상태 (국가대표 선발 및 입상 병역특례 연동) */
+  /** 해외파 병역 상태 (국가대표 선발 및 입상 병역특례 · 유예기간 병역 이행 연동) */
   militaryStatus?: '미필' | '군필' | '면제' | '복무중';
   militaryNote?: string;
+  /** 병역 연기 사유 (예: 미국 영주권 추진 등 국외 체류) */
+  militaryDeferralReason?: string;
+  /** 유예기간 중 이행 중인 병역 복무 형태 */
+  militaryServiceType?: '현역' | '사회복무요원' | '상무' | '예술체육요원';
+  /** 병역 복무 시작일 / 전역 예정일 (ISO YYYY-MM-DD) */
+  militaryServiceStartDate?: string;
+  militaryServiceEndDate?: string;
   /** 해외파 국내 복귀설 보도된 시즌 */
   returnRumorPublishedSeason?: number;
   /** 당해 시즌 컨디션/폼 편차 (슬럼프·커리어하이 시즌 현실 반영) */

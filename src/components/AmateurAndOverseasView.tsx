@@ -1211,13 +1211,16 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
           <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-4 text-xs text-slate-700 dark:text-slate-300 space-y-1.5">
             <div className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
               <Scale className="w-4 h-4 text-orange-600 dark:text-orange-400" />
-              <span>KBO 규약 제107조 (해외 진출 선수 국내 복귀 규정) 적용 기준 · 현재 기준일 {currentIsoDate}</span>
+              <span>KBO 복귀 규정 · KBO 규약 제107조 적용 기준 · 현재 기준일 {currentIsoDate}</span>
             </div>
             <p>
-              • <strong>아마추어 해외 직행 선수</strong>: 해외 구단 계약 종료(방출·임의탈퇴)일로부터 <strong>2년간 국내 구단 계약 금지</strong>(정식선수 및 육성선수 우회 영입 모두 원천 차단). 유예 만료 후 신인 드래프트 참가 신청 및 자격 심사를 거쳐 드래프트 지명으로만 입단 가능합니다.
+              • <strong>2년 유예기간 규정 (배지환·박효준 등 고교 졸업 후 해외 직행 선수)</strong>: 고교 졸업 후 국내 프로구단을 거치지 않고 해외 구단과 계약한 선수는 해외 계약 종료 후 <strong>2년의 유예기간</strong>을 거쳐 <strong>KBO 신인 드래프트</strong>에 참가해야 합니다. 지금 당장 미국 생활을 접더라도 <strong>최소 2029시즌</strong>부터 뛸 수 있으며, 정식·육성·자유계약 우회 영입은 전면 금지됩니다.
             </p>
             <p>
-              • <strong>기존 KBO 소속 해외 진출 선수 (포스팅·FA)</strong>: 해외 계약 종료 또는 방출 시 신인 드래프트 대상이 아니며 <strong>원소속 KBO 구단 복귀 계약</strong> 절차로 처리됩니다.
+              • <strong>병역 의무 해결 필요</strong>: 현재 미국 영주권 추진 등으로 병역을 연기한 상태라 하더라도, KBO리그에서 활동하려면 <strong>유예기간 동안 현역이나 사회복무요원 등으로 군 문제를 해결</strong>해야 신인 드래프트 참가 및 출전이 가능합니다.
+            </p>
+            <p>
+              • <strong>기존 KBO 소속 해외 진출 선수 (포스팅·FA)</strong>: 해외 계약 종료 또는 방출 시 신인 드래프트 대상이 아니며 <strong>원소속 KBO 구단 단독 복귀권</strong> 절차로 처리됩니다.
             </p>
           </div>
 
@@ -1259,6 +1262,28 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                             원소속 {KBO_TEAMS[ov.originalKboTeamId].shortName}
                           </span>
                         )}
+                        {ov.originCategory === '아마추어직행' && audit.earliestKboSeason && (
+                          <span className="px-1.5 py-0.5 rounded bg-orange-500/15 text-[10px] font-bold text-orange-700 dark:text-orange-300">
+                            최소 {audit.earliestKboSeason}시즌~
+                          </span>
+                        )}
+                        {ov.originCategory === '아마추어직행' && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              audit.blockedByMilitaryDuty
+                                ? ov.militaryStatus === '복무중'
+                                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                  : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            }`}
+                          >
+                            {audit.blockedByMilitaryDuty
+                              ? ov.militaryStatus === '복무중'
+                                ? `병역 복무중 (${ov.militaryServiceType ?? '현역/사회복무'})`
+                                : '병역 미필 · 해결 필요'
+                              : `병역 해결 (${ov.militaryStatus ?? '군필'})`}
+                          </span>
+                        )}
                         {isApprovedApplicant && (
                           <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">
                             {ov.draftApplication?.targetSeason} 드래프트 참가 승인
@@ -1267,7 +1292,7 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                       </div>
 
                       <div className="text-[11px] text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
-                        {audit.blockedByArticle107 ? (
+                        {audit.blockedByArticle107 || audit.blockedByMilitaryDuty ? (
                           <ShieldAlert className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                         ) : audit.canApplyRookieDraft || audit.canSignOriginalClub ? (
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -1276,6 +1301,13 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                         )}
                         <span>{audit.reason}</span>
                       </div>
+
+                      {audit.militaryRequirementNote && (
+                        <div className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                          <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                          <span>{audit.militaryRequirementNote}</span>
+                        </div>
+                      )}
 
                       <div className="text-[10px] font-mono-stats text-slate-500 flex flex-wrap items-center gap-3">
                         <span>ID {ov.permanentId}</span>
@@ -1311,7 +1343,11 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                               : 'border border-slate-200 dark:border-slate-700 text-slate-400 cursor-not-allowed'
                           }`}
                         >
-                          {audit.canApplyRookieDraft ? '신인 드래프트 참가 신청' : '제107조 제한중'}
+                          {audit.canApplyRookieDraft
+                            ? '신인 드래프트 참가 신청'
+                            : audit.blockedByArticle107
+                              ? '2년 유예 제한중'
+                              : '병역 의무 미해결'}
                         </button>
                       )}
 

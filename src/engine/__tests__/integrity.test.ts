@@ -2346,26 +2346,39 @@ function runAllTests() {
     '한화 bullpen replacement 김종수 must be present'
   );
 
-  // (B) Overseas returnees: 고우석 -> 2027 LG 복귀 완료, 박효준·배지환 -> 원소속 없음 (해외 직행)
+  // (B) Overseas returnees: 고우석 -> 2027 LG 복귀 완료, 배지환·박효준 -> KBO 규약 제107조 2년 유예(최소 2029시즌~) + 병역 의무 해결 + 신인 드래프트 대상
   const pool = t32.overseasReturnPool ?? [];
   const goWooSukActive = Object.values(t32.players).find((p) => p.name === '고우석');
-  const parkHyoJun = pool.find((c) => c.playerName === '박효준');
-  const baeJiHwan = pool.find((c) => c.playerName === '배지환');
   assert.ok(goWooSukActive && goWooSukActive.teamId === 'LG', '고우석 must be on LG active roster in 2027 baseline');
-  assert.ok(parkHyoJun && parkHyoJun.originalKboTeamId === null, '박효준 must have originalKboTeamId = null');
-  assert.ok(baeJiHwan && baeJiHwan.originalKboTeamId === null, '배지환 must have originalKboTeamId = null');
-  // Signing 박효준 on 한화 pays exact 1.0x fair price (no 1.12x non-original surcharge)
-  const cashPrePark = t32.finances.cashBalanceBillion!;
-  const expectedParkBonus = Number((parkHyoJun.demandedTotalBillion * 0.35).toFixed(2));
-  const afterSignPark = signOverseasReturnee(t32, parkHyoJun.id).nextCareer;
   assert.equal(
-    afterSignPark.finances.cashBalanceBillion,
-    Number((cashPrePark - expectedParkBonus).toFixed(2)),
-    'Direct-overseas returnee with no original KBO club must use 1.0x equal pricing'
+    pool.some((c) => c.playerName === '박효준' || c.playerName === '배지환'),
+    false,
+    '배지환·박효준 must NOT be directly signable in overseasReturnPool (Article 107 2-year grace + military duty + rookie draft)'
   );
-  assert.ok(
-    Object.values(afterSignPark.players).some((p) => p.name === '박효준' && p.teamId === '한화')
-  );
+  const ovList32 = t32.amateurAndOverseas?.overseasPlayers ?? [];
+  const parkOv = ovList32.find((o) => o.name === '박효준');
+  const baeOv = ovList32.find((o) => o.name === '배지환');
+  assert.ok(parkOv && parkOv.originCategory === '아마추어직행', '박효준 must be tracked in overseasPlayers as 아마추어직행');
+  assert.ok(baeOv && baeOv.originCategory === '아마추어직행', '배지환 must be tracked in overseasPlayers as 아마추어직행');
+  const parkAudit2027 = evaluateOverseasReturnEligibility(parkOv!, '2027-04-01');
+  const baeAudit2027 = evaluateOverseasReturnEligibility(baeOv!, '2027-04-01');
+  assert.equal(parkAudit2027.blockedByArticle107, true, '박효준 must be blocked by 2-year grace period in 2027');
+  assert.equal(parkAudit2027.blockedByMilitaryDuty, true, '박효준 must require military resolution');
+  assert.ok((parkAudit2027.earliestKboSeason ?? 0) >= 2029, '박효준 earliest KBO season must be >= 2029');
+  assert.equal(baeAudit2027.blockedByArticle107, true, '배지환 must be blocked by 2-year grace period in 2027');
+  assert.equal(baeAudit2027.blockedByMilitaryDuty, true, '배지환 must require military resolution');
+  assert.ok((baeAudit2027.earliestKboSeason ?? 0) >= 2029, '배지환 earliest KBO season must be >= 2029');
+  // Even after 2-year grace period expires (2029-09-01), unresolved military duty MUST block KBO draft application!
+  const parkAuditUnresolvedMil = evaluateOverseasReturnEligibility(parkOv!, '2029-09-01');
+  assert.equal(parkAuditUnresolvedMil.blockedByArticle107, false);
+  assert.equal(parkAuditUnresolvedMil.blockedByMilitaryDuty, true);
+  assert.equal(parkAuditUnresolvedMil.canApplyRookieDraft, false);
+  // Once military duty is resolved (군필) AND 2-year grace period expires, player becomes eligible for KBO rookie draft!
+  const parkResolved = { ...parkOv!, militaryStatus: '군필' as const };
+  const parkAuditResolved = evaluateOverseasReturnEligibility(parkResolved, '2029-09-01');
+  assert.equal(parkAuditResolved.blockedByArticle107, false);
+  assert.equal(parkAuditResolved.blockedByMilitaryDuty, false);
+  assert.equal(parkAuditResolved.canApplyRookieDraft, true);
 
   // (C) Automatic FA departure from team roster on contract expiry + Own-club zero-compensation re-signing
   const faTest = structuredClone(t32);
@@ -3346,12 +3359,16 @@ function runAllTests() {
     }
     assert.equal(devRecruitBlocked, true, 'recruitDevelopmentalCandidate must block Article 107 restricted player');
 
-    // After 2-year ban expires, player passes audit and enters rookie draft pool with same permanentId
+    // After 2-year ban expires, unresolved military duty still blocks draft; once military duty is resolved, player passes audit and enters rookie draft pool with same permanentId
     amateurDirect.overseasContractEndDate = '2024-01-10';
     amateurDirect.domesticEligibleDate = '2026-01-10';
     amateurDirect.returnRestrictionActive = false;
+    amateurDirect.militaryStatus = '미필';
+    const applyBlockedMil = applyOverseasPlayerForDraft(aoCareer, amateurDirect.permanentId);
+    assert.equal(applyBlockedMil.approved, false, 'Unresolved military duty must block KBO draft application even after 2-year grace');
+    amateurDirect.militaryStatus = '군필';
     const applyRes = applyOverseasPlayerForDraft(aoCareer, amateurDirect.permanentId);
-    assert.equal(applyRes.approved, true, 'Expired 2-year restriction must approve KBO draft application');
+    assert.equal(applyRes.approved, true, 'Expired 2-year restriction + resolved military duty must approve KBO draft application');
     assert.ok(
       applyRes.nextCareer.draftState.candidates.some(
         (c) => c.permanentId === amateurDirect.permanentId && c.isOverseasReturnee === true
