@@ -673,7 +673,7 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                 </p>
               </div>
               <span className="font-mono-stats text-xs font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                연간 계약 {signedThisSeasonCount}/3명
+                연간 계약 {signedThisSeasonCount}명 (기본 0~1명 · 초특급 최대 2명)
               </span>
             </div>
 

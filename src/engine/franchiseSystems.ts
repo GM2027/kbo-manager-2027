@@ -1996,12 +1996,15 @@ export function processSeriesEventsAndComplaints(
             !alreadyIds.has(p.id) &&
             p.category === '국내' &&
             !isInactiveRosterTier(p.rosterTier) &&
+            !isMilitaryServing(p.militaryStatus) &&
             p.rosterTier !== 'FA' &&
-            p.serviceYears >= 7 &&
-            p.ability >= 82 &&
+            Math.max(p.serviceYears ?? 0, Math.floor((p.registrationDays ?? 0) / 145)) >= 7 &&
+            (p.ability >= 85 || (p.overseasInterest === '적극희망' && p.ability >= 84)) &&
+            p.age >= 24 &&
             p.age <= 30 &&
             !p.postingRequested &&
             !p.postedThisYear &&
+            !p.postingBlockedUntilNextNov &&
             !p.mlbPostingAttempted &&
             !postedPlayerIdsEver.has(p.id)
         );
@@ -5898,9 +5901,10 @@ export function processOffseasonOtherClubMlbPostings(
   if (candidates.length === 0) return [];
 
   const postedPlayers: Player[] = [];
+  let aiPostingAttempts = 0;
   for (const target of candidates.slice(0, 3)) {
-    // 실제 KBO처럼 AI 구단 전체 합산 시즌당 최대 1명만 MLB 포스팅 도전
-    if (postedPlayers.length >= 1) break;
+    // 실제 KBO처럼 AI 구단 전체 합산 시즌당 최대 1회(성사·결렬 포함)만 MLB 포스팅 도전
+    if (aiPostingAttempts >= 1 || postedPlayers.length >= 1) break;
     const fromTeamId = target.formerTeamId ?? target.teamId;
     if (postedTeamsThisSeason.has(fromTeamId)) continue;
     const statDelta = getRecentMlbStatScoreForAiPosting(target);
@@ -5916,6 +5920,7 @@ export function processOffseasonOtherClubMlbPostings(
         ? 0.32
         : 0.18;
     if (rng.next() > postProb) continue;
+    aiPostingAttempts += 1;
 
     // 포스팅 도전 후 MLB 무응찰/조건 이견으로 결렬되어 KBO 원소속 잔류하는 현실 변수 반영
     const mlbFailProb = target.ability >= 88 ? 0.14 : 0.38;
@@ -5932,7 +5937,7 @@ export function processOffseasonOtherClubMlbPostings(
         teamId: fromTeamId,
         isHighlight: false,
       });
-      continue;
+      break;
     }
 
     const mlbTeam = MLB_CLUBS[rng.int(0, MLB_CLUBS.length - 1)];
