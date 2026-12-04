@@ -900,7 +900,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LG"
   },
   "KBO-PL-257947": {
-    "url": "/portraits/kbo/WO/하현승.png",
+    "url": "/portraits/kbo/WO/하현승.png?v=2027wo2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/WO/하현승.png",
