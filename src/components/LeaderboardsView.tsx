@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Award, History } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
-import { getLiveCareerStats, getNationalityDisplay } from '../data/playerMetadata';
+import { getLiveCareerStats, getNationalityDisplay, getTwoWayLiveCareerStats } from '../data/playerMetadata';
 import {
   BatterTitleKey,
   computeLeaderboards,
@@ -95,9 +95,12 @@ export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({ career, onSe
     const players = Object.values(career.players).filter((p) => p.rosterTier !== '제외후보');
     const rows: Omit<CareerLeaderRow, 'rank'>[] = [];
     for (const p of players) {
-      const live = getLiveCareerStats(p);
-      if (group === 'batter' && p.role === '타자' && 'AB' in live) {
-        const b = live;
+      const dual = p.isTwoWay ? getTwoWayLiveCareerStats(p) : null;
+      const live = dual ? null : getLiveCareerStats(p);
+      const batLive = dual ? dual.batting : live && p.role === '타자' && 'AB' in live ? live : null;
+      const pitLive = dual ? dual.pitching : live && p.role === '투수' && 'outs' in live ? live : null;
+      if (group === 'batter' && batLive) {
+        const b = batLive;
         if (activeCareerCat === 'AVG' && b.AB < 500) continue;
         const val =
           activeCareerCat === 'HR'
@@ -123,8 +126,8 @@ export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({ career, onSe
               : `${val.toLocaleString()}${activeCareerCat === 'HR' ? '홈런' : activeCareerCat === 'H' ? '안타' : activeCareerCat === 'RBI' ? '타점' : '도루'}`,
           subLine: `통산 ${b.G}G · 타율 ${formatRate3(b.AB > 0 ? b.H / b.AB : 0)} · ${b.H}안타 · ${b.HR}홈런 · ${b.RBI}타점${p.rosterTier === '은퇴' ? ' [은퇴]' : p.rosterTier === '해외이적' ? ' [해외이적]' : ''}`,
         });
-      } else if (group === 'pitcher' && p.role === '투수' && 'outs' in live) {
-        const ps = live;
+      } else if (group === 'pitcher' && pitLive) {
+        const ps = pitLive;
         const val =
           activeCareerCat === 'W'
             ? ps.W

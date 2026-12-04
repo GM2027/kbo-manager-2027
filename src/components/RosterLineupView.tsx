@@ -3767,36 +3767,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         title={selectedPlayer.role === '타자' ? '6툴 스카우팅 레이더' : '투구 프로필 레이더'}
                         size={196}
                       />
-                      {selectedPlayer.isTwoWay ? (
-                <div className="space-y-1.5">
-                  <div className="font-bold flex items-center justify-between gap-2">
-                    <span>시즌 투타겸업 누적 (실시간 동시 집계)</span>
-                    <span className="text-[10px] font-semibold text-violet-600 dark:text-violet-300">
-                      {isTwoWayAutoDual(selectedPlayer)
-                        ? '1군 등록 시 선발 등판(SP+DH) + 비등판일 DH 자동 출전'
-                        : `${selectedPlayer.role} 단일 모드`}
-                    </span>
-                  </div>
-                  {(() => {
-                    const ps = getPlayerSeasonPitcherStats(selectedPlayer) ?? emptyPitcherStats(false);
-                    const b = getPlayerSeasonBatterStats(selectedPlayer) ?? emptyBatterStats(false);
-                    return (
-                      <div className="space-y-1">
-                        <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 font-mono-stats">
-                          <span className="font-sans font-bold text-sky-600 dark:text-sky-400 mr-1.5">[투구]</span>
-                          {ps.G ?? 0}경기 ({ps.GS ?? 0}선발) · {formatIP(ps.outs)}이닝 · {ps.W ?? 0}승 {ps.L ?? 0}패 · ERA{' '}
-                          {formatRate2(calcERA(ps.ER, ps.outs))} · 탈삼진 {ps.SO ?? 0}
-                        </div>
-                        <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 font-mono-stats">
-                          <span className="font-sans font-bold text-amber-600 dark:text-amber-400 mr-1.5">[타격]</span>
-                          {b.G ?? 0}경기 · {b.PA ?? 0}타석 · 타율 {formatRate3(calcAVG(b.H, b.AB))} · {b.H ?? 0}안타 ·{' '}
-                          {b.HR ?? 0}홈런 · {b.RBI ?? 0}타점 · OPS {formatRate3(calcOPS(b))}
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
-              ) : selectedPlayer.role === '타자' ? (
+                      {selectedPlayer.role === '타자' ? (
                         <BatterSprayChart player={selectedPlayer} />
                       ) : (
                         <PitcherMovementChart player={selectedPlayer} />
@@ -4135,19 +4106,20 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                     </span>
                   </div>
                   {(() => {
+                    const sn = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
                     const ps = getPlayerSeasonPitcherStats(selectedPlayer) ?? emptyPitcherStats(false);
                     const b = getPlayerSeasonBatterStats(selectedPlayer) ?? emptyBatterStats(false);
                     return (
                       <div className="space-y-1">
                         <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 font-mono-stats">
                           <span className="font-sans font-bold text-sky-600 dark:text-sky-400 mr-1.5">[투구]</span>
-                          {ps.G ?? 0}경기 ({ps.GS ?? 0}선발) · {formatIP(ps.outs)}이닝 · {ps.W ?? 0}승 {ps.L ?? 0}패 · ERA{' '}
-                          {formatRate2(calcERA(ps.ER, ps.outs))} · 탈삼진 {ps.SO ?? 0}
+                          {sn(ps.G)}경기 ({sn(ps.GS)}선발) · {formatIP(sn(ps.outs))}이닝 · {sn(ps.W)}승 {sn(ps.L)}패 · ERA{' '}
+                          {formatRate2(calcERA(sn(ps.ER), sn(ps.outs)))} · 탈삼진 {sn(ps.SO)}
                         </div>
                         <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 font-mono-stats">
                           <span className="font-sans font-bold text-amber-600 dark:text-amber-400 mr-1.5">[타격]</span>
-                          {b.G ?? 0}경기 · {b.PA ?? 0}타석 · 타율 {formatRate3(calcAVG(b.H, b.AB))} · {b.H ?? 0}안타 ·{' '}
-                          {b.HR ?? 0}홈런 · {b.RBI ?? 0}타점 · OPS {formatRate3(calcOPS(b))}
+                          {sn(b.G)}경기 · {sn(b.PA)}타석 · 타율 {formatRate3(calcAVG(sn(b.H), sn(b.AB)))} · {sn(b.H)}안타 ·{' '}
+                          {sn(b.HR)}홈런 · {sn(b.RBI)}타점 · OPS {formatRate3(calcOPS(b))}
                         </div>
                       </div>
                     );

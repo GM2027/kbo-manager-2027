@@ -1416,16 +1416,50 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               </div>
             )}
             {/* KBO 연도별 공식 성적 (2026 이전 공식 기록 + 2027, 2028, 2029... 매년 시즌 종료 시 자동 누적) */}
-            {player.historicalSeasons && player.historicalSeasons.length > 0 && (() => {
-              const sortedHistorical = [...player.historicalSeasons].sort(
-                (a, b) => b.season - a.season || (b.stintOrder ?? 1) - (a.stintOrder ?? 1)
-              );
-              const latestSeason = sortedHistorical[0]?.season ?? 2026;
+            {((player.historicalSeasons && player.historicalSeasons.length > 0) ||
+              (player.twoWayAltHistoricalSeasons && player.twoWayAltHistoricalSeasons.length > 0)) && (() => {
+              const allHistRows = [
+                ...(player.historicalSeasons ?? []),
+                ...(player.twoWayAltHistoricalSeasons ?? []),
+              ];
+              const sortRows = (rows: typeof allHistRows) =>
+                [...rows].sort(
+                  (a, b) => b.season - a.season || (b.stintOrder ?? 1) - (a.stintOrder ?? 1)
+                );
+              const isPitcherHistRow = (r: (typeof allHistRows)[number]) =>
+                r.IP !== undefined || r.ERA !== undefined || r.W !== undefined;
+              const isBatterHistRow = (r: (typeof allHistRows)[number]) =>
+                r.AB !== undefined || r.AVG !== undefined || r.RBI !== undefined;
+
+              const tables: Array<{ mode: '타자' | '투수'; title: string; rows: typeof allHistRows }> =
+                player.isTwoWay
+                  ? [
+                      {
+                        mode: '투수' as const,
+                        title: '투구 연도별 기록',
+                        rows: sortRows(allHistRows.filter(isPitcherHistRow)),
+                      },
+                      {
+                        mode: '타자' as const,
+                        title: '타격 연도별 기록',
+                        rows: sortRows(allHistRows.filter(isBatterHistRow)),
+                      },
+                    ].filter((t) => t.rows.length > 0)
+                  : [
+                      {
+                        mode: player.role,
+                        title: '',
+                        rows: sortRows(player.historicalSeasons ?? []),
+                      },
+                    ].filter((t) => t.rows.length > 0);
+
+              if (tables.length === 0) return null;
+              const totalDistinctSeasons = new Set(allHistRows.map((h) => h.season)).size;
               return (
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5 text-[11px]">
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2 text-[11px]">
                   <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-bold text-slate-600 dark:text-slate-300">
                     <span>
-                      KBO 연도별 공식 성적 ({new Set(sortedHistorical.map((h) => h.season)).size}시즌 · {sortedHistorical.length}건 보존 · 시즌 종료 시 매년 자동 기록)
+                      KBO 연도별 공식 성적 ({totalDistinctSeasons}시즌 · {allHistRows.length}건 보존 · 시즌 종료 시 매년 자동 기록)
                     </span>
                     {player.kboOfficialId && (
                       <span className="font-mono-stats text-blue-600 dark:text-blue-400">
@@ -1433,119 +1467,137 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="overflow-x-auto max-h-52 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900">
-                    <table className="w-full text-[10px] font-mono-stats text-right border-collapse">
-                      <thead className="bg-slate-50 dark:bg-slate-800/90 sticky top-0 text-slate-500">
-                        {player.role === '타자' ? (
-                          <tr>
-                            <th className="py-1 px-1.5 text-left">시즌</th>
-                            <th className="py-1 px-1.5 text-left font-sans">구단</th>
-                            <th className="py-1 px-1.5">G</th>
-                            <th className="py-1 px-1.5">AB</th>
-                            <th className="py-1 px-1.5">H</th>
-                            <th className="py-1 px-1.5">HR</th>
-                            <th className="py-1 px-1.5">RBI</th>
-                            <th className="py-1 px-1.5">R</th>
-                            <th className="py-1 px-1.5">SB</th>
-                            <th className="py-1 px-1.5">AVG</th>
-                            <th className="py-1 px-1.5">OPS</th>
-                          </tr>
-                        ) : (
-                          <tr>
-                            <th className="py-1 px-1.5 text-left">시즌</th>
-                            <th className="py-1 px-1.5 text-left font-sans">구단</th>
-                            <th className="py-1 px-1.5">G</th>
-                            <th className="py-1 px-1.5">W</th>
-                            <th className="py-1 px-1.5">L</th>
-                            <th className="py-1 px-1.5">SV</th>
-                            <th className="py-1 px-1.5">HLD</th>
-                            <th className="py-1 px-1.5">IP</th>
-                            <th className="py-1 px-1.5">SO</th>
-                            <th className="py-1 px-1.5">ERA</th>
-                            <th className="py-1 px-1.5">WHIP</th>
-                          </tr>
-                        )}
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {sortedHistorical.map((hs, idx) => (
-                          <tr
-                            key={`${hs.season}-${hs.team ?? ''}-${idx}`}
-                            className={
-                              hs.season === latestSeason
-                                ? 'bg-blue-50/60 dark:bg-blue-950/30 font-semibold'
-                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                            }
+                  {tables.map((tbl) => {
+                    const latestSeason = tbl.rows[0]?.season ?? 2026;
+                    return (
+                      <div key={tbl.mode} className="space-y-1">
+                        {tbl.title && (
+                          <div
+                            className={`text-[10px] font-bold ${
+                              tbl.mode === '투수'
+                                ? 'text-sky-700 dark:text-sky-300'
+                                : 'text-amber-700 dark:text-amber-300'
+                            }`}
                           >
-                            <td className="py-1 px-1.5 text-left font-bold text-slate-800 dark:text-slate-200">
-                              {hs.season}
-                            </td>
-                            <td
-                              className="py-1 px-1.5 text-left font-sans text-slate-600 dark:text-slate-300 whitespace-nowrap"
-                              title={hs.transferNote ?? undefined}
-                            >
-                              {(() => {
-                                if (hs.team) return hs.team;
-                                const matchedHist = (player.careerTeamHistory ?? []).find(
-                                  (h) =>
-                                    h.teamId &&
-                                    h.fromSeason <= hs.season &&
-                                    (h.toSeason === undefined || h.toSeason >= hs.season)
-                                );
-                                return matchedHist?.teamId
-                                  ? KBO_TEAMS[matchedHist.teamId].shortName
-                                  : '미확인';
-                              })()}
-                              {hs.transferNote && (
-                                <span
-                                  className="ml-1 text-[9px] text-indigo-600 dark:text-indigo-400"
-                                  title={hs.transferNote}
-                                >
-                                  ⓘ
-                                </span>
+                            [{tbl.title}]
+                          </div>
+                        )}
+                        <div className="overflow-x-auto max-h-52 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900">
+                          <table className="w-full text-[10px] font-mono-stats text-right border-collapse">
+                            <thead className="bg-slate-50 dark:bg-slate-800/90 sticky top-0 text-slate-500">
+                              {tbl.mode === '타자' ? (
+                                <tr>
+                                  <th className="py-1 px-1.5 text-left">시즌</th>
+                                  <th className="py-1 px-1.5 text-left font-sans">구단</th>
+                                  <th className="py-1 px-1.5">G</th>
+                                  <th className="py-1 px-1.5">AB</th>
+                                  <th className="py-1 px-1.5">H</th>
+                                  <th className="py-1 px-1.5">HR</th>
+                                  <th className="py-1 px-1.5">RBI</th>
+                                  <th className="py-1 px-1.5">R</th>
+                                  <th className="py-1 px-1.5">SB</th>
+                                  <th className="py-1 px-1.5">AVG</th>
+                                  <th className="py-1 px-1.5">OPS</th>
+                                </tr>
+                              ) : (
+                                <tr>
+                                  <th className="py-1 px-1.5 text-left">시즌</th>
+                                  <th className="py-1 px-1.5 text-left font-sans">구단</th>
+                                  <th className="py-1 px-1.5">G</th>
+                                  <th className="py-1 px-1.5">W</th>
+                                  <th className="py-1 px-1.5">L</th>
+                                  <th className="py-1 px-1.5">SV</th>
+                                  <th className="py-1 px-1.5">HLD</th>
+                                  <th className="py-1 px-1.5">IP</th>
+                                  <th className="py-1 px-1.5">SO</th>
+                                  <th className="py-1 px-1.5">ERA</th>
+                                  <th className="py-1 px-1.5">WHIP</th>
+                                </tr>
                               )}
-                            </td>
-                            {player.role === '타자' ? (
-                              <>
-                                <td className="py-1 px-1.5">{hs.G ?? '-'}</td>
-                                <td className="py-1 px-1.5">{hs.AB ?? '-'}</td>
-                                <td className="py-1 px-1.5">{hs.H ?? '-'}</td>
-                                <td className="py-1 px-1.5 text-orange-600 dark:text-orange-400">
-                                  {hs.HR ?? '-'}
-                                </td>
-                                <td className="py-1 px-1.5">{hs.RBI ?? '-'}</td>
-                                <td className="py-1 px-1.5">{hs.R ?? '-'}</td>
-                                <td className="py-1 px-1.5">{hs.SB ?? '-'}</td>
-                                <td className="py-1 px-1.5 font-bold">
-                                  {typeof hs.AVG === 'number' ? hs.AVG.toFixed(3) : '-'}
-                                </td>
-                                <td className="py-1 px-1.5">
-                                  {typeof hs.OPS === 'number' ? hs.OPS.toFixed(3) : '-'}
-                                </td>
-                              </>
-                            ) : (
-                              <>
-                                <td className="py-1 px-1.5">{hs.G ?? '-'}</td>
-                                <td className="py-1 px-1.5 text-orange-600 dark:text-orange-400">
-                                  {hs.W ?? '-'}
-                                </td>
-                                <td className="py-1 px-1.5">{hs.L ?? '-'}</td>
-                                <td className="py-1 px-1.5">{hs.SV ?? '-'}</td>
-                                <td className="py-1 px-1.5">{hs.HLD ?? '-'}</td>
-                                <td className="py-1 px-1.5">{hs.IP ?? '-'}</td>
-                                <td className="py-1 px-1.5">{hs.SO ?? '-'}</td>
-                                <td className="py-1 px-1.5 font-bold text-emerald-700 dark:text-emerald-400">
-                                  {typeof hs.ERA === 'number' ? hs.ERA.toFixed(2) : '-'}
-                                </td>
-                                <td className="py-1 px-1.5">
-                                  {typeof hs.WHIP === 'number' ? hs.WHIP.toFixed(2) : '-'}
-                                </td>
-                              </>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                              {tbl.rows.map((hs, idx) => (
+                                <tr
+                                  key={`${tbl.mode}-${hs.season}-${hs.team ?? ''}-${idx}`}
+                                  className={
+                                    hs.season === latestSeason
+                                      ? 'bg-blue-50/60 dark:bg-blue-950/30 font-semibold'
+                                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                                  }
+                                >
+                                  <td className="py-1 px-1.5 text-left font-bold text-slate-800 dark:text-slate-200">
+                                    {hs.season}
+                                  </td>
+                                  <td
+                                    className="py-1 px-1.5 text-left font-sans text-slate-600 dark:text-slate-300 whitespace-nowrap"
+                                    title={hs.transferNote ?? undefined}
+                                  >
+                                    {(() => {
+                                      if (hs.team) return hs.team;
+                                      const matchedHist = (player.careerTeamHistory ?? []).find(
+                                        (h) =>
+                                          h.teamId &&
+                                          h.fromSeason <= hs.season &&
+                                          (h.toSeason === undefined || h.toSeason >= hs.season)
+                                      );
+                                      return matchedHist?.teamId
+                                        ? KBO_TEAMS[matchedHist.teamId].shortName
+                                        : '미확인';
+                                    })()}
+                                    {hs.transferNote && (
+                                      <span
+                                        className="ml-1 text-[9px] text-indigo-600 dark:text-indigo-400"
+                                        title={hs.transferNote}
+                                      >
+                                        ⓘ
+                                      </span>
+                                    )}
+                                  </td>
+                                  {tbl.mode === '타자' ? (
+                                    <>
+                                      <td className="py-1 px-1.5">{hs.G ?? '-'}</td>
+                                      <td className="py-1 px-1.5">{hs.AB ?? '-'}</td>
+                                      <td className="py-1 px-1.5">{hs.H ?? '-'}</td>
+                                      <td className="py-1 px-1.5 text-orange-600 dark:text-orange-400">
+                                        {hs.HR ?? '-'}
+                                      </td>
+                                      <td className="py-1 px-1.5">{hs.RBI ?? '-'}</td>
+                                      <td className="py-1 px-1.5">{hs.R ?? '-'}</td>
+                                      <td className="py-1 px-1.5">{hs.SB ?? '-'}</td>
+                                      <td className="py-1 px-1.5 font-bold">
+                                        {typeof hs.AVG === 'number' && Number.isFinite(hs.AVG) ? hs.AVG.toFixed(3) : '-'}
+                                      </td>
+                                      <td className="py-1 px-1.5">
+                                        {typeof hs.OPS === 'number' && Number.isFinite(hs.OPS) ? hs.OPS.toFixed(3) : '-'}
+                                      </td>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <td className="py-1 px-1.5">{hs.G ?? '-'}</td>
+                                      <td className="py-1 px-1.5 text-orange-600 dark:text-orange-400">
+                                        {hs.W ?? '-'}
+                                      </td>
+                                      <td className="py-1 px-1.5">{hs.L ?? '-'}</td>
+                                      <td className="py-1 px-1.5">{hs.SV ?? '-'}</td>
+                                      <td className="py-1 px-1.5">{hs.HLD ?? '-'}</td>
+                                      <td className="py-1 px-1.5">{hs.IP ?? '-'}</td>
+                                      <td className="py-1 px-1.5">{hs.SO ?? '-'}</td>
+                                      <td className="py-1 px-1.5 font-bold text-emerald-700 dark:text-emerald-400">
+                                        {typeof hs.ERA === 'number' && Number.isFinite(hs.ERA) ? hs.ERA.toFixed(2) : '-'}
+                                      </td>
+                                      <td className="py-1 px-1.5">
+                                        {typeof hs.WHIP === 'number' && Number.isFinite(hs.WHIP) ? hs.WHIP.toFixed(2) : '-'}
+                                      </td>
+                                    </>
+                                  )}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })()}
@@ -1927,11 +1979,24 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 </span>
               </div>
               <div className="p-3 rounded border border-blue-500/30 bg-blue-500/5 font-mono-stats text-slate-800 dark:text-slate-200">
-                {player.role === '타자'
-                  ? `${fs.G}경기 · 타율 ${formatRate3(fs.AB > 0 ? fs.H / fs.AB : 0)} (${fs.H}안타/${fs.AB}타수) · ${fs.HR}홈런 · ${fs.RBI}타점`
-                  : `${fs.G}경기 · ${fs.W}승 ${fs.L}패 · ${formatIP(fs.outs)}이닝 · ERA ${formatRate2(
-                      fs.outs > 0 ? (fs.ER * 27) / fs.outs : 0
-                    )} · ${fs.SO}탈삼진`}
+                {(() => {
+                  const sn = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+                  const fg = sn(fs.G);
+                  const fab = sn(fs.AB);
+                  const fh = sn(fs.H);
+                  const fhr = sn(fs.HR);
+                  const frbi = sn(fs.RBI);
+                  const fw = sn(fs.W);
+                  const fl = sn(fs.L);
+                  const fouts = sn(fs.outs);
+                  const fer = sn(fs.ER);
+                  const fso = sn(fs.SO);
+                  return player.role === '타자'
+                    ? `${fg}경기 · 타율 ${formatRate3(fab > 0 ? fh / fab : 0)} (${fh}안타/${fab}타수) · ${fhr}홈런 · ${frbi}타점`
+                    : `${fg}경기 · ${fw}승 ${fl}패 · ${formatIP(fouts)}이닝 · ERA ${formatRate2(
+                        fouts > 0 ? (fer * 27) / fouts : 0
+                      )} · ${fso}탈삼진`;
+                })()}
               </div>
             </div>
           )}

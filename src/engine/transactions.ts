@@ -42,9 +42,15 @@ import { assignUniqueVirtualRookiePortraitInPlace } from '../data/virtualRookieP
 import {
   allocateTeamUniformNumber,
   commitSeasonStatsToCareer,
+  createEmptyCareerBatterStats,
+  createEmptyCareerPitcherStats,
   deduplicateAllTeamsUniformNumbersInPlace,
   ensurePlayerRichMetadata,
   ensurePlayerUniformNumberUniqueInPlace,
+  isCareerBatterStatsObj,
+  isCareerPitcherStatsObj,
+  sanitizeCareerBatterStats,
+  sanitizeCareerPitcherStats,
 } from '../data/playerMetadata';
 import { getKboMinSalaryBillion, sanitizeCareerOvrPotInPlace } from '../data/v18Importer';
 import {
@@ -7802,19 +7808,19 @@ export function switchTwoWayPlayerRole(career: CareerSave, playerId: string): Ca
         ? emptyBatterStats(false)
         : emptyPitcherStats(false);
 
-  // 투구·타격 통산 기록도 역할 전환에 맞춰 안전하게 스왑 (기존 세이브 불일치 데이터도 자동 정리)
-  const prevBatCareer =
-    p.careerStats && 'AB' in p.careerStats
-      ? p.careerStats
-      : p.twoWayAltCareerStats && 'AB' in p.twoWayAltCareerStats
-        ? p.twoWayAltCareerStats
-        : { seasons: 0, G: 0, PA: 0, AB: 0, H: 0, HR: 0, RBI: 0, R: 0, BB: 0, SB: 0 };
-  const prevPitCareer =
-    p.careerStats && 'outs' in p.careerStats
-      ? p.careerStats
-      : p.twoWayAltCareerStats && 'outs' in p.twoWayAltCareerStats
-        ? p.twoWayAltCareerStats
-        : { seasons: 0, G: 0, outs: 0, W: 0, L: 0, SV: 0, HLD: 0, SO: 0, ER: 0, BB: 0, H: 0 };
+  // 투구·타격 통산 기록도 역할 전환에 맞춰 안전하게 스왑 (기존 세이브 NaN/불일치 데이터 자동 복구)
+  const prevBatCareer = isCareerBatterStatsObj(p.careerStats)
+    ? sanitizeCareerBatterStats(p.careerStats)
+    : isCareerBatterStatsObj(p.twoWayAltCareerStats)
+      ? sanitizeCareerBatterStats(p.twoWayAltCareerStats)
+      : createEmptyCareerBatterStats();
+  const prevPitCareer = isCareerPitcherStatsObj(p.careerStats)
+    ? sanitizeCareerPitcherStats(p.careerStats)
+    : isCareerPitcherStatsObj(p.twoWayAltCareerStats)
+      ? sanitizeCareerPitcherStats(p.twoWayAltCareerStats)
+      : createEmptyCareerPitcherStats();
+  const prevHist = p.historicalSeasons;
+  const prevAltHist = p.twoWayAltHistoricalSeasons;
 
   p.role = nextRole;
   p.position = nextPos;
@@ -7823,6 +7829,10 @@ export function switchTwoWayPlayerRole(career: CareerSave, playerId: string): Ca
   p.stats = nextStats;
   p.twoWayAltPostseasonStats = prevPsStats;
   p.postseasonStats = nextPsStats;
+  if (prevHist || prevAltHist) {
+    p.historicalSeasons = prevAltHist ?? [];
+    p.twoWayAltHistoricalSeasons = prevHist ?? [];
+  }
   if (nextRole === '타자') {
     p.careerStats = prevBatCareer;
     p.twoWayAltCareerStats = prevPitCareer;

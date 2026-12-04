@@ -1072,6 +1072,140 @@ export function isCareerPitcherStatsObj(
   return Boolean(cs && 'outs' in cs && typeof cs.outs === 'number' && Number.isFinite(cs.outs));
 }
 
+export function sanitizeCareerBatterStats(
+  cs?: Partial<CareerBatterStats> | null
+): CareerBatterStats {
+  const ab = safeStatNum(cs?.AB);
+  const bb = safeStatNum(cs?.BB);
+  const pa = safeStatNum(cs?.PA) || ab + bb;
+  return {
+    seasons: safeStatNum(cs?.seasons),
+    G: safeStatNum(cs?.G),
+    PA: pa,
+    AB: ab,
+    H: safeStatNum(cs?.H),
+    HR: safeStatNum(cs?.HR),
+    RBI: safeStatNum(cs?.RBI),
+    R: safeStatNum(cs?.R),
+    BB: bb,
+    SB: safeStatNum(cs?.SB),
+  };
+}
+
+export function sanitizeCareerPitcherStats(
+  cs?: Partial<CareerPitcherStats> | null
+): CareerPitcherStats {
+  return {
+    seasons: safeStatNum(cs?.seasons),
+    G: safeStatNum(cs?.G),
+    outs: safeStatNum(cs?.outs),
+    W: safeStatNum(cs?.W),
+    L: safeStatNum(cs?.L),
+    SV: safeStatNum(cs?.SV),
+    HLD: safeStatNum(cs?.HLD),
+    SO: safeStatNum(cs?.SO),
+    ER: safeStatNum(cs?.ER),
+    BB: safeStatNum(cs?.BB),
+    H: safeStatNum(cs?.H),
+  };
+}
+
+/**
+ * 기존 세이브·역할 전환 등으로 손상(NaN/null/타입 불일치)된 선수의 통산·시즌·퓨처스 수치를 안전하게 복구합니다.
+ */
+export function sanitizePlayerCareerStatsInPlace(player: Player): boolean {
+  let changed = false;
+
+  const sanitizeStatFields = (obj: Record<string, unknown>, keys: string[]) => {
+    for (const k of keys) {
+      const v = obj[k];
+      if (typeof v === 'number' && !Number.isFinite(v)) {
+        obj[k] = 0;
+        changed = true;
+      }
+    }
+  };
+
+  if (player.stats) {
+    sanitizeStatFields(player.stats as unknown as Record<string, unknown>, [
+      'G', 'GS', 'PA', 'AB', 'H', 'B2', 'B3', 'HR', 'BB', 'HBP', 'SF', 'SO', 'R', 'RBI', 'SB', 'TB',
+      'outs', 'W', 'L', 'HLD', 'SV', 'ER', 'PC',
+    ]);
+  }
+  if (player.twoWayAltStats) {
+    sanitizeStatFields(player.twoWayAltStats as unknown as Record<string, unknown>, [
+      'G', 'GS', 'PA', 'AB', 'H', 'B2', 'B3', 'HR', 'BB', 'HBP', 'SF', 'SO', 'R', 'RBI', 'SB', 'TB',
+      'outs', 'W', 'L', 'HLD', 'SV', 'ER', 'PC',
+    ]);
+  }
+  if (player.futuresStats) {
+    sanitizeStatFields(player.futuresStats as unknown as Record<string, unknown>, [
+      'G', 'PA', 'AB', 'H', 'B2', 'B3', 'HR', 'RBI', 'R', 'BB', 'SB', 'outs', 'ER', 'SO', 'W', 'L', 'SV', 'HLD',
+    ]);
+  }
+
+  if (player.isTwoWay) {
+    const batRaw = isCareerBatterStatsObj(player.careerStats)
+      ? player.careerStats
+      : isCareerBatterStatsObj(player.twoWayAltCareerStats)
+        ? player.twoWayAltCareerStats
+        : createEmptyCareerBatterStats();
+    const pitRaw = isCareerPitcherStatsObj(player.careerStats)
+      ? player.careerStats
+      : isCareerPitcherStatsObj(player.twoWayAltCareerStats)
+        ? player.twoWayAltCareerStats
+        : createEmptyCareerPitcherStats();
+    const cleanBat = sanitizeCareerBatterStats(batRaw);
+    const cleanPit = sanitizeCareerPitcherStats(pitRaw);
+    const expectedPrimary = player.role === '타자' ? cleanBat : cleanPit;
+    const expectedAlt = player.role === '타자' ? cleanPit : cleanBat;
+    if (JSON.stringify(player.careerStats) !== JSON.stringify(expectedPrimary)) {
+      player.careerStats = expectedPrimary;
+      changed = true;
+    }
+    if (JSON.stringify(player.twoWayAltCareerStats) !== JSON.stringify(expectedAlt)) {
+      player.twoWayAltCareerStats = expectedAlt;
+      changed = true;
+    }
+    if (player.careerHits !== undefined && !Number.isFinite(player.careerHits)) {
+      player.careerHits = cleanBat.H;
+      changed = true;
+    }
+    if (player.careerHR !== undefined && !Number.isFinite(player.careerHR)) {
+      player.careerHR = cleanBat.HR;
+      changed = true;
+    }
+    if (player.careerWins !== undefined && !Number.isFinite(player.careerWins)) {
+      player.careerWins = cleanPit.W;
+      changed = true;
+    }
+    if (player.careerSO !== undefined && !Number.isFinite(player.careerSO)) {
+      player.careerSO = cleanPit.SO;
+      changed = true;
+    }
+  } else if (player.careerStats) {
+    if (player.role === '타자') {
+      const cleanBat = isCareerBatterStatsObj(player.careerStats)
+        ? sanitizeCareerBatterStats(player.careerStats)
+        : createEmptyCareerBatterStats();
+      if (JSON.stringify(player.careerStats) !== JSON.stringify(cleanBat)) {
+        player.careerStats = cleanBat;
+        changed = true;
+      }
+    } else {
+      const cleanPit = isCareerPitcherStatsObj(player.careerStats)
+        ? sanitizeCareerPitcherStats(player.careerStats)
+        : createEmptyCareerPitcherStats();
+      if (JSON.stringify(player.careerStats) !== JSON.stringify(cleanPit)) {
+        player.careerStats = cleanPit;
+        changed = true;
+      }
+    }
+  }
+
+  return changed;
+}
+
 export function createEmptyCareerBatterStats(): CareerBatterStats {
   return { seasons: 0, G: 0, PA: 0, AB: 0, H: 0, HR: 0, RBI: 0, R: 0, BB: 0, SB: 0 };
 }
@@ -1189,8 +1323,101 @@ export function getLiveCareerStats(player: Player): CareerBatterStats | CareerPi
   return mergeCareerPitcherLive(p, cur);
 }
 
+function buildHistoricalBatterRowFromStats(
+  player: Player,
+  season: number,
+  teamShort: string,
+  bs: BatterStats | undefined
+): V18SeasonStatRecord | null {
+  const g = safeStatNum(bs?.G);
+  const pa = safeStatNum(bs?.PA);
+  const ab = safeStatNum(bs?.AB);
+  if (g <= 0 && pa <= 0 && ab <= 0) return null;
+
+  const h = safeStatNum(bs?.H);
+  const b2 = safeStatNum(bs?.B2);
+  const b3 = safeStatNum(bs?.B3);
+  const hr = safeStatNum(bs?.HR);
+  const rbi = safeStatNum(bs?.RBI);
+  const r = safeStatNum(bs?.R);
+  const bb = safeStatNum(bs?.BB);
+  const hbp = safeStatNum(bs?.HBP);
+  const so = safeStatNum(bs?.SO);
+  const sb = safeStatNum(bs?.SB);
+  const tb = safeStatNum(bs?.TB) || h + b2 + b3 * 2 + hr * 3;
+  const effPa = Math.max(pa, ab + bb + hbp);
+  const avg = ab > 0 ? Number((h / ab).toFixed(3)) : 0;
+  const obp = effPa > 0 ? Number(((h + bb + hbp) / effPa).toFixed(3)) : 0;
+  const slg = ab > 0 ? Number((tb / ab).toFixed(3)) : 0;
+  const ops = Number((obp + slg).toFixed(3));
+
+  return {
+    season,
+    playerId: player.kboOfficialId ?? player.id,
+    team: teamShort,
+    G: g,
+    PA: effPa,
+    AB: ab,
+    R: r,
+    H: h,
+    B2: b2,
+    B3: b3,
+    HR: hr,
+    RBI: rbi,
+    BB: bb,
+    SO: so,
+    SB: sb,
+    AVG: avg,
+    OBP: obp,
+    SLG: slg,
+    OPS: ops,
+  };
+}
+
+function buildHistoricalPitcherRowFromStats(
+  player: Player,
+  season: number,
+  teamShort: string,
+  ps: PitcherStats | undefined
+): V18SeasonStatRecord | null {
+  const g = safeStatNum(ps?.G);
+  const outs = safeStatNum(ps?.outs);
+  if (g <= 0 && outs <= 0) return null;
+
+  const w = safeStatNum(ps?.W);
+  const l = safeStatNum(ps?.L);
+  const sv = safeStatNum(ps?.SV);
+  const hld = safeStatNum(ps?.HLD);
+  const so = safeStatNum(ps?.SO);
+  const er = safeStatNum(ps?.ER);
+  const bb = safeStatNum(ps?.BB);
+  const h = safeStatNum(ps?.H);
+  const ipStr = `${Math.floor(outs / 3)}.${outs % 3}`;
+  const era = outs > 0 ? Number(((er * 27) / outs).toFixed(2)) : 0;
+  const whip = outs > 0 ? Number((((h + bb) * 3) / outs).toFixed(2)) : 0;
+
+  return {
+    season,
+    playerId: player.kboOfficialId ?? player.id,
+    team: teamShort,
+    G: g,
+    W: w,
+    L: l,
+    SV: sv,
+    HLD: hld,
+    IP: ipStr,
+    SO: so,
+    ER: er,
+    BB: bb,
+    H: h,
+    ERA: era,
+    WHIP: whip,
+  };
+}
+
 /**
  * 완료된 시즌(2027, 2028, 2029...)의 KBO 1군 공식 성적을 player.historicalSeasons에 1회 기록(동일 시즌 중복 방지·최신순 정렬)
+ * - 투타겸업(isTwoWay) 선수는 보조 역할(twoWayAltStats) 성적도 twoWayAltHistoricalSeasons에 함께 보존합니다.
  */
 export function recordCompletedSeasonToHistoricalSeasonsInPlace(
   player: Player,
@@ -1204,94 +1431,39 @@ export function recordCompletedSeasonToHistoricalSeasonsInPlace(
       : player.teamId;
   const teamShort = KBO_TEAMS[teamIdForSeason]?.shortName ?? teamIdForSeason;
 
-  let record: V18SeasonStatRecord | null = null;
-  if (player.role === '타자') {
-    const bs = player.stats as BatterStats | undefined;
-    const g = bs?.G ?? 0;
-    const pa = bs?.PA ?? 0;
-    const ab = bs?.AB ?? 0;
-    if (g <= 0 && pa <= 0 && ab <= 0) return false;
+  const primaryRecord =
+    player.role === '타자'
+      ? buildHistoricalBatterRowFromStats(player, season, teamShort, player.stats as BatterStats | undefined)
+      : buildHistoricalPitcherRowFromStats(player, season, teamShort, player.stats as PitcherStats | undefined);
 
-    const h = bs?.H ?? 0;
-    const b2 = bs?.B2 ?? 0;
-    const b3 = bs?.B3 ?? 0;
-    const hr = bs?.HR ?? 0;
-    const rbi = bs?.RBI ?? 0;
-    const r = bs?.R ?? 0;
-    const bb = bs?.BB ?? 0;
-    const hbp = bs?.HBP ?? 0;
-    const so = bs?.SO ?? 0;
-    const sb = bs?.SB ?? 0;
-    const tb = bs?.TB ?? h + b2 + b3 * 2 + hr * 3;
-    const effPa = Math.max(pa, ab + bb + hbp);
-    const avg = ab > 0 ? Number((h / ab).toFixed(3)) : 0;
-    const obp = effPa > 0 ? Number(((h + bb + hbp) / effPa).toFixed(3)) : 0;
-    const slg = ab > 0 ? Number((tb / ab).toFixed(3)) : 0;
-    const ops = Number((obp + slg).toFixed(3));
-
-    record = {
-      season,
-      playerId: player.kboOfficialId ?? player.id,
-      team: teamShort,
-      G: g,
-      PA: effPa,
-      AB: ab,
-      R: r,
-      H: h,
-      B2: b2,
-      B3: b3,
-      HR: hr,
-      RBI: rbi,
-      BB: bb,
-      SO: so,
-      SB: sb,
-      AVG: avg,
-      OBP: obp,
-      SLG: slg,
-      OPS: ops,
-    };
-  } else {
-    const ps = player.stats as PitcherStats | undefined;
-    const g = ps?.G ?? 0;
-    const outs = ps?.outs ?? 0;
-    if (g <= 0 && outs <= 0) return false;
-
-    const w = ps?.W ?? 0;
-    const l = ps?.L ?? 0;
-    const sv = ps?.SV ?? 0;
-    const hld = ps?.HLD ?? 0;
-    const so = ps?.SO ?? 0;
-    const er = ps?.ER ?? 0;
-    const bb = ps?.BB ?? 0;
-    const h = ps?.H ?? 0;
-    const ipStr = `${Math.floor(outs / 3)}.${outs % 3}`;
-    const era = outs > 0 ? Number(((er * 27) / outs).toFixed(2)) : 0;
-    const whip = outs > 0 ? Number((((h + bb) * 3) / outs).toFixed(2)) : 0;
-
-    record = {
-      season,
-      playerId: player.kboOfficialId ?? player.id,
-      team: teamShort,
-      G: g,
-      W: w,
-      L: l,
-      SV: sv,
-      HLD: hld,
-      IP: ipStr,
-      SO: so,
-      ER: er,
-      BB: bb,
-      H: h,
-      ERA: era,
-      WHIP: whip,
-    };
+  let recordedAny = false;
+  if (primaryRecord) {
+    const prev = (player.historicalSeasons ?? []).filter((row) => row.season !== season);
+    player.historicalSeasons = [primaryRecord, ...prev].sort(
+      (a, b) => b.season - a.season || (b.stintOrder ?? 1) - (a.stintOrder ?? 1)
+    );
+    recordedAny = true;
   }
 
-  const prev = (player.historicalSeasons ?? []).filter((row) => row.season !== season);
-  player.historicalSeasons = [record, ...prev].sort(
-    (a, b) => b.season - a.season || (b.stintOrder ?? 1) - (a.stintOrder ?? 1)
-  );
-  return true;
+  if (player.isTwoWay && player.twoWayAltStats) {
+    const altRecord =
+      player.role === '타자'
+        ? 'outs' in player.twoWayAltStats
+          ? buildHistoricalPitcherRowFromStats(player, season, teamShort, player.twoWayAltStats as PitcherStats)
+          : null
+        : 'AB' in player.twoWayAltStats
+          ? buildHistoricalBatterRowFromStats(player, season, teamShort, player.twoWayAltStats as BatterStats)
+          : null;
+    if (altRecord) {
+      const prevAlt = (player.twoWayAltHistoricalSeasons ?? []).filter((row) => row.season !== season);
+      player.twoWayAltHistoricalSeasons = [altRecord, ...prevAlt].sort(
+        (a, b) => b.season - a.season || (b.stintOrder ?? 1) - (a.stintOrder ?? 1)
+      );
+      recordedAny = true;
+    }
+  }
+
+  return recordedAny;
 }
 
 /**

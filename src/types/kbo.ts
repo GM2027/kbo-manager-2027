@@ -367,6 +367,8 @@ export interface Player {
   twoWayAltPostseasonStats?: BatterStats | PitcherStats;
   /** 투타겸업 선수의 비활성 역할 통산 성적 보존 */
   twoWayAltCareerStats?: CareerBatterStats | CareerPitcherStats;
+  /** 투타겸업 선수의 보조 역할 연도별 공식 성적 보존 */
+  twoWayAltHistoricalSeasons?: V18SeasonStatRecord[];
   pitchRole?: '선발' | '마무리' | '셋업맨' | '필승조' | '중간계투' | '중간' | '추격조' | '롱릴리프' | '예비';
   /** 사용자가 수동 지정한 투수 보직 유지 여부 */
   pitchRoleLockedByUser?: boolean;

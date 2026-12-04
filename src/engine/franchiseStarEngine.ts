@@ -1,6 +1,10 @@
 import { isMilitaryServing } from './militaryEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
-import { getLiveCareerStats, REAL_KBO_HISTORICAL_LEGENDS } from '../data/playerMetadata';
+import {
+  getLiveCareerStats,
+  getTwoWayLiveCareerStats,
+  REAL_KBO_HISTORICAL_LEGENDS,
+} from '../data/playerMetadata';
 import {
   BatterStats,
   CareerBatterStats,
@@ -36,31 +40,26 @@ import {
 // =============================================================================
 
 export function computeCareerProductionPoints(p: Player): number {
-  let pts = 0;
-  if (p.role === '타자') {
-    const cs = p.careerStats as CareerBatterStats | undefined;
-    const st = p.stats as BatterStats;
-    const hits = (cs?.H ?? p.careerHits ?? 0) + (st?.H ?? 0);
-    const hrs = (cs?.HR ?? p.careerHR ?? 0) + (st?.HR ?? 0);
-    const rbis = (cs?.RBI ?? 0) + (st?.RBI ?? 0);
-    const games = (cs?.G ?? 0) + (st?.G ?? 0);
-    pts += Math.min(24, Math.round(hits / 75));
-    pts += Math.min(18, Math.round(hrs / 14));
-    pts += Math.min(10, Math.round(rbis / 100));
-    pts += Math.min(8, Math.round(games / 180));
-  } else {
-    const cs = p.careerStats as CareerPitcherStats | undefined;
-    const st = p.stats as PitcherStats;
-    const wins = (cs?.W ?? p.careerWins ?? 0) + (st?.W ?? 0);
-    const saves = (cs?.SV ?? 0) + (st?.SV ?? 0);
-    const holds = (cs?.HLD ?? 0) + (st?.HLD ?? 0);
-    const so = (cs?.SO ?? p.careerSO ?? 0) + (st?.SO ?? 0);
-    pts += Math.min(24, Math.round(wins / 4.5));
-    pts += Math.min(16, Math.round(saves / 12));
-    pts += Math.min(10, Math.round(holds / 18));
-    pts += Math.min(14, Math.round(so / 110));
+  const computeBatPts = (b: CareerBatterStats): number =>
+    Math.min(24, Math.round(b.H / 75)) +
+    Math.min(18, Math.round(b.HR / 14)) +
+    Math.min(10, Math.round(b.RBI / 100)) +
+    Math.min(8, Math.round(b.G / 180));
+  const computePitPts = (pt: CareerPitcherStats): number =>
+    Math.min(24, Math.round(pt.W / 4.5)) +
+    Math.min(16, Math.round(pt.SV / 12)) +
+    Math.min(10, Math.round(pt.HLD / 18)) +
+    Math.min(14, Math.round(pt.SO / 110));
+
+  if (p.isTwoWay) {
+    const dual = getTwoWayLiveCareerStats(p);
+    return Math.min(40, computeBatPts(dual.batting) + computePitPts(dual.pitching));
   }
-  return Math.min(40, pts);
+  const live = getLiveCareerStats(p);
+  if ('AB' in live) {
+    return Math.min(40, computeBatPts(live));
+  }
+  return Math.min(40, computePitPts(live));
 }
 
 const PROTECTED_FRANCHISE_ICONS: Record<string, { teamId: TeamId; minScore: number }> = {
@@ -1051,10 +1050,16 @@ export function inductPlayerToClubLegendsHofInPlace(
   const assess = evaluateFranchiseStar(career, player);
   if (assess.tier === '일반' && !retiredNumberApproved) return;
 
-  const summary =
-    player.role === '타자'
-      ? `소속 ${assess.tenureSeasons}시즌 · 통산 ${(player.careerStats as CareerBatterStats | undefined)?.H ?? player.careerHits ?? 0}안타 ${(player.careerStats as CareerBatterStats | undefined)?.HR ?? player.careerHR ?? 0}홈런`
-      : `소속 ${assess.tenureSeasons}시즌 · 통산 ${(player.careerStats as CareerPitcherStats | undefined)?.W ?? player.careerWins ?? 0}승 ${(player.careerStats as CareerPitcherStats | undefined)?.SO ?? player.careerSO ?? 0}탈삼진`;
+  const summary = (() => {
+    if (player.isTwoWay) {
+      const dual = getTwoWayLiveCareerStats(player);
+      return `소속 ${assess.tenureSeasons}시즌 · 통산 ${dual.pitching.W}승 ${dual.pitching.SO}탈삼진 / ${dual.batting.H}안타 ${dual.batting.HR}홈런`;
+    }
+    const live = getLiveCareerStats(player);
+    return 'AB' in live
+      ? `소속 ${assess.tenureSeasons}시즌 · 통산 ${live.H}안타 ${live.HR}홈런`
+      : `소속 ${assess.tenureSeasons}시즌 · 통산 ${live.W}승 ${live.SO}탈삼진`;
+  })();
 
   list.unshift({
     id: `hof-${player.teamId}-${player.id}`,

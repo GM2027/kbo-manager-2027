@@ -1,5 +1,6 @@
 import { isMilitaryServing } from './militaryEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { sanitizePlayerCareerStatsInPlace } from '../data/playerMetadata';
 import {
   CareerSave,
   ClubSalaryCapSeasonRecord,
@@ -481,8 +482,11 @@ export function migrateAndValidateCareerSave(
     migrated = true;
   }
 
-  // Ensure all players have valid clubTenureSeasons and numeric contracts
+  // Ensure all players have valid clubTenureSeasons, numeric contracts, and NaN-free career/season stats
   for (const p of Object.values(target.players)) {
+    if (sanitizePlayerCareerStatsInPlace(p)) {
+      migrated = true;
+    }
     if (p.clubTenureSeasons === undefined) {
       p.clubTenureSeasons = getPlayerClubTenureSeasons(p);
       migrated = true;

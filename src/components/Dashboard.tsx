@@ -75,7 +75,7 @@ import { checkDevelopmentalConversionEligibility } from '../engine/developmental
 import { getRookieDraftScheduleInfo } from '../engine/calendarEngine';
 import { getCurrentCareerDate, getDraftPickingTeamForSlot } from '../engine/salaryCapEngine';
 import { CareerSummaryItem, getLastSaveError, saveManualCareer } from '../storage/careerStorage';
-import { getLiveCareerStats } from '../data/playerMetadata';
+import { getLiveCareerStats, getTwoWayLiveCareerStats } from '../data/playerMetadata';
 import { AppSettings, CareerBatterStats, CareerPitcherStats, CareerSave, GameRecord, LockedGameLineupPlan, OffseasonStep, TeamId } from '../types/kbo';
 import { AnimatedNumber } from './AnimatedNumber';
 import { GameEventAnimationPayload, GameEventAnimations } from './GameEventAnimations';
@@ -750,19 +750,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
             const pPrev = prev.players[pNext.id];
             if (!pPrev) continue;
             const isMyClub = pNext.teamId === next.playerTeamId;
-            const prevLive = getLiveCareerStats(pPrev);
-            const nextLive = getLiveCareerStats(pNext);
+            const prevDual = pPrev.isTwoWay ? getTwoWayLiveCareerStats(pPrev) : null;
+            const nextDual = pNext.isTwoWay ? getTwoWayLiveCareerStats(pNext) : null;
+            const prevLive = prevDual ? null : getLiveCareerStats(pPrev);
+            const nextLive = nextDual ? null : getLiveCareerStats(pNext);
             for (const spec of milestoneSpecs) {
-              if (pNext.role !== spec.role) continue;
+              if (!pNext.isTwoWay && pNext.role !== spec.role) continue;
               const prevVal =
                 spec.role === '타자'
-                  ? (prevLive as CareerBatterStats)[spec.key as 'H' | 'HR']
-                  : (prevLive as CareerPitcherStats)[spec.key as 'W' | 'SO' | 'SV'];
+                  ? (prevDual ? prevDual.batting : (prevLive as CareerBatterStats))[spec.key as 'H' | 'HR']
+                  : (prevDual ? prevDual.pitching : (prevLive as CareerPitcherStats))[spec.key as 'W' | 'SO' | 'SV'];
               const nextVal =
                 spec.role === '타자'
-                  ? (nextLive as CareerBatterStats)[spec.key as 'H' | 'HR']
-                  : (nextLive as CareerPitcherStats)[spec.key as 'W' | 'SO' | 'SV'];
-              if (nextVal <= prevVal) continue;
+                  ? (nextDual ? nextDual.batting : (nextLive as CareerBatterStats))[spec.key as 'H' | 'HR']
+                  : (nextDual ? nextDual.pitching : (nextLive as CareerPitcherStats))[spec.key as 'W' | 'SO' | 'SV'];
+              if (!Number.isFinite(prevVal) || !Number.isFinite(nextVal) || nextVal <= prevVal) continue;
               for (const th of spec.thresholds) {
                 if (prevVal < th && nextVal >= th && (isMyClub || th >= spec.leagueWideMin)) {
                   const mKey = `milestone-${pNext.id}-${spec.key}-${th}`;
