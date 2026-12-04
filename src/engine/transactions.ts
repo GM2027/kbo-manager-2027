@@ -2837,6 +2837,45 @@ function addDraftedCandidateToCareer(
     const matchedOv = next.amateurAndOverseas?.overseasPlayers.find(
       (o) => o.permanentId === permId || o.name === cand.name
     );
+    if (matchedOv?.birthDate) {
+      draftedPlayer.birthDate = matchedOv.birthDate;
+    }
+    const isProClubLabel = (lbl: string | undefined): lbl is string =>
+      Boolean(
+        lbl &&
+          lbl !== '무소속(FA)' &&
+          lbl !== 'FA/방출' &&
+          !lbl.endsWith('고') &&
+          !lbl.endsWith('대') &&
+          !lbl.includes('병역')
+      );
+    const lastRealClubFromHistory = matchedOv?.transferHistory
+      ?.map((ev) => (isProClubLabel(ev.toClub) ? ev.toClub : isProClubLabel(ev.fromClub) ? ev.fromClub : undefined))
+      .find((lbl): lbl is string => Boolean(lbl));
+    const ovClubLabel = isProClubLabel(matchedOv?.clubName)
+      ? matchedOv!.clubName
+      : lastRealClubFromHistory ?? '미국 프로(해외직행)';
+    const ovLeagueRaw =
+      matchedOv?.league && matchedOv.league !== 'FA/방출' ? matchedOv.league : 'MLB/마이너';
+    const ovLeagueCode: 'MLB' | 'MiLB' | 'NPB' | '해외' =
+      ovLeagueRaw === 'NPB' || ovLeagueRaw === 'NPB2군'
+        ? 'NPB'
+        : ovLeagueRaw === 'MLB'
+          ? 'MLB'
+          : 'MiLB';
+    draftedPlayer.isOneClubMan = false;
+    draftedPlayer.previousLeagueClub = `${ovClubLabel} (${ovLeagueRaw})`;
+    draftedPlayer.careerTeamHistory = [
+      {
+        teamLabel: ovClubLabel,
+        league: ovLeagueCode,
+        mlbTeamName: ovLeagueCode === 'MLB' || ovLeagueCode === 'MiLB' ? ovClubLabel : undefined,
+        fromSeason: matchedOv?.mlbDebutSeason ?? Math.max(2015, ds.season - 4),
+        toSeason: Math.max(2015, ds.season - 1),
+        note: `해외 프로야구 소속 경력 (${ovLeagueRaw}) · KBO 규약 제107조 드래프트 복귀`,
+      },
+      ...(draftedPlayer.careerTeamHistory ?? []),
+    ];
     if (matchedOv?.militaryStatus === '군필') {
       draftedPlayer.militaryStatus = '군필';
       draftedPlayer.militaryNote = matchedOv.militaryNote ?? '해외 복귀 유예기간 중 병역 의무 이행 완료 (군필)';

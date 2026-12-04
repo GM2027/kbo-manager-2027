@@ -892,8 +892,16 @@ export function runRookieOfYearPressVote(
         age: c.player.age,
         entryYearNumber: c.elig.entryYearNumber,
         war: c.war,
-        statSummary:
-          c.player.role === '투수' ? buildPitcherSummary(c.player) : buildBatterSummary(c.player),
+        statSummary: (() => {
+          if (c.player.isTwoWay) {
+            const hasBat = (getRegularBatterStats(c.player).PA ?? 0) >= 30;
+            const hasPit = (getRegularPitcherStats(c.player).outs ?? 0) >= 30;
+            if (hasBat && hasPit) {
+              return `[투] ${buildPitcherSummary(c.player)} / [타] ${buildBatterSummary(c.player)}`;
+            }
+          }
+          return c.player.role === '투수' ? buildPitcherSummary(c.player) : buildBatterSummary(c.player);
+        })(),
         teamContribution: c.teamContribution,
         normalizedScore: combinedScore,
         totalVotePoints: t.points,
@@ -1110,26 +1118,46 @@ export function runMvpPressVote(
         (st.rank === 1 ? 10 : st.rank <= 3 ? 7.5 : st.rank <= 5 ? 5 : Math.max(0, (10 - st.rank) * 0.7)) +
         Math.max(0, (st.pct - 0.45) * 14);
 
-      let isPrimary = false;
-      let volumeReliability = 1;
-      if (p.role === '타자') {
+      const computeBatPrimary = () => {
         const b = getRegularBatterStats(p);
         const pa = b.PA ?? 0;
         const g = b.G ?? 0;
-        isPrimary = pa >= Math.round(300 * seasonProgress) || g >= Math.round(85 * seasonProgress) || titleLabels.length > 0;
-        volumeReliability = Math.max(0.45, Math.min(1.04, 0.45 + Math.min(1.05, pa / (480 * seasonProgress)) * 0.57));
-      } else {
+        return {
+          primary: pa >= Math.round(300 * seasonProgress) || g >= Math.round(85 * seasonProgress) || titleLabels.length > 0,
+          rel: Math.max(0.45, Math.min(1.04, 0.45 + Math.min(1.05, pa / (480 * seasonProgress)) * 0.57)),
+        };
+      };
+      const computePitPrimary = () => {
         const ps = getRegularPitcherStats(p);
         const ip = (ps.outs ?? 0) / 3;
         const sv = ps.SV ?? 0;
         const hld = ps.HLD ?? 0;
         const isRel = sv >= 12 || hld >= 12 || ((ps.GS ?? 0) <= 5 && ip < 100);
-        isPrimary = isRel
-          ? ip >= Math.round(45 * seasonProgress) || sv >= Math.round(20 * seasonProgress) || hld >= Math.round(22 * seasonProgress) || titleLabels.length > 0
-          : ip >= Math.round(110 * seasonProgress) || (ps.W ?? 0) >= Math.round(10 * seasonProgress) || titleLabels.length > 0;
-        volumeReliability = isRel
-          ? Math.max(0.45, Math.min(1.0, 0.45 + Math.min(1, ip / (65 * seasonProgress)) * 0.55))
-          : Math.max(0.45, Math.min(1.04, 0.45 + Math.min(1.05, ip / (165 * seasonProgress)) * 0.57));
+        return {
+          primary: isRel
+            ? ip >= Math.round(45 * seasonProgress) || sv >= Math.round(20 * seasonProgress) || hld >= Math.round(22 * seasonProgress) || titleLabels.length > 0
+            : ip >= Math.round(110 * seasonProgress) || (ps.W ?? 0) >= Math.round(10 * seasonProgress) || titleLabels.length > 0,
+          rel: isRel
+            ? Math.max(0.45, Math.min(1.0, 0.45 + Math.min(1, ip / (65 * seasonProgress)) * 0.55))
+            : Math.max(0.45, Math.min(1.04, 0.45 + Math.min(1.05, ip / (165 * seasonProgress)) * 0.57)),
+        };
+      };
+
+      let isPrimary = false;
+      let volumeReliability = 1;
+      if (p.isTwoWay) {
+        const bat = computeBatPrimary();
+        const pit = computePitPrimary();
+        isPrimary = bat.primary || pit.primary;
+        volumeReliability = Math.max(bat.rel, pit.rel);
+      } else if (p.role === '타자') {
+        const bat = computeBatPrimary();
+        isPrimary = bat.primary;
+        volumeReliability = bat.rel;
+      } else {
+        const pit = computePitPrimary();
+        isPrimary = pit.primary;
+        volumeReliability = pit.rel;
       }
 
       // WAR 0~10.5를 비포화 0~115 스케일로 매핑 (투·타 완전 대등)
@@ -1234,8 +1262,16 @@ export function runMvpPressVote(
         statScore: c.statScore,
         titleLabels: c.titleLabels,
         teamRank: c.teamRank,
-        statSummary:
-          c.player.role === '투수' ? buildPitcherSummary(c.player) : buildBatterSummary(c.player),
+        statSummary: (() => {
+          if (c.player.isTwoWay) {
+            const hasBat = (getRegularBatterStats(c.player).PA ?? 0) >= 30;
+            const hasPit = (getRegularPitcherStats(c.player).outs ?? 0) >= 30;
+            if (hasBat && hasPit) {
+              return `[투] ${buildPitcherSummary(c.player)} / [타] ${buildBatterSummary(c.player)}`;
+            }
+          }
+          return c.player.role === '투수' ? buildPitcherSummary(c.player) : buildBatterSummary(c.player);
+        })(),
         normalizedScore: composite,
         totalVotePoints: t.points,
         firstPlaceVotes: t.first,
@@ -1624,13 +1660,18 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
       return slot.posList.includes(p.position);
     });
 
+    const getSlotScore = (p: Player) =>
+      slot.slotType === 'P'
+        ? computeNormalizedPitcherScore(p)
+        : computeNormalizedBatterScore(p);
+
     const evaluated = posPool.map((p) => {
       const titles =
         slot.slotType === 'P'
           ? pitchingTitleHolderMap.get(p.id) ?? []
           : battingTitleHolderMap.get(p.id) ?? [];
       const elig = checkGoldenGloveEligibility(p, slot.slotType, titles);
-      return { player: p, elig, score: getScore(p) };
+      return { player: p, elig, score: getSlotScore(p) };
     });
 
     const qualified = evaluated
@@ -1646,16 +1687,16 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
       if (slot.slotType === 'DH') {
         const dhFallbackPool = allBatters
           .filter((p) => (p.position === 'DH' || !usedNonDhWinners.has(p.id)) && (getRegularBatterStats(p).PA ?? 0) >= 297)
-          .sort((a, b) => getScore(b) - getScore(a));
+          .sort((a, b) => getSlotScore(b) - getSlotScore(a));
         const fallbackPlayer =
           dhFallbackPool[0] ??
           evaluated.sort((a, b) => b.score - a.score)[0]?.player ??
-          allBatters.sort((a, b) => getScore(b) - getScore(a))[0];
+          allBatters.sort((a, b) => getSlotScore(b) - getSlotScore(a))[0];
         if (fallbackPlayer) {
           const pa = getRegularBatterStats(fallbackPlayer).PA ?? 0;
           chosen = {
             player: fallbackPlayer,
-            score: getScore(fallbackPlayer),
+            score: getSlotScore(fallbackPlayer),
             elig: {
               eligible: pa >= KBO_2026_AWARDS_RULES.DH_MIN_PA,
               reason:
@@ -1708,8 +1749,8 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
   const choiBest =
     [...allPitchers]
       .filter((p) => (getRegularPitcherStats(p).GS ?? 0) >= 15)
-      .sort((a, b) => getScore(b) - getScore(a))[0] ??
-    [...allPitchers].sort((a, b) => getScore(b) - getScore(a))[0] ??
+      .sort((a, b) => computeNormalizedPitcherScore(b) - computeNormalizedPitcherScore(a))[0] ??
+    [...allPitchers].sort((a, b) => computeNormalizedPitcherScore(b) - computeNormalizedPitcherScore(a))[0] ??
     null;
 
   // 7. 한국시리즈 우승·준우승·KS MVP & 올해의 감독상

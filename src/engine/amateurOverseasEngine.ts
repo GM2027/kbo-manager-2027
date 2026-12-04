@@ -799,9 +799,14 @@ export function applyOverseasPlayerForDraft(
   if (!ov) throw new Error('대상 해외파 선수를 찾을 수 없습니다.');
 
   const currentIso = getCurrentCareerDate(next).isoDate;
-  const targetSeason = next.draftState.completed ? next.season + 1 : next.season;
-  const eligibilityRefDate = `${targetSeason}-09-01`;
-  const applicationDeadlineDate = `${targetSeason}-08-20`;
+  const activeDraftSeason = next.draftState?.season ?? next.season + 1;
+  const targetSeason = next.draftState.completed
+    ? Math.max(next.season + 1, activeDraftSeason + 1)
+    : activeDraftSeason;
+  // KBO 신인 드래프트(targetSeason)는 직전 해(targetSeason - 1) 9월 개최 · targetSeason 시즌 개막(4월 1일) 출전 기준
+  const draftHoldingYear = targetSeason - 1;
+  const eligibilityRefDate = `${targetSeason}-04-01`;
+  const applicationDeadlineDate = `${draftHoldingYear}-08-20`;
   const audit = evaluateOverseasReturnEligibility(ov, eligibilityRefDate);
 
   let approved = true;
@@ -832,8 +837,12 @@ export function applyOverseasPlayerForDraft(
 
   if (approved) {
     ov.status = '국내복귀신청';
-    // Add to draft candidates ONLY if draft has not started picks yet & not already present
-    if (!next.draftState.completed && next.draftState.picks.length === 0) {
+    // Add to draft candidates ONLY if draft matches targetSeason, has not started picks yet & not already present
+    if (
+      !next.draftState.completed &&
+      next.draftState.picks.length === 0 &&
+      next.draftState.season === targetSeason
+    ) {
       const alreadyInPool = next.draftState.candidates.some(
         (c) => c.permanentId === ov.permanentId || (c.name === ov.name && c.isOverseasReturnee)
       );
@@ -843,6 +852,7 @@ export function applyOverseasPlayerForDraft(
           id: maxId + 1,
           permanentId: ov.permanentId,
           birthYear: ov.birthYear,
+          birthDate: ov.birthDate,
           name: ov.name,
           age: ov.age,
           originType: '독립리그',
@@ -1793,7 +1803,32 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
   const merged: DraftCandidate[] = [];
   let nextId = 1;
 
-  // 1) Approved overseas returnees applying for KBO Draft
+  // 1) Auto-enroll eligible amateur-direct overseas returnees who cleared Article 107 (2yr grace) + military duty
+  const seasonRefDate = `${season}-04-01`;
+  const currentIso = getCurrentCareerDate(career).isoDate;
+  for (const ov of state.overseasPlayers) {
+    if (ov.originCategory !== '아마추어직행') continue;
+    if (ov.status === 'KBO복귀완료' || ov.status === '은퇴') continue;
+    const isReleasedOrPriorApplicant =
+      ov.status === '방출대기' ||
+      (ov.status === '국내복귀신청' &&
+        Boolean(ov.draftApplication?.approved) &&
+        (ov.draftApplication?.targetSeason ?? 0) < season);
+    if (!isReleasedOrPriorApplicant) continue;
+    const audit = evaluateOverseasReturnEligibility(ov, seasonRefDate);
+    if (!audit.canApplyRookieDraft) continue;
+    ov.status = '국내복귀신청';
+    ov.draftApplication = {
+      targetSeason: season,
+      appliedDate: currentIso,
+      eligibilityRefDate: seasonRefDate,
+      applicationDeadlineDate: `${season - 1}-08-20`,
+      approved: true,
+      reviewReason: `${season} KBO 신인 드래프트 참가 자격 심사 통과 (2년 유예 만료 · 병역 의무 해결 · 기준일 ${seasonRefDate})`,
+    };
+  }
+
+  // 1b) Approved overseas returnees applying for KBO Draft
   const approvedOverseas = state.overseasPlayers.filter(
     (ov) =>
       ov.originCategory === '아마추어직행' &&
@@ -1809,6 +1844,7 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
       id: nextId++,
       permanentId: ov.permanentId,
       birthYear: ov.birthYear,
+      birthDate: ov.birthDate,
       name: ov.name,
       age: ov.age,
       originType: '독립리그',
