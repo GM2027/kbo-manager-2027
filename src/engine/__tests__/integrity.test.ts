@@ -98,6 +98,7 @@ import {
   getTeamRetiredNumbers,
   processMandatorySangmuEnlistments,
   prunePreviousSeasonNewsInPlace,
+  reconcileNationalTeamMilitaryExemptionsInPlace,
   recordMlbExportPlayer,
   signUnclaimedFreeAgent,
   submitWaiverClaimApplication,
@@ -6447,6 +6448,65 @@ function runAllTests() {
     assert.equal(submitted.postingRecords[0].status, '협상중');
     const resolved = resolveMlbPosting(submitted, submitted.postingRecords[0].id, 0).nextCareer;
     assert.equal(resolved.transactionLogs[0].date, '2028-01-18', 'Resolved posting log must use current game date, not future Dec date');
+  }
+
+  // (#76) Olympic medal & Asian Games gold must grant '예술·체육요원' even when player's prior militaryStatus was '미확인', and repair existing saves
+  {
+    const ntCareer = createNewCareer({ teamId: 'LG', gmName: '국대병역테스터', seed: 76001 });
+    const domList = Object.values(ntCareer.players).filter(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군'
+    );
+    const unknownMedalist = domList[0];
+    const unknownAgGold = domList[1];
+    const alreadyDoneVet = domList[2];
+
+    unknownMedalist.militaryStatus = '미확인';
+    unknownMedalist.militaryChangedInGame = false;
+    unknownAgGold.militaryStatus = '미확인';
+    unknownAgGold.militaryChangedInGame = false;
+    alreadyDoneVet.militaryStatus = '군필';
+    alreadyDoneVet.militaryChangedInGame = false;
+
+    // Simulate legacy save where Olympic Bronze and Asian Games Gold were already completed while players stayed '미확인'
+    ntCareer.nationalTeamEvents = [
+      {
+        id: 'nt-2028-OLY',
+        season: 2028,
+        tournamentName: '2028 하계 올림픽 야구 대표팀',
+        date: '2028-07-24',
+        isAutoCalledUp: true,
+        selectedPlayers: [
+          { playerId: unknownMedalist.id, playerName: unknownMedalist.name, teamId: 'LG', position: unknownMedalist.position },
+          { playerId: alreadyDoneVet.id, playerName: alreadyDoneVet.name, teamId: 'LG', position: alreadyDoneVet.position },
+        ],
+        resultTitle: '동메달',
+        mvpName: unknownMedalist.name,
+        summary: '올림픽 동메달 획득',
+        militaryExemptionGranted: true,
+        compensationDaysAwarded: 30,
+      },
+    ];
+    unknownAgGold.nationalTeamBonusLog = [
+      {
+        season: 2026,
+        tournamentName: '2026 아시안게임 야구 대표팀 (U-25)',
+        resultTitle: '우승',
+        daysAwarded: 25,
+      },
+    ];
+
+    const repaired = reconcileNationalTeamMilitaryExemptionsInPlace(ntCareer);
+    assert.equal(repaired, 2, 'Both Olympic medalist and AG gold winner with 미확인 status must be repaired');
+    assert.equal(ntCareer.players[unknownMedalist.id].militaryStatus, '예술·체육요원');
+    assert.equal(ntCareer.players[unknownMedalist.id].militaryChangedInGame, true);
+    assert.equal(ntCareer.players[unknownAgGold.id].militaryStatus, '예술·체육요원');
+    assert.equal(ntCareer.players[unknownAgGold.id].militaryChangedInGame, true);
+    assert.equal(ntCareer.players[alreadyDoneVet.id].militaryStatus, '군필', 'Already 군필 player must remain 군필');
+
+    // Sanitizer must preserve 예술·체육요원 on reload
+    sanitizeCareerOvrPotInPlace(ntCareer);
+    assert.equal(ntCareer.players[unknownMedalist.id].militaryStatus, '예술·체육요원');
+    assert.equal(ntCareer.players[unknownAgGold.id].militaryStatus, '예술·체육요원');
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

@@ -339,6 +339,10 @@ export function ensureFranchiseState(career: CareerSave): void {
   if (career.newsAttendanceBoostPct === undefined) career.newsAttendanceBoostPct = 0;
   if (career.doubleheaderCount === undefined) career.doubleheaderCount = 0;
 
+  if ((career.nationalTeamEvents?.length ?? 0) > 0) {
+    reconcileNationalTeamMilitaryExemptionsInPlace(career);
+  }
+
   if (!career.otherClubSponsors) {
     const sponsorsMap: Partial<Record<TeamId, string>> = {};
     for (const tid of TEAM_IDS) {
@@ -2686,7 +2690,8 @@ function executeNationalTeamTournament(
     }
     if (
       militaryExemptionGranted &&
-      (ref.militaryStatus === '미필' || ref.militaryStatus === '입대 예정')
+      ref.category === '국내' &&
+      !isMilitaryResolved(ref.militaryStatus)
     ) {
       ref.militaryStatus = '예술·체육요원';
       ref.militaryChangedInGame = true;
@@ -2708,7 +2713,11 @@ function executeNationalTeamTournament(
     .slice(0, 3);
   for (const op of pickedOverseas) {
     overseasCallups.push(`${op.name}(${op.clubName})`);
-    if (militaryExemptionGranted && (op.militaryStatus ?? '미필') === '미필') {
+    if (
+      militaryExemptionGranted &&
+      op.militaryStatus !== '군필' &&
+      op.militaryStatus !== '면제'
+    ) {
       op.militaryStatus = '면제';
       op.militaryNote = `${next.season} ${spec.tournamentName} ${resultTitle} 병역특례`;
       overseasExempted.push(op.name);
@@ -2784,6 +2793,67 @@ function executeNationalTeamTournament(
   }
 
   return ev;
+}
+
+function doesNationalTeamResultGrantMilitaryExemption(
+  tournamentName: string,
+  resultTitle: string,
+  explicitFlag?: boolean
+): boolean {
+  if (explicitFlag) return true;
+  if (
+    tournamentName.includes('올림픽') &&
+    (resultTitle === '우승' || resultTitle === '준우승' || resultTitle === '동메달')
+  ) {
+    return true;
+  }
+  if (tournamentName.includes('아시안게임') && resultTitle === '우승') {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 기존 세이브 보정 포함: 올림픽 메달(금·은·동) 또는 아시안게임 금메달(우승)을 획득한
+ * 국가대표 국내 선수가 '미확인' / '미필' / '입대 예정' 상태로 남아 있으면 '예술·체육요원'으로 자동 보정합니다.
+ */
+export function reconcileNationalTeamMilitaryExemptionsInPlace(career: CareerSave): number {
+  let updated = 0;
+
+  for (const ev of career.nationalTeamEvents ?? []) {
+    if (
+      !doesNationalTeamResultGrantMilitaryExemption(
+        ev.tournamentName,
+        ev.resultTitle,
+        ev.militaryExemptionGranted
+      )
+    ) {
+      continue;
+    }
+    for (const sel of ev.selectedPlayers ?? []) {
+      const ref = career.players[sel.playerId];
+      if (!ref || ref.category !== '국내' || isMilitaryResolved(ref.militaryStatus)) continue;
+      ref.militaryStatus = '예술·체육요원';
+      ref.militaryChangedInGame = true;
+      ref.militaryNote = `${ev.tournamentName} ${ev.resultTitle} (예술·체육요원)`;
+      updated += 1;
+    }
+  }
+
+  for (const p of Object.values(career.players)) {
+    if (p.category !== '국내' || isMilitaryResolved(p.militaryStatus)) continue;
+    const hit = (p.nationalTeamBonusLog ?? []).find((entry) =>
+      doesNationalTeamResultGrantMilitaryExemption(entry.tournamentName, entry.resultTitle)
+    );
+    if (hit) {
+      p.militaryStatus = '예술·체육요원';
+      p.militaryChangedInGame = true;
+      p.militaryNote = `${hit.tournamentName} ${hit.resultTitle} (예술·체육요원)`;
+      updated += 1;
+    }
+  }
+
+  return updated;
 }
 
 export function checkAndAutoRunNationalTeamEvents(next: CareerSave, rng: SeededRng): NationalTeamEvent[] {

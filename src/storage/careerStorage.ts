@@ -6,6 +6,7 @@ import { ensureVirtualDraftedRookiePortraitsInPlace } from '../data/virtualRooki
 import { ensureBenchCoachesInPlace } from '../data/coachesData';
 import { ensureAmateurAndOverseasStateInPlace } from '../engine/amateurOverseasEngine';
 import { sanitizeDepartedPlayersInPlace } from '../engine/departedPlayerCleanup';
+import { reconcileNationalTeamMilitaryExemptionsInPlace } from '../engine/franchiseSystems';
 import { ensureLeagueAcquisitionsInPlace } from '../engine/leagueAcquisitionsEngine';
 import { ensureGlobalPlayerRegistryInPlace } from '../engine/playerRegistry';
 import { migrateAndValidateCareerSave } from '../engine/salaryCapEngine';
@@ -1149,6 +1150,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
     ensureLeagueAcquisitionsInPlace(migrated);
     sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season);
     sanitizeCareerOvrPotInPlace(migrated);
+    reconcileNationalTeamMilitaryExemptionsInPlace(migrated);
     ensureVirtualForeignPortraitsInPlace(migrated);
     ensureVirtualDraftedRookiePortraitsInPlace(migrated);
     sanitizeDepartedPlayersInPlace(migrated);
@@ -1173,6 +1175,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
   ensureLeagueAcquisitionsInPlace(migrated);
   sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season);
   sanitizeCareerOvrPotInPlace(migrated);
+  reconcileNationalTeamMilitaryExemptionsInPlace(migrated);
   ensureVirtualForeignPortraitsInPlace(migrated);
   ensureVirtualDraftedRookiePortraitsInPlace(migrated);
   sanitizeDepartedPlayersInPlace(migrated);
@@ -1740,6 +1743,7 @@ export function importCareerJson(rawJson: string): CareerSave {
   ensureLeagueAcquisitionsInPlace(imported);
   sanitizePlayerAgeAndServiceYearsInPlace(imported.players, imported.season);
   sanitizeCareerOvrPotInPlace(imported);
+  reconcileNationalTeamMilitaryExemptionsInPlace(imported);
   ensureVirtualForeignPortraitsInPlace(imported);
   ensureVirtualDraftedRookiePortraitsInPlace(imported);
   sanitizeDepartedPlayersInPlace(imported);
