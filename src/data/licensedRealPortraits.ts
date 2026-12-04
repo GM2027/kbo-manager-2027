@@ -4720,6 +4720,13 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SSG/천범석.png",
     "teamFolder": "SSG"
+  },
+  "KBO-PL-721235": {
+    "url": "/portraits/kbo/LT/배종윤.png?v=2027lt2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/LT/배종윤.png",
+    "teamFolder": "LT"
   }
 };
 
@@ -5969,5 +5976,6 @@ export const KBO_OFFICIAL_ID_TO_PORTRAIT_PID: Record<string, string> = {
   "D2027-028": "KBO-PL-882549",
   "D2027-038": "KBO-PL-872496",
   "2026-SSG-49": "KBO-PL-912607",
-  "v15-0152": "KBO-PL-416161"
+  "v15-0152": "KBO-PL-416161",
+  "D2027-014": "KBO-PL-721235"
 };
