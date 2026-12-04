@@ -7,6 +7,7 @@ import { GoldenGloveIcon } from './GoldenGloveIcon';
 import { KboMvpTrophyIcon, KboRoyTrophyIcon } from './KboAwardTrophyIcons';
 import { KoreanSeriesTrophyLogo } from './KoreanSeriesTrophyLogo';
 import { TeamLogo } from './TeamLogo';
+import { resolvePublicAssetUrl } from '../utils/assetUrl';
 
 export type GameEventAnimationPayload =
   | {
@@ -103,6 +104,19 @@ export type GameEventAnimationPayload =
       teamB?: TeamId;
       headline: string;
       subtitle: string;
+    }
+  | {
+      id: string;
+      type: 'NEW_STADIUM_OPENING';
+      season: number;
+      teamId: TeamId;
+      stadiumName: string;
+      stadiumType: string;
+      maxCapacity: number;
+      imagePath: string;
+      ownerSpeech: string;
+      legendFirstPitch: string;
+      openedDate: string;
     };
 
 interface GameEventAnimationsProps {
@@ -271,6 +285,8 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
         return 3400;
       case 'POSTSEASON_CLINCH_FACEOFF':
         return 3200;
+      case 'NEW_STADIUM_OPENING':
+        return 5200;
     }
   }, [event.type]);
 
@@ -298,6 +314,8 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
         return 'golden_glove';
       case 'POSTSEASON_CLINCH_FACEOFF':
         return 'postseason_clinch';
+      case 'NEW_STADIUM_OPENING':
+        return 'korean_series_champion';
     }
   }, [event.type]);
 
@@ -1343,6 +1361,90 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
               {event.headline}
             </h2>
             <p className="text-xs sm:text-sm font-semibold text-amber-200/90">{event.subtitle}</p>
+          </div>
+
+          <div className="mx-auto h-1 w-56 rounded-full bg-white/15 overflow-hidden">
+            <div
+              className="h-full bg-amber-400 kbo-anim-progress"
+              style={{ ['--anim-ms' as string]: `${durationMs}ms` }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 7-B. 신구장 개장식 전용 애니메이션 (구장 이미지 · 구단주 축사 · 레전드 시구)
+  if (event.type === 'NEW_STADIUM_OPENING') {
+    const club = KBO_TEAMS[event.teamId];
+    return (
+      <div
+        className="fixed inset-0 z-[92] flex flex-col items-center justify-center overflow-hidden select-none text-white px-4"
+        style={{
+          background: `radial-gradient(circle at 50% 30%, ${club.primaryColor}66 0%, rgba(15,23,42,0.96) 58%, #020617 100%)`,
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${event.stadiumName} 신구장 개장식`}
+      >
+        <button
+          type="button"
+          data-no-click-sound="true"
+          onClick={handleSkipAll}
+          className="absolute top-5 right-5 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
+        >
+          <span>건너뛰기</span>
+          <FastForward className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="animate-award-enter relative z-10 w-full max-w-2xl rounded-2xl border border-amber-300/45 bg-slate-950/90 p-6 sm:p-8 text-center shadow-[0_32px_90px_rgba(0,0,0,0.88)] space-y-5">
+          <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-xs font-black tracking-[0.24em] uppercase">
+            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+            <span>NEW STADIUM OPENING</span>
+          </div>
+
+          <div className="relative mx-auto w-full max-w-lg rounded-2xl overflow-hidden border border-white/15 bg-gradient-to-b from-slate-800/70 to-slate-950/90 p-3 shadow-2xl">
+            <img
+              src={resolvePublicAssetUrl(event.imagePath)}
+              alt={event.stadiumName}
+              className="w-full h-48 sm:h-60 object-contain drop-shadow-[0_14px_30px_rgba(0,0,0,0.75)]"
+            />
+            <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-slate-950/80 border border-white/15 px-3 py-1">
+              <TeamLogo teamId={event.teamId} size="xs" bare />
+              <span className="text-[11px] font-bold text-white">{club.name}</span>
+            </div>
+            <div className="absolute bottom-3 right-3 rounded-full bg-amber-400/90 text-slate-950 px-3 py-0.5 text-[11px] font-black">
+              {event.stadiumType} · {event.maxCapacity.toLocaleString()}석
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              {event.stadiumName}
+            </h2>
+            <p className="text-xs font-semibold text-amber-200/90">
+              {event.openedDate} 공식 개장 · 새로운 시대의 홈구장이 문을 열었습니다
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+            <div className="rounded-xl bg-white/5 border border-white/10 p-3.5">
+              <div className="text-[10px] font-black uppercase tracking-wider text-amber-300 mb-1">
+                구단주 개장 축사
+              </div>
+              <p className="text-xs text-slate-200 leading-relaxed">{event.ownerSpeech}</p>
+            </div>
+            <div className="rounded-xl bg-white/5 border border-white/10 p-3.5">
+              <div className="text-[10px] font-black uppercase tracking-wider text-sky-300 mb-1">
+                개장식 레전드 시구 · 홈 개막전
+              </div>
+              <p className="text-xs text-slate-200 leading-relaxed">
+                {event.legendFirstPitch}
+              </p>
+              <p className="text-[11px] text-emerald-300 font-semibold mt-1">
+                다음 홈경기 개장전 매진 열기 및 첫 안타·첫 홈런·첫 승리 기록이 영구 보존됩니다.
+              </p>
+            </div>
           </div>
 
           <div className="mx-auto h-1 w-56 rounded-full bg-white/15 overflow-hidden">

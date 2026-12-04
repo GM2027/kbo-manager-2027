@@ -34,6 +34,15 @@ import { maybeRunKboAllStarEventInPlace } from './allStarEngine';
 import { ensureAiPostseason30InPlace } from './postseasonRosterEngine';
 import { getEffectiveTeamStadium } from './stadiumCustomEngine';
 import {
+  advanceStadiumSystemOnDateInPlace,
+  computeDynamicGameAttendance,
+  ensureStadiumSystemInPlace,
+  getTeamStadium,
+  getTeamStadiumParkFactors,
+  recordStadiumChampionshipWonInPlace,
+  settleStadiumGameAttendanceAndFinanceInPlace,
+} from './stadiumManagementEngine';
+import {
   BatterStats,
   BoxscoreBatterLine,
   BoxscorePitcherLine,
@@ -1409,6 +1418,12 @@ function simulateSingleGame(
 
   const homeTeamInfo = KBO_TEAMS[homeTeam];
   const effectiveHomeStadium = getEffectiveTeamStadium(career, homeTeam);
+  const homeStadiumEntity = career.stadiumSystem
+    ? getTeamStadium(career, homeTeam)
+    : null;
+  const homeStadiumParkFactors = career.stadiumSystem
+    ? getTeamStadiumParkFactors(career, homeTeam)
+    : undefined;
   const parkFactor = effectiveHomeStadium.parkFactor ?? homeTeamInfo.parkFactor ?? 1.0;
   const rawWeather = generateGameWeather(homeTeam, date, rng);
   const weather = effectiveHomeStadium.isDome
@@ -1574,6 +1589,7 @@ function simulateSingleGame(
       pitchingEdge: homeCoach.pitchingEdge + homePitVsAwayBat.pitcherEdge * 0.45,
     },
     parkFactor,
+    stadiumParkFactors: homeStadiumParkFactors,
     weather,
     envRunMult,
     envHrMult: leagueEnv?.hrMultiplier ?? 1.0,
@@ -2023,6 +2039,8 @@ function simulateSingleGame(
     date,
     awayTeam,
     homeTeam,
+    stadiumId: homeStadiumEntity?.stadiumId,
+    stadiumName: effectiveHomeStadium.stadiumName,
     awayRuns,
     homeRuns,
     awayHits: awayBatBox.totalHits,
@@ -2543,6 +2561,7 @@ function simulateRegularGames(
   const backupSnapshot = career;
   const next = cloneCareer(career);
   ensureSeasonPlayerArcsInPlace(next);
+  ensureStadiumSystemInPlace(next);
   const rng = new SeededRng(next.rngState);
 
   // 직전 경기/시리즈 시뮬레이션 전 정규시즌 구단별 순위 스냅샷 (순위 상승·하락 ▲▼ 표시용)
@@ -2588,6 +2607,8 @@ function simulateRegularGames(
   const starBoost = Math.max(0.85, Math.min(1.3, starAvg / 80));
 
   let seriesTicketBillion = 0;
+  let seriesStadiumAncillaryBillion = 0;
+  let seriesStadiumOpDeltaBillion = 0;
   let seriesUniformBillion = 0;
   let seriesSpectators = 0;
   let seriesHomeSpectators = 0;
@@ -2745,14 +2766,12 @@ function simulateRegularGames(
         newInjuries.push(...res.newInjuries);
       }
 
-      // #7 & #4: Realistic club ticket/MD revenue (stadium share, facility condition, difficulty tightness)
-      // KBO 실제 입장수입 배분 규정 반영: 홈 구단 72% · 원정 구단 28% (원정 경기에서도 실제 구장 관중 및 28% 배분금 정상 집계)
+      // #7 & #4: Dynamic 17-factor stadium attendance & single-settlement stadium finance (중복 정산 원천 차단)
       const diffRevMult = DIFFICULTY_CONFIG[next.difficulty ?? '어려움'].revenueTightness;
-      const stadCondMult = getFacilityEffectivenessMult(next.finances.facilityCondition?.stadium);
       const mktCondMult = getFacilityEffectivenessMult(next.finances.facilityCondition?.marketing);
 
       const gameRivalryProfile = getRivalryEffectProfile(next, matchup.away, matchup.home);
-      const gameAtt = computeRealisticGameAttendance(next, {
+      const dynAtt = computeDynamicGameAttendance(next, {
         homeTeam: matchup.home,
         awayTeam: matchup.away,
         date: gameDate,
@@ -2760,40 +2779,59 @@ function simulateRegularGames(
         isPostseason: false,
         weather: res.game.weather,
         seriesNewsAttMult,
-        stadiumLevel: inv.stadiumLevel,
-        stadCondMult,
         rng,
       });
-      res.game.attendance = gameAtt.spectators;
-      res.game.isSellout = gameAtt.isSellout;
+      res.game.attendance = dynAtt.spectators;
+      res.game.isSellout = dynAtt.isSellout;
+      res.game.stadiumId = dynAtt.stadiumId;
+      res.game.stadiumName = dynAtt.stadiumName;
+
+      const allBoxBatters = [
+        ...(res.game.boxscore?.homeBatters ?? []),
+        ...(res.game.boxscore?.awayBatters ?? []),
+      ];
+      const firstHitName = allBoxBatters.find((b) => b.H > 0)?.name;
+      const firstHrName = allBoxBatters.find((b) => b.HR > 0)?.name;
+
+      const stadiumSettlement = settleStadiumGameAttendanceAndFinanceInPlace(next, {
+        game: res.game,
+        dayContext: dynAtt.dayContext,
+        effectiveCapacity: dynAtt.effectiveCapacity,
+        maxCapacity: dynAtt.maxCapacity,
+        isSellout: dynAtt.isSellout,
+        firstHitPlayerName: firstHitName,
+        firstHrPlayerName: firstHrName,
+      });
 
       if (matchup.home === next.playerTeamId) {
-        const teamInfo = KBO_TEAMS[next.playerTeamId];
-        const tPolicy = TICKET_PRICE_CONFIG[next.finances.ticketPricePolicy ?? '표준'];
-        // Net home ticket share (~56% after stadium rental, security, ticketing agency fees & KBO share)
         const ticketBillion = Number(
-          (
-            (gameAtt.spectators * (teamInfo.ticketPriceAvg ?? 18000) * 0.56 * tPolicy.priceMult * stadiumMult * diffRevMult) /
-            100_000_000
-          ).toFixed(3)
+          (stadiumSettlement.clubTicketShareBillion * stadiumMult * diffRevMult).toFixed(3)
         );
-        seriesSpectators += gameAtt.spectators;
-        seriesHomeSpectators += gameAtt.spectators;
+        const ancillaryBillion = Number(
+          (stadiumSettlement.clubAncillaryRevenueBillion * diffRevMult).toFixed(3)
+        );
+        const stadiumUpkeepDelta = Number(
+          stadiumSettlement.gameOperatingCostBillion.toFixed(3)
+        );
+        seriesSpectators += dynAtt.spectators;
+        seriesHomeSpectators += dynAtt.spectators;
         seriesHomeGames += 1;
-        if (gameAtt.isSellout) seriesSellouts += 1;
+        if (dynAtt.isSellout) seriesSellouts += 1;
         seriesTicketBillion += ticketBillion;
+        seriesStadiumAncillaryBillion += ancillaryBillion;
+        seriesStadiumOpDeltaBillion += stadiumUpkeepDelta;
       } else if (matchup.away === next.playerTeamId) {
         const hostInfo = KBO_TEAMS[matchup.home];
         // KBO 원정 구단 입장수입 28% 배분 반영 (실제 원정 구장 관중 수 정상 표기)
         const awayTicketBillion = Number(
           (
-            (gameAtt.spectators * (hostInfo.ticketPriceAvg ?? 18000) * 0.56 * 0.28 * diffRevMult) /
+            (dynAtt.spectators * (hostInfo.ticketPriceAvg ?? 18000) * 0.56 * 0.28 * diffRevMult) /
             100_000_000
           ).toFixed(3)
         );
-        seriesSpectators += gameAtt.spectators;
-        seriesAwaySpectators += gameAtt.spectators;
-        if (gameAtt.isSellout) seriesSellouts += 1;
+        seriesSpectators += dynAtt.spectators;
+        seriesAwaySpectators += dynAtt.spectators;
+        if (dynAtt.isSellout) seriesSellouts += 1;
         seriesTicketBillion += awayTicketBillion;
       }
 
@@ -2898,7 +2936,11 @@ function simulateRegularGames(
     : 0;
   const roundedTicket = Number(seriesTicketBillion.toFixed(3));
   const roundedUniform = Number(seriesUniformBillion.toFixed(3));
-  const seriesTotalBillion = Number((roundedTicket + roundedUniform + seriesSponsorBillion).toFixed(3));
+  const roundedStadiumAncillary = Number(seriesStadiumAncillaryBillion.toFixed(3));
+  const roundedStadiumOpDelta = Number(seriesStadiumOpDeltaBillion.toFixed(3));
+  const seriesTotalBillion = Number(
+    (roundedTicket + roundedUniform + seriesSponsorBillion + roundedStadiumAncillary).toFixed(3)
+  );
 
   // #19 & #33: Itemized realistic club accounting (scaled cleanly for 1-game or 3-game window)
   const myFirstTeamPlayers = Object.values(next.players).filter(
@@ -2988,6 +3030,7 @@ function simulateRegularGames(
   const totalSeriesExpense = Number(
     (
       seriesOperatingCost +
+      roundedStadiumOpDelta +
       merchCogsBillion +
       travelCostBillion +
       payrollCostBillion +
@@ -3052,6 +3095,7 @@ function simulateRegularGames(
   if (seriesDate) {
     next.currentDate = seriesDate;
     syncAllAgesToDateInPlace(next, seriesDate);
+    advanceStadiumSystemOnDateInPlace(next, seriesDate, rng);
   }
   enforceOvrPotInvariantInPlace(next.players);
 
@@ -3366,6 +3410,38 @@ export function simulateNextPostseasonGame(
     }
   }
 
+  // 포스트시즌 모든 경기의 구장 관중·역사·재정 1회 정산 (비사용자 경기도 구장 역사 보존)
+  ensureStadiumSystemInPlace(next);
+  const psDynAtt = computeDynamicGameAttendance(next, {
+    homeTeam,
+    awayTeam,
+    date: dateStr,
+    round: roundNum,
+    isPostseason: true,
+    postseasonRound: series.round,
+    weather: res.game.weather,
+    rng,
+  });
+  res.game.attendance = psDynAtt.spectators;
+  res.game.isSellout = psDynAtt.isSellout;
+  res.game.stadiumId = psDynAtt.stadiumId;
+  res.game.stadiumName = psDynAtt.stadiumName;
+
+  const psBoxBatters = [
+    ...(res.game.boxscore?.homeBatters ?? []),
+    ...(res.game.boxscore?.awayBatters ?? []),
+  ];
+  const psStadiumSettle = settleStadiumGameAttendanceAndFinanceInPlace(next, {
+    game: res.game,
+    dayContext: psDynAtt.dayContext,
+    effectiveCapacity: psDynAtt.effectiveCapacity,
+    maxCapacity: psDynAtt.maxCapacity,
+    isSellout: psDynAtt.isSellout,
+    firstHitPlayerName: psBoxBatters.find((b) => b.H > 0)?.name,
+    firstHrPlayerName: psBoxBatters.find((b) => b.HR > 0)?.name,
+  });
+  advanceStadiumSystemOnDateInPlace(next, dateStr, rng);
+
   let psFinancialSummary: SeriesFinancialSummary | undefined;
   if (homeTeam === next.playerTeamId || awayTeam === next.playerTeamId) {
     const inv = next.finances.investments ?? DEFAULT_INVESTMENTS;
@@ -3380,23 +3456,15 @@ export function simulateNextPostseasonGame(
     const sponsorMerchMult = 1 + (activeSponsor?.merchBoostPct ?? 0) / 100;
     const myTeamInfo = KBO_TEAMS[next.playerTeamId];
 
-    const psAtt = computeRealisticGameAttendance(next, {
-      homeTeam,
-      awayTeam,
-      date: dateStr,
-      round: roundNum,
-      isPostseason: true,
-      postseasonRound: series.round,
-      weather: res.game.weather,
-      rng,
-    });
-    res.game.attendance = psAtt.spectators;
-    res.game.isSellout = psAtt.isSellout;
-
-    const psSpectators = psAtt.spectators;
+    const psSpectators = psDynAtt.spectators;
     const isUserPsHome = homeTeam === next.playerTeamId;
     const psTicket = isUserPsHome
-      ? Number(((psSpectators * 25000 * stadiumMult) / 100_000_000).toFixed(3))
+      ? Number(
+          Math.max(
+            (psSpectators * 22000 * stadiumMult) / 100_000_000,
+            psStadiumSettle.clubTicketShareBillion * stadiumMult
+          ).toFixed(3)
+        )
       : Number(((psSpectators * 25000 * 0.35) / 100_000_000).toFixed(3));
     const psUnits = Math.round(
       (1400 + next.teams[next.playerTeamId].popularity * 15) *
@@ -3419,8 +3487,11 @@ export function simulateNextPostseasonGame(
           ).toFixed(3)
         )
       : 0;
-    const psTotal = Number((psTicket + psUniform + psSponsor).toFixed(3));
-    const psOpCost = Number((myTeamInfo.operatingCostPerSeriesBillion / 3).toFixed(3));
+    const psAncillary = isUserPsHome ? psStadiumSettle.clubAncillaryRevenueBillion : 0;
+    const psTotal = Number((psTicket + psUniform + psSponsor + psAncillary).toFixed(3));
+    const psOpCost = Number(
+      (myTeamInfo.operatingCostPerSeriesBillion / 3 + (isUserPsHome ? psStadiumSettle.gameOperatingCostBillion : 0)).toFixed(3)
+    );
     const psNet = Number((psTotal - psOpCost).toFixed(3));
 
     next.finances.ticketRevenueBillion = Number(
@@ -3459,7 +3530,7 @@ export function simulateNextPostseasonGame(
       homeSpectators: isUserPsHome ? psSpectators : 0,
       awaySpectators: isUserPsHome ? 0 : psSpectators,
       isAwaySeries: !isUserPsHome,
-      selloutCount: psAtt.isSellout ? 1 : 0,
+      selloutCount: psDynAtt.isSellout ? 1 : 0,
       uniformUnitsSold: psUnits,
     };
   }
@@ -3535,6 +3606,7 @@ export function simulateNextPostseasonGame(
       ps.currentRound = 'FINISHED';
       ps.champion = winner;
       ps.currentSeries = null;
+      recordStadiumChampionshipWonInPlace(next, res.game.stadiumId, winner, next.season);
       archiveCareerSeasonStatsToHistoricalInPlace(next, next.season);
       next.phase = 'OFFSEASON';
       // 시즌 종료(오프시즌 진입) 시 9월 신인 드래프트 지명 선수 전 구단 정식 합류

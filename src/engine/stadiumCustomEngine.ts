@@ -72,13 +72,30 @@ function inferDefaultFenceProfile(parkFactor: number): StadiumFenceProfile {
 }
 
 /**
- * 구단의 현재 유효 홈 구장 정보 반환 (커스텀 리모델링/돔구장 신축 반영, 구 세이브 100% 호환)
+ * 구단의 현재 유효 홈 구장 정보 반환 (신규 스타디움 시스템 · 커스텀 리모델링 · 돔구장 신축 통합 반영, 구 세이브 100% 호환)
  */
 export function getEffectiveTeamStadium(
   career: CareerSave,
   teamId: TeamId
 ): CustomStadiumState {
   const base = KBO_TEAMS[teamId];
+  const sys = career.stadiumSystem;
+  const ops = sys?.teamOps?.[teamId];
+  const st = ops ? sys?.stadiums?.[ops.currentStadiumId] : undefined;
+  if (st) {
+    const isDome = st.stadiumType === '돔구장' || st.stadiumType === '개폐식돔';
+    const effectiveCap = st.temporaryVenueName
+      ? Math.max(8000, Math.min(18000, Math.round(st.maxCapacity * 0.72)))
+      : Math.max(5000, st.maxCapacity - (st.constructionSeatReduction ?? 0));
+    const pf = Number((st.parkFactors.runs / 100).toFixed(3));
+    return {
+      stadiumName: st.temporaryVenueName ? st.temporaryVenueName : st.name,
+      isDome,
+      capacity: effectiveCap,
+      fenceProfile: inferDefaultFenceProfile(pf),
+      parkFactor: pf,
+    };
+  }
   const custom = career.customStadiums?.[teamId];
   if (custom) {
     return custom;

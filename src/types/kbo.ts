@@ -1556,6 +1556,10 @@ export interface GameRecord {
   date: string;
   awayTeam: TeamId;
   homeTeam: TeamId;
+  /** 경기 개최 구장 고유 ID (신구장 개장·임시구장 반영) */
+  stadiumId?: string;
+  /** 경기 개최 구장명 */
+  stadiumName?: string;
   awayRuns: number;
   homeRuns: number;
   awayHits: number | null;
@@ -3126,6 +3130,8 @@ export interface CareerSave {
   };
   /** 구단별 홈 구장 리모델링 · 돔구장 신축 · 외야 담장 파크팩터 커스터마이징 상태 */
   customStadiums?: Partial<Record<TeamId, CustomStadiumState>>;
+  /** 스타디움 종합 관리·관중·입장권·시설·증축·신구장 건설·구장 역사 시스템 */
+  stadiumSystem?: StadiumSystemState;
   /** 리얼 스카우팅(안개) 모드에서 스카우트 정밀 파견을 완료한 타 구단/FA 선수 ID 맵 */
   scoutedPlayerIds?: Record<string, { scoutedSeason: number; accuracy: number; date: string }>;
   /** 투수·타자 1:1 피칭랩 · 히팅랩 집중 특훈 이력 (시즌당 최대 3명) */
@@ -3555,6 +3561,10 @@ export interface LockedGameLineupPlan {
   isPostseason: boolean;
   awayTeam: TeamId;
   homeTeam: TeamId;
+  /** 경기 개최 구장 고유 ID (신구장 개장·임시구장 반영) */
+  stadiumId?: string;
+  /** 경기 개최 구장명 */
+  stadiumName?: string;
   awayStarterId: string;
   homeStarterId: string;
   awayStarterUsageType: '정규선발' | '대체선발' | '임시선발' | '오프너';
@@ -3570,4 +3580,391 @@ export interface AppSettings {
   editorDefaultEnabled?: boolean;
   /** 하드코어 단장용 리얼 스카우팅(안개) 모드: 타 구단·FA 선수 능력치를 추정 범위로 표시 */
   fogOfWarScouting?: boolean;
+}
+
+// =============================================================================
+// STADIUM MANAGEMENT & NEW STADIUM CONSTRUCTION SYSTEM
+// =============================================================================
+
+export type StadiumSubTab =
+  | 'info'
+  | 'attendance'
+  | 'tickets'
+  | 'finance'
+  | 'facilities'
+  | 'expansion'
+  | 'construction'
+  | 'history';
+
+export type StadiumType = '개방형' | '부분지붕형' | '개폐식돔' | '돔구장';
+
+export type StadiumTurfType = '천연잔디' | '인조잔디' | '하이브리드잔디';
+
+export type StadiumOwnershipType =
+  | '시립 위탁운영'
+  | '공동 위탁운영'
+  | '구단 단독운영'
+  | '민자 복합운영';
+
+export type StadiumFacilityKey =
+  | 'ground'
+  | 'seating'
+  | 'scoreboard'
+  | 'lighting'
+  | 'amenities'
+  | 'concessions'
+  | 'lockerRoom'
+  | 'indoorTraining'
+  | 'weightRoom'
+  | 'medicalRehab'
+  | 'bullpen'
+  | 'premiumSeats'
+  | 'hvac';
+
+export type TicketSeatTierKey =
+  | 'general'
+  | 'cheering'
+  | 'outfield'
+  | 'table'
+  | 'premium'
+  | 'vip'
+  | 'skybox';
+
+export type TicketDayContext = '평일' | '주말' | '특별경기' | '포스트시즌';
+
+export type StadiumExpansionProjectId =
+  | 'seats_1000'
+  | 'seats_3000'
+  | 'seats_5000'
+  | 'upper_deck'
+  | 'outfield_expand'
+  | 'premium_seats_add'
+  | 'scoreboard_replace'
+  | 'roof_upgrade'
+  | 'facade_remodel'
+  | 'fence_reconfigure'
+  | 'grand_remodel';
+
+export interface StadiumDimensions {
+  leftM: number;
+  leftCenterM: number;
+  centerM: number;
+  rightCenterM: number;
+  rightM: number;
+  fenceHeightM: number;
+  /** 우측 몬스터월 등 비대칭 펜스 보조 설명 */
+  asymmetryNote?: string;
+}
+
+/** 100 = KBO 리그 평균 기준 세부 파크팩터 (88~114 안전 보정) */
+export interface StadiumParkFactors {
+  runs: number;
+  hits: number;
+  doubles: number;
+  triples: number;
+  hr: number;
+  hrLhb: number;
+  hrRhb: number;
+}
+
+export interface StadiumFacilityState {
+  condition: number; // 1..100 상태
+  grade: number; // 1..100 등급
+}
+
+export type StadiumFacilitiesMap = Record<StadiumFacilityKey, StadiumFacilityState>;
+
+export interface TicketPricingConfig {
+  /** 평일 기준 좌석 등급별 가격 (원) */
+  basePricesKrw: Record<TicketSeatTierKey, number>;
+  /** 경기 유형별 가격 배율 */
+  contextMultipliers: Record<TicketDayContext, number>;
+  /** 좌석 비율 (합계 1.0) */
+  seatShares: Record<TicketSeatTierKey, number>;
+}
+
+export interface StadiumRevenueBreakdown {
+  ticketsBillion: number;
+  seasonTicketsBillion: number;
+  concessionsBillion: number;
+  merchandiseBillion: number;
+  advertisingBillion: number;
+  vipSkyboxBillion: number;
+  namingRightsBillion: number;
+  otherOpsBillion: number;
+}
+
+export interface StadiumExpenseBreakdown {
+  operationsBillion: number;
+  maintenanceBillion: number;
+  utilitiesBillion: number;
+  rentBillion: number;
+  facilityUpgradesBillion: number;
+  expansionRemodelBillion: number;
+  newStadiumBuildBillion: number;
+  loanRepaymentBillion: number;
+}
+
+export interface StadiumFinanceLedger {
+  season: number;
+  revenue: StadiumRevenueBreakdown;
+  expense: StadiumExpenseBreakdown;
+}
+
+export interface StadiumAttendanceRecord {
+  gameId: string;
+  season: number;
+  date: string;
+  round: number;
+  homeTeam: TeamId;
+  awayTeam: TeamId;
+  stadiumId: string;
+  spectators: number;
+  effectiveCapacity: number;
+  maxCapacity: number;
+  occupancyPct: number;
+  isSellout: boolean;
+  dayContext: TicketDayContext;
+  weatherLabel: string;
+  grossRevenueBillion: number;
+  clubShareRevenueBillion: number;
+}
+
+export interface StadiumConstructionHistoryEntry {
+  id: string;
+  season: number;
+  date: string;
+  teamId: TeamId;
+  projectType: '시설개선' | '증축·리모델링' | '신구장개장' | '명명권변경' | '구장이전';
+  title: string;
+  costBillion: number;
+  summary: string;
+}
+
+export interface StadiumMilestoneEntry {
+  date: string;
+  season: number;
+  teamId: TeamId;
+  playerName?: string;
+  opponentTeamId?: TeamId;
+  detail: string;
+}
+
+export interface StadiumHistoryRecord {
+  stadiumId: string;
+  openedDate: string;
+  lastGameDate?: string;
+  homeTeamsHistory: { teamId: TeamId; fromSeason: number; toSeason?: number }[];
+  maxSingleGameAttendance: number;
+  maxAttendanceDate?: string;
+  maxAttendanceMatchup?: string;
+  totalCumulativeAttendance: number;
+  totalSellouts: number;
+  firstHit?: StadiumMilestoneEntry;
+  firstHomeRun?: StadiumMilestoneEntry;
+  firstWin?: StadiumMilestoneEntry;
+  koreanSeriesHosted: { season: number; championTeamId?: TeamId; games: number }[];
+  championshipsWonHere: { season: number; teamId: TeamId }[];
+  remodelHistory: StadiumConstructionHistoryEntry[];
+  relocationHistory: { date: string; season: number; teamId: TeamId; fromStadiumName: string; toStadiumName: string }[];
+  namingRightsHistory: { date: string; season: number; oldName: string; newName: string; sponsorName?: string; annualBillion?: number }[];
+}
+
+export interface StadiumEntity {
+  stadiumId: string;
+  designId: string;
+  name: string;
+  officialBaseName: string;
+  namingSponsor?: string | null;
+  namingRightsAnnualBillion: number;
+  namingRightsEndSeason?: number;
+  homeTeams: TeamId[];
+  city: string;
+  openedYear: number;
+  stadiumType: StadiumType;
+  maxCapacity: number;
+  /** 부지·구조상 증축 가능한 최대 수용 인원 */
+  siteMaxCapacity: number;
+  /** 지붕/증축 가능 구조 플래그 */
+  canAddRoof: boolean;
+  canExpandSeats: boolean;
+  dimensions: StadiumDimensions;
+  turfType: StadiumTurfType;
+  ownershipType: StadiumOwnershipType;
+  /** 구단 귀속 수익 배분율 (0.55 ~ 1.0) */
+  clubRevenueShareRate: number;
+  /** 연간 구장 임대료 (억 원) */
+  annualRentBillion: number;
+  /** 종합 시설 등급 (1..100) */
+  facilityGrade: number;
+  /** 노후도 (0=신축 ~ 100=극심 노후) */
+  aging: number;
+  /** 팬 만족도 (1..100) */
+  fanSatisfaction: number;
+  /** 연간 기본 유지비 (억 원) */
+  annualMaintenanceBillion: number;
+  /** 세부 파크팩터 (100=리그 평균) */
+  parkFactors: StadiumParkFactors;
+  /** 정적 이미지 경로 (/stadiums/...) */
+  imagePath: string;
+  facilities: StadiumFacilitiesMap;
+  /** 구장별 확인 데이터 출처 메모 (확인 불가 항목 임의 실제표기 방지) */
+  dataSourceNote: string;
+  /** 현재 공사 중 좌석 제한 수 */
+  constructionSeatReduction: number;
+  /** 대규모 공사 중 임시 홈구장 명칭 (null이면 정상 사용) */
+  temporaryVenueName?: string | null;
+  isNewBuild?: boolean;
+  isRetired?: boolean;
+}
+
+export interface ActiveFacilityOrExpansionWork {
+  id: string;
+  teamId: TeamId;
+  stadiumId: string;
+  kind: 'FACILITY_MAINTENANCE' | 'FACILITY_UPGRADE' | 'EXPANSION';
+  facilityKey?: StadiumFacilityKey;
+  expansionId?: StadiumExpansionProjectId;
+  title: string;
+  costBillion: number;
+  startDate: string;
+  totalDays: number;
+  elapsedDays: number;
+  status: '진행중' | '완료';
+  seatReductionDuringWork: number;
+  useTemporaryVenue?: boolean;
+  capacityDelta?: number;
+  gradeDelta?: number;
+  conditionRestore?: number;
+  targetFenceDimensions?: Partial<StadiumDimensions>;
+  targetStadiumType?: StadiumType;
+  targetDesignImage?: string;
+}
+
+export type NewStadiumWorkflowStep =
+  | 'PROPOSAL'
+  | 'DESIGN'
+  | 'CUSTOMIZE'
+  | 'FINANCIAL_REVIEW'
+  | 'OWNER_APPROVAL'
+  | 'MUNICIPAL_REVIEW'
+  | 'FUNDING_PLAN'
+  | 'FINAL_CONFIRM'
+  | 'GROUNDBREAKING'
+  | 'UNDER_CONSTRUCTION'
+  | 'SAFETY_INSPECTION'
+  | 'OPENED';
+
+export interface NewStadiumFundingPlan {
+  ownerInvestmentBillion: number;
+  municipalityGrantBillion: number;
+  clubCashBillion: number;
+  sponsorInvestmentBillion: number;
+  loanAmountBillion: number;
+  loanYears: number;
+  loanInterestRatePct: number;
+  annualLoanPaymentBillion: number;
+}
+
+export interface NewStadiumCustomSpec {
+  stadiumName: string;
+  maxCapacity: number;
+  stadiumType: StadiumType;
+  dimensions: StadiumDimensions;
+  turfType: StadiumTurfType;
+  premiumSeatRatioPct: number; // 8..28
+  skyboxCount: number; // 10..60
+  playerFacilityGrade: number; // 70..98
+  fanAmenityGrade: number; // 70..98
+  designId: string;
+  namingRightsSponsor: string;
+  namingRightsAnnualBillion: number;
+}
+
+export interface NewStadiumProject {
+  id: string;
+  teamId: TeamId;
+  step: NewStadiumWorkflowStep;
+  isConfirmed: boolean;
+  spec: NewStadiumCustomSpec;
+  totalCostBillion: number;
+  estimatedAnnualMaintenanceBillion: number;
+  estimatedAnnualRevenueBillion: number;
+  totalBuildDays: number;
+  elapsedDays: number;
+  startDate?: string;
+  expectedCompletionDate?: string;
+  completedDate?: string;
+  ownerApproval?: { approved: boolean; score: number; reason: string; reviewedDate: string };
+  municipalApproval?: { approved: boolean; grantBillion: number; reason: string; reviewedDate: string };
+  fundingPlan: NewStadiumFundingPlan;
+  createdStadiumId?: string;
+}
+
+export interface StadiumLoanObligation {
+  id: string;
+  teamId: TeamId;
+  stadiumId: string;
+  label: string;
+  principalBillion: number;
+  remainingBillion: number;
+  annualPaymentBillion: number;
+  yearsRemaining: number;
+  interestRatePct: number;
+}
+
+export interface TeamStadiumOpsState {
+  teamId: TeamId;
+  currentStadiumId: string;
+  pricing: TicketPricingConfig;
+  seasonAttendanceTotal: number;
+  seasonHomeGames: number;
+  seasonSellouts: number;
+  cumulativeAttendance: number;
+  cumulativeSellouts: number;
+  maxSingleGameAttendance: number;
+  maxAttendanceDate?: string;
+  seasonFinance: StadiumFinanceLedger;
+  pastSeasonFinances: StadiumFinanceLedger[];
+  recentAttendanceLogs: StadiumAttendanceRecord[];
+  activeWorks: ActiveFacilityOrExpansionWork[];
+  draftNewStadiumProject?: NewStadiumProject | null;
+  activeNewStadiumProject?: NewStadiumProject | null;
+  loans: StadiumLoanObligation[];
+  /** 개장 첫 경기 마일스톤 대기 플래그 (첫 안타·첫 홈런·첫 승리 자동 기록) */
+  pendingOpeningGameStadiumId?: string | null;
+  /** 마지막 신구장 완공 시즌 (AI 구단 과도한 연속 신축 방지) */
+  lastNewStadiumSeason?: number;
+}
+
+export interface NewStadiumOpeningEventRecord {
+  id: string;
+  season: number;
+  date: string;
+  teamId: TeamId;
+  stadiumId: string;
+  stadiumName: string;
+  imagePath: string;
+  capacity: number;
+  stadiumType: StadiumType;
+  ownerSpeech: string;
+  legendFirstPitchName: string;
+  ceremonyHeadline: string;
+  firstHitNote?: string;
+  firstHrNote?: string;
+  firstWinNote?: string;
+  openingSellout?: boolean;
+  acknowledged?: boolean;
+}
+
+export interface StadiumSystemState {
+  schemaVersion: number;
+  lastUpdatedDate: string;
+  stadiums: Record<string, StadiumEntity>;
+  teamOps: Record<TeamId, TeamStadiumOpsState>;
+  histories: Record<string, StadiumHistoryRecord>;
+  /** 중복 정산 방지: 이미 스타디움 수익 정산이 완료된 경기 ID 목록 */
+  settledGameIds: string[];
+  /** 개장 축하 연출 및 기록 큐 */
+  openingEvents: NewStadiumOpeningEventRecord[];
 }

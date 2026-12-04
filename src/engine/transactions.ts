@@ -1,4 +1,5 @@
 import { getCareerCurrentIsoDate, resolveAgeAtDate, syncAllAgesToDateInPlace } from './ageEngine';
+import { processStadiumOffseasonRolloverInPlace } from './stadiumManagementEngine';
 import { getRookieDraftScheduleInfo } from './calendarEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { joinPendingDraftedRookiesInPlace } from './rookieJoinEngine';
@@ -5653,6 +5654,7 @@ export function advanceToNextSeason(
   next.coachSwapReports = [];
   ensureBenchCoachesInPlace(next);
   ensureLeagueAcquisitionsInPlace(next);
+  processStadiumOffseasonRolloverInPlace(next, finishedSeasonNum, nextSeasonNum);
   next.schedule = generateRegularSeasonSchedule(next.seed + next.season, `${next.season}-03-28`);
 
   // Complete any in-progress overseas trainings & national team duties before opening day

@@ -8,6 +8,7 @@ import {
   BarChart3,
   BookOpen,
   Briefcase,
+  Building2,
   CalendarDays,
   ClipboardCheck,
   Clock,
@@ -102,6 +103,7 @@ const AnalyticsCenterView = lazy(() => import('./AnalyticsCenterView').then((m) 
 const LeagueAcquisitionsView = lazy(() => import('./LeagueAcquisitionsView').then((m) => ({ default: m.LeagueAcquisitionsView })));
 const DraftPostingAwardsView = lazy(() => import('./DraftPostingAwardsView').then((m) => ({ default: m.DraftPostingAwardsView })));
 const FinancesSavesView = lazy(() => import('./FinancesSavesView').then((m) => ({ default: m.FinancesSavesView })));
+const StadiumManagementView = lazy(() => import('./StadiumManagementView').then((m) => ({ default: m.StadiumManagementView })));
 const GameEditorView = lazy(() => import('./GameEditorView').then((m) => ({ default: m.GameEditorView })));
 const KboAwardsCeremonyView = lazy(() => import('./KboAwardsCeremonyView').then((m) => ({ default: m.KboAwardsCeremonyView })));
 const LeagueHubView = lazy(() => import('./LeagueHubView').then((m) => ({ default: m.LeagueHubView })));
@@ -159,6 +161,7 @@ type NavTab =
   | 'militaryQueue'
   | 'leagueLife'
   | 'history'
+  | 'stadium'
   | 'finances'
   | 'editor';
 
@@ -191,6 +194,7 @@ type NavGroupId =
   | 'military'
   | 'records'
   | 'history'
+  | 'stadium'
   | 'finances'
   | 'editor';
 
@@ -335,6 +339,14 @@ const NAV_GROUPS: NavGroupItem[] = [
     tabs: [{ id: 'history', label: '역사 · 트로피 · 규정 · 유니폼', icon: BookOpen }],
   },
   {
+    id: 'stadium',
+    label: '스타디움',
+    section: '리그 · 관리',
+    icon: Building2,
+    defaultTab: 'stadium',
+    tabs: [{ id: 'stadium', label: '스타디움 관리', icon: Building2 }],
+  },
+  {
     id: 'finances',
     label: '재정 · 시설 · 세이브',
     section: '리그 · 관리',
@@ -465,6 +477,32 @@ export const Dashboard: React.FC<DashboardProps> = ({
           if (!played.has(key)) {
             played.add(key);
             shouldOpenSeasonTransition = { fromSeason: prev.season, toSeason: next.season };
+          }
+        }
+
+        // 1-B. 신구장 개장식 애니메이션 (사용자 구단 신구장 완공 직후 1회)
+        const openingEvents = next.stadiumSystem?.openingEvents ?? [];
+        for (const ev of openingEvents) {
+          if (ev.acknowledged) continue;
+          if (ev.teamId !== next.playerTeamId) continue;
+          const openKey = `new-stadium-open-${ev.stadiumId}`;
+          if (!played.has(openKey)) {
+            played.add(openKey);
+            const st = next.stadiumSystem?.stadiums[ev.stadiumId];
+            ev.acknowledged = true;
+            queued.push({
+              id: openKey,
+              type: 'NEW_STADIUM_OPENING',
+              season: ev.season,
+              teamId: ev.teamId,
+              stadiumName: ev.stadiumName,
+              stadiumType: st?.stadiumType ?? '신규 구장',
+              maxCapacity: st?.maxCapacity ?? 25000,
+              imagePath: ev.imagePath,
+              ownerSpeech: ev.ownerSpeech,
+              legendFirstPitch: `${ev.legendFirstPitchName} 레전드 시구`,
+              openedDate: ev.date,
+            });
           }
         }
 
@@ -3313,6 +3351,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
               onUpdateCareer={applyCareerUpdate}
               onNotify={handleNotify}
               onSelectPlayer={setSelectedPlayerId}
+            />
+          )}
+
+          {activeTab === 'stadium' && (
+            <StadiumManagementView
+              career={career}
+              onUpdateCareer={applyCareerUpdate}
+              onNotify={handleNotify}
             />
           )}
 

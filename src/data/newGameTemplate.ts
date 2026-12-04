@@ -5,6 +5,7 @@ import { syncFaCompetitionMarketInPlace } from '../engine/faCompetitionEngine';
 import { ensureFranchiseState } from '../engine/franchiseSystems';
 import { syncSeasonRookieEligibilityInPlace } from '../engine/kboAwardsEngine';
 import { ensureLeagueLifeStateInPlace } from '../engine/leagueLifeEngine';
+import { ensureStadiumSystemInPlace } from '../engine/stadiumManagementEngine';
 import { reconcileAllTeamsLineupPositionsInPlace } from '../engine/lineupValidationEngine';
 import { optimizeBattingLineup } from '../engine/lineupOptimizer';
 import { ensureGlobalPlayerRegistryInPlace } from '../engine/playerRegistry';
@@ -156,6 +157,7 @@ export function createNewCareer(params: {
   ensureAmateurAndOverseasStateInPlace(created);
   injectUndraftedUlsanPlayersIntoDraft(created, created.draftState);
   ensureLeagueLifeStateInPlace(created);
+  ensureStadiumSystemInPlace(created);
   sanitizePlayerAgeAndServiceYearsInPlace(created.players, 2027);
   sanitizeCareerOvrPotInPlace(created);
   syncSeasonRookieEligibilityInPlace(created);

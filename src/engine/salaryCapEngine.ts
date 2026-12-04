@@ -1,6 +1,7 @@
 import { isMilitaryServing } from './militaryEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { sanitizePlayerCareerStatsInPlace } from '../data/playerMetadata';
+import { ensureStadiumSystemInPlace } from './stadiumManagementEngine';
 import {
   CareerSave,
   ClubSalaryCapSeasonRecord,
@@ -520,8 +521,12 @@ export function migrateAndValidateCareerSave(
     }
   }
 
-  // Hydrate CompetitiveBalanceState safely
+  // Hydrate CompetitiveBalanceState & StadiumSystemState safely (기존 세이브 100% 무손실 마이그레이션)
   ensureCompetitiveBalanceState(target);
+  if (!target.stadiumSystem) {
+    migrated = true;
+  }
+  ensureStadiumSystemInPlace(target);
 
   // Verify finances numbers (preserve cashBalanceBillion === null for preserved master save!)
   if (target.finances) {

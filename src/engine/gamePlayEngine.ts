@@ -699,6 +699,15 @@ export interface RealisticGameSimInput {
   awayCoachEdge: { battingEdge: number; pitchingEdge: number };
   homeCoachEdge: { battingEdge: number; pitchingEdge: number };
   parkFactor: number;
+  stadiumParkFactors?: {
+    runs: number;
+    hits: number;
+    doubles: number;
+    triples: number;
+    hr: number;
+    hrLhb: number;
+    hrRhb: number;
+  };
   weather: GameWeather;
   envRunMult: number;
   envHrMult?: number;
@@ -749,6 +758,7 @@ export function simulateRealisticBaseballGame(
     awayCoachEdge,
     homeCoachEdge,
     parkFactor,
+    stadiumParkFactors,
     weather,
     envRunMult,
     envHrMult = 1.0,
@@ -775,6 +785,12 @@ export function simulateRealisticBaseballGame(
   let homeLosingPitcherId: string | null = null;
 
   const safePark = clamp(num(parkFactor, 1.0), 0.86, 1.16);
+  const pfRuns = clamp(num(stadiumParkFactors?.runs, safePark * 100) / 100, 0.88, 1.14);
+  const pfHits = clamp(num(stadiumParkFactors?.hits, 100) / 100, 0.90, 1.12);
+  const pfDoubles = clamp(num(stadiumParkFactors?.doubles, 100) / 100, 0.88, 1.14);
+  const pfTriples = clamp(num(stadiumParkFactors?.triples, 100) / 100, 0.85, 1.18);
+  const pfHrLhb = clamp(num(stadiumParkFactors?.hrLhb, stadiumParkFactors?.hr ?? safePark * 100) / 100, 0.86, 1.16);
+  const pfHrRhb = clamp(num(stadiumParkFactors?.hrRhb, stadiumParkFactors?.hr ?? safePark * 100) / 100, 0.86, 1.16);
   const safeEnv = clamp(num(envRunMult, 1.0) * num(ruleMods.runEnvMultiplier, 1.0), 0.94, 1.09);
   const safeHrMult = clamp(num(weather?.hrMult, 1.0) * num(envHrMult, 1.0), 0.85, 1.32);
   const weatherCtrlDelta = clamp(num(weather?.pitchControlDelta, 0), -4, 4);
@@ -1166,16 +1182,17 @@ export function simulateRealisticBaseballGame(
         0.224
       );
       const pHBP = clamp(0.012 + (68 - pSkill.control) * 0.00022, 0.005, 0.022);
-      // 3) 홈런(HR): 실제 KBO 2024~2026 분포 기반 (리그 1,200~1,380HR · 홈런왕 38~48HR · 주전 중장거리 타자 12~25HR)
+      // 3) 홈런(HR): 실제 KBO 2024~2026 분포 기반 + 구장 좌/우타자 홈런 파크팩터 반영 (선수 원능력치 미변경)
       const hrEdge = bSkill.hrPower - pSkill.hrPrevent + splitEdge * 0.3;
       const batterPowerScale = Math.pow(clamp((bSkill.hrPower - 45) / 34, 0.10, 2.08), 2.20);
       const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.011, 0.74, 1.52);
+      const batterHrParkMult = batterFacesAsLefty ? pfHrLhb : pfHrRhb;
       const pHR = clamp(
         0.0174 *
           batterPowerScale *
           pitcherHrSuppress *
           clamp(1 + hrEdge * 0.0075, 0.72, 1.58) *
-          safePark *
+          batterHrParkMult *
           safeHrMult *
           safeEnv,
         0.0010,
@@ -1185,7 +1202,7 @@ export function simulateRealisticBaseballGame(
       const nonBipTotal = pSO + pBB + pHBP + pHR;
       const bipProb = Math.max(0.25, 1 - nonBipTotal);
 
-      // 4) 인플레이 안타(BABIP): 타자 BABIP vs 투수 피안타 억제 + 수비 범위(내야/외야 땅볼비율 가중)
+      // 4) 인플레이 안타(BABIP): 타자 BABIP vs 투수 피안타 억제 + 수비 범위 + 구장 안타/득점 파크팩터 반영
       const gbShare = clamp(pSkill.groundballRate / 100, 0.30, 0.70);
       const weightedRangeDef =
         teamDefMetrics.infieldRange * gbShare + teamDefMetrics.outfieldRange * (1 - gbShare);
@@ -1193,7 +1210,7 @@ export function simulateRealisticBaseballGame(
         (0.317 +
           (bSkill.babip - pSkill.hitPrevent + splitEdge * 0.48) * 0.00210 -
           (weightedRangeDef - 64) * 0.00114) *
-          (0.95 + safePark * 0.05) *
+          (0.95 + (pfHits * 0.65 + pfRuns * 0.35) * 0.05) *
           (0.94 + safeEnv * 0.06),
         0.205,
         0.415
@@ -1378,16 +1395,16 @@ export function simulateRealisticBaseballGame(
         pitcherLine.PC += rng.int(2, 5);
 
         const doubleShare = clamp(
-          0.205 +
+          (0.205 +
             (bSkill.gapPower - 70) * 0.0031 +
             (bSkill.speed - 66) * 0.0008 +
-            (bSkill.baserunning - 66) * 0.0005 +
-            (safePark - 1) * 0.08,
+            (bSkill.baserunning - 66) * 0.0005) *
+            pfDoubles,
           0.095,
           0.395
         );
         const tripleShare = clamp(
-          0.017 + (bSkill.speed - 64) * 0.00085 + (bSkill.gapPower - 64) * 0.00045,
+          (0.017 + (bSkill.speed - 64) * 0.00085 + (bSkill.gapPower - 64) * 0.00045) * pfTriples,
           0.004,
           0.068
         );
