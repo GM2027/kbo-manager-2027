@@ -4328,6 +4328,13 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/HH/이원석.png",
     "teamFolder": "HH"
+  },
+  "KBO-PL-270990": {
+    "url": "/portraits/kbo/HH/이상혁.png?v=2027hh2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/HH/이상혁.png",
+    "teamFolder": "HH"
   }
 };
 
@@ -5486,5 +5493,7 @@ export const KBO_OFFICIAL_ID_TO_PORTRAIT_PID: Record<string, string> = {
   "한화-유로결": "KBO-PL-186817",
   "68700": "KBO-PL-486640",
   "2026-HH-37": "KBO-PL-486640",
-  "한화-이원석": "KBO-PL-486640"
+  "한화-이원석": "KBO-PL-486640",
+  "sangmu-real-한화-4": "KBO-PL-270990",
+  "한화-이상혁": "KBO-PL-270990"
 };
