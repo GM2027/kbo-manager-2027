@@ -826,7 +826,9 @@ export function settleStadiumGameAttendanceAndFinanceInPlace(
   const merchB = ((spectators * facEff.merchPerFanKrw) / 100_000_000) * 0.42;
   const adBoardFactor = 0.75 + (st.facilities.scoreboard.grade / 100) * 0.55;
   const advertisingB = (KBO_TEAMS[homeTeam].basePopularity / 80) * 0.065 * adBoardFactor;
-  const namingPerGameB = (st.namingRightsAnnualBillion ?? 0) / 72;
+  const isNamingActive =
+    !st.namingRightsEndSeason || career.season <= st.namingRightsEndSeason;
+  const namingPerGameB = isNamingActive ? (st.namingRightsAnnualBillion ?? 0) / 72 : 0;
   const otherOpsB =
     (st.stadiumType === '돔구장' || st.stadiumType === '개폐식돔' ? 0.048 : 0.018) *
     (st.facilityGrade / 80);
@@ -1116,10 +1118,26 @@ export function getExpansionProjectAvailability(
   if (!meta) return { allowed: false, reason: '알 수 없는 공사 항목입니다.' };
 
   const st = getTeamStadium(career, teamId);
-  const ops = career.stadiumSystem?.teamOps[teamId];
+  const sys = career.stadiumSystem;
+  const ops = sys?.teamOps[teamId];
 
   if (ops?.activeWorks.some((w) => w.kind === 'EXPANSION' && w.status === '진행중')) {
     return { allowed: false, reason: '현재 다른 구장 증축/리모델링 공사가 진행 중입니다.' };
+  }
+  const otherTeamExpansionOnSameStadium = sys
+    ? Object.values(sys.teamOps).some(
+        (otherOps) =>
+          otherOps.teamId !== teamId &&
+          otherOps.activeWorks.some(
+            (w) => w.kind === 'EXPANSION' && w.status === '진행중' && w.stadiumId === st.stadiumId
+          )
+      )
+    : false;
+  if (otherTeamExpansionOnSameStadium) {
+    return {
+      allowed: false,
+      reason: `공동 사용 구장(${st.name})에서 타 구단의 증축·리모델링 공사가 진행 중입니다.`,
+    };
   }
   if (meta.requiresExpandableSite && !st.canExpandSeats) {
     return { allowed: false, reason: `${st.name}은(는) 부지·구조 조건상 대규모 관중석 증축이 불가합니다.` };
@@ -1400,14 +1418,30 @@ export function saveNewStadiumDraft(
   };
 
   const econ = calculateNewStadiumEconomics(tid, mergedSpec);
-  const prevGrant = ops.draftNewStadiumProject?.municipalApproval?.grantBillion ?? round2(econ.totalCostBillion * 0.22);
+  const prevDraft = ops.draftNewStadiumProject;
+  const specMateriallyChanged = Boolean(
+    prevDraft &&
+      (prevDraft.spec.designId !== econ.sanitizedSpec.designId ||
+        prevDraft.spec.maxCapacity !== econ.sanitizedSpec.maxCapacity ||
+        prevDraft.spec.stadiumType !== econ.sanitizedSpec.stadiumType ||
+        prevDraft.spec.turfType !== econ.sanitizedSpec.turfType ||
+        prevDraft.spec.premiumSeatRatioPct !== econ.sanitizedSpec.premiumSeatRatioPct ||
+        prevDraft.spec.skyboxCount !== econ.sanitizedSpec.skyboxCount ||
+        prevDraft.spec.playerFacilityGrade !== econ.sanitizedSpec.playerFacilityGrade ||
+        prevDraft.spec.fanAmenityGrade !== econ.sanitizedSpec.fanAmenityGrade ||
+        prevDraft.spec.namingRightsAnnualBillion !== econ.sanitizedSpec.namingRightsAnnualBillion ||
+        prevDraft.totalCostBillion !== econ.totalCostBillion)
+  );
+  const preservedOwnerApproval = specMateriallyChanged ? undefined : prevDraft?.ownerApproval;
+  const preservedMunicipalApproval = specMateriallyChanged ? undefined : prevDraft?.municipalApproval;
+  const prevGrant = preservedMunicipalApproval?.grantBillion ?? round2(econ.totalCostBillion * 0.22);
   const availCash = next.finances.cashBalanceBillion ?? 35;
   const fundingPlan = buildDefaultFundingPlan(econ.totalCostBillion, prevGrant, availCash);
 
   const project: NewStadiumProject = {
-    id: ops.draftNewStadiumProject?.id ?? `new-stad-${tid}-${Date.now()}`,
+    id: prevDraft?.id ?? `new-stad-${tid}-${Date.now()}`,
     teamId: tid,
-    step: nextStep ?? ops.draftNewStadiumProject?.step ?? 'DESIGN',
+    step: specMateriallyChanged ? 'OWNER_APPROVAL' : (nextStep ?? prevDraft?.step ?? 'DESIGN'),
     isConfirmed: false,
     spec: econ.sanitizedSpec,
     totalCostBillion: econ.totalCostBillion,
@@ -1415,8 +1449,8 @@ export function saveNewStadiumDraft(
     estimatedAnnualRevenueBillion: econ.estimatedAnnualRevenueBillion,
     totalBuildDays: econ.totalBuildDays,
     elapsedDays: 0,
-    ownerApproval: ops.draftNewStadiumProject?.ownerApproval,
-    municipalApproval: ops.draftNewStadiumProject?.municipalApproval,
+    ownerApproval: preservedOwnerApproval,
+    municipalApproval: preservedMunicipalApproval,
     fundingPlan,
   };
 
@@ -1921,8 +1955,19 @@ export function advanceStadiumSystemOnDateInPlace(
               targetSt.facilities[fk].condition = clamp(targetSt.facilities[fk].condition + Math.round(boost * 1.2), 1, 100);
             }
             targetSt.aging = Math.max(0, targetSt.aging - meta.agingReduction);
-            targetSt.constructionSeatReduction = 0;
-            targetSt.temporaryVenueName = null;
+            // 동일 물리 구장에 남아 있는 다른 진행 중 공사가 있으면 해당 제한 유지
+            const remainingWorksOnStadium = Object.values(sys.teamOps).flatMap((o) =>
+              o.activeWorks.filter(
+                (w) => w.status === '진행중' && w.stadiumId === targetSt.stadiumId && w.id !== work.id
+              )
+            );
+            targetSt.constructionSeatReduction = remainingWorksOnStadium.reduce(
+              (mx, w) => Math.max(mx, w.seatReductionDuringWork ?? 0),
+              0
+            );
+            if (!remainingWorksOnStadium.some((w) => w.useTemporaryVenue)) {
+              targetSt.temporaryVenueName = null;
+            }
             recomputeStadiumCompositeScoresInPlace(targetSt);
 
             // 기존 customStadiums와도 수용 인원/파크팩터 동기화
@@ -2154,6 +2199,24 @@ export function processStadiumOffseasonRolloverInPlace(
 
   for (const st of Object.values(sys.stadiums)) {
     if (st.isRetired) continue;
+    // 명명권 계약 만료 점검 (만료 시즌 초과 시 기본 구장명 복원 및 연간 수익 0 처리)
+    if (st.namingRightsEndSeason && nextSeason > st.namingRightsEndSeason) {
+      const oldName = st.name;
+      st.namingSponsor = null;
+      st.namingRightsAnnualBillion = 0;
+      st.namingRightsEndSeason = undefined;
+      if (st.officialBaseName && st.name !== st.officialBaseName) {
+        st.name = st.officialBaseName;
+      }
+      sys.histories[st.stadiumId]?.namingRightsHistory.unshift({
+        date: `${nextSeason}-01-01`,
+        season: nextSeason,
+        oldName,
+        newName: st.name,
+        sponsorName: '계약 만료',
+        annualBillion: 0,
+      });
+    }
     st.aging = Math.min(100, Number((st.aging + 1.6).toFixed(1)));
     recomputeStadiumCompositeScoresInPlace(st);
   }

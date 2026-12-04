@@ -485,6 +485,7 @@ export function computeParkFactorsFromSpec(
   turfType: StadiumTurfType
 ): StadiumParkFactors {
   const clampPf = (v: number) => Math.round(Math.max(88, Math.min(114, v)));
+  const clampHrPf = (v: number) => Math.round(Math.max(85, Math.min(116, v)));
   const avgCorner = (dim.leftM + dim.rightM) / 2;
   const avgAlley = (dim.leftCenterM + dim.rightCenterM) / 2;
   const cf = dim.centerM;
@@ -498,12 +499,12 @@ export function computeParkFactorsFromSpec(
   const domeAdj = stadiumType === '돔구장' || stadiumType === '개폐식돔' ? -1.2 : 0;
   const turfHitAdj = turfType === '인조잔디' ? 1.8 : turfType === '하이브리드잔디' ? 0.8 : 0;
 
-  const hr = clampPf(100 + cornerDelta * 2.1 + alleyDelta * 1.1 + cfDelta * 0.7 + heightDelta * 2.4 + domeAdj);
+  const hr = clampHrPf(100 + cornerDelta * 2.1 + alleyDelta * 1.1 + cfDelta * 0.7 + heightDelta * 2.4 + domeAdj);
   // 좌타자는 우측/우중간 영향, 우타자는 좌측/좌중간 영향
-  const hrLhb = clampPf(
+  const hrLhb = clampHrPf(
     100 + (99 - dim.rightM) * 2.4 + (114 - dim.rightCenterM) * 1.2 + heightDelta * 2.6 + domeAdj
   );
-  const hrRhb = clampPf(
+  const hrRhb = clampHrPf(
     100 + (99 - dim.leftM) * 2.4 + (114 - dim.leftCenterM) * 1.2 + heightDelta * 2.6 + domeAdj
   );
   const doubles = clampPf(100 + (avgAlley - 114) * 0.75 + (cf - 122) * 0.35 + turfHitAdj + (fh - 3.0) * 1.2);

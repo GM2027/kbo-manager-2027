@@ -1725,7 +1725,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                       >
                         <option value="천연잔디">천연잔디</option>
                         <option value="인조잔디">인조잔디</option>
-                        <option value="하이브리드 잔디">하이브리드 잔디</option>
+                        <option value="하이브리드잔디">하이브리드 잔디</option>
                       </select>
                     </label>
                   </div>
@@ -1750,21 +1750,27 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                           value={customSpec.dimensions[key]}
                           onChange={(e) => {
                             const v = Number(e.target.value);
-                            setCustomSpec((p) => ({
-                              ...p,
-                              dimensions: {
-                                ...p.dimensions,
-                                [key]: v,
-                                leftCenterM:
-                                  key === 'leftM' || key === 'centerM'
-                                    ? Math.round((p.dimensions.leftM + p.dimensions.centerM) / 2 + 4)
-                                    : p.dimensions.leftCenterM,
-                                rightCenterM:
-                                  key === 'rightM' || key === 'centerM'
-                                    ? Math.round((p.dimensions.rightM + p.dimensions.centerM) / 2 + 4)
-                                    : p.dimensions.rightCenterM,
-                              },
-                            }));
+                            if (!Number.isFinite(v)) return;
+                            setCustomSpec((p) => {
+                              const nextLeft = key === 'leftM' ? v : p.dimensions.leftM;
+                              const nextCenter = key === 'centerM' ? v : p.dimensions.centerM;
+                              const nextRight = key === 'rightM' ? v : p.dimensions.rightM;
+                              return {
+                                ...p,
+                                dimensions: {
+                                  ...p.dimensions,
+                                  [key]: v,
+                                  leftCenterM:
+                                    key === 'leftM' || key === 'centerM'
+                                      ? Math.round((nextLeft + nextCenter) / 2 + 4)
+                                      : p.dimensions.leftCenterM,
+                                  rightCenterM:
+                                    key === 'rightM' || key === 'centerM'
+                                      ? Math.round((nextRight + nextCenter) / 2 + 4)
+                                      : p.dimensions.rightCenterM,
+                                },
+                              };
+                            });
                           }}
                           className="w-full px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-stats"
                         />

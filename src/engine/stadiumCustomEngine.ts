@@ -16,7 +16,7 @@ import {
 } from '../types/kbo';
 import { getCareerCurrentIsoDate } from './ageEngine';
 import { pushNews } from './franchiseSystems';
-import { ensureStadiumSystemInPlace } from './stadiumManagementEngine';
+import { ensureStadiumSystemInPlace, getStadiumEffectiveCapacity } from './stadiumManagementEngine';
 
 export interface StadiumFencePreset {
   profile: StadiumFenceProfile;
@@ -73,10 +73,10 @@ export const STADIUM_FENCE_PRESETS: StadiumFencePreset[] = [
 export const DOME_STADIUM_BUILD_COST_BILLION = 45.0;
 
 function inferDefaultFenceProfile(parkFactor: number): StadiumFenceProfile {
-  if (parkFactor <= 0.92) return '극단투수친화';
+  if (parkFactor <= 0.93) return '극단투수친화';
   if (parkFactor <= 0.97) return '투수친화';
-  if (parkFactor >= 1.10) return '극단타자친화';
-  if (parkFactor >= 1.04) return '타자친화';
+  if (parkFactor >= 1.07) return '극단타자친화';
+  if (parkFactor >= 1.03) return '타자친화';
   return '표준';
 }
 
@@ -93,9 +93,7 @@ export function getEffectiveTeamStadium(
   const st = ops ? sys?.stadiums?.[ops.currentStadiumId] : undefined;
   if (st) {
     const isDome = st.stadiumType === '돔구장' || st.stadiumType === '개폐식돔';
-    const effectiveCap = st.temporaryVenueName
-      ? Math.max(8000, Math.min(18000, Math.round(st.maxCapacity * 0.72)))
-      : Math.max(5000, st.maxCapacity - (st.constructionSeatReduction ?? 0));
+    const effectiveCap = getStadiumEffectiveCapacity(st);
     const pf = Number((st.parkFactors.runs / 100).toFixed(3));
     return {
       stadiumName: st.temporaryVenueName ? st.temporaryVenueName : st.name,
@@ -172,22 +170,15 @@ export function remodelHomeStadiumFence(
   const st = ops ? sys.stadiums[ops.currentStadiumId] : undefined;
   if (st) {
     const dimPresetMap: Record<StadiumFenceProfile, StadiumDimensions> = {
-      극단투수친화: { leftM: 103, leftCenterM: 120, centerM: 126, rightCenterM: 120, rightM: 103, fenceHeightM: 4.5 },
-      투수친화: { leftM: 101, leftCenterM: 117, centerM: 124, rightCenterM: 117, rightM: 101, fenceHeightM: 3.6 },
-      표준: { leftM: 99, leftCenterM: 115, centerM: 122, rightCenterM: 115, rightM: 99, fenceHeightM: 3.0 },
-      타자친화: { leftM: 97, leftCenterM: 111, centerM: 120, rightCenterM: 111, rightM: 97, fenceHeightM: 2.5 },
-      극단타자친화: { leftM: 95, leftCenterM: 108, centerM: 118, rightCenterM: 108, rightM: 95, fenceHeightM: 2.2 },
+      극단투수친화: { leftM: 105, leftCenterM: 118, centerM: 126, rightCenterM: 118, rightM: 105, fenceHeightM: 5.0 },
+      투수친화: { leftM: 102, leftCenterM: 116, centerM: 124, rightCenterM: 116, rightM: 102, fenceHeightM: 3.8 },
+      표준: { leftM: 99, leftCenterM: 114, centerM: 122, rightCenterM: 114, rightM: 99, fenceHeightM: 3.0 },
+      타자친화: { leftM: 97, leftCenterM: 112, centerM: 120, rightCenterM: 112, rightM: 97, fenceHeightM: 2.6 },
+      극단타자친화: { leftM: 94, leftCenterM: 108, centerM: 118, rightCenterM: 108, rightM: 94, fenceHeightM: 2.0 },
     };
     st.dimensions = { ...dimPresetMap[preset.profile] };
-    const computedPf = computeParkFactorsFromSpec(st.dimensions, st.stadiumType, st.turfType);
-    const targetRunsPf = Math.round(preset.parkFactor * 100);
-    st.parkFactors = {
-      ...computedPf,
-      runs: targetRunsPf,
-      hr: Math.max(86, Math.min(116, Math.round(computedPf.hr * 0.5 + targetRunsPf * 0.5))),
-      hrLhb: Math.max(86, Math.min(116, Math.round(computedPf.hrLhb * 0.5 + targetRunsPf * 0.5))),
-      hrRhb: Math.max(86, Math.min(116, Math.round(computedPf.hrRhb * 0.5 + targetRunsPf * 0.5))),
-    };
+    st.parkFactors = computeParkFactorsFromSpec(st.dimensions, st.stadiumType, st.turfType);
+    next.customStadiums[tid].parkFactor = Number((st.parkFactors.runs / 100).toFixed(2));
     ops.seasonFinance.expense.expansionRemodelBillion = Number(
       (ops.seasonFinance.expense.expansionRemodelBillion + preset.costBillion).toFixed(2)
     );

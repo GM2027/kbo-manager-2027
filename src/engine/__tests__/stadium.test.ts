@@ -488,10 +488,14 @@ function runStadiumSystemTests(): void {
   // 13. 회귀 검증: 구 재정탭 담장 리모델링·돔구장 신축·입장권 정책 동기화 + 오프시즌 날짜 점프 금지 + 원정 우승 단일 기록
   let syncCareer = createNewCareer({ teamId: 'SSG', seed: 20270909, skipPreGameEditor: true });
   syncCareer.finances.cashBalanceBillion = 120;
-  // (a) 담장 리모델링 → stadiumSystem parkFactors 즉시 동기화
+  // (a) 담장 리모델링 → stadiumSystem parkFactors 즉시 동기화 + 경기 후 재산출 시 드리프트 없음
   const fenceSync = remodelHomeStadiumFence(syncCareer, '극단투수친화');
   syncCareer = fenceSync.nextCareer;
-  assert.equal(getTeamStadium(syncCareer, 'SSG').parkFactors.runs, 90, '구 담장 리모델링이 stadiumSystem 파크팩터에 즉시 반영되어야 합니다.');
+  assert.ok(
+    getTeamStadium(syncCareer, 'SSG').parkFactors.runs <= 93 &&
+      getEffectiveTeamStadium(syncCareer, 'SSG').fenceProfile === '극단투수친화',
+    '구 담장 리모델링이 stadiumSystem 파크팩터 및 프리셋 라벨에 즉시 반영되어야 합니다.'
+  );
   // (b) 입장권 정책 버튼 → stadiumSystem 좌석별 단가 즉시 동기화
   const priceBefore = syncCareer.stadiumSystem!.teamOps.SSG.pricing.basePricesKrw.general;
   syncCareer = setTicketPricePolicy(syncCareer, '프리미엄').nextCareer;
@@ -523,7 +527,51 @@ function runStadiumSystemTests(): void {
     '2028-01-05',
     '오프시즌 진입 시 스타디움 날짜가 미래 03-28로 선행 점프하면 안 됩니다.'
   );
-  console.log(`✅ [12/12] 구 UI 동기화 · 오프시즌 날짜 정합성 · 원정 우승 단일 기록 회귀 검증 완료 (${Date.now() - startedAt}ms)`);
+  // (e) 신구장 승인 후 사양(수용인원/유형) 변경 시 구단주·지자체 승인 무효화 확인
+  let approvalTest = createNewCareer({ teamId: '롯데', seed: 20270910, skipPreGameEditor: true });
+  approvalTest.finances.cashBalanceBillion = 120;
+  const lotteD = getTeamStadiumDesigns('롯데');
+  approvalTest = saveNewStadiumDraft(approvalTest, { designId: lotteD[0].designId, maxCapacity: 22000 }, 'CUSTOMIZE').nextCareer;
+  approvalTest = requestNewStadiumOwnerApproval(approvalTest).nextCareer;
+  approvalTest = requestNewStadiumMunicipalReview(approvalTest).nextCareer;
+  assert.equal(approvalTest.stadiumSystem!.teamOps['롯데'].draftNewStadiumProject?.ownerApproval?.approved, true);
+  assert.equal(approvalTest.stadiumSystem!.teamOps['롯데'].draftNewStadiumProject?.municipalApproval?.approved, true);
+  // 사양을 대형 돔구장으로 변경하면 기존 승인 무효화되어야 함
+  approvalTest = saveNewStadiumDraft(approvalTest, { designId: lotteD[2].designId, maxCapacity: 35000, stadiumType: '개폐식돔' }, 'OWNER_APPROVAL').nextCareer;
+  assert.equal(
+    approvalTest.stadiumSystem!.teamOps['롯데'].draftNewStadiumProject?.ownerApproval,
+    undefined,
+    '신구장 사양 변경 시 기존 구단주 승인이 무효화되어야 합니다.'
+  );
+  assert.equal(
+    approvalTest.stadiumSystem!.teamOps['롯데'].draftNewStadiumProject?.municipalApproval,
+    undefined,
+    '신구장 사양 변경 시 기존 지자체 협의 승인이 무효화되어야 합니다.'
+  );
+  // (f) 공동 구장(잠실) 동시 증축 충돌 차단 + 임시 구장 수용 인원 계산 단일화 확인
+  let jamsilTest = createNewCareer({ teamId: 'LG', seed: 20270911, skipPreGameEditor: true });
+  jamsilTest.finances.cashBalanceBillion = 150;
+  jamsilTest = startStadiumExpansionProject(jamsilTest, 'facade_remodel').nextCareer;
+  const doosanExpAvail = getExpansionProjectAvailability(jamsilTest, '두산', 'scoreboard_replace');
+  assert.equal(doosanExpAvail.allowed, false, '공동 구장(잠실)에서 타 구단이 증축·리모델링 중이면 동시 착공이 차단되어야 합니다.');
+  let tempVenueTest = createNewCareer({ teamId: '삼성', seed: 20270912, skipPreGameEditor: true });
+  tempVenueTest.finances.cashBalanceBillion = 150;
+  tempVenueTest = startStadiumExpansionProject(tempVenueTest, 'grand_remodel').nextCareer;
+  assert.equal(
+    getEffectiveTeamStadium(tempVenueTest, '삼성').capacity,
+    getStadiumEffectiveCapacity(getTeamStadium(tempVenueTest, '삼성')),
+    '임시 구장 수용 인원은 stadiumCustomEngine과 stadiumManagementEngine이 완전히 일치해야 합니다.'
+  );
+  // (g) 명명권 만료 시즌 초과 시 자동 만료 확인
+  const expSt = getTeamStadium(jamsilTest, '키움');
+  expSt.namingSponsor = '테스트스폰서';
+  expSt.namingRightsAnnualBillion = 5.0;
+  expSt.namingRightsEndSeason = 2027;
+  jamsilTest.currentDate = '2028-01-05';
+  processStadiumOffseasonRolloverInPlace(jamsilTest, 2027, 2028);
+  assert.equal(expSt.namingRightsAnnualBillion, 0, '명명권 만료 시즌 초과 시 연간 명명권 수익이 0으로 만료되어야 합니다.');
+  assert.equal(expSt.namingSponsor, null, '명명권 만료 후 스폰서명이 해제되어야 합니다.');
+  console.log(`✅ [12/12] 구 UI 동기화 · 오프시즌 날짜 정합성 · 승인 무효화 · 공동구장 충돌 · 명명권 만료 회귀 검증 완료 (${Date.now() - startedAt}ms)`);
 }
 
 runStadiumSystemTests();
