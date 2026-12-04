@@ -4608,6 +4608,118 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/OB/정현우.png",
     "teamFolder": "OB"
+  },
+  "KBO-PL-322761": {
+    "url": "/portraits/kbo/SSG/최준우.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/최준우.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-268949": {
+    "url": "/portraits/kbo/SSG/임근우.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/임근우.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-665516": {
+    "url": "/portraits/kbo/SSG/현원회.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/현원회.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-154938": {
+    "url": "/portraits/kbo/SSG/문상준.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/문상준.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-251288": {
+    "url": "/portraits/kbo/SSG/신범수.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/신범수.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-754278": {
+    "url": "/portraits/kbo/SSG/채현우.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/채현우.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-164992": {
+    "url": "/portraits/kbo/SSG/김요셉.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/김요셉.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-887401": {
+    "url": "/portraits/kbo/SSG/김민준(2004).png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/김민준(2004).png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-123538": {
+    "url": "/portraits/kbo/SSG/최윤석.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/최윤석.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-383219": {
+    "url": "/portraits/kbo/SSG/이승민.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/이승민.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-872066": {
+    "url": "/portraits/kbo/SSG/이윤성.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/이윤성.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-612867": {
+    "url": "/portraits/kbo/SSG/곽도현.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/곽도현.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-882549": {
+    "url": "/portraits/kbo/SSG/용석민.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/용석민.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-872496": {
+    "url": "/portraits/kbo/SSG/신형승.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/신형승.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-912607": {
+    "url": "/portraits/kbo/SSG/장재율.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/장재율.png",
+    "teamFolder": "SSG"
+  },
+  "KBO-PL-416161": {
+    "url": "/portraits/kbo/SSG/천범석.png?v=2027ssg2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/천범석.png",
+    "teamFolder": "SSG"
   }
 };
 
@@ -5831,5 +5943,31 @@ export const KBO_OFFICIAL_ID_TO_PORTRAIT_PID: Record<string, string> = {
   "sangmu-real-LG-14": "KBO-PL-748383",
   "2026-OB-26": "KBO-PL-427267",
   "53204": "KBO-PL-427267",
-  "D2027-022": "KBO-PL-150276"
+  "D2027-022": "KBO-PL-150276",
+  "v15-0191": "KBO-PL-322761",
+  "68868": "KBO-PL-322761",
+  "2026-SSG-63": "KBO-PL-268949",
+  "52807": "KBO-PL-268949",
+  "v15-0177": "KBO-PL-665516",
+  "50840": "KBO-PL-665516",
+  "2026-SSG-53": "KBO-PL-154938",
+  "50007": "KBO-PL-154938",
+  "2026-SSG-25": "KBO-PL-251288",
+  "66662": "KBO-PL-251288",
+  "2026-SSG-15": "KBO-PL-754278",
+  "69804": "KBO-PL-754278",
+  "2026-SSG-46": "KBO-PL-164992",
+  "56846": "KBO-PL-164992",
+  "2026-SSG-5": "KBO-PL-887401",
+  "53893": "KBO-PL-887401",
+  "2026-SSG-65": "KBO-PL-123538",
+  "55894": "KBO-PL-123538",
+  "2026-SSG-9": "KBO-PL-383219",
+  "54806": "KBO-PL-383219",
+  "D2027-008": "KBO-PL-872066",
+  "D2027-018": "KBO-PL-612867",
+  "D2027-028": "KBO-PL-882549",
+  "D2027-038": "KBO-PL-872496",
+  "2026-SSG-49": "KBO-PL-912607",
+  "v15-0152": "KBO-PL-416161"
 };
