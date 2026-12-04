@@ -4461,6 +4461,48 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/HH/김우성.png",
     "teamFolder": "HH"
+  },
+  "KBO-PL-926889": {
+    "url": "/portraits/kbo/KT/강민성.png?v=2027kt2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KT/강민성.png",
+    "teamFolder": "KT"
+  },
+  "KBO-PL-145379": {
+    "url": "/portraits/kbo/KT/이승원.png?v=2027kt2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KT/이승원.png",
+    "teamFolder": "KT"
+  },
+  "KBO-PL-489261": {
+    "url": "/portraits/kbo/KT/김건휘.png?v=2027kt2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KT/김건휘.png",
+    "teamFolder": "KT"
+  },
+  "KBO-PL-777624": {
+    "url": "/portraits/kbo/KT/김지율.png?v=2027kt2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KT/김지율.png",
+    "teamFolder": "KT"
+  },
+  "KBO-PL-164828": {
+    "url": "/portraits/kbo/KT/김동영.png?v=2027kt2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KT/김동영.png",
+    "teamFolder": "KT"
+  },
+  "KBO-PL-802054": {
+    "url": "/portraits/kbo/KT/최민상.png?v=2027kt2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KT/최민상.png",
+    "teamFolder": "KT"
   }
 };
 
@@ -5656,5 +5698,12 @@ export const KBO_OFFICIAL_ID_TO_PORTRAIT_PID: Record<string, string> = {
   "한화-권현규": "KBO-PL-654703",
   "v15-0081": "KBO-PL-310398",
   "한화-양수호": "KBO-PL-310398",
-  "D2027-059": "KBO-PL-717506"
+  "D2027-059": "KBO-PL-717506",
+  "2026-KT-5": "KBO-PL-926889",
+  "69064": "KBO-PL-926889",
+  "D2027-005": "KBO-PL-145379",
+  "2026-KT-97": "KBO-PL-489261",
+  "D2027-025": "KBO-PL-777624",
+  "D2027-045": "KBO-PL-164828",
+  "D2027-035": "KBO-PL-802054"
 };
