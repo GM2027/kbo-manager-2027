@@ -9,7 +9,7 @@ import {
   TeamId,
 } from '../types/kbo';
 import { SeededRng } from './rng';
-import { calcERA } from './stats';
+import { calcERA, isTwoWayAutoDual } from './stats';
 
 export type BullpenRoleType =
   | '마무리'
@@ -281,7 +281,7 @@ export function isPitcherEligibleForGame(
   isPostseason: boolean,
   isOnNationalDuty: (p: Player) => boolean
 ): boolean {
-  if (p.role !== '투수') return false;
+  if (p.role !== '투수' && !isTwoWayAutoDual(p)) return false;
   if (p.injury) return false;
   if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === 'FA' || p.rosterTier === '제외후보') {
     return false;
@@ -318,7 +318,7 @@ export function buildRealisticPitchingPlan(
       isPitcherEligibleForGame(career, p, isPostseason, isOnNationalDuty)
   );
 
-  // Regular season: 5-man rotation, minimum 4 days rest preferred
+  // Regular season: 5-man rotation (6-man when an Ohtani-style auto two-way starter is active), minimum 4 days rest preferred
   // Postseason: 3~4-man rotation (top 4 starters), minimum 3 days rest allowed
   const rawRotation = tState.rotationOrder
     .map((id) => career.players[id])
@@ -327,9 +327,24 @@ export function buildRealisticPitchingPlan(
         Boolean(p && p.rosterTier === '1군' && isPitcherEligibleForGame(career, p, isPostseason, isOnNationalDuty))
     );
 
+  // 오타니식 자동 동시 투타겸업(AUTO_DUAL) 1군 선발 가능 선수 자동 로테이션 포함 (타자 롤로 등록돼 있어도 선발 등판)
+  const rawRotIds = new Set(rawRotation.map((p) => p.id));
+  const autoDualStarters = eligibleFirstTeam.filter(
+    (p) =>
+      isTwoWayAutoDual(p) &&
+      !rawRotIds.has(p.id) &&
+      (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP' || p.pitchRole === '선발') &&
+      (teamId === career.playerTeamId || p.ability >= 66)
+  );
+  for (const twp of autoDualStarters) {
+    rawRotation.push(twp);
+    rawRotIds.add(twp.id);
+  }
+
+  const maxRegularRotation = rawRotation.some((p) => isTwoWayAutoDual(p)) ? 6 : 5;
   const effectiveRotation = isPostseason
     ? rawRotation.slice(0, Math.min(4, Math.max(3, rawRotation.length)))
-    : rawRotation.slice(0, 5);
+    : rawRotation.slice(0, maxRegularRotation);
 
   const minStarterRestDays = isPostseason ? 3 : 4;
 
@@ -505,6 +520,8 @@ export function buildRealisticPitchingPlan(
   }
 
   // Build available bullpen pool (정규시즌 3연투·과피로 불펜 보호: 2연투 이상이거나 피로 44+ 투수는 가용 인원 충분 시 휴식 부여)
+  // 오타니식 자동 동시 투타겸업 선발 자원은 비등판일 불펜 무작위 소모 방지
+  const effectiveRotIds = new Set(effectiveRotation.map((p) => p.id));
   const rawBullpenPool = tState.bullpenOrder
     .map((id) => career.players[id])
     .filter(
@@ -512,6 +529,8 @@ export function buildRealisticPitchingPlan(
         Boolean(
           p &&
             p.id !== starter!.id &&
+            !effectiveRotIds.has(p.id) &&
+            !(isTwoWayAutoDual(p) && (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP')) &&
             p.rosterTier === '1군' &&
             (isPostseason || p.gameDayActive) &&
             isPitcherEligibleForGame(career, p, isPostseason, isOnNationalDuty)
@@ -1407,7 +1426,7 @@ export function updatePitcherWorkloadAfterGameInPlace(
 
   for (const p of Object.values(career.players)) {
     const line = pitchedMap.get(p.id);
-    if (!line && (p.teamId !== teamId || p.role !== '투수' || p.rosterTier !== '1군')) continue;
+    if (!line && (p.teamId !== teamId || (p.role !== '투수' && !isTwoWayAutoDual(p)) || p.rosterTier !== '1군')) continue;
     if (line) {
       const prevDate = p.lastPitchedDate;
       const dayGap = diffCalendarDays(prevDate, date);
@@ -1467,7 +1486,7 @@ export function applyOffDayPitcherRecoveryInPlace(
 ): void {
   if (offDaysCount <= 0) return;
   for (const p of Object.values(career.players)) {
-    if (p.role !== '투수' || p.rosterTier !== '1군') continue;
+    if ((p.role !== '투수' && !isTwoWayAutoDual(p)) || p.rosterTier !== '1군') continue;
     p.consecutivePitchDays = 0;
     p.fatigue = Math.max(0, p.fatigue - offDaysCount * 14);
   }

@@ -140,6 +140,7 @@ import {
   emptyBatterStats,
   emptyPitcherStats,
   formatIP,
+  isTwoWayAutoDual,
 } from './stats';
 
 function cloneCareer(career: CareerSave): CareerSave {
@@ -1168,7 +1169,7 @@ function buildBatterPlanFromLockedSlots(
     if (
       !p ||
       p.teamId !== teamId ||
-      p.role !== '타자' ||
+      (p.role !== '타자' && !isTwoWayAutoDual(p)) ||
       p.injury ||
       !canPlayerAppearInFirstTeam(p) ||
       isOnNationalDuty(p) ||
@@ -1222,7 +1223,7 @@ function applyLockedStarterOverride(
   if (
     !lockedSp ||
     lockedSp.teamId !== teamId ||
-    lockedSp.role !== '투수' ||
+    (lockedSp.role !== '투수' && !isTwoWayAutoDual(lockedSp)) ||
     lockedSp.injury ||
     lockedSp.rosterTier === '은퇴' ||
     lockedSp.rosterTier === '해외이적' ||
@@ -1364,6 +1365,7 @@ function simulateSingleGame(
       {
         isPostseason,
         isDoubleheaderGame2,
+        ownStarter: awayPitchPlan.starter,
         isOnNationalDuty: onNtDutyForGame,
         getPerfDelta: (p) =>
           computePlayerGameDayPerformanceDelta(
@@ -1388,6 +1390,7 @@ function simulateSingleGame(
       {
         isPostseason,
         isDoubleheaderGame2,
+        ownStarter: homePitchPlan.starter,
         isOnNationalDuty: onNtDutyForGame,
         getPerfDelta: (p) =>
           computePlayerGameDayPerformanceDelta(
@@ -1633,19 +1636,35 @@ function simulateSingleGame(
     homeBatBox.subNotes.unshift(`9회말+ 끝내기 승리 (${homeTeam} ${homeRuns}:${awayRuns} ${awayTeam})`);
   }
 
-  // Accumulate stats into career players
+  // Accumulate stats into career players (투타겸업 선수는 주 역할 stats와 보조 역할 twoWayAltStats에 양면 동시 누적!)
   const accumulateBatter = (line: BoxscoreBatterLine) => {
     const p = career.players[line.playerId];
     if (!p) return;
-    if (isPostseason && (!p.postseasonStats || !('AB' in p.postseasonStats))) {
-      p.postseasonStats = emptyBatterStats(false);
+    const useAltForBat = Boolean(p.isTwoWay && p.role === '투수');
+    let target: BatterStats;
+    if (useAltForBat) {
+      if (isPostseason) {
+        if (!p.twoWayAltPostseasonStats || !('AB' in p.twoWayAltPostseasonStats)) {
+          p.twoWayAltPostseasonStats = emptyBatterStats(false);
+        }
+        target = p.twoWayAltPostseasonStats as BatterStats;
+      } else {
+        if (!p.twoWayAltStats || !('AB' in p.twoWayAltStats)) {
+          p.twoWayAltStats = emptyBatterStats(false);
+        }
+        target = p.twoWayAltStats as BatterStats;
+      }
+    } else {
+      if (isPostseason && (!p.postseasonStats || !('AB' in p.postseasonStats))) {
+        p.postseasonStats = emptyBatterStats(false);
+      }
+      if (!isPostseason && (!p.stats || !('AB' in p.stats))) {
+        p.stats = emptyBatterStats(false);
+      }
+      target = isPostseason
+        ? (p.postseasonStats as BatterStats)
+        : (p.stats as BatterStats);
     }
-    if (!isPostseason && (!p.stats || !('AB' in p.stats))) {
-      p.stats = emptyBatterStats(false);
-    }
-    const target = isPostseason
-      ? (p.postseasonStats as BatterStats)
-      : (p.stats as BatterStats);
 
     if (target.isPartial && target.PA === null) {
       // Preserve partial historical marker; accumulate confirmed HR/RBI & post-R9 detailed counters cleanly
@@ -1696,15 +1715,31 @@ function simulateSingleGame(
   const accumulatePitcher = (line: BoxscorePitcherLine) => {
     const p = career.players[line.playerId];
     if (!p) return;
-    if (isPostseason && (!p.postseasonStats || !('outs' in p.postseasonStats))) {
-      p.postseasonStats = emptyPitcherStats(false);
+    const useAltForPitch = Boolean(p.isTwoWay && p.role === '타자');
+    let target: PitcherStats;
+    if (useAltForPitch) {
+      if (isPostseason) {
+        if (!p.twoWayAltPostseasonStats || !('outs' in p.twoWayAltPostseasonStats)) {
+          p.twoWayAltPostseasonStats = emptyPitcherStats(false);
+        }
+        target = p.twoWayAltPostseasonStats as PitcherStats;
+      } else {
+        if (!p.twoWayAltStats || !('outs' in p.twoWayAltStats)) {
+          p.twoWayAltStats = emptyPitcherStats(false);
+        }
+        target = p.twoWayAltStats as PitcherStats;
+      }
+    } else {
+      if (isPostseason && (!p.postseasonStats || !('outs' in p.postseasonStats))) {
+        p.postseasonStats = emptyPitcherStats(false);
+      }
+      if (!isPostseason && (!p.stats || !('outs' in p.stats))) {
+        p.stats = emptyPitcherStats(false);
+      }
+      target = isPostseason
+        ? (p.postseasonStats as PitcherStats)
+        : (p.stats as PitcherStats);
     }
-    if (!isPostseason && (!p.stats || !('outs' in p.stats))) {
-      p.stats = emptyPitcherStats(false);
-    }
-    const target = isPostseason
-      ? (p.postseasonStats as PitcherStats)
-      : (p.stats as PitcherStats);
 
     target.G = (target.G ?? 0) + 1;
     target.GS = (target.GS ?? 0) + line.GS;
@@ -1748,7 +1783,7 @@ function simulateSingleGame(
   // 경기 출전 포지션별 반복 출전 수비 숙련도 성장 반영 (주/보조/신규 포지션 출전 모두 추적)
   for (const line of [...awayBatBox.lines, ...homeBatBox.lines]) {
     const bp = career.players[line.playerId];
-    if (bp && bp.role === '타자' && line.position) {
+    if (bp && (bp.role === '타자' || bp.isTwoWay) && line.position) {
       recordPositionAppearanceAndGrowProficiencyInPlace(bp, line.position as Player['position'], !line.isSubstitute);
     }
   }
@@ -1817,12 +1852,18 @@ function simulateSingleGame(
     });
   }
 
-  const participants = [
+  const participantMap = new Map<string, Player>();
+  for (const pl of [
     ...awayBatBox.lines.map((l) => career.players[l.playerId]),
     ...homeBatBox.lines.map((l) => career.players[l.playerId]),
     ...awayPitchLines.map((l) => career.players[l.playerId]),
     ...homePitchLines.map((l) => career.players[l.playerId]),
-  ].filter(Boolean);
+  ]) {
+    if (pl && !participantMap.has(pl.id)) {
+      participantMap.set(pl.id, pl);
+    }
+  }
+  const participants = Array.from(participantMap.values());
 
   const medicalLevel = career.finances.investments?.medicalLevel ?? 1;
   const medicalFactor = Math.max(0.45, 1 - (medicalLevel - 1) * 0.12);
@@ -1929,7 +1970,11 @@ function simulateSingleGame(
   }
 
   // Real in-game tactical substitutions (PH/PR/DEF/INJ) & lineup rotation logs + rivalry/rainout markers (#16, #22)
-  const subNotes: string[] = [...awayBatBox.subNotes, ...homeBatBox.subNotes].slice(0, 8);
+  const ohtaniNotes = [
+    ...awayBatPlan.rotationNotes.filter((n) => n.includes('오타니 룰')),
+    ...homeBatPlan.rotationNotes.filter((n) => n.includes('오타니 룰')),
+  ];
+  const subNotes: string[] = [...ohtaniNotes, ...awayBatBox.subNotes, ...homeBatBox.subNotes].slice(0, 8);
   const extraInnings = awayTotalInnings > 9 ? awayTotalInnings : undefined;
   const isRivalryGame = Boolean(rivalryProfile);
   if (rivalryProfile) {

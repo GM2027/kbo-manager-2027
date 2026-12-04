@@ -16,7 +16,7 @@ import {
 import { reconcileGameStarterPositionsInPlace } from './lineupValidationEngine';
 import { optimizeOrderForFixedNineStarters } from './lineupOptimizer';
 import { SeededRng } from './rng';
-import { calcAVG, calcOPS } from './stats';
+import { calcAVG, calcOPS, isTwoWayAutoDual } from './stats';
 
 export type BatterSubRole = '대타' | '대주자' | '대수비' | '부상교체';
 
@@ -267,12 +267,150 @@ function isBatterEligibleForGame(
   isPostseason: boolean,
   isOnNationalDuty: (p: Player) => boolean
 ): boolean {
-  if (p.role !== '타자') return false;
+  if (p.role !== '타자' && !isTwoWayAutoDual(p)) return false;
   if (!canPlayerAppearInFirstTeam(p)) return false;
   if (p.injury) return false;
   if (isOnNationalDuty(p)) return false;
   if (isPostseason && p.postseasonIneligibleSeason === career.season) return false;
   return true;
+}
+
+/**
+ * 오타니식 자동 동시 투타겸업(AUTO_DUAL) 라인업 적용 (선발 등판일 SP+DH 오타니 룰 · 비등판일 DH/외야 자동 출전)
+ */
+export function applyOhtaniTwoWayLineupRuleInPlace(
+  career: CareerSave,
+  teamId: TeamId,
+  starters: GameStarterSlot[],
+  benchPool: Player[],
+  ownStarter: Player | undefined,
+  rotationNotes: string[],
+  options: {
+    isPostseason: boolean;
+    isOnNationalDuty: (p: Player) => boolean;
+  }
+): void {
+  if (starters.length === 0) return;
+  const { isPostseason, isOnNationalDuty } = options;
+  const isUserTeam = teamId === career.playerTeamId;
+
+  const autoDualCandidates = Object.values(career.players)
+    .filter(
+      (p) =>
+        p.teamId === teamId &&
+        p.rosterTier === '1군' &&
+        isTwoWayAutoDual(p) &&
+        isBatterEligibleForGame(career, p, isPostseason, isOnNationalDuty)
+    )
+    .sort((a, b) => {
+      const aStarts = ownStarter?.id === a.id ? 1 : 0;
+      const bStarts = ownStarter?.id === b.id ? 1 : 0;
+      return bStarts - aStarts || b.ability - a.ability;
+    });
+
+  for (const twp of autoDualCandidates) {
+    const isPitchingToday = ownStarter?.id === twp.id;
+    const existingIdx = starters.findIndex((s) => s.player.id === twp.id);
+
+    if (isPitchingToday) {
+      // [오타니 룰] 당일 선발 투수는 반드시 지명타자(DH)로 타선에 동시 출전 (강판 후에도 DH 잔류)
+      if (existingIdx >= 0) {
+        const prevPos = starters[existingIdx].position;
+        if (prevPos !== 'DH') {
+          const curDhIdx = starters.findIndex((s, i) => i !== existingIdx && s.position === 'DH');
+          if (curDhIdx >= 0) {
+            starters[curDhIdx] = {
+              ...starters[curDhIdx],
+              position: prevPos,
+            };
+          }
+          starters[existingIdx] = {
+            ...starters[existingIdx],
+            position: 'DH',
+            rotationReason: '⚡ 오타니 룰 (선발 투수 겸 지명타자)',
+          };
+        } else {
+          starters[existingIdx] = {
+            ...starters[existingIdx],
+            rotationReason: '⚡ 오타니 룰 (선발 투수 겸 지명타자)',
+          };
+        }
+        rotationNotes.push(
+          `⚡ 오타니 룰 발동: ${KBO_TEAMS[teamId].shortName} ${twp.name}, 선발 투수(SP) 겸 ${existingIdx + 1}번 지명타자(DH) 동시 출전`
+        );
+      } else {
+        // 기존 DH 자리를 대체해 SP 겸 DH로 자동 투입 (대체된 DH는 벤치 대타 자원으로 유지)
+        let replaceIdx = starters.findIndex((s) => s.position === 'DH');
+        if (replaceIdx < 0) {
+          replaceIdx = starters.reduce(
+            (best, s, idx) =>
+              s.position !== 'C' && (best < 0 || s.player.ability < starters[best].player.ability) ? idx : best,
+            -1
+          );
+        }
+        if (replaceIdx >= 0) {
+          const displaced = starters[replaceIdx].player;
+          starters[replaceIdx] = {
+            player: twp,
+            position: 'DH',
+            battingOrder: replaceIdx + 1,
+            restedRegularId: displaced.id,
+            rotationReason: '⚡ 오타니 룰 (선발 투수 겸 지명타자)',
+          };
+          if (!benchPool.some((b) => b.id === displaced.id)) {
+            benchPool.unshift(displaced);
+          }
+          const twpBenchIdx = benchPool.findIndex((b) => b.id === twp.id);
+          if (twpBenchIdx >= 0) benchPool.splice(twpBenchIdx, 1);
+          rotationNotes.push(
+            `⚡ 오타니 룰 발동: ${KBO_TEAMS[teamId].shortName} ${twp.name}, 선발 투수(SP) 겸 ${replaceIdx + 1}번 지명타자(DH) 동시 출전 (${displaced.name} 벤치 대기)`
+          );
+        }
+      }
+      continue;
+    }
+
+    // [비등판일] 선발 등판 직후 고피로 시 어깨 보호(DH 전환 또는 하루 휴식), 평상시 DH/외야 자동 출전
+    const heavyPostStartFatigue = twp.fatigue >= 66;
+    if (existingIdx >= 0) {
+      if (twp.fatigue >= 40 && starters[existingIdx].position !== 'DH') {
+        const curDhIdx = starters.findIndex((s, i) => i !== existingIdx && s.position === 'DH');
+        if (curDhIdx >= 0) {
+          starters[curDhIdx] = {
+            ...starters[curDhIdx],
+            position: starters[existingIdx].position,
+          };
+        }
+        starters[existingIdx] = {
+          ...starters[existingIdx],
+          position: 'DH',
+          rotationReason: '⚡ 투타겸업 어깨 보호 (DH 출전)',
+        };
+      }
+      continue;
+    }
+
+    // 라인업에 미포함된 1군 AUTO_DUAL 선수(예: 투수 롤로 로테이션 등록된 하현승)는 비등판일 DH로 자동 투입
+    if (heavyPostStartFatigue) continue;
+    const dhIdx = starters.findIndex((s) => s.position === 'DH');
+    if (dhIdx < 0) continue;
+    const displaced = starters[dhIdx].player;
+    // 사용자 구단은 1군 AUTO_DUAL 활성화 시 즉시 매일 DH 출전, AI 구단은 1군 타격 경쟁력 충족 시 자동 출전
+    if (!isUserTeam && twp.ability < displaced.ability - 6) continue;
+
+    starters[dhIdx] = {
+      player: twp,
+      position: 'DH',
+      battingOrder: dhIdx + 1,
+      restedRegularId: displaced.id,
+      rotationReason: '⚡ 투타겸업 지명타자(DH) 자동 출전',
+    };
+    if (!benchPool.some((b) => b.id === displaced.id)) {
+      benchPool.unshift(displaced);
+    }
+    const twpBenchIdx = benchPool.findIndex((b) => b.id === twp.id);
+    if (twpBenchIdx >= 0) benchPool.splice(twpBenchIdx, 1);
+  }
 }
 
 /**
@@ -290,12 +428,13 @@ export function buildRealisticGameLineupAndBench(
   options: {
     isPostseason: boolean;
     isDoubleheaderGame2?: boolean;
+    ownStarter?: Player;
     isOnNationalDuty: (p: Player) => boolean;
     getPerfDelta: (p: Player) => number;
     rng: SeededRng;
   }
 ): GameBatterPlan {
-  const { isPostseason, isDoubleheaderGame2 = false, isOnNationalDuty, getPerfDelta, rng } = options;
+  const { isPostseason, isDoubleheaderGame2 = false, ownStarter, isOnNationalDuty, getPerfDelta, rng } = options;
   const tState = career.teams[teamId];
   const profile = getManagerBatterRotationProfile(career, teamId);
 
@@ -591,6 +730,12 @@ export function buildRealisticGameLineupAndBench(
       }
     }
   }
+
+  // 오타니식 자동 동시 투타겸업(AUTO_DUAL) 라인업 반영 (선발 등판일 SP+DH 오타니 룰 · 비등판일 DH 자동 출전)
+  applyOhtaniTwoWayLineupRuleInPlace(career, teamId, starters, benchPool, ownStarter, rotationNotes, {
+    isPostseason,
+    isOnNationalDuty,
+  });
 
   // 최종 경기 출전 직전 선발 9명 수비 포지션 중복 0건 보장
   reconcileGameStarterPositionsInPlace(starters);
@@ -1528,11 +1673,15 @@ export function updateBatterWorkloadAndMoraleAfterGameInPlace(
 
       const wasPulledEarly = replacedSet.has(p.id);
       const isCatcher = line.position === 'C';
+      const isTwoWayDh = Boolean(p.isTwoWay && line.position === 'DH');
       const dhExtra = options?.isDoubleheaderGame2 ? 3 : 0;
 
       let fatigueAdd = 0;
       if (line.isSubstitute) {
         fatigueAdd = Math.max(2, Math.min(5, line.PA * 2 + (isCatcher ? 2 : 1)));
+      } else if (isTwoWayDh) {
+        // 투타겸업 지명타자(DH) 출전은 수비 소모가 없어 투구 로테이션 회복을 방해하지 않도록 경량 피로 적용
+        fatigueAdd = 2 + (options?.isDoubleheaderGame2 ? 1 : 0);
       } else if (wasPulledEarly) {
         fatigueAdd = (isCatcher ? 5 : 3) + dhExtra;
       } else {

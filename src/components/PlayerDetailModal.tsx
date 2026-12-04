@@ -55,9 +55,14 @@ import {
   calcOPS,
   calcSLG,
   calcWHIP,
+  emptyBatterStats,
+  emptyPitcherStats,
   formatIP,
   formatRate2,
   formatRate3,
+  getPlayerSeasonBatterStats,
+  getPlayerSeasonPitcherStats,
+  isTwoWayAutoDual,
 } from '../engine/stats';
 import {
   formatBirthDateDisplay,
@@ -79,6 +84,7 @@ import {
   convertDevelopmentalPlayer,
   releaseDevelopmentalPlayer,
   switchTwoWayPlayerRole,
+  toggleTwoWayAutoDualMode,
 } from '../engine/transactions';
 import {
   dispatchScoutForPlayer,
@@ -186,8 +192,17 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const birthDateDisplay = formatBirthDateDisplay(player.birthDate);
 
   const fs = player.futuresStats;
-  const bStats = player.role === '타자' ? (player.stats as BatterStats) : null;
-  const pStats = player.role === '투수' ? (player.stats as PitcherStats) : null;
+  const isAutoDual = isTwoWayAutoDual(player);
+  const bStats: BatterStats | null = player.isTwoWay
+    ? (getPlayerSeasonBatterStats(player) ?? emptyBatterStats(false))
+    : player.role === '타자'
+      ? (player.stats as BatterStats)
+      : null;
+  const pStats: PitcherStats | null = player.isTwoWay
+    ? (getPlayerSeasonPitcherStats(player) ?? emptyPitcherStats(false))
+    : player.role === '투수'
+      ? (player.stats as PitcherStats)
+      : null;
   const scoutView = getScoutedRatingDisplay(career, player, fogOfWarScouting);
 
   const handleDispatchScout = () => {
@@ -422,8 +437,19 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   </>
                 )}
                 {player.isTwoWay && (
-                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded bg-gradient-to-r from-violet-600 to-amber-500 text-white shadow-sm">
-                    투타겸업
+                  <span
+                    className={`text-[11px] font-extrabold px-2 py-0.5 rounded text-white shadow-sm ${
+                      isAutoDual
+                        ? 'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500'
+                        : 'bg-slate-600'
+                    }`}
+                    title={
+                      isAutoDual
+                        ? '오타니식 자동 동시 투타겸업 활성 — 1군 등록 시 선발 등판일엔 투수+지명타자(오타니 룰), 비등판일엔 지명타자/외야수로 자동 동시 출전'
+                        : '단일 역할 수동 전환 모드 — 자동 동시 겸업을 켜면 투타 동시 출전이 가능합니다'
+                    }
+                  >
+                    {isAutoDual ? '⚡ 오타니식 동시 겸업' : '투타겸업 (수동)'}
                   </span>
                 )}
                 {(() => {
@@ -449,14 +475,28 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   player.rosterTier !== '해외이적' &&
                   player.rosterTier !== 'FA' &&
                   player.rosterTier !== '제외후보' && (
-                  <button
-                    type="button"
-                    onClick={() => onUpdateCareer(switchTwoWayPlayerRole(career, player.id))}
-                    className="text-[11px] font-bold px-2 py-0.5 rounded border border-violet-500/50 bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 transition-colors"
-                    title="투수 운용과 타자(외야수) 운용을 자유롭게 전환합니다 (양면 기록 보존)"
-                  >
-                    {player.role === '투수' ? '타자(RF)로 전환' : '투수(SP)로 전환'}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateCareer(toggleTwoWayAutoDualMode(career, player.id))}
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded border transition-colors ${
+                        isAutoDual
+                          ? 'border-amber-500/60 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200'
+                          : 'border-emerald-500/60 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-200'
+                      }`}
+                      title="오타니식 자동 동시 투타겸업을 켜거나 끕니다. 켜면 1군에서 선발 등판일 투수+DH(오타니 룰), 비등판일 DH/외야수로 자동 동시 출전합니다."
+                    >
+                      {isAutoDual ? '동시 겸업 OFF' : '⚡ 오타니식 동시 겸업 ON'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateCareer(switchTwoWayPlayerRole(career, player.id))}
+                      className="text-[11px] font-bold px-2 py-0.5 rounded border border-violet-500/50 bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 transition-colors"
+                      title="기본 등록 슬롯(투수 로테이션 ↔ 야수 라인업)을 전환합니다 (양면 기록 보존)"
+                    >
+                      {player.role === '투수' ? '주 슬롯: 타자(RF)로 전환' : '주 슬롯: 투수(SP)로 전환'}
+                    </button>
+                  </>
                 )}
                 {player.rosterTier === '은퇴' && (
                   <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-600 text-white">
@@ -1667,99 +1707,119 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 
           {/* Current Season Stats */}
           <div className="space-y-1.5">
-            <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+            <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 flex-wrap">
               <Activity className="w-3.5 h-3.5 text-orange-600" />
               <span>{career.season} 시즌 1군 성적</span>
+              {player.isTwoWay && (
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/30">
+                  투구 · 타격 동시 집계
+                </span>
+              )}
             </div>
-            {bStats ? (
-              <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded">
-                <table className="w-full text-center font-mono-stats text-[11px]">
-                  <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500">
-                    <tr>
-                      <th className="py-1.5 px-2">G</th>
-                      <th className="py-1.5 px-2">PA</th>
-                      <th className="py-1.5 px-2">AB</th>
-                      <th className="py-1.5 px-2">H</th>
-                      <th className="py-1.5 px-2">HR</th>
-                      <th className="py-1.5 px-2">RBI</th>
-                      <th className="py-1.5 px-2">R</th>
-                      <th className="py-1.5 px-2">BB</th>
-                      <th className="py-1.5 px-2">SO</th>
-                      <th className="py-1.5 px-2">SB</th>
-                      <th className="py-1.5 px-2">AVG</th>
-                      <th className="py-1.5 px-2">OBP</th>
-                      <th className="py-1.5 px-2">SLG</th>
-                      <th className="py-1.5 px-2">OPS</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="font-bold text-slate-900 dark:text-white">
-                      <td className="py-2 px-2">{bStats.G}</td>
-                      <td className="py-2 px-2">{bStats.PA}</td>
-                      <td className="py-2 px-2">{bStats.AB}</td>
-                      <td className="py-2 px-2">{bStats.H}</td>
-                      <td className="py-2 px-2 text-orange-600 dark:text-orange-400">{bStats.HR}</td>
-                      <td className="py-2 px-2">{bStats.RBI}</td>
-                      <td className="py-2 px-2">{bStats.R}</td>
-                      <td className="py-2 px-2">{bStats.BB}</td>
-                      <td className="py-2 px-2">{bStats.SO}</td>
-                      <td className="py-2 px-2">{bStats.SB}</td>
-                      <td className="py-2 px-2">{formatRate3(calcAVG(bStats.H, bStats.AB))}</td>
-                      <td className="py-2 px-2">
-                        {formatRate3(calcOBP(bStats.H, bStats.BB, bStats.HBP, bStats.AB, bStats.SF))}
-                      </td>
-                      <td className="py-2 px-2">{formatRate3(calcSLG(bStats.TB, bStats.AB))}</td>
-                      <td className="py-2 px-2 text-emerald-700 dark:text-emerald-400">
-                        {formatRate3(calcOPS(bStats))}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+            {bStats && (
+              <div className="space-y-1">
+                {player.isTwoWay && (
+                  <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                    [타격 성적]
+                  </div>
+                )}
+                <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded">
+                  <table className="w-full text-center font-mono-stats text-[11px]">
+                    <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500">
+                      <tr>
+                        <th className="py-1.5 px-2">G</th>
+                        <th className="py-1.5 px-2">PA</th>
+                        <th className="py-1.5 px-2">AB</th>
+                        <th className="py-1.5 px-2">H</th>
+                        <th className="py-1.5 px-2">HR</th>
+                        <th className="py-1.5 px-2">RBI</th>
+                        <th className="py-1.5 px-2">R</th>
+                        <th className="py-1.5 px-2">BB</th>
+                        <th className="py-1.5 px-2">SO</th>
+                        <th className="py-1.5 px-2">SB</th>
+                        <th className="py-1.5 px-2">AVG</th>
+                        <th className="py-1.5 px-2">OBP</th>
+                        <th className="py-1.5 px-2">SLG</th>
+                        <th className="py-1.5 px-2">OPS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="font-bold text-slate-900 dark:text-white">
+                        <td className="py-2 px-2">{bStats.G}</td>
+                        <td className="py-2 px-2">{bStats.PA}</td>
+                        <td className="py-2 px-2">{bStats.AB}</td>
+                        <td className="py-2 px-2">{bStats.H}</td>
+                        <td className="py-2 px-2 text-orange-600 dark:text-orange-400">{bStats.HR}</td>
+                        <td className="py-2 px-2">{bStats.RBI}</td>
+                        <td className="py-2 px-2">{bStats.R}</td>
+                        <td className="py-2 px-2">{bStats.BB}</td>
+                        <td className="py-2 px-2">{bStats.SO}</td>
+                        <td className="py-2 px-2">{bStats.SB}</td>
+                        <td className="py-2 px-2">{formatRate3(calcAVG(bStats.H, bStats.AB))}</td>
+                        <td className="py-2 px-2">
+                          {formatRate3(calcOBP(bStats.H, bStats.BB, bStats.HBP, bStats.AB, bStats.SF))}
+                        </td>
+                        <td className="py-2 px-2">{formatRate3(calcSLG(bStats.TB, bStats.AB))}</td>
+                        <td className="py-2 px-2 text-emerald-700 dark:text-emerald-400">
+                          {formatRate3(calcOPS(bStats))}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            ) : pStats ? (
-              <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded">
-                <table className="w-full text-center font-mono-stats text-[11px]">
-                  <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500">
-                    <tr>
-                      <th className="py-1.5 px-2">G</th>
-                      <th className="py-1.5 px-2">GS</th>
-                      <th className="py-1.5 px-2">W</th>
-                      <th className="py-1.5 px-2">L</th>
-                      <th className="py-1.5 px-2">SV</th>
-                      <th className="py-1.5 px-2">HLD</th>
-                      <th className="py-1.5 px-2">IP</th>
-                      <th className="py-1.5 px-2">H</th>
-                      <th className="py-1.5 px-2">BB</th>
-                      <th className="py-1.5 px-2">SO</th>
-                      <th className="py-1.5 px-2">ER</th>
-                      <th className="py-1.5 px-2">ERA</th>
-                      <th className="py-1.5 px-2">WHIP</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="font-bold text-slate-900 dark:text-white">
-                      <td className="py-2 px-2">{pStats.G}</td>
-                      <td className="py-2 px-2">{pStats.GS ?? 0}</td>
-                      <td className="py-2 px-2 text-orange-600 dark:text-orange-400">{pStats.W}</td>
-                      <td className="py-2 px-2">{pStats.L}</td>
-                      <td className="py-2 px-2">{pStats.SV}</td>
-                      <td className="py-2 px-2">{pStats.HLD}</td>
-                      <td className="py-2 px-2">{formatIP(pStats.outs)}</td>
-                      <td className="py-2 px-2">{pStats.H}</td>
-                      <td className="py-2 px-2">{pStats.BB}</td>
-                      <td className="py-2 px-2">{pStats.SO}</td>
-                      <td className="py-2 px-2">{pStats.ER}</td>
-                      <td className="py-2 px-2 text-emerald-700 dark:text-emerald-400">
-                        {formatRate2(calcERA(pStats.ER, pStats.outs))}
-                      </td>
-                      <td className="py-2 px-2">
-                        {formatRate2(calcWHIP(pStats.H, pStats.BB, pStats.outs))}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+            )}
+            {pStats && (
+              <div className="space-y-1">
+                {player.isTwoWay && (
+                  <div className="text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                    [투구 성적]
+                  </div>
+                )}
+                <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded">
+                  <table className="w-full text-center font-mono-stats text-[11px]">
+                    <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500">
+                      <tr>
+                        <th className="py-1.5 px-2">G</th>
+                        <th className="py-1.5 px-2">GS</th>
+                        <th className="py-1.5 px-2">W</th>
+                        <th className="py-1.5 px-2">L</th>
+                        <th className="py-1.5 px-2">SV</th>
+                        <th className="py-1.5 px-2">HLD</th>
+                        <th className="py-1.5 px-2">IP</th>
+                        <th className="py-1.5 px-2">H</th>
+                        <th className="py-1.5 px-2">BB</th>
+                        <th className="py-1.5 px-2">SO</th>
+                        <th className="py-1.5 px-2">ER</th>
+                        <th className="py-1.5 px-2">ERA</th>
+                        <th className="py-1.5 px-2">WHIP</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="font-bold text-slate-900 dark:text-white">
+                        <td className="py-2 px-2">{pStats.G}</td>
+                        <td className="py-2 px-2">{pStats.GS ?? 0}</td>
+                        <td className="py-2 px-2 text-orange-600 dark:text-orange-400">{pStats.W}</td>
+                        <td className="py-2 px-2">{pStats.L}</td>
+                        <td className="py-2 px-2">{pStats.SV}</td>
+                        <td className="py-2 px-2">{pStats.HLD}</td>
+                        <td className="py-2 px-2">{formatIP(pStats.outs)}</td>
+                        <td className="py-2 px-2">{pStats.H}</td>
+                        <td className="py-2 px-2">{pStats.BB}</td>
+                        <td className="py-2 px-2">{pStats.SO}</td>
+                        <td className="py-2 px-2">{pStats.ER}</td>
+                        <td className="py-2 px-2 text-emerald-700 dark:text-emerald-400">
+                          {formatRate2(calcERA(pStats.ER, pStats.outs))}
+                        </td>
+                        <td className="py-2 px-2">
+                          {formatRate2(calcWHIP(pStats.H, pStats.BB, pStats.outs))}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            ) : null}
+            )}
           </div>
 
           {/* Live KBO Career Cumulative Stats */}

@@ -10,6 +10,42 @@ import {
   TeamId,
 } from '../types/kbo';
 
+/**
+ * 오타니식 자동 동시 투타겸업(AUTO_DUAL) 활성 여부
+ * - isTwoWay 선수는 별도로 MANUAL(단일 역할) 전환하지 않는 한 기본으로 자동 동시 투타겸업 활성
+ */
+export function isTwoWayAutoDual(player: Player | null | undefined): boolean {
+  return Boolean(player?.isTwoWay && (player.twoWayMode ?? 'AUTO_DUAL') === 'AUTO_DUAL');
+}
+
+/**
+ * 선수의 현재 시즌 타격 성적 안전 조회 (투타겸업 투수 모드 시 twoWayAltStats 자동 참조)
+ */
+export function getPlayerSeasonBatterStats(
+  player: Player,
+  isPostseason = false
+): BatterStats | null {
+  const primary = isPostseason ? player.postseasonStats : player.stats;
+  if (primary && 'AB' in primary) return primary as BatterStats;
+  const alt = isPostseason ? player.twoWayAltPostseasonStats : player.twoWayAltStats;
+  if (alt && 'AB' in alt) return alt as BatterStats;
+  return null;
+}
+
+/**
+ * 선수의 현재 시즌 투구 성적 안전 조회 (투타겸업 타자 모드 시 twoWayAltStats 자동 참조)
+ */
+export function getPlayerSeasonPitcherStats(
+  player: Player,
+  isPostseason = false
+): PitcherStats | null {
+  const primary = isPostseason ? player.postseasonStats : player.stats;
+  if (primary && 'outs' in primary) return primary as PitcherStats;
+  const alt = isPostseason ? player.twoWayAltPostseasonStats : player.twoWayAltStats;
+  if (alt && 'outs' in alt) return alt as PitcherStats;
+  return null;
+}
+
 export function emptyBatterStats(isSynthetic = false): BatterStats {
   return {
     G: 0,
@@ -277,8 +313,9 @@ export function computeLeaderboards(
     const minPA = Math.ceil(teamGames * 3.1);
     const minOuts = teamGames * 3; // 1 IP per game
 
-    if (isBatterCat && p.role === '타자') {
-      const b = p.stats as BatterStats;
+    if (isBatterCat && (p.role === '타자' || (p.isTwoWay && getPlayerSeasonBatterStats(p) !== null))) {
+      const b = getPlayerSeasonBatterStats(p);
+      if (!b) continue;
       if (category === 'HR') {
         const val = b.HR ?? b.confirmedMinHR ?? null;
         if (val === null || val <= 0) continue;
@@ -332,8 +369,9 @@ export function computeLeaderboards(
           note: qualified ? undefined : `규정타석(${minPA}PA) 미달`,
         });
       }
-    } else if (!isBatterCat && p.role === '투수') {
-      const ps = p.stats as PitcherStats;
+    } else if (!isBatterCat && (p.role === '투수' || (p.isTwoWay && getPlayerSeasonPitcherStats(p) !== null))) {
+      const ps = getPlayerSeasonPitcherStats(p);
+      if (!ps) continue;
       if (category === 'W' || category === 'SO' || category === 'SV' || category === 'HLD') {
         const val = ps[category];
         if (val === null || val <= 0) continue;

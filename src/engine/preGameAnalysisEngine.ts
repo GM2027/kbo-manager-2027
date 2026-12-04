@@ -12,6 +12,7 @@ import {
   TeamId,
 } from '../types/kbo';
 import {
+  applyOhtaniTwoWayLineupRuleInPlace,
   buildRealisticGameLineupAndBench,
   GameBatterPlan,
   GameStarterSlot,
@@ -44,7 +45,12 @@ import {
   calcOPS,
   calcWHIP,
   computeStandings,
+  emptyBatterStats,
+  emptyPitcherStats,
   formatIP,
+  getPlayerSeasonBatterStats,
+  getPlayerSeasonPitcherStats,
+  isTwoWayAutoDual,
 } from './stats';
 
 export interface SplitRecord {
@@ -272,7 +278,7 @@ function getBatsLabel(p: Player): string {
 }
 
 function getBatterStatsSource(p: Player): BatterStats {
-  const b = p.stats as BatterStats;
+  const b = getPlayerSeasonBatterStats(p) ?? emptyBatterStats(false);
   if (b && b.isPartial && b.PA === null && p.ktSeriesBatting) {
     return p.ktSeriesBatting;
   }
@@ -377,13 +383,14 @@ function projectPreGameSnapshot(
 function buildUserDeterministicLineup(
   snap: CareerSave,
   teamId: TeamId,
-  isPostseason: boolean
+  isPostseason: boolean,
+  ownStarter?: Player
 ): { starters: GameStarterSlot[]; notes: string[] } {
   const tState = snap.teams[teamId];
   const isOnNtDuty = (p: Player) => !isPostseason && isPlayerOnNationalTeamDuty(p, snap.gamesPlayed);
   const isEligible = (p: Player) =>
     p.teamId === teamId &&
-    p.role === '타자' &&
+    (p.role === '타자' || isTwoWayAutoDual(p)) &&
     canPlayerAppearInFirstTeam(p) &&
     !p.injury &&
     !isOnNtDuty(p) &&
@@ -441,6 +448,12 @@ function buildUserDeterministicLineup(
       usedIds.add(p.id);
     }
   }
+
+  const benchPool: Player[] = [];
+  applyOhtaniTwoWayLineupRuleInPlace(snap, teamId, starters, benchPool, ownStarter, notes, {
+    isPostseason,
+    isOnNationalDuty: isOnNtDuty,
+  });
 
   reconcileGameStarterPositionsInPlace(starters);
   starters.forEach((s, idx) => {
@@ -524,7 +537,7 @@ function buildStarterComparison(
   const ootp = ensurePlayerOotpRatingsInPlace(p).pitching;
   const v18 = p.v18Ratings?.pitching;
   const rep = p.pitchRepertoire ?? buildPitchRepertoire(p);
-  const ps = p.stats as PitcherStats;
+  const ps = getPlayerSeasonPitcherStats(p) ?? emptyPitcherStats(false);
   const outs = ps?.outs ?? 0;
   const era = calcERA(ps?.ER ?? null, outs > 0 ? outs : null);
   const whip = calcWHIP(ps?.H ?? null, ps?.BB ?? null, outs > 0 ? outs : null);
@@ -616,7 +629,7 @@ function buildBullpenStatusList(
     )
     .map((p) => {
       const role = normalizeBullpenRole(p.pitchRole);
-      const ps = p.stats as PitcherStats;
+      const ps = getPlayerSeasonPitcherStats(p) ?? emptyPitcherStats(false);
       const outs = ps?.outs ?? 0;
       const era = calcERA(ps?.ER ?? null, outs > 0 ? outs : null);
       const whip = calcWHIP(ps?.H ?? null, ps?.BB ?? null, outs > 0 ? outs : null);
@@ -810,7 +823,7 @@ function buildOpponentSpotlights(
         statLine = `타율 ${avg.toFixed(3).replace(/^0/, '')} · ${b.HR ?? 0}HR · OPS ${ops.toFixed(3)}`;
       }
     } else {
-      const ps = p.stats as PitcherStats;
+      const ps = getPlayerSeasonPitcherStats(p) ?? emptyPitcherStats(false);
       const outs = ps?.outs ?? 0;
       const era = calcERA(ps?.ER ?? null, outs > 0 ? outs : null);
       if (outs >= 18 && era !== null) {
@@ -1169,8 +1182,8 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
   const myPitchPlan = isMyTeamHome ? homePitchPlan : awayPitchPlan;
   const oppPitchPlan = isMyTeamHome ? awayPitchPlan : homePitchPlan;
 
-  // Build user team lineup faithfully (exact configured 1~9 order + injury safety fallback)
-  const userBuilt = buildUserDeterministicLineup(snap, myTeamId, isPostseason);
+  // Build user team lineup faithfully (exact configured 1~9 order + injury safety fallback + Ohtani rule)
+  const userBuilt = buildUserDeterministicLineup(snap, myTeamId, isPostseason, myPitchPlan.starter);
 
   // Build opponent AI lineup deterministically from real ratings, condition, injuries, stamina, platoon
   const oppRng = new SeededRng(
@@ -1185,6 +1198,7 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
     {
       isPostseason,
       isDoubleheaderGame2: false,
+      ownStarter: oppPitchPlan.starter,
       isOnNationalDuty: onNtDuty,
       getPerfDelta: (p) => clamp(p.form * 0.45, -2.5, 2.5),
       rng: oppRng,

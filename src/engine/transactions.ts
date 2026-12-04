@@ -247,6 +247,7 @@ import {
   formatIP,
   formatRate2,
   formatRate3,
+  isTwoWayAutoDual,
 } from './stats';
 
 function cloneCareer(c: CareerSave): CareerSave {
@@ -5791,16 +5792,18 @@ export function advanceToNextSeason(
     p.ktSeriesBatting = undefined;
     p.stats = p.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false);
     p.postseasonStats = p.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false);
+    p.twoWayAltStats = undefined;
     p.twoWayAltPostseasonStats = undefined;
     p.futuresStats = emptyFuturesStats();
-    if (p.role === '투수') {
+    if (p.role === '투수' || p.isTwoWay) {
       p.lastPitchedRound = -5;
       p.lastPitchedDate = undefined;
       p.consecutivePitchDays = 0;
       p.recent3DayPitches = 0;
       p.recentPitchLog = [];
       p.starterUsageType = undefined;
-    } else {
+    }
+    if (p.role === '타자' || p.isTwoWay) {
       p.lastPlayedRound = undefined;
       p.lastPlayedDate = undefined;
       p.benchIdleGames = 0;
@@ -6386,7 +6389,7 @@ export function advanceToNextSeason(
     const isPlayableOnTeam = (id: string, expectedRole?: '타자' | '투수') => {
       const pl = next.players[id];
       if (!pl || pl.teamId !== tid) return false;
-      if (expectedRole && pl.role !== expectedRole) return false;
+      if (expectedRole && pl.role !== expectedRole && !isTwoWayAutoDual(pl)) return false;
       if (
         pl.rosterTier === '은퇴' ||
         pl.rosterTier === '해외이적' ||
@@ -7801,6 +7804,42 @@ export function switchTwoWayPlayerRole(career: CareerSave, playerId: string): Ca
   ensurePlayerOotpRatingsInPlace(p);
   // 전환된 역할(투수↔타자)에 맞춰 v18Ratings·타격프로필·구종 레거시 필드 즉시 동기화
   syncLegacyRatingsFromOotpInPlace(p, true);
+  next.version = bumpVersion(next.version);
+  next.updatedAt = new Date().toISOString();
+  return next;
+}
+
+/**
+ * 투타겸업 선수의 오타니식 자동 동시 투타겸업(AUTO_DUAL) ↔ 수동 단일 역할(MANUAL) 모드를 전환합니다.
+ * - AUTO_DUAL 활성화 시: 1군 등록 상태에서 선발 등판일엔 투수(SP)+지명타자(DH) 동시 출전(오타니 룰),
+ *   비등판일엔 지명타자(DH)/외야수로 자동 출전하며 투구·타격 양면 성적이 동시에 누적됩니다.
+ */
+export function toggleTwoWayAutoDualMode(career: CareerSave, playerId: string): CareerSave {
+  const next = structuredClone(career);
+  const p = next.players[playerId];
+  if (!p || !p.isTwoWay) return career;
+
+  const currentlyAuto = isTwoWayAutoDual(p);
+  p.twoWayMode = currentlyAuto ? 'MANUAL' : 'AUTO_DUAL';
+
+  if (p.twoWayMode === 'AUTO_DUAL') {
+    ensurePlayerOotpRatingsInPlace(p);
+    // 양면 시즌 성적 컨테이너 정합성 보장
+    if (p.role === '투수' && (!p.twoWayAltStats || !('AB' in p.twoWayAltStats))) {
+      p.twoWayAltStats = emptyBatterStats(false);
+    } else if (p.role === '타자' && (!p.twoWayAltStats || !('outs' in p.twoWayAltStats))) {
+      p.twoWayAltStats = emptyPitcherStats(false);
+    }
+    const team = next.teams[p.teamId];
+    if (team && p.rosterTier === '1군') {
+      if (p.role === '투수' && !team.rotationOrder.includes(p.id) && team.rotationOrder.length < 5) {
+        team.bullpenOrder = team.bullpenOrder.filter((id) => id !== p.id);
+        team.rotationOrder.push(p.id);
+        p.pitchRole = '선발';
+      }
+    }
+  }
+
   next.version = bumpVersion(next.version);
   next.updatedAt = new Date().toISOString();
   return next;

@@ -357,6 +357,8 @@ export interface Player {
   position: Position;
   /** 투타겸업(Two-Way Player) 선수 여부 (예: 키움 하현승) */
   isTwoWay?: boolean;
+  /** 투타겸업 운용 모드 ('AUTO_DUAL': 오타니식 자동 동시 투타겸업 기본값, 'MANUAL': 수동 단일 역할 전환) */
+  twoWayMode?: 'AUTO_DUAL' | 'MANUAL';
   /** 투타겸업 선수의 보조 역할 포지션 (투수 운용 시 야수 포지션, 야수 운용 시 투수 포지션) */
   twoWaySecondaryPosition?: Position;
   /** 투타겸업 선수의 비활성 역할 시즌 성적 보존 */

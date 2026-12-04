@@ -43,9 +43,14 @@ import {
   calcAVG,
   calcERA,
   calcOPS,
+  emptyBatterStats,
+  emptyPitcherStats,
   formatIP,
   formatRate2,
   formatRate3,
+  getPlayerSeasonBatterStats,
+  getPlayerSeasonPitcherStats,
+  isTwoWayAutoDual,
 } from '../engine/stats';
 import {
   checkDevelopmentalConversionEligibility,
@@ -78,6 +83,7 @@ import {
   swapRotationWithBullpen,
   switchTwoWayPlayerRole,
   togglePitcherRotationSpot,
+  toggleTwoWayAutoDualMode,
   updateRosterPlacement,
 } from '../engine/transactions';
 import {
@@ -3588,23 +3594,43 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   <h3 className="text-lg font-extrabold tracking-tight flex items-center gap-1.5 flex-wrap">
                     <span>{selectedPlayer.name}</span>
                     {selectedPlayer.isTwoWay && (
-                      <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-gradient-to-r from-violet-500 to-amber-400 text-white shadow-sm">
-                        투타겸업
+                      <span
+                        className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded text-white shadow-sm ${
+                          isTwoWayAutoDual(selectedPlayer)
+                            ? 'bg-gradient-to-r from-violet-500 via-fuchsia-500 to-amber-400'
+                            : 'bg-black/40'
+                        }`}
+                      >
+                        {isTwoWayAutoDual(selectedPlayer) ? '⚡ 오타니식 동시 겸업' : '투타겸업 (수동)'}
                       </span>
                     )}
                     {selectedPlayer.isTwoWay && selectedPlayer.teamId === career.playerTeamId && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = switchTwoWayPlayerRole(career, selectedPlayer.id);
-                          onUpdateCareer(next);
-                          setSelectedPlayer(next.players[selectedPlayer.id] ?? null);
-                        }}
-                        className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 text-white border border-white/40 transition-colors"
-                        title="투수 운용과 타자(외야수) 운용을 전환합니다 (양면 기록 보존)"
-                      >
-                        {selectedPlayer.role === '투수' ? '타자(RF) 전환' : '투수(SP) 전환'}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = toggleTwoWayAutoDualMode(career, selectedPlayer.id);
+                            onUpdateCareer(next);
+                            setSelectedPlayer(next.players[selectedPlayer.id] ?? null);
+                          }}
+                          className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-400/25 hover:bg-amber-400/35 text-amber-100 border border-amber-300/50 transition-colors"
+                          title="오타니식 자동 동시 투타겸업 ON/OFF — 켜면 1군에서 선발 등판일 투수+지명타자(오타니 룰), 비등판일 지명타자/외야수로 자동 동시 출전합니다."
+                        >
+                          {isTwoWayAutoDual(selectedPlayer) ? '동시 겸업 OFF' : '⚡ 동시 겸업 ON'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = switchTwoWayPlayerRole(career, selectedPlayer.id);
+                            onUpdateCareer(next);
+                            setSelectedPlayer(next.players[selectedPlayer.id] ?? null);
+                          }}
+                          className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 text-white border border-white/40 transition-colors"
+                          title="기본 등록 슬롯(투수 로테이션 ↔ 야수 라인업)을 전환합니다 (양면 기록 보존)"
+                        >
+                          {selectedPlayer.role === '투수' ? '주 슬롯: 타자(RF)' : '주 슬롯: 투수(SP)'}
+                        </button>
+                      </>
                     )}
                     {(() => {
                       const fTier = evaluateFranchiseStar(career, selectedPlayer).tier;
@@ -3741,7 +3767,36 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         title={selectedPlayer.role === '타자' ? '6툴 스카우팅 레이더' : '투구 프로필 레이더'}
                         size={196}
                       />
-                      {selectedPlayer.role === '타자' ? (
+                      {selectedPlayer.isTwoWay ? (
+                <div className="space-y-1.5">
+                  <div className="font-bold flex items-center justify-between gap-2">
+                    <span>시즌 투타겸업 누적 (실시간 동시 집계)</span>
+                    <span className="text-[10px] font-semibold text-violet-600 dark:text-violet-300">
+                      {isTwoWayAutoDual(selectedPlayer)
+                        ? '⚡ 1군 등록 시 선발 등판(SP+DH) + 비등판일 DH 자동 출전'
+                        : '수동 단일 역할 모드'}
+                    </span>
+                  </div>
+                  {(() => {
+                    const ps = getPlayerSeasonPitcherStats(selectedPlayer) ?? emptyPitcherStats(false);
+                    const b = getPlayerSeasonBatterStats(selectedPlayer) ?? emptyBatterStats(false);
+                    return (
+                      <div className="space-y-1">
+                        <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 font-mono-stats">
+                          <span className="font-sans font-bold text-sky-600 dark:text-sky-400 mr-1.5">[투구]</span>
+                          {ps.G ?? 0}경기 ({ps.GS ?? 0}선발) · {formatIP(ps.outs)}이닝 · {ps.W ?? 0}승 {ps.L ?? 0}패 · ERA{' '}
+                          {formatRate2(calcERA(ps.ER, ps.outs))} · 탈삼진 {ps.SO ?? 0}
+                        </div>
+                        <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 font-mono-stats">
+                          <span className="font-sans font-bold text-amber-600 dark:text-amber-400 mr-1.5">[타격]</span>
+                          {b.G ?? 0}경기 · {b.PA ?? 0}타석 · 타율 {formatRate3(calcAVG(b.H, b.AB))} · {b.H ?? 0}안타 ·{' '}
+                          {b.HR ?? 0}홈런 · {b.RBI ?? 0}타점 · OPS {formatRate3(calcOPS(b))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              ) : selectedPlayer.role === '타자' ? (
                         <BatterSprayChart player={selectedPlayer} />
                       ) : (
                         <PitcherMovementChart player={selectedPlayer} />
@@ -4069,7 +4124,36 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                 </div>
               )}
 
-              {selectedPlayer.role === '타자' ? (
+              {selectedPlayer.isTwoWay ? (
+                <div className="space-y-1.5">
+                  <div className="font-bold flex items-center justify-between gap-2">
+                    <span>시즌 투타겸업 누적 (실시간 동시 집계)</span>
+                    <span className="text-[10px] font-semibold text-violet-600 dark:text-violet-300">
+                      {isTwoWayAutoDual(selectedPlayer)
+                        ? '⚡ 1군 등록 시 선발 등판(SP+DH) + 비등판일 DH 자동 출전'
+                        : '수동 단일 역할 모드'}
+                    </span>
+                  </div>
+                  {(() => {
+                    const ps = getPlayerSeasonPitcherStats(selectedPlayer) ?? emptyPitcherStats(false);
+                    const b = getPlayerSeasonBatterStats(selectedPlayer) ?? emptyBatterStats(false);
+                    return (
+                      <div className="space-y-1">
+                        <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 font-mono-stats">
+                          <span className="font-sans font-bold text-sky-600 dark:text-sky-400 mr-1.5">[투구]</span>
+                          {ps.G ?? 0}경기 ({ps.GS ?? 0}선발) · {formatIP(ps.outs)}이닝 · {ps.W ?? 0}승 {ps.L ?? 0}패 · ERA{' '}
+                          {formatRate2(calcERA(ps.ER, ps.outs))} · 탈삼진 {ps.SO ?? 0}
+                        </div>
+                        <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 font-mono-stats">
+                          <span className="font-sans font-bold text-amber-600 dark:text-amber-400 mr-1.5">[타격]</span>
+                          {b.G ?? 0}경기 · {b.PA ?? 0}타석 · 타율 {formatRate3(calcAVG(b.H, b.AB))} · {b.H ?? 0}안타 ·{' '}
+                          {b.HR ?? 0}홈런 · {b.RBI ?? 0}타점 · OPS {formatRate3(calcOPS(b))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              ) : selectedPlayer.role === '타자' ? (
                 <div className="space-y-1">
                   <div className="font-bold">시즌 타격 누적</div>
                   {(() => {
