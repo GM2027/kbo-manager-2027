@@ -4762,6 +4762,27 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/NC/황성현.png",
     "teamFolder": "NC"
+  },
+  "KBO-PL-859667": {
+    "url": "/portraits/kbo/WO/최우준.png?v=2027wo3",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/WO/최우준.png",
+    "teamFolder": "WO"
+  },
+  "KBO-PL-620168": {
+    "url": "/portraits/kbo/WO/김민준.png?v=2027wo3",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/WO/김민준.png",
+    "teamFolder": "WO"
+  },
+  "KBO-PL-286911": {
+    "url": "/portraits/kbo/WO/박세준.png?v=2027wo3",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/WO/박세준.png",
+    "teamFolder": "WO"
   }
 };
 
@@ -6018,5 +6039,8 @@ export const KBO_OFFICIAL_ID_TO_PORTRAIT_PID: Record<string, string> = {
   "D2027-006": "KBO-PL-626175",
   "D2027-016": "KBO-PL-268358",
   "D2027-026": "KBO-PL-109119",
-  "D2027-027": "KBO-PL-126472"
+  "D2027-027": "KBO-PL-126472",
+  "D2027-011": "KBO-PL-859667",
+  "D2027-021": "KBO-PL-620168",
+  "D2027-041": "KBO-PL-286911"
 };
