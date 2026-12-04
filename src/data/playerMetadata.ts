@@ -345,7 +345,7 @@ export const REAL_KBO_HITTER_POSITIONS: Record<
     김선빈: { position: '2B', lineupPos: '2B' },
     나성범: { position: 'RF', lineupPos: 'RF' },
     김호령: { position: 'CF', lineupPos: 'CF' },
-    카스트로: { position: 'SS', lineupPos: 'SS' },
+    카스트로: { position: '1B', lineupPos: '1B' },
     오선우: { position: 'LF', lineupPos: 'LF' },
     변우혁: { position: '1B', lineupPos: '1B' },
     한준수: { position: 'C', lineupPos: 'C' },

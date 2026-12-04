@@ -805,6 +805,26 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
           p.clubTenureSeasons = Math.max(0, career.season - 2027);
         }
       }
+      // KIA 해럴드 카스트로(2026-HT-26) 2026 후반기 1루 붙박이 반영 (주포지션 1B · 1루 숙련도 88 + 외야/내야 유틸리티 유지)
+      if (
+        p.originType !== 'virtual' &&
+        !editorTouchedPlayerIds.has(p.id) &&
+        (p.id === '2026-HT-26' || (p.name === '카스트로' && p.teamId === 'KIA')) &&
+        (p.positionProficiency?.['1B'] ?? 0) < 80
+      ) {
+        p.position = '1B';
+        p.secondaryPositions = ['LF', '2B', '3B', 'RF', 'CF'];
+        p.positionProficiency = {
+          ...(p.positionProficiency ?? {}),
+          '1B': 88,
+          LF: Math.max(p.positionProficiency?.LF ?? 0, 85),
+          '2B': Math.max(p.positionProficiency?.['2B'] ?? 0, 80),
+          '3B': Math.max(p.positionProficiency?.['3B'] ?? 0, 78),
+          RF: Math.max(p.positionProficiency?.RF ?? 0, 80),
+          CF: Math.max(p.positionProficiency?.CF ?? 0, 74),
+          DH: Math.max(p.positionProficiency?.DH ?? 0, 88),
+        };
+      }
       const profBats = p.battingProfile?.bats ?? '우타';
       if (!p.bats) {
         p.bats = profBats === '좌타' ? 'L' : profBats === '양타' ? 'S' : 'R';

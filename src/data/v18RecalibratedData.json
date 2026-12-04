@@ -129351,21 +129351,22 @@
       ],
       "verified_one_club_man": false,
       "verified_club_tenure_2027": 2,
-      "primary_position": "LF",
+      "primary_position": "1B",
       "secondary_positions": [
+        "LF",
         "2B",
         "3B",
-        "CF",
-        "RF"
+        "RF",
+        "CF"
       ],
       "position_proficiency": {
         "C": 8,
-        "1B": 38,
-        "2B": 82,
+        "1B": 88,
+        "2B": 80,
         "3B": 78,
-        "SS": 16,
-        "LF": 87,
-        "CF": 76,
+        "SS": 24,
+        "LF": 85,
+        "CF": 74,
         "RF": 80,
         "DH": 88
       },
