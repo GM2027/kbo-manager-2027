@@ -368,6 +368,10 @@ export function buildPitchRepertoire(p: Player): PitchRepertoire {
     ? '우사'
     : KNOWN_LEFTY_PITCHERS.has(p.name)
     ? '좌투'
+    : p.throws === 'L'
+    ? '좌투'
+    : p.throws === 'R'
+    ? '우투'
     : h % 10 < 2
     ? '좌투'
     : '우투';
@@ -746,6 +750,25 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
           p.battingProfile = { ...p.battingProfile, bats: expectedKorBats };
         }
       }
+      // 두산 김동준(2002년생) 좌투좌타 외야수/1루수 실존 포지션 보정 (원천 내야수 분류로 인한 좌투 유격수 방지)
+      if (
+        p.originType !== 'virtual' &&
+        !editorTouchedPlayerIds.has(p.id) &&
+        p.name === '김동준' &&
+        p.position === 'SS' &&
+        (p.teamId === '두산' || p.birthDate === '2002-09-04')
+      ) {
+        p.position = 'RF';
+        p.secondaryPositions = ['1B', 'LF'];
+        p.positionProficiency = {
+          ...(p.positionProficiency ?? {}),
+          RF: Math.max(p.positionProficiency?.RF ?? 0, 82),
+          LF: Math.max(p.positionProficiency?.LF ?? 0, 78),
+          '1B': Math.max(p.positionProficiency?.['1B'] ?? 0, 80),
+          DH: Math.max(p.positionProficiency?.DH ?? 0, 84),
+          SS: Math.min(p.positionProficiency?.SS ?? 25, 25),
+        };
+      }
       const profBats = p.battingProfile?.bats ?? '우타';
       if (!p.bats) {
         p.bats = profBats === '좌타' ? 'L' : profBats === '양타' ? 'S' : 'R';
@@ -786,6 +809,14 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
       const repThrows = p.pitchRepertoire?.throws ?? '우투';
       if (!p.throws) {
         p.throws = repThrows.includes('좌') ? 'L' : 'R';
+      } else if (p.pitchRepertoire) {
+        const repIsLeft = p.pitchRepertoire.throws.includes('좌');
+        if ((p.throws === 'L') !== repIsLeft) {
+          p.pitchRepertoire = {
+            ...p.pitchRepertoire,
+            throws: p.throws === 'L' ? '좌투' : '우투',
+          };
+        }
       }
       if (!p.bats) {
         p.bats = p.throws === 'L' ? 'L' : 'R';

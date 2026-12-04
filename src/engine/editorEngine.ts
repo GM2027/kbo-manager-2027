@@ -690,6 +690,20 @@ export function applyPlayerEditToCareer(
       bats: p.bats === 'S' ? '양타' : p.bats === 'L' ? '좌타' : '우타',
     };
   }
+  if (p.throws && p.pitchRepertoire) {
+    const nextRepThrows =
+      p.throws === 'L'
+        ? '좌투'
+        : p.pitchRepertoire.throws.includes('좌')
+        ? '우투'
+        : p.pitchRepertoire.throws;
+    if (nextRepThrows !== p.pitchRepertoire.throws) {
+      p.pitchRepertoire = {
+        ...p.pitchRepertoire,
+        throws: nextRepThrows,
+      };
+    }
+  }
   p.uniformNumber = draft.uniformNumber === '' ? undefined : Math.round(Number(draft.uniformNumber));
 
   const manualOvrPotChanged =
