@@ -1299,7 +1299,7 @@ export function simulateInningByInningBattingBox(params: {
               subsMadeCount++;
               // Pinch runner gets stolen base opportunity right away
               const prEnt = entries[prEntryIdx];
-              const sbProb = Math.min(0.42, 0.16 + (getRunnerSpeedScore(prCand.player) - 60) * 0.007);
+              const sbProb = Math.min(0.30, 0.11 + (getRunnerSpeedScore(prCand.player) - 62) * 0.0055);
               if (rng.next() < sbProb) {
                 prEnt.line.SB += 1;
               }
@@ -1397,17 +1397,22 @@ export function simulateInningByInningBattingBox(params: {
     l.SO = Math.min(nonHits, Math.round(nonHits * (kBase + rng.next() * 0.14)));
 
     if (l.H + l.BB > 0) {
-      let sbProb = 0.03;
-      if (FAST_POSITIONS.has(pObj.position)) sbProb += 0.075;
-      if (e.slotIdx === 0 || e.slotIdx === 1 || e.slotIdx === 8) sbProb += 0.085;
-      if (pObj.age <= 29) sbProb += 0.035;
+      const br = pObj.ootpRatings?.baserunning;
+      const stealDrive = br
+        ? br.stealTendency * 0.68 + br.speed * 0.32
+        : FAST_POSITIONS.has(pObj.position)
+        ? 64
+        : 45;
+      let sbProb = stealDrive >= 52 ? 0.015 + Math.max(0, stealDrive - 52) * 0.0038 : 0.005;
+      if (e.slotIdx === 0 || e.slotIdx === 1) sbProb *= 1.18;
       if (pObj.age >= 34 || pObj.position === 'C' || pObj.position === '1B' || pObj.position === 'DH') {
-        sbProb *= 0.22;
+        sbProb *= 0.25;
       }
-      if (pObj.trainingFocus === '주루') sbProb += 0.075;
+      if (pObj.trainingFocus === '주루') sbProb += 0.035;
+      sbProb = Math.min(0.24, sbProb);
       if (rng.next() < sbProb) {
         l.SB += 1;
-        if (l.H + l.BB >= 2 && rng.next() < sbProb * 0.28) l.SB += 1;
+        if (l.H + l.BB >= 2 && stealDrive >= 75 && rng.next() < sbProb * 0.20) l.SB += 1;
       }
     }
   }

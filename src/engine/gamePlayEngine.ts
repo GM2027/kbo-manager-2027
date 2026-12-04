@@ -1037,27 +1037,33 @@ export function simulateRealisticBaseballGame(
         }
       }
 
-      // 도루 시도 판정 (OOTP 도루 성향 + 주력 기반 KBO 준족 20~40도루 현실화 + 3루 도루 지원)
+      // 도루 시도 판정 (실제 KBO 리그 합계 800~1,000도루 · 팀당 80~100도루 · 도루왕 35~50도루 캘리브레이션)
       const pitcherHold = num(pitcher.ootpRatings?.pitching?.holdRunner, 60);
-      if (base1 && !base2) {
-        const effectiveStealDrive = Math.max(
-          base1.stealTendency,
-          base1.speed * 0.85 + base1.baserunning * 0.15
-        );
+      const runDiffAbs = Math.abs(batScoreNow - defScoreNow);
+      if (base1 && !base2 && runDiffAbs <= 6) {
+        const effectiveStealDrive =
+          base1.stealTendency * 0.44 + base1.speed * 0.40 + base1.stealAbility * 0.16;
         if (
           base1.speed >= 52 &&
-          effectiveStealDrive >= 48 &&
-          (outs < 2 || effectiveStealDrive >= 62)
+          effectiveStealDrive >= 43 &&
+          (outs < 2 || effectiveStealDrive >= 60) &&
+          (runDiffAbs <= 4 || effectiveStealDrive >= 72)
         ) {
+          const driveOver = Math.max(0, effectiveStealDrive - 42);
+          const eliteBoost = Math.pow(Math.max(0, effectiveStealDrive - 74), 1.2) * 0.0022;
           const attemptProb = clamp(
-            (effectiveStealDrive - 40) * 0.0092 - (pitcherHold - 62) * 0.0005,
-            0.025,
-            0.30
+            0.020 +
+              driveOver * 0.0046 +
+              eliteBoost -
+              (pitcherHold - 62) * 0.0006 -
+              (teamDefMetrics.catcherArm - 65) * 0.0004,
+            0.015,
+            0.225
           );
           if (rng.next() < attemptProb) {
             const runnerStealSkill = base1.stealAbility * 0.68 + base1.speed * 0.32;
             const defenseThrowSkill = pitcherHold * 0.44 + teamDefMetrics.catcherArm * 0.56;
-            const successProb = clamp(0.71 + (runnerStealSkill - defenseThrowSkill) * 0.0048, 0.50, 0.89);
+            const successProb = clamp(0.69 + (runnerStealSkill - defenseThrowSkill) * 0.0046, 0.48, 0.85);
             if (rng.next() < successProb) {
               const rLine = batSide.batterMap.get(base1.batterId);
               if (rLine) rLine.SB += 1;
@@ -1072,13 +1078,20 @@ export function simulateRealisticBaseballGame(
             }
           }
         }
-      } else if (base2 && !base3 && outs < 2 && base2.speed >= 66 && base2.stealAbility >= 62) {
-        // 준족 주자의 승부처 3루 도루 시도
-        const steal3Prob = clamp((base2.stealTendency - 52) * 0.0038, 0.02, 0.10);
+      } else if (
+        base2 &&
+        !base3 &&
+        outs < 2 &&
+        runDiffAbs <= 4 &&
+        base2.speed >= 72 &&
+        base2.stealAbility >= 66
+      ) {
+        // 준족 주자의 승부처 3루 도루 시도 (실제 KBO 기준 희소 이벤트)
+        const steal3Prob = clamp((base2.stealTendency - 56) * 0.0025, 0.012, 0.06);
         if (rng.next() < steal3Prob) {
           const runnerStealSkill = base2.stealAbility * 0.65 + base2.speed * 0.35;
           const defenseThrowSkill = pitcherHold * 0.42 + teamDefMetrics.catcherArm * 0.58;
-          const successProb = clamp(0.66 + (runnerStealSkill - defenseThrowSkill) * 0.0046, 0.45, 0.86);
+          const successProb = clamp(0.64 + (runnerStealSkill - defenseThrowSkill) * 0.0044, 0.44, 0.82);
           if (rng.next() < successProb) {
             const rLine = batSide.batterMap.get(base2.batterId);
             if (rLine) rLine.SB += 1;
