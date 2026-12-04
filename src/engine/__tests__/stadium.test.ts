@@ -26,6 +26,7 @@ import {
   confirmAndStartNewStadiumConstruction,
   ensureStadiumSystemInPlace,
   getExpansionProjectAvailability,
+  getFacilityActionQuote,
   getStadiumEffectiveCapacity,
   getStadiumFacilityEffects,
   getTeamStadium,
@@ -571,7 +572,66 @@ function runStadiumSystemTests(): void {
   processStadiumOffseasonRolloverInPlace(jamsilTest, 2027, 2028);
   assert.equal(expSt.namingRightsAnnualBillion, 0, '명명권 만료 시즌 초과 시 연간 명명권 수익이 0으로 만료되어야 합니다.');
   assert.equal(expSt.namingSponsor, null, '명명권 만료 후 스폰서명이 해제되어야 합니다.');
-  console.log(`✅ [12/12] 구 UI 동기화 · 오프시즌 날짜 정합성 · 승인 무효화 · 공동구장 충돌 · 명명권 만료 회귀 검증 완료 (${Date.now() - startedAt}ms)`);
+
+  // (h) 시설 유지보수/업그레이드 견적(getFacilityActionQuote)과 실제 차감액·공사기간 완전 일치 검증
+  let quoteTest = createNewCareer({ teamId: 'KT', seed: 20270913, skipPreGameEditor: true });
+  quoteTest.finances.cashBalanceBillion = 120;
+  const ktSt = getTeamStadium(quoteTest, 'KT');
+  ktSt.facilities.seating.condition = 62;
+  const seatMeta = STADIUM_FACILITY_CATALOG.find((m) => m.key === 'seating')!;
+  const maintQuote = getFacilityActionQuote(seatMeta, ktSt.facilities.seating, 'MAINTAIN');
+  const cashBeforeMaint = quoteTest.finances.cashBalanceBillion!;
+  const maintAct = startStadiumFacilityAction(quoteTest, 'seating', 'MAINTAIN');
+  assert.equal(
+    Number((cashBeforeMaint - maintAct.nextCareer.finances.cashBalanceBillion!).toFixed(2)),
+    maintQuote.costBillion,
+    '유지보수 UI 견적과 실제 차감액이 완전히 일치해야 합니다.'
+  );
+  assert.equal(
+    maintAct.nextCareer.stadiumSystem!.teamOps.KT.activeWorks[0].totalDays,
+    maintQuote.durationDays,
+    '유지보수 UI 공사기간과 실제 공사기간이 완전히 일치해야 합니다.'
+  );
+
+  // (i) 외야 펜스 재구성 비정상 입력값(0m, 250m) 안전 클램핑 검증
+  let fenceClampTest = createNewCareer({ teamId: 'KT', seed: 20270914, skipPreGameEditor: true });
+  fenceClampTest.finances.cashBalanceBillion = 120;
+  fenceClampTest = startStadiumExpansionProject(fenceClampTest, 'fence_reconfigure', {
+    leftM: 10,
+    centerM: 250,
+    rightM: 5,
+    fenceHeightM: 0.2,
+  }).nextCareer;
+  const fenceWork = fenceClampTest.stadiumSystem!.teamOps.KT.activeWorks[0];
+  assert.equal(fenceWork.targetFenceDimensions?.leftM, 94, '좌측 펜스 최소 규격(94m)으로 클램핑되어야 합니다.');
+  assert.equal(fenceWork.targetFenceDimensions?.centerM, 128, '중앙 펜스 최대 규격(128m)으로 클램핑되어야 합니다.');
+  assert.equal(fenceWork.targetFenceDimensions?.fenceHeightM, 2.0, '펜스 높이 최소 규격(2.0m)으로 클램핑되어야 합니다.');
+
+  // (j) 7단계 확정 후 이름만 수정 재저장 시 자금 계획·FINAL_CONFIRM 단계 보존 검증
+  let minorEditTest = createNewCareer({ teamId: '롯데', seed: 20270915, skipPreGameEditor: true });
+  minorEditTest.finances.cashBalanceBillion = 120;
+  minorEditTest = saveNewStadiumDraft(minorEditTest, { designId: lotteD[0].designId }, 'CUSTOMIZE').nextCareer;
+  minorEditTest = requestNewStadiumOwnerApproval(minorEditTest).nextCareer;
+  minorEditTest = requestNewStadiumMunicipalReview(minorEditTest).nextCareer;
+  minorEditTest = updateNewStadiumFundingPlan(minorEditTest, 10, 20).nextCareer;
+  assert.equal(minorEditTest.stadiumSystem!.teamOps['롯데'].draftNewStadiumProject?.step, 'FINAL_CONFIRM');
+  minorEditTest = saveNewStadiumDraft(
+    minorEditTest,
+    { stadiumName: '부산 사직 뉴 헤리티지 파크' },
+    'OWNER_APPROVAL'
+  ).nextCareer;
+  const draftAfterMinor = minorEditTest.stadiumSystem!.teamOps['롯데'].draftNewStadiumProject!;
+  assert.equal(draftAfterMinor.step, 'FINAL_CONFIRM', '비핵심(이름) 수정 시 FINAL_CONFIRM 단계가 후퇴하면 안 됩니다.');
+  assert.equal(draftAfterMinor.fundingPlan.clubCashBillion, 10, '비핵심 수정 시 확정된 자금 계획이 초기화되면 안 됩니다.');
+  assert.equal(draftAfterMinor.fundingPlan.loanYears, 20, '비핵심 수정 시 확정된 대출 기간이 초기화되면 안 됩니다.');
+
+  // (k) 잠실 공동구장에서 1개 구단 신구장 이전 시 남은 구단의 잠실 소유권 유형이 단독 위탁운영으로 전환 확인
+  assert.equal(
+    curCareer.stadiumSystem!.stadiums['STADIUM_JAMSIL'].ownershipType,
+    '시립 위탁운영',
+    'LG 이전 후 두산 단독 사용 잠실 구장은 공동 위탁운영에서 시립 위탁운영으로 전환되어야 합니다.'
+  );
+  console.log(`✅ [12/12] 구 UI 동기화 · 오프시즌 날짜 정합성 · 승인 무효화 · 공동구장 충돌 · 명명권 만료 · 견적/클램핑 회귀 검증 완료 (${Date.now() - startedAt}ms)`);
 }
 
 runStadiumSystemTests();

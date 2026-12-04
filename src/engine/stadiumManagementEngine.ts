@@ -31,6 +31,7 @@ import {
   StadiumParkFactors,
   StadiumRevenueBreakdown,
   StadiumSystemState,
+  StadiumType,
   TeamId,
   TeamStadiumOpsState,
   TicketDayContext,
@@ -1016,6 +1017,22 @@ export function recordStadiumChampionshipWonInPlace(
 }
 
 /**
+ * 시설 유지보수/업그레이드 비용 및 공사 기간 단일 계산 함수 (UI·엔진 공통 사용)
+ */
+export function getFacilityActionQuote(
+  meta: { maintenanceBaseBillion: number; upgradeBaseBillion: number; upgradeDays: number },
+  facility: { condition: number; grade: number },
+  mode: 'MAINTAIN' | 'UPGRADE'
+): { costBillion: number; durationDays: number } {
+  const costBillion =
+    mode === 'MAINTAIN'
+      ? round2(meta.maintenanceBaseBillion * (1 + (100 - facility.condition) / 90))
+      : round2(meta.upgradeBaseBillion * (0.8 + facility.grade / 110));
+  const durationDays = mode === 'MAINTAIN' ? 7 : meta.upgradeDays;
+  return { costBillion, durationDays };
+}
+
+/**
  * 시설 유지보수 (상태 회복) 또는 시설 업그레이드 (등급 상승) 착수
  * - 선수단 샐러리캡과 완전 별도 처리 (구단 재정 현금/스타디움 지출로만 반영)
  */
@@ -1046,11 +1063,7 @@ export function startStadiumFacilityAction(
     throw new Error(`'${meta.label}' 등급이 이미 최고 수준(${curFac.grade})입니다.`);
   }
 
-  const costBillion =
-    mode === 'MAINTAIN'
-      ? round2(meta.maintenanceBaseBillion * (1 + (100 - curFac.condition) / 90))
-      : round2(meta.upgradeBaseBillion * (0.8 + curFac.grade / 110));
-  const durationDays = mode === 'MAINTAIN' ? 7 : meta.upgradeDays;
+  const { costBillion, durationDays } = getFacilityActionQuote(meta, curFac, mode);
 
   if (next.finances.cashBalanceBillion !== null && next.finances.cashBalanceBillion < costBillion) {
     throw new Error(
@@ -1203,6 +1216,30 @@ export function startStadiumExpansionProject(
     st.temporaryVenueName = `${st.city.split(' ')[0]} 임시 홈구장 (공사 기간 운영)`;
   }
 
+  const sanitizedFenceDimensions: Partial<StadiumDimensions> | undefined = customFenceDimensions
+    ? (() => {
+        const leftM = Number.isFinite(customFenceDimensions.leftM)
+          ? Number(clamp(customFenceDimensions.leftM!, 94, 106).toFixed(1))
+          : st.dimensions.leftM;
+        const centerM = Number.isFinite(customFenceDimensions.centerM)
+          ? Number(clamp(customFenceDimensions.centerM!, 118, 128).toFixed(1))
+          : st.dimensions.centerM;
+        const rightM = Number.isFinite(customFenceDimensions.rightM)
+          ? Number(clamp(customFenceDimensions.rightM!, 94, 106).toFixed(1))
+          : st.dimensions.rightM;
+        const leftCenterM = Number.isFinite(customFenceDimensions.leftCenterM)
+          ? Number(clamp(customFenceDimensions.leftCenterM!, 107, 122).toFixed(1))
+          : Number(clamp(Math.round((leftM + centerM) / 2 + 4), 107, 122).toFixed(1));
+        const rightCenterM = Number.isFinite(customFenceDimensions.rightCenterM)
+          ? Number(clamp(customFenceDimensions.rightCenterM!, 107, 122).toFixed(1))
+          : Number(clamp(Math.round((rightM + centerM) / 2 + 4), 107, 122).toFixed(1));
+        const fenceHeightM = Number.isFinite(customFenceDimensions.fenceHeightM)
+          ? Number(clamp(customFenceDimensions.fenceHeightM!, 2.0, 6.0).toFixed(1))
+          : st.dimensions.fenceHeightM;
+        return { leftM, leftCenterM, centerM, rightCenterM, rightM, fenceHeightM };
+      })()
+    : undefined;
+
   const work: ActiveFacilityOrExpansionWork = {
     id: `work-exp-${projectId}-${Date.now()}`,
     teamId: tid,
@@ -1218,7 +1255,7 @@ export function startStadiumExpansionProject(
     seatReductionDuringWork: meta.seatReductionDuringWork,
     useTemporaryVenue: meta.requiresTemporaryVenue,
     capacityDelta: meta.capacityDelta,
-    targetFenceDimensions: customFenceDimensions,
+    targetFenceDimensions: sanitizedFenceDimensions,
     targetStadiumType: meta.targetStadiumType,
   };
   ops.activeWorks.push(work);
@@ -1265,9 +1302,15 @@ export function calculateNewStadiumEconomics(
   const minCap = design?.minCapacity ?? 18000;
   const maxCap = design?.maxCapacity ?? 38000;
 
+  const validStadiumTypes: StadiumType[] = ['개방형', '부분지붕형', '개폐식돔', '돔구장'];
+  const safeStadiumType: StadiumType = validStadiumTypes.includes(rawSpec.stadiumType)
+    ? rawSpec.stadiumType
+    : design.stadiumType;
+
   const sanitizedSpec: NewStadiumCustomSpec = {
     ...rawSpec,
     stadiumName: rawSpec.stadiumName.trim() || design.name,
+    stadiumType: safeStadiumType,
     maxCapacity: Math.round(clamp(rawSpec.maxCapacity, minCap, maxCap) / 100) * 100,
     dimensions: {
       leftM: Number(clamp(rawSpec.dimensions.leftM, 94, 106).toFixed(1)),
@@ -1436,12 +1479,37 @@ export function saveNewStadiumDraft(
   const preservedMunicipalApproval = specMateriallyChanged ? undefined : prevDraft?.municipalApproval;
   const prevGrant = preservedMunicipalApproval?.grantBillion ?? round2(econ.totalCostBillion * 0.22);
   const availCash = next.finances.cashBalanceBillion ?? 35;
-  const fundingPlan = buildDefaultFundingPlan(econ.totalCostBillion, prevGrant, availCash);
+  const fundingPlan =
+    !specMateriallyChanged && prevDraft?.fundingPlan
+      ? structuredClone(prevDraft.fundingPlan)
+      : buildDefaultFundingPlan(econ.totalCostBillion, prevGrant, availCash);
+
+  const DRAFT_STEP_ORDER: NewStadiumWorkflowStep[] = [
+    'PROPOSAL',
+    'DESIGN',
+    'CUSTOMIZE',
+    'FINANCIAL_REVIEW',
+    'OWNER_APPROVAL',
+    'MUNICIPAL_REVIEW',
+    'FUNDING_PLAN',
+    'FINAL_CONFIRM',
+  ];
+  const resolvedStep: NewStadiumWorkflowStep = specMateriallyChanged
+    ? 'OWNER_APPROVAL'
+    : (() => {
+        const prevIdx = prevDraft ? DRAFT_STEP_ORDER.indexOf(prevDraft.step) : -1;
+        const reqStep = nextStep ?? prevDraft?.step ?? 'DESIGN';
+        const reqIdx = DRAFT_STEP_ORDER.indexOf(reqStep);
+        if (prevDraft && prevIdx >= 0 && reqIdx >= 0 && prevIdx > reqIdx) {
+          return prevDraft.step;
+        }
+        return reqStep;
+      })();
 
   const project: NewStadiumProject = {
     id: prevDraft?.id ?? `new-stad-${tid}-${Date.now()}`,
     teamId: tid,
-    step: specMateriallyChanged ? 'OWNER_APPROVAL' : (nextStep ?? prevDraft?.step ?? 'DESIGN'),
+    step: resolvedStep,
     isConfirmed: false,
     spec: econ.sanitizedSpec,
     totalCostBillion: econ.totalCostBillion,
@@ -1739,6 +1807,8 @@ function completeNewStadiumOpeningInPlace(
     oldStadium.homeTeams = oldStadium.homeTeams.filter((t) => t !== teamId);
     if (oldStadium.homeTeams.length === 0) {
       oldStadium.isRetired = true;
+    } else if (oldStadium.homeTeams.length === 1 && oldStadium.ownershipType === '공동 위탁운영') {
+      oldStadium.ownershipType = '시립 위탁운영';
     }
     const oldHist = sys.histories[oldStadium.stadiumId];
     if (oldHist) {
@@ -1970,21 +2040,24 @@ export function advanceStadiumSystemOnDateInPlace(
             }
             recomputeStadiumCompositeScoresInPlace(targetSt);
 
-            // 기존 customStadiums와도 수용 인원/파크팩터 동기화
+            // 기존 customStadiums와도 수용 인원/파크팩터 동기화 (공동 사용 구장 포함 전 구단 동기화)
             if (!career.customStadiums) career.customStadiums = {};
-            career.customStadiums[tid] = {
-              stadiumName: targetSt.name,
-              isDome: targetSt.stadiumType === '돔구장' || targetSt.stadiumType === '개폐식돔',
-              capacity: targetSt.maxCapacity,
-              fenceProfile:
-                targetSt.parkFactors.runs >= 106
-                  ? '타자친화'
-                  : targetSt.parkFactors.runs <= 95
-                    ? '투수친화'
-                    : '표준',
-              parkFactor: Number((targetSt.parkFactors.runs / 100).toFixed(2)),
-              lastRemodeledSeason: career.season,
-            };
+            const syncTeams = targetSt.homeTeams.length > 0 ? targetSt.homeTeams : [tid];
+            for (const stTid of syncTeams) {
+              career.customStadiums[stTid] = {
+                stadiumName: targetSt.name,
+                isDome: targetSt.stadiumType === '돔구장' || targetSt.stadiumType === '개폐식돔',
+                capacity: targetSt.maxCapacity,
+                fenceProfile:
+                  targetSt.parkFactors.runs >= 106
+                    ? '타자친화'
+                    : targetSt.parkFactors.runs <= 95
+                      ? '투수친화'
+                      : '표준',
+                parkFactor: Number((targetSt.parkFactors.runs / 100).toFixed(2)),
+                lastRemodeledSeason: career.season,
+              };
+            }
 
             sys.histories[targetSt.stadiumId]?.remodelHistory.unshift({
               id: `hist-${work.id}`,
@@ -2115,7 +2188,7 @@ function runAiClubStadiumDecisionInPlace(
     (t) => sys.teamOps[t]?.activeNewStadiumProject && sys.teamOps[t].activeNewStadiumProject!.step !== 'OPENED'
   ).length;
   const canConsiderNewBuild =
-    !ops.activeNewStadiumProject &&
+    (!ops.activeNewStadiumProject || ops.activeNewStadiumProject.step === 'OPENED') &&
     st.aging >= 62 &&
     activeBuildsInLeague < 2 &&
     (!ops.lastNewStadiumSeason || career.season - ops.lastNewStadiumSeason >= 12) &&
@@ -2207,6 +2280,13 @@ export function processStadiumOffseasonRolloverInPlace(
       st.namingRightsEndSeason = undefined;
       if (st.officialBaseName && st.name !== st.officialBaseName) {
         st.name = st.officialBaseName;
+      }
+      if (career.customStadiums) {
+        for (const stTid of st.homeTeams) {
+          if (career.customStadiums[stTid]) {
+            career.customStadiums[stTid].stadiumName = st.name;
+          }
+        }
       }
       sys.histories[st.stadiumId]?.namingRightsHistory.unshift({
         date: `${nextSeason}-01-01`,

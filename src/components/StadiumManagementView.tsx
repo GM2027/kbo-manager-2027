@@ -32,6 +32,7 @@ import {
   confirmAndStartNewStadiumConstruction,
   ensureStadiumSystemInPlace,
   getExpansionProjectAvailability,
+  getFacilityActionQuote,
   getStadiumEffectiveCapacity,
   getStadiumFacilityEffects,
   getTeamStadium,
@@ -278,6 +279,56 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
     [playerTeamId, customSpec]
   );
 
+  const selectedDesign = useMemo(
+    () => findStadiumDesignById(selectedDesignId) ?? teamDesigns[0],
+    [selectedDesignId, teamDesigns]
+  );
+
+  const isSpecDirty = useMemo(() => {
+    if (!draftNewProj) return false;
+    const saved = draftNewProj.spec;
+    const cur = liveNewEcon.sanitizedSpec;
+    return (
+      saved.designId !== cur.designId ||
+      saved.stadiumName !== cur.stadiumName ||
+      saved.maxCapacity !== cur.maxCapacity ||
+      saved.stadiumType !== cur.stadiumType ||
+      saved.turfType !== cur.turfType ||
+      saved.premiumSeatRatioPct !== cur.premiumSeatRatioPct ||
+      saved.skyboxCount !== cur.skyboxCount ||
+      saved.playerFacilityGrade !== cur.playerFacilityGrade ||
+      saved.fanAmenityGrade !== cur.fanAmenityGrade ||
+      (saved.namingRightsSponsor ?? '') !== (cur.namingRightsSponsor ?? '') ||
+      saved.namingRightsAnnualBillion !== cur.namingRightsAnnualBillion ||
+      saved.dimensions.leftM !== cur.dimensions.leftM ||
+      saved.dimensions.leftCenterM !== cur.dimensions.leftCenterM ||
+      saved.dimensions.centerM !== cur.dimensions.centerM ||
+      saved.dimensions.rightCenterM !== cur.dimensions.rightCenterM ||
+      saved.dimensions.rightM !== cur.dimensions.rightM ||
+      saved.dimensions.fenceHeightM !== cur.dimensions.fenceHeightM
+    );
+  }, [draftNewProj, liveNewEcon.sanitizedSpec]);
+
+  const maxSliderCash = useMemo(() => {
+    if (!draftNewProj) return 0;
+    return Math.max(
+      0,
+      Math.floor(
+        Math.min(
+          Math.max(0, career.finances.cashBalanceBillion ?? 40) * 0.35,
+          draftNewProj.totalCostBillion * 0.2
+        )
+      )
+    );
+  }, [draftNewProj, career.finances.cashBalanceBillion]);
+
+  const effectiveClubCashInput = Math.min(clubCashInput, maxSliderCash);
+  const isFundingDirty = Boolean(
+    draftNewProj &&
+      (Math.abs(effectiveClubCashInput - draftNewProj.fundingPlan.clubCashBillion) > 0.05 ||
+        loanYearsInput !== draftNewProj.fundingPlan.loanYears)
+  );
+
   // History viewer selector (current & archived/retired stadiums)
   const allStadiumList = useMemo(() => Object.values(stadiumSys.stadiums), [stadiumSys.stadiums]);
   const [selectedHistoryStadiumId, setSelectedHistoryStadiumId] = useState<string>(
@@ -426,7 +477,10 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
     }
   };
 
-  const currentProjectForStep = activeNewProj ?? draftNewProj;
+  const currentProjectForStep =
+    activeNewProj && activeNewProj.step !== 'OPENED'
+      ? activeNewProj
+      : draftNewProj ?? activeNewProj;
   const activeStepIdx = currentProjectForStep
     ? WORKFLOW_STEPS_12.findIndex((s) => s.key === currentProjectForStep.step)
     : 0;
@@ -1259,10 +1313,10 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
               const inProgress = playerOps.activeWorks.some(
                 (w) => w.facilityKey === meta.key && w.status === '진행중'
               );
-              const upgradeCost = Number(
-                (meta.upgradeBaseBillion * (0.9 + (fac.grade / 100) * 0.7)).toFixed(1)
-              );
-              const maintCost = Number(meta.maintenanceBaseBillion.toFixed(1));
+              const upgradeQuote = getFacilityActionQuote(meta, fac, 'UPGRADE');
+              const maintQuote = getFacilityActionQuote(meta, fac, 'MAINTAIN');
+              const upgradeCost = upgradeQuote.costBillion.toFixed(1);
+              const maintCost = maintQuote.costBillion.toFixed(1);
               return (
                 <div key={meta.key} className="gm-card p-3.5 flex flex-col justify-between gap-3">
                   <div className="space-y-2">
@@ -1331,7 +1385,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                       onClick={() => handleFacilityAction(meta.key, 'MAINTAIN')}
                       className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 cursor-pointer"
                     >
-                      유지보수 ({maintCost}억 · {Math.max(4, Math.round(meta.upgradeDays * 0.4))}일)
+                      유지보수 ({maintCost}억 · {maintQuote.durationDays}일)
                     </button>
                     <button
                       type="button"
@@ -1340,7 +1394,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                       className="px-2 py-1.5 rounded-lg text-white text-[11px] font-bold disabled:opacity-45 cursor-pointer"
                       style={{ backgroundColor: playerTeam.primaryColor }}
                     >
-                      개선 +7 ({upgradeCost}억 · {meta.upgradeDays}일)
+                      개선 +7 ({upgradeCost}억 · {upgradeQuote.durationDays}일)
                     </button>
                   </div>
                 </div>
@@ -1438,8 +1492,16 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                               max={max}
                               step={k === 'fenceHeightM' ? 0.2 : 1}
                               value={customFence[k]}
-                              onChange={(e) =>
-                                setCustomFence((p) => ({ ...p, [k]: Number(e.target.value) }))
+                              onChange={(e) => {
+                                const v = Number(e.target.value);
+                                if (!Number.isFinite(v)) return;
+                                setCustomFence((p) => ({ ...p, [k]: v }));
+                              }}
+                              onBlur={() =>
+                                setCustomFence((p) => ({
+                                  ...p,
+                                  [k]: Math.min(max, Math.max(min, Number.isFinite(p[k]) ? p[k] : min)),
+                                }))
                               }
                               className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-stats"
                             />
@@ -1490,8 +1552,9 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
               {WORKFLOW_STEPS_12.map((st, idx) => {
-                const done = idx < activeStepIdx || activeNewProj?.step === 'OPENED';
-                const current = idx === activeStepIdx;
+                const done =
+                  activeNewProj?.step === 'OPENED' && !draftNewProj ? true : idx < activeStepIdx;
+                const current = idx === activeStepIdx && !(activeNewProj?.step === 'OPENED' && !draftNewProj);
                 return (
                   <div
                     key={st.key}
@@ -1693,21 +1756,23 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
                       >
                         <option value="개방형">개방형</option>
-                        <option value="프리미엄 개방형">프리미엄 개방형</option>
+                        <option value="부분지붕형">부분지붕형</option>
                         <option value="돔구장">돔구장</option>
                         <option value="개폐식돔">개폐식돔</option>
                       </select>
                     </label>
                     <label className="space-y-1">
                       <span className="font-bold text-slate-600 dark:text-slate-300">
-                        최대 수용 인원: {customSpec.maxCapacity.toLocaleString()}석
+                        최대 수용 인원: {liveNewEcon.sanitizedSpec.maxCapacity.toLocaleString()}석 (
+                        {(selectedDesign?.minCapacity ?? 18000).toLocaleString()}~
+                        {(selectedDesign?.maxCapacity ?? 38000).toLocaleString()}석)
                       </span>
                       <input
                         type="range"
-                        min={18000}
-                        max={38000}
+                        min={selectedDesign?.minCapacity ?? 18000}
+                        max={selectedDesign?.maxCapacity ?? 38000}
                         step={500}
-                        value={customSpec.maxCapacity}
+                        value={liveNewEcon.sanitizedSpec.maxCapacity}
                         onChange={(e) =>
                           setCustomSpec((p) => ({ ...p, maxCapacity: Number(e.target.value) }))
                         }
@@ -1900,9 +1965,15 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveCustomSpec}
-                    className="w-full py-2.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-xs font-black cursor-pointer"
+                    className={`w-full py-2.5 rounded-lg text-xs font-black cursor-pointer ${
+                      isSpecDirty
+                        ? 'bg-amber-500 text-slate-950 shadow-sm'
+                        : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950'
+                    }`}
                   >
-                    3~4단계 완료: 신구장 설계안 저장 및 사업비 확정
+                    {isSpecDirty
+                      ? '3~4단계 변경 사항 저장 및 사업비 재확정 (필수)'
+                      : '3~4단계 완료: 신구장 설계안 저장 및 사업비 확정'}
                   </button>
                 </div>
 
@@ -1911,6 +1982,13 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                   <h4 className="text-sm font-black text-slate-900 dark:text-white">
                     5~8단계. 승인 절차 · 자금 조달 · 최종 착공 확정
                   </h4>
+
+                  {isSpecDirty && (
+                    <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 px-3 py-2 text-[11px] font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>3~4단계 사양이 변경되었습니다. 좌측 저장 버튼을 먼저 눌러 반영하세요.</span>
+                    </div>
+                  )}
 
                   {/* 5. Owner Approval */}
                   <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3 space-y-2 text-xs">
@@ -1933,7 +2011,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                     )}
                     <button
                       type="button"
-                      disabled={!draftNewProj}
+                      disabled={!draftNewProj || isSpecDirty}
                       onClick={handleRequestOwnerApproval}
                       className="w-full py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
                     >
@@ -1956,7 +2034,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                     )}
                     <button
                       type="button"
-                      disabled={!draftNewProj?.ownerApproval?.approved}
+                      disabled={!draftNewProj?.ownerApproval?.approved || isSpecDirty}
                       onClick={handleRequestMunicipalReview}
                       className="w-full py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
                     >
@@ -1982,16 +2060,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                           <span className="font-bold">{fmtB(draftNewProj.fundingPlan.sponsorInvestmentBillion)}</span>
                         </div>
                         {(() => {
-                          const maxSliderCash = Math.max(
-                            0,
-                            Math.floor(
-                              Math.min(
-                                Math.max(0, career.finances.cashBalanceBillion ?? 40) * 0.35,
-                                draftNewProj.totalCostBillion * 0.2
-                              )
-                            )
-                          );
-                          const effectiveCash = Math.min(clubCashInput, maxSliderCash);
+                          const effectiveCash = effectiveClubCashInput;
                           const liveLoanAmt = Number(
                             Math.max(
                               0,
@@ -2053,13 +2122,19 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                     )}
                     <button
                       type="button"
-                      disabled={!draftNewProj?.municipalApproval?.approved}
+                      disabled={!draftNewProj?.municipalApproval?.approved || isSpecDirty}
                       onClick={handleConfirmFundingPlan}
-                      className="w-full py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                      className={`w-full py-1.5 rounded-lg border font-bold disabled:opacity-40 cursor-pointer ${
+                        isFundingDirty && draftNewProj?.municipalApproval?.approved && !isSpecDirty
+                          ? 'border-amber-400 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                          : 'border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
                     >
-                      {draftNewProj?.step === 'FINAL_CONFIRM'
-                        ? '자금 조달 계획 확정 완료 (재조정 가능)'
-                        : '자금 조달 계획 확정'}
+                      {isFundingDirty
+                        ? '변경된 자금 조달 계획 확정 (필수)'
+                        : draftNewProj?.step === 'FINAL_CONFIRM'
+                          ? '자금 조달 계획 확정 완료 (재조정 가능)'
+                          : '자금 조달 계획 확정'}
                     </button>
                   </div>
 
@@ -2069,7 +2144,9 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                     disabled={
                       !draftNewProj?.ownerApproval?.approved ||
                       !draftNewProj?.municipalApproval?.approved ||
-                      draftNewProj.step !== 'FINAL_CONFIRM'
+                      draftNewProj.step !== 'FINAL_CONFIRM' ||
+                      isSpecDirty ||
+                      isFundingDirty
                     }
                     onClick={handleConfirmConstruction}
                     className="w-full py-3 rounded-xl text-white text-xs font-black shadow-md disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5"
@@ -2097,6 +2174,13 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
             <div className="space-y-1.5 max-h-[540px] overflow-y-auto">
               {allStadiumList.map((st) => {
                 const active = selectedHistoryStadiumId === st.stadiumId;
+                const stHist = stadiumSys.histories[st.stadiumId];
+                const teamLabel =
+                  st.homeTeams.length > 0
+                    ? st.homeTeams.map((t) => KBO_TEAMS[t].shortName).join(' · ')
+                    : stHist?.homeTeamsHistory?.length
+                      ? `과거: ${Array.from(new Set(stHist.homeTeamsHistory.map((h) => KBO_TEAMS[h.teamId].shortName))).join(' · ')}`
+                      : '구단 기록 없음';
                 return (
                   <button
                     key={st.stadiumId}
@@ -2121,7 +2205,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                       ) : null}
                     </div>
                     <div className="text-[10px] text-slate-500 mt-0.5">
-                      {st.homeTeams.map((t) => KBO_TEAMS[t].shortName).join(' · ')} · {st.openedYear}년 개장
+                      {teamLabel} · {st.openedYear}년 개장
                     </div>
                   </button>
                 );
@@ -2140,7 +2224,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                       <StadiumImage
                         imagePath={st.imagePath}
                         stadiumName={st.name}
-                        teamId={st.homeTeams[0]}
+                        teamId={st.homeTeams[0] ?? hist?.homeTeamsHistory[0]?.teamId}
                         stadiumType={st.stadiumType}
                         aspectClassName="h-44"
                       />
