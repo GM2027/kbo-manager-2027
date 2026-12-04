@@ -453,9 +453,17 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
       const { nextCareer, backupSnapshot } = sendPlayerToOverseasTraining(career, playerId, programId);
       onUpdateCareer(nextCareer, backupSnapshot);
       const p = nextCareer.players[playerId];
+      if (selectedPlayer?.id === playerId && p) {
+        setSelectedPlayer(p);
+      }
       const prog = OVERSEAS_TRAINING_PROGRAMS.find((x) => x.id === programId);
+      const latestRec = nextCareer.overseasTrainings?.[0];
+      const summarySuffix =
+        latestRec?.playerId === playerId && latestRec.status === '복귀완료' && latestRec.resultSummary
+          ? ` — ${latestRec.resultSummary}`
+          : '';
       setNotice(
-        `${p.name} 선수를 [${prog?.name ?? '해외연수'}]에 파견했습니다 (-${prog?.costBillion ?? 0}억 원).`
+        `${p.name} 선수를 [${prog?.name ?? '해외연수'}]에 파견했습니다 (-${prog?.costBillion ?? 0}억 원)${summarySuffix}.`
       );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : '해외연수 파견 오류');

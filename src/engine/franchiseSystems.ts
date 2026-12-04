@@ -31,7 +31,12 @@ import {
   RETIRED_NUMBER_MIN_CLUB_TENURE,
 } from './franchiseStarEngine';
 import { getRivalryEffectProfile, getTeamRivalries } from './rivalryEngine';
-import { ensurePlayerOotpRatingsInPlace } from './ootpRatingsEngine';
+import {
+  ensurePlayerOotpRatingsInPlace,
+  evolvePlayerOotpSubRatingsInPlace,
+  reconcilePlayerOotpRatingsWithOvrPotInPlace,
+  syncLegacyRatingsFromOotpInPlace,
+} from './ootpRatingsEngine';
 import {
   isInactiveRosterTier,
   resetPlayerDissatisfactionOnTransferInPlace,
@@ -333,6 +338,18 @@ export function ensureFranchiseState(career: CareerSave): void {
   if (career.rainoutCount === undefined) career.rainoutCount = 0;
 
   if (!career.overseasTrainings) career.overseasTrainings = [];
+  else if (career.overseasTrainings.length > 0) {
+    // 기존 세이브 보정: 구버전에서 해외연수로 표기 OVR/POT만 올라가고 세부능력치가 미반영된 선수 자동 동기화
+    const syncedIds = new Set<string>();
+    for (const rec of career.overseasTrainings) {
+      if (rec.status !== '복귀완료' || syncedIds.has(rec.playerId)) continue;
+      syncedIds.add(rec.playerId);
+      const pl = career.players[rec.playerId];
+      if (pl && pl.rosterTier !== '은퇴' && pl.rosterTier !== '해외이적') {
+        reconcilePlayerOotpRatingsWithOvrPotInPlace(pl);
+      }
+    }
+  }
   if (!career.managerFirings) career.managerFirings = [];
   if (!career.firedManagerTeamsThisSeason) career.firedManagerTeamsThisSeason = [];
   if (!career.seasonHistory) career.seasonHistory = [];
@@ -2093,12 +2110,37 @@ export function resolveClubEventChoice(
 
   if (choiceId === 'INVEST_GROWTH' && target) {
     spendCash(2.0);
-    target.potential = Math.min(97, target.potential + 1);
-    target.ability = Math.min(target.potential, target.ability + 2);
+    const evRng = new SeededRng((next.rngState + next.gamesPlayed * 31 + target.ability * 7) >>> 0);
+    const potDelta = Math.max(0, Math.min(97, target.potential + 1) - target.potential);
+    const nextOvrTarget = Math.min(target.potential + potDelta, target.ability + 2);
+    const ovrDelta = Math.max(0, nextOvrTarget - target.ability);
+    if (ovrDelta > 0 || potDelta > 0) {
+      evolvePlayerOotpSubRatingsInPlace({
+        player: target,
+        season: next.season,
+        date: getCareerCurrentIsoDate(next),
+        ovrDelta,
+        potDelta,
+        reason: '구단 전담 육성 투입',
+        rng: evRng,
+      });
+    }
     target.form = Math.min(5, target.form + 2);
     summary = `${target.name} 전담 육성 투입 (-2.0억) → 능력치 ${target.ability}, 잠재력 ${target.potential}`;
   } else if (choiceId === 'STANDARD_GROWTH' && target) {
-    target.ability = Math.min(target.potential, target.ability + 1);
+    const evRng = new SeededRng((next.rngState + next.gamesPlayed * 37 + target.ability * 11) >>> 0);
+    const ovrDelta = target.ability < target.potential ? 1 : 0;
+    if (ovrDelta > 0) {
+      evolvePlayerOotpSubRatingsInPlace({
+        player: target,
+        season: next.season,
+        date: getCareerCurrentIsoDate(next),
+        ovrDelta,
+        potDelta: 0,
+        reason: '구단 이벤트 자연 성장',
+        rng: evRng,
+      });
+    }
     target.form = Math.min(5, target.form + 1);
     summary = `${target.name} 자연 성장 반영 → 능력치 ${target.ability}`;
   } else if (choiceId === 'MENTAL_CARE' && target) {
@@ -2449,7 +2491,12 @@ export function processSangmuDischarges(
       next.season > retSeason || (next.season === retSeason && next.gamesPlayed >= retRound);
 
     if (isDue) {
-      const gain = rng.int(2, 4);
+      const rawGain = rng.int(2, 4);
+      const prevOvr = p.ability;
+      const nextPotTarget = Math.min(96, Math.max(p.potential, Math.min(p.potential + 1, prevOvr + rawGain)));
+      const potDelta = Math.max(0, nextPotTarget - p.potential);
+      const nextOvrTarget = Math.min(96, Math.min(nextPotTarget, prevOvr + rawGain));
+      const ovrDelta = Math.max(0, nextOvrTarget - prevOvr);
       p.militaryStatus = '군필';
       p.militaryChangedInGame = true;
       p.militaryNote = `${next.season}시즌 상무 전역 복귀 (군필)`;
@@ -2461,8 +2508,18 @@ export function processSangmuDischarges(
       p.militaryReturnRound = undefined;
       p.rosterTier = '2군';
       ensurePlayerUniformNumberUniqueInPlace(next.players, p, getTeamRetiredNumbers(next, p.teamId));
-      p.ability = Math.min(96, Math.min(p.potential + 1, p.ability + gain));
-      p.potential = Math.max(p.potential, p.ability);
+      if (ovrDelta > 0 || potDelta > 0) {
+        evolvePlayerOotpSubRatingsInPlace({
+          player: p,
+          season: next.season,
+          date: dStr,
+          ovrDelta,
+          potDelta,
+          reason: '상무 전역 복귀 성장',
+          rng,
+        });
+      }
+      const gain = Math.max(0, p.ability - prevOvr);
       p.morale = '만족';
       if (p.teamId === next.playerTeamId) {
         discharged.push(`${p.name}(+${gain})`);
@@ -2685,7 +2742,15 @@ function executeNationalTeamTournament(
       ref.form = Math.min(5, ref.form + (resultTitle === '동메달' ? 1 : 2));
       ref.morale = '만족';
       if (ref.age <= 27 && ref.ability < ref.potential) {
-        ref.ability = Math.min(ref.potential, ref.ability + 1);
+        evolvePlayerOotpSubRatingsInPlace({
+          player: ref,
+          season: next.season,
+          date: getCareerCurrentIsoDate(next),
+          ovrDelta: 1,
+          potDelta: 0,
+          reason: `${spec.tournamentName} ${resultTitle} 대표팀 성장`,
+          rng,
+        });
       }
     }
     if (
@@ -3914,12 +3979,57 @@ export function processOverseasTrainingReturns(
     rec.status = '복귀완료';
 
     if (p && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적') {
+      const o = ensurePlayerOotpRatingsInPlace(p);
       const gain = rng.int(prog.minAbilityGain, prog.maxAbilityGain);
-      const potGain = p.age <= 27 && rng.next() < (prog.id === 'US_DRIVELINE' ? 0.55 : 0.35) ? 1 : 0;
-      if (potGain > 0) p.potential = Math.min(97, p.potential + potGain);
+      const rawPotGain = p.age <= 27 && rng.next() < (prog.id === 'US_DRIVELINE' ? 0.55 : 0.35) ? 1 : 0;
       const prevOvr = p.ability;
-      p.ability = Math.min(96, Math.min(p.potential, p.ability + gain));
+      const prevPot = p.potential;
+      const nextPotTarget = Math.min(97, prevPot + rawPotGain);
+      const potDelta = Math.max(0, nextPotTarget - prevPot);
+      const nextOvrTarget = Math.min(96, Math.min(nextPotTarget, prevOvr + gain));
+      const ovrDelta = Math.max(0, nextOvrTarget - prevOvr);
+
+      // 프로그램 특성에 맞는 임시 훈련 집중도 반영 후 세부능력치(현재·잠재) + 레거시 지표 일괄 성장
+      const origFocus = p.trainingFocus;
+      if (prog.id === 'US_DRIVELINE') {
+        p.trainingFocus = p.role === '투수' ? '구위' : '타격';
+      } else if (prog.id === 'JP_MIYAZAKI') {
+        p.trainingFocus = p.role === '투수' ? '제구' : '타격';
+      }
+
+      const prevVelo = o.pitching?.avgVelocityKmh;
+      const growthEntry =
+        ovrDelta > 0 || potDelta > 0
+          ? evolvePlayerOotpSubRatingsInPlace({
+              player: p,
+              season: next.season,
+              date: dateStr,
+              ovrDelta,
+              potDelta,
+              reason: `해외연수 수료 (${prog.name})`,
+              rng,
+            })
+          : null;
+      p.trainingFocus = origFocus;
+
+      // 드라이브라인 투수 바이오메카닉 구속 교정 (세부능력치·구종 구속 즉시 반영)
+      if (prog.id === 'US_DRIVELINE' && p.role === '투수' && o.pitching && (ovrDelta > 0 || potDelta > 0)) {
+        const veloBump = Number((0.4 + rng.next() * 0.5).toFixed(1));
+        o.pitching.avgVelocityKmh = Number(Math.min(158, o.pitching.avgVelocityKmh + veloBump).toFixed(1));
+        o.pitching.maxVelocityKmh = Number(
+          Math.min(163, Math.max(o.pitching.avgVelocityKmh + 2.5, o.pitching.maxVelocityKmh + veloBump)).toFixed(1)
+        );
+        syncLegacyRatingsFromOotpInPlace(p, true);
+        if (growthEntry && prevVelo !== undefined && o.pitching.avgVelocityKmh !== prevVelo) {
+          growthEntry.changedFields = [
+            { label: '평균구속(km/h)', prev: prevVelo, next: o.pitching.avgVelocityKmh },
+            ...growthEntry.changedFields.filter((f) => f.label !== '평균구속(km/h)'),
+          ].slice(0, 6);
+        }
+      }
+
       const actualGain = p.ability - prevOvr;
+      const actualPotGain = p.potential - prevPot;
       p.fatigue = 0;
       p.form = Math.min(5, Math.max(2, p.form + 3));
       p.morale = '만족';
@@ -3927,7 +4037,14 @@ export function processOverseasTrainingReturns(
       p.overseasTrainingReturnRound = undefined;
       if (p.rosterTier === '대기') p.rosterTier = '2군';
 
-      rec.resultSummary = `능력치 ${actualGain > 0 ? `+${actualGain}` : '유지'}(OVR ${p.ability})${potGain > 0 ? ` · 잠재력 +${potGain}` : ''} · 슬럼프 완전 해소(컨디션 +${p.form})`;
+      const subSummary =
+        growthEntry && growthEntry.changedFields.length > 0
+          ? ` · 세부(${growthEntry.changedFields
+              .slice(0, 3)
+              .map((f) => `${f.label} ${f.prev}→${f.next}`)
+              .join(', ')})`
+          : '';
+      rec.resultSummary = `능력치 ${actualGain > 0 ? `+${actualGain}` : '유지'}(OVR ${p.ability})${actualPotGain > 0 ? ` · 잠재력 +${actualPotGain}(POT ${p.potential})` : ''}${subSummary} · 슬럼프 완전 해소(컨디션 +${p.form})`;
 
       pushNews(next, {
         date: dateStr,

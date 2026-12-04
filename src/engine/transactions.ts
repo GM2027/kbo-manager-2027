@@ -4944,22 +4944,42 @@ export function executeOneTimeClubSpend(
       }
     }
   } else if (spendId === 'BATTING_CLINIC') {
+    const clinicRng = new SeededRng((next.rngState + next.gamesPlayed * 29 + 101) >>> 0);
+    const clinicDate = getCareerCurrentIsoDate(next);
     for (const p of activeRoster) {
       if (p.role === '타자' && p.rosterTier === '1군') {
         p.form = Math.min(5, p.form + 1);
       }
       if (p.role === '타자' && p.age <= 24 && p.trainingFocus === '타격' && p.ability < p.potential) {
-        p.ability = Math.min(p.potential, p.ability + 1);
+        evolvePlayerOotpSubRatingsInPlace({
+          player: p,
+          season: next.season,
+          date: clinicDate,
+          ovrDelta: 1,
+          potDelta: 0,
+          reason: '구단 타격 클리닉 특훈',
+          rng: clinicRng,
+        });
       }
     }
   } else if (spendId === 'PITCH_LAB') {
+    const labRng = new SeededRng((next.rngState + next.gamesPlayed * 31 + 202) >>> 0);
+    const labDate = getCareerCurrentIsoDate(next);
     for (const p of activeRoster) {
       if (p.role === '투수' && p.rosterTier === '1군') {
         p.fatigue = Math.max(0, p.fatigue - 12);
         p.form = Math.min(5, p.form + 1);
       }
       if (p.role === '투수' && p.age <= 24 && p.ability < p.potential) {
-        p.ability = Math.min(p.potential, p.ability + 1);
+        evolvePlayerOotpSubRatingsInPlace({
+          player: p,
+          season: next.season,
+          date: labDate,
+          ovrDelta: 1,
+          potDelta: 0,
+          reason: '구단 피칭 랩 특훈',
+          rng: labRng,
+        });
       }
     }
   } else if (spendId === 'BRAND_CAMPAIGN') {

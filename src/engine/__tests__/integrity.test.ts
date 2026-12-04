@@ -371,6 +371,11 @@ import {
   scoutVirtualCoaches,
   sendPlayerToOverseasTraining,
 } from '../franchiseSystems';
+import {
+  computeOotpOverall,
+  computeOotpPotential,
+  ensurePlayerOotpRatingsInPlace,
+} from '../ootpRatingsEngine';
 import { getClubGmRecommendations, getRecommendedReleaseCandidates } from '../recommendations';
 import {
   listContinueOptions,
@@ -1262,12 +1267,36 @@ function runAllTests() {
 
   // (7) Overseas Training Dispatch & Auto-Return (both preseason immediate & in-season multi-series)
   const slumpTargetPre = Object.values(freshLG.players).find(
-    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '2군'
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '2군' && p.ability < p.potential
   )!;
+  ensurePlayerOotpRatingsInPlace(slumpTargetPre);
+  const preOverseasOvr = slumpTargetPre.ability;
+  const preOverseasPot = slumpTargetPre.potential;
   const preOverseasCash = freshLG.finances.cashBalanceBillion!;
-  const afterPreOverseas = sendPlayerToOverseasTraining(freshLG, slumpTargetPre.id, 'JP_MIYAZAKI').nextCareer;
+  const afterPreOverseas = sendPlayerToOverseasTraining(freshLG, slumpTargetPre.id, 'US_DRIVELINE').nextCareer;
   assert.ok(afterPreOverseas.finances.cashBalanceBillion! < preOverseasCash);
   assert.equal(afterPreOverseas.overseasTrainings?.[0].status, '복귀완료', 'Preseason/offseason overseas camp completes immediately');
+  const trainedPre = afterPreOverseas.players[slumpTargetPre.id];
+  assert.ok(trainedPre.ability > preOverseasOvr, 'Overseas training increases OVR when headroom exists');
+  assert.equal(
+    computeOotpOverall(trainedPre),
+    trainedPre.ability,
+    'Detailed sub-ratings OVR must stay in sync with player ability after overseas training'
+  );
+  assert.equal(
+    computeOotpPotential(trainedPre),
+    trainedPre.potential,
+    'Detailed sub-ratings POT must stay in sync with player potential after overseas training'
+  );
+  if (trainedPre.v18Ratings) {
+    assert.equal(trainedPre.v18Ratings.overall, trainedPre.ability);
+    assert.equal(trainedPre.v18Ratings.potential, trainedPre.potential);
+  }
+  assert.ok(
+    (trainedPre.ootpRatings?.growthHistory?.[0]?.reason ?? '').includes('해외연수 수료'),
+    'Overseas training must log sub-rating growth history'
+  );
+  assert.ok(trainedPre.potential >= preOverseasPot);
 
   const inSeasonTarget = Object.values(after1Series.players).find(
     (p) => p.teamId === after1Series.playerTeamId && p.category === '국내' && p.rosterTier === '2군'

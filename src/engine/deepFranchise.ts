@@ -82,7 +82,10 @@ import {
   syncOverseasClubsIntoCareerHistoryInPlace,
 } from './overseasProgressionEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
-import { ensurePlayerOotpRatingsInPlace } from './ootpRatingsEngine';
+import {
+  ensurePlayerOotpRatingsInPlace,
+  evolvePlayerOotpSubRatingsInPlace,
+} from './ootpRatingsEngine';
 import { allocatePermanentPlayerId } from './playerRegistry';
 import { getPositionProficiency } from './positionEngine';
 import { syncSeasonRookieEligibilityInPlace } from './kboAwardsEngine';
@@ -2882,7 +2885,15 @@ export function runSpringCamp(
     if (intensity === '고강도') {
       p.fatigue = Math.min(35, p.fatigue + loc.fatigueDelta + 6);
       if (p.age <= 25 && p.ability < p.potential && rng.next() < 0.22 + loc.growthBonus * 0.06) {
-        p.ability = Math.min(p.potential, p.ability + 1);
+        evolvePlayerOotpSubRatingsInPlace({
+          player: p,
+          season: next.season,
+          date: `${next.season}-02-20`,
+          ovrDelta: 1,
+          potDelta: 0,
+          reason: `스프링캠프 특훈 (${loc.id})`,
+          rng,
+        });
         standoutNames.push(`${p.name}(OVR+1)`);
       }
       p.form = Math.min(4, p.form + (rng.next() < 0.6 ? 1 : 0));
@@ -2893,7 +2904,15 @@ export function runSpringCamp(
       p.fatigue = Math.min(22, p.fatigue + Math.round(loc.fatigueDelta * 0.5));
       p.form = Math.min(4, p.form + (rng.next() < 0.65 ? 1 : 0));
       if (isInvited && p.ability < p.potential && rng.next() < 0.25) {
-        p.ability = Math.min(p.potential, p.ability + 1);
+        evolvePlayerOotpSubRatingsInPlace({
+          player: p,
+          season: next.season,
+          date: `${next.season}-02-20`,
+          ovrDelta: 1,
+          potDelta: 0,
+          reason: `스프링캠프 초청 성장 (${loc.id})`,
+          rng,
+        });
         standoutNames.push(`${p.name}(OVR+1)`);
       }
     }

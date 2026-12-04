@@ -1415,6 +1415,38 @@ export function ensureCareerOotpRatingsInPlace(career: CareerSave): void {
 }
 
 /**
+ * 선수의 표기 OVR/POT가 세부 능력치(ootpRatings)와 어긋난 경우(예: 구버전 세이브의 해외연수·특훈 등)
+ * 세부 능력치 현재/잠재값 및 레거시 필드(v18Ratings·구종)를 표기 OVR/POT에 맞춰 재정렬한다.
+ */
+export function reconcilePlayerOotpRatingsWithOvrPotInPlace(p: Player): boolean {
+  const o = ensurePlayerOotpRatingsInPlace(p);
+  const targetOvr = rInt(p.ability, 25, 99);
+  const targetPot = rInt(Math.max(targetOvr, p.potential), targetOvr, 99);
+  const curOvr = computeOotpOverall(p);
+  const curPot = computeOotpPotential(p);
+  if (curOvr === targetOvr && curPot === targetPot) {
+    return false;
+  }
+
+  if (p.role === '타자' && o.batting) {
+    alignOotpBatterToTarget(
+      o.batting,
+      o.defense,
+      o.baserunning,
+      p.position,
+      targetOvr,
+      targetPot,
+      getPositionProficiency(p, p.position)
+    );
+  } else if (p.role === '투수' && o.pitching) {
+    const isStarter = p.position === 'SP' || p.pitchRole === '선발';
+    alignOotpPitcherToTarget(o.pitching, isStarter, targetOvr, targetPot);
+  }
+  syncLegacyRatingsFromOotpInPlace(p, true);
+  return true;
+}
+
+/**
  * 나이·훈련 집중·코칭스태프·성향(프로의식·훈련태도·내구성)·부상·성장유형 기반
  * 개별 세부 능력치(현재 & 잠재) 단계적 성장/노쇠화 처리
  */
@@ -1432,6 +1464,33 @@ export function evolvePlayerOotpSubRatingsInPlace(params: {
   const prevOvr = p.ability;
   const prevPot = p.potential;
   const changed: { label: string; prev: number; next: number; isPot?: boolean }[] = [];
+
+  // 정렬(align) 전후의 실제 세부능력치 변화를 정확히 기록하기 위해 초기 스냅샷 보관
+  const batSnap =
+    p.role === '타자' && o.batting
+      ? {
+          babip: { ...o.batting.babip },
+          avoidK: { ...o.batting.avoidK },
+          gapPower: { ...o.batting.gapPower },
+          hrPower: { ...o.batting.hrPower },
+          eye: { ...o.batting.eye },
+          vsLHP: { ...o.batting.vsLHP },
+          vsRHP: { ...o.batting.vsRHP },
+        }
+      : null;
+  const pitSnap =
+    p.role === '투수' && o.pitching
+      ? {
+          stuff: { ...o.pitching.stuff },
+          movement: { ...o.pitching.movement },
+          control: { ...o.pitching.control },
+          hrPrevent: { ...o.pitching.hrPrevent },
+          hitPrevent: { ...o.pitching.hitPrevent },
+          vsLHB: { ...o.pitching.vsLHB },
+          vsRHB: { ...o.pitching.vsRHB },
+          pitches: o.pitching.pitches.map((x) => ({ name: x.name, cur: x.cur, pot: x.pot })),
+        }
+      : null;
 
   const workBonus = (o.personality.workEthic - 60) / 100; // -0.35..+0.38
   const profBonus = (o.personality.professionalism - 60) / 120;
@@ -1600,7 +1659,71 @@ export function evolvePlayerOotpSubRatingsInPlace(params: {
   }
   syncLegacyRatingsFromOotpInPlace(p, false);
 
-  if (changed.length === 0 && p.ability === prevOvr && p.potential === prevPot) {
+  // 정렬(align) 이후의 최종 세부능력치 변동을 실제 표기값 기준으로 재집계
+  const finalChanged: { label: string; prev: number; next: number; isPot?: boolean }[] = [];
+  const pairLabels = new Set<string>([
+    'BABIP', '삼진 회피', '갭 파워', '홈런 파워', '선구안', '좌완 상대', '우완 상대',
+    '구위', '무브먼트', '제구력', '피홈런 억제', '피안타 억제', '좌타 상대', '우타 상대',
+  ]);
+  const pitchNames = new Set<string>((pitSnap?.pitches ?? []).map((x) => x.name));
+
+  if (batSnap && o.batting) {
+    const batItems: [keyof typeof batSnap, string][] = [
+      ['babip', 'BABIP'],
+      ['avoidK', '삼진 회피'],
+      ['hrPower', '홈런 파워'],
+      ['gapPower', '갭 파워'],
+      ['eye', '선구안'],
+      ['vsLHP', '좌완 상대'],
+      ['vsRHP', '우완 상대'],
+    ];
+    for (const [k, label] of batItems) {
+      if (o.batting[k].cur !== batSnap[k].cur) {
+        finalChanged.push({ label, prev: batSnap[k].cur, next: o.batting[k].cur });
+      }
+    }
+    for (const [k, label] of batItems) {
+      if (o.batting[k].pot !== batSnap[k].pot) {
+        finalChanged.push({ label: `${label}(잠재)`, prev: batSnap[k].pot, next: o.batting[k].pot, isPot: true });
+      }
+    }
+  } else if (pitSnap && o.pitching) {
+    const pitItems: [Exclude<keyof typeof pitSnap, 'pitches'>, string][] = [
+      ['stuff', '구위'],
+      ['control', '제구력'],
+      ['movement', '무브먼트'],
+      ['hrPrevent', '피홈런 억제'],
+      ['hitPrevent', '피안타 억제'],
+      ['vsLHB', '좌타 상대'],
+      ['vsRHB', '우타 상대'],
+    ];
+    for (const [k, label] of pitItems) {
+      if (o.pitching[k].cur !== pitSnap[k].cur) {
+        finalChanged.push({ label, prev: pitSnap[k].cur, next: o.pitching[k].cur });
+      }
+    }
+    for (let i = 0; i < pitSnap.pitches.length; i++) {
+      const beforeP = pitSnap.pitches[i];
+      const afterP = o.pitching.pitches[i];
+      if (afterP && afterP.cur !== beforeP.cur) {
+        finalChanged.push({ label: afterP.name, prev: beforeP.cur, next: afterP.cur });
+      }
+    }
+    for (const [k, label] of pitItems) {
+      if (o.pitching[k].pot !== pitSnap[k].pot) {
+        finalChanged.push({ label: `${label}(잠재)`, prev: pitSnap[k].pot, next: o.pitching[k].pot, isPot: true });
+      }
+    }
+  }
+  // 주력·수비·체력·구속 등 비페어 변동 항목 보존
+  for (const item of changed) {
+    const baseLabel = item.label.replace(/\(잠재\)$/, '');
+    if (!pairLabels.has(baseLabel) && !pitchNames.has(baseLabel)) {
+      finalChanged.push(item);
+    }
+  }
+
+  if (finalChanged.length === 0 && p.ability === prevOvr && p.potential === prevPot) {
     return null;
   }
 
@@ -1612,7 +1735,7 @@ export function evolvePlayerOotpSubRatingsInPlace(params: {
     newOvr: p.ability,
     prevPot,
     newPot: p.potential,
-    changedFields: changed.slice(0, 6),
+    changedFields: finalChanged.slice(0, 6),
     reason,
   };
   if (!o.growthHistory) o.growthHistory = [];
