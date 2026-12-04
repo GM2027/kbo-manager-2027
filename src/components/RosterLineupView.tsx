@@ -3601,7 +3601,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             : 'bg-black/40'
                         }`}
                       >
-                        {isTwoWayAutoDual(selectedPlayer) ? '⚡ 오타니식 동시 겸업' : '투타겸업 (수동)'}
+                        {isTwoWayAutoDual(selectedPlayer) ? '투타 겸업' : selectedPlayer.role}
                       </span>
                     )}
                     {selectedPlayer.isTwoWay && selectedPlayer.teamId === career.playerTeamId && (
@@ -3614,9 +3614,9 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             setSelectedPlayer(next.players[selectedPlayer.id] ?? null);
                           }}
                           className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-400/25 hover:bg-amber-400/35 text-amber-100 border border-amber-300/50 transition-colors"
-                          title="오타니식 자동 동시 투타겸업 ON/OFF — 켜면 1군에서 선발 등판일 투수+지명타자(오타니 룰), 비등판일 지명타자/외야수로 자동 동시 출전합니다."
+                          title="투타 겸업 ON/OFF — 켜면 1군에서 선발 등판일 투수+지명타자, 비등판일 지명타자/외야수로 자동 동시 출전합니다."
                         >
-                          {isTwoWayAutoDual(selectedPlayer) ? '동시 겸업 OFF' : '⚡ 동시 겸업 ON'}
+                          {isTwoWayAutoDual(selectedPlayer) ? '투타 겸업 OFF' : '투타 겸업 ON'}
                         </button>
                         <button
                           type="button"
@@ -3773,8 +3773,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                     <span>시즌 투타겸업 누적 (실시간 동시 집계)</span>
                     <span className="text-[10px] font-semibold text-violet-600 dark:text-violet-300">
                       {isTwoWayAutoDual(selectedPlayer)
-                        ? '⚡ 1군 등록 시 선발 등판(SP+DH) + 비등판일 DH 자동 출전'
-                        : '수동 단일 역할 모드'}
+                        ? '1군 등록 시 선발 등판(SP+DH) + 비등판일 DH 자동 출전'
+                        : `${selectedPlayer.role} 단일 모드`}
                     </span>
                   </div>
                   {(() => {
@@ -4130,8 +4130,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                     <span>시즌 투타겸업 누적 (실시간 동시 집계)</span>
                     <span className="text-[10px] font-semibold text-violet-600 dark:text-violet-300">
                       {isTwoWayAutoDual(selectedPlayer)
-                        ? '⚡ 1군 등록 시 선발 등판(SP+DH) + 비등판일 DH 자동 출전'
-                        : '수동 단일 역할 모드'}
+                        ? '1군 등록 시 선발 등판(SP+DH) + 비등판일 DH 자동 출전'
+                        : `${selectedPlayer.role} 단일 모드`}
                     </span>
                   </div>
                   {(() => {

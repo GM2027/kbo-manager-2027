@@ -445,11 +445,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     }`}
                     title={
                       isAutoDual
-                        ? '오타니식 자동 동시 투타겸업 활성 — 1군 등록 시 선발 등판일엔 투수+지명타자(오타니 룰), 비등판일엔 지명타자/외야수로 자동 동시 출전'
-                        : '단일 역할 수동 전환 모드 — 자동 동시 겸업을 켜면 투타 동시 출전이 가능합니다'
+                        ? '투타 겸업 활성 — 1군 등록 시 선발 등판일엔 투수+지명타자, 비등판일엔 지명타자/외야수로 자동 동시 출전'
+                        : `${player.role} 단일 역할 모드 — 투타 겸업을 켜면 투구·타격 동시 출전이 가능합니다`
                     }
                   >
-                    {isAutoDual ? '⚡ 오타니식 동시 겸업' : '투타겸업 (수동)'}
+                    {isAutoDual ? '투타 겸업' : player.role}
                   </span>
                 )}
                 {(() => {
@@ -484,9 +484,9 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                           ? 'border-amber-500/60 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200'
                           : 'border-emerald-500/60 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-200'
                       }`}
-                      title="오타니식 자동 동시 투타겸업을 켜거나 끕니다. 켜면 1군에서 선발 등판일 투수+DH(오타니 룰), 비등판일 DH/외야수로 자동 동시 출전합니다."
+                      title="투타 겸업을 켜거나 끕니다. 켜면 1군에서 선발 등판일 투수+DH, 비등판일 DH/외야수로 자동 동시 출전합니다."
                     >
-                      {isAutoDual ? '동시 겸업 OFF' : '⚡ 오타니식 동시 겸업 ON'}
+                      {isAutoDual ? '투타 겸업 OFF' : '투타 겸업 ON'}
                     </button>
                     <button
                       type="button"

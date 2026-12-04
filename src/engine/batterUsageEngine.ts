@@ -327,16 +327,16 @@ export function applyOhtaniTwoWayLineupRuleInPlace(
           starters[existingIdx] = {
             ...starters[existingIdx],
             position: 'DH',
-            rotationReason: '⚡ 오타니 룰 (선발 투수 겸 지명타자)',
+            rotationReason: '투타 겸업 (선발 투수 겸 지명타자)',
           };
         } else {
           starters[existingIdx] = {
             ...starters[existingIdx],
-            rotationReason: '⚡ 오타니 룰 (선발 투수 겸 지명타자)',
+            rotationReason: '투타 겸업 (선발 투수 겸 지명타자)',
           };
         }
         rotationNotes.push(
-          `⚡ 오타니 룰 발동: ${KBO_TEAMS[teamId].shortName} ${twp.name}, 선발 투수(SP) 겸 ${existingIdx + 1}번 지명타자(DH) 동시 출전`
+          `투타 겸업 출전: ${KBO_TEAMS[teamId].shortName} ${twp.name}, 선발 투수(SP) 겸 ${existingIdx + 1}번 지명타자(DH) 동시 출전`
         );
       } else {
         // 기존 DH 자리를 대체해 SP 겸 DH로 자동 투입 (대체된 DH는 벤치 대타 자원으로 유지)
@@ -355,7 +355,7 @@ export function applyOhtaniTwoWayLineupRuleInPlace(
             position: 'DH',
             battingOrder: replaceIdx + 1,
             restedRegularId: displaced.id,
-            rotationReason: '⚡ 오타니 룰 (선발 투수 겸 지명타자)',
+            rotationReason: '투타 겸업 (선발 투수 겸 지명타자)',
           };
           if (!benchPool.some((b) => b.id === displaced.id)) {
             benchPool.unshift(displaced);
@@ -363,7 +363,7 @@ export function applyOhtaniTwoWayLineupRuleInPlace(
           const twpBenchIdx = benchPool.findIndex((b) => b.id === twp.id);
           if (twpBenchIdx >= 0) benchPool.splice(twpBenchIdx, 1);
           rotationNotes.push(
-            `⚡ 오타니 룰 발동: ${KBO_TEAMS[teamId].shortName} ${twp.name}, 선발 투수(SP) 겸 ${replaceIdx + 1}번 지명타자(DH) 동시 출전 (${displaced.name} 벤치 대기)`
+            `투타 겸업 출전: ${KBO_TEAMS[teamId].shortName} ${twp.name}, 선발 투수(SP) 겸 ${replaceIdx + 1}번 지명타자(DH) 동시 출전 (${displaced.name} 벤치 대기)`
           );
         }
       }
@@ -384,7 +384,7 @@ export function applyOhtaniTwoWayLineupRuleInPlace(
         starters[existingIdx] = {
           ...starters[existingIdx],
           position: 'DH',
-          rotationReason: '⚡ 투타겸업 어깨 보호 (DH 출전)',
+          rotationReason: '투타 겸업 어깨 보호 (DH 출전)',
         };
       }
       continue;
@@ -403,7 +403,7 @@ export function applyOhtaniTwoWayLineupRuleInPlace(
       position: 'DH',
       battingOrder: dhIdx + 1,
       restedRegularId: displaced.id,
-      rotationReason: '⚡ 투타겸업 지명타자(DH) 자동 출전',
+      rotationReason: '투타 겸업 지명타자(DH) 자동 출전',
     };
     if (!benchPool.some((b) => b.id === displaced.id)) {
       benchPool.unshift(displaced);

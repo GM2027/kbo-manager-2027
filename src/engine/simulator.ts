@@ -1971,8 +1971,8 @@ function simulateSingleGame(
 
   // Real in-game tactical substitutions (PH/PR/DEF/INJ) & lineup rotation logs + rivalry/rainout markers (#16, #22)
   const ohtaniNotes = [
-    ...awayBatPlan.rotationNotes.filter((n) => n.includes('오타니 룰')),
-    ...homeBatPlan.rotationNotes.filter((n) => n.includes('오타니 룰')),
+    ...awayBatPlan.rotationNotes.filter((n) => n.includes('투타 겸업 출전:')),
+    ...homeBatPlan.rotationNotes.filter((n) => n.includes('투타 겸업 출전:')),
   ];
   const subNotes: string[] = [...ohtaniNotes, ...awayBatBox.subNotes, ...homeBatBox.subNotes].slice(0, 8);
   const extraInnings = awayTotalInnings > 9 ? awayTotalInnings : undefined;
