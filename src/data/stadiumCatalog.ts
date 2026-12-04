@@ -923,17 +923,20 @@ export function buildInitialKboStadiums(): Record<string, StadiumEntity> {
 }
 
 const TEAM_NEW_STADIUM_NAMES: Record<TeamId, [string, string, string]> = {
-  LG: ['잠실 트윈스 아레나 파크', '서울 트윈스 프리미엄 볼파크', '잠실 트윈스 스카이 돔'],
+  LG: ['잠실 트윈스 아레나 파크', '서울 트윈스 프리미엄 볼파크', '잠실 트윈스 그랜드 파크'],
   두산: ['서울 베어스 헤리티지 파크', '잠실 베어스 시그니처 파크', '서울 베어스 그랜드 돔'],
   한화: ['대전 이글스 에코 파크', '한화 이글스 플래그십 볼파크', '대전 이글스 스카이 돔'],
   삼성: ['대구 라이온즈 블루 파크', '삼성 라이온즈 로열 아레나', '대구 라이온즈 크리스탈 돔'],
-  KIA: ['광주 타이거즈 빅토리 파크', 'KIA 타이거즈 임페리얼 필드', '광주 타이거즈 그랜드 돔'],
+  KIA: ['광주 타이거즈 빅토리 파크', 'KIA 타이거즈 임페리얼 필드', '광주 타이거즈 그랜드 필드'],
   SSG: ['인천 랜더스 하버 파크', 'SSG 랜더스 시그니처 아레나', '청라 스타필드 돔구장'],
-  KT: ['수원 위즈 매직 파크', 'KT 위즈 스마트 프리미엄 파크', '수원 위즈 아레나 돔'],
-  롯데: ['부산 자이언츠 마린 파크', '사직 자이언츠 프레스티지 파크', '부산 오션 스카이 돔'],
-  NC: ['창원 다이노스 베이 파크', 'NC 다이노스 넥스트젠 파크', '창원 다이노스 퓨처 돔'],
+  KT: ['수원 위즈 매직 파크', 'KT 위즈 스마트 프리미엄 파크', '수원 위즈 아레나 파크'],
+  롯데: ['부산 자이언츠 마린 파크', '사직 자이언츠 프레스티지 파크', '부산 오션 시그니처 파크'],
+  NC: ['창원 다이노스 베이 파크', 'NC 다이노스 넥스트젠 파크', '창원 다이노스 퓨처 파크'],
   키움: ['서울 히어로즈 메트로 파크', '키움 히어로즈 프리미어 볼파크', '서울 히어로즈 뉴 스카이돔'],
 };
+
+/** 디자인 C(new-3.webp)가 실제 돔·개폐식돔 외관인 구단 */
+const DOME_VISUAL_THIRD_TEAMS = new Set<TeamId>(['두산', '한화', '삼성', 'SSG', '키움']);
 
 /**
  * 10개 구단 × 3종 고유 신구장 디자인 카탈로그 (사용자 제작 정적 WebP 에셋과 designId로 1:1 매핑)
@@ -943,7 +946,9 @@ export function buildStadiumDesignCatalog(): StadiumDesignCatalogEntry[] {
   for (const tid of TEAM_IDS) {
     const code = TEAM_STADIUM_ASSET_CODE[tid];
     const teamName = KBO_TEAMS[tid].shortName;
-    const [openName, premiumName, domeName] = TEAM_NEW_STADIUM_NAMES[tid];
+    const [openName, premiumName, flagshipName] = TEAM_NEW_STADIUM_NAMES[tid];
+    const isThirdDomeVisual = DOME_VISUAL_THIRD_TEAMS.has(tid);
+    const isKiwoom = tid === '키움';
 
     const openDim: StadiumDimensions = {
       leftM: 99,
@@ -970,28 +975,42 @@ export function buildStadiumDesignCatalog(): StadiumDesignCatalogEntry[] {
       fenceHeightM: 3.6,
     };
 
+    const firstType: StadiumType = isKiwoom ? '부분지붕형' : '개방형';
+    const firstSubtitle = isKiwoom
+      ? `${teamName} 전용 현대식 캐노피 볼파크 (디자인 A)`
+      : `${teamName} 전용 차세대 개방형 볼파크 (디자인 A)`;
+
+    const thirdType: StadiumType = isKiwoom ? '돔구장' : isThirdDomeVisual ? '개폐식돔' : '부분지붕형';
+    const thirdSubtitle = isKiwoom
+      ? `${teamName} 전용 전천후 차세대 스카이돔 (디자인 C)`
+      : isThirdDomeVisual
+      ? `${teamName} 전용 전천후 개폐식 돔구장 (디자인 C)`
+      : `${teamName} 전용 플래그십 대형 캐노피 볼파크 (디자인 C · 3단계 돔 전환 가능)`;
+
     catalog.push(
       {
         designId: `design-${code}-new-1`,
         teamId: tid,
         category: 'OPEN',
         name: openName,
-        subtitle: `${teamName} 전용 차세대 개방형 볼파크 (디자인 A)`,
-        stadiumType: '개방형',
+        subtitle: firstSubtitle,
+        stadiumType: firstType,
         imagePath: `/stadiums/${code}/new-1.webp`,
         baseCapacity: 25000,
         minCapacity: 20000,
         maxCapacity: 32000,
-        baseCostBillion: 145,
-        buildDays: 420,
-        annualMaintenanceBillion: 5.0,
-        expectedAnnualRevenueBillion: 42.5,
+        baseCostBillion: isKiwoom ? 160 : 145,
+        buildDays: isKiwoom ? 450 : 420,
+        annualMaintenanceBillion: isKiwoom ? 5.3 : 5.0,
+        expectedAnnualRevenueBillion: isKiwoom ? 45.0 : 42.5,
         facilityGrade: 91,
         defaultDimensions: openDim,
         defaultTurf: '천연잔디',
-        parkFactors: computeParkFactorsFromSpec(openDim, '개방형', '천연잔디'),
-        pros: ['합리적 건설비와 짧은 공사 기간', '천연잔디·개방형 콘코스로 높은 팬 친화성', '균형 잡힌 KBO 표준 파크팩터'],
-        cons: ['우천 취소 리스크 존재', '돔구장 대비 여름철 혹서기 변수'],
+        parkFactors: computeParkFactorsFromSpec(openDim, firstType, '천연잔디'),
+        pros: isKiwoom
+          ? ['합리적 건설비와 짧은 공사 기간', '대형 파사드 캐노피로 쾌적한 관람 환경', '균형 잡힌 KBO 표준 파크팩터']
+          : ['합리적 건설비와 짧은 공사 기간', '천연잔디·개방형 콘코스로 높은 팬 친화성', '균형 잡힌 KBO 표준 파크팩터'],
+        cons: ['우천 취소 리스크 일부 존재', '완전 돔구장 대비 혹서기 변수'],
       },
       {
         designId: `design-${code}-new-2`,
@@ -1019,23 +1038,27 @@ export function buildStadiumDesignCatalog(): StadiumDesignCatalogEntry[] {
         designId: `design-${code}-new-3`,
         teamId: tid,
         category: 'DOME',
-        name: domeName,
-        subtitle: `${teamName} 전용 전천후 개폐식 돔구장 (디자인 C)`,
-        stadiumType: '개폐식돔',
+        name: flagshipName,
+        subtitle: thirdSubtitle,
+        stadiumType: thirdType,
         imagePath: `/stadiums/${code}/new-3.webp`,
         baseCapacity: 30000,
         minCapacity: 23000,
         maxCapacity: 38000,
-        baseCostBillion: 285,
-        buildDays: 680,
-        annualMaintenanceBillion: 7.8,
-        expectedAnnualRevenueBillion: 64.0,
-        facilityGrade: 98,
+        baseCostBillion: isThirdDomeVisual ? 285 : 245,
+        buildDays: isThirdDomeVisual ? 680 : 600,
+        annualMaintenanceBillion: isThirdDomeVisual ? 7.8 : 6.8,
+        expectedAnnualRevenueBillion: isThirdDomeVisual ? 64.0 : 60.0,
+        facilityGrade: isThirdDomeVisual ? 98 : 97,
         defaultDimensions: domeDim,
         defaultTurf: '하이브리드잔디',
-        parkFactors: computeParkFactorsFromSpec(domeDim, '개폐식돔', '하이브리드잔디'),
-        pros: ['우천 취소 0% · 전천후 쾌적한 냉난방', '비시즌 대형 행사·콘서트 등 부가 수익 극대화', '리그 최고 수준의 구단 브랜드·명명권 가치'],
-        cons: ['가장 높은 총사업비 및 긴 공사 기간', '연간 냉난방·유지비 지출이 큼'],
+        parkFactors: computeParkFactorsFromSpec(domeDim, thirdType, '하이브리드잔디'),
+        pros: isThirdDomeVisual
+          ? ['우천 취소 0% · 전천후 쾌적한 냉난방', '비시즌 대형 행사·콘서트 등 부가 수익 극대화', '리그 최고 수준의 구단 브랜드·명명권 가치']
+          : ['30,000석급 초대형 관중 수용력과 최상급 스카이박스', '대형 부분지붕과 탁 트인 시야의 랜드마크 직관 경험', '리그 최고 수준의 구단 브랜드·명명권 가치 (3단계에서 돔 전환 가능)'],
+        cons: isThirdDomeVisual
+          ? ['가장 높은 총사업비 및 긴 공사 기간', '연간 냉난방·유지비 지출이 큼']
+          : ['높은 총사업비 및 긴 공사 기간', '완전 돔구장 대비 우천 취소 변수 일부 존재'],
       }
     );
   }
