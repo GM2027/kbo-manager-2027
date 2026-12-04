@@ -323,18 +323,18 @@ export function evaluateUnifiedRookieDraftRatings(params: {
   jitter: number; // 0..1
 }): { ability: number; potential: number; tier: string } {
   const collegeBoost =
-    params.originType === '대학' ? 4 : params.originType === '독립리그' ? 3 : 0;
+    params.originType === '대학' ? 3 : params.originType === '독립리그' ? 2 : 0;
 
-  // 현실적인 KBO 1라운드 즉시전력감 반영 (최상위 1R: OVR 58~68 / 2~3R: 50~59 / 하위 라운드: 40~53 육성형)
+  // 현실적인 KBO 신인 OVR(초특급 1R: 57~61·대졸 62 / 일반 1R: 51~59·대졸 60 / 2~3R: 45~54 / 하위: 38~50), 포텐셜(POT)은 유지
   let ability: number;
   if (params.isSuperRareElite) {
-    ability = Math.round(clamp(63 + params.tierScore * 4 + (params.originType === '대학' ? 2 : 0), 63, 68));
+    ability = Math.round(clamp(57 + params.tierScore * 4 + (params.originType === '대학' ? 1 : 0), 57, 62));
   } else if (params.rankIndex <= 10) {
-    ability = Math.round(clamp(54 + params.tierScore * 9 + collegeBoost, 56, 66));
+    ability = Math.round(clamp(50 + params.tierScore * 7 + collegeBoost, 51, 60));
   } else if (params.rankIndex <= 35) {
-    ability = Math.round(clamp(46 + params.tierScore * 10 + collegeBoost, 48, 59));
+    ability = Math.round(clamp(44 + params.tierScore * 8 + collegeBoost, 45, 54));
   } else {
-    ability = Math.round(clamp(38 + params.tierScore * 13 + collegeBoost, 39, 54));
+    ability = Math.round(clamp(37 + params.tierScore * 11 + collegeBoost, 38, 50));
   }
 
   let potential: number;

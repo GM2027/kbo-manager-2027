@@ -339,7 +339,7 @@ export function generate150DraftCandidates(
     const ability = unifiedRookie.ability;
     const potential = unifiedRookie.potential;
 
-    const composite = potential * 0.62 + ability * 0.38;
+    const composite = potential * 0.68 + ability * 0.32;
     const scoutGrade: DraftCandidate['scoutGrade'] =
       composite >= 74.5
         ? 'S'
@@ -358,7 +358,7 @@ export function generate150DraftCandidates(
         ? slot.role === '투수'
           ? '초특급 에이스감'
           : '초특급 5툴 거포'
-        : ability >= 60
+        : ability >= 57
         ? '1군 즉시전력감'
         : potential >= 88
         ? '최상위 잠재력'

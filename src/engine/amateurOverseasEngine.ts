@@ -1301,7 +1301,8 @@ function runScheduledAmateurTournamentInPlace(
 
       if (perfBoost >= 10) {
         standouts.push(p);
-        p.ability = Math.min(p.potential - 1, p.ability + 1);
+        const amateurOvrCap = p.schoolType === '고교' ? 58 : 60;
+        p.ability = Math.min(amateurOvrCap, p.potential - 1, p.ability + 1);
         // Tournament breakout raises MLB interest for high-ceiling prospects
         if (p.potential >= 83 && p.overseasStatus !== '계약확정') {
           p.overseasInterestLevel = Math.min(98, p.overseasInterestLevel + Math.round(6 * spec.importanceWeight));
@@ -1732,8 +1733,8 @@ export function advanceAmateurAndOverseasSeasonInPlace(
     if (p.schoolType === '고교') {
       if (p.grade < 3) {
         p.grade = (p.grade + 1) as 1 | 2 | 3;
-        p.ability = Math.min(p.potential - 2, p.ability + rng.int(2, 5));
-        if (p.fastballKmh) p.fastballKmh = Number(Math.min(158, p.fastballKmh + rng.next() * 1.6).toFixed(1));
+        p.ability = Math.min(58, p.potential - 4, p.ability + rng.int(1, 3));
+        if (p.fastballKmh) p.fastballKmh = Number(Math.min(158, p.fastballKmh + rng.next() * 1.4).toFixed(1));
         nextProspects.push(p);
       } else {
         // 고교 3학년 미지명 졸업생 진로 선택 (국내대학진학은 동일 permanentId 유지!)
@@ -1745,7 +1746,7 @@ export function advanceAmateurAndOverseasSeasonInPlace(
           p.careerPath = '재학중';
           p.draftEligibleSeason = newSeason + 3;
           p.isEarlyDraftEligible = false;
-          p.ability = Math.min(p.potential - 2, p.ability + rng.int(2, 4));
+          p.ability = Math.min(59, p.potential - 4, p.ability + rng.int(1, 2));
           p.youthIntlNote = `${prevSeason} 고교 졸업 후 ${p.schoolName} 진학 (고유 ID 유지 · 차기 드래프트 재도전)`;
           nextProspects.push(p);
         } else if (roll < 0.72) {
@@ -1760,7 +1761,7 @@ export function advanceAmateurAndOverseasSeasonInPlace(
       // 대학
       if (p.grade < 4) {
         p.grade = (p.grade + 1) as 1 | 2 | 3 | 4;
-        p.ability = Math.min(p.potential - 1, p.ability + rng.int(1, 4));
+        p.ability = Math.min(60, p.potential - 3, p.ability + rng.int(1, 2));
         p.isEarlyDraftEligible = p.grade === 2 && p.potential >= 82;
         nextProspects.push(p);
       } else {

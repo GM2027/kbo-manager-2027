@@ -2110,7 +2110,7 @@ function runTenGameGrowthEvaluation(
         (p.rosterTier === '2군' || p.rosterTier === '육성') &&
         (p.age <= 25 || (p.growthCurveProfile === '대기만성' && p.age <= 27)) &&
         p.potential - p.ability >= 4 &&
-        p.ability < 72;
+        p.ability < 68;
 
       if (p.role === '타자') {
         const b = p.stats as BatterStats;
@@ -2122,7 +2122,7 @@ function runTenGameGrowthEvaluation(
           perfScore = (ops - 0.74) * 9.0;
           sampleText = `${pa}타석 OPS .${Math.round(ops * 1000)}`;
           playingTimeNote = pa >= 60 ? '1군 주전 출장' : '1군 실전 출장';
-        } else if (isFuturesDevEligible && teamGames % 20 === 0) {
+        } else if (isFuturesDevEligible && teamGames % 30 === 0) {
           const fs = p.futuresStats;
           const futG = fs?.G ?? 0;
           const futAb = fs?.AB ?? 0;
@@ -2150,7 +2150,7 @@ function runTenGameGrowthEvaluation(
           perfScore = (4.2 - era) * 0.8 + (1.36 - whip) * 1.8;
           sampleText = `${formatIP(outs)}이닝 ERA ${era.toFixed(2)}`;
           playingTimeNote = outs >= 60 ? '1군 주축 등판' : '1군 마운드 출장';
-        } else if (isFuturesDevEligible && teamGames % 20 === 0) {
+        } else if (isFuturesDevEligible && teamGames % 30 === 0) {
           const fs = p.futuresStats;
           const futOuts = fs?.outs ?? 0;
           if (fs && futOuts >= 21) {
@@ -2178,15 +2178,15 @@ function runTenGameGrowthEvaluation(
       const effFacilityContrib = Number((facilityContribution * academyCondMult).toFixed(2));
 
       let ageBias = 0;
-      if (p.age <= 22) ageBias = 0.36;
-      else if (p.age <= 26) ageBias = 0.16;
+      if (p.age <= 22) ageBias = 0.22;
+      else if (p.age <= 26) ageBias = 0.10;
       else if (p.age <= 30) ageBias = 0.0;
       else if (p.age <= 33) ageBias = -0.25 - injuryDrag * 0.32;
       else if (p.age <= 36) ageBias = -0.68 - injuryDrag * 0.5;
       else ageBias = -1.15 - injuryDrag * 0.65;
 
       const headroom = Math.max(0, p.potential - p.ability);
-      const potentialBonus = p.age <= 23 ? Math.min(1.1, headroom * 0.045) : p.age <= 27 ? Math.min(0.8, headroom * 0.032) : 0;
+      const potentialBonus = p.age <= 23 ? Math.min(0.65, headroom * 0.026) : p.age <= 27 ? Math.min(0.50, headroom * 0.020) : 0;
 
       // Training focus alignment bonus
       const batterFocuses = new Set(['타격', '수비', '주루']);
@@ -2194,7 +2194,7 @@ function runTenGameGrowthEvaluation(
       const focusMatched =
         (p.role === '타자' && p.trainingFocus && batterFocuses.has(p.trainingFocus)) ||
         (p.role === '투수' && p.trainingFocus && pitcherFocuses.has(p.trainingFocus));
-      const trainingBonus = focusMatched ? 0.32 : 0;
+      const trainingBonus = focusMatched ? 0.22 : 0;
 
       const roleCoachBonus =
         (p.role === '타자' ? coachProf.hitCoachBonus : coachProf.pitchCoachBonus) + coachProf.managerBonus;
@@ -2221,24 +2221,27 @@ function runTenGameGrowthEvaluation(
 
       let delta = 0;
       if (isFuturesOnly) {
-        // 2군·육성 실전 성장: 성적·훈련·코칭 반영해 1군 승격 가능선(OVR 71)까지 시즌 최대 +4 점진 성장 (72+ 도약은 1군 검증 필요)
-        if (combined >= 2.2 && p.seasonRatingDelta <= 2 && p.ability < 64 && headroom >= 10) delta = 2;
-        else if (combined >= 1.1 && p.seasonRatingDelta < 4 && p.ability < 72) delta = 1;
+        // 2군·육성 실전 성장: 신인 조기 폭주 방지 (시즌 최대 +2 점진 성장, OVR 68+ 도약은 1군 검증 필요)
+        if (combined >= 1.55 && p.seasonRatingDelta < 2 && p.ability < 68 && headroom >= 4) delta = 1;
       } else {
         // OVR 80+ 최상위 구간일수록 추가 상승 기준을 높여 다시즌 리그 엘리트 인플레이션 방지
         const posThreshold =
-          p.ability >= 88 ? 3.05 : p.ability >= 84 ? 2.65 : p.ability >= 80 ? 2.15 : 1.35;
-        if (combined >= 2.85 && p.age <= 25 && p.ability < 80 && headroom >= 5) delta = 2;
+          p.ability >= 88 ? 3.15 : p.ability >= 84 ? 2.75 : p.ability >= 80 ? 2.35 : 1.75;
+        if (combined >= 3.35 && p.age <= 24 && p.ability < 76 && headroom >= 7) delta = 2;
         else if (combined >= posThreshold && p.age <= 34) delta = 1;
-        else if (combined >= Math.max(2.05, posThreshold + 0.4) && p.age >= 35) delta = 1;
+        else if (combined >= Math.max(2.15, posThreshold + 0.4) && p.age >= 35) delta = 1;
         else if (combined <= -2.05 && p.age >= 33) delta = -2;
         else if (combined <= -1.05 || (p.age >= 32 && combined <= -0.85)) delta = -1;
       }
 
       if (delta === 0) continue;
 
-      // 시즌당 최대 변동 폭 제한 (고오버롤 구간일수록 연간 상한 축소: 84+ 최대 +1, 80+ 최대 +2)
-      const basePosCap = !isFuturesOnly && perfScore >= 2.2 && p.age <= 24 ? 5 : 4;
+      // 시즌당 최대 변동 폭 제한 (신인 포함 시즌 중 과속 성장 방지: 1군 대활약 +3 / 일반 +2 / 2군 +2)
+      const basePosCap = isFuturesOnly
+        ? 2
+        : !isFuturesOnly && perfScore >= 2.6 && p.age <= 24
+          ? 3
+          : 2;
       const maxPosCap =
         p.ability >= 84
           ? Math.min(basePosCap, 1)

@@ -5801,25 +5801,25 @@ export function advanceToNextSeason(
     let baseGrowthProb =
       curve === '조기개화'
         ? p.age <= 22
-          ? 0.62
-          : 0.42
+          ? 0.48
+          : 0.34
         : curve === '대기만성'
           ? p.age >= 23
-            ? 0.56
-            : 0.36
+            ? 0.44
+            : 0.28
           : p.age <= 24
-            ? 0.50
-            : 0.38;
+            ? 0.38
+            : 0.28;
 
-    // 실전 출전 기회·성적·훈련·코칭 반영 (1군 벤치 방치는 성장 둔화, 실전 활약은 확실한 성장)
-    if (hadMeaningful1st) baseGrowthProb += strong1stPerf ? 0.22 : 0.10;
-    else if (hadMeaningful2nd) baseGrowthProb += strong2ndPerf ? 0.16 : 0.08;
+    // 실전 출전 기회·성적·훈련·코칭 반영 (1군 벤치 방치는 성장 둔화, 실전 활약은 꾸준한 점진 성장)
+    if (hadMeaningful1st) baseGrowthProb += strong1stPerf ? 0.18 : 0.08;
+    else if (hadMeaningful2nd) baseGrowthProb += strong2ndPerf ? 0.12 : 0.05;
     else if (isBenchStagnant) baseGrowthProb *= 0.42;
 
     if (poor1stPerf) baseGrowthProb -= 0.14;
-    if (p.trainingFocus) baseGrowthProb += 0.05;
-    baseGrowthProb += (workEthic - 60) * 0.004 + (coachDev - 74) * 0.004;
-    baseGrowthProb = Math.max(0.08, Math.min(0.88, baseGrowthProb));
+    if (p.trainingFocus) baseGrowthProb += 0.04;
+    baseGrowthProb += (workEthic - 60) * 0.0035 + (coachDev - 74) * 0.0035;
+    baseGrowthProb = Math.max(0.06, Math.min(0.72, baseGrowthProb));
 
     // OVR 78+ 최상위 구간 인플레이션 방지: 고구간일수록 비시즌 자연 상승 확률 엄격 축소
     const growthProb =
@@ -5836,16 +5836,19 @@ export function advanceToNextSeason(
 
     if (p.age <= growthMaxAge && headroom >= 2 && rng.next() < growthProb) {
       let gain = 1;
-      if (p.ability < 65 && headroom >= 10 && (strong1stPerf || strong2ndPerf) && rng.next() < 0.45) {
-        gain = 3;
-      } else if (
-        p.ability < 76 &&
-        headroom >= 6 &&
-        (strong1stPerf || strong2ndPerf || (curve === '조기개화' && hadMeaningful1st)) &&
-        rng.next() < 0.48
+      if (
+        p.ability < 66 &&
+        headroom >= 10 &&
+        (strong1stPerf || strong2ndPerf) &&
+        rng.next() < 0.32
       ) {
         gain = 2;
-      } else if (p.ability < 72 && headroom >= 7 && (hadMeaningful1st || hadMeaningful2nd) && rng.next() < 0.28) {
+      } else if (
+        p.ability < 74 &&
+        headroom >= 8 &&
+        (strong1stPerf || (curve === '조기개화' && hadMeaningful1st)) &&
+        rng.next() < 0.28
+      ) {
         gain = 2;
       }
       gain = Math.min(gain, headroom);
