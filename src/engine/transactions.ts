@@ -4250,12 +4250,12 @@ export function evaluateMlbPostingReadiness(
     };
   }
 
-  // #7: MLB 포스팅 나이 적합성 + 최근 성적 복합 평가 (만 24~29세 최적, 30~31세 양호, 32~33세 주의, 34세+ 부적합)
+  // #7: MLB 포스팅 나이 적합성 + 최근 성적 복합 평가 (만 24~28세 최적, 29~30세 양호, 31~32세 주의, 33세+ 부적합)
   const ageSuitability: MlbPostingReadiness['ageSuitability'] =
-    player.age <= 29 ? '최적' : player.age <= 31 ? '양호' : player.age <= 33 ? '주의' : '부적합';
+    player.age <= 28 ? '최적' : player.age <= 30 ? '양호' : player.age <= 32 ? '주의' : '부적합';
   const recentPerf = computeRecentPerformanceAdjustmentForMlb(player);
 
-  if (player.age >= 34) {
+  if (player.age >= 33) {
     return {
       eligible: true,
       tier: '부적합',
@@ -4263,52 +4263,52 @@ export function evaluateMlbPostingReadiness(
       recentStatNote: recentPerf.label,
       acceptanceChancePct: 0,
       estimatedGuaranteeRange: '입찰 불가 ($0 · 연령 초과)',
-      reason: `나이(${player.age}세)가 MLB 다년 포스팅 투자 상한(만 33세 이하)을 초과해 빅리그 구단 입찰 불가`,
+      reason: `나이(${player.age}세)가 MLB 다년 포스팅 투자 상한(만 32세 이하)을 초과해 빅리그 구단 입찰 불가`,
     };
   }
 
-  // 능력치 + 최근 성적 보정으로 MLB 최상위권 진출 장벽을 현실적으로 높게 유지
+  // 능력치 + 최근 성적 보정으로 MLB 최상위권 진출 장벽을 현실적으로 엄격하게 유지
   const effectiveAbility = player.ability + recentPerf.delta;
-  const ageBonus = player.age <= 27 ? 10 : player.age <= 29 ? 4 : player.age <= 31 ? -8 : -28;
+  const ageBonus = player.age <= 27 ? 8 : player.age <= 29 ? 2 : player.age <= 30 ? -8 : player.age === 31 ? -18 : -32;
 
-  if (effectiveAbility >= 86) {
+  if (effectiveAbility >= 88 && player.ability >= 85) {
     return {
       eligible: true,
-      tier: player.age >= 32 ? '적합' : '유력',
+      tier: player.age >= 31 ? '적합' : '유력',
       ageSuitability,
       recentStatNote: recentPerf.label,
-      acceptanceChancePct: Math.max(52, Math.min(98, 89 + ageBonus)),
-      estimatedGuaranteeRange: player.age <= 29 ? '$56M ~ $113M (4~6년)' : '$26M ~ $52M (2~3년)',
+      acceptanceChancePct: Math.max(42, Math.min(88, 76 + ageBonus)),
+      estimatedGuaranteeRange: player.age <= 29 ? '$38M ~ $95M (4~6년)' : '$18M ~ $38M (2~3년)',
       reason:
         player.age <= 29
-          ? `전성기 나이(${player.age}세) + 최정상급 기량(${player.ability}) · ${recentPerf.label}`
+          ? `전성기 나이(${player.age}세) + 리그 최정상급 기량(${player.ability}) · ${recentPerf.label}`
           : `최정상급 기량(${player.ability})이나 나이(${player.age}세) 영향으로 단기·중형 오퍼 예상 (${recentPerf.label})`,
     };
   }
-  if (effectiveAbility >= 83) {
+  if (effectiveAbility >= 85 && player.ability >= 83) {
     return {
       eligible: true,
-      tier: player.age >= 32 ? '도전적' : '적합',
+      tier: player.age >= 31 ? '도전적' : '적합',
       ageSuitability,
       recentStatNote: recentPerf.label,
-      acceptanceChancePct: Math.max(20, Math.min(72, 58 + ageBonus)),
-      estimatedGuaranteeRange: player.age <= 29 ? '$22M ~ $48M (3~4년)' : '$12M ~ $24M (2~3년)',
+      acceptanceChancePct: Math.max(15, Math.min(54, 42 + ageBonus)),
+      estimatedGuaranteeRange: player.age <= 29 ? '$16M ~ $36M (3~4년)' : '$9M ~ $18M (2~3년)',
       reason: `리그 최상위권 빅리그 스카우트 평가 (${player.age}세 · ${recentPerf.label})`,
     };
   }
-  if (effectiveAbility >= 80 && player.ability >= 78) {
-    const chance = Math.max(0, Math.min(34, 24 + ageBonus));
+  if (effectiveAbility >= 83 && player.ability >= 82) {
+    const chance = Math.max(0, Math.min(24, 16 + ageBonus));
     return {
       eligible: true,
       tier: chance === 0 ? '부적합' : '도전적',
       ageSuitability,
       recentStatNote: recentPerf.label,
       acceptanceChancePct: chance,
-      estimatedGuaranteeRange: chance === 0 ? '입찰 불가 ($0)' : '$8M ~ $16M (2~3년)',
+      estimatedGuaranteeRange: chance === 0 ? '입찰 불가 ($0)' : '$6M ~ $14M (1~3년)',
       reason:
         chance === 0
           ? `경계선 평가(능력치 ${player.ability})와 연령(${player.age}세) 부담으로 MLB 입찰 구단 없음`
-          : `경계선 평가(능력치 ${player.ability} · ${player.age}세 · ${recentPerf.label}) — 무응찰 위험 높음`,
+          : `경계선 평가(능력치 ${player.ability} · ${player.age}세 · ${recentPerf.label}) — 무응찰·협상결렬 위험 높음`,
     };
   }
   return {
@@ -4318,7 +4318,7 @@ export function evaluateMlbPostingReadiness(
     recentStatNote: recentPerf.label,
     acceptanceChancePct: 0,
     estimatedGuaranteeRange: '입찰 불가 ($0)',
-    reason: `MLB 빅리그 스카우트 최상위 기준 미달 (능력치 ${player.ability} · ${recentPerf.label}) — 공시 시 무응찰 결렬`,
+    reason: `MLB 빅리그 스카우트 최상위 기준(능력치 82 이상 · 종합 83 이상) 미달 (능력치 ${player.ability} · ${recentPerf.label}) — 공시 시 무응찰 결렬`,
   };
 }
 
@@ -4388,10 +4388,10 @@ export function submitMlbPosting(
 
   if (!acceptedByMlb) {
     const rejectionReason =
-      p.age >= 34
+      p.age >= 33
         ? `MLB 30개 구단 연령 기준 초과(${p.age}세) — 장기 투자 메리트 부족으로 무응찰 거절`
-        : p.ability < 78
-        ? `MLB 30개 구단 스카우트 기준(능력치 78 이상) 미달 — 현재 능력치 ${p.ability}로는 빅리그 로스터 경쟁력 부족으로 입찰 구단 없음`
+        : p.ability < 82
+        ? `MLB 30개 구단 스카우트 기준(능력치 82 이상) 미달 — 현재 능력치 ${p.ability}로는 빅리그 로스터 경쟁력 부족으로 입찰 구단 없음`
         : `MLB 구단 시장 수요 부족 및 연령(${p.age}세)·계약 규모 이견으로 30일 협상 창 내 정식 오퍼 미접수`;
 
     const failedRec: PostingRecord = {
@@ -4427,24 +4427,24 @@ export function submitMlbPosting(
     return { nextCareer: next, backupSnapshot };
   }
 
-  // #8: 현실적인 KBO→MLB 포스팅 계약 규모 ($12M ~ $115M)
-  const maxOffers = p.ability >= 85 && p.age <= 29 ? 3 : p.ability >= 81 ? 2 : 1;
+  // #8: 현실적인 KBO→MLB 포스팅 계약 규모 ($6M ~ $105M)
+  const maxOffers = p.ability >= 88 && p.age <= 28 ? 3 : p.ability >= 85 ? 2 : 1;
   const numOffers = rng.int(1, maxOffers);
   const shuffledClubs = rng.shuffle(MLB_CLUBS).slice(0, numOffers);
-  const ageMultiplier = p.age <= 26 ? 1.24 : p.age <= 29 ? 1.08 : p.age <= 31 ? 0.84 : 0.62;
+  const ageMultiplier = p.age <= 26 ? 1.18 : p.age <= 29 ? 1.02 : p.age <= 30 ? 0.84 : 0.64;
 
   const offers: PostingOffer[] = shuffledClubs.map((club) => {
-    let rawM = 12;
-    if (p.ability >= 86) {
-      rawM = 58 + (p.ability - 86) * 8.5 + rng.int(4, 22);
+    let rawM = 10;
+    if (p.ability >= 88) {
+      rawM = 46 + (p.ability - 88) * 8.5 + rng.int(4, 18);
+    } else if (p.ability >= 85) {
+      rawM = 22 + (p.ability - 85) * 6 + rng.int(2, 10);
     } else if (p.ability >= 83) {
-      rawM = 34 + (p.ability - 83) * 6.5 + rng.int(3, 14);
-    } else if (p.ability >= 80) {
-      rawM = 18 + (p.ability - 80) * 4.2 + rng.int(2, 9);
+      rawM = 12 + (p.ability - 83) * 3.5 + rng.int(1, 6);
     } else {
-      rawM = 10 + (p.ability - 78) * 2.5 + rng.int(1, 5);
+      rawM = 7 + (p.ability - 82) * 2 + rng.int(1, 4);
     }
-    const baseM = Math.max(8, Math.min(115, Math.round(rawM * ageMultiplier)));
+    const baseM = Math.max(6, Math.min(105, Math.round(rawM * ageMultiplier)));
     const years =
       p.age >= 32
         ? rng.int(2, 3)

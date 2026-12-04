@@ -3339,6 +3339,8 @@ export interface FaMarketNegotiation {
   mlbOffer?: MlbOverseasFaOffer;
   /** 해외 FA MLB 협상 상태 */
   mlbStatus?: '미제안' | 'MLB제안접수' | 'MLB진출확정' | 'MLB협상결렬';
+  /** 해당 FA 사이클에서 MLB 스카우팅 1차 평가를 이미 완료했는지 여부 (라운드별 무한 재추첨 방지) */
+  mlbEvaluated?: boolean;
   /** MLB 계약 결렬 사유 (실패 시 KBO 잔류·국내 FA 협상 지속) */
   mlbFailureReason?: string;
   /** 해외 FA로 확정된 MLB 소속팀 */

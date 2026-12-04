@@ -5877,54 +5877,73 @@ export function processOffseasonOtherClubMlbPostings(
         qualSeasons >= 8 && (p.contract.yearsRemaining <= 1 || Boolean(p.contract.isFAEligible));
       if (isAboutToHitFa) return false;
 
-      if (p.age < 24 || p.age > 32) return false;
-      if (p.ability < 82 && !(p.ability >= 81 && p.potential >= 88)) return false;
+      if (p.age < 24 || p.age > 30) return false;
+      if (p.ability < 85 && !(p.ability >= 84 && p.potential >= 90)) return false;
 
       const statDelta = getRecentMlbStatScoreForAiPosting(p);
-      const ageAdj = p.age <= 28 ? 2 : p.age >= 31 ? -2 : 0;
+      const ageAdj = p.age <= 27 ? 2 : p.age >= 30 ? -2 : 0;
       const interestAdj =
-        p.overseasInterest === '적극희망' ? 3 : p.overseasInterest === '관심' ? 1 : 0;
-      return p.ability + statDelta + ageAdj + interestAdj >= 84;
+        p.overseasInterest === '적극희망' ? 2 : p.overseasInterest === '관심' ? 1 : 0;
+      return p.ability + statDelta + ageAdj + interestAdj >= 88;
     })
     .sort((a, b) => {
       const scoreOf = (p: Player) =>
         p.ability +
         getRecentMlbStatScoreForAiPosting(p) +
-        (p.overseasInterest === '적극희망' ? 4 : p.overseasInterest === '관심' ? 1 : 0) +
-        (p.age <= 28 ? 2 : 0);
+        (p.overseasInterest === '적극희망' ? 3 : p.overseasInterest === '관심' ? 1 : 0) +
+        (p.age <= 27 ? 2 : 0);
       return scoreOf(b) - scoreOf(a);
     });
 
   if (candidates.length === 0) return [];
 
   const postedPlayers: Player[] = [];
-  for (const target of candidates.slice(0, 4)) {
-    if (postedPlayers.length >= 2) break;
+  for (const target of candidates.slice(0, 3)) {
+    // 실제 KBO처럼 AI 구단 전체 합산 시즌당 최대 1명만 MLB 포스팅 도전
+    if (postedPlayers.length >= 1) break;
     const fromTeamId = target.formerTeamId ?? target.teamId;
     if (postedTeamsThisSeason.has(fromTeamId)) continue;
     const statDelta = getRecentMlbStatScoreForAiPosting(target);
-    const ageAdj = target.age <= 28 ? 2 : target.age >= 31 ? -2 : 0;
+    const ageAdj = target.age <= 27 ? 2 : target.age >= 30 ? -2 : 0;
     const interestAdj =
-      target.overseasInterest === '적극희망' ? 3 : target.overseasInterest === '관심' ? 1 : 0;
+      target.overseasInterest === '적극희망' ? 2 : target.overseasInterest === '관심' ? 1 : 0;
     const effective = target.ability + statDelta + ageAdj + interestAdj;
 
     const postProb =
-      effective >= 90 || (target.overseasInterest === '적극희망' && effective >= 87)
-        ? 0.72
-        : effective >= 86
-        ? 0.52
-        : 0.35;
+      effective >= 92 || (target.overseasInterest === '적극희망' && effective >= 90)
+        ? 0.48
+        : effective >= 90
+        ? 0.32
+        : 0.18;
     if (rng.next() > postProb) continue;
 
+    // 포스팅 도전 후 MLB 무응찰/조건 이견으로 결렬되어 KBO 원소속 잔류하는 현실 변수 반영
+    const mlbFailProb = target.ability >= 88 ? 0.14 : 0.38;
+    if (rng.next() < mlbFailProb) {
+      target.postedThisYear = true;
+      target.mlbPostingAttempted = true;
+      target.postingBlockedUntilNextNov = true;
+      postedTeamsThisSeason.add(fromTeamId);
+      pushNews(next, {
+        date: dateStr,
+        category: 'MLB소식',
+        headline: `[MLB 포스팅 결렬] ${KBO_TEAMS[fromTeamId].shortName} ${target.name}, 빅리그 협상 불발로 KBO 잔류`,
+        body: `포스팅 시스템을 통해 메이저리그 진출에 도전한 ${KBO_TEAMS[fromTeamId].name} ${target.name}(${target.position}, ${target.age}세)가 MLB 구단들과의 계약 규모·보장 조건 이견으로 30일 협상 마감 내 합의에 실패해 원소속 구단에 잔류합니다.`,
+        teamId: fromTeamId,
+        isHighlight: false,
+      });
+      continue;
+    }
+
     const mlbTeam = MLB_CLUBS[rng.int(0, MLB_CLUBS.length - 1)];
-    const ageMult = target.age <= 27 ? 1.18 : target.age <= 29 ? 1.04 : 0.84;
+    const ageMult = target.age <= 27 ? 1.12 : target.age <= 29 ? 0.98 : 0.8;
     const rawUsd =
-      target.ability >= 88
-        ? 56 + (target.ability - 88) * 9 + rng.int(4, 20)
-        : target.ability >= 84
-        ? 28 + (target.ability - 84) * 7 + rng.int(3, 14)
-        : 16 + (target.ability - 81) * 4 + rng.int(2, 8);
-    const usdM = Math.max(12, Math.min(115, Math.round(rawUsd * ageMult)));
+      target.ability >= 89
+        ? 46 + (target.ability - 89) * 8.5 + rng.int(4, 18)
+        : target.ability >= 86
+        ? 22 + (target.ability - 86) * 6 + rng.int(2, 10)
+        : 12 + (target.ability - 84) * 3.5 + rng.int(1, 5);
+    const usdM = Math.max(10, Math.min(105, Math.round(rawUsd * ageMult)));
     const years =
       target.age >= 31 ? rng.int(2, 3) : usdM >= 55 ? rng.int(5, 6) : usdM >= 26 ? rng.int(3, 4) : rng.int(2, 3);
 
@@ -6154,8 +6173,8 @@ export function generateEndOfSeasonPostingRequests(next: CareerSave): Player[] {
         Math.floor((p.registrationDays ?? 0) / 145)
       );
       if (qualSeasons < 7) return false;
-      if (p.age < 24 || p.age > 32) return false;
-      return p.ability >= 81 || (p.overseasInterest === '적극희망' && p.ability >= 80);
+      if (p.age < 24 || p.age > 30) return false;
+      return p.ability >= 85 || (p.overseasInterest === '적극희망' && p.ability >= 84);
     })
     .sort((a, b) => b.ability - a.ability)
     .slice(0, 1);

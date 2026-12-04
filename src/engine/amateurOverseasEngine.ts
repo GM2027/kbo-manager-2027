@@ -1525,7 +1525,8 @@ function processMlbAmateurScoutingAndSigningsInPlace(
   isoDate: string
 ): void {
   const signedCount = state.overseasAmateurSigningsBySeason[career.season] ?? 0;
-  const maxAnnualSignings = 3; // 연간 해외 진출 인원 기본 0~3명
+  // 연간 고교·대학 아마추어 MLB 직행은 기본 최대 1명 (잠재력 92+ 세대급 유망주가 겹친 해에만 예외적으로 최대 2명)
+  const baseMaxAnnualSignings = 1;
 
   const candidates = state.prospects
     .filter(
@@ -1533,19 +1534,19 @@ function processMlbAmateurScoutingAndSigningsInPlace(
         p.careerPath === '재학중' &&
         !p.draftedToTeamId &&
         p.overseasStatus !== '계약확정' &&
-        p.potential >= 83 &&
+        p.potential >= 87 &&
         ((p.schoolType === '고교' && p.grade === 3) || (p.schoolType === '대학' && p.grade >= 3))
     )
     .sort((a, b) => b.overseasInterestLevel + b.potential - (a.overseasInterestLevel + a.potential));
 
   let currentSigned = signedCount;
 
-  for (const p of candidates.slice(0, 10)) {
+  for (const p of candidates.slice(0, 6)) {
     // Advance MLB club interest smoothly based on ability, potential, age, and international youth performance
-    const boost = rng.int(-2, 7) + (p.fastballKmh && p.fastballKmh >= 151 ? 4 : 0);
+    const boost = rng.int(-3, 5) + (p.fastballKmh && p.fastballKmh >= 153 ? 3 : 0);
     p.overseasInterestLevel = Math.max(0, Math.min(99, p.overseasInterestLevel + boost));
 
-    if (p.interestedMlbClubs.length === 0 && p.overseasInterestLevel >= 42) {
+    if (p.interestedMlbClubs.length === 0 && p.overseasInterestLevel >= 52) {
       const club = rng.pick(
         state.mlbClubBudgets.filter(
           (b) => b.remainingBonusPoolUsd >= 400000 && (b.focusRole === '균형' || b.focusRole === p.role)
@@ -1554,7 +1555,7 @@ function processMlbAmateurScoutingAndSigningsInPlace(
       p.interestedMlbClubs.push({
         clubName: club.clubName,
         interestScore: p.overseasInterestLevel,
-        offeredBonusUsd: Math.min(club.remainingBonusPoolUsd, Math.round((350000 + (p.potential - 82) * 160000) / 10000) * 10000),
+        offeredBonusUsd: Math.min(club.remainingBonusPoolUsd, Math.round((300000 + (p.potential - 85) * 140000) / 10000) * 10000),
       });
     }
 
@@ -1563,32 +1564,35 @@ function processMlbAmateurScoutingAndSigningsInPlace(
 
     // Status progression: 없음 -> 관심 -> 협상 -> 계약임박 -> 계약확정
     // 계약 확정 전에는 신인 후보에서 임의로 삭제하지 않음!
-    if (p.overseasInterestLevel >= 76 && p.playerOverseasDesire >= 65 && monthNum >= 6) {
+    if (p.overseasInterestLevel >= 84 && p.playerOverseasDesire >= 74 && monthNum >= 6) {
       p.overseasStatus = '계약임박';
-    } else if (p.overseasInterestLevel >= 58 && p.playerOverseasDesire >= 50) {
+    } else if (p.overseasInterestLevel >= 66 && p.playerOverseasDesire >= 58) {
       p.overseasStatus = '협상';
-    } else if (p.overseasInterestLevel >= 38) {
+    } else if (p.overseasInterestLevel >= 46) {
       p.overseasStatus = '관심';
     }
 
-    // Attempt final signing ONLY in Jul-Aug (before KBO draft), within 0~3 annual cap, MLB age >= 17 & guardian consent met
+    // Attempt final signing ONLY in Jul-Aug (before KBO draft), within realistic 0~1(2) annual cap, MLB age >= 17 & guardian consent met
     const meetsLegalAge = p.age >= 17 && (p.age >= 19 || p.guardianConsentReady);
     const clubBudget = state.mlbClubBudgets.find((b) => b.clubName === topOffer.clubName);
     const hasBudget = Boolean(clubBudget && clubBudget.remainingBonusPoolUsd >= topOffer.offeredBonusUsd);
-    const domesticPreferencePenalty = p.projectedDraftRank <= 3 ? 0.25 : 0.1;
-    const signProb =
-      (p.playerOverseasDesire / 100) * 0.48 +
-      (topOffer.offeredBonusUsd >= 900000 ? 0.25 : 0.1) -
-      domesticPreferencePenalty;
+    const maxAnnualForProspect = p.potential >= 92 ? 2 : baseMaxAnnualSignings;
+    const domesticPreferencePenalty = p.projectedDraftRank <= 5 ? 0.34 : 0.22;
+    const signProb = Math.min(
+      0.28,
+      (p.playerOverseasDesire / 100) * 0.32 +
+        (topOffer.offeredBonusUsd >= 1100000 ? 0.14 : 0.04) -
+        domesticPreferencePenalty
+    );
 
     if (
       p.overseasStatus === '계약임박' &&
       monthNum >= 7 &&
       monthNum <= 8 &&
-      currentSigned < maxAnnualSignings &&
+      currentSigned < maxAnnualForProspect &&
       meetsLegalAge &&
       hasBudget &&
-      rng.next() < Math.max(0.08, signProb)
+      rng.next() < Math.max(0.04, signProb)
     ) {
       // Finalize MLB International Amateur Contract!
       p.overseasStatus = '계약확정';

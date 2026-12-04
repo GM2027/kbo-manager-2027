@@ -370,23 +370,23 @@ export function determineInitialOverseasLeague(params: {
 
   // 2) KBO 포스팅·FA 해외 진출 선수 -> 계약 규모 + OVR + 구단 로스터 경쟁 반영 (MLB 빅리그 개막 로스터 직행 문턱 현실화)
   const totalM = guaranteedUsdMillions ?? (annualSalaryUsdThousands / 1000) * 2;
-  const isMajorGuaranteed = totalM >= 10 || annualSalaryUsdThousands >= 3500;
-  const isSplit = !isMajorGuaranteed && (totalM >= 2 || annualSalaryUsdThousands >= 1000);
+  const isMajorGuaranteed = totalM >= 15 || annualSalaryUsdThousands >= 4500;
+  const isSplit = !isMajorGuaranteed && (totalM >= 2.5 || annualSalaryUsdThousands >= 1200);
 
   if (isMajorGuaranteed) {
     const compAdj = rosterCompetition === '치열' ? 3 : rosterCompetition === '여유' ? -2 : 0;
-    const league: OverseasCanonicalTier = ability >= 83 + compAdj ? 'MLB' : 'AAA';
+    const league: OverseasCanonicalTier = ability >= 86 + compAdj ? 'MLB' : 'AAA';
     return {
       league,
       contractType: '메이저보장',
-      minorOptionsRemaining: age >= 29 || totalM >= 25 ? 0 : 2,
+      minorOptionsRemaining: age >= 29 || totalM >= 28 ? 0 : 2,
       rosterCompetition,
     };
   }
 
   if (isSplit) {
     const league: OverseasCanonicalTier =
-      ability >= 86 && rosterCompetition === '여유' ? 'MLB' : ability >= 76 ? 'AAA' : 'AA';
+      ability >= 88 && rosterCompetition === '여유' ? 'MLB' : ability >= 78 ? 'AAA' : 'AA';
     return {
       league,
       contractType: '스플릿',
