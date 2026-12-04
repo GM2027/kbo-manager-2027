@@ -967,7 +967,13 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       const src = p.v18SourceId ? V18_BY_SOURCE_ID.get(p.v18SourceId) : undefined;
       if (!src) continue;
       const verifiedTeamId: TeamId = V18_TEAM_MAP[src.team] ?? p.teamId;
-      const realHist = findRealPlayerClubProfile(src.name, verifiedTeamId);
+      const realHist = findRealPlayerClubProfile(src.name, verifiedTeamId, {
+        id: src.id,
+        age: p.age,
+        serviceYears: p.serviceYears,
+        originType: p.originType,
+        draftYear: src.draft_year ?? undefined,
+      });
       const nextHistorical = buildHistoricalSeasonsFromRaw(src);
       const nextAgg = buildHistoricalCareerStats(nextHistorical, p.role);
 
@@ -2498,7 +2504,11 @@ export function buildAll10TeamsFromV18Dataset(): {
     );
 
     // 실제 KBO 통산 소속팀 이력·원클럽맨·구단 근속 연수 (현재 소속과 과거 이력 분리 관리)
-    const realHist = findRealPlayerClubProfile(raw.name, teamId);
+    const realHist = findRealPlayerClubProfile(raw.name, teamId, {
+      id: raw.id,
+      age,
+      draftYear: raw.draft_year ?? undefined,
+    });
     const v18CareerAgg = buildHistoricalCareerStats(historicalSeasons, role);
     const mergedCareer = mergeVerifiedTeamHistory(raw, teamId, realHist);
 

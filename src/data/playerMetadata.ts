@@ -983,7 +983,25 @@ export function buildPlayerAcquisitionInfo(player: Player): PlayerAcquisitionInf
 }
 
 export function buildInitialCareerStats(player: Player): CareerBatterStats | CareerPitcherStats {
-  const realBase = REAL_KBO_CAREER_BASELINES[player.name];
+  // 2027 신규 드래프트 신인(해외복귀 최지만 제외) 및 가상·신규 신인은 베테랑 동명이인의 통산 기록 오상속·임의 연차 생성을 원천 차단
+  const isFreshDraftRookie =
+    ((player.id.startsWith('D2027-') || (player.acquisitionInfo?.draftYear !== undefined && player.acquisitionInfo.draftYear >= 2027)) &&
+      player.name !== '최지만') ||
+    player.id.includes('-신인-') ||
+    player.id.startsWith('draft-') ||
+    player.originType === 'virtual';
+
+  if (isFreshDraftRookie) {
+    if (player.role === '타자') {
+      return { seasons: 0, G: 0, AB: 0, H: 0, HR: 0, RBI: 0, R: 0, BB: 0, SB: 0 };
+    }
+    return { seasons: 0, G: 0, outs: 0, W: 0, L: 0, SV: 0, HLD: 0, SO: 0, ER: 0, BB: 0, H: 0 };
+  }
+
+  const realBase =
+    !(player.age <= 21 && player.serviceYears <= 1)
+      ? REAL_KBO_CAREER_BASELINES[player.name]
+      : undefined;
   if (realBase) {
     if (player.role === '타자' && 'AB' in realBase) return { ...realBase };
     if (player.role === '투수' && 'outs' in realBase) return { ...realBase };
@@ -4223,6 +4241,16 @@ export function resolveVerifiedRealUniformNumber(p: Player): number | undefined 
     if (byId && byId.teamId === p.teamId) {
       return byId.number;
     }
+  }
+  // kboOfficialId가 없는 신인·육성·가상 동명이인(예: KIA 신인 김선빈 D2027-043)이 베테랑 등번호(#3)를 이름으로 오상속하지 않도록 차단
+  if (
+    p.id.startsWith('D2027-') ||
+    p.id.includes('-신인-') ||
+    p.id.includes('-육성-') ||
+    p.id.startsWith('draft-') ||
+    p.originType === 'virtual'
+  ) {
+    return undefined;
   }
   const byName = REAL_KBO_UNIFORM_NUMBERS[p.teamId]?.[p.name];
   if (byName !== undefined) return byName;

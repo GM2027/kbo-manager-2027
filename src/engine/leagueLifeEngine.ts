@@ -398,7 +398,13 @@ export function buildInitialPlayerTeamHistory(
   player: Player,
   season: number
 ): { history: PlayerTeamHistoryEntry[]; isOneClubMan: boolean; clubTenure2026?: number } {
-  const realProfile = findRealPlayerClubProfile(player.name, player.teamId);
+  const realProfile = findRealPlayerClubProfile(player.name, player.teamId, {
+    id: player.id,
+    age: player.age,
+    serviceYears: player.serviceYears,
+    originType: player.originType,
+    draftYear: player.acquisitionInfo?.draftYear,
+  });
   if (realProfile) {
     const cloned: PlayerTeamHistoryEntry[] = realProfile.history.map((h) => ({
       ...h,
@@ -561,7 +567,13 @@ export function ensureLeagueLifeStateInPlace(career: CareerSave): void {
 
   // 1. 선수별 현실 KBO·MLB 통산 소속팀, 원클럽맨, 전년 연봉 보정 (#1, #9, #11)
   for (const player of Object.values(career.players)) {
-    const realProfile = findRealPlayerClubProfile(player.name, player.teamId);
+    const realProfile = findRealPlayerClubProfile(player.name, player.teamId, {
+    id: player.id,
+    age: player.age,
+    serviceYears: player.serviceYears,
+    originType: player.originType,
+    draftYear: player.acquisitionInfo?.draftYear,
+  });
 
     if (!player.careerTeamHistory || player.careerTeamHistory.length === 0) {
       const built = buildInitialPlayerTeamHistory(player, season);

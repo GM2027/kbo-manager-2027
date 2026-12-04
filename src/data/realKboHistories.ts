@@ -1433,15 +1433,42 @@ export const REAL_KBO_CAREER_HISTORIES: RealPlayerClubProfile[] = [
 
 export function findRealPlayerClubProfile(
   playerName: string,
-  teamId?: TeamId
+  teamId?: TeamId,
+  playerHint?: {
+    id?: string;
+    age?: number;
+    serviceYears?: number;
+    originType?: string;
+    draftYear?: number;
+  }
 ): RealPlayerClubProfile | undefined {
+  if (playerHint) {
+    if (playerHint.originType === 'virtual') return undefined;
+    const pid = playerHint.id ?? '';
+    if (
+      ((pid.startsWith('D2027-') || (playerHint.draftYear !== undefined && playerHint.draftYear >= 2027)) &&
+        playerName !== '최지만') ||
+      pid.includes('-신인-') ||
+      pid.startsWith('draft-')
+    ) {
+      return undefined;
+    }
+  }
   const matchesName = (entry: RealPlayerClubProfile) =>
     entry.name === playerName || Boolean(entry.aliases?.includes(playerName));
+  const isAgeCompatible = (entry: RealPlayerClubProfile) => {
+    if (!playerHint || typeof playerHint.age !== 'number') return true;
+    // 베테랑(예: 19년차 김선빈) 이력이 19세 동명이인 신인에게 오매칭되는 것을 원천 차단
+    if (entry.clubTenure2026 >= 4 && playerHint.age - entry.clubTenure2026 < 17) {
+      return false;
+    }
+    return true;
+  };
   const exactTeamMatch = REAL_KBO_CAREER_HISTORIES.find(
-    (entry) => matchesName(entry) && (!entry.expectedTeamId || entry.expectedTeamId === teamId)
+    (entry) => matchesName(entry) && isAgeCompatible(entry) && (!entry.expectedTeamId || entry.expectedTeamId === teamId)
   );
   if (exactTeamMatch) return exactTeamMatch;
-  return REAL_KBO_CAREER_HISTORIES.find((entry) => matchesName(entry));
+  return REAL_KBO_CAREER_HISTORIES.find((entry) => matchesName(entry) && isAgeCompatible(entry));
 }
 
 /**

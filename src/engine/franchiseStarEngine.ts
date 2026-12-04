@@ -101,7 +101,13 @@ export function evaluateFranchiseStar(
   const teamChampCount = (career.championHistory ?? []).filter(
     (c) => !c.isHistoricalBaseline && c.championTeamId === player.teamId
   ).length;
-  const realProfile = findRealPlayerClubProfile(player.name, player.teamId);
+  const realProfile = findRealPlayerClubProfile(player.name, player.teamId, {
+    id: player.id,
+    age: player.age,
+    serviceYears: player.serviceYears,
+    originType: player.originType,
+    draftYear: player.acquisitionInfo?.draftYear,
+  });
   const effectiveTenure =
     realProfile && (!realProfile.expectedTeamId || realProfile.expectedTeamId === player.teamId)
       ? Math.max(tenureSeasons, realProfile.clubTenure2026 + Math.max(0, career.season - 2026))
@@ -588,7 +594,13 @@ export function evaluateKboOneClubManStatus(player: Player): {
 
   const isRealNonVirtual = player.originType !== 'virtual' && !player.rookieInfo?.draftId;
   const realProfile = isRealNonVirtual
-    ? findRealPlayerClubProfile(player.name, player.teamId)
+    ? findRealPlayerClubProfile(player.name, player.teamId, {
+        id: player.id,
+        age: player.age,
+        serviceYears: player.serviceYears,
+        originType: player.originType,
+        draftYear: player.acquisitionInfo?.draftYear,
+      })
     : undefined;
   if (realProfile) {
     collectHistory(realProfile.history);

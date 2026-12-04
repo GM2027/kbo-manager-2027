@@ -769,6 +769,42 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
           SS: Math.min(p.positionProficiency?.SS ?? 25, 25),
         };
       }
+      // KIA 2027 신인 포수 김선빈(D2027-043) — 베테랑 2루수 김선빈과 동명이인 충돌로 오상속된 포지션·통산기록·근속연수 자동 복구
+      if (
+        !editorTouchedPlayerIds.has(p.id) &&
+        (p.id === 'D2027-043' || p.v18SourceId === 'D2027-043')
+      ) {
+        if (!p.birthDate) {
+          p.birthDate = '2008-12-18';
+          p.birthYear = 2008;
+        }
+        if (p.position !== 'C' || (p.positionProficiency?.C ?? 0) < 50) {
+          p.position = 'C';
+          p.secondaryPositions = [];
+          p.positionProficiency = {
+            C: 84,
+            '1B': 35,
+            '2B': 18,
+            '3B': 18,
+            SS: 12,
+            LF: 15,
+            CF: 12,
+            RF: 15,
+            DH: 74,
+          };
+          p.ootpRatings = undefined;
+          ensurePlayerOotpRatingsInPlace(p);
+        }
+        if ((p.careerHits ?? 0) >= 300 || (p.careerSeasons ?? 0) >= 10) {
+          p.careerStats = { seasons: 0, G: 0, AB: 0, H: 0, HR: 0, RBI: 0, R: 0, BB: 0, SB: 0 };
+          p.careerSeasons = 0;
+          p.careerHits = 0;
+          p.careerHR = 0;
+        }
+        if ((p.clubTenureSeasons ?? 0) >= 10) {
+          p.clubTenureSeasons = Math.max(0, career.season - 2027);
+        }
+      }
       const profBats = p.battingProfile?.bats ?? '우타';
       if (!p.bats) {
         p.bats = profBats === '좌타' ? 'L' : profBats === '양타' ? 'S' : 'R';
