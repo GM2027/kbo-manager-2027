@@ -2,7 +2,12 @@ import { isMilitaryServing } from './militaryEngine';
 import { buildCoachSubRatings } from '../data/coachesData';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { REAL_KBO_BATTER_PROFILES, REAL_KBO_PITCHER_PROFILES } from '../data/kboRealMetrics';
-import { getLiveCareerStats, REAL_KBO_BATTER_HANDEDNESS, REAL_KBO_RETIRED_NUMBERS } from '../data/playerMetadata';
+import {
+  getLiveCareerStats,
+  lookupRealKboPitcherHandedness,
+  REAL_KBO_BATTER_HANDEDNESS,
+  REAL_KBO_RETIRED_NUMBERS,
+} from '../data/playerMetadata';
 import { findRealPlayerClubProfile } from '../data/realKboHistories';
 import {
   appendPlayerTeamHistoryInPlace,
@@ -254,12 +259,22 @@ function stableHash(str: string): number {
 
 const KNOWN_LEFTY_PITCHERS = new Set([
   '류현진', '양현종', '김광현', '손주영', '구창모', '차우찬', '이의리', '황준서',
-  '김범수', '백정현', '이승현', '김진욱', '최승용', '윤영철', '최성영', '오원석',
-  '곽도규', '김기훈', '최지민', '김영규', '이병헌', '성영탁', '엔스', '헤이수스', '반즈', '잭로그',
+  '김범수', '백정현', '이승현', '이승현(좌)', '김진욱', '최승용', '윤영철', '최성영', '오원석',
+  '곽도규', '김기훈', '최지민', '김영규', '이병헌', '이준영', '김대유', '김사윤',
+  '송승기', '이우찬', '함덕주', '김유영', '조원태', '김기중', '권민규', '이교훈', '조동욱',
+  '김택형', '김건우', '한두솔', '백승건', '이기순', '신지환', '배찬승', '이재익',
+  '임정호', '하준영', '최요한', '전용주', '임준형', '정현수', '홍민기', '박세진', '송재영',
+  '박지호', '김호준', '김무빈', '김재웅', '하현승', '윤석원', '정다훈',
+  '엔스', '헤이수스', '반즈', '잭로그', '웰스', '왕옌청', '베니지아노',
 ]);
 
-const KNOWN_SUBMARINE_PITCHERS = new Set([
-  '고영표', '박종훈', '엄상백', '임기영', '정우영', '최원준', '서진용', '이태양',
+const KNOWN_UNDERHAND_PITCHERS = new Set([
+  '고영표', '박종훈',
+]);
+
+const KNOWN_SIDEARM_PITCHERS = new Set([
+  '엄상백', '임기영', '정우영', '최원준', '강재민', '박치국', '우규민', '이재학',
+  '한현희', '박명근', '우강훈', '최하늘', '양현', '윤중현', '이채호', '배민서', '윤태현', '박기호',
 ]);
 
 const KNOWN_SWITCH_BATTERS = new Set([
@@ -344,10 +359,13 @@ export function buildPitchRepertoire(p: Player): PitchRepertoire {
     };
   }
 
-  const throws: PitchRepertoire['throws'] = KNOWN_SUBMARINE_PITCHERS.has(p.name)
-    ? h % 2 === 0
-      ? '우언'
-      : '우사'
+  const verifiedPit = p.originType !== 'virtual' ? lookupRealKboPitcherHandedness(p.name, p.teamId) : undefined;
+  const throws: PitchRepertoire['throws'] = verifiedPit
+    ? verifiedPit.delivery
+    : KNOWN_UNDERHAND_PITCHERS.has(p.name)
+    ? '우언'
+    : KNOWN_SIDEARM_PITCHERS.has(p.name)
+    ? '우사'
     : KNOWN_LEFTY_PITCHERS.has(p.name)
     ? '좌투'
     : h % 10 < 2
@@ -742,6 +760,29 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
         p.throws = canThrowLeft && p.bats === 'L' && stableHash(`${p.id}-th`) % 10 < 6 ? 'L' : 'R';
       }
     } else {
+      const verifiedPit =
+        p.originType !== 'virtual' && !editorTouchedPlayerIds.has(p.id)
+          ? lookupRealKboPitcherHandedness(p.name, p.teamId)
+          : undefined;
+      if (verifiedPit) {
+        p.throws = verifiedPit.throws;
+        p.bats = verifiedPit.bats ?? verifiedPit.throws;
+        if (p.pitchRepertoire && p.pitchRepertoire.throws !== verifiedPit.delivery) {
+          const prevDelivery = p.pitchRepertoire.throws;
+          const wasSubmarine = prevDelivery === '우언' || prevDelivery === '우사';
+          const isNowOverhand = verifiedPit.delivery === '우투' || verifiedPit.delivery === '좌투';
+          if (wasSubmarine && isNowOverhand) {
+            // 언더/사이드암 오분류에서 오버핸드로 교정 시 구속·구종 프로파일도 오버핸드 기준으로 재구성
+            p.pitchRepertoire = buildPitchRepertoire(p);
+            if (p.ootpRatings?.pitching && p.ootpRatings.pitching.avgVelocityKmh < 141) {
+              p.ootpRatings.pitching.avgVelocityKmh = p.pitchRepertoire.avgVelocityKmh;
+              p.ootpRatings.pitching.maxVelocityKmh = p.pitchRepertoire.maxVelocityKmh;
+            }
+          } else {
+            p.pitchRepertoire = { ...p.pitchRepertoire, throws: verifiedPit.delivery };
+          }
+        }
+      }
       const repThrows = p.pitchRepertoire?.throws ?? '우투';
       if (!p.throws) {
         p.throws = repThrows.includes('좌') ? 'L' : 'R';
