@@ -2524,7 +2524,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KIA"
   },
   "KBO-PL-593916": {
-    "url": "/portraits/kbo/KIA/이호민_타자.png",
+    "url": "/portraits/kbo/KIA/이호민_타자.png?v=2027kia2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/KIA/이호민_타자.png",
@@ -4274,7 +4274,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KT"
   },
   "KBO-PL-982367": {
-    "url": "/portraits/kbo/KIA/곽병진.png",
+    "url": "/portraits/kbo/KIA/곽병진.png?v=2027kia2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/KIA/곽병진.png",
@@ -4503,6 +4503,27 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/KT/최민상.png",
     "teamFolder": "KT"
+  },
+  "KBO-PL-392125": {
+    "url": "/portraits/kbo/KIA/노민혁.png?v=2027kia2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KIA/노민혁.png",
+    "teamFolder": "KIA"
+  },
+  "KBO-PL-565948": {
+    "url": "/portraits/kbo/KIA/이종걸.png?v=2027kia2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KIA/이종걸.png",
+    "teamFolder": "KIA"
+  },
+  "KBO-PL-156072": {
+    "url": "/portraits/kbo/KIA/김선빈(2008).png?v=2027kia2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KIA/김선빈(2008).png",
+    "teamFolder": "KIA"
   }
 };
 
@@ -5705,5 +5726,8 @@ export const KBO_OFFICIAL_ID_TO_PORTRAIT_PID: Record<string, string> = {
   "2026-KT-97": "KBO-PL-489261",
   "D2027-025": "KBO-PL-777624",
   "D2027-045": "KBO-PL-164828",
-  "D2027-035": "KBO-PL-802054"
+  "D2027-035": "KBO-PL-802054",
+  "D2027-023": "KBO-PL-392125",
+  "D2027-033": "KBO-PL-565948",
+  "D2027-043": "KBO-PL-156072"
 };
