@@ -5287,8 +5287,8 @@ export const INITIAL_MLB_EXPORTS: MlbExportPlayerRecord[] = [
 function sanitizeUnrealisticMlbPitcherExportInPlace(exp: MlbExportPlayerRecord): boolean {
   if (exp.role !== '투수') return false;
   const isStarter = exp.position === 'SP';
-  const maxG = isStarter ? 34 : 75;
-  if (exp.mlbGames <= maxG) return false;
+  const anomalyThreshold = isStarter ? 55 : 80;
+  if (exp.mlbGames <= anomalyThreshold) return false;
   const fixedG = isStarter
     ? Math.min(33, Math.max(1, Math.round(exp.mlbGames * 0.22)))
     : Math.min(72, Math.max(1, Math.round(exp.mlbGames * 0.46)));

@@ -528,12 +528,16 @@ export function migrateAndValidateCareerSave(
   }
   ensureStadiumSystemInPlace(target);
 
-  // 구 세이브에서 MLB 진출 투수의 비정상 등판수(144G 등) 자동 보정 (선발 최대 34G · 불펜 최대 75G)
+  // 구 세이브에서 MLB 진출 투수의 비정상 등판수(144G 등) 자동 보정 (정상 스윙맨 SP 최대 52G · 불펜 최대 75G 보존)
+  const trackedOverseasNames = new Set(
+    (target.amateurAndOverseas?.overseasPlayers ?? []).map((o) => o.name)
+  );
   for (const exp of target.mlbExports ?? []) {
     if (exp.role !== '투수') continue;
+    if (trackedOverseasNames.has(exp.playerName)) continue;
     const isStarter = exp.position === 'SP';
-    const maxG = isStarter ? 34 : 75;
-    if (exp.mlbGames > maxG) {
+    const anomalyThreshold = isStarter ? 55 : 80;
+    if (exp.mlbGames > anomalyThreshold) {
       const fixedG = isStarter
         ? Math.min(33, Math.max(1, Math.round(exp.mlbGames * 0.22)))
         : Math.min(72, Math.max(1, Math.round(exp.mlbGames * 0.46)));

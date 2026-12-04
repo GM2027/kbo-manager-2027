@@ -1981,44 +1981,74 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                           <span className="text-slate-500">스폰서 투자</span>
                           <span className="font-bold">{fmtB(draftNewProj.fundingPlan.sponsorInvestmentBillion)}</span>
                         </div>
-                        <div className="flex justify-between items-center pt-1">
-                          <span className="text-slate-500">구단 자체 현금 ({clubCashInput}억)</span>
-                          <input
-                            type="range"
-                            min={0}
-                            max={Math.max(
-                              5,
-                              Math.round(
-                                Math.min(
-                                  (career.finances.cashBalanceBillion ?? 40) * 0.35,
-                                  draftNewProj.totalCostBillion * 0.2
-                                )
+                        {(() => {
+                          const maxSliderCash = Math.max(
+                            0,
+                            Math.floor(
+                              Math.min(
+                                Math.max(0, career.finances.cashBalanceBillion ?? 40) * 0.35,
+                                draftNewProj.totalCostBillion * 0.2
                               )
-                            )}
-                            step={1}
-                            value={clubCashInput}
-                            onChange={(e) => setClubCashInput(Number(e.target.value))}
-                            className="w-28 accent-sky-600"
-                          />
-                        </div>
-                        <div className="flex justify-between items-center">
-                          <span className="text-slate-500">장기 대출 ({loanYearsInput}년)</span>
-                          <input
-                            type="range"
-                            min={8}
-                            max={25}
-                            step={1}
-                            value={loanYearsInput}
-                            onChange={(e) => setLoanYearsInput(Number(e.target.value))}
-                            className="w-28 accent-sky-600"
-                          />
-                        </div>
-                        <div className="flex justify-between text-rose-600 dark:text-rose-400">
-                          <span>예상 대출금 / 연 상환금</span>
-                          <span className="font-bold">
-                            {fmtB(draftNewProj.fundingPlan.loanAmountBillion)} / 연 {fmtB(draftNewProj.fundingPlan.annualLoanPaymentBillion)}
-                          </span>
-                        </div>
+                            )
+                          );
+                          const effectiveCash = Math.min(clubCashInput, maxSliderCash);
+                          const liveLoanAmt = Number(
+                            Math.max(
+                              0,
+                              draftNewProj.totalCostBillion -
+                                draftNewProj.fundingPlan.ownerInvestmentBillion -
+                                draftNewProj.fundingPlan.municipalityGrantBillion -
+                                draftNewProj.fundingPlan.sponsorInvestmentBillion -
+                                effectiveCash
+                            ).toFixed(2)
+                          );
+                          const liveAnnualLoan =
+                            liveLoanAmt > 0
+                              ? Number(
+                                  (
+                                    (liveLoanAmt * (1 + (3.8 / 100) * (loanYearsInput * 0.52))) /
+                                    Math.max(1, loanYearsInput)
+                                  ).toFixed(2)
+                                )
+                              : 0;
+                          return (
+                            <>
+                              <div className="flex justify-between items-center pt-1">
+                                <span className="text-slate-500">
+                                  구단 자체 현금 ({effectiveCash}억 / 한도 {maxSliderCash}억)
+                                </span>
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={maxSliderCash}
+                                  step={1}
+                                  value={effectiveCash}
+                                  disabled={maxSliderCash === 0}
+                                  onChange={(e) => setClubCashInput(Number(e.target.value))}
+                                  className="w-28 accent-sky-600"
+                                />
+                              </div>
+                              <div className="flex justify-between items-center">
+                                <span className="text-slate-500">장기 대출 ({loanYearsInput}년)</span>
+                                <input
+                                  type="range"
+                                  min={8}
+                                  max={25}
+                                  step={1}
+                                  value={loanYearsInput}
+                                  onChange={(e) => setLoanYearsInput(Number(e.target.value))}
+                                  className="w-28 accent-sky-600"
+                                />
+                              </div>
+                              <div className="flex justify-between text-rose-600 dark:text-rose-400">
+                                <span>예상 대출금 / 연 상환금</span>
+                                <span className="font-bold">
+                                  {fmtB(liveLoanAmt)} / 연 {fmtB(liveAnnualLoan)}
+                                </span>
+                              </div>
+                            </>
+                          );
+                        })()}
                       </div>
                     )}
                     <button
@@ -2027,7 +2057,9 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                       onClick={handleConfirmFundingPlan}
                       className="w-full py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
                     >
-                      자금 조달 계획 확정
+                      {draftNewProj?.step === 'FINAL_CONFIRM'
+                        ? '자금 조달 계획 확정 완료 (재조정 가능)'
+                        : '자금 조달 계획 확정'}
                     </button>
                   </div>
 
@@ -2036,7 +2068,8 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                     type="button"
                     disabled={
                       !draftNewProj?.ownerApproval?.approved ||
-                      !draftNewProj?.municipalApproval?.approved
+                      !draftNewProj?.municipalApproval?.approved ||
+                      draftNewProj.step !== 'FINAL_CONFIRM'
                     }
                     onClick={handleConfirmConstruction}
                     className="w-full py-3 rounded-xl text-white text-xs font-black shadow-md disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5"
