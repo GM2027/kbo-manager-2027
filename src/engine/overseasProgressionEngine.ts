@@ -23,12 +23,12 @@ export const OVERSEAS_6_TIER_LADDER: OverseasCanonicalTier[] = [
 ];
 
 export const OVERSEAS_TIER_DIFFICULTY: Record<OverseasCanonicalTier, number> = {
-  Rookie: 56,
-  'Single-A': 62,
-  'High-A': 67,
-  AA: 72,
-  AAA: 77,
-  MLB: 83,
+  Rookie: 57,
+  'Single-A': 63,
+  'High-A': 69,
+  AA: 75,
+  AAA: 80,
+  MLB: 87,
 };
 
 /**
@@ -368,25 +368,25 @@ export function determineInitialOverseasLeague(params: {
     };
   }
 
-  // 2) KBO 포스팅·FA 해외 진출 선수 -> 계약 규모 + OVR + 구단 로스터 경쟁 반영
+  // 2) KBO 포스팅·FA 해외 진출 선수 -> 계약 규모 + OVR + 구단 로스터 경쟁 반영 (MLB 빅리그 개막 로스터 직행 문턱 현실화)
   const totalM = guaranteedUsdMillions ?? (annualSalaryUsdThousands / 1000) * 2;
-  const isMajorGuaranteed = totalM >= 8 || annualSalaryUsdThousands >= 3000;
+  const isMajorGuaranteed = totalM >= 10 || annualSalaryUsdThousands >= 3500;
   const isSplit = !isMajorGuaranteed && (totalM >= 2 || annualSalaryUsdThousands >= 1000);
 
   if (isMajorGuaranteed) {
-    const compAdj = rosterCompetition === '치열' ? 2 : rosterCompetition === '여유' ? -2 : 0;
-    const league: OverseasCanonicalTier = ability >= 78 + compAdj ? 'MLB' : 'AAA';
+    const compAdj = rosterCompetition === '치열' ? 3 : rosterCompetition === '여유' ? -2 : 0;
+    const league: OverseasCanonicalTier = ability >= 83 + compAdj ? 'MLB' : 'AAA';
     return {
       league,
       contractType: '메이저보장',
-      minorOptionsRemaining: age >= 29 || totalM >= 20 ? 0 : 2,
+      minorOptionsRemaining: age >= 29 || totalM >= 25 ? 0 : 2,
       rosterCompetition,
     };
   }
 
   if (isSplit) {
     const league: OverseasCanonicalTier =
-      ability >= 80 && rosterCompetition !== '치열' ? 'MLB' : ability >= 72 ? 'AAA' : 'AA';
+      ability >= 86 && rosterCompetition === '여유' ? 'MLB' : ability >= 76 ? 'AAA' : 'AA';
     return {
       league,
       contractType: '스플릿',
@@ -396,7 +396,7 @@ export function determineInitialOverseasLeague(params: {
   }
 
   const league: OverseasCanonicalTier =
-    ability >= 74 ? 'AAA' : ability >= 68 ? 'AA' : 'High-A';
+    ability >= 77 ? 'AAA' : ability >= 71 ? 'AA' : 'High-A';
   return {
     league,
     contractType: '마이너계약',
@@ -740,11 +740,37 @@ function simulate14DaysStatsInPlace(
     ov.seasonFormOffset = rollOverseasSeasonFormOffset(ov, rng);
   }
   const diff = OVERSEAS_TIER_DIFFICULTY[activeLevel];
+  // MLB 첫 시즌 적응 벽 (구속·이동거리·로스터 경쟁) 반영
+  const mlbRookieWall = activeLevel === 'MLB' && ov.mlbDebutSeason === season && ov.ability < 88 ? -0.18 : 0;
   // 선수 기량 + 시즌 컨디션(슬럼프/커리어하이) + 14일 단기 기복 반영
   const edge =
-    (ov.ability - diff) / 11 +
-    ov.seasonFormOffset * 0.58 +
-    (rng.next() - 0.5) * 0.45;
+    (ov.ability - diff) / 10.5 +
+    mlbRookieWall +
+    ov.seasonFormOffset * 0.52 +
+    (rng.next() - 0.5) * 0.42;
+
+  // MLB 입지 점수(주전 / 플래툰·준주전 / 백업·추격조) — 능력치·구단 경쟁도·계약·MLB 성적 기반
+  const existingMlb = ov.seasonStatsByLevel?.MLB;
+  const compRoleAdj = ov.rosterCompetition === '치열' ? -3.5 : ov.rosterCompetition === '여유' ? 2.0 : 0;
+  const contractRoleAdj =
+    ov.contractType === '메이저보장' && ov.annualSalaryUsdThousands >= 10000
+      ? 3.5
+      : ov.contractType === '메이저보장'
+        ? 1.0
+        : -2.5;
+  const mlbPerfAdj =
+    activeLevel === 'MLB'
+      ? ov.role === '타자'
+        ? existingMlb && (existingMlb.pa ?? 0) >= 45
+          ? Math.max(-5, Math.min(5, ((existingMlb.ops ?? 0.72) - 0.74) * 18))
+          : 0
+        : existingMlb && (existingMlb.ip ?? 0) >= 15
+          ? Math.max(-5, Math.min(5, (4.1 - (existingMlb.era ?? 4.1)) * 2.2))
+          : 0
+      : 0;
+  const mlbRoleScore = ov.ability + compRoleAdj + contractRoleAdj + mlbPerfAdj;
+  const mlbStanding: 'STARTER' | 'PLATOON' | 'BENCH' =
+    mlbRoleScore >= 87.5 ? 'STARTER' : mlbRoleScore >= 82.5 ? 'PLATOON' : 'BENCH';
 
   if (!ov.seasonStatsByLevel) ov.seasonStatsByLevel = {};
   if (!ov.careerStatsByLevel) ov.careerStatsByLevel = {};
@@ -759,20 +785,37 @@ function simulate14DaysStatsInPlace(
   const delta = createEmptyLevelStatLine(season, activeLevel, ov.clubName, ov.role);
 
   if (ov.role === '타자') {
-    const addG = ov.status === '재활경기' ? rng.int(3, 5) : rng.int(9, 12);
-    const addPa = Math.round(addG * (3.9 + rng.next() * 0.5));
-    const walkRate = Math.max(0.04, Math.min(0.185, 0.086 + edge * 0.024 + (rng.next() - 0.5) * 0.028));
+    const addG =
+      ov.status === '재활경기'
+        ? rng.int(3, 5)
+        : activeLevel === 'MLB'
+          ? mlbStanding === 'STARTER'
+            ? rng.int(10, 12)
+            : mlbStanding === 'PLATOON'
+              ? rng.int(6, 9)
+              : rng.int(3, 6)
+          : rng.int(9, 12);
+    const paPerGame =
+      activeLevel === 'MLB'
+        ? mlbStanding === 'STARTER'
+          ? 3.95 + rng.next() * 0.45
+          : mlbStanding === 'PLATOON'
+            ? 3.15 + rng.next() * 0.65
+            : 2.15 + rng.next() * 0.9
+        : 3.9 + rng.next() * 0.5;
+    const addPa = Math.max(addG, Math.round(addG * paPerGame));
+    const walkRate = Math.max(0.038, Math.min(0.18, 0.084 + edge * 0.022 + (rng.next() - 0.5) * 0.026));
     const addBb = Math.max(0, Math.round(addPa * walkRate));
     const addAb = Math.max(addG, addPa - addBb);
-    const expectedAvg = Math.max(0.145, Math.min(0.395, 0.256 + edge * 0.044 + (rng.next() - 0.5) * 0.068));
+    const expectedAvg = Math.max(0.14, Math.min(0.385, 0.252 + edge * 0.044 + (rng.next() - 0.5) * 0.064));
     const addH = Math.min(addAb, Math.max(0, Math.round(addAb * expectedAvg)));
-    const hrPerG = Math.max(0.015, 0.105 + edge * 0.072 + (rng.next() - 0.45) * 0.065);
+    const hrPerG = Math.max(0.012, (activeLevel === 'MLB' ? 0.095 : 0.105) + edge * 0.068 + (rng.next() - 0.46) * 0.06);
     const addHR = Math.min(addH, Math.max(0, Math.round(addG * hrPerG)));
     const addRBI = Math.max(addHR, Math.round(addHR * 1.85 + addH * 0.34));
     const addSB =
       ov.position === 'CF' || ov.position === 'SS' || ov.position === '2B'
-        ? rng.int(0, 3)
-        : rng.next() < 0.28
+        ? rng.int(0, mlbStanding === 'BENCH' && activeLevel === 'MLB' ? 2 : 3)
+        : rng.next() < 0.24
           ? 1
           : 0;
 
@@ -787,29 +830,40 @@ function simulate14DaysStatsInPlace(
     computeBatterRatesInPlace(delta);
   } else {
     const isStarter = ov.position === 'SP';
+    const useAsMlbLongReliever = activeLevel === 'MLB' && isStarter && mlbStanding === 'BENCH';
     const addG =
       ov.status === '재활경기'
         ? isStarter
           ? 2
           : 3
-        : isStarter
-          ? rng.int(2, 3)
-          : rng.int(4, 6);
-    const addIp = isStarter
-      ? Number((addG * (4.6 + rng.next() * 1.5)).toFixed(1))
-      : Number((addG * (0.95 + rng.next() * 0.45)).toFixed(1));
-    const expectedEra = Math.max(1.35, Math.min(8.2, 3.92 - edge * 0.98 + (rng.next() - 0.5) * 1.25));
+        : useAsMlbLongReliever
+          ? rng.int(2, 4)
+          : isStarter
+            ? activeLevel === 'MLB' && mlbStanding === 'PLATOON'
+              ? rng.int(1, 2)
+              : rng.int(2, 3)
+            : activeLevel === 'MLB' && mlbStanding === 'BENCH'
+              ? rng.int(2, 4)
+              : rng.int(4, 6);
+    const addIp = useAsMlbLongReliever
+      ? Number((addG * (1.4 + rng.next() * 1.1)).toFixed(1))
+      : isStarter
+        ? Number((addG * (activeLevel === 'MLB' && mlbStanding === 'PLATOON' ? 4.2 + rng.next() * 1.2 : 4.7 + rng.next() * 1.4)).toFixed(1))
+        : Number((addG * (0.9 + rng.next() * 0.42)).toFixed(1));
+    const expectedEra = Math.max(1.4, Math.min(8.5, 4.02 - edge * 0.98 + (rng.next() - 0.5) * 1.2));
     const addEr = Number(Math.max(0, (expectedEra * addIp) / 9).toFixed(2));
-    const expectedWhip = Math.max(0.76, Math.min(2.25, 1.27 - edge * 0.22 + (rng.next() - 0.5) * 0.28));
+    const expectedWhip = Math.max(0.78, Math.min(2.25, 1.29 - edge * 0.22 + (rng.next() - 0.5) * 0.26));
     const totalBaserunners = Math.max(0, Math.round(expectedWhip * addIp));
     const addBbAl = Math.max(0, Math.round(totalBaserunners * Math.max(0.22, Math.min(0.46, 0.32 - edge * 0.04))));
     const addHAl = Math.max(0, totalBaserunners - addBbAl);
-    const kPer9 = Math.max(4.8, Math.min(13.5, 8.6 + edge * 1.35 + (rng.next() - 0.5) * 1.6));
+    const kPer9 = Math.max(4.8, Math.min(13.5, 8.5 + edge * 1.35 + (rng.next() - 0.5) * 1.5));
     const addSO = Math.max(0, Math.round((kPer9 * addIp) / 9));
-    const addW = Math.max(0, Math.round((isStarter ? 0.38 : 0.14) * addG * Math.max(0.2, 1 + edge * 0.28) * rng.next() * 1.5));
-    const addL = Math.max(0, Math.round((isStarter ? 0.28 : 0.11) * addG * Math.max(0.2, 1 - edge * 0.22) * rng.next() * 1.4));
-    const addSV = !isStarter && ov.position === 'CL' && rng.next() < 0.72 ? rng.int(1, 3) : 0;
-    const addHLD = !isStarter && ov.position !== 'CL' && rng.next() < 0.65 ? rng.int(1, 3) : 0;
+    const addW = Math.max(0, Math.round((isStarter && !useAsMlbLongReliever ? 0.36 : 0.12) * addG * Math.max(0.18, 1 + edge * 0.28) * rng.next() * 1.45));
+    const addL = Math.max(0, Math.round((isStarter && !useAsMlbLongReliever ? 0.29 : 0.11) * addG * Math.max(0.2, 1 - edge * 0.24) * rng.next() * 1.4));
+    const svProb = activeLevel === 'MLB' ? (mlbStanding === 'STARTER' ? 0.65 : mlbStanding === 'PLATOON' ? 0.22 : 0.05) : 0.72;
+    const hldProb = activeLevel === 'MLB' ? (mlbStanding === 'STARTER' ? 0.62 : mlbStanding === 'PLATOON' ? 0.38 : 0.12) : 0.65;
+    const addSV = !isStarter && ov.position === 'CL' && rng.next() < svProb ? rng.int(1, 3) : 0;
+    const addHLD = !isStarter && ov.position !== 'CL' && rng.next() < hldProb ? rng.int(1, 2) : 0;
 
     delta.g = addG;
     delta.ip = addIp;
@@ -879,19 +933,19 @@ export function evaluateOverseasLevelMovement(
       return { action: 'HOLD', reason: `표본 부족 (${pa}PA / 기준 50PA)` };
     }
 
-    // 1) 2단계 점프 승격 검토 (단, MLB 직행은 최소 AA 이상에서 압도적 활약 시)
+    // 1) 2단계 점프 승격 검토 (단, MLB 직행은 AA 이상에서 KBO MVP급 OVR 84+ 압도적 활약 시에만)
     if (idx <= OVERSEAS_6_TIER_LADDER.length - 3) {
       const targetJumpLevel = OVERSEAS_6_TIER_LADDER[idx + 2];
       const allowedJump =
-        targetJumpLevel !== 'MLB' || (ov.ability >= 77 && ov.age >= 21);
+        targetJumpLevel !== 'MLB' || (ov.ability >= 84 && ov.age >= 21);
       if (
         allowedJump &&
-        pa >= 75 &&
-        avg >= 0.325 + compMod &&
-        obp >= 0.405 + compMod &&
-        ops >= 0.960 + compMod * 1.4 &&
-        hr >= Math.max(4, Math.round(pa / 22)) &&
-        ovrGap >= 3
+        pa >= (targetJumpLevel === 'MLB' ? 95 : 75) &&
+        avg >= 0.330 + compMod &&
+        obp >= 0.410 + compMod &&
+        ops >= 0.975 + compMod * 1.4 &&
+        hr >= Math.max(5, Math.round(pa / 20)) &&
+        ovrGap >= 4
       ) {
         return {
           action: 'PROMOTE_2',
@@ -900,15 +954,28 @@ export function evaluateOverseasLevelMovement(
       }
     }
 
-    // 2) 1단계 정상 승격 검토
+    // 2) 1단계 정상 승격 검토 (AAA → MLB 빅리그 콜업은 충분한 타석·성적·기량 모두 요구)
     if (idx < OVERSEAS_6_TIER_LADDER.length - 1) {
       const nextTier = OVERSEAS_6_TIER_LADDER[idx + 1];
-      const promoOps = (nextTier === 'MLB' ? 0.855 : 0.825) + compMod;
-      const promoObp = (nextTier === 'MLB' ? 0.365 : 0.350) + compMod * 0.6;
-      const promoAvg = (nextTier === 'MLB' ? 0.285 : 0.275) + compMod * 0.5;
-      const meetsHr = hr >= (nextTier === 'MLB' ? 4 : 2);
-      const perfPass = ops >= promoOps && obp >= promoObp && (avg >= promoAvg || meetsHr);
-      const ovrPass = ovrGap >= 6 && ops >= promoOps - 0.045;
+      const minPromoPa = nextTier === 'MLB' ? 85 : 55;
+      const mlbMinOvr = ov.rosterCompetition === '치열' ? 80 : ov.rosterCompetition === '여유' ? 76 : 78;
+      const promoOps = (nextTier === 'MLB' ? 0.895 : 0.835) + compMod;
+      const promoObp = (nextTier === 'MLB' ? 0.375 : 0.352) + compMod * 0.6;
+      const promoAvg = (nextTier === 'MLB' ? 0.295 : 0.278) + compMod * 0.5;
+      const meetsHr = hr >= (nextTier === 'MLB' ? 5 : 2);
+      const meetsMlbTalentBar =
+        nextTier !== 'MLB' || ov.ability >= mlbMinOvr || (ops >= 0.965 && pa >= 110);
+      const perfPass =
+        pa >= minPromoPa &&
+        meetsMlbTalentBar &&
+        ops >= promoOps &&
+        obp >= promoObp &&
+        (avg >= promoAvg || meetsHr);
+      const ovrPass =
+        pa >= minPromoPa &&
+        (nextTier !== 'MLB'
+          ? ovrGap >= 7 && ops >= promoOps - 0.04
+          : ov.ability >= (ov.rosterCompetition === '치열' ? 86 : 84) && ops >= promoOps - 0.035);
       if (perfPass || ovrPass) {
         return {
           action: 'PROMOTE_1',
@@ -917,14 +984,15 @@ export function evaluateOverseasLevelMovement(
       }
     }
 
-    // 3) 강등 / DFA 검토 (현실적인 MLB/마이너 부진 기준 적용)
-    if (idx > 0 && pa >= 48) {
-      const demoteOps = (normLeague === 'MLB' ? 0.655 : 0.630) + compMod * 0.8;
-      const demoteObp = (normLeague === 'MLB' ? 0.298 : 0.292) + compMod * 0.4;
-      const demoteAvg = (normLeague === 'MLB' ? 0.228 : 0.218) + compMod * 0.4;
-      const isSevereSlump = pa >= 48 && ops < (normLeague === 'MLB' ? 0.610 : 0.590);
+    // 3) 강등 / DFA 검토 (현실적인 MLB/마이너 부진 기준 적용 — 능력치 열세 선수의 MLB 부진 민감화)
+    if (idx > 0 && pa >= 45) {
+      const lowOvrMlbAdj = normLeague === 'MLB' && ov.ability < 83 ? 0.025 : 0;
+      const demoteOps = (normLeague === 'MLB' ? 0.665 : 0.630) + compMod * 0.8 + lowOvrMlbAdj;
+      const demoteObp = (normLeague === 'MLB' ? 0.302 : 0.292) + compMod * 0.4 + lowOvrMlbAdj * 0.5;
+      const demoteAvg = (normLeague === 'MLB' ? 0.230 : 0.218) + compMod * 0.4 + lowOvrMlbAdj * 0.5;
+      const isSevereSlump = pa >= 45 && ops < (normLeague === 'MLB' ? 0.620 + lowOvrMlbAdj : 0.590);
       const isSustainedSlump =
-        pa >= (normLeague === 'MLB' ? 58 : 62) &&
+        pa >= (normLeague === 'MLB' ? 55 : 62) &&
         ops < demoteOps &&
         (avg < demoteAvg || obp < demoteObp);
 
@@ -971,14 +1039,14 @@ export function evaluateOverseasLevelMovement(
   if (idx <= OVERSEAS_6_TIER_LADDER.length - 3) {
     const targetJumpLevel = OVERSEAS_6_TIER_LADDER[idx + 2];
     const allowedJump =
-      targetJumpLevel !== 'MLB' || (ov.ability >= 77 && ov.age >= 21);
+      targetJumpLevel !== 'MLB' || (ov.ability >= 84 && ov.age >= 21);
     if (
       allowedJump &&
-      ip >= (isStarter ? 28 : 16) &&
-      era <= 2.05 + eraCompMod &&
-      whip <= 0.96 &&
-      k9 >= 10.2 &&
-      ovrGap >= 3
+      ip >= (targetJumpLevel === 'MLB' ? (isStarter ? 36 : 20) : (isStarter ? 28 : 16)) &&
+      era <= 1.95 + eraCompMod &&
+      whip <= 0.94 &&
+      k9 >= 10.5 &&
+      ovrGap >= 4
     ) {
       return {
         action: 'PROMOTE_2',
@@ -987,14 +1055,23 @@ export function evaluateOverseasLevelMovement(
     }
   }
 
-  // 2) 1단계 정상 승격
+  // 2) 1단계 정상 승격 (AAA → MLB 빅리그 콜업 문턱 현실화)
   if (idx < OVERSEAS_6_TIER_LADDER.length - 1) {
     const nextTier = OVERSEAS_6_TIER_LADDER[idx + 1];
-    const promoEra = (nextTier === 'MLB' ? 2.95 : 3.20) + eraCompMod;
-    const promoWhip = nextTier === 'MLB' ? 1.12 : 1.18;
-    const promoK9 = nextTier === 'MLB' ? 8.8 : 8.2;
-    const perfPass = era <= promoEra && whip <= promoWhip && k9 >= promoK9;
-    const ovrPass = ovrGap >= 6 && era <= promoEra + 0.45 && whip <= promoWhip + 0.08;
+    const minPromoIp = nextTier === 'MLB' ? (isStarter ? 30 : 18) : (isStarter ? 20 : 12);
+    const mlbMinOvr = ov.rosterCompetition === '치열' ? 80 : ov.rosterCompetition === '여유' ? 76 : 78;
+    const promoEra = (nextTier === 'MLB' ? 2.65 : 3.10) + eraCompMod;
+    const promoWhip = nextTier === 'MLB' ? 1.08 : 1.16;
+    const promoK9 = nextTier === 'MLB' ? 9.2 : 8.4;
+    const meetsMlbTalentBar =
+      nextTier !== 'MLB' || ov.ability >= mlbMinOvr || (era <= 2.00 && whip <= 0.98 && ip >= (isStarter ? 38 : 22));
+    const perfPass =
+      ip >= minPromoIp && meetsMlbTalentBar && era <= promoEra && whip <= promoWhip && k9 >= promoK9;
+    const ovrPass =
+      ip >= minPromoIp &&
+      (nextTier !== 'MLB'
+        ? ovrGap >= 7 && era <= promoEra + 0.4 && whip <= promoWhip + 0.08
+        : ov.ability >= (ov.rosterCompetition === '치열' ? 86 : 84) && era <= promoEra + 0.35 && whip <= promoWhip + 0.07);
     if (perfPass || ovrPass) {
       return {
         action: 'PROMOTE_1',
@@ -1005,10 +1082,12 @@ export function evaluateOverseasLevelMovement(
 
   // 3) 강등 / DFA 검토
   const demoteMinIp = isStarter ? 20 : 12;
-  if (idx > 0 && ip >= (isStarter ? 16 : 10)) {
-    const demoteEra = (normLeague === 'MLB' ? 5.25 : 5.55) + eraCompMod;
-    const demoteWhip = normLeague === 'MLB' ? 1.46 : 1.50;
-    const isSeverePitchSlump = ip >= (isStarter ? 16 : 10) && era >= (normLeague === 'MLB' ? 6.10 : 6.40);
+  if (idx > 0 && ip >= (isStarter ? 15 : 10)) {
+    const lowOvrMlbEraAdj = normLeague === 'MLB' && ov.ability < 83 ? -0.35 : 0;
+    const demoteEra = (normLeague === 'MLB' ? 5.10 : 5.55) + eraCompMod + lowOvrMlbEraAdj;
+    const demoteWhip = normLeague === 'MLB' ? 1.44 : 1.50;
+    const isSeverePitchSlump =
+      ip >= (isStarter ? 15 : 10) && era >= (normLeague === 'MLB' ? 5.85 + lowOvrMlbEraAdj : 6.40);
     const isSustainedPitchSlump = ip >= demoteMinIp && era >= demoteEra && whip >= demoteWhip;
     if (isSeverePitchSlump || isSustainedPitchSlump) {
       if (

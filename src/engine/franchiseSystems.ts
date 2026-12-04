@@ -5360,20 +5360,40 @@ export function syncMlbExportsWithOverseasInPlace(
     } else if (ov.role === '타자') {
       const avg = stat?.avg ?? 0;
       const ops = stat?.ops ?? 0;
+      const pa = stat?.pa ?? Math.round(g * 3.5);
+      const isGuaranteedStar =
+        ov.ability >= 86 &&
+        ov.contractType === '메이저보장' &&
+        ov.annualSalaryUsdThousands >= 8000;
+      const paPerGame = g > 0 ? pa / g : 0;
       exp.status =
-        g >= 10 && (avg >= 0.295 || ops >= 0.850)
+        g >= 35 && pa >= 130 && ops >= 0.865 && avg >= 0.285
           ? '올스타급 활약'
-          : g === 0 || ops >= 0.720 || avg >= 0.255
-          ? '메이저리그 주전'
-          : '메이저리그 로스터';
+          : (g === 0 && isGuaranteedStar) ||
+              (g >= 20 && pa >= 72 && paPerGame >= 3.3 && (ops >= 0.745 || (ov.ability >= 85 && ops >= 0.710))) ||
+              (g > 0 && g < 20 && isGuaranteedStar && ops >= 0.700)
+            ? '메이저리그 주전'
+            : '메이저리그 로스터';
     } else {
-      const era = stat?.era ?? 3.8;
+      const era = stat?.era ?? 4.3;
+      const whip = stat?.whip ?? 1.32;
+      const ip = stat?.ip ?? 0;
+      const svHld = (stat?.sv ?? 0) + (stat?.hld ?? 0);
+      const isStarter = ov.position === 'SP';
+      const isGuaranteedStar =
+        ov.ability >= 86 &&
+        ov.contractType === '메이저보장' &&
+        ov.annualSalaryUsdThousands >= 8000;
       exp.status =
-        g >= 5 && era <= 3.15
+        (isStarter ? ip >= 45 : ip >= 20) && era <= 2.95 && whip <= 1.08
           ? '올스타급 활약'
-          : g === 0 || era <= 4.15
-          ? '메이저리그 주전'
-          : '메이저리그 로스터';
+          : (g === 0 && isGuaranteedStar) ||
+              (isStarter
+                ? ip >= 25 && era <= 4.05 && whip <= 1.32
+                : ip >= 14 && era <= 3.55 && svHld >= 4) ||
+              (g > 0 && g < 5 && isGuaranteedStar && era <= 4.25)
+            ? '메이저리그 주전'
+            : '메이저리그 로스터';
     }
 
     if (ov.status === '방출대기' || normLv === 'FA/방출') {
@@ -5644,13 +5664,13 @@ export function simulateMlbExportsAndOtherClubNews(
       exp.mlbGames = Math.min(162, exp.mlbGames + rng.int(8, 12));
       if (exp.role === '타자') {
         const avg = isMinorAaa
-          ? Number((0.25 + rng.next() * 0.08).toFixed(3))
-          : Number((0.235 + rng.next() * 0.085).toFixed(3));
-        const addHr = rng.int(0, 3);
+          ? Number((0.235 + rng.next() * 0.085).toFixed(3))
+          : Number((0.205 + rng.next() * 0.09).toFixed(3));
+        const addHr = rng.next() < 0.65 ? rng.int(0, 2) : rng.int(2, 3);
         exp.mlbAVG = avg;
         exp.mlbHR = (exp.mlbHR ?? 0) + addHr;
         if (isMinorAaa) {
-          const calledUp = exp.mlbGames >= 16 && avg >= 0.285 && rng.next() < 0.4;
+          const calledUp = exp.mlbGames >= 28 && avg >= 0.295 && rng.next() < 0.22;
           if (calledUp) {
             exp.status = '메이저리그 로스터';
             exp.latestStatLine = `MLB 승격 · ${exp.mlbGames}G 타율 ${avg.toFixed(3).replace(/^0/, '')} · ${exp.mlbHR}홈런 (${exp.mlbTeam})`;
@@ -5667,18 +5687,23 @@ export function simulateMlbExportsAndOtherClubNews(
             exp.latestStatLine = `AAA ${exp.mlbGames}G 타율 ${avg.toFixed(3).replace(/^0/, '')} · ${exp.mlbHR}홈런 (${exp.mlbTeam} 산하)`;
           }
         } else {
-          exp.status = avg >= 0.295 ? '올스타급 활약' : avg >= 0.255 ? '메이저리그 주전' : '메이저리그 로스터';
+          exp.status =
+            exp.mlbGames >= 40 && avg >= 0.295
+              ? '올스타급 활약'
+              : exp.mlbGames >= 25 && avg >= 0.265
+                ? '메이저리그 주전'
+                : '메이저리그 로스터';
           exp.latestStatLine = `MLB ${exp.mlbGames}G 타율 ${avg.toFixed(3).replace(/^0/, '')} · ${exp.mlbHR}홈런 (${exp.mlbTeam})`;
         }
       } else {
         const era = isMinorAaa
-          ? Number((2.4 + rng.next() * 2.2).toFixed(2))
-          : Number((2.65 + rng.next() * 2.1).toFixed(2));
+          ? Number((2.75 + rng.next() * 2.35).toFixed(2))
+          : Number((3.15 + rng.next() * 2.25).toFixed(2));
         exp.mlbERA = era;
-        exp.mlbWins = (exp.mlbWins ?? 0) + (rng.next() < 0.45 ? 1 : 0);
-        exp.mlbSO = (exp.mlbSO ?? 0) + rng.int(6, 15);
+        exp.mlbWins = (exp.mlbWins ?? 0) + (rng.next() < 0.34 ? 1 : 0);
+        exp.mlbSO = (exp.mlbSO ?? 0) + rng.int(5, 13);
         if (isMinorAaa) {
-          const calledUp = exp.mlbGames >= 12 && era <= 3.35 && rng.next() < 0.4;
+          const calledUp = exp.mlbGames >= 20 && era <= 3.05 && rng.next() < 0.22;
           if (calledUp) {
             exp.status = '메이저리그 로스터';
             exp.latestStatLine = `MLB 승격 · ${exp.mlbGames}G ${exp.mlbWins}승 · ${exp.mlbSO}K · ERA ${era.toFixed(2)} (${exp.mlbTeam})`;
@@ -5695,7 +5720,12 @@ export function simulateMlbExportsAndOtherClubNews(
             exp.latestStatLine = `AAA ${exp.mlbGames}G ${exp.mlbWins}승 · ${exp.mlbSO}K · ERA ${era.toFixed(2)} (${exp.mlbTeam} 산하)`;
           }
         } else {
-          exp.status = era <= 3.15 ? '올스타급 활약' : era <= 4.15 ? '메이저리그 주전' : '메이저리그 로스터';
+          exp.status =
+            exp.mlbGames >= 20 && era <= 2.95
+              ? '올스타급 활약'
+              : exp.mlbGames >= 12 && era <= 3.85
+                ? '메이저리그 주전'
+                : '메이저리그 로스터';
           exp.latestStatLine = `MLB ${exp.mlbGames}G ${exp.mlbWins}승 · ${exp.mlbSO}K · ERA ${era.toFixed(2)} (${exp.mlbTeam})`;
         }
       }
