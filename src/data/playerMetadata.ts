@@ -1383,6 +1383,16 @@ export function ensurePlayerRichMetadata(player: Player): void {
     }
   }
   // 신규 생성 외국인·신인·육성·복귀 선수 포함 모든 선수의 투타(throws/bats) 누락 방지
+  // 실존 KBO 타자는 임의 해시보다 공식 검증 테이블(REAL_KBO_BATTER_HANDEDNESS)을 최우선 적용
+  const verifiedBatHand =
+    player.role === '타자' && player.originType !== 'virtual'
+      ? REAL_KBO_BATTER_HANDEDNESS[player.name]
+      : undefined;
+  if (verifiedBatHand) {
+    if (!player.bats) player.bats = verifiedBatHand.bats;
+    if (!player.throws) player.throws = verifiedBatHand.throws;
+  }
+
   if (!player.throws || !player.bats) {
     const seedStr = `${player.permanentId || player.id}::${player.name}`;
     let h = 2166136261;
@@ -1415,7 +1425,7 @@ export function ensurePlayerRichMetadata(player: Player): void {
           player.bats = profB === '좌타' ? 'L' : profB === '양타' ? 'S' : 'R';
         } else {
           const r = u % 100;
-          player.bats = r < 38 ? 'L' : r < 42 ? 'S' : 'R';
+          player.bats = r < 34 ? 'L' : r < 35 ? 'S' : 'R';
         }
       }
       if (!player.throws) {
@@ -1430,6 +1440,252 @@ export function ensurePlayerRichMetadata(player: Player): void {
     }
   }
 }
+
+/**
+ * 실제 KBO 10개 구단 주요 타자(1군·핵심 2군·외국인·복귀파) 공식 투타(throws/bats) 검증 테이블.
+ * - v18 원천 데이터에 bats/throws가 비어 있는 실존 선수에게 임의 해시가 부여되어 좌타/우타가 반대로 표기되는 오류를 근절한다.
+ */
+export const REAL_KBO_BATTER_HANDEDNESS: Record<
+  string,
+  { throws: 'L' | 'R'; bats: 'L' | 'R' | 'S' }
+> = {
+  // LG 트윈스
+  김준태: { throws: 'R', bats: 'L' },
+  박동원: { throws: 'R', bats: 'R' },
+  이주헌: { throws: 'R', bats: 'R' },
+  구본혁: { throws: 'R', bats: 'R' },
+  문보경: { throws: 'R', bats: 'L' },
+  문정빈: { throws: 'R', bats: 'R' },
+  손용준: { throws: 'R', bats: 'R' },
+  신민재: { throws: 'R', bats: 'L' },
+  오스틴: { throws: 'R', bats: 'R' },
+  오지환: { throws: 'R', bats: 'L' },
+  천성호: { throws: 'R', bats: 'L' },
+  문성주: { throws: 'L', bats: 'L' },
+  박해민: { throws: 'R', bats: 'L' },
+  송찬의: { throws: 'R', bats: 'R' },
+  이재원: { throws: 'R', bats: 'R' },
+  홍창기: { throws: 'R', bats: 'L' },
+  이영빈: { throws: 'R', bats: 'L' },
+  김범석: { throws: 'R', bats: 'R' },
+  안익훈: { throws: 'L', bats: 'L' },
+  최승민: { throws: 'R', bats: 'L' },
+
+  // 한화 이글스
+  장규현: { throws: 'R', bats: 'L' },
+  최재훈: { throws: 'R', bats: 'R' },
+  허인서: { throws: 'R', bats: 'R' },
+  강백호: { throws: 'R', bats: 'L' },
+  노시환: { throws: 'R', bats: 'R' },
+  박정현: { throws: 'R', bats: 'R' },
+  심우준: { throws: 'R', bats: 'R' },
+  이도윤: { throws: 'R', bats: 'L' },
+  채은성: { throws: 'R', bats: 'R' },
+  한지윤: { throws: 'R', bats: 'R' },
+  황영묵: { throws: 'R', bats: 'L' },
+  김태연: { throws: 'R', bats: 'R' },
+  문현빈: { throws: 'R', bats: 'L' },
+  오재원: { throws: 'R', bats: 'L' },
+  유민: { throws: 'R', bats: 'R' },
+  이진영: { throws: 'R', bats: 'R' },
+  최인호: { throws: 'L', bats: 'L' },
+  페라자: { throws: 'R', bats: 'S' },
+  정은원: { throws: 'R', bats: 'L' },
+  이원석: { throws: 'R', bats: 'R' },
+  임종찬: { throws: 'R', bats: 'L' },
+  권광민: { throws: 'L', bats: 'L' },
+  김인환: { throws: 'R', bats: 'L' },
+
+  // KIA 타이거즈
+  하주석: { throws: 'R', bats: 'L' },
+  김태군: { throws: 'R', bats: 'R' },
+  한준수: { throws: 'R', bats: 'L' },
+  김도영: { throws: 'R', bats: 'R' },
+  김선빈: { throws: 'R', bats: 'R' },
+  데일: { throws: 'R', bats: 'R' },
+  박상준: { throws: 'R', bats: 'L' },
+  변우혁: { throws: 'R', bats: 'R' },
+  오선우: { throws: 'L', bats: 'L' },
+  윤도현: { throws: 'R', bats: 'R' },
+  이호연: { throws: 'R', bats: 'L' },
+  고종욱: { throws: 'R', bats: 'L' },
+  김민규: { throws: 'R', bats: 'R' },
+  김호령: { throws: 'R', bats: 'R' },
+  나성범: { throws: 'L', bats: 'L' },
+  박재현: { throws: 'R', bats: 'L' },
+  박정우: { throws: 'L', bats: 'L' },
+  카스트로: { throws: 'R', bats: 'L' },
+  이창진: { throws: 'R', bats: 'R' },
+  홍종표: { throws: 'R', bats: 'L' },
+  김규성: { throws: 'R', bats: 'L' },
+  정현창: { throws: 'R', bats: 'L' },
+  소크라테스: { throws: 'L', bats: 'L' },
+
+  // NC 다이노스
+  손아섭: { throws: 'R', bats: 'L' },
+  김형준: { throws: 'R', bats: 'R' },
+  안중열: { throws: 'R', bats: 'R' },
+  김주원: { throws: 'R', bats: 'S' },
+  김한별: { throws: 'R', bats: 'R' },
+  김휘집: { throws: 'R', bats: 'R' },
+  박민우: { throws: 'R', bats: 'L' },
+  서호철: { throws: 'R', bats: 'R' },
+  오태양: { throws: 'R', bats: 'R' },
+  최정원: { throws: 'R', bats: 'L' },
+  권희동: { throws: 'R', bats: 'R' },
+  박건우: { throws: 'R', bats: 'R' },
+  이우성: { throws: 'R', bats: 'R' },
+  천재환: { throws: 'R', bats: 'R' },
+  도태훈: { throws: 'R', bats: 'L' },
+  박세혁: { throws: 'R', bats: 'L' },
+  박시원: { throws: 'L', bats: 'L' },
+  오영수: { throws: 'R', bats: 'L' },
+  박한결: { throws: 'R', bats: 'R' },
+  김성욱: { throws: 'R', bats: 'R' },
+
+  // SSG 랜더스
+  이지영: { throws: 'R', bats: 'R' },
+  조형우: { throws: 'R', bats: 'R' },
+  고명준: { throws: 'R', bats: 'R' },
+  박성한: { throws: 'R', bats: 'L' },
+  석정우: { throws: 'R', bats: 'R' },
+  정준재: { throws: 'R', bats: 'L' },
+  최정: { throws: 'R', bats: 'R' },
+  김재환: { throws: 'R', bats: 'L' },
+  박지환: { throws: 'R', bats: 'R' },
+  에레디아: { throws: 'L', bats: 'R' },
+  오태곤: { throws: 'R', bats: 'R' },
+  최지훈: { throws: 'L', bats: 'L' },
+  하재훈: { throws: 'R', bats: 'R' },
+  한유섬: { throws: 'L', bats: 'L' },
+  전의산: { throws: 'R', bats: 'L' },
+  김성현: { throws: 'R', bats: 'R' },
+  안상현: { throws: 'R', bats: 'R' },
+  최상민: { throws: 'L', bats: 'L' },
+
+  // 삼성 라이온즈
+  강민호: { throws: 'R', bats: 'R' },
+  김도환: { throws: 'R', bats: 'R' },
+  김재성: { throws: 'R', bats: 'L' },
+  김영웅: { throws: 'R', bats: 'L' },
+  디아즈: { throws: 'L', bats: 'L' },
+  류지혁: { throws: 'R', bats: 'L' },
+  이재현: { throws: 'R', bats: 'R' },
+  전병우: { throws: 'R', bats: 'R' },
+  구자욱: { throws: 'R', bats: 'L' },
+  김성윤: { throws: 'L', bats: 'L' },
+  김지찬: { throws: 'R', bats: 'L' },
+  김헌곤: { throws: 'R', bats: 'R' },
+  박승규: { throws: 'R', bats: 'R' },
+  윤정빈: { throws: 'R', bats: 'L' },
+  이성규: { throws: 'R', bats: 'R' },
+  최형우: { throws: 'R', bats: 'L' },
+  김현준: { throws: 'L', bats: 'L' },
+  박병호: { throws: 'R', bats: 'R' },
+  이병헌: { throws: 'R', bats: 'R' },
+  김태훈: { throws: 'R', bats: 'L' },
+
+  // 키움 히어로즈
+  데이비슨: { throws: 'R', bats: 'R' },
+  김건희: { throws: 'R', bats: 'R' },
+  김재현: { throws: 'R', bats: 'R' },
+  김웅빈: { throws: 'R', bats: 'L' },
+  서건창: { throws: 'R', bats: 'L' },
+  안치홍: { throws: 'R', bats: 'R' },
+  최주환: { throws: 'R', bats: 'L' },
+  박찬혁: { throws: 'R', bats: 'R' },
+  브룩스: { throws: 'L', bats: 'L' },
+  이주형: { throws: 'R', bats: 'L' },
+  이형종: { throws: 'R', bats: 'R' },
+  임병욱: { throws: 'L', bats: 'L' },
+  추재현: { throws: 'L', bats: 'L' },
+  송성문: { throws: 'R', bats: 'L' },
+  김태진: { throws: 'R', bats: 'L' },
+  이용규: { throws: 'L', bats: 'L' },
+  변상권: { throws: 'R', bats: 'L' },
+  고영우: { throws: 'R', bats: 'R' },
+  박주홍: { throws: 'L', bats: 'L' },
+  어준서: { throws: 'R', bats: 'L' },
+  여동욱: { throws: 'R', bats: 'R' },
+  전태현: { throws: 'R', bats: 'L' },
+  박효준: { throws: 'R', bats: 'L' },
+  임지열: { throws: 'R', bats: 'R' },
+
+  // KT 위즈
+  장성우: { throws: 'R', bats: 'R' },
+  조대현: { throws: 'R', bats: 'R' },
+  한승택: { throws: 'R', bats: 'R' },
+  권동진: { throws: 'R', bats: 'L' },
+  김상수: { throws: 'R', bats: 'R' },
+  류현인: { throws: 'R', bats: 'L' },
+  문상철: { throws: 'R', bats: 'R' },
+  오윤석: { throws: 'R', bats: 'R' },
+  장준원: { throws: 'R', bats: 'R' },
+  허경민: { throws: 'R', bats: 'R' },
+  힐리어드: { throws: 'L', bats: 'L' },
+  김민혁: { throws: 'L', bats: 'L' },
+  김현수: { throws: 'R', bats: 'L' },
+  배정대: { throws: 'R', bats: 'R' },
+  안현민: { throws: 'R', bats: 'R' },
+  유준규: { throws: 'R', bats: 'L' },
+  이정훈: { throws: 'R', bats: 'L' },
+  장진혁: { throws: 'R', bats: 'L' },
+  최원준: { throws: 'R', bats: 'L' },
+  최지만: { throws: 'R', bats: 'L' },
+  황재균: { throws: 'R', bats: 'R' },
+  오재일: { throws: 'L', bats: 'L' },
+  강현우: { throws: 'R', bats: 'R' },
+  로하스: { throws: 'R', bats: 'S' },
+
+  // 롯데 자이언츠
+  손성빈: { throws: 'R', bats: 'R' },
+  유강남: { throws: 'R', bats: 'R' },
+  고승민: { throws: 'R', bats: 'L' },
+  김민성: { throws: 'R', bats: 'R' },
+  나승엽: { throws: 'R', bats: 'L' },
+  노진혁: { throws: 'R', bats: 'L' },
+  박승욱: { throws: 'R', bats: 'L' },
+  박찬형: { throws: 'R', bats: 'L' },
+  전민재: { throws: 'R', bats: 'R' },
+  한동희: { throws: 'R', bats: 'R' },
+  한태양: { throws: 'R', bats: 'R' },
+  레이예스: { throws: 'R', bats: 'S' },
+  손호영: { throws: 'R', bats: 'R' },
+  윤동희: { throws: 'R', bats: 'R' },
+  장두성: { throws: 'R', bats: 'L' },
+  전준우: { throws: 'R', bats: 'R' },
+  황성빈: { throws: 'R', bats: 'L' },
+  이호준: { throws: 'R', bats: 'L' },
+  정보근: { throws: 'R', bats: 'R' },
+
+  // 두산 베어스
+  김기연: { throws: 'R', bats: 'R' },
+  류현준: { throws: 'R', bats: 'R' },
+  양의지: { throws: 'R', bats: 'R' },
+  강승호: { throws: 'R', bats: 'R' },
+  박준순: { throws: 'R', bats: 'R' },
+  박지훈: { throws: 'R', bats: 'R' },
+  박찬호: { throws: 'R', bats: 'R' },
+  안재석: { throws: 'R', bats: 'L' },
+  양석환: { throws: 'R', bats: 'R' },
+  오명진: { throws: 'R', bats: 'L' },
+  이유찬: { throws: 'R', bats: 'R' },
+  김민석: { throws: 'R', bats: 'L' },
+  김인태: { throws: 'L', bats: 'L' },
+  전다민: { throws: 'R', bats: 'L' },
+  정수빈: { throws: 'L', bats: 'L' },
+  조수행: { throws: 'L', bats: 'L' },
+  카메론: { throws: 'R', bats: 'R' },
+  홍성호: { throws: 'R', bats: 'L' },
+  김대한: { throws: 'R', bats: 'R' },
+  박계범: { throws: 'R', bats: 'R' },
+
+  // 해외파·복귀 주요 타자
+  이정후: { throws: 'R', bats: 'L' },
+  김하성: { throws: 'R', bats: 'R' },
+  김혜성: { throws: 'R', bats: 'L' },
+  배지환: { throws: 'R', bats: 'L' },
+};
 
 /**
  * 구단별 영구결번 목록 (신규 등번호 자동 배정 시 충돌 방지)

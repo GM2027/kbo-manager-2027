@@ -662,6 +662,12 @@ export function applyPlayerEditToCareer(
   p.weightKg = draft.weightKg === '' ? null : Math.round(Number(draft.weightKg));
   p.throws = draft.throws === '' ? null : draft.throws;
   p.bats = draft.bats === '' ? null : draft.bats;
+  if (p.bats && p.battingProfile) {
+    p.battingProfile = {
+      ...p.battingProfile,
+      bats: p.bats === 'S' ? '양타' : p.bats === 'L' ? '좌타' : '우타',
+    };
+  }
   p.uniformNumber = draft.uniformNumber === '' ? undefined : Math.round(Number(draft.uniformNumber));
 
   const manualOvrPotChanged =

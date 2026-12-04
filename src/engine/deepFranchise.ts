@@ -2,7 +2,7 @@ import { isMilitaryServing } from './militaryEngine';
 import { buildCoachSubRatings } from '../data/coachesData';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { REAL_KBO_BATTER_PROFILES, REAL_KBO_PITCHER_PROFILES } from '../data/kboRealMetrics';
-import { getLiveCareerStats, REAL_KBO_RETIRED_NUMBERS } from '../data/playerMetadata';
+import { getLiveCareerStats, REAL_KBO_BATTER_HANDEDNESS, REAL_KBO_RETIRED_NUMBERS } from '../data/playerMetadata';
 import { findRealPlayerClubProfile } from '../data/realKboHistories';
 import {
   appendPlayerTeamHistoryInPlace,
@@ -267,7 +267,7 @@ const KNOWN_RIGHTY_BATTERS = new Set([
   '김도영', '노시환', '최정', '오스틴', '박건우', '윤동희', '전준우', '박찬호',
   '양의지', '강민호', '김선빈', '김호령', '양석환', '에레디아', '채은성', '데이비슨',
   '한동희', '김형준', '고명준', '박동원', '안현민', '심우준', '허경민', '허인서',
-  '카스트로', '김휘집', '류지혁', '김상수', '황재균', '이재원', '박병호',
+  '김휘집', '김상수', '황재균', '이재원', '박병호',
 ]);
 
 const KNOWN_LEFTY_BATTERS = new Set([
@@ -275,7 +275,7 @@ const KNOWN_LEFTY_BATTERS = new Set([
   '최형우', '정수빈', '강백호', '이정후', '김현수', '문현빈', '최지훈', '송성문',
   '박민우', '서건창', '황성빈', '오지환', '디아즈', '하주석', '신민재', '김재환',
   '김성윤', '나승엽', '김영웅', '최원준', '이주형', '박성한', '박재현', '정현창',
-  '힐리어드', '소크라테스',
+  '힐리어드', '소크라테스', '류지혁', '카스트로',
 ]);
 
 const AGENT_DIRECTORY: { name: string; agency: string; persona: AgentPersona }[] = [
@@ -392,9 +392,16 @@ export function buildPitchRepertoire(p: Player): PitchRepertoire {
 export function buildBattingProfile(p: Player): BattingProfile {
   const h = stableHash(`${p.id}-${p.name}-bat`);
   const realBat = REAL_KBO_BATTER_PROFILES[p.name];
+  const verifiedHand = p.originType !== 'virtual' ? REAL_KBO_BATTER_HANDEDNESS[p.name] : undefined;
 
   const bats: BattingProfile['bats'] = realBat
     ? realBat.bats
+    : verifiedHand
+    ? verifiedHand.bats === 'S'
+      ? '양타'
+      : verifiedHand.bats === 'L'
+      ? '좌타'
+      : '우타'
     : p.bats === 'S'
     ? '양타'
     : p.bats === 'L'
@@ -405,7 +412,7 @@ export function buildBattingProfile(p: Player): BattingProfile {
     ? '양타'
     : KNOWN_RIGHTY_BATTERS.has(p.name)
     ? '우타'
-    : KNOWN_LEFTY_BATTERS.has(p.name) || h % 10 < 4
+    : KNOWN_LEFTY_BATTERS.has(p.name) || h % 10 < 3
     ? '좌타'
     : '우타';
 
@@ -682,6 +689,7 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
   }
 
   // Hydrate players (#2, #10, #19, #23, #24, #26 + Real KBO TrackMan/Statcast)
+  const editorTouchedPlayerIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
   for (const p of Object.values(career.players)) {
     if (p.role === '투수' && (!p.pitchRepertoire || REAL_KBO_PITCHER_PROFILES[p.name])) {
       if (!p.pitchRepertoire) {
@@ -691,8 +699,22 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     if (p.role === '타자' && (!p.battingProfile || p.battingProfile.avgExitVelocityKmh === undefined)) {
       p.battingProfile = buildBattingProfile(p);
     }
-    // 모든 선수(기존 세이브 포함)에 투타(throws/bats) 필드를 프로파일과 일치하도록 자동 채움
+    // 모든 선수(기존 세이브 포함)에 투타(throws/bats) 필드를 공식 검증 테이블·프로파일과 일치하도록 자동 보정
+    // (게임 에디터로 사용자가 직접 수정한 선수는 보존)
     if (p.role === '타자') {
+      const verifiedHand =
+        p.originType !== 'virtual' && !editorTouchedPlayerIds.has(p.id)
+          ? REAL_KBO_BATTER_HANDEDNESS[p.name]
+          : undefined;
+      if (verifiedHand) {
+        p.bats = verifiedHand.bats;
+        p.throws = verifiedHand.throws;
+        const expectedKorBats: BattingProfile['bats'] =
+          verifiedHand.bats === 'S' ? '양타' : verifiedHand.bats === 'L' ? '좌타' : '우타';
+        if (p.battingProfile && p.battingProfile.bats !== expectedKorBats) {
+          p.battingProfile = { ...p.battingProfile, bats: expectedKorBats };
+        }
+      }
       const profBats = p.battingProfile?.bats ?? '우타';
       if (!p.bats) {
         p.bats = profBats === '좌타' ? 'L' : profBats === '양타' ? 'S' : 'R';
