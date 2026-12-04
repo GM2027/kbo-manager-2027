@@ -2500,6 +2500,26 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     const quote = generateAiDomesticContract(p);
                     const exceedsCash = cashBalance !== null && quote.totalBillion > cashBalance;
                     const isRec = recommendedDomesticIds.has(p.id);
+                    const contractYrs = Math.max(1, p.contract.years ?? 1);
+                    const effEndSeason = Math.max(
+                      p.contract.endSeason ?? 0,
+                      typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
+                        ? p.contract.startSeason + contractYrs - 1
+                        : 0,
+                      typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason > 0
+                        ? p.signedAsFaSeason + contractYrs - 1
+                        : 0
+                    );
+                    const targetSeasonForDomestic =
+                      career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season
+                        ? career.season
+                        : career.phase === 'OFFSEASON' || career.phase === 'POSTSEASON'
+                        ? career.season + 1
+                        : career.season;
+                    const isLockedMultiYear =
+                      p.contract.status === '확정' &&
+                      (contractYrs >= 2 || typeof p.signedAsFaSeason === 'number') &&
+                      effEndSeason >= targetSeasonForDomestic;
                     return (
                       <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                         <td className="py-2 px-3 font-semibold whitespace-nowrap">
@@ -2588,18 +2608,27 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 옵션실행
                               </button>
                             )}
-                            <button
-                              type="button"
-                              disabled={exceedsCash}
-                              onClick={() => handleOneClickDomesticSign(p.id)}
-                              className={`px-3 py-1 rounded text-xs font-bold ${
-                                exceedsCash
-                                  ? 'border border-red-400/50 text-red-500 opacity-70 cursor-not-allowed'
-                                  : 'bg-orange-600 hover:bg-orange-700 text-white'
-                              }`}
-                            >
-                              {exceedsCash ? '자금 부족' : '계약 체결'}
-                            </button>
+                            {isLockedMultiYear ? (
+                              <span
+                                className="px-2.5 py-1 rounded text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap"
+                                title={`${effEndSeason}시즌까지 확정된 FA·다년 계약 진행 중 (연봉 협상 대상 외)`}
+                              >
+                                FA·다년 계약중 (~{effEndSeason})
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={exceedsCash}
+                                onClick={() => handleOneClickDomesticSign(p.id)}
+                                className={`px-3 py-1 rounded text-xs font-bold ${
+                                  exceedsCash
+                                    ? 'border border-red-400/50 text-red-500 opacity-70 cursor-not-allowed'
+                                    : 'bg-orange-600 hover:bg-orange-700 text-white'
+                                }`}
+                              >
+                                {exceedsCash ? '자금 부족' : '계약 체결'}
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

@@ -876,6 +876,8 @@ export function approveBatchContracts(
         note: `${spanLabel} (${item.years}년 총액 ${total.toFixed(2)}억${item.optionType && item.optionType !== '없음' ? ` · ${item.optionType}` : ''})`,
       };
       p.morale = '만족';
+      p.salaryNegotiationStatus = '협상완료';
+      p.demandedSalaryBillion = undefined;
 
       // 이중지급 방지: 체결 시점 현금 지출은 계약금(signingBonus)만 즉시 집행, 연봉은 시즌 월별 분할 급여로 1회 지급
       const signingBonusNow = Number(Math.max(0, item.signingBonusBillion || 0).toFixed(2));
@@ -4905,6 +4907,8 @@ export function executeOneTimeClubSpend(
     for (const p of activeRoster) {
       if (p.rosterTier === '1군') {
         p.morale = '만족';
+      p.salaryNegotiationStatus = '협상완료';
+      p.demandedSalaryBillion = undefined;
         p.form = Math.min(5, p.form + 1);
       }
     }
@@ -6094,8 +6098,12 @@ export function advanceToNextSeason(
     if (p.contract.status === '확정' && effectiveEndSeason >= nextSeasonNum) {
       p.contract.endSeason = effectiveEndSeason;
       p.contract.yearsRemaining = Math.max(1, effectiveEndSeason - nextSeasonNum + 1);
+      p.salaryNegotiationStatus = '협상완료';
     } else if (p.contract.yearsRemaining > 1) {
       p.contract.yearsRemaining -= 1;
+      if (p.contract.status === '확정') {
+        p.salaryNegotiationStatus = '협상완료';
+      }
     } else if (p.contract.status === '확정') {
       if (p.teamId !== next.playerTeamId) {
         p.previousAnnualSalary = p.contract.annualSalary;
@@ -7550,6 +7558,8 @@ export function signExternalFaPlayer(
         ? `${faCycleSeason} 원소속팀 FA 잔류 재계약 (${exactBreakdown.years}년 총액 ${exactBreakdown.totalBillion.toFixed(1)}억 · 계약금 ${exactBreakdown.signingBonusBillion.toFixed(2)}억/연봉 ${exactBreakdown.annualSalaryBillion.toFixed(2)}억/옵션 ${exactBreakdown.optionTotalBillion.toFixed(2)}억)`
         : `${faCycleSeason} 외부 FA ${listing.grade}등급 영입 (${exactBreakdown.years}년 총액 ${exactBreakdown.totalBillion.toFixed(1)}억 · 계약금 ${exactBreakdown.signingBonusBillion.toFixed(2)}억/연봉 ${exactBreakdown.annualSalaryBillion.toFixed(2)}억/옵션 ${exactBreakdown.optionTotalBillion.toFixed(2)}억)`,
     };
+    p.salaryNegotiationStatus = '협상완료';
+    p.demandedSalaryBillion = undefined;
     reassignNonConflictingUniformNumber(next, p, next.playerTeamId);
 
     if (p.role === '투수') {

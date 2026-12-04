@@ -384,11 +384,26 @@ export function diagnosePlayerDissatisfaction(
     }
   }
 
-  // 3. 연봉 불만 (4년차 이상 & 당해 연봉 협상 미타결 상태에서 능력치 대비 현 연봉 격차가 큰 경우만)
+  // 3. 연봉 불만 (4년차 이상 & 다년/FA 확정 계약 중이 아니고 당해 연봉 협상 미타결 상태에서 능력치 대비 현 연봉 격차가 큰 경우만)
+  const contractYears = Math.max(1, p.contract.years ?? 1);
+  const effectiveEndSeason = Math.max(
+    p.contract.endSeason ?? 0,
+    typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
+      ? p.contract.startSeason + contractYears - 1
+      : 0,
+    typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason > 0
+      ? p.signedAsFaSeason + contractYears - 1
+      : 0
+  );
+  const isUnderActiveMultiYearContract =
+    p.contract.status === '확정' &&
+    (contractYears >= 2 || typeof p.signedAsFaSeason === 'number') &&
+    effectiveEndSeason >= career.season;
   if (
     p.category === '국내' &&
     p.serviceYears >= 4 &&
     p.ability >= 77 &&
+    !isUnderActiveMultiYearContract &&
     p.salaryNegotiationStatus !== '협상완료'
   ) {
     const fair = estimateFairAnnualSalary(p);

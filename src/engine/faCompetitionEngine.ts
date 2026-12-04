@@ -2055,6 +2055,8 @@ function finalizeAiClubFaSigningInPlace(
       ? `${faCycleSeason} 원소속팀 FA 잔류 (${winningBid.years}년 총액 ${exactBreakdown.totalBillion.toFixed(1)}억 · 계약금 ${signingBonus.toFixed(2)}억/연봉 ${annualSalary.toFixed(2)}억/옵션 ${optionTotal.toFixed(2)}억)`
       : `${faCycleSeason} 외부 FA ${comp.grade}등급 계약 (${winningBid.years}년 총액 ${exactBreakdown.totalBillion.toFixed(1)}억 · 계약금 ${signingBonus.toFixed(2)}억/연봉 ${annualSalary.toFixed(2)}억/옵션 ${optionTotal.toFixed(2)}억)`,
   };
+  p.salaryNegotiationStatus = '협상완료';
+  p.demandedSalaryBillion = undefined;
 
   if (career.teams[newTeamId]) {
     if (p.role === '투수') {

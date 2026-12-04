@@ -2973,15 +2973,29 @@ export function completeAndAdvanceOffseason8Step(
         p.rosterTier !== 'FA' &&
         p.rosterTier !== '제외후보'
       ) {
-        if (p.demandedSalaryBillion === undefined) {
-          p.demandedSalaryBillion = estimateFallbackSalaryDemand(p, openingYear);
-        }
-        if (!p.salaryNegotiationStatus) {
-          const alreadyGuaranteedForSeason =
-            p.contract.status === '확정' &&
-            ((p.contract.endSeason ?? 0) >= openingYear ||
-              (isRolledOver ? p.contract.yearsRemaining >= 1 : p.contract.yearsRemaining > 1));
-          p.salaryNegotiationStatus = alreadyGuaranteedForSeason ? '협상완료' : '미협상';
+        const contractYears = Math.max(1, p.contract.years ?? 1);
+        const effectiveEndSeason = Math.max(
+          p.contract.endSeason ?? 0,
+          typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
+            ? p.contract.startSeason + contractYears - 1
+            : 0,
+          typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason > 0
+            ? p.signedAsFaSeason + contractYears - 1
+            : 0
+        );
+        const alreadyGuaranteedForSeason =
+          p.contract.status === '확정' &&
+          (effectiveEndSeason >= openingYear ||
+            (isRolledOver ? p.contract.yearsRemaining >= 1 : p.contract.yearsRemaining > 1));
+        if (alreadyGuaranteedForSeason) {
+          p.salaryNegotiationStatus = '협상완료';
+        } else {
+          if (p.demandedSalaryBillion === undefined) {
+            p.demandedSalaryBillion = estimateFallbackSalaryDemand(p, openingYear);
+          }
+          if (!p.salaryNegotiationStatus) {
+            p.salaryNegotiationStatus = '미협상';
+          }
         }
       }
     }

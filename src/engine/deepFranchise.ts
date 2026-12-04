@@ -2659,6 +2659,32 @@ export function negotiateDomesticSalary(
     if (!p || p.teamId !== next.playerTeamId || p.category !== '국내') {
       throw new Error('우리 구단 국내 선수만 연봉 협상을 진행할 수 있습니다.');
     }
+    const targetStartCheck =
+      next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason === next.season
+        ? next.season
+        : next.phase === 'OFFSEASON' || next.phase === 'POSTSEASON'
+        ? next.season + 1
+        : next.season;
+    const contractYearsCheck = Math.max(1, p.contract.years ?? 1);
+    const effectiveEndCheck = Math.max(
+      p.contract.endSeason ?? 0,
+      typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
+        ? p.contract.startSeason + contractYearsCheck - 1
+        : 0,
+      typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason > 0
+        ? p.signedAsFaSeason + contractYearsCheck - 1
+        : 0
+    );
+    if (
+      p.contract.status === '확정' &&
+      (contractYearsCheck >= 2 || typeof p.signedAsFaSeason === 'number') &&
+      effectiveEndCheck >= targetStartCheck
+    ) {
+      p.salaryNegotiationStatus = '협상완료';
+      throw new Error(
+        `${p.name} 선수는 ${effectiveEndCheck}시즌까지 확정된 FA·다년 계약(${contractYearsCheck}년)이 유효하므로 별도 연봉 협상 대상이 아닙니다.`
+      );
+    }
     const demand = p.demandedSalaryBillion ?? computePlayerSalaryDemand(p);
     const diff = DIFFICULTY_CONFIG[next.difficulty ?? '어려움'];
     const resist = getReSignResistanceAssessment(next, p);
@@ -5122,13 +5148,41 @@ export function setOffseasonStep12(
 
   // Populate salary demands when entering SALARY_NEGOTIATION
   if (step === 'SALARY_NEGOTIATION') {
+    const isRolledOver =
+      next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason === next.season;
+    const openingYear = isRolledOver ? next.season : next.season + 1;
     for (const p of Object.values(next.players)) {
-      if (p.teamId === next.playerTeamId && p.category === '국내' && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적') {
-        if (p.demandedSalaryBillion === undefined) {
-          p.demandedSalaryBillion = computePlayerSalaryDemand(p);
-        }
-        if (!p.salaryNegotiationStatus) {
-          p.salaryNegotiationStatus = p.contract.yearsRemaining > 1 ? '협상완료' : '미협상';
+      if (
+        p.teamId === next.playerTeamId &&
+        p.category === '국내' &&
+        p.rosterTier !== '은퇴' &&
+        p.rosterTier !== '해외이적' &&
+        p.rosterTier !== 'FA' &&
+        p.rosterTier !== '제외후보'
+      ) {
+        const contractYears = Math.max(1, p.contract.years ?? 1);
+        const effectiveEndSeason = Math.max(
+          p.contract.endSeason ?? 0,
+          typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
+            ? p.contract.startSeason + contractYears - 1
+            : 0,
+          typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason > 0
+            ? p.signedAsFaSeason + contractYears - 1
+            : 0
+        );
+        const alreadyGuaranteedForSeason =
+          p.contract.status === '확정' &&
+          (effectiveEndSeason >= openingYear ||
+            (isRolledOver ? p.contract.yearsRemaining >= 1 : p.contract.yearsRemaining > 1));
+        if (alreadyGuaranteedForSeason) {
+          p.salaryNegotiationStatus = '협상완료';
+        } else {
+          if (p.demandedSalaryBillion === undefined) {
+            p.demandedSalaryBillion = computePlayerSalaryDemand(p);
+          }
+          if (!p.salaryNegotiationStatus) {
+            p.salaryNegotiationStatus = '미협상';
+          }
         }
       }
     }

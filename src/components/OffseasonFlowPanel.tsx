@@ -58,7 +58,7 @@ import {
   renewForeignPlayerContract,
   usdToKrwBillion,
 } from '../engine/transactions';
-import { BatterStats, CareerSave, OffseasonStep8, PitcherStats, SpringCampState } from '../types/kbo';
+import { BatterStats, CareerSave, OffseasonStep8, PitcherStats, Player, SpringCampState } from '../types/kbo';
 import { ContractApprovalModal } from './ContractApprovalModal';
 import { CountryFlag, NationalityBadge } from './CountryFlag';
 import { TeamLogo } from './TeamLogo';
@@ -162,32 +162,79 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
 
   const myCoaches = career.coaches[career.playerTeamId] ?? [];
 
-  const myNegotiationTargets = useMemo(
-    () =>
-      Object.values(career.players)
-        .filter(
-          (p) =>
-            p.teamId === career.playerTeamId &&
-            p.category === '국내' &&
-            (p.rosterTier === '1군' || p.rosterTier === '2군') &&
-            !isMilitaryServing(p.militaryStatus)
-        )
-        .sort((a, b) => {
-          const isRolled =
-            career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
-          const needsRenewal = (pl: typeof a) =>
-            isRolled
-              ? pl.contract.status === '만료' ||
-                pl.contract.yearsRemaining <= 0 ||
-                (pl.contract.endSeason ?? 0) < career.season
-              : pl.contract.yearsRemaining <= 1 || pl.contract.status === '만료';
-          const aExp = needsRenewal(a) ? 1 : 0;
-          const bExp = needsRenewal(b) ? 1 : 0;
-          return bExp - aExp || b.ability - a.ability;
-        })
-        .slice(0, 12),
-    [career.players, career.playerTeamId, career.phase, career.offseasonRolledOverSeason, career.season]
-  );
+  const { myNegotiationTargets, multiYearExcludedCount } = useMemo(() => {
+    const isRolled =
+      career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
+    const targetSeason = isRolled
+      ? career.season
+      : career.phase === 'OFFSEASON' || career.phase === 'POSTSEASON'
+      ? career.season + 1
+      : career.season;
+
+    const getEffectiveEnd = (pl: Player) => {
+      const yrs = Math.max(1, pl.contract.years ?? 1);
+      return Math.max(
+        pl.contract.endSeason ?? 0,
+        typeof pl.contract.startSeason === 'number' && pl.contract.startSeason > 0
+          ? pl.contract.startSeason + yrs - 1
+          : 0,
+        typeof pl.signedAsFaSeason === 'number' && pl.signedAsFaSeason > 0
+          ? pl.signedAsFaSeason + yrs - 1
+          : 0
+      );
+    };
+
+    const isGuaranteedMultiYear = (pl: Player) => {
+      if (pl.contract.status !== '확정') return false;
+      const yrs = Math.max(1, pl.contract.years ?? 1);
+      const effEnd = getEffectiveEnd(pl);
+      const coversTarget =
+        effEnd >= targetSeason ||
+        (isRolled ? pl.contract.yearsRemaining >= 1 : pl.contract.yearsRemaining > 1);
+      return coversTarget && (yrs >= 2 || typeof pl.signedAsFaSeason === 'number');
+    };
+
+    const needsRenewal = (pl: Player) =>
+      isRolled
+        ? pl.contract.status === '만료' ||
+          pl.contract.yearsRemaining <= 0 ||
+          getEffectiveEnd(pl) < targetSeason
+        : pl.contract.status === '만료' ||
+          pl.contract.yearsRemaining <= 1 ||
+          getEffectiveEnd(pl) < targetSeason;
+
+    const domesticActive = Object.values(career.players).filter(
+      (p) =>
+        p.teamId === career.playerTeamId &&
+        p.category === '국내' &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+        !isMilitaryServing(p.militaryStatus)
+    );
+
+    let excluded = 0;
+    const targets: Player[] = [];
+    for (const p of domesticActive) {
+      if (isGuaranteedMultiYear(p)) {
+        excluded += 1;
+        continue;
+      }
+      // 연봉 협상 대상(만료·단년 재계약 대상) 또는 이번 오프시즌 단년 연봉 협상 완료자만 표시
+      if (needsRenewal(p) || p.salaryNegotiationStatus === '협상완료') {
+        targets.push(p);
+      }
+    }
+
+    targets.sort((a, b) => {
+      const aExp = needsRenewal(a) && a.salaryNegotiationStatus !== '협상완료' ? 1 : 0;
+      const bExp = needsRenewal(b) && b.salaryNegotiationStatus !== '협상완료' ? 1 : 0;
+      return bExp - aExp || b.ability - a.ability;
+    });
+
+    return {
+      myNegotiationTargets: targets.slice(0, 12),
+      multiYearExcludedCount: excluded,
+    };
+  }, [career.players, career.playerTeamId, career.phase, career.offseasonRolledOverSeason, career.season]);
 
   const myProspects = useMemo(
     () =>
@@ -1072,6 +1119,11 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                   국내 선수 연봉 협상 (샐러리캡 {cap.teamTop40PayrollBillion.toFixed(2)}억 /{' '}
                   {formatManwonKorean(cap.capManwon)})
                 </span>
+                {multiYearExcludedCount > 0 && (
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    FA·다년 계약 진행 중 {multiYearExcludedCount}명 자동 제외
+                  </span>
+                )}
               </div>
               <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg">
                 <table className="w-full text-xs">
@@ -1085,7 +1137,14 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {myNegotiationTargets.map((p) => {
+                    {myNegotiationTargets.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-4 px-3 text-center text-slate-500">
+                          연봉 협상이 필요한 국내 선수가 없습니다. (FA·다년 계약 진행 중 선수는 자동 제외됩니다)
+                        </td>
+                      </tr>
+                    ) : (
+                      myNegotiationTargets.map((p) => {
                       const demand = p.demandedSalaryBillion ?? computePlayerSalaryDemand(p);
                       const done = p.salaryNegotiationStatus === '협상완료';
                       return (
@@ -1134,7 +1193,8 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                           </td>
                         </tr>
                       );
-                    })}
+                    })
+                    )}
                   </tbody>
                 </table>
               </div>
