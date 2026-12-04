@@ -7430,14 +7430,8 @@ export function signExternalFaPlayer(
     const isOwnFormerFa = p.rosterTier === 'FA' && originTeam === next.playerTeamId;
     const isReleasedFreeAgent = Boolean(p.releasedAfter2026);
     const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, originTeam);
-
-    if (!isOwnFormerFa && !isReleasedFreeAgent && lifetimeRetention.isLifetimeAnchor) {
-      return {
-        accepted: false,
-        message: `[원소속팀 종신 잔류 의사] ${p.name} 선수는 ${KBO_TEAMS[originTeam].name} 원클럽맨으로서 원소속팀 재계약만을 희망합니다.`,
-        needsProtectionList: false,
-      };
-    }
+    const isExternalLifetimeAnchor =
+      !isOwnFormerFa && !isReleasedFreeAgent && lifetimeRetention.isLifetimeAnchor;
 
     if (!isOwnFormerFa && p.teamId === next.playerTeamId && p.rosterTier !== 'FA') {
       throw new Error('이미 우리 구단과 계약되어 있는 선수입니다 (중복 계약 방지).');
@@ -7497,6 +7491,9 @@ export function signExternalFaPlayer(
       : listing.isMegaFranchise
       ? Number((listing.fairTotalBillion * 0.96).toFixed(1))
       : Number((listing.fairTotalBillion * 0.94).toFixed(1));
+    const externalFairBase = isExternalLifetimeAnchor
+      ? Number((listing.fairTotalBillion * 1.38).toFixed(1))
+      : listing.fairTotalBillion;
     const evalRes = isPendingGmApproval
       ? {
           accepted: true,
@@ -7507,12 +7504,14 @@ export function signExternalFaPlayer(
           p,
           offerTotalBillion,
           offerYears,
-          isOwnFormerFa ? ownClubFairBase : listing.fairTotalBillion
+          isOwnFormerFa ? ownClubFairBase : externalFairBase
         );
     if (!evalRes.accepted) {
       return {
         accepted: false,
-        message: evalRes.reason,
+        message: isExternalLifetimeAnchor
+          ? `[원소속팀 잔류 의사 높음] ${p.name} 선수는 ${KBO_TEAMS[originTeam].name} 잔류 의사가 매우 강해 이번 제안(${exactBreakdown.years}년 ${exactBreakdown.totalBillion.toFixed(1)}억)을 거절했습니다. 영입하려면 기준(약 ${externalFairBase.toFixed(1)}억 이상)을 크게 상회하는 파격 조건이 필요합니다.`
+          : evalRes.reason,
         needsProtectionList: false,
       };
     }

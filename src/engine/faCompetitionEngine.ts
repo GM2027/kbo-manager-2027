@@ -968,7 +968,7 @@ export function scoreBidForPlayer(
   const ootpPers = p.ootpRatings?.personality;
   const greedScale = ootpPers ? clamp(0.88 + (ootpPers.greed / 100) * 0.28, 0.88, 1.18) : 1.0;
   const loyaltyAdj = ootpPers ? clamp((ootpPers.loyalty - 55) * 0.09, -3.5, 4.5) : 0;
-  const moneyScore = clamp((moneyRatio * 54 + aavRatio * 15) * greedScale, 12, 118);
+  const moneyScore = clamp((moneyRatio * 54 + aavRatio * 15) * greedScale, 12, 138);
   const yearsFit = isMegaFranchise
     ? bid.years >= 7
       ? 13
@@ -991,12 +991,15 @@ export function scoreBidForPlayer(
   const playTimeScore = (need / 100) * 14;
   const contentionBonus =
     (p.age >= 32 ? 0.14 : 0.09) * clubProfile.contentionScore;
+  const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(career, p, p.formerTeamId ?? p.teamId);
   // 핵심 프랜차이즈 스타 + OOTP 충성심(loyalty) 반영 — 타 구단은 더 좋은 조건을 제시해야 영입 가능
   const originalBonus = bid.isOriginalClub
     ? Math.max(
         1.5,
         (isMegaFranchise ? (franchiseScore >= 85 ? 9.0 : 7.5) : 5.5) + loyaltyAdj
-      )
+      ) + (lifetimeRetention.isLifetimeAnchor ? 10 : 0)
+    : lifetimeRetention.isLifetimeAnchor
+    ? -10
     : 0;
 
   const totalScore = Number(
@@ -1008,7 +1011,17 @@ export function scoreBidForPlayer(
   if (isMegaFranchise && bid.years >= 6) reasons.push('초장기 보장');
   if (need >= 75) reasons.push('확실한 주전 기회');
   if (clubProfile.contentionScore >= 75) reasons.push('우승 전력');
-  if (bid.isOriginalClub) reasons.push(isMegaFranchise ? '원소속 프랜차이즈 예우' : '원소속 친숙도');
+  if (bid.isOriginalClub) {
+    reasons.push(
+      lifetimeRetention.isLifetimeAnchor
+        ? '원소속 종신 잔류 의사'
+        : isMegaFranchise
+        ? '원소속 프랜차이즈 예우'
+        : '원소속 친숙도'
+    );
+  } else if (lifetimeRetention.isLifetimeAnchor) {
+    reasons.push('원소속 잔류 의사 높음');
+  }
 
   return {
     score: totalScore,
@@ -1625,8 +1638,11 @@ function evaluateAiClubBidsForPlayerInPlace(
   const isMega = comp.isMegaFranchise;
   const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(career, p, neg.formerTeamId);
   if (lifetimeRetention.isLifetimeAnchor) {
-    // 원클럽맨 종신 프랜차이즈 레전드는 타 구단 입찰을 배제하고 원소속팀과 우선 재계약 협상
-    neg.bids = neg.bids.filter((b) => b.teamId === neg.formerTeamId);
+    // 원클럽맨 종신 프랜차이즈 레전드는 AI 타 구단 자동 입찰은 배제하되,
+    // 사용자 단장이 직접 제출한 수동 입찰(!isAutoBid)은 유지해 경쟁 평가
+    neg.bids = neg.bids.filter(
+      (b) => b.teamId === neg.formerTeamId || (b.teamId === career.playerTeamId && !b.isAutoBid)
+    );
   }
   const existingTopTotal = neg.bids.reduce((m, b) => Math.max(m, b.totalBillion), 0);
   const userAutoEnabled = state.autoBidForUserClub !== false;
@@ -2269,11 +2285,7 @@ export function submitUserClubFaBid(
 
   const isOriginalClub = neg.formerTeamId === next.playerTeamId;
   const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, neg.formerTeamId);
-  if (!isOriginalClub && lifetimeRetention.isLifetimeAnchor) {
-    throw new Error(
-      `[원소속팀 종신 잔류 의사] ${p.name} 선수는 ${KBO_TEAMS[neg.formerTeamId].name} 원클럽맨으로서 원소속팀 재계약만을 희망해 타 구단 입찰을 사절했습니다.`
-    );
-  }
+  const isExternalLifetimeAnchor = !isOriginalClub && lifetimeRetention.isLifetimeAnchor;
   const extCount = state.externalSigningsByTeam[next.playerTeamId] ?? 0;
   if (!isOriginalClub && extCount >= MAX_EXTERNAL_FA_PER_CLUB) {
     throw new Error(
@@ -2344,7 +2356,9 @@ export function submitUserClubFaBid(
 
   const topBid = neg.bids[0];
   const minAcceptRatio =
-    isOriginalClub && lifetimeRetention.isLifetimeAnchor
+    isExternalLifetimeAnchor
+      ? 1.38
+      : isOriginalClub && lifetimeRetention.isLifetimeAnchor
       ? 0.84
       : comp.isMegaFranchise
       ? isOriginalClub
@@ -2390,11 +2404,14 @@ export function submitUserClubFaBid(
     : '시장 적정가 미달';
 
   next.updatedAt = new Date().toISOString();
+  const lifetimeHint = isExternalLifetimeAnchor
+    ? ` · 원소속팀(${KBO_TEAMS[neg.formerTeamId].shortName}) 잔류 의사가 매우 높아 파격 조건이 필요합니다.`
+    : '';
   return {
     nextCareer: next,
     backupSnapshot,
     status: '입찰중',
-    message: `${p.name}에게 ${years}년 ${totalBillion.toFixed(1)}억 입찰을 제출했습니다. 현재 선두: ${leaderLabel} (KBO ${neg.bids.length}개팀${neg.mlbOffer ? ' + MLB 1개팀' : ''})`,
+    message: `${p.name}에게 ${years}년 ${totalBillion.toFixed(1)}억 입찰을 제출했습니다. 현재 선두: ${leaderLabel} (KBO ${neg.bids.length}개팀${neg.mlbOffer ? ' + MLB 1개팀' : ''})${lifetimeHint}`,
   };
 }
 
@@ -2486,8 +2503,9 @@ export function advanceFaCompetitionRoundInPlace(
 
     if (!topBid) continue;
     const comp = getCachedFaValuation(next, p, passCtx);
+    const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, neg.formerTeamId);
 
-    const decideThreshold = comp.isMegaFranchise
+    const baseDecideThreshold = comp.isMegaFranchise
       ? neg.roundCount >= 3
         ? comp.fairTotalBillion * 0.92
         : neg.roundCount >= 2
@@ -2504,6 +2522,10 @@ export function advanceFaCompetitionRoundInPlace(
       : neg.roundCount >= 2
       ? comp.fairTotalBillion * 0.92
       : comp.fairTotalBillion * 1.02;
+    const decideThreshold =
+      lifetimeRetention.isLifetimeAnchor && topBid.teamId !== neg.formerTeamId
+        ? Math.max(baseDecideThreshold, comp.fairTotalBillion * 1.35)
+        : baseDecideThreshold;
 
     if (topBid.totalBillion < decideThreshold) continue;
 

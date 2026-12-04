@@ -284,10 +284,14 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
               if (!lr.isLifetimeAnchor) return null;
               return (
                 <span
-                  title={lr.reason}
+                  title={
+                    mode === 'own'
+                      ? lr.reason
+                      : `${lr.reason} (제안 가능 · 타 구단 영입 시 시장 기준을 크게 상회하는 파격 조건 필요)`
+                  }
                   className="px-1.5 py-0.5 rounded bg-indigo-600/15 border border-indigo-500/50 text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300 shrink-0"
                 >
-                  {mode === 'own' ? '원클럽맨 잔류 희망' : '원소속 잔류 의사'}
+                  {mode === 'own' ? '원클럽맨 잔류 희망' : '원소속 잔류 의사 높음'}
                 </span>
               );
             })()}
@@ -457,23 +461,15 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
               p,
               p.formerTeamId ?? p.teamId
             );
-            if (extLifetime.isLifetimeAnchor) {
-              return (
-                <button
-                  type="button"
-                  disabled
-                  title={extLifetime.reason}
-                  className="px-3 py-1.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold cursor-not-allowed"
-                >
-                  원소속팀 재계약 희망
-                </button>
-              );
-            }
+            const lifetimeTooltip = extLifetime.isLifetimeAnchor
+              ? `${extLifetime.reason} — 제안은 가능하지만 원소속 잔류 의사가 매우 높아 파격 조건이 필요합니다.`
+              : undefined;
             return (
               <>
                 <button
                   type="button"
                   disabled={Boolean(career.pendingFaProtection)}
+                  title={lifetimeTooltip}
                   onClick={() => {
                     const amt = Number(totalStr);
                     if (!Number.isFinite(amt) || amt <= 0) {
@@ -499,6 +495,7 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
                 <button
                   type="button"
                   disabled={Boolean(career.pendingFaProtection)}
+                  title={lifetimeTooltip}
                   onClick={() => {
                     const amt = Number(totalStr);
                     if (!Number.isFinite(amt) || amt <= 0) {
@@ -507,7 +504,9 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
                     }
                     onOpenPendingContract({
                       preview: livePreview,
-                      confirmLabel: '단장 승인 · 외부 FA 공식 제안',
+                      confirmLabel: extLifetime.isLifetimeAnchor
+                        ? '단장 승인 · 외부 FA 공식 제안 (잔류 의사 높음)'
+                        : '단장 승인 · 외부 FA 공식 제안',
                       execute: () => {
                         try {
                           onNotice(null);
