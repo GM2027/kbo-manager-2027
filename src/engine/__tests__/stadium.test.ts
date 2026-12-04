@@ -631,7 +631,24 @@ function runStadiumSystemTests(): void {
     '시립 위탁운영',
     'LG 이전 후 두산 단독 사용 잠실 구장은 공동 위탁운영에서 시립 위탁운영으로 전환되어야 합니다.'
   );
-  console.log(`✅ [12/12] 구 UI 동기화 · 오프시즌 날짜 정합성 · 승인 무효화 · 공동구장 충돌 · 명명권 만료 · 견적/클램핑 회귀 검증 완료 (${Date.now() - startedAt}ms)`);
+
+  // (l) 동일 입장권 가격 반복 적용 시 팬 만족도 무한 파밍 차단 확인
+  let tixSpamTest = createNewCareer({ teamId: 'KT', seed: 20270916, skipPreGameEditor: true });
+  const lowPriceCfg = structuredClone(tixSpamTest.stadiumSystem!.teamOps.KT.pricing);
+  for (const k of Object.keys(lowPriceCfg.basePricesKrw) as (keyof typeof lowPriceCfg.basePricesKrw)[]) {
+    lowPriceCfg.basePricesKrw[k] = Math.round(lowPriceCfg.basePricesKrw[k] * 0.72);
+  }
+  tixSpamTest = updateTeamTicketPricing(tixSpamTest, lowPriceCfg).nextCareer;
+  const satAfterFirst = getTeamStadium(tixSpamTest, 'KT').fanSatisfaction;
+  for (let i = 0; i < 5; i++) {
+    tixSpamTest = updateTeamTicketPricing(tixSpamTest, lowPriceCfg).nextCareer;
+  }
+  assert.equal(
+    getTeamStadium(tixSpamTest, 'KT').fanSatisfaction,
+    satAfterFirst,
+    '동일한 입장권 가격을 반복 적용해도 팬 만족도가 중복 상승하면 안 됩니다.'
+  );
+  console.log(`✅ [12/12] 구 UI 동기화 · 오프시즌 날짜 정합성 · 승인 무효화 · 공동구장 충돌 · 명명권 만료 · 견적/클램핑/만족도 회귀 검증 완료 (${Date.now() - startedAt}ms)`);
 }
 
 runStadiumSystemTests();

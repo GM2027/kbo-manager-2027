@@ -507,6 +507,16 @@ export function previewTicketPricingImpact(
   };
 }
 
+export const TICKET_CONTEXT_MULTIPLIER_BOUNDS: Record<
+  TicketDayContext,
+  { min: number; max: number }
+> = {
+  평일: { min: 0.75, max: 1.35 },
+  주말: { min: 0.9, max: 1.65 },
+  특별경기: { min: 1.0, max: 1.85 },
+  포스트시즌: { min: 1.1, max: 2.3 },
+};
+
 export function updateTeamTicketPricing(
   career: CareerSave,
   nextPricing: TicketPricingConfig
@@ -517,16 +527,42 @@ export function updateTeamTicketPricing(
   const ops = sys.teamOps[tid];
   const st = sys.stadiums[ops.currentStadiumId];
 
+  const prevElast = computeTicketPriceElasticity(tid, ops.pricing, '평일');
+
   const cleanBase = {} as Record<TicketSeatTierKey, number>;
   for (const tier of TICKET_SEAT_TIERS) {
     const raw = nextPricing.basePricesKrw[tier.key] ?? tier.defaultPriceKrw;
     cleanBase[tier.key] = Math.round(clamp(raw, tier.minPriceKrw, tier.maxPriceKrw) / 500) * 500;
   }
   const cleanMult: Record<TicketDayContext, number> = {
-    평일: Number(clamp(nextPricing.contextMultipliers.평일 ?? 1.0, 0.75, 1.35).toFixed(2)),
-    주말: Number(clamp(nextPricing.contextMultipliers.주말 ?? 1.18, 0.9, 1.65).toFixed(2)),
-    특별경기: Number(clamp(nextPricing.contextMultipliers.특별경기 ?? 1.32, 1.0, 1.85).toFixed(2)),
-    포스트시즌: Number(clamp(nextPricing.contextMultipliers.포스트시즌 ?? 1.65, 1.1, 2.3).toFixed(2)),
+    평일: Number(
+      clamp(
+        nextPricing.contextMultipliers.평일 ?? 1.0,
+        TICKET_CONTEXT_MULTIPLIER_BOUNDS.평일.min,
+        TICKET_CONTEXT_MULTIPLIER_BOUNDS.평일.max
+      ).toFixed(2)
+    ),
+    주말: Number(
+      clamp(
+        nextPricing.contextMultipliers.주말 ?? 1.18,
+        TICKET_CONTEXT_MULTIPLIER_BOUNDS.주말.min,
+        TICKET_CONTEXT_MULTIPLIER_BOUNDS.주말.max
+      ).toFixed(2)
+    ),
+    특별경기: Number(
+      clamp(
+        nextPricing.contextMultipliers.특별경기 ?? 1.32,
+        TICKET_CONTEXT_MULTIPLIER_BOUNDS.특별경기.min,
+        TICKET_CONTEXT_MULTIPLIER_BOUNDS.특별경기.max
+      ).toFixed(2)
+    ),
+    포스트시즌: Number(
+      clamp(
+        nextPricing.contextMultipliers.포스트시즌 ?? 1.65,
+        TICKET_CONTEXT_MULTIPLIER_BOUNDS.포스트시즌.min,
+        TICKET_CONTEXT_MULTIPLIER_BOUNDS.포스트시즌.max
+      ).toFixed(2)
+    ),
   };
 
   ops.pricing = {
@@ -541,8 +577,12 @@ export function updateTeamTicketPricing(
   else if (elast.priceRatio <= 0.91) next.finances.ticketPricePolicy = '저가';
   else next.finances.ticketPricePolicy = '표준';
 
+  // 이전 가격 대비 변화분만 반영 (동일 가격 반복 적용 시 팬 만족도 무한 파밍·중복 페널티 차단)
   if (st) {
-    st.fanSatisfaction = Math.round(clamp(st.fanSatisfaction + Math.round(elast.fanSatisfactionDelta * 0.35), 25, 100));
+    const netSatShift = Math.round((elast.fanSatisfactionDelta - prevElast.fanSatisfactionDelta) * 0.35);
+    if (netSatShift !== 0) {
+      st.fanSatisfaction = Math.round(clamp(st.fanSatisfaction + netSatShift, 25, 100));
+    }
   }
 
   next.transactionLogs.unshift({
@@ -900,7 +940,9 @@ export function settleStadiumGameAttendanceAndFinanceInPlace(
     occupancyPct: Number(((spectators / Math.max(1, effectiveCapacity)) * 100).toFixed(1)),
     isSellout,
     dayContext,
-    weatherLabel: game.weather?.condition ?? (st.stadiumType === '돔구장' ? '돔 실내' : '맑음'),
+    weatherLabel:
+      game.weather?.condition ??
+      (st.stadiumType === '돔구장' || st.stadiumType === '개폐식돔' ? '돔 실내' : '맑음'),
     grossRevenueBillion: round3(grossTicketsB + concessionsB + merchB),
     clubShareRevenueBillion: clubTotalRev,
   });

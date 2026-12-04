@@ -44,6 +44,7 @@ import {
   startStadiumFacilityAction,
   sumStadiumExpense,
   sumStadiumRevenue,
+  TICKET_CONTEXT_MULTIPLIER_BOUNDS,
   updateNewStadiumFundingPlan,
   updateTeamTicketPricing,
 } from '../engine/stadiumManagementEngine';
@@ -350,12 +351,15 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
       : 0;
   const avgOccupancyPct =
     playerOps.seasonHomeGames > 0
-      ? Number(
-          (
-            (playerOps.seasonAttendanceTotal /
-              Math.max(1, playerOps.seasonHomeGames * playerStadium.maxCapacity)) *
-            100
-          ).toFixed(1)
+      ? Math.min(
+          100,
+          Number(
+            (
+              (playerOps.seasonAttendanceTotal /
+                Math.max(1, playerOps.seasonHomeGames * playerStadium.maxCapacity)) *
+              100
+            ).toFixed(1)
+          )
         )
       : 0;
 
@@ -880,7 +884,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                         : 0;
                     const occ =
                       ops.seasonHomeGames > 0 && st
-                        ? Math.round((avg / Math.max(1, st.maxCapacity)) * 100)
+                        ? Math.min(100, Math.round((avg / Math.max(1, st.maxCapacity)) * 100))
                         : 0;
                     return (
                       <div
@@ -990,6 +994,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {DAY_CONTEXTS.map((ctx) => {
                   const mult = draftPricing.contextMultipliers[ctx];
+                  const bounds = TICKET_CONTEXT_MULTIPLIER_BOUNDS[ctx];
                   return (
                     <div
                       key={ctx}
@@ -1003,10 +1008,10 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                       </div>
                       <input
                         type="range"
-                        min={0.75}
-                        max={2.2}
+                        min={bounds.min}
+                        max={bounds.max}
                         step={0.05}
-                        value={mult}
+                        value={Math.min(bounds.max, Math.max(bounds.min, mult))}
                         onChange={(e) =>
                           setDraftPricing((prev) => ({
                             ...prev,
@@ -1018,6 +1023,10 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                         }
                         className="w-full accent-sky-600 cursor-pointer"
                       />
+                      <div className="flex justify-between text-[9px] font-mono-stats text-slate-400">
+                        <span>×{bounds.min.toFixed(2)}</span>
+                        <span>×{bounds.max.toFixed(2)}</span>
+                      </div>
                     </div>
                   );
                 })}
