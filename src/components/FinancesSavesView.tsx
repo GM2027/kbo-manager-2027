@@ -42,13 +42,6 @@ import {
 } from '../engine/salaryCapEngine';
 import { computeClubFranchiseMerchandise } from '../engine/franchiseStarEngine';
 import {
-  buildNewDomeStadium,
-  DOME_STADIUM_BUILD_COST_BILLION,
-  getEffectiveTeamStadium,
-  remodelHomeStadiumFence,
-  STADIUM_FENCE_PRESETS,
-} from '../engine/stadiumCustomEngine';
-import {
   executeOneTimeClubSpend,
   initializeStartingFunds,
   negotiateCorporateSponsor,
@@ -72,10 +65,9 @@ import {
   saveManualCareer,
   StorageUsageReport,
 } from '../storage/careerStorage';
-import { CareerSave, ClubInvestments, StadiumFenceProfile, TicketPricePolicy } from '../types/kbo';
+import { CareerSave, ClubInvestments, TicketPricePolicy } from '../types/kbo';
 import { AnimatedNumber } from './AnimatedNumber';
 import { SponsorLogo } from './SponsorLogo';
-import { StadiumPreviewSvg } from './StadiumPreviewSvg';
 import { TeamLogo } from './TeamLogo';
 
 interface FinancesSavesViewProps {
@@ -100,8 +92,6 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
   onDeleteCareer,
 }) => {
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [previewFenceProfile, setPreviewFenceProfile] = useState<StadiumFenceProfile | null>(null);
-  const [previewDomeMode, setPreviewDomeMode] = useState<boolean>(false);
   const [showSponsorPicker, setShowSponsorPicker] = useState(
     !career.finances.sponsor || career.finances.sponsor.status === '만료'
   );
@@ -109,7 +99,6 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
   const [showAllSponsors, setShowAllSponsors] = useState(false);
   const [sponsorTierFilter, setSponsorTierFilter] = useState<'전체' | '프리미엄' | '메이저' | '스탠다드'>('전체');
   const [negYears, setNegYears] = useState<1 | 2 | 3>(2);
-  const [domeNameInput, setDomeNameInput] = useState('');
   const [negFocus, setNegFocus] = useState<NonNullable<SponsorNegotiationOptions['focus']>>('균형');
   const [importText, setImportText] = useState('');
   const [capCenterTab, setCapCenterTab] = useState<'payroll' | 'league' | 'history'>('payroll');
@@ -209,29 +198,6 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
       });
     } catch (err) {
       setNotice({ type: 'err', text: err instanceof Error ? err.message : '시설 보수 오류' });
-    }
-  };
-
-  const myEffectiveStadium = getEffectiveTeamStadium(career, career.playerTeamId);
-
-  const handleRemodelFence = (profile: StadiumFenceProfile) => {
-    try {
-      const { nextCareer, backupSnapshot, message } = remodelHomeStadiumFence(career, profile);
-      onUpdateCareer(nextCareer, backupSnapshot);
-      setNotice({ type: 'ok', text: message });
-    } catch (err) {
-      setNotice({ type: 'err', text: err instanceof Error ? err.message : '구장 담장 리모델링 오류' });
-    }
-  };
-
-  const handleBuildDome = () => {
-    try {
-      const { nextCareer, backupSnapshot, message } = buildNewDomeStadium(career, domeNameInput);
-      onUpdateCareer(nextCareer, backupSnapshot);
-      setDomeNameInput('');
-      setNotice({ type: 'ok', text: message });
-    } catch (err) {
-      setNotice({ type: 'err', text: err instanceof Error ? err.message : '신축 돔구장 건설 오류' });
     }
   };
 
@@ -1508,191 +1474,6 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
             })}
           </div>
 
-          {/* Home Stadium Remodeling · Park Factor Customizing & New Dome Construction */}
-          <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="text-xs font-extrabold flex items-center gap-2">
-                  <span>홈 구장 리모델링 · 외야 담장 파크팩터 &amp; 돔구장 신축</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                      myEffectiveStadium.isDome
-                        ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30'
-                        : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
-                    }`}
-                  >
-                    {myEffectiveStadium.isDome ? '실내 돔구장 (우천취소 0%)' : '야외 구장'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  현재 홈 구장:{' '}
-                  <span className="font-bold text-slate-800 dark:text-slate-100">
-                    {myEffectiveStadium.stadiumName}
-                  </span>{' '}
-                  · 수용{' '}
-                  <span className="font-mono-stats font-bold">
-                    <AnimatedNumber value={myEffectiveStadium.capacity} useLocale suffix="석" />
-                  </span>{' '}
-                  · 현재 구장계수{' '}
-                  <span className="font-mono-stats font-bold text-orange-600 dark:text-orange-400">
-                    {myEffectiveStadium.parkFactor.toFixed(2)} ({myEffectiveStadium.fenceProfile})
-                  </span>
-                </p>
-              </div>
-              {myEffectiveStadium.domeBuiltSeason && (
-                <span className="text-[11px] font-mono-stats px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                  {myEffectiveStadium.domeBuiltSeason}년 돔구장 개장
-                </span>
-              )}
-            </div>
-
-            {/* Real-time Interactive SVG Stadium Preview */}
-            {(() => {
-              const activePreviewPreset = previewFenceProfile
-                ? STADIUM_FENCE_PRESETS.find((p) => p.profile === previewFenceProfile)
-                : null;
-              const shownParkFactor = activePreviewPreset
-                ? activePreviewPreset.parkFactor
-                : myEffectiveStadium.parkFactor;
-              const shownFenceProfile = activePreviewPreset
-                ? activePreviewPreset.profile
-                : myEffectiveStadium.fenceProfile;
-              const shownIsDome = myEffectiveStadium.isDome || previewDomeMode;
-              const shownCapacity =
-                !myEffectiveStadium.isDome && previewDomeMode
-                  ? Math.max(26000, myEffectiveStadium.capacity + 5500)
-                  : myEffectiveStadium.capacity;
-              const shownName =
-                !myEffectiveStadium.isDome && previewDomeMode
-                  ? domeNameInput.trim() || `${career.playerTeamId} 스카이돔 (미리보기)`
-                  : myEffectiveStadium.stadiumName;
-              return (
-                <div className="space-y-1.5">
-                  <StadiumPreviewSvg
-                    teamId={career.playerTeamId}
-                    stadiumName={shownName}
-                    capacity={shownCapacity}
-                    parkFactor={shownParkFactor}
-                    fenceProfile={shownFenceProfile}
-                    isDome={shownIsDome}
-                    stadiumLevel={career.finances.investments?.stadiumLevel ?? 1}
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
-                    <span>
-                      아래 담장 프리셋에 마우스를 올리면 실시간으로 외야 담장 거리·높이 변화가 미리보기에 반영됩니다.
-                    </span>
-                    {!myEffectiveStadium.isDome && (
-                      <button
-                        type="button"
-                        onClick={() => setPreviewDomeMode((v) => !v)}
-                        className={`px-2 py-0.5 rounded border font-bold transition-colors cursor-pointer ${
-                          previewDomeMode
-                            ? 'border-sky-500 bg-sky-500/15 text-sky-600 dark:text-sky-300'
-                            : 'border-slate-300 dark:border-slate-700 hover:border-sky-500 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {previewDomeMode ? '돔구장 조감도 끄기' : '돔구장 신축 조감도 미리보기'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* 5 Fence / Park Factor Presets */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-              {STADIUM_FENCE_PRESETS.map((preset) => {
-                const isCurrent = myEffectiveStadium.fenceProfile === preset.profile;
-                const canAffordPreset =
-                  career.finances.cashBalanceBillion === null ||
-                  career.finances.cashBalanceBillion >= preset.costBillion;
-                return (
-                  <div
-                    key={preset.profile}
-                    onMouseEnter={() => setPreviewFenceProfile(preset.profile)}
-                    onMouseLeave={() => setPreviewFenceProfile(null)}
-                    className={`p-2.5 rounded border text-xs flex flex-col justify-between gap-2 transition-colors ${
-                      isCurrent
-                        ? 'border-orange-500 bg-orange-50/70 dark:bg-orange-950/25'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-orange-400/70'
-                    }`}
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className={`font-extrabold text-[11px] ${preset.badgeColor}`}>
-                          {preset.profile}
-                        </span>
-                        <span className="font-mono-stats font-bold text-[11px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800">
-                          PF {preset.parkFactor.toFixed(2)}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
-                        {preset.summary}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isCurrent || !canAffordPreset}
-                      onClick={() => handleRemodelFence(preset.profile)}
-                      className={`w-full py-1 px-2 rounded text-[11px] font-bold font-mono-stats transition-colors ${
-                        isCurrent
-                          ? 'bg-orange-500/20 text-orange-700 dark:text-orange-300 cursor-default'
-                          : canAffordPreset
-                          ? 'bg-slate-900 hover:bg-orange-600 text-white dark:bg-slate-800 dark:hover:bg-orange-600'
-                          : 'border border-slate-300 dark:border-slate-700 text-slate-400 opacity-60 cursor-not-allowed'
-                      }`}
-                    >
-                      {isCurrent ? '적용 중' : `리모델링 (${preset.costBillion}억)`}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* New Dome Construction Banner */}
-            <div className="p-3 rounded border border-sky-200 dark:border-sky-900/60 bg-sky-50/60 dark:bg-sky-950/20 flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <div className="text-xs font-extrabold text-sky-900 dark:text-sky-200">
-                  {myEffectiveStadium.isDome
-                    ? `실내 돔구장 운영 중 — ${myEffectiveStadium.stadiumName}`
-                    : `신축 돔구장 건설 프로젝트 (${DOME_STADIUM_BUILD_COST_BILLION.toFixed(0)}억 원)`}
-                </div>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  {myEffectiveStadium.isDome
-                    ? '홈 경기 우천 취소 및 강풍·폭염 변수가 완전히 차단되며 쾌적한 실내 환경에서 경기가 진행됩니다.'
-                    : '홈 경기 우천 취소 0% · 수용 인원 +5,500석(최소 26,000석) · 홈 구장 시설 Lv+1 & 컨디션 100% · 구단 팬덤 +8 영구 상승'}
-                </p>
-              </div>
-              {!myEffectiveStadium.isDome && (
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <input
-                    type="text"
-                    value={domeNameInput}
-                    onChange={(e) => setDomeNameInput(e.target.value)}
-                    placeholder={`${career.playerTeamId} 스카이돔 (이름 선택)`}
-                    maxLength={24}
-                    className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs w-48"
-                  />
-                  <button
-                    type="button"
-                    disabled={
-                      career.finances.cashBalanceBillion !== null &&
-                      career.finances.cashBalanceBillion < DOME_STADIUM_BUILD_COST_BILLION
-                    }
-                    onClick={handleBuildDome}
-                    className={`px-3 py-1.5 rounded text-xs font-extrabold font-mono-stats transition-colors ${
-                      career.finances.cashBalanceBillion === null ||
-                      career.finances.cashBalanceBillion >= DOME_STADIUM_BUILD_COST_BILLION
-                        ? 'bg-sky-600 hover:bg-sky-700 text-white'
-                        : 'border border-slate-300 dark:border-slate-700 text-slate-400 opacity-60 cursor-not-allowed'
-                    }`}
-                  >
-                    돔구장 신축 ({DOME_STADIUM_BUILD_COST_BILLION}억)
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
         </div>
 
         {/* One-time Team Spend (Rotating Pool of 9) */}
