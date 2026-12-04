@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Award, Crown, Shield, Sparkles, Star, Trophy, UserCheck } from 'lucide-react';
 import { KBO_TEAMS, normalizeChampionHistory, TEAM_IDS } from '../data/kboTeams';
+import { getTeamStadium } from '../engine/stadiumManagementEngine';
 import {
   CareerSave,
   HallOfFameRecord,
@@ -434,7 +435,7 @@ export const ClubTrophyHallShowcase: React.FC<ClubTrophyHallShowcaseProps> = ({
           <div className="pt-3 border-t border-white/10">
             <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
               <span>STADIUM RAFTERS · 한국시리즈 우승 페넌트 ({clubKsTrophies.length})</span>
-              <span>{club.stadium}</span>
+              <span>{getTeamStadium(career, selectedTeamId).name}</span>
             </div>
             {clubKsTrophies.length === 0 ? (
               <div className="rounded-lg border border-dashed border-white/15 bg-white/[0.02] px-4 py-3 text-xs text-slate-400 text-center">

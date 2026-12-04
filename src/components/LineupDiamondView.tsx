@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Flame, Snowflake } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { computeEffectiveFieldingAtPosition } from '../engine/positionEngine';
+import { getTeamStadium } from '../engine/stadiumManagementEngine';
 import { CareerSave, Player, Position, TeamId } from '../types/kbo';
 
 interface LineupDiamondViewProps {
@@ -194,7 +195,7 @@ export const LineupDiamondView: React.FC<LineupDiamondViewProps> = ({
               fontWeight="800"
               letterSpacing="1.6"
             >
-              {teamInfo.stadium.toUpperCase()}
+              {getTeamStadium(career, teamId).name.toUpperCase()}
             </text>
 
             {/* Foul Lines */}
