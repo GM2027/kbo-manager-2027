@@ -2081,7 +2081,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             </span>
                           ) : (
                             <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                              원소속팀 없음 (해외 직행)
+                              자유 복귀 가능
                             </span>
                           )}
                         </div>

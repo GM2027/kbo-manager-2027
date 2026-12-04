@@ -1816,6 +1816,9 @@ export const REAL_KBO_BATTER_HANDEDNESS: Record<
   김요셉: { throws: 'R', bats: 'L' },
   최윤석: { throws: 'R', bats: 'L' },
   김민준: { throws: 'R', bats: 'R' },
+  '김민준(2004)': { throws: 'R', bats: 'R' },
+  '김선빈(2008)': { throws: 'R', bats: 'R' },
+  '이호민(2008)': { throws: 'R', bats: 'R' },
   최재영: { throws: 'R', bats: 'R' },
   김지우: { throws: 'R', bats: 'R' },
   설재민: { throws: 'R', bats: 'R' },
@@ -2198,6 +2201,7 @@ export const REAL_KBO_PITCHER_HANDEDNESS: Record<
   'KT:우규민': { throws: 'R', delivery: '우사' },
   '삼성:임기영': { throws: 'R', delivery: '우사' },
   'KT:김정운': { throws: 'R', delivery: '우사' },
+  '김현수(2007)': { throws: 'R', delivery: '우투' },
 };
 
 /**

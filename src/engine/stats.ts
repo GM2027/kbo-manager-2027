@@ -512,14 +512,13 @@ export function verifySeasonTeamPlayerReconciliation(
   let playerLossesTotal = 0;
 
   for (const p of Object.values(career.players)) {
-    if (career.phase !== 'OFFSEASON' && (p.rosterTier === '은퇴' || p.rosterTier === '해외이적')) {
-      continue;
-    }
-    if (p.role === '타자') {
-      const b = p.stats as BatterStats;
+    // 시즌 중 웨이버 미계약 은퇴·해외이적 선수의 당해 시즌 누적 기록과 투타 겸업 보조 성적(twoWayAltStats)도 누락 없이 합산
+    const b = getPlayerSeasonBatterStats(p);
+    if (b) {
       playerRunsTotal += b.R ?? 0;
-    } else {
-      const pt = p.stats as PitcherStats;
+    }
+    const pt = getPlayerSeasonPitcherStats(p);
+    if (pt) {
       playerWinsTotal += pt.W ?? 0;
       playerLossesTotal += pt.L ?? 0;
     }

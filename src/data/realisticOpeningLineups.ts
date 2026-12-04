@@ -25,14 +25,14 @@ export const REALISTIC_OPENING_LINEUPS_2027: Record<TeamId, OpeningLineupSpecSlo
     { name: '박해민', assignedPos: 'CF' },
   ],
   한화: [
-    { name: '최인호', assignedPos: 'LF' },
-    { name: '문현빈', assignedPos: '2B' },
+    { name: '정은원', assignedPos: '2B' },
+    { name: '문현빈', assignedPos: 'CF' },
     { name: '페라자', assignedPos: 'RF' },
     { name: '노시환', assignedPos: '3B' },
     { name: '강백호', assignedPos: 'DH' },
-    { name: '채은성', assignedPos: '1B' },
     { name: '허인서', assignedPos: 'C' },
-    { name: '이진영', assignedPos: 'CF' },
+    { name: '최인호', assignedPos: 'LF' },
+    { name: '채은성', assignedPos: '1B' },
     { name: '심우준', assignedPos: 'SS' },
   ],
   SSG: [

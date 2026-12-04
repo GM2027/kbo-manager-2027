@@ -62,7 +62,7 @@ export function createNewCareer(params: {
     careerId: `career_${teamId}_${Date.now()}`,
     label: `${teamInfo.name} 2027 · 새 커리어`,
     version: 'v21.2027',
-    databaseVersion: 'v44_kbo_9teams_full_realistic_recalibration',
+    databaseVersion: 'v45_homonym_labels_and_hanwha_opening_lineup',
     lockedHistoricalSeasons: [2026],
     isPreservedMaster: false,
     isArchived: false,

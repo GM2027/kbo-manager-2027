@@ -751,6 +751,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v45_homonym_labels_and_hanwha_opening_lineup':
+      return 45;
     case 'v44_kbo_9teams_full_realistic_recalibration':
       return 44;
     case 'v43_hanwha_realistic_ratings':
@@ -2359,6 +2361,29 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         reconcileAllTeamsLineupPositionsInPlace(career);
       }
       career.databaseVersion = 'v44_kbo_9teams_full_realistic_recalibration';
+    }
+
+    // v45: 동일 구단 동명이인 4쌍 표기 구분(김민준(2004)·김선빈(2008)·이호민(2008)·김현수(2007)) 및 한화 개막 라인업 동기화
+    if (getDatabaseVersionRank(career.databaseVersion) < 45) {
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      const homonymNameBySourceId: Record<string, string> = {
+        '2026-SSG-5': '김민준(2004)',
+        'D2027-043': '김선빈(2008)',
+        'D2027-003': '이호민(2008)',
+        'v15-0450': '김현수(2007)',
+      };
+      for (const p of Object.values(career.players)) {
+        if (editorTouchedIds.has(p.id)) continue;
+        const targetName = p.v18SourceId ? homonymNameBySourceId[p.v18SourceId] : undefined;
+        if (targetName) {
+          p.name = targetName;
+        }
+      }
+      if (career.gamesPlayed === 0 && career.season === 2027) {
+        applyRealisticOpeningLineupsInPlace(career, ['한화']);
+        reconcileAllTeamsLineupPositionsInPlace(career);
+      }
+      career.databaseVersion = 'v45_homonym_labels_and_hanwha_opening_lineup';
     }
 
     // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
