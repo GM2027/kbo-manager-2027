@@ -8,6 +8,7 @@ import {
   PlayerRole,
 } from '../types/kbo';
 import { getCareerCurrentIsoDate } from './ageEngine';
+import { isMilitaryServing } from './militaryEngine';
 import { pushNews } from './franchiseSystems';
 import {
   ensurePlayerOotpRatingsInPlace,
@@ -138,9 +139,16 @@ export function runPlayerLabProgram(
   if (
     orig.rosterTier === '은퇴' ||
     orig.rosterTier === '해외이적' ||
-    orig.rosterTier === 'FA'
+    orig.rosterTier === 'FA' ||
+    orig.rosterTier === '제외후보'
   ) {
     throw new Error('현역 로스터 선수만 특훈할 수 있습니다.');
+  }
+  if (isMilitaryServing(orig.militaryStatus)) {
+    throw new Error('군 복무 중인 선수는 1:1 집중 특훈에 배정할 수 없습니다.');
+  }
+  if (orig.overseasTrainingLocation) {
+    throw new Error(`현재 ${orig.overseasTrainingLocation} 해외연수 중인 선수는 동시에 특훈할 수 없습니다.`);
   }
   if (orig.role !== prog.role) {
     throw new Error(`'${prog.label}' 프로그램은 ${prog.role} 전용입니다.`);
@@ -256,8 +264,13 @@ export function runPlayerLabProgram(
 
   // Sync legacy fields & recalculate OVR/POT cleanly
   syncLegacyRatingsFromOotpInPlace(p, false);
-  p.ability = Math.max(prevOvr, p.ability);
-  p.potential = Math.max(prevPot, p.potential, p.ability);
+  const clampedOvr = Math.max(prevOvr, p.ability);
+  const clampedPot = Math.max(prevPot, p.potential, clampedOvr);
+  if (clampedOvr !== p.ability || clampedPot !== p.potential) {
+    p.ability = clampedOvr;
+    p.potential = clampedPot;
+    syncLegacyRatingsFromOotpInPlace(p, true);
+  }
   p.form = Math.min(4, p.form + 1);
 
   const ovrDelta = p.ability - prevOvr;

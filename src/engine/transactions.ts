@@ -76,6 +76,7 @@ import {
   ensureCareerOotpRatingsInPlace,
   ensurePlayerOotpRatingsInPlace,
   evolvePlayerOotpSubRatingsInPlace,
+  syncLegacyRatingsFromOotpInPlace,
 } from './ootpRatingsEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { unlockUnclaimedFreeAgentsForNewSeasonInPlace } from './waiverEngine';
@@ -7799,6 +7800,8 @@ export function switchTwoWayPlayerRole(career: CareerSave, playerId: string): Ca
   }
 
   ensurePlayerOotpRatingsInPlace(p);
+  // 전환된 역할(투수↔타자)에 맞춰 v18Ratings·타격프로필·구종 레거시 필드 즉시 동기화
+  syncLegacyRatingsFromOotpInPlace(p, true);
   next.version = bumpVersion(next.version);
   next.updatedAt = new Date().toISOString();
   return next;

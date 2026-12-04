@@ -1697,6 +1697,27 @@ export function evolvePlayerOotpSubRatingsInPlace(params: {
     const isStarter = p.position === 'SP' || p.pitchRole === '선발';
     alignOotpPitcherToTarget(o.pitching, isStarter, targetOvr, targetPot);
   }
+
+  // 투타겸업(Two-Way) 선수는 현재 운용 역할뿐 아니라 반대쪽 역할 세부능력치도 함께 성장/노쇠화 연동
+  if (p.isTwoWay) {
+    if (p.role === '투수' && o.batting) {
+      const altPos: Position =
+        p.twoWaySecondaryPosition && !['SP', 'RP', 'CL'].includes(p.twoWaySecondaryPosition)
+          ? p.twoWaySecondaryPosition
+          : 'RF';
+      alignOotpBatterToTarget(
+        o.batting,
+        o.defense,
+        o.baserunning,
+        altPos,
+        targetOvr,
+        targetPot,
+        getPositionProficiency(p, altPos)
+      );
+    } else if (p.role === '타자' && o.pitching) {
+      alignOotpPitcherToTarget(o.pitching, true, targetOvr, targetPot);
+    }
+  }
   syncLegacyRatingsFromOotpInPlace(p, false);
 
   // 정렬(align) 이후의 최종 세부능력치 변동을 실제 표기값 기준으로 재집계

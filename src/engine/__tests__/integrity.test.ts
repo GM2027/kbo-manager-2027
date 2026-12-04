@@ -6473,11 +6473,13 @@ function runAllTests() {
     assert.equal(haBat.role, '타자');
     assert.ok('AB' in haBat.postseasonStats, 'Switched batter must have BatterStats postseasonStats');
     assert.ok(haBat.twoWayAltPostseasonStats && 'outs' in haBat.twoWayAltPostseasonStats && haBat.twoWayAltPostseasonStats.outs === 18);
+    assert.ok(haBat.v18Ratings?.batting && !haBat.v18Ratings?.pitching, 'Switched batter must sync v18Ratings.batting');
     // Switch back to pitcher -> original pitching postseasonStats restored cleanly
     twPsCareer = switchTwoWayPlayerRole(twPsCareer, ha.id);
     const haPit = twPsCareer.players[ha.id];
     assert.equal(haPit.role, '투수');
     assert.ok('outs' in haPit.postseasonStats && haPit.postseasonStats.outs === 18);
+    assert.ok(haPit.v18Ratings?.pitching && !haPit.v18Ratings?.batting, 'Switched pitcher must sync v18Ratings.pitching');
 
     // 2) Rolled-over Jan offseason MLB posting resolve uses current game date (NOT future December date)
     const janPostCareer = createNewCareer({ teamId: 'LG', gmName: '포스팅날짜테스터', seed: 75002 });

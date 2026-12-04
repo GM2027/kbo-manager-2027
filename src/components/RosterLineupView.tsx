@@ -3034,6 +3034,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
               .filter(
                 (p) =>
                   (p.rosterTier === '1군' || p.rosterTier === '2군' || p.rosterTier === '육성') &&
+                  !isMilitaryServing(p.militaryStatus) &&
+                  !p.overseasTrainingLocation &&
                   !labUsage.trainedPlayerIdsThisSeason.has(p.id)
               )
               .sort((a, b) => b.potential - a.potential || b.ability - a.ability);
