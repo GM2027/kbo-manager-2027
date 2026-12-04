@@ -28,9 +28,13 @@ import {
   calcWHIP,
   computeLeaderboards,
   computeStandings,
+  emptyBatterStats,
+  emptyPitcherStats,
   formatIP,
   formatRate2,
   formatRate3,
+  getPlayerSeasonBatterStats,
+  getPlayerSeasonPitcherStats,
 } from './stats';
 
 /**
@@ -118,11 +122,11 @@ export interface RookieEligibilityResult {
 }
 
 function getRegularBatterStats(player: Player): BatterStats {
-  return player.stats as BatterStats;
+  return getPlayerSeasonBatterStats(player, false) ?? emptyBatterStats(false);
 }
 
 function getRegularPitcherStats(player: Player): PitcherStats {
-  return player.stats as PitcherStats;
+  return getPlayerSeasonPitcherStats(player, false) ?? emptyPitcherStats(false);
 }
 
 /**
@@ -548,37 +552,32 @@ export function checkRookieOfYearEligibility(
   };
 }
 
-/**
- * 정규시즌 성적 기반 추정 WAR 산출 (정규시즌 1군 기록만 사용 · 기자단 AI 투표 핵심 지표)
- */
-export function estimatePlayerSeasonWar(player: Player): number {
-  if (player.role === '타자') {
-    const b = getRegularBatterStats(player);
-    const pa = b.PA ?? 0;
-    const ab = b.AB ?? 0;
-    if (pa <= 0 || ab <= 0) return 0;
-    const ops = calcOPS(b) ?? 0.65;
-    const sb = b.SB ?? 0;
-    const posBonusPer500: Partial<Record<Position, number>> = {
-      C: 0.75,
-      SS: 0.65,
-      CF: 0.45,
-      '2B': 0.3,
-      '3B': 0.2,
-      RF: 0.0,
-      LF: -0.15,
-      '1B': -0.35,
-      DH: -0.65,
-    };
-    const posAdj = (posBonusPer500[player.position] ?? 0) * Math.min(1.25, pa / 500);
-    // KBO 실측 선형가중치 기반 타자 WAR (OPS .730 기준, 500PA당 .100 OPS ≈ +13.8득점 → 투수 WAR과 1:1 대등 스케일)
-    const battingRuns = ((ops - 0.73) * 138 + 14.5) * (pa / 500);
-    const baserunningRuns = sb * 0.16;
-    const war = (battingRuns + baserunningRuns) / 10.4 + posAdj;
-    return Number(Math.max(-2.0, Math.min(11.5, war)).toFixed(2));
-  }
+function estimateBatterWarFromStats(player: Player, b: BatterStats): number {
+  const pa = b.PA ?? 0;
+  const ab = b.AB ?? 0;
+  if (pa <= 0 || ab <= 0) return 0;
+  const ops = calcOPS(b) ?? 0.65;
+  const sb = b.SB ?? 0;
+  const posBonusPer500: Partial<Record<Position, number>> = {
+    C: 0.75,
+    SS: 0.65,
+    CF: 0.45,
+    '2B': 0.3,
+    '3B': 0.2,
+    RF: 0.0,
+    LF: -0.15,
+    '1B': -0.35,
+    DH: -0.65,
+  };
+  const effectivePos: Position = player.role === '투수' ? 'DH' : player.position;
+  const posAdj = (posBonusPer500[effectivePos] ?? 0) * Math.min(1.25, pa / 500);
+  const battingRuns = ((ops - 0.73) * 138 + 14.5) * (pa / 500);
+  const baserunningRuns = sb * 0.16;
+  const war = (battingRuns + baserunningRuns) / 10.4 + posAdj;
+  return Number(Math.max(-2.0, Math.min(11.5, war)).toFixed(2));
+}
 
-  const ps = getRegularPitcherStats(player);
+function estimatePitcherWarFromStats(ps: PitcherStats): number {
   const outs = ps.outs ?? 0;
   if (outs <= 0) return 0;
   const ip = outs / 3;
@@ -593,6 +592,23 @@ export function estimatePlayerSeasonWar(player: Player): number {
   const leverageBonus = isReliever ? sv * 0.045 + hld * 0.032 : 0;
   const war = runsSaved / 9.8 + leverageBonus;
   return Number(Math.max(-1.8, Math.min(9.5, war)).toFixed(2));
+}
+
+/**
+ * 정규시즌 성적 기반 추정 WAR 산출 (정규시즌 1군 기록만 사용 · 투타 겸업 시 투·타 WAR 합산)
+ */
+export function estimatePlayerSeasonWar(player: Player): number {
+  if (player.isTwoWay) {
+    const b = getPlayerSeasonBatterStats(player, false);
+    const ps = getPlayerSeasonPitcherStats(player, false);
+    const batWar = b && (b.PA ?? 0) > 0 ? estimateBatterWarFromStats(player, b) : 0;
+    const pitWar = ps && (ps.outs ?? 0) > 0 ? estimatePitcherWarFromStats(ps) : 0;
+    return Number(Math.max(-2.5, Math.min(13.5, batWar + pitWar)).toFixed(2));
+  }
+  if (player.role === '타자') {
+    return estimateBatterWarFromStats(player, getRegularBatterStats(player));
+  }
+  return estimatePitcherWarFromStats(getRegularPitcherStats(player));
 }
 
 function computeRookieTeamContribution(
@@ -1072,8 +1088,12 @@ export function runMvpPressVote(
       const statScore = computeNormalizedRegularAwardScore(p);
       if (statScore <= 0) return null;
       const war = estimatePlayerSeasonWar(p);
-      const titleLabels =
-        p.role === '타자'
+      const titleLabels = p.isTwoWay
+        ? [
+            ...(titles.battingTitleHolderMap.get(p.id) ?? []),
+            ...(titles.pitchingTitleHolderMap.get(p.id) ?? []),
+          ]
+        : p.role === '타자'
           ? titles.battingTitleHolderMap.get(p.id) ?? []
           : titles.pitchingTitleHolderMap.get(p.id) ?? [];
       const titleBonus =
@@ -1265,6 +1285,17 @@ export function computeLiveMvpRace(career: CareerSave, limit = 10): LiveAwardCan
  * 투수·타자 공통 0~100 정규시즌 평가점수 (직접 비교 가능)
  */
 export function computeNormalizedRegularAwardScore(player: Player): number {
+  if (player.isTwoWay) {
+    const pitScore = computeNormalizedPitcherScore(player);
+    const batScore = computeNormalizedBatterScore(player);
+    if (pitScore > 0 && batScore > 0) {
+      // 투타 겸업 동시 활약 시 주 지표 + 보조 지표 가산 (100점 상한)
+      const hi = Math.max(pitScore, batScore);
+      const lo = Math.min(pitScore, batScore);
+      return Number(Math.min(100, hi + lo * 0.35).toFixed(1));
+    }
+    return Math.max(pitScore, batScore);
+  }
   return player.role === '투수'
     ? computeNormalizedPitcherScore(player)
     : computeNormalizedBatterScore(player);
@@ -1413,14 +1444,15 @@ export function checkGoldenGloveEligibility(
   if (slotType === 'DH') {
     const b = getRegularBatterStats(player);
     const pa = b.PA ?? 0;
-    if (player.position === 'DH' && pa >= KBO_2026_AWARDS_RULES.DH_MIN_PA) {
+    const isDhEligiblePlayer = player.position === 'DH' || Boolean(player.isTwoWay);
+    if (isDhEligiblePlayer && pa >= KBO_2026_AWARDS_RULES.DH_MIN_PA) {
       return {
         eligible: true,
         reason: `DH 297타석 기준 충족 (${pa}타석)`,
         isTitleHolderException: false,
       };
     }
-    if (player.position === 'DH' && hasTitle) {
+    if (isDhEligiblePlayer && hasTitle) {
       return {
         eligible: true,
         reason: `공식 타이틀홀더 예외 (${titleHolderLabels.join('·')})`,
@@ -1526,8 +1558,12 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
       p.rosterTier !== '제외후보' &&
       p.rosterTier !== 'FA'
   );
-  const allBatters = activeKboPlayers.filter((p) => p.role === '타자');
-  const allPitchers = activeKboPlayers.filter((p) => p.role === '투수');
+  const allBatters = activeKboPlayers.filter(
+    (p) => p.role === '타자' || (p.isTwoWay && (getPlayerSeasonBatterStats(p, false)?.PA ?? 0) > 0)
+  );
+  const allPitchers = activeKboPlayers.filter(
+    (p) => p.role === '투수' || (p.isTwoWay && (getPlayerSeasonPitcherStats(p, false)?.outs ?? 0) > 0)
+  );
 
   // 1. 공식 개인 타이틀 산출 (타이틀홀더 예외 판정에 선행 사용)
   const { battingTitles, pitchingTitles, battingTitleHolderMap, pitchingTitleHolderMap } =
@@ -1583,6 +1619,8 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
     const pool = slot.slotType === 'P' ? allPitchers : allBatters;
     const posPool = pool.filter((p) => {
       if (slot.slotKey.startsWith('OF') && usedOutfielders.has(p.id)) return false;
+      if (slot.slotType === 'DH' && p.isTwoWay) return true;
+      if (slot.slotType === 'P' && p.isTwoWay) return true;
       return slot.posList.includes(p.position);
     });
 

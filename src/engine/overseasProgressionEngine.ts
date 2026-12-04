@@ -1067,8 +1067,14 @@ export function processBiweeklyOverseasProgressionInPlace(
     if (ov.militaryStatus === '복무중') continue;
 
     // 방출대기/FA 선수의 해외 재계약 검토
+    // 단, KBO 복귀를 위해 유예기간 내 국내 병역 의무를 마친(또는 드래프트 신청 완료) 해외 직행 선수는 KBO 신인 드래프트 대기 유지
     if (ov.league === 'FA/방출' || ov.status === '방출대기') {
-      if (ov.ability >= 71 && ov.age <= 34 && rng.next() < 0.14) {
+      const committedToKboDraft =
+        ov.originCategory === '아마추어직행' &&
+        (Boolean(ov.militaryServiceEndDate) ||
+          ov.militaryStatus === '군필' ||
+          Boolean(ov.draftApplication?.approved));
+      if (!committedToKboDraft && ov.ability >= 71 && ov.age <= 34 && rng.next() < 0.14) {
         const newClub = rng.pick(MLB_30_CLUBS_SEED).clubName;
         const init = determineInitialOverseasLeague({
           originCategory: ov.originCategory,

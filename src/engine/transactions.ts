@@ -7271,6 +7271,7 @@ export function releaseExpiredFaPlayersToMarket(
             pl.teamId === tid &&
             pl.role === '타자' &&
             (pl.rosterTier === '1군' || pl.rosterTier === '2군') &&
+            !isMilitaryServing(pl.militaryStatus) &&
             !ts.lineupOrder.includes(pl.id)
         )
         .sort((a, b) => (a.rosterTier === '1군' ? 0 : 1) - (b.rosterTier === '1군' ? 0 : 1) || b.ability - a.ability);
@@ -7279,8 +7280,10 @@ export function releaseExpiredFaPlayersToMarket(
         f.rosterTier = '1군';
         f.gameDayActive = true;
         ts.lineupOrder.push(f.id);
+        ts.lineupPositions[f.id] = f.position;
         ts.benchOrder = ts.benchOrder.filter((id) => id !== f.id);
       }
+      reconcileTeamLineupPositionsInPlace(career, tid);
     }
   }
 
