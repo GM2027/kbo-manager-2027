@@ -4727,6 +4727,41 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/LT/배종윤.png",
     "teamFolder": "LT"
+  },
+  "KBO-PL-670018": {
+    "url": "/portraits/kbo/NC/고준휘.png?v=2027nc2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/NC/고준휘.png",
+    "teamFolder": "NC"
+  },
+  "KBO-PL-626175": {
+    "url": "/portraits/kbo/NC/박보승.png?v=2027nc2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/NC/박보승.png",
+    "teamFolder": "NC"
+  },
+  "KBO-PL-268358": {
+    "url": "/portraits/kbo/NC/우주로.png?v=2027nc2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/NC/우주로.png",
+    "teamFolder": "NC"
+  },
+  "KBO-PL-109119": {
+    "url": "/portraits/kbo/NC/임준원.png?v=2027nc2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/NC/임준원.png",
+    "teamFolder": "NC"
+  },
+  "KBO-PL-126472": {
+    "url": "/portraits/kbo/NC/황성현.png?v=2027nc2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/NC/황성현.png",
+    "teamFolder": "NC"
   }
 };
 
@@ -5977,5 +6012,11 @@ export const KBO_OFFICIAL_ID_TO_PORTRAIT_PID: Record<string, string> = {
   "D2027-038": "KBO-PL-872496",
   "2026-SSG-49": "KBO-PL-912607",
   "v15-0152": "KBO-PL-416161",
-  "D2027-014": "KBO-PL-721235"
+  "D2027-014": "KBO-PL-721235",
+  "2026-NC-49": "KBO-PL-670018",
+  "56949": "KBO-PL-670018",
+  "D2027-006": "KBO-PL-626175",
+  "D2027-016": "KBO-PL-268358",
+  "D2027-026": "KBO-PL-109119",
+  "D2027-027": "KBO-PL-126472"
 };
