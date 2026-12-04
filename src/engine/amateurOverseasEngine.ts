@@ -105,10 +105,23 @@ function generateVirtualAmateurProspect(
   const schools = schoolType === '고교' ? KOREAN_HIGH_SCHOOLS : KOREAN_UNIVERSITIES;
   let name = `${rng.pick(VIRTUAL_LAST_NAMES)}${rng.pick(VIRTUAL_FIRST_NAMES)}`;
   let schoolName = preferredSchoolName ?? rng.pick(schools);
-  const targetAge = schoolType === '고교' ? 16 + grade : 19 + grade;
-  const birthYear = season - targetAge;
-  const birthDate = generateVirtualBirthDate(rng, birthYear);
-  const age = calculateKoreanFullAge(birthDate, getCareerCurrentIsoDate(career)) ?? targetAge;
+  let birthYear: number;
+  let birthDate: string;
+  if (schoolType === '고교') {
+    // 고교 학년별 현실 출생구간(4~12월 또는 익년 1~3월) — 고3 드래프트 시 항상 만 18~19세 보장
+    const isEarlyYear = rng.next() < 0.25;
+    birthYear = isEarlyYear ? season - (15 + grade) : season - (16 + grade);
+    const month = isEarlyYear ? rng.int(1, 3) : rng.int(4, 12);
+    const maxDay = month === 2 ? 28 : [4, 6, 9, 11].includes(month) ? 30 : 31;
+    const day = rng.int(1, Math.min(maxDay, isEarlyYear && month === 3 ? 20 : maxDay));
+    birthDate = `${birthYear}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  } else {
+    const targetAge = 19 + grade;
+    birthYear = season - targetAge;
+    birthDate = generateVirtualBirthDate(rng, birthYear);
+  }
+  const fallbackAge = schoolType === '고교' ? 15 + grade : 19 + grade;
+  const age = calculateKoreanFullAge(birthDate, getCareerCurrentIsoDate(career)) ?? fallbackAge;
 
   // Avoid exact same (name, birthYear, school) duplicate while allowing legitimate namesakes
   let guard = 0;
@@ -228,7 +241,9 @@ function recomputeProjectedDraftRanksInPlace(state: AmateurAndOverseasState, sea
         p.careerPath !== '해외프로계약' &&
         p.careerPath !== '은퇴' &&
         !p.draftedToTeamId &&
-        (p.draftEligibleSeason <= season || p.isEarlyDraftEligible)
+        (p.schoolType === '고교'
+          ? p.grade >= 3
+          : p.draftEligibleSeason <= season || p.isEarlyDraftEligible)
     )
     .sort((a, b) => {
       const scoreA = a.potential * 0.62 + a.ability * 0.38 + (a.fastballKmh ? (a.fastballKmh - 144) * 0.4 : 0);
@@ -1601,7 +1616,9 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
         p.careerPath !== '해외프로계약' &&
         p.careerPath !== '은퇴' &&
         !p.draftedToTeamId &&
-        (p.draftEligibleSeason <= season || p.isEarlyDraftEligible)
+        (p.schoolType === '고교'
+          ? p.grade >= 3
+          : p.draftEligibleSeason <= season || p.isEarlyDraftEligible)
     )
     .sort((a, b) => a.projectedDraftRank - b.projectedDraftRank);
 
@@ -1630,8 +1647,9 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
       id: nextId++,
       permanentId: p.permanentId,
       birthYear: p.birthYear,
+      birthDate: p.birthDate,
       name: p.name,
-      age: p.age,
+      age: p.schoolType === '고교' ? Math.max(18, p.age) : p.age,
       originType: p.schoolType === '고교' ? '고졸' : '대학',
       school: p.schoolName,
       role: p.role,

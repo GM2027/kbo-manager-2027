@@ -285,11 +285,10 @@ export function generate150DraftCandidates(
         : '독립리그';
 
     // 현실적인 신인 나이 다양화: 고졸(18~19), 대학 얼리/졸업(20~24), 독립리그(21~26)
+    // 고졸은 반드시 고교 졸업 예정자(만 18~19세)로만 출전, 대학/독립리그는 기존 분포 유지
     const age =
       originType === '고졸'
-        ? rng.next() < 0.22
-          ? 18
-          : 19
+        ? 19
         : originType === '대학'
         ? rng.next() < 0.25
           ? rng.int(20, 21) // 얼리 드래프트
@@ -420,9 +419,23 @@ export function generate150DraftCandidates(
         : undefined;
 
     // 가상 신인 전용 생년월일 생성 로직 (실제 신인 DB 로더 v18Importer와 완전 분리)
-    const birthYear = draftSeason - age;
-    const birthDate = generateVirtualBirthDate(rng, birthYear);
-    const resolvedAge = calculateKoreanFullAge(birthDate, `${draftSeason}-01-01`) ?? age;
+    // 고졸은 드래프트 당해(draftSeason-1) 개막~지명일에도 항상 만 18~19세가 되도록 학년 출생구간(4월~익년 3월)에 배치
+    let birthYear: number;
+    let birthDate: string;
+    let resolvedAge: number;
+    if (originType === '고졸') {
+      const isEarlyYear = rng.next() < 0.25; // 1~3월생 (draftSeason - 19년생) vs 4~12월생 (draftSeason - 20년생)
+      birthYear = isEarlyYear ? draftSeason - 19 : draftSeason - 20;
+      const month = isEarlyYear ? rng.int(1, 3) : rng.int(4, 12);
+      const maxDay = month === 2 ? 28 : [4, 6, 9, 11].includes(month) ? 30 : 31;
+      const day = rng.int(1, Math.min(maxDay, isEarlyYear && month === 3 ? 20 : maxDay));
+      birthDate = `${birthYear}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      resolvedAge = calculateKoreanFullAge(birthDate, `${draftSeason - 1}-09-15`) ?? 18;
+    } else {
+      birthYear = draftSeason - age;
+      birthDate = generateVirtualBirthDate(rng, birthYear);
+      resolvedAge = calculateKoreanFullAge(birthDate, `${draftSeason}-01-01`) ?? age;
+    }
 
     candidates.push({
       id,

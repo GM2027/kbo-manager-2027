@@ -882,8 +882,37 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     }
   }
 
-  // 기존 세이브 신인 드래프트 후보의 투수/타자 특성 오배정(예: 투수 '대형 거포 잠재', 타자 '구위 급상승형') 자동 보정
+  // 기존 세이브 신인 드래프트 후보 보정:
+  // 1) 투수/타자 특성 오배정 자동 보정
+  // 2) 미완료 드래프트에 혼입된 고교 1~2학년(16~17세) 제외 및 고졸 만 18~19세 보정 (대학생은 그대로 유지)
   if (career.draftState?.candidates) {
+    if (!career.draftState.completed) {
+      const draftSeason = career.draftState.season || career.season + 1;
+      career.draftState.candidates = career.draftState.candidates.filter((c) => {
+        if (c.draftedBy) return true;
+        if (
+          c.originType === '고졸' &&
+          c.amateurSummary &&
+          (c.amateurSummary.includes('1학년') || c.amateurSummary.includes('2학년'))
+        ) {
+          return false;
+        }
+        return true;
+      });
+      for (const c of career.draftState.candidates) {
+        if (c.draftedBy) continue;
+        if (c.originType === '고졸' && c.age < 18) {
+          const h = stableHash(`${c.id}-${c.name}-hsage`);
+          const isEarly = h % 4 === 0;
+          const fixedYear = isEarly ? draftSeason - 19 : draftSeason - 20;
+          const month = isEarly ? (h % 3) + 1 : (h % 9) + 4;
+          const day = (h % 20) + 1;
+          c.birthYear = fixedYear;
+          c.birthDate = `${fixedYear}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          c.age = isEarly ? 18 : 19;
+        }
+      }
+    }
     for (const c of career.draftState.candidates) {
       if (!c.hiddenTrait) continue;
       if (c.role === '투수') {
