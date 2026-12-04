@@ -67,7 +67,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "WO"
   },
   "KBO-PL-102584": {
-    "url": "/portraits/kbo/SS/최원태.png",
+    "url": "/portraits/kbo/SS/최원태.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/최원태.png",
@@ -95,7 +95,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "HH"
   },
   "KBO-PL-105932": {
-    "url": "/portraits/kbo/SS/전병우.png",
+    "url": "/portraits/kbo/SS/전병우.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/전병우.png",
@@ -221,7 +221,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "OB"
   },
   "KBO-PL-129324": {
-    "url": "/portraits/kbo/SS/김민훈.png",
+    "url": "/portraits/kbo/SS/김민훈.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김민훈.png",
@@ -284,7 +284,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LG"
   },
   "KBO-PL-138435": {
-    "url": "/portraits/kbo/SS/이호성.png",
+    "url": "/portraits/kbo/SS/이호성.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이호성.png",
@@ -403,7 +403,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KIA"
   },
   "KBO-PL-156423": {
-    "url": "/portraits/kbo/SS/양우현.png",
+    "url": "/portraits/kbo/SS/양우현.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/양우현.png",
@@ -550,7 +550,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "SSG"
   },
   "KBO-PL-188285": {
-    "url": "/portraits/kbo/SS/김태훈(타).png",
+    "url": "/portraits/kbo/SS/김태훈(타).png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김태훈(타).png",
@@ -571,7 +571,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "HH"
   },
   "KBO-PL-194395": {
-    "url": "/portraits/kbo/SS/백정현.png",
+    "url": "/portraits/kbo/SS/백정현.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/백정현.png",
@@ -620,7 +620,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "WO"
   },
   "KBO-PL-205145": {
-    "url": "/portraits/kbo/SS/박세혁.png",
+    "url": "/portraits/kbo/SS/박세혁.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/박세혁.png",
@@ -704,7 +704,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "HH"
   },
   "KBO-PL-222017": {
-    "url": "/portraits/kbo/SS/최지광.png",
+    "url": "/portraits/kbo/SS/최지광.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/최지광.png",
@@ -739,7 +739,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KT"
   },
   "KBO-PL-228561": {
-    "url": "/portraits/kbo/SS/임기영.png",
+    "url": "/portraits/kbo/SS/임기영.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/임기영.png",
@@ -774,14 +774,14 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LT"
   },
   "KBO-PL-235172": {
-    "url": "/portraits/kbo/SS/김헌곤.png",
+    "url": "/portraits/kbo/SS/김헌곤.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김헌곤.png",
     "teamFolder": "SS"
   },
   "KBO-PL-236101": {
-    "url": "/portraits/kbo/SS/이재현.png",
+    "url": "/portraits/kbo/SS/이재현.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이재현.png",
@@ -795,7 +795,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "WO"
   },
   "KBO-PL-241076": {
-    "url": "/portraits/kbo/SS/양현.png",
+    "url": "/portraits/kbo/SS/양현.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/양현.png",
@@ -830,7 +830,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "OB"
   },
   "KBO-PL-247257": {
-    "url": "/portraits/kbo/SS/이재익.png",
+    "url": "/portraits/kbo/SS/이재익.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이재익.png",
@@ -1019,7 +1019,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "SSG"
   },
   "KBO-PL-290425": {
-    "url": "/portraits/kbo/SS/미야지.png",
+    "url": "/portraits/kbo/SS/미야지.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/미야지.png",
@@ -1250,7 +1250,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LT"
   },
   "KBO-PL-337194": {
-    "url": "/portraits/kbo/SS/류지혁.png",
+    "url": "/portraits/kbo/SS/류지혁.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/류지혁.png",
@@ -1278,7 +1278,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "NC"
   },
   "KBO-PL-338742": {
-    "url": "/portraits/kbo/SS/차승준.png",
+    "url": "/portraits/kbo/SS/차승준.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/차승준.png",
@@ -1376,7 +1376,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "NC"
   },
   "KBO-PL-362327": {
-    "url": "/portraits/kbo/SS/홍원표.png",
+    "url": "/portraits/kbo/SS/홍원표.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/홍원표.png",
@@ -1432,7 +1432,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "HH"
   },
   "KBO-PL-378938": {
-    "url": "/portraits/kbo/SS/김성경.png",
+    "url": "/portraits/kbo/SS/김성경.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김성경.png",
@@ -1446,7 +1446,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "OB"
   },
   "KBO-PL-381851": {
-    "url": "/portraits/kbo/SS/육선엽.png",
+    "url": "/portraits/kbo/SS/육선엽.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/육선엽.png",
@@ -1467,7 +1467,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LT"
   },
   "KBO-PL-385900": {
-    "url": "/portraits/kbo/SS/김대호.png",
+    "url": "/portraits/kbo/SS/김대호.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김대호.png",
@@ -1488,7 +1488,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LT"
   },
   "KBO-PL-396829": {
-    "url": "/portraits/kbo/SS/김도환.png",
+    "url": "/portraits/kbo/SS/김도환.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김도환.png",
@@ -1544,7 +1544,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LG"
   },
   "KBO-PL-408371": {
-    "url": "/portraits/kbo/SS/김태훈(투).png",
+    "url": "/portraits/kbo/SS/김태훈(투).png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김태훈(투).png",
@@ -1558,7 +1558,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KIA"
   },
   "KBO-PL-412046": {
-    "url": "/portraits/kbo/SS/김무신.png",
+    "url": "/portraits/kbo/SS/김무신.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김무신.png",
@@ -1670,7 +1670,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KT"
   },
   "KBO-PL-430922": {
-    "url": "/portraits/kbo/SS/배찬승.png",
+    "url": "/portraits/kbo/SS/배찬승.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/배찬승.png",
@@ -1747,7 +1747,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "SSG"
   },
   "KBO-PL-446345": {
-    "url": "/portraits/kbo/SS/이해승.png",
+    "url": "/portraits/kbo/SS/이해승.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이해승.png",
@@ -1768,7 +1768,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LG"
   },
   "KBO-PL-447970": {
-    "url": "/portraits/kbo/SS/이승현(좌).png",
+    "url": "/portraits/kbo/SS/이승현(좌).png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이승현(좌).png",
@@ -1817,7 +1817,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KT"
   },
   "KBO-PL-453856": {
-    "url": "/portraits/kbo/SS/양도근.png",
+    "url": "/portraits/kbo/SS/양도근.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/양도근.png",
@@ -1831,7 +1831,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "NC"
   },
   "KBO-PL-456813": {
-    "url": "/portraits/kbo/SS/김재상.png",
+    "url": "/portraits/kbo/SS/김재상.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김재상.png",
@@ -1929,7 +1929,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LT"
   },
   "KBO-PL-481580": {
-    "url": "/portraits/kbo/SS/최하늘.png",
+    "url": "/portraits/kbo/SS/최하늘.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/최하늘.png",
@@ -1964,7 +1964,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "WO"
   },
   "KBO-PL-491252": {
-    "url": "/portraits/kbo/SS/원태인.png",
+    "url": "/portraits/kbo/SS/원태인.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/원태인.png",
@@ -2013,7 +2013,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "NC"
   },
   "KBO-PL-499766": {
-    "url": "/portraits/kbo/SS/강민호.png",
+    "url": "/portraits/kbo/SS/강민호.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/강민호.png",
@@ -2104,7 +2104,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KIA"
   },
   "KBO-PL-516571": {
-    "url": "/portraits/kbo/SS/박용재.png",
+    "url": "/portraits/kbo/SS/박용재.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/박용재.png",
@@ -2181,7 +2181,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "NC"
   },
   "KBO-PL-527867": {
-    "url": "/portraits/kbo/SS/심재훈.png",
+    "url": "/portraits/kbo/SS/심재훈.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/심재훈.png",
@@ -2237,7 +2237,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KIA"
   },
   "KBO-PL-537232": {
-    "url": "/portraits/kbo/SS/김현준.png",
+    "url": "/portraits/kbo/SS/김현준.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김현준.png",
@@ -2251,7 +2251,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "OB"
   },
   "KBO-PL-540694": {
-    "url": "/portraits/kbo/SS/윤정빈.png",
+    "url": "/portraits/kbo/SS/윤정빈.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/윤정빈.png",
@@ -2272,7 +2272,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "OB"
   },
   "KBO-PL-541918": {
-    "url": "/portraits/kbo/SS/매닝.png",
+    "url": "/portraits/kbo/SS/매닝.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/매닝.png",
@@ -2286,7 +2286,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LT"
   },
   "KBO-PL-550120": {
-    "url": "/portraits/kbo/SS/이성규.png",
+    "url": "/portraits/kbo/SS/이성규.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이성규.png",
@@ -2307,7 +2307,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "OB"
   },
   "KBO-PL-555042": {
-    "url": "/portraits/kbo/SS/이병헌.png",
+    "url": "/portraits/kbo/SS/이병헌.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이병헌.png",
@@ -2391,7 +2391,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KIA"
   },
   "KBO-PL-569353": {
-    "url": "/portraits/kbo/SS/구자욱.png",
+    "url": "/portraits/kbo/SS/구자욱.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/구자욱.png",
@@ -2461,7 +2461,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LG"
   },
   "KBO-PL-582896": {
-    "url": "/portraits/kbo/SS/후라도.png",
+    "url": "/portraits/kbo/SS/후라도.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/후라도.png",
@@ -2503,7 +2503,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KT"
   },
   "KBO-PL-590045": {
-    "url": "/portraits/kbo/SS/박진우.png",
+    "url": "/portraits/kbo/SS/박진우.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/박진우.png",
@@ -2608,7 +2608,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LT"
   },
   "KBO-PL-617420": {
-    "url": "/portraits/kbo/SS/최형우.png",
+    "url": "/portraits/kbo/SS/최형우.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/최형우.png",
@@ -2636,7 +2636,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "HH"
   },
   "KBO-PL-624533": {
-    "url": "/portraits/kbo/SS/김상호.png",
+    "url": "/portraits/kbo/SS/김상호.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김상호.png",
@@ -2776,7 +2776,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "WO"
   },
   "KBO-PL-646999": {
-    "url": "/portraits/kbo/SS/함수호.png",
+    "url": "/portraits/kbo/SS/함수호.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/함수호.png",
@@ -2839,7 +2839,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LG"
   },
   "KBO-PL-661995": {
-    "url": "/portraits/kbo/SS/김지찬.png",
+    "url": "/portraits/kbo/SS/김지찬.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김지찬.png",
@@ -2972,7 +2972,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KIA"
   },
   "KBO-PL-689222": {
-    "url": "/portraits/kbo/SS/장승현.png",
+    "url": "/portraits/kbo/SS/장승현.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/장승현.png",
@@ -3021,7 +3021,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "WO"
   },
   "KBO-PL-695746": {
-    "url": "/portraits/kbo/SS/김재혁.png",
+    "url": "/portraits/kbo/SS/김재혁.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김재혁.png",
@@ -3105,7 +3105,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "OB"
   },
   "KBO-PL-719795": {
-    "url": "/portraits/kbo/SS/박승규.png",
+    "url": "/portraits/kbo/SS/박승규.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/박승규.png",
@@ -3126,7 +3126,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LG"
   },
   "KBO-PL-721587": {
-    "url": "/portraits/kbo/SS/박계범.png",
+    "url": "/portraits/kbo/SS/박계범.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/박계범.png",
@@ -3371,7 +3371,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KT"
   },
   "KBO-PL-789058": {
-    "url": "/portraits/kbo/SS/이창용.png",
+    "url": "/portraits/kbo/SS/이창용.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이창용.png",
@@ -3476,14 +3476,14 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LT"
   },
   "KBO-PL-818350": {
-    "url": "/portraits/kbo/SS/김성윤.png",
+    "url": "/portraits/kbo/SS/김성윤.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김성윤.png",
     "teamFolder": "SS"
   },
   "KBO-PL-819888": {
-    "url": "/portraits/kbo/SS/양창섭.png",
+    "url": "/portraits/kbo/SS/양창섭.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/양창섭.png",
@@ -3504,14 +3504,14 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KT"
   },
   "KBO-PL-824529": {
-    "url": "/portraits/kbo/SS/김영웅.png",
+    "url": "/portraits/kbo/SS/김영웅.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김영웅.png",
     "teamFolder": "SS"
   },
   "KBO-PL-825106": {
-    "url": "/portraits/kbo/SS/정민성.png",
+    "url": "/portraits/kbo/SS/정민성.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/정민성.png",
@@ -3525,7 +3525,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LG"
   },
   "KBO-PL-826358": {
-    "url": "/portraits/kbo/SS/황동재.png",
+    "url": "/portraits/kbo/SS/황동재.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/황동재.png",
@@ -3609,7 +3609,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "SSG"
   },
   "KBO-PL-851640": {
-    "url": "/portraits/kbo/SS/홍현빈.png",
+    "url": "/portraits/kbo/SS/홍현빈.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/홍현빈.png",
@@ -3658,7 +3658,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "OB"
   },
   "KBO-PL-858697": {
-    "url": "/portraits/kbo/SS/장찬희.png",
+    "url": "/portraits/kbo/SS/장찬희.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/장찬희.png",
@@ -3693,7 +3693,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LG"
   },
   "KBO-PL-862158": {
-    "url": "/portraits/kbo/SS/이승민.png",
+    "url": "/portraits/kbo/SS/이승민.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이승민.png",
@@ -3896,7 +3896,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LG"
   },
   "KBO-PL-902748": {
-    "url": "/portraits/kbo/SS/정재훈.png",
+    "url": "/portraits/kbo/SS/정재훈.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/정재훈.png",
@@ -3910,14 +3910,14 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KIA"
   },
   "KBO-PL-903938": {
-    "url": "/portraits/kbo/SS/김재윤.png",
+    "url": "/portraits/kbo/SS/김재윤.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김재윤.png",
     "teamFolder": "SS"
   },
   "KBO-PL-905286": {
-    "url": "/portraits/kbo/SS/디아즈.png",
+    "url": "/portraits/kbo/SS/디아즈.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/디아즈.png",
@@ -3987,7 +3987,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KT"
   },
   "KBO-PL-917467": {
-    "url": "/portraits/kbo/SS/이승현(우).png",
+    "url": "/portraits/kbo/SS/이승현(우).png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이승현(우).png",
@@ -4155,7 +4155,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "NC"
   },
   "KBO-PL-953151": {
-    "url": "/portraits/kbo/SS/김재성.png",
+    "url": "/portraits/kbo/SS/김재성.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/김재성.png",
@@ -4253,7 +4253,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "WO"
   },
   "KBO-PL-977640": {
-    "url": "/portraits/kbo/SS/이재희.png",
+    "url": "/portraits/kbo/SS/이재희.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이재희.png",
@@ -4288,7 +4288,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KT"
   },
   "KBO-PL-996728": {
-    "url": "/portraits/kbo/SS/이호범.png",
+    "url": "/portraits/kbo/SS/이호범.png?v=2027ss2",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SS/이호범.png",
@@ -4335,6 +4335,41 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/HH/이상혁.png",
     "teamFolder": "HH"
+  },
+  "KBO-PL-912798": {
+    "url": "/portraits/kbo/SS/임영주.png?v=2027ss2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SS/임영주.png",
+    "teamFolder": "SS"
+  },
+  "KBO-PL-562208": {
+    "url": "/portraits/kbo/SS/차유주.png?v=2027ss2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SS/차유주.png",
+    "teamFolder": "SS"
+  },
+  "KBO-PL-571774": {
+    "url": "/portraits/kbo/SS/황우영.png?v=2027ss2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SS/황우영.png",
+    "teamFolder": "SS"
+  },
+  "KBO-PL-607536": {
+    "url": "/portraits/kbo/SS/원상윤.png?v=2027ss2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SS/원상윤.png",
+    "teamFolder": "SS"
+  },
+  "KBO-PL-533260": {
+    "url": "/portraits/kbo/SS/김다운.png?v=2027ss2",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SS/김다운.png",
+    "teamFolder": "SS"
   }
 };
 
@@ -5495,5 +5530,11 @@ export const KBO_OFFICIAL_ID_TO_PORTRAIT_PID: Record<string, string> = {
   "2026-HH-37": "KBO-PL-486640",
   "한화-이원석": "KBO-PL-486640",
   "sangmu-real-한화-4": "KBO-PL-270990",
-  "한화-이상혁": "KBO-PL-270990"
+  "한화-이상혁": "KBO-PL-270990",
+  "D2027-017": "KBO-PL-912798",
+  "D2027-047": "KBO-PL-562208",
+  "D2027-067": "KBO-PL-571774",
+  "D2027-077": "KBO-PL-607536",
+  "D2027-087": "KBO-PL-533260",
+  "sangmu-real-삼성-18": "KBO-PL-447970"
 };
