@@ -5,6 +5,7 @@ import { REAL_KBO_BATTER_PROFILES, REAL_KBO_PITCHER_PROFILES } from '../data/kbo
 import {
   getLiveCareerStats,
   lookupRealKboPitcherHandedness,
+  lookupRealKboPlayerTrait,
   REAL_KBO_BATTER_HANDEDNESS,
   REAL_KBO_RETIRED_NUMBERS,
 } from '../data/playerMetadata';
@@ -556,6 +557,8 @@ export function buildBattingProfile(p: Player): BattingProfile {
 }
 
 export function buildHiddenTrait(p: Player): HiddenTrait {
+  const realTrait = lookupRealKboPlayerTrait(p);
+  if (realTrait) return realTrait.hiddenTrait;
   const h = stableHash(`${p.id}-${p.name}-trait`);
   if ((p.injuryHistoryCount ?? 0) >= 2) return '유리몸';
   if (p.role === '투수') {
@@ -880,6 +883,10 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     }
     if (!p.hiddenTrait || !isValidHiddenTraitForRole(p.role, p.hiddenTrait)) {
       p.hiddenTrait = buildHiddenTrait(p);
+    }
+    const realTraitSpec = lookupRealKboPlayerTrait(p);
+    if (realTraitSpec?.growthCurveProfile && !p.growthCurveProfile) {
+      p.growthCurveProfile = realTraitSpec.growthCurveProfile;
     }
     if (!p.agent) {
       p.agent = buildPlayerAgent(p);

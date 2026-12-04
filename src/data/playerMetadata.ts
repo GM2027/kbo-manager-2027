@@ -4,10 +4,12 @@ import {
   CareerBatterStats,
   CareerPitcherStats,
   CareerSave,
+  HiddenTrait,
   PitcherStats,
   Player,
   PlayerAcquisitionInfo,
   PlayerContract,
+  PlayerGrowthCurveProfile,
   Position,
   TeamId,
   V18SeasonStatRecord,
@@ -1808,6 +1810,30 @@ export const REAL_KBO_BATTER_HANDEDNESS: Record<
   김하성: { throws: 'R', bats: 'R' },
   김혜성: { throws: 'R', bats: 'L' },
   배지환: { throws: 'R', bats: 'L' },
+  // 2026~2027 신인·2군·육성·상무 주요 타자 투타 보강
+  김지석: { throws: 'R', bats: 'L' },
+  양현종: { throws: 'R', bats: 'L' },
+  김요셉: { throws: 'R', bats: 'L' },
+  최윤석: { throws: 'R', bats: 'L' },
+  김민준: { throws: 'R', bats: 'R' },
+  최재영: { throws: 'R', bats: 'R' },
+  김지우: { throws: 'R', bats: 'R' },
+  설재민: { throws: 'R', bats: 'R' },
+  김주오: { throws: 'R', bats: 'R' },
+  박보승: { throws: 'R', bats: 'R' },
+  우주로: { throws: 'R', bats: 'R' },
+  황성현: { throws: 'R', bats: 'R' },
+  김건: { throws: 'R', bats: 'R' },
+  허윤: { throws: 'R', bats: 'L' },
+  오서진: { throws: 'R', bats: 'R' },
+  이강민: { throws: 'R', bats: 'R' },
+  이용현: { throws: 'R', bats: 'L' },
+  김한홀: { throws: 'L', bats: 'L' },
+  이태경: { throws: 'R', bats: 'R' },
+  배종윤: { throws: 'L', bats: 'L' },
+  강민균: { throws: 'R', bats: 'R' },
+  최우준: { throws: 'R', bats: 'R' },
+  김규민: { throws: 'R', bats: 'R' },
 };
 
 /**
@@ -2139,7 +2165,199 @@ export const REAL_KBO_PITCHER_HANDEDNESS: Record<
   박주성: { throws: 'R', delivery: '우투' },
   김동규: { throws: 'R', delivery: '우투' },
   김연주: { throws: 'R', delivery: '우투' },
+  // 2026~2027 신인·2군·육성·상무 주요 투수 투구손·팔각도 보강
+  이영재: { throws: 'L', delivery: '좌투' },
+  박성빈: { throws: 'R', delivery: '우투' },
+  박근서: { throws: 'L', delivery: '좌투' },
+  신동건: { throws: 'R', delivery: '우투' },
+  이승원: { throws: 'L', delivery: '좌투' },
+  윤예성: { throws: 'R', delivery: '우투' },
+  김민훈: { throws: 'R', delivery: '우투' },
+  이윤성: { throws: 'R', delivery: '우투' },
+  곽병진: { throws: 'R', delivery: '우투' },
+  이성원: { throws: 'R', delivery: '우투' },
+  서준오: { throws: 'R', delivery: '우투' },
+  최주형: { throws: 'R', delivery: '우투' },
+  정재훈: { throws: 'R', delivery: '우투' },
+  김성경: { throws: 'L', delivery: '좌투' },
+  박주혁: { throws: 'R', delivery: '우투' },
+  김서준: { throws: 'L', delivery: '좌투' },
+  김민주: { throws: 'R', delivery: '우투' },
+  임영주: { throws: 'L', delivery: '좌투' },
+  곽도현: { throws: 'L', delivery: '좌투' },
+  용석민: { throws: 'L', delivery: '좌투' },
+  임호윤: { throws: 'R', delivery: '우투' },
+  이현민: { throws: 'R', delivery: '우투' },
+  김지율: { throws: 'R', delivery: '우투' },
+  임준원: { throws: 'R', delivery: '우투' },
+  손힘찬: { throws: 'R', delivery: '우투' },
+  정민성: { throws: 'R', delivery: '우투' },
+  이준우: { throws: 'R', delivery: '우투' },
+  정세영: { throws: 'R', delivery: '우투' },
+  'LG:우강훈': { throws: 'R', delivery: '우사' },
+  'KT:우규민': { throws: 'R', delivery: '우사' },
+  '삼성:임기영': { throws: 'R', delivery: '우사' },
+  'KT:김정운': { throws: 'R', delivery: '우사' },
 };
+
+/**
+ * 실제 KBO 10개 구단 핵심·특색 선수 현실 특성(hiddenTrait) 및 성장곡선 검증 테이블
+ */
+export const REAL_KBO_PLAYER_TRAITS: Record<
+  string,
+  { hiddenTrait: HiddenTrait; growthCurveProfile?: PlayerGrowthCurveProfile }
+> = {
+  // 철강왕 (연속 출장·이닝 이터)
+  박해민: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  레이예스: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  디아즈: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  최형우: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  강민호: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  양현종: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  김현수: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  박성한: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  노경은: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  후라도: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  고영표: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  조동욱: { hiddenTrait: '철강왕' },
+  김진성: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+
+  // 큰경기강세 (포스트시즌·국제대회 강심장)
+  김도영: { hiddenTrait: '큰경기강세', growthCurveProfile: '조기개화' },
+  양의지: { hiddenTrait: '큰경기강세', growthCurveProfile: '철강왕' },
+  최정: { hiddenTrait: '큰경기강세', growthCurveProfile: '철강왕' },
+  안우진: { hiddenTrait: '큰경기강세' },
+  오스틴: { hiddenTrait: '큰경기강세' },
+  네일: { hiddenTrait: '큰경기강세' },
+  박영현: { hiddenTrait: '큰경기강세', growthCurveProfile: '조기개화' },
+  조병현: { hiddenTrait: '큰경기강세', growthCurveProfile: '조기개화' },
+  김택연: { hiddenTrait: '큰경기강세', growthCurveProfile: '조기개화' },
+  곽빈: { hiddenTrait: '큰경기강세' },
+  류현진: { hiddenTrait: '큰경기강세', growthCurveProfile: '철강왕' },
+  노시환: { hiddenTrait: '큰경기강세' },
+  배찬승: { hiddenTrait: '큰경기강세', growthCurveProfile: '조기개화' },
+
+  // 클러치히터 (득점권·결승타 해결사)
+  강백호: { hiddenTrait: '클러치히터' },
+  나성범: { hiddenTrait: '클러치히터' },
+  박건우: { hiddenTrait: '클러치히터' },
+  박민우: { hiddenTrait: '클러치히터' },
+  에레디아: { hiddenTrait: '클러치히터' },
+  힐리어드: { hiddenTrait: '클러치히터' },
+  카스트로: { hiddenTrait: '클러치히터' },
+  데이비슨: { hiddenTrait: '클러치히터' },
+  안현민: { hiddenTrait: '클러치히터', growthCurveProfile: '조기개화' },
+  한동희: { hiddenTrait: '클러치히터' },
+  문보경: { hiddenTrait: '클러치히터' },
+  허인서: { hiddenTrait: '클러치히터', growthCurveProfile: '조기개화' },
+  김주원: { hiddenTrait: '클러치히터' },
+  채은성: { hiddenTrait: '클러치히터' },
+  페라자: { hiddenTrait: '클러치히터' },
+
+  // 멘탈에이스 (위기관리·마무리·에이스 강심장)
+  고우석: { hiddenTrait: '멘탈에이스' },
+  유영찬: { hiddenTrait: '멘탈에이스' },
+  소형준: { hiddenTrait: '멘탈에이스' },
+  전상현: { hiddenTrait: '멘탈에이스' },
+  김재윤: { hiddenTrait: '멘탈에이스' },
+  라일리: { hiddenTrait: '멘탈에이스' },
+  올러: { hiddenTrait: '멘탈에이스' },
+  손주영: { hiddenTrait: '멘탈에이스' },
+  임찬규: { hiddenTrait: '멘탈에이스' },
+  이영하: { hiddenTrait: '멘탈에이스' },
+  성영탁: { hiddenTrait: '멘탈에이스', growthCurveProfile: '조기개화' },
+  최민석: { hiddenTrait: '멘탈에이스', growthCurveProfile: '조기개화' },
+  최준용: { hiddenTrait: '멘탈에이스' },
+  박정민: { hiddenTrait: '멘탈에이스' },
+  이승민: { hiddenTrait: '멘탈에이스' },
+  왕옌청: { hiddenTrait: '멘탈에이스' },
+
+  // 유리몸 (부상 이력 주의)
+  구창모: { hiddenTrait: '유리몸' },
+  엄상백: { hiddenTrait: '유리몸' },
+  김민우: { hiddenTrait: '유리몸' },
+  이주형: { hiddenTrait: '유리몸' },
+  윤영철: { hiddenTrait: '유리몸' },
+  플렉센: { hiddenTrait: '유리몸' },
+  김광현: { hiddenTrait: '유리몸' },
+
+  // 꾸준함 (안정적 컨택·수비·불펜 뎁스)
+  허경민: { hiddenTrait: '꾸준함', growthCurveProfile: '철강왕' },
+  김선빈: { hiddenTrait: '꾸준함', growthCurveProfile: '철강왕' },
+  문성주: { hiddenTrait: '꾸준함' },
+  김성윤: { hiddenTrait: '꾸준함' },
+  신민재: { hiddenTrait: '꾸준함' },
+  박찬호: { hiddenTrait: '꾸준함' },
+  최지훈: { hiddenTrait: '꾸준함' },
+  김지찬: { hiddenTrait: '꾸준함' },
+  구본혁: { hiddenTrait: '꾸준함' },
+  손동현: { hiddenTrait: '꾸준함' },
+  김민: { hiddenTrait: '꾸준함' },
+  류지혁: { hiddenTrait: '꾸준함' },
+  전민재: { hiddenTrait: '꾸준함' },
+  잭로그: { hiddenTrait: '꾸준함' },
+  알칸타라: { hiddenTrait: '꾸준함' },
+  로드리게스: { hiddenTrait: '꾸준함' },
+  톨허스트: { hiddenTrait: '꾸준함' },
+  조상우: { hiddenTrait: '꾸준함' },
+  문승원: { hiddenTrait: '꾸준함' },
+  김정우: { hiddenTrait: '꾸준함' },
+
+  // 분위기메이커 (팀 리더십·에너지)
+  오지환: { hiddenTrait: '분위기메이커' },
+  황성빈: { hiddenTrait: '분위기메이커' },
+  김원중: { hiddenTrait: '분위기메이커' },
+  문현빈: { hiddenTrait: '분위기메이커', growthCurveProfile: '조기개화' },
+  김형준: { hiddenTrait: '분위기메이커' },
+  박준순: { hiddenTrait: '분위기메이커', growthCurveProfile: '조기개화' },
+  심우준: { hiddenTrait: '분위기메이커' },
+  서건창: { hiddenTrait: '분위기메이커' },
+
+  // 슬로우스타터 (기복·후반기 반등형)
+  최원태: { hiddenTrait: '슬로우스타터' },
+  박세웅: { hiddenTrait: '슬로우스타터' },
+  이의리: { hiddenTrait: '슬로우스타터' },
+  김서현: { hiddenTrait: '슬로우스타터' },
+  정우주: { hiddenTrait: '슬로우스타터' },
+  김영웅: { hiddenTrait: '슬로우스타터' },
+  윤동희: { hiddenTrait: '슬로우스타터' },
+  신영우: { hiddenTrait: '슬로우스타터' },
+  문동주: { hiddenTrait: '슬로우스타터' },
+
+  // 좌투킬러 / 우투킬러 (플래툰·매치업 강점)
+  최인호: { hiddenTrait: '좌투킬러' },
+  김태연: { hiddenTrait: '좌투킬러' },
+  'KT:최원준': { hiddenTrait: '좌투킬러' },
+  송찬의: { hiddenTrait: '좌투킬러' },
+  문정빈: { hiddenTrait: '좌투킬러' },
+  이재현: { hiddenTrait: '좌투킬러' },
+  김휘집: { hiddenTrait: '좌투킬러' },
+  나승엽: { hiddenTrait: '우투킬러' },
+  고승민: { hiddenTrait: '우투킬러' },
+  안재석: { hiddenTrait: '우투킬러' },
+  김민석: { hiddenTrait: '우투킬러' },
+  류현인: { hiddenTrait: '우투킬러' },
+  한준수: { hiddenTrait: '우투킬러' },
+  박재현: { hiddenTrait: '우투킬러', growthCurveProfile: '조기개화' },
+  정은원: { hiddenTrait: '우투킬러' },
+  정준재: { hiddenTrait: '우투킬러' },
+  김건희: { hiddenTrait: '우투킬러' },
+};
+
+export function lookupRealKboPlayerTrait(
+  player: Pick<Player, 'name' | 'teamId' | 'role' | 'originType'>
+): { hiddenTrait: HiddenTrait; growthCurveProfile?: PlayerGrowthCurveProfile } | undefined {
+  if (player.originType === 'virtual') return undefined;
+  const spec =
+    REAL_KBO_PLAYER_TRAITS[`${player.teamId}:${player.name}`] ??
+    REAL_KBO_PLAYER_TRAITS[player.name];
+  if (!spec) return undefined;
+  const batterOnly: HiddenTrait[] = ['클러치히터', '좌투킬러', '우투킬러'];
+  const pitcherOnly: HiddenTrait[] = ['멘탈에이스'];
+  if (player.role === '투수' && batterOnly.includes(spec.hiddenTrait)) return undefined;
+  if (player.role === '타자' && pitcherOnly.includes(spec.hiddenTrait)) return undefined;
+  return spec;
+}
 
 export function lookupRealKboPitcherHandedness(
   name: string,

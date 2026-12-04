@@ -1063,6 +1063,8 @@ export function processBiweeklyOverseasProgressionInPlace(
   for (const ov of state.overseasPlayers) {
     ensureOverseasProgressionFieldsInPlace(ov, career.season);
     if (ov.status === '은퇴' || ov.status === 'KBO복귀완료') continue;
+    // 유예기간 중 국내 병역 복무 중인 선수는 해외 구단 재계약·경기 출전 차단
+    if (ov.militaryStatus === '복무중') continue;
 
     // 방출대기/FA 선수의 해외 재계약 검토
     if (ov.league === 'FA/방출' || ov.status === '방출대기') {

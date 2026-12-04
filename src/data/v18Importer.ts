@@ -33,6 +33,7 @@ import {
 } from '../engine/ootpRatingsEngine';
 import { buildVerifiedOverseasBaseline } from './amateurAndOverseasData';
 import {
+  REAL_2026_SANGMU_PHOENIX_ROSTER,
   VERIFIED_SANGMU_BIRTHDATES_BY_KEY,
   VERIFIED_ULSAN_BIRTHDATES_BY_ID,
 } from './specialFuturesRosters';
@@ -47,6 +48,9 @@ import {
   TEAM_IDS,
 } from './kboTeams';
 import {
+  lookupRealKboPitcherHandedness,
+  lookupRealKboPlayerTrait,
+  REAL_KBO_BATTER_HANDEDNESS,
   REAL_KBO_HITTER_POSITIONS,
   REAL_PLAYER_DRAFT_INFO,
   reassignVerifiedUniformNumbersInPlace,
@@ -747,6 +751,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v44_kbo_9teams_full_realistic_recalibration':
+      return 44;
     case 'v43_hanwha_realistic_ratings':
       return 43;
     case 'v42_lotte_park_chanhyung_rebalance':
@@ -2254,6 +2260,105 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         reconcileAllTeamsLineupPositionsInPlace(career);
       }
       career.databaseVersion = 'v43_hanwha_realistic_ratings';
+    }
+
+    // v44: 나머지 9개 구단(LG·키움·NC·KIA·KT·두산·롯데·SSG·삼성) 1군·2군·육성·대기(상무) 능력치·세부능력치·구종·투타·특성 일괄 현실 보정 (1회 안전 마이그레이션)
+    if (getDatabaseVersionRank(career.databaseVersion) < 44) {
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      const sangmuBySourceId = new Map(
+        REAL_2026_SANGMU_PHOENIX_ROSTER.filter((s) => Boolean(s.sourcePlayerId)).map((s) => [
+          s.sourcePlayerId!,
+          s,
+        ])
+      );
+      const sangmuByTeamName = new Map(
+        REAL_2026_SANGMU_PHOENIX_ROSTER.map((s) => [`${s.originalTeamId}:${s.name}`, s])
+      );
+
+      for (const p of Object.values(career.players)) {
+        if (editorTouchedIds.has(p.id)) continue;
+
+        let ratingsChanged = false;
+
+        // 1) 상무(대기) 선수 능력치 동기화
+        const sangmuSeed =
+          (p.v18SourceId ? sangmuBySourceId.get(p.v18SourceId) : undefined) ??
+          sangmuByTeamName.get(`${p.teamId}:${p.name}`);
+        if (sangmuSeed && p.rosterTier === '대기') {
+          p.ability = sangmuSeed.ability;
+          p.potential = Math.max(p.ability, sangmuSeed.potential);
+          ratingsChanged = true;
+        }
+
+        // 2) v18 DB 9개 구단 보정 대상 선수 OVR/POT/세부능력치 동기화
+        const src = p.v18SourceId ? V18_BY_SOURCE_ID.get(p.v18SourceId) : undefined;
+        if (src && src.game_ratings && src.rebalance_v27?.tier === 'kbo_9teams_v44_realistic_2026_stats') {
+          p.ability = src.game_ratings.overall;
+          p.potential = Math.max(p.ability, src.game_ratings.potential);
+          p.v18Ratings = {
+            overall: p.ability,
+            potential: p.potential,
+            batting: src.game_ratings.batting ? structuredClone(src.game_ratings.batting) : null,
+            pitching: src.game_ratings.pitching ? structuredClone(src.game_ratings.pitching) : null,
+          };
+          if (p.v18Evaluation) {
+            p.v18Evaluation.ovr = p.ability;
+            p.v18Evaluation.pot = p.potential;
+          }
+          p.rebalanceMeta = {
+            prevOvr: src.rebalance_v27.prev_ovr,
+            prevPot: src.rebalance_v27.prev_pot,
+            newOvr: src.rebalance_v27.new_ovr,
+            newPot: src.rebalance_v27.new_pot,
+            ovrDelta: src.rebalance_v27.ovr_delta,
+            potDelta: src.rebalance_v27.pot_delta,
+            tier: src.rebalance_v27.tier,
+            reason: src.rebalance_v27.reason,
+          };
+          ratingsChanged = true;
+        }
+
+        // 3) 검증된 우투좌투·우타좌타 동기화
+        if (p.originType !== 'virtual') {
+          if (p.role === '타자') {
+            const batHand = REAL_KBO_BATTER_HANDEDNESS[p.name];
+            if (batHand) {
+              p.throws = batHand.throws;
+              p.bats = batHand.bats;
+            }
+          } else {
+            const pitHand = lookupRealKboPitcherHandedness(p.name, p.teamId);
+            if (pitHand) {
+              p.throws = pitHand.throws;
+              p.bats = pitHand.bats ?? pitHand.throws;
+            }
+          }
+        }
+
+        // 4) 실존 KBO 선수 현실 특성(hiddenTrait) 및 성장곡선 동기화
+        const traitSpec = lookupRealKboPlayerTrait(p);
+        if (traitSpec) {
+          p.hiddenTrait = traitSpec.hiddenTrait;
+          if (traitSpec.growthCurveProfile) {
+            p.growthCurveProfile = traitSpec.growthCurveProfile;
+          }
+        }
+
+        // 5) 세부능력치 및 구종 프로필 재동기화 (보정 대상 선수 및 투수 구종 보강 반영)
+        if (ratingsChanged || p.role === '투수') {
+          if (p.role === '투수') {
+            p.pitchRepertoire = undefined;
+          }
+          p.ootpRatings = undefined;
+          ensurePlayerOotpRatingsInPlace(p);
+        }
+      }
+
+      if (career.gamesPlayed === 0 && career.season === 2027) {
+        applyRealisticOpeningLineupsInPlace(career);
+        reconcileAllTeamsLineupPositionsInPlace(career);
+      }
+      career.databaseVersion = 'v44_kbo_9teams_full_realistic_recalibration';
     }
 
     // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정

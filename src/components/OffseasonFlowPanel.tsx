@@ -1272,7 +1272,8 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   {returnPool.map((cand) => {
                     const terms = getOverseasReturneeContractTerms(cand, career.playerTeamId);
-                    const { hasOriginalClub: hasOrig, years, finalTotal: estTotal, signingBonus: bonus, annualSalary: annual } = terms;
+                    const { hasOriginalClub: hasOrig, isOriginalClub: isOrig, years, finalTotal: estTotal, signingBonus: bonus, annualSalary: annual } = terms;
+                    const blockedOtherClub = hasOrig && !isOrig;
                     return (
                       <div
                         key={cand.id}
@@ -1291,8 +1292,8 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                           <div className="text-[11px] text-slate-500 mt-0.5">
                             {cand.overseasClub} ·{' '}
                             {hasOrig
-                              ? `원소속 ${KBO_TEAMS[cand.originalKboTeamId!].shortName}`
-                              : '원소속팀 없음 (해외 직행)'}
+                              ? `원소속 ${KBO_TEAMS[cand.originalKboTeamId!].shortName} (단독 복귀권)`
+                              : '자유 복귀 가능'}
                           </div>
                           <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1.5">
                             {cand.overseasSummary}
@@ -1300,7 +1301,9 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                         </div>
                         <button
                           type="button"
+                          disabled={blockedOtherClub}
                           onClick={() => {
+                            if (blockedOtherClub) return;
                             const preview = previewContractSalaryCapImpact(career, {
                               title: `${cand.playerName} 해외 복귀 영입 승인 (${years}년 총액 ${estTotal}억 원)`,
                               beforeOverride: cap,
@@ -1330,9 +1333,15 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                               },
                             });
                           }}
-                          className="w-full py-1.5 rounded bg-slate-900 dark:bg-indigo-600 hover:opacity-90 text-white font-bold cursor-pointer"
+                          className={`w-full py-1.5 rounded font-bold ${
+                            blockedOtherClub
+                              ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                              : 'bg-slate-900 dark:bg-indigo-600 hover:opacity-90 text-white cursor-pointer'
+                          }`}
                         >
-                          {years}년 {estTotal}억 영입
+                          {blockedOtherClub
+                            ? `원소속 ${KBO_TEAMS[cand.originalKboTeamId!].shortName} 단독 복귀권 (영입 불가)`
+                            : `${years}년 ${estTotal}억 영입`}
                         </button>
                       </div>
                     );

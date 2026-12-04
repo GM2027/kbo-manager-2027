@@ -5483,10 +5483,11 @@ function runAllTests() {
 
     // 7-day unclaimed -> auto-move to unclaimedFreeAgents, blocked in same season, unlocked next season, long-term Indy/Retire
     const userWaiveCandidate = Object.values(wSim.players).find(
-      (p) => p.teamId === wSim.playerTeamId && p.category === '국내' && p.rosterTier === '2군' && !p.injury
+      (p) => p.teamId === wSim.playerTeamId && p.category === '국내' && p.rosterTier === '2군' && !p.injury && p.age <= 27
     )!;
     userWaiveCandidate.ability = 58; // low OVR so AI won't claim
     userWaiveCandidate.age = 26;
+    userWaiveCandidate.birthDate = null;
     userWaiveCandidate.potential = 73;
     const afterUserWaive = releaseDomesticPlayerToWaiver(wSim, userWaiveCandidate.id).nextCareer;
     const userWaivedItem = afterUserWaive.waiverPool!.find((w) => w.player.id === userWaiveCandidate.id)!;
