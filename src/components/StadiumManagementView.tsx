@@ -228,13 +228,50 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
   );
 
   React.useEffect(() => {
+    setInspectTeamId(playerTeamId);
+  }, [career.careerId, playerTeamId]);
+
+  React.useEffect(() => {
+    setCustomFence({
+      leftM: playerStadium.dimensions.leftM,
+      centerM: playerStadium.dimensions.centerM,
+      rightM: playerStadium.dimensions.rightM,
+      fenceHeightM: playerStadium.dimensions.fenceHeightM,
+    });
+    setSelectedHistoryStadiumId(playerStadium.stadiumId);
+  }, [
+    playerStadium.stadiumId,
+    playerStadium.dimensions.leftM,
+    playerStadium.dimensions.centerM,
+    playerStadium.dimensions.rightM,
+    playerStadium.dimensions.fenceHeightM,
+  ]);
+
+  React.useEffect(() => {
     if (draftNewProj?.spec) {
       setSelectedDesignId(draftNewProj.spec.designId);
       setCustomSpec(structuredClone(draftNewProj.spec));
       setClubCashInput(draftNewProj.fundingPlan.clubCashBillion);
       setLoanYearsInput(draftNewProj.fundingPlan.loanYears);
+    } else if (teamDesigns[0]) {
+      const d = teamDesigns[0];
+      setSelectedDesignId(d.designId);
+      setCustomSpec({
+        stadiumName: d.name,
+        maxCapacity: d.baseCapacity,
+        stadiumType: d.stadiumType,
+        dimensions: { ...d.defaultDimensions },
+        turfType: d.defaultTurf,
+        premiumSeatRatioPct: 15,
+        skyboxCount: 24,
+        playerFacilityGrade: 90,
+        fanAmenityGrade: 92,
+        designId: d.designId,
+        namingRightsSponsor: `${playerTeam.shortName} 파트너스`,
+        namingRightsAnnualBillion: 4.5,
+      });
     }
-  }, [draftNewProj]);
+  }, [draftNewProj, career.careerId, playerTeamId, teamDesigns, playerTeam.shortName]);
 
   const liveNewEcon = useMemo(
     () => calculateNewStadiumEconomics(playerTeamId, customSpec),

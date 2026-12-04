@@ -1,5 +1,9 @@
 import { getCareerCurrentIsoDate, resolveAgeAtDate, syncAllAgesToDateInPlace } from './ageEngine';
-import { processStadiumOffseasonRolloverInPlace } from './stadiumManagementEngine';
+import {
+  ensureStadiumSystemInPlace,
+  processStadiumOffseasonRolloverInPlace,
+} from './stadiumManagementEngine';
+import { TICKET_SEAT_TIERS } from '../data/stadiumCatalog';
 import { getRookieDraftScheduleInfo } from './calendarEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { joinPendingDraftedRookiesInPlace } from './rookieJoinEngine';
@@ -4895,6 +4899,19 @@ export function setTicketPricePolicy(
   const next = cloneCareer(career);
   ensureFranchiseState(next);
   next.finances.ticketPricePolicy = policy;
+  // 신규 스타디움 시스템의 좌석별 입장권 단가도 즉시 동기화 (저가 0.85x · 표준 1.00x · 프리미엄 1.22x)
+  const sys = ensureStadiumSystemInPlace(next);
+  const ops = sys.teamOps[next.playerTeamId];
+  if (ops) {
+    const mult = policy === '저가' ? 0.85 : policy === '프리미엄' ? 1.22 : 1.0;
+    for (const tier of TICKET_SEAT_TIERS) {
+      const scaled = Math.round((tier.defaultPriceKrw * mult) / 500) * 500;
+      ops.pricing.basePricesKrw[tier.key] = Math.max(
+        tier.minPriceKrw,
+        Math.min(tier.maxPriceKrw, scaled)
+      );
+    }
+  }
   next.transactionLogs.unshift({
     id: `tx-ticket-pol-${Date.now()}`,
     date: getCareerCurrentIsoDate(next),

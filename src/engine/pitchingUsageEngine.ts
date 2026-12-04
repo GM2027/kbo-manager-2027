@@ -1420,7 +1420,7 @@ export function updatePitcherWorkloadAfterGameInPlace(
   date: string,
   round: number,
   pitchedLines: BoxscorePitcherLine[],
-  options?: { isRainout?: boolean; isDoubleheaderGame2?: boolean }
+  options?: { isRainout?: boolean; isDoubleheaderGame2?: boolean; bullpenFatigueMult?: number }
 ): void {
   const pitchedMap = new Map(pitchedLines.map((l) => [l.playerId, l]));
 
@@ -1458,10 +1458,11 @@ export function updatePitcherWorkloadAfterGameInPlace(
       // Realistic fatigue increment: starters ~36-48 on 95-110 pitches, relievers ~10-20 on 15-28 pitches
       const consecExtra = (p.consecutivePitchDays ?? 1) >= 3 ? 14 : (p.consecutivePitchDays ?? 1) === 2 ? 6 : 0;
       const dhExtra = options?.isDoubleheaderGame2 ? 5 : 0;
+      const bullpenMult = options?.bullpenFatigueMult ?? 1.0;
       const fatigueAdd =
         line.GS > 0
           ? Math.round(line.PC * 0.44 + consecExtra)
-          : Math.round(line.PC * 0.52 + consecExtra + dhExtra);
+          : Math.round((line.PC * 0.52 + consecExtra + dhExtra) * bullpenMult);
       p.fatigue = Math.min(100, p.fatigue + fatigueAdd);
     } else {
       // Did not pitch today -> natural rest recovery & reset consecutive streak

@@ -1,13 +1,22 @@
 import { KBO_TEAMS } from '../data/kboTeams';
 import { DEFAULT_INVESTMENTS } from '../data/financesData';
 import {
+  computeParkFactorsFromSpec,
+  getTeamStadiumDesigns,
+  STADIUM_FACILITY_CATALOG,
+} from '../data/stadiumCatalog';
+import {
   CareerSave,
   CustomStadiumState,
+  StadiumDimensions,
+  StadiumEntity,
+  StadiumFacilitiesMap,
   StadiumFenceProfile,
   TeamId,
 } from '../types/kbo';
 import { getCareerCurrentIsoDate } from './ageEngine';
 import { pushNews } from './franchiseSystems';
+import { ensureStadiumSystemInPlace } from './stadiumManagementEngine';
 
 export interface StadiumFencePreset {
   profile: StadiumFenceProfile;
@@ -157,6 +166,46 @@ export function remodelHomeStadiumFence(
     lastRemodeledSeason: next.season,
   };
 
+  // 신규 스타디움 시스템(stadiumSystem)에도 외야 담장 규격·파크팩터·이력 동시 반영
+  const sys = ensureStadiumSystemInPlace(next);
+  const ops = sys.teamOps[tid];
+  const st = ops ? sys.stadiums[ops.currentStadiumId] : undefined;
+  if (st) {
+    const dimPresetMap: Record<StadiumFenceProfile, StadiumDimensions> = {
+      극단투수친화: { leftM: 103, leftCenterM: 120, centerM: 126, rightCenterM: 120, rightM: 103, fenceHeightM: 4.5 },
+      투수친화: { leftM: 101, leftCenterM: 117, centerM: 124, rightCenterM: 117, rightM: 101, fenceHeightM: 3.6 },
+      표준: { leftM: 99, leftCenterM: 115, centerM: 122, rightCenterM: 115, rightM: 99, fenceHeightM: 3.0 },
+      타자친화: { leftM: 97, leftCenterM: 111, centerM: 120, rightCenterM: 111, rightM: 97, fenceHeightM: 2.5 },
+      극단타자친화: { leftM: 95, leftCenterM: 108, centerM: 118, rightCenterM: 108, rightM: 95, fenceHeightM: 2.2 },
+    };
+    st.dimensions = { ...dimPresetMap[preset.profile] };
+    const computedPf = computeParkFactorsFromSpec(st.dimensions, st.stadiumType, st.turfType);
+    const targetRunsPf = Math.round(preset.parkFactor * 100);
+    st.parkFactors = {
+      ...computedPf,
+      runs: targetRunsPf,
+      hr: Math.max(86, Math.min(116, Math.round(computedPf.hr * 0.5 + targetRunsPf * 0.5))),
+      hrLhb: Math.max(86, Math.min(116, Math.round(computedPf.hrLhb * 0.5 + targetRunsPf * 0.5))),
+      hrRhb: Math.max(86, Math.min(116, Math.round(computedPf.hrRhb * 0.5 + targetRunsPf * 0.5))),
+    };
+    ops.seasonFinance.expense.expansionRemodelBillion = Number(
+      (ops.seasonFinance.expense.expansionRemodelBillion + preset.costBillion).toFixed(2)
+    );
+    const hist = sys.histories[st.stadiumId];
+    if (hist) {
+      hist.remodelHistory.unshift({
+        id: `hist-fence-${Date.now()}`,
+        season: next.season,
+        date: dateStr,
+        teamId: tid,
+        projectType: '증축·리모델링',
+        title: `외야 담장 '${preset.profile}' 개조`,
+        costBillion: preset.costBillion,
+        summary: `좌 ${st.dimensions.leftM}m · 중 ${st.dimensions.centerM}m · 우 ${st.dimensions.rightM}m · 높이 ${st.dimensions.fenceHeightM}m (득점 PF ${st.parkFactors.runs})`,
+      });
+    }
+  }
+
   next.transactionLogs.unshift({
     id: `tx-stadium-fence-${Date.now()}`,
     date: dateStr,
@@ -245,6 +294,128 @@ export function buildNewDomeStadium(
     capacity: newCapacity,
     lastRemodeledSeason: next.season,
   };
+
+  // 신규 스타디움 시스템(stadiumSystem)에도 신축 돔구장 등록·이미지 전환·구 구장 역사 보존 동시 반영
+  const sys = ensureStadiumSystemInPlace(next);
+  const ops = sys.teamOps[tid];
+  const oldSt = ops ? sys.stadiums[ops.currentStadiumId] : undefined;
+  if (ops) {
+    const designs = getTeamStadiumDesigns(tid);
+    const domeDesign = designs.find((d) => d.category === 'DOME') ?? designs[designs.length - 1];
+    const newStadiumId = `STADIUM_${tid}_DOME_${next.season}_${Math.floor(Date.now() % 10000)}`;
+    const facilities = {} as StadiumFacilitiesMap;
+    for (const meta of STADIUM_FACILITY_CATALOG) {
+      facilities[meta.key] = { grade: 92, condition: 100 };
+    }
+    const newDims: StadiumDimensions = domeDesign
+      ? { ...domeDesign.defaultDimensions }
+      : { leftM: 99, leftCenterM: 115, centerM: 122, rightCenterM: 115, rightM: 99, fenceHeightM: 3.4 };
+    const newDome: StadiumEntity = {
+      stadiumId: newStadiumId,
+      designId: domeDesign?.designId ?? `${tid}_DOME`,
+      name: finalName,
+      officialBaseName: finalName,
+      namingSponsor: null,
+      namingRightsAnnualBillion: 4.0,
+      homeTeams: [tid],
+      city: oldSt?.city ?? KBO_TEAMS[tid].city,
+      openedYear: next.season,
+      stadiumType: '돔구장',
+      maxCapacity: newCapacity,
+      siteMaxCapacity: Math.min(40000, newCapacity + 4000),
+      canAddRoof: false,
+      canExpandSeats: true,
+      dimensions: newDims,
+      turfType: domeDesign?.defaultTurf ?? '인조잔디',
+      ownershipType: '민자 복합운영',
+      clubRevenueShareRate: 0.92,
+      annualRentBillion: 0.8,
+      facilityGrade: 92,
+      aging: 0,
+      fanSatisfaction: 95,
+      annualMaintenanceBillion: domeDesign?.annualMaintenanceBillion ?? 5.6,
+      parkFactors: computeParkFactorsFromSpec(newDims, '돔구장', domeDesign?.defaultTurf ?? '인조잔디'),
+      imagePath: domeDesign?.imagePath ?? oldSt?.imagePath ?? '',
+      facilities,
+      dataSourceNote: `${next.season}시즌 신축 개장 돔구장 (${domeDesign?.name ?? '돔구장'})`,
+      constructionSeatReduction: 0,
+      temporaryVenueName: null,
+      isNewBuild: true,
+    };
+
+    if (oldSt) {
+      oldSt.homeTeams = oldSt.homeTeams.filter((t) => t !== tid);
+      if (oldSt.homeTeams.length === 0) oldSt.isRetired = true;
+      const oldHist = sys.histories[oldSt.stadiumId];
+      if (oldHist) {
+        const entry = oldHist.homeTeamsHistory.find((h) => h.teamId === tid && !h.toSeason);
+        if (entry) entry.toSeason = next.season;
+        oldHist.relocationHistory.unshift({
+          date: dateStr,
+          season: next.season,
+          teamId: tid,
+          fromStadiumName: oldSt.name,
+          toStadiumName: finalName,
+        });
+      }
+    }
+
+    sys.stadiums[newStadiumId] = newDome;
+    sys.histories[newStadiumId] = {
+      stadiumId: newStadiumId,
+      openedDate: dateStr,
+      homeTeamsHistory: [{ teamId: tid, fromSeason: next.season }],
+      maxSingleGameAttendance: 0,
+      totalCumulativeAttendance: 0,
+      totalSellouts: 0,
+      koreanSeriesHosted: [],
+      championshipsWonHere: [],
+      remodelHistory: [
+        {
+          id: `hist-dome-${Date.now()}`,
+          season: next.season,
+          date: dateStr,
+          teamId: tid,
+          projectType: '신구장개장',
+          title: `${finalName} 돔구장 신축 개장`,
+          costBillion: DOME_STADIUM_BUILD_COST_BILLION,
+          summary: `수용 ${newCapacity.toLocaleString()}석 · 실내 돔구장`,
+        },
+      ],
+      relocationHistory: oldSt
+        ? [
+            {
+              date: dateStr,
+              season: next.season,
+              teamId: tid,
+              fromStadiumName: oldSt.name,
+              toStadiumName: finalName,
+            },
+          ]
+        : [],
+      namingRightsHistory: [],
+    };
+    ops.currentStadiumId = newStadiumId;
+    ops.pendingOpeningGameStadiumId = newStadiumId;
+    ops.seasonFinance.expense.newStadiumBuildBillion = Number(
+      (ops.seasonFinance.expense.newStadiumBuildBillion + DOME_STADIUM_BUILD_COST_BILLION).toFixed(2)
+    );
+    sys.openingEvents.unshift({
+      id: `open-ev-${newStadiumId}`,
+      season: next.season,
+      date: dateStr,
+      teamId: tid,
+      stadiumId: newStadiumId,
+      stadiumName: finalName,
+      imagePath: newDome.imagePath,
+      capacity: newCapacity,
+      stadiumType: '돔구장',
+      ownerSpeech: `${KBO_TEAMS[tid].name} 팬 여러분께 사계절 쾌적한 새 돔구장 '${finalName}'을 선사하게 되어 기쁩니다.`,
+      legendFirstPitchName: `${KBO_TEAMS[tid].shortName} 구단 레전드`,
+      ceremonyHeadline: `NEW STADIUM OPENING — ${finalName}`,
+      acknowledged: false,
+    });
+  }
 
   next.transactionLogs.unshift({
     id: `tx-stadium-dome-${Date.now()}`,

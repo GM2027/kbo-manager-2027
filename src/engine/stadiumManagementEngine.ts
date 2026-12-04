@@ -2139,12 +2139,15 @@ export function processStadiumOffseasonRolloverInPlace(
 ): void {
   const sys = ensureStadiumSystemInPlace(career);
 
-  // 한국시리즈 우승 구장 기록
+  // 한국시리즈 우승 구장 기록 (실제 우승 확정 경기 개최 구장에 이미 기록되지 않은 경우에만 폴백 등록 → 원정 우승 중복 기록 방지)
   const champ = career.postseason?.champion;
-  if (champ) {
+  const alreadyRecordedForSeason = Object.values(sys.histories).some((h) =>
+    h.championshipsWonHere.some((c) => c.season === finishedSeason)
+  );
+  if (champ && !alreadyRecordedForSeason) {
     const champOps = sys.teamOps[champ];
     const champHist = champOps ? sys.histories[champOps.currentStadiumId] : undefined;
-    if (champHist && !champHist.championshipsWonHere.some((c) => c.season === finishedSeason)) {
+    if (champHist) {
       champHist.championshipsWonHere.unshift({ season: finishedSeason, teamId: champ });
     }
   }
@@ -2189,9 +2192,9 @@ export function processStadiumOffseasonRolloverInPlace(
     ops.seasonSellouts = 0;
   }
 
-  // 비시즌(11월~3월, 약 120일) 공사 진행 반영
-  const openingDate = `${nextSeason}-03-28`;
-  advanceStadiumSystemOnDateInPlace(career, openingDate, new SeededRng((career.seed + nextSeason * 919) >>> 0));
+  // 현재 실제 게임 날짜(career.currentDate)까지만 스타디움 공정 진행 반영 (미래 개막일 선행 점프 방지!)
+  const rolloverDate = career.currentDate || `${nextSeason}-01-05`;
+  advanceStadiumSystemOnDateInPlace(career, rolloverDate, new SeededRng((career.seed + nextSeason * 919) >>> 0));
 }
 
 export function acknowledgeNewStadiumOpeningEvent(

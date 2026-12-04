@@ -43,6 +43,7 @@ import {
 } from './foreignLifecycleEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { isMilitaryServing } from './militaryEngine';
+import { advanceStadiumSystemOnDateInPlace } from './stadiumManagementEngine';
 import { SeededRng } from './rng';
 import { getCurrentCareerDate } from './salaryCapEngine';
 import { calcAVG, calcERA, calcOPS, formatIP } from './stats';
@@ -2965,6 +2966,9 @@ export function completeAndAdvanceOffseason8Step(
   const stepIso = stepDateMap[targetStep];
   if (stepIso && (!next.currentDate || stepIso > next.currentDate)) {
     next.currentDate = stepIso;
+    const stadRng = new SeededRng(((next.rngState || next.seed) + next.season * 131) >>> 0);
+    advanceStadiumSystemOnDateInPlace(next, stepIso, stadRng);
+    next.rngState = stadRng.getState();
   }
 
   // 5단계(선수 계약) 진입 시 정상급 외국인 MLB 자동 진출 반영 + 국내 선수 연봉 요구액 자동 준비

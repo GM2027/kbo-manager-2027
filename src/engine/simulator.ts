@@ -37,6 +37,7 @@ import {
   advanceStadiumSystemOnDateInPlace,
   computeDynamicGameAttendance,
   ensureStadiumSystemInPlace,
+  getStadiumFacilityEffects,
   getTeamStadium,
   getTeamStadiumParkFactors,
   recordStadiumChampionshipWonInPlace,
@@ -1813,11 +1814,19 @@ function simulateSingleGame(
   });
 
   // Update pitcher fatigue, consecutive days, recent 3-day pitches, lastPitchedDate & rest recovery for non-pitching arms
+  const awayBullpenFatigueMult = career.stadiumSystem
+    ? getStadiumFacilityEffects(career, awayTeam).bullpenFatigueMult
+    : 1.0;
+  const homeBullpenFatigueMult = career.stadiumSystem
+    ? getStadiumFacilityEffects(career, homeTeam).bullpenFatigueMult
+    : 1.0;
   updatePitcherWorkloadAfterGameInPlace(career, awayTeam, date, round, awayPitchLines, {
     isDoubleheaderGame2,
+    bullpenFatigueMult: awayBullpenFatigueMult,
   });
   updatePitcherWorkloadAfterGameInPlace(career, homeTeam, date, round, homePitchLines, {
     isDoubleheaderGame2,
+    bullpenFatigueMult: homeBullpenFatigueMult,
   });
 
   // Injury checks (v4.56 + pitcher연투/누적피로 + mid-game batter injury replacement) for participants
@@ -1905,7 +1914,11 @@ function simulateSingleGame(
       consecRisk +
       pitcherConsecRisk +
       pitcherLoadRisk;
-    const baseProb = p.teamId === career.playerTeamId ? rawProb * medicalFactor : rawProb;
+    const stadiumInjuryMult = career.stadiumSystem
+      ? getStadiumFacilityEffects(career, p.teamId).injuryRiskMult
+      : 1.0;
+    const baseProb =
+      (p.teamId === career.playerTeamId ? rawProb * medicalFactor : rawProb) * stadiumInjuryMult;
     if (rng.next() < baseProb) {
       const sevRoll = rng.next();
       const severity: InjurySeverity = sevRoll < 0.68 ? '경미' : sevRoll < 0.93 ? '보통' : '장기';
@@ -2164,7 +2177,13 @@ function runTenGameGrowthEvaluation(
 
     const coachProf = getTeamCoachingProfile(career, teamId);
     const academyLevel = career.finances.investments?.academyLevel ?? 1;
-    const facilityContribution = teamId === career.playerTeamId ? Number(((academyLevel - 1) * 0.25).toFixed(2)) : 0;
+    const stadiumTrainMult = career.stadiumSystem
+      ? getStadiumFacilityEffects(career, teamId).trainingEfficiencyMult
+      : 1.0;
+    const stadiumTrainContrib = Number(((stadiumTrainMult - 1.0) * 4.0).toFixed(2));
+    const facilityContribution = Number(
+      ((teamId === career.playerTeamId ? (academyLevel - 1) * 0.25 : 0) + stadiumTrainContrib).toFixed(2)
+    );
 
     for (const p of Object.values(career.players)) {
       if (p.teamId !== teamId || p.rosterTier === '은퇴' || p.rosterTier === '해외이적') continue;

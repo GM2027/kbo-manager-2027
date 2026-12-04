@@ -14,7 +14,12 @@ import {
 import { computeSalaryCapSummary, migrateAndValidateCareerSave } from '../salaryCapEngine';
 import { SeededRng } from '../rng';
 import { simulateNextRegularSeries } from '../simulator';
-import { getEffectiveTeamStadium } from '../stadiumCustomEngine';
+import {
+  buildNewDomeStadium,
+  getEffectiveTeamStadium,
+  remodelHomeStadiumFence,
+} from '../stadiumCustomEngine';
+import { setTicketPricePolicy } from '../transactions';
 import {
   advanceStadiumSystemOnDateInPlace,
   computeDynamicGameAttendance,
@@ -26,6 +31,7 @@ import {
   getTeamStadium,
   previewTicketPricingImpact,
   processStadiumOffseasonRolloverInPlace,
+  recordStadiumChampionshipWonInPlace,
   requestNewStadiumMunicipalReview,
   requestNewStadiumOwnerApproval,
   saveNewStadiumDraft,
@@ -478,7 +484,46 @@ function runStadiumSystemTests(): void {
     assert.ok(Number.isFinite(st.fanSatisfaction) && st.fanSatisfaction >= 1 && st.fanSatisfaction <= 100);
   }
   console.log('✅ [11/12] 전 구장 파크팩터 범위 및 NaN 무결성 검증 통과');
-  console.log(`✅ [12/12] KBO GM 2027 스타디움 관리 시스템 전체 테스트 완료 (${Date.now() - startedAt}ms)`);
+
+  // 13. 회귀 검증: 구 재정탭 담장 리모델링·돔구장 신축·입장권 정책 동기화 + 오프시즌 날짜 점프 금지 + 원정 우승 단일 기록
+  let syncCareer = createNewCareer({ teamId: 'SSG', seed: 20270909, skipPreGameEditor: true });
+  syncCareer.finances.cashBalanceBillion = 120;
+  // (a) 담장 리모델링 → stadiumSystem parkFactors 즉시 동기화
+  const fenceSync = remodelHomeStadiumFence(syncCareer, '극단투수친화');
+  syncCareer = fenceSync.nextCareer;
+  assert.equal(getTeamStadium(syncCareer, 'SSG').parkFactors.runs, 90, '구 담장 리모델링이 stadiumSystem 파크팩터에 즉시 반영되어야 합니다.');
+  // (b) 입장권 정책 버튼 → stadiumSystem 좌석별 단가 즉시 동기화
+  const priceBefore = syncCareer.stadiumSystem!.teamOps.SSG.pricing.basePricesKrw.general;
+  syncCareer = setTicketPricePolicy(syncCareer, '프리미엄').nextCareer;
+  assert.ok(
+    syncCareer.stadiumSystem!.teamOps.SSG.pricing.basePricesKrw.general > priceBefore,
+    '구 입장권 정책(프리미엄)이 stadiumSystem 기본 가격에 즉시 반영되어야 합니다.'
+  );
+  // (c) 돔구장 즉시 신축 → stadiumSystem 돔구장 전환 + 구 구장 역사 보존
+  const oldSsgId = syncCareer.stadiumSystem!.teamOps.SSG.currentStadiumId;
+  syncCareer = buildNewDomeStadium(syncCareer, '청라 스타필드 돔').nextCareer;
+  const newSsgSt = getTeamStadium(syncCareer, 'SSG');
+  assert.notEqual(newSsgSt.stadiumId, oldSsgId);
+  assert.equal(newSsgSt.stadiumType, '돔구장');
+  assert.equal(getEffectiveTeamStadium(syncCareer, 'SSG').isDome, true);
+  assert.ok(syncCareer.stadiumSystem!.stadiums[oldSsgId].isRetired, '기존 구장은 삭제되지 않고 은퇴 구장으로 보존되어야 합니다.');
+  // (d) 원정 한국시리즈 우승 확정 후 오프시즌 롤오버 시 2개 구장 중복 기록 금지 + 미래 03-28 선행 점프 금지
+  syncCareer.postseason.champion = 'SSG';
+  const awayClinchId = INITIAL_TEAM_STADIUM_ID['삼성'];
+  recordStadiumChampionshipWonInPlace(syncCareer, awayClinchId, 'SSG', 2027);
+  syncCareer.currentDate = '2028-01-05';
+  processStadiumOffseasonRolloverInPlace(syncCareer, 2027, 2028);
+  const ksCount2027 = Object.values(syncCareer.stadiumSystem!.histories).reduce(
+    (sum, h) => sum + h.championshipsWonHere.filter((c) => c.season === 2027).length,
+    0
+  );
+  assert.equal(ksCount2027, 1, '원정 우승 확정 시 한국시리즈 우승은 실제 개최 구장 1곳에만 기록되어야 합니다.');
+  assert.equal(
+    syncCareer.stadiumSystem!.lastUpdatedDate,
+    '2028-01-05',
+    '오프시즌 진입 시 스타디움 날짜가 미래 03-28로 선행 점프하면 안 됩니다.'
+  );
+  console.log(`✅ [12/12] 구 UI 동기화 · 오프시즌 날짜 정합성 · 원정 우승 단일 기록 회귀 검증 완료 (${Date.now() - startedAt}ms)`);
 }
 
 runStadiumSystemTests();
