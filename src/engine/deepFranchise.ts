@@ -287,18 +287,37 @@ const AGENT_DIRECTORY: { name: string; agency: string; persona: AgentPersona }[]
   { name: '마이클 린', agency: '보라스·퍼시픽 코리아', persona: '해외진출 전문' },
 ];
 
-const ALL_HIDDEN_TRAITS: HiddenTrait[] = [
+export const PITCHER_HIDDEN_TRAITS: HiddenTrait[] = [
   '큰경기강세',
+  '철강왕',
+  '꾸준함',
+  '슬로우스타터',
+  '멘탈에이스',
+  '분위기메이커',
   '유리몸',
+];
+
+export const BATTER_HIDDEN_TRAITS: HiddenTrait[] = [
+  '큰경기강세',
   '철강왕',
   '꾸준함',
   '슬로우스타터',
   '클러치히터',
-  '멘탈에이스',
   '분위기메이커',
   '좌투킬러',
   '우투킬러',
+  '유리몸',
 ];
+
+export function isValidHiddenTraitForRole(
+  role: '투수' | '타자',
+  trait?: HiddenTrait | null
+): boolean {
+  if (!trait) return false;
+  return role === '투수'
+    ? PITCHER_HIDDEN_TRAITS.includes(trait)
+    : BATTER_HIDDEN_TRAITS.includes(trait);
+}
 
 export function buildPitchRepertoire(p: Player): PitchRepertoire {
   const h = stableHash(`${p.id}-${p.name}-pitch`);
@@ -515,18 +534,9 @@ export function buildHiddenTrait(p: Player): HiddenTrait {
   const h = stableHash(`${p.id}-${p.name}-trait`);
   if ((p.injuryHistoryCount ?? 0) >= 2) return '유리몸';
   if (p.role === '투수') {
-    const pitcherTraits: HiddenTrait[] = [
-      '큰경기강세',
-      '철강왕',
-      '꾸준함',
-      '슬로우스타터',
-      '멘탈에이스',
-      '분위기메이커',
-      '유리몸',
-    ];
-    return pitcherTraits[h % pitcherTraits.length];
+    return PITCHER_HIDDEN_TRAITS[h % PITCHER_HIDDEN_TRAITS.length];
   }
-  return ALL_HIDDEN_TRAITS[h % ALL_HIDDEN_TRAITS.length];
+  return BATTER_HIDDEN_TRAITS[h % BATTER_HIDDEN_TRAITS.length];
 }
 
 export function buildPlayerAgent(p: Player): PlayerAgent {
@@ -737,7 +747,7 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
         p.bats = p.throws === 'L' ? 'L' : 'R';
       }
     }
-    if (!p.hiddenTrait) {
+    if (!p.hiddenTrait || !isValidHiddenTraitForRole(p.role, p.hiddenTrait)) {
       p.hiddenTrait = buildHiddenTrait(p);
     }
     if (!p.agent) {
@@ -794,6 +804,24 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     }
     if (p.isReserveListed === undefined) {
       p.isReserveListed = p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적';
+    }
+  }
+
+  // 기존 세이브 신인 드래프트 후보의 투수/타자 특성 오배정(예: 투수 '대형 거포 잠재', 타자 '구위 급상승형') 자동 보정
+  if (career.draftState?.candidates) {
+    for (const c of career.draftState.candidates) {
+      if (!c.hiddenTrait) continue;
+      if (c.role === '투수') {
+        if (c.hiddenTrait === '대형 거포 잠재') c.hiddenTrait = '구위 급상승형';
+        else if (c.hiddenTrait === '클러치 강심장') c.hiddenTrait = '위기관리 강심장';
+        else if (c.hiddenTrait === '정교한 컨택형') c.hiddenTrait = '제구 안정형';
+        else if (c.hiddenTrait === '강철 체력') c.hiddenTrait = '철완 내구성';
+      } else {
+        if (c.hiddenTrait === '구위 급상승형') c.hiddenTrait = '대형 거포 잠재';
+        else if (c.hiddenTrait === '철완 내구성') c.hiddenTrait = '강철 체력';
+        else if (c.hiddenTrait === '위기관리 강심장') c.hiddenTrait = '클러치 강심장';
+        else if (c.hiddenTrait === '제구 안정형') c.hiddenTrait = '정교한 컨택형';
+      }
     }
   }
 

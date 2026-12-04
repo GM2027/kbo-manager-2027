@@ -393,20 +393,30 @@ export function generate150DraftCandidates(
       scoutedAbility + 6,
       Math.min(96, potential + rng.int(-errRange, errRange))
     );
-    const hiddenTraits = [
-      '클러치 강심장',
+    const pitcherDraftTraits = [
+      '위기관리 강심장',
       '성장 가속형',
       '철완 내구성',
       '빠른 1군 적응',
-      '대형 거포 잠재',
       '구위 급상승형',
+      '제구 안정형',
       '안정적 워크에식',
     ];
+    const batterDraftTraits = [
+      '클러치 강심장',
+      '성장 가속형',
+      '강철 체력',
+      '빠른 1군 적응',
+      '대형 거포 잠재',
+      '정교한 컨택형',
+      '안정적 워크에식',
+    ];
+    const roleHiddenTraits = slot.role === '투수' ? pitcherDraftTraits : batterDraftTraits;
     const hiddenTrait =
       potential >= 88
-        ? hiddenTraits[rng.int(0, 5)]
+        ? roleHiddenTraits[rng.int(0, 5)]
         : rng.next() < 0.35
-        ? hiddenTraits[rng.int(0, hiddenTraits.length - 1)]
+        ? roleHiddenTraits[rng.int(0, roleHiddenTraits.length - 1)]
         : undefined;
 
     // 가상 신인 전용 생년월일 생성 로직 (실제 신인 DB 로더 v18Importer와 완전 분리)

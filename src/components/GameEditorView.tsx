@@ -20,7 +20,8 @@ import { DEFAULT_INVESTMENTS, TEAM_STARTING_CASH_BILLION } from '../data/finance
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { createNewCareer } from '../data/newGameTemplate';
 import {
-  ALL_HIDDEN_TRAITS,
+  BATTER_EDITOR_HIDDEN_TRAITS,
+  PITCHER_EDITOR_HIDDEN_TRAITS,
   ALL_MILITARY_STATUSES,
   ALL_MORALE_STATES,
   ALL_OVERSEAS_LEAGUES,
@@ -2128,7 +2129,10 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                         >
                           <option value="">특성 없음</option>
-                          {ALL_HIDDEN_TRAITS.map((tr) => (
+                          {(playerDraft.role === '투수'
+                            ? PITCHER_EDITOR_HIDDEN_TRAITS
+                            : BATTER_EDITOR_HIDDEN_TRAITS
+                          ).map((tr) => (
                             <option key={tr} value={tr}>
                               {tr}
                             </option>

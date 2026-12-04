@@ -49,6 +49,28 @@ import {
 import { getCurrentCareerDate } from './salaryCapEngine';
 import { emptyBatterStats, emptyPitcherStats } from './stats';
 
+export const PITCHER_EDITOR_HIDDEN_TRAITS: HiddenTrait[] = [
+  '큰경기강세',
+  '유리몸',
+  '철강왕',
+  '꾸준함',
+  '슬로우스타터',
+  '멘탈에이스',
+  '분위기메이커',
+];
+
+export const BATTER_EDITOR_HIDDEN_TRAITS: HiddenTrait[] = [
+  '큰경기강세',
+  '유리몸',
+  '철강왕',
+  '꾸준함',
+  '슬로우스타터',
+  '클러치히터',
+  '분위기메이커',
+  '좌투킬러',
+  '우투킬러',
+];
+
 export const ALL_HIDDEN_TRAITS: HiddenTrait[] = [
   '큰경기강세',
   '유리몸',
