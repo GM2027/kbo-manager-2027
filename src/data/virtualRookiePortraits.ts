@@ -4,20 +4,31 @@ import {
   KBO_OFFICIAL_ID_TO_PORTRAIT_PID,
 } from './licensedRealPortraits';
 
-function buildTeamRookiePortraitUrls(code: string, count: number): readonly string[] {
-  return Array.from({ length: count }, (_, idx) => `/portraits/virtual/rookies/${code}/${code}_${idx + 1}.png`);
+function buildTeamRookiePortraitUrls(
+  code: string,
+  count: number,
+  excludedIndices: readonly number[] = []
+): readonly string[] {
+  const excluded = new Set(excludedIndices);
+  const urls: string[] = [];
+  for (let n = 1; n <= count; n++) {
+    if (excluded.has(n)) continue;
+    urls.push(`/portraits/virtual/rookies/${code}/${code}_${n}.png`);
+  }
+  return urls;
 }
 
 /**
- * KBO 10개 구단별 신인 드래프트 가상 선수 전용 투명 PNG 프로필 풀 (총 360장, 구단별 34~40장)
+ * KBO 10개 구단별 신인 드래프트 가상 선수 전용 투명 PNG 프로필 풀 (총 354장, 구단별 29~40장)
+ * - 배경이 없는 투명 누끼 PNG만 포함 (배경 포함 원본 lg_12~16, ssg_20 제거)
  * - 신인 드래프트에서 지명된 가상 신인이 시즌 종료 후 구단에 정식 합류할 때
  *   소속 구단 유니폼에 맞춰 얼굴이 겹치지 않도록 자동 배정됩니다.
  */
 export const VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = {
   한화: buildTeamRookiePortraitUrls('hh', 40),
-  LG: buildTeamRookiePortraitUrls('lg', 34),
+  LG: buildTeamRookiePortraitUrls('lg', 34, [12, 13, 14, 15, 16]),
   삼성: buildTeamRookiePortraitUrls('ss', 36),
-  SSG: buildTeamRookiePortraitUrls('ssg', 34),
+  SSG: buildTeamRookiePortraitUrls('ssg', 34, [20]),
   롯데: buildTeamRookiePortraitUrls('lt', 40),
   KT: buildTeamRookiePortraitUrls('kt', 35),
   KIA: buildTeamRookiePortraitUrls('kia', 35),

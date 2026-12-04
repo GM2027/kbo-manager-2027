@@ -5838,16 +5838,26 @@ function runAllTests() {
   // (#66) 10-team drafted virtual rookie portraits: season-end assignment & strict zero-overlap
   {
     const allPoolUrls = TEAM_IDS.flatMap((tid) => VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid]);
-    assert.equal(allPoolUrls.length, 360, 'All 10 KBO teams must have 360 total unique rookie portraits');
+    assert.equal(allPoolUrls.length, 354, 'All 10 KBO teams must have 354 total unique transparent rookie portraits');
     assert.equal(
       new Set(allPoolUrls).size,
       allPoolUrls.length,
       'Rookie portrait pool URLs across all 10 teams must be 100% unique'
     );
+    for (const removedUrl of [
+      '/portraits/virtual/rookies/lg/lg_12.png',
+      '/portraits/virtual/rookies/lg/lg_13.png',
+      '/portraits/virtual/rookies/lg/lg_14.png',
+      '/portraits/virtual/rookies/lg/lg_15.png',
+      '/portraits/virtual/rookies/lg/lg_16.png',
+      '/portraits/virtual/rookies/ssg/ssg_20.png',
+    ]) {
+      assert.ok(!allPoolUrls.includes(removedUrl), `Backgrounded portrait must be excluded: ${removedUrl}`);
+    }
     for (const tid of TEAM_IDS) {
       assert.ok(
-        VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid].length >= 34,
-        `${tid} must have at least 34 unique virtual rookie portraits`
+        VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid].length >= 29,
+        `${tid} must have at least 29 unique transparent virtual rookie portraits`
       );
       for (const relUrl of VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid]) {
         const diskPath = path.resolve(process.cwd(), 'public', relUrl.replace(/^\//, ''));
@@ -5945,13 +5955,25 @@ function runAllTests() {
     // 4. Retiring one assigned LG rookie frees that portrait for an unassigned active LG rookie
     const assignedLgRookie = activeLgRookies.find((p) => Boolean(p.licensedPhotoUrl))!;
     const freedUrl = assignedLgRookie.licensedPhotoUrl!;
-    const waitingLgRookie = activeLgRookies.find((p) => !p.licensedPhotoUrl)!;
+    const waitingLgIds = new Set(activeLgRookies.filter((p) => !p.licensedPhotoUrl).map((p) => p.id));
+    assert.ok(waitingLgIds.size >= 1, 'Overflow setup must leave at least one unassigned active LG rookie');
     assignedLgRookie.rosterTier = '은퇴';
     ensureVirtualDraftedRookiePortraitsInPlace(rookieCareer);
-    assert.equal(
-      waitingLgRookie.licensedPhotoUrl,
-      freedUrl,
+    const recipient = activeLgRookies.find((p) => waitingLgIds.has(p.id) && p.licensedPhotoUrl === freedUrl);
+    assert.ok(
+      Boolean(recipient),
       'Retiring a rookie must free their face for an unassigned active rookie without active overlap'
+    );
+
+    // 5. Legacy save holding a removed backgrounded portrait must automatically be replaced
+    const ssgRookie = joinedVirtualRookies.find((r) => r.teamId === 'SSG')!;
+    ssgRookie.licensedPhotoUrl = '/portraits/virtual/rookies/ssg/ssg_20.png';
+    ensureVirtualDraftedRookiePortraitsInPlace(rookieCareer);
+    assert.ok(
+      ssgRookie.licensedPhotoUrl &&
+        VIRTUAL_ROOKIE_PORTRAIT_POOLS.SSG.includes(ssgRookie.licensedPhotoUrl) &&
+        ssgRookie.licensedPhotoUrl !== '/portraits/virtual/rookies/ssg/ssg_20.png',
+      'Removed backgrounded portrait in existing save must be reassigned to a valid transparent portrait'
     );
   }
 
