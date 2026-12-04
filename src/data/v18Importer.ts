@@ -747,6 +747,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v43_hanwha_realistic_ratings':
+      return 43;
     case 'v42_lotte_park_chanhyung_rebalance':
       return 42;
     case 'v41_kiwoom_foreign_cap_and_offseason_roster':
@@ -2145,6 +2147,115 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       career.databaseVersion = 'v42_lotte_park_chanhyung_rebalance';
     }
 
+    // v43: 한화 이글스 선수단 1군·2군·육성·대기(상무)·FA 실제 2025~2026 KBO 성적 기반 현실 능력치 일괄 보정 (1회 안전 마이그레이션)
+    if (getDatabaseVersionRank(career.databaseVersion) < 43) {
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      const sangmuHanwhaOverrides: Record<string, { ability: number; potential: number }> = {
+        'sangmu-real-한화-3': { ability: 68, potential: 78 }, // 김기중
+        'sangmu-real-한화-4': { ability: 64, potential: 72 }, // 이상혁
+      };
+
+      for (const p of Object.values(career.players)) {
+        if (editorTouchedIds.has(p.id)) continue;
+
+        // 1) 상무 복무(대기) 한화 선수 보정
+        const sangmuOv =
+          sangmuHanwhaOverrides[p.id] ??
+          (p.teamId === '한화' && p.name === '김기중'
+            ? sangmuHanwhaOverrides['sangmu-real-한화-3']
+            : p.teamId === '한화' && p.name === '이상혁'
+              ? sangmuHanwhaOverrides['sangmu-real-한화-4']
+              : undefined);
+        if (sangmuOv) {
+          p.ability = sangmuOv.ability;
+          p.potential = Math.max(p.ability, sangmuOv.potential);
+          p.ootpRatings = undefined;
+          ensurePlayerOotpRatingsInPlace(p);
+          continue;
+        }
+
+        // 2) 육성선수 동명이인 박준영(2002) 보정
+        if (p.id === '2026-HH-PJY-2002' || (p.teamId === '한화' && p.name === '박준영(2002)')) {
+          p.ability = 51;
+          p.potential = 68;
+          p.recent3YrScore = 51;
+          p.ootpRatings = undefined;
+          ensurePlayerOotpRatingsInPlace(p);
+          continue;
+        }
+
+        // 3) v18 DB 한화 선수단(1군·2군·육성·한화 FA) 보정
+        const src = p.v18SourceId ? V18_BY_SOURCE_ID.get(p.v18SourceId) : undefined;
+        if (!src || !src.game_ratings) continue;
+        if (src.team !== '한화' && src.team !== 'HH') continue;
+        if (src.rebalance_v27?.tier !== 'hanwha_v43_realistic_2026_stats') continue;
+
+        p.ability = src.game_ratings.overall;
+        p.potential = Math.max(p.ability, src.game_ratings.potential);
+        p.v18Ratings = {
+          overall: p.ability,
+          potential: p.potential,
+          batting: src.game_ratings.batting ? structuredClone(src.game_ratings.batting) : null,
+          pitching: src.game_ratings.pitching ? structuredClone(src.game_ratings.pitching) : null,
+        };
+        if (p.v18Evaluation) {
+          p.v18Evaluation.ovr = p.ability;
+          p.v18Evaluation.pot = p.potential;
+        }
+        if (src.rebalance_v27) {
+          p.rebalanceMeta = {
+            prevOvr: src.rebalance_v27.prev_ovr,
+            prevPot: src.rebalance_v27.prev_pot,
+            newOvr: src.rebalance_v27.new_ovr,
+            newPot: src.rebalance_v27.new_pot,
+            ovrDelta: src.rebalance_v27.ovr_delta,
+            potDelta: src.rebalance_v27.pot_delta,
+            tier: src.rebalance_v27.tier,
+            reason: src.rebalance_v27.reason,
+          };
+        }
+        p.ootpRatings = undefined;
+        ensurePlayerOotpRatingsInPlace(p);
+      }
+
+      // 개막 전(gamesPlayed === 0) 한화 세이브는 왕옌청 선발 로테이션 및 개막 라인업 자연 반영
+      if (career.gamesPlayed === 0 && career.season === 2027) {
+        const hhTeam = career.teams['한화'];
+        const wang = career.players['v15-0080'];
+        if (
+          hhTeam &&
+          wang &&
+          wang.teamId === '한화' &&
+          wang.rosterTier === '1군' &&
+          !hhTeam.rotationOrder.includes(wang.id)
+        ) {
+          const weakestSpId = [...hhTeam.rotationOrder]
+            .filter((id) => career.players[id])
+            .sort((a, b) => (career.players[a]?.ability ?? 0) - (career.players[b]?.ability ?? 0))[0];
+          if (weakestSpId && (career.players[weakestSpId]?.ability ?? 0) < wang.ability) {
+            const rotIdx = hhTeam.rotationOrder.indexOf(weakestSpId);
+            const bpIdx = hhTeam.bullpenOrder.indexOf(wang.id);
+            const demotedSp = career.players[weakestSpId];
+            if (rotIdx >= 0 && demotedSp) {
+              hhTeam.rotationOrder[rotIdx] = wang.id;
+              wang.position = 'SP';
+              wang.pitchRole = '선발';
+              demotedSp.position = 'RP';
+              demotedSp.pitchRole = '롱릴리프';
+              if (bpIdx >= 0) {
+                hhTeam.bullpenOrder[bpIdx] = weakestSpId;
+              } else if (!hhTeam.bullpenOrder.includes(weakestSpId)) {
+                hhTeam.bullpenOrder.push(weakestSpId);
+              }
+            }
+          }
+        }
+        applyRealisticOpeningLineupsInPlace(career, ['한화']);
+        reconcileAllTeamsLineupPositionsInPlace(career);
+      }
+      career.databaseVersion = 'v43_hanwha_realistic_ratings';
+    }
+
     // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
     for (const tid of TEAM_IDS) {
       const ts = career.teams[tid];
@@ -2377,8 +2488,8 @@ function buildHanwhaParkJunyoung2002Player(
     draftYear: null,
     uniformNumber,
     militaryStatus: '미필',
-    ability: 46,
-    potential: 70,
+    ability: 51,
+    potential: 68,
     abilityStatus: '확정',
     form: 0,
     fatigue: 0,
@@ -2420,7 +2531,7 @@ function buildHanwhaParkJunyoung2002Player(
       label: '2025.09 육성선수 입단 (청운대)',
     },
     previousAnnualSalary: 0.33,
-    recent3YrScore: 48,
+    recent3YrScore: 51,
     seasonRatingDelta: 0,
     lastEvaluatedAtTeamGames: 0,
     stats: emptyPitcherStats(false),

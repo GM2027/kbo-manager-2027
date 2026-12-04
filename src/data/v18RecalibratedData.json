@@ -16340,19 +16340,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 48,
-        "potential": 79,
+        "overall": 52,
+        "potential": 78,
         "batting": null,
         "pitching": {
-          "stuff": 54,
-          "control": 44,
-          "hr_prevention": 46,
+          "stuff": 58,
+          "control": 48,
+          "hr_prevention": 50,
           "stamina_proxy": 50,
-          "run_prevention": 46,
-          "traffic_control": 44,
-          "clutch": 46,
+          "run_prevention": 50,
+          "traffic_control": 48,
+          "clutch": 50,
           "injury_resistance": 62,
-          "overall_pitching": 48
+          "overall_pitching": 52
         },
         "fitness": 100,
         "morale": 70
@@ -16360,8 +16360,8 @@
       "evaluation_v18": {
         "previous_ovr": 49,
         "previous_pot": 68,
-        "ovr": 48,
-        "pot": 79,
+        "ovr": 52,
+        "pot": 78,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 19,
@@ -16459,15 +16459,14 @@
       "secondary_positions": [],
       "pitch_role": "중간",
       "rebalance_v27": {
-        "prev_ovr": 50,
+        "prev_ovr": 48,
         "prev_pot": 79,
-        "new_ovr": 48,
-        "new_pot": 79,
-        "ovr_delta": -2,
-        "pot_delta": 0,
-        "tier": "1.5군 성장 유망주",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 50→48, POT 79→79)"
+        "new_ovr": 52,
+        "new_pot": 78,
+        "ovr_delta": 4,
+        "pot_delta": -1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -16490,19 +16489,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 69,
-        "potential": 73,
+        "overall": 68,
+        "potential": 72,
         "batting": null,
         "pitching": {
-          "stuff": 78,
-          "control": 61,
-          "hr_prevention": 73,
+          "stuff": 77,
+          "control": 60,
+          "hr_prevention": 72,
           "stamina_proxy": 49,
-          "run_prevention": 66,
-          "traffic_control": 64,
-          "clutch": 69,
+          "run_prevention": 65,
+          "traffic_control": 63,
+          "clutch": 68,
           "injury_resistance": 62,
-          "overall_pitching": 69
+          "overall_pitching": 68
         },
         "fitness": 100,
         "morale": 70
@@ -16510,8 +16509,8 @@
       "evaluation_v18": {
         "previous_ovr": 55,
         "previous_pot": 58,
-        "ovr": 69,
-        "pot": 73,
+        "ovr": 68,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 29,
@@ -16726,15 +16725,14 @@
       "secondary_positions": [],
       "pitch_role": "중간",
       "rebalance_v27": {
-        "prev_ovr": 61,
-        "prev_pot": 62,
-        "new_ovr": 69,
-        "new_pot": 79,
-        "ovr_delta": 8,
-        "pot_delta": 17,
-        "tier": "1군 주전·필승조",
-        "bounce_back_eligible": true,
-        "reason": "단일 시즌 부진 과도 반영 완화 · 과거 핵심 활약(2021시즌) 기준 바닥 보호 · 과거 활약(2021시즌) 기반 반등 포텐셜(+10) 부여"
+        "prev_ovr": 69,
+        "prev_pot": 73,
+        "new_ovr": 68,
+        "new_pot": 72,
+        "ovr_delta": -1,
+        "pot_delta": -1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -16757,19 +16755,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 62,
-        "potential": 80,
+        "overall": 63,
+        "potential": 81,
         "batting": null,
         "pitching": {
-          "stuff": 65,
-          "control": 52,
-          "hr_prevention": 66,
+          "stuff": 66,
+          "control": 53,
+          "hr_prevention": 67,
           "stamina_proxy": 50,
-          "run_prevention": 62,
-          "traffic_control": 55,
-          "clutch": 65,
+          "run_prevention": 63,
+          "traffic_control": 56,
+          "clutch": 66,
           "injury_resistance": 74,
-          "overall_pitching": 62
+          "overall_pitching": 63
         },
         "fitness": 100,
         "morale": 70
@@ -16777,8 +16775,8 @@
       "evaluation_v18": {
         "previous_ovr": 53,
         "previous_pot": 72,
-        "ovr": 62,
-        "pot": 80,
+        "ovr": 63,
+        "pot": 81,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 20,
@@ -16917,15 +16915,14 @@
       "secondary_positions": [],
       "pitch_role": "중간",
       "rebalance_v27": {
-        "prev_ovr": 55,
-        "prev_pot": 79,
-        "new_ovr": 56,
-        "new_pot": 79,
+        "prev_ovr": 62,
+        "prev_pot": 80,
+        "new_ovr": 63,
+        "new_pot": 81,
         "ovr_delta": 1,
-        "pot_delta": 0,
-        "tier": "1.5군 성장 유망주",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 55→56, POT 79→79)"
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -16948,19 +16945,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 49,
-        "potential": 61,
+        "overall": 51,
+        "potential": 60,
         "batting": null,
         "pitching": {
-          "stuff": 57,
-          "control": 43,
-          "hr_prevention": 57,
+          "stuff": 59,
+          "control": 45,
+          "hr_prevention": 59,
           "stamina_proxy": 36,
-          "run_prevention": 44,
-          "traffic_control": 48,
-          "clutch": 38,
+          "run_prevention": 46,
+          "traffic_control": 50,
+          "clutch": 40,
           "injury_resistance": 45,
-          "overall_pitching": 49
+          "overall_pitching": 51
         },
         "fitness": 100,
         "morale": 70
@@ -16968,8 +16965,8 @@
       "evaluation_v18": {
         "previous_ovr": 48,
         "previous_pot": 54,
-        "ovr": 49,
-        "pot": 61,
+        "ovr": 51,
+        "pot": 60,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 26,
@@ -17109,13 +17106,12 @@
       "rebalance_v27": {
         "prev_ovr": 49,
         "prev_pot": 61,
-        "new_ovr": 49,
-        "new_pot": 61,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 51,
+        "new_pot": 60,
+        "ovr_delta": 2,
+        "pot_delta": -1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -17138,19 +17134,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 66,
-        "potential": 68,
+        "overall": 61,
+        "potential": 65,
         "batting": null,
         "pitching": {
-          "stuff": 71,
-          "control": 58,
-          "hr_prevention": 58,
+          "stuff": 66,
+          "control": 53,
+          "hr_prevention": 53,
           "stamina_proxy": 60,
-          "run_prevention": 73,
-          "traffic_control": 71,
-          "clutch": 67,
-          "injury_resistance": 72,
-          "overall_pitching": 66
+          "run_prevention": 68,
+          "traffic_control": 66,
+          "clutch": 62,
+          "injury_resistance": 46,
+          "overall_pitching": 61
         },
         "fitness": 100,
         "morale": 70
@@ -17158,8 +17154,8 @@
       "evaluation_v18": {
         "previous_ovr": 49,
         "previous_pot": 54,
-        "ovr": 66,
-        "pot": 68,
+        "ovr": 61,
+        "pot": 65,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 31,
@@ -17431,15 +17427,14 @@
       "secondary_positions": [],
       "pitch_role": "선발",
       "rebalance_v27": {
-        "prev_ovr": 62,
-        "prev_pot": 65,
-        "new_ovr": 66,
-        "new_pot": 70,
-        "ovr_delta": 4,
-        "pot_delta": 5,
-        "tier": "1군 주전·필승조",
-        "bounce_back_eligible": true,
-        "reason": "과거 활약(2021시즌) 기반 반등 포텐셜(+4) 부여"
+        "prev_ovr": 66,
+        "prev_pot": 68,
+        "new_ovr": 61,
+        "new_pot": 65,
+        "ovr_delta": -5,
+        "pot_delta": -3,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -17462,19 +17457,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 52,
-        "potential": 57,
+        "overall": 53,
+        "potential": 58,
         "batting": null,
         "pitching": {
-          "stuff": 53,
-          "control": 54,
-          "hr_prevention": 54,
+          "stuff": 54,
+          "control": 55,
+          "hr_prevention": 55,
           "stamina_proxy": 36,
-          "run_prevention": 53,
-          "traffic_control": 53,
-          "clutch": 36,
+          "run_prevention": 54,
+          "traffic_control": 54,
+          "clutch": 37,
           "injury_resistance": 45,
-          "overall_pitching": 52
+          "overall_pitching": 53
         },
         "fitness": 100,
         "morale": 70
@@ -17482,8 +17477,8 @@
       "evaluation_v18": {
         "previous_ovr": 52,
         "previous_pot": 58,
-        "ovr": 52,
-        "pot": 57,
+        "ovr": 53,
+        "pot": 58,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 26,
@@ -17582,14 +17577,13 @@
       "pitch_role": "중간",
       "rebalance_v27": {
         "prev_ovr": 52,
-        "prev_pot": 55,
-        "new_ovr": 52,
-        "new_pot": 57,
-        "ovr_delta": 0,
-        "pot_delta": 2,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "만 26세 성장 가능 연령대 OVR-POT 격차 재평가 (+5)"
+        "prev_pot": 57,
+        "new_ovr": 53,
+        "new_pot": 58,
+        "ovr_delta": 1,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -17612,19 +17606,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 72,
-        "potential": 91,
+        "overall": 71,
+        "potential": 90,
         "batting": null,
         "pitching": {
-          "stuff": 84,
-          "control": 53,
-          "hr_prevention": 78,
+          "stuff": 89,
+          "control": 54,
+          "hr_prevention": 72,
           "stamina_proxy": 52,
-          "run_prevention": 72,
-          "traffic_control": 66,
+          "run_prevention": 69,
+          "traffic_control": 58,
           "clutch": 74,
           "injury_resistance": 60,
-          "overall_pitching": 72
+          "overall_pitching": 71
         },
         "fitness": 100,
         "morale": 70
@@ -17632,8 +17626,8 @@
       "evaluation_v18": {
         "previous_ovr": 58,
         "previous_pot": 76,
-        "ovr": 72,
-        "pot": 91,
+        "ovr": 71,
+        "pot": 90,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 22,
@@ -17832,15 +17826,14 @@
       "secondary_positions": [],
       "pitch_role": "마무리",
       "rebalance_v27": {
-        "prev_ovr": 62,
-        "prev_pot": 86,
-        "new_ovr": 79,
-        "new_pot": 91,
-        "ovr_delta": 17,
-        "pot_delta": 5,
-        "tier": "1군 주전·필승조",
-        "bounce_back_eligible": true,
-        "reason": "160km/h 국대 차세대 마무리 현실화 상향"
+        "prev_ovr": 72,
+        "prev_pot": 91,
+        "new_ovr": 71,
+        "new_pot": 90,
+        "ovr_delta": -1,
+        "pot_delta": -1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -17863,19 +17856,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 65,
-        "potential": 67,
+        "overall": 64,
+        "potential": 65,
         "batting": null,
         "pitching": {
-          "stuff": 70,
-          "control": 56,
-          "hr_prevention": 67,
+          "stuff": 69,
+          "control": 55,
+          "hr_prevention": 66,
           "stamina_proxy": 54,
-          "run_prevention": 66,
-          "traffic_control": 62,
-          "clutch": 68,
+          "run_prevention": 65,
+          "traffic_control": 61,
+          "clutch": 67,
           "injury_resistance": 45,
-          "overall_pitching": 65
+          "overall_pitching": 64
         },
         "fitness": 100,
         "morale": 70
@@ -17883,8 +17876,8 @@
       "evaluation_v18": {
         "previous_ovr": 55,
         "previous_pot": 56,
-        "ovr": 65,
-        "pot": 67,
+        "ovr": 64,
+        "pot": 65,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -18118,15 +18111,14 @@
       "secondary_positions": [],
       "pitch_role": "중간",
       "rebalance_v27": {
-        "prev_ovr": 60,
-        "prev_pot": 60,
-        "new_ovr": 65,
-        "new_pot": 70,
-        "ovr_delta": 5,
-        "pot_delta": 10,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": true,
-        "reason": "단일 시즌 부진 과도 반영 완화 · 과거 핵심 활약(2025시즌) 기준 바닥 보호 · 과거 활약(2025시즌) 기반 반등 포텐셜(+5) 부여"
+        "prev_ovr": 65,
+        "prev_pot": 67,
+        "new_ovr": 64,
+        "new_pot": 65,
+        "ovr_delta": -1,
+        "pot_delta": -2,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -18149,19 +18141,19 @@
       "salary_krw": 2100000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 84,
-        "potential": 84,
+        "overall": 82,
+        "potential": 82,
         "batting": null,
         "pitching": {
-          "stuff": 81,
-          "control": 90,
-          "hr_prevention": 82,
-          "stamina_proxy": 76,
-          "run_prevention": 83,
+          "stuff": 80,
+          "control": 89,
+          "hr_prevention": 80,
+          "stamina_proxy": 75,
+          "run_prevention": 82,
           "traffic_control": 84,
-          "clutch": 81,
-          "injury_resistance": 72,
-          "overall_pitching": 84
+          "clutch": 79,
+          "injury_resistance": 70,
+          "overall_pitching": 82
         },
         "fitness": 100,
         "morale": 70
@@ -18169,8 +18161,8 @@
       "evaluation_v18": {
         "previous_ovr": 72,
         "previous_pot": 72,
-        "ovr": 84,
-        "pot": 84,
+        "ovr": 82,
+        "pot": 82,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 39,
@@ -18483,15 +18475,14 @@
       "secondary_positions": [],
       "pitch_role": "선발",
       "rebalance_v27": {
-        "prev_ovr": 82,
-        "prev_pot": 82,
-        "new_ovr": 84,
-        "new_pot": 84,
-        "ovr_delta": 2,
-        "pot_delta": 2,
-        "tier": "올스타 핵심",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 82→84, POT 82→84)"
+        "prev_ovr": 84,
+        "prev_pot": 84,
+        "new_ovr": 82,
+        "new_pot": 82,
+        "ovr_delta": -2,
+        "pot_delta": -2,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -18514,19 +18505,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 76,
-        "potential": 93,
+        "overall": 78,
+        "potential": 92,
         "batting": null,
         "pitching": {
-          "stuff": 79,
-          "control": 78,
-          "hr_prevention": 77,
-          "stamina_proxy": 61,
-          "run_prevention": 74,
-          "traffic_control": 75,
-          "clutch": 75,
-          "injury_resistance": 71,
-          "overall_pitching": 76
+          "stuff": 88,
+          "control": 72,
+          "hr_prevention": 78,
+          "stamina_proxy": 75,
+          "run_prevention": 78,
+          "traffic_control": 77,
+          "clutch": 77,
+          "injury_resistance": 62,
+          "overall_pitching": 78
         },
         "fitness": 100,
         "morale": 70
@@ -18534,8 +18525,8 @@
       "evaluation_v18": {
         "previous_ovr": 65,
         "previous_pot": 80,
-        "ovr": 76,
-        "pot": 93,
+        "ovr": 78,
+        "pot": 92,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 23,
@@ -18752,15 +18743,14 @@
       "secondary_positions": [],
       "pitch_role": "선발",
       "rebalance_v27": {
-        "prev_ovr": 70,
-        "prev_pot": 88,
-        "new_ovr": 80,
-        "new_pot": 93,
-        "ovr_delta": 10,
-        "pot_delta": 5,
-        "tier": "1군 확고한 주전",
-        "bounce_back_eligible": true,
-        "reason": "160km/h 국대 에이스·신인왕 잠재력 현실화 상향"
+        "prev_ovr": 76,
+        "prev_pot": 93,
+        "new_ovr": 78,
+        "new_pot": 92,
+        "ovr_delta": 2,
+        "pot_delta": -1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -18783,19 +18773,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 73,
-        "potential": 73,
+        "overall": 71,
+        "potential": 71,
         "batting": null,
         "pitching": {
-          "stuff": 75,
-          "control": 73,
-          "hr_prevention": 74,
+          "stuff": 73,
+          "control": 71,
+          "hr_prevention": 72,
           "stamina_proxy": 54,
-          "run_prevention": 70,
-          "traffic_control": 72,
-          "clutch": 70,
+          "run_prevention": 68,
+          "traffic_control": 70,
+          "clutch": 68,
           "injury_resistance": 45,
-          "overall_pitching": 73
+          "overall_pitching": 71
         },
         "fitness": 100,
         "morale": 70
@@ -18803,8 +18793,8 @@
       "evaluation_v18": {
         "previous_ovr": 65,
         "previous_pot": 66,
-        "ovr": 73,
-        "pot": 73,
+        "ovr": 71,
+        "pot": 71,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 32,
@@ -19105,15 +19095,14 @@
       "secondary_positions": [],
       "pitch_role": "필승조",
       "rebalance_v27": {
-        "prev_ovr": 71,
-        "prev_pot": 71,
-        "new_ovr": 73,
-        "new_pot": 73,
-        "ovr_delta": 2,
-        "pot_delta": 2,
-        "tier": "1군 확고한 주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 71→73, POT 71→73)"
+        "prev_ovr": 73,
+        "prev_pot": 73,
+        "new_ovr": 71,
+        "new_pot": 71,
+        "ovr_delta": -2,
+        "pot_delta": -2,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -19136,19 +19125,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 49,
+        "overall": 52,
         "potential": 63,
         "batting": null,
         "pitching": {
-          "stuff": 51,
-          "control": 45,
-          "hr_prevention": 55,
+          "stuff": 54,
+          "control": 48,
+          "hr_prevention": 58,
           "stamina_proxy": 54,
-          "run_prevention": 49,
-          "traffic_control": 47,
-          "clutch": 46,
+          "run_prevention": 52,
+          "traffic_control": 50,
+          "clutch": 49,
           "injury_resistance": 72,
-          "overall_pitching": 49
+          "overall_pitching": 52
         },
         "fitness": 100,
         "morale": 70
@@ -19156,7 +19145,7 @@
       "evaluation_v18": {
         "previous_ovr": 50,
         "previous_pot": 65,
-        "ovr": 49,
+        "ovr": 52,
         "pot": 63,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -19255,15 +19244,14 @@
       "secondary_positions": [],
       "pitch_role": "중간",
       "rebalance_v27": {
-        "prev_ovr": 51,
+        "prev_ovr": 49,
         "prev_pot": 63,
-        "new_ovr": 49,
+        "new_ovr": 52,
         "new_pot": 63,
-        "ovr_delta": -2,
+        "ovr_delta": 3,
         "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 51→49, POT 63→63)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -19286,19 +19274,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 44,
-        "potential": 78,
+        "overall": 53,
+        "potential": 74,
         "batting": null,
         "pitching": {
-          "stuff": 44,
-          "control": 43,
-          "hr_prevention": 43,
+          "stuff": 66,
+          "control": 48,
+          "hr_prevention": 52,
           "stamina_proxy": 56,
-          "run_prevention": 44,
-          "traffic_control": 43,
-          "clutch": 43,
+          "run_prevention": 53,
+          "traffic_control": 52,
+          "clutch": 52,
           "injury_resistance": 72,
-          "overall_pitching": 44
+          "overall_pitching": 53
         },
         "fitness": 100,
         "morale": 70
@@ -19306,8 +19294,8 @@
       "evaluation_v18": {
         "previous_ovr": 40,
         "previous_pot": 45,
-        "ovr": 44,
-        "pot": 78,
+        "ovr": 53,
+        "pot": 74,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 23,
@@ -19359,13 +19347,12 @@
       "rebalance_v27": {
         "prev_ovr": 44,
         "prev_pot": 78,
-        "new_ovr": 44,
-        "new_pot": 78,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "1.5군 성장 유망주",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 53,
+        "new_pot": 74,
+        "ovr_delta": 9,
+        "pot_delta": -4,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -19388,19 +19375,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 49,
-        "potential": 52,
+        "overall": 54,
+        "potential": 56,
         "batting": null,
         "pitching": {
-          "stuff": 50,
-          "control": 49,
-          "hr_prevention": 50,
+          "stuff": 55,
+          "control": 54,
+          "hr_prevention": 55,
           "stamina_proxy": 54,
-          "run_prevention": 49,
-          "traffic_control": 48,
-          "clutch": 42,
+          "run_prevention": 54,
+          "traffic_control": 53,
+          "clutch": 47,
           "injury_resistance": 72,
-          "overall_pitching": 49
+          "overall_pitching": 54
         },
         "fitness": 100,
         "morale": 70
@@ -19408,8 +19395,8 @@
       "evaluation_v18": {
         "previous_ovr": 48,
         "previous_pot": 53,
-        "ovr": 49,
-        "pot": 52,
+        "ovr": 54,
+        "pot": 56,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 27,
@@ -19595,13 +19582,12 @@
       "rebalance_v27": {
         "prev_ovr": 49,
         "prev_pot": 52,
-        "new_ovr": 49,
-        "new_pot": 52,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 54,
+        "new_pot": 56,
+        "ovr_delta": 5,
+        "pot_delta": 4,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -19624,19 +19610,19 @@
       "salary_krw": 900000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 75,
-        "potential": 77,
+        "overall": 70,
+        "potential": 74,
         "batting": null,
         "pitching": {
-          "stuff": 75,
-          "control": 73,
-          "hr_prevention": 69,
-          "stamina_proxy": 75,
-          "run_prevention": 72,
-          "traffic_control": 72,
-          "clutch": 71,
-          "injury_resistance": 71,
-          "overall_pitching": 75
+          "stuff": 70,
+          "control": 68,
+          "hr_prevention": 64,
+          "stamina_proxy": 68,
+          "run_prevention": 67,
+          "traffic_control": 67,
+          "clutch": 66,
+          "injury_resistance": 52,
+          "overall_pitching": 70
         },
         "fitness": 100,
         "morale": 70
@@ -19644,8 +19630,8 @@
       "evaluation_v18": {
         "previous_ovr": 60,
         "previous_pot": 63,
-        "ovr": 75,
-        "pot": 77,
+        "ovr": 70,
+        "pot": 74,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 30,
@@ -19983,15 +19969,14 @@
       "secondary_positions": [],
       "pitch_role": "선발",
       "rebalance_v27": {
-        "prev_ovr": 48,
-        "prev_pot": 48,
-        "new_ovr": 64,
-        "new_pot": 72,
-        "ovr_delta": 16,
-        "pot_delta": 24,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": true,
-        "reason": "2022~2024 408.2IP(ERA 3.85) 검증 선발 경력 반영 · 2026 0.1IP 소표본 및 2025 단일 부진 과도 하락 보정 · 만 30세 반등 포텐셜 부여 (48/48 → 64/72)"
+        "prev_ovr": 75,
+        "prev_pot": 77,
+        "new_ovr": 70,
+        "new_pot": 74,
+        "ovr_delta": -5,
+        "pot_delta": -3,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -20014,19 +19999,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 76,
-        "potential": 79,
+        "overall": 73,
+        "potential": 76,
         "batting": null,
         "pitching": {
-          "stuff": 70,
-          "control": 77,
-          "hr_prevention": 76,
+          "stuff": 67,
+          "control": 74,
+          "hr_prevention": 73,
           "stamina_proxy": 63,
-          "run_prevention": 74,
-          "traffic_control": 75,
-          "clutch": 76,
+          "run_prevention": 72,
+          "traffic_control": 71,
+          "clutch": 73,
           "injury_resistance": 75,
-          "overall_pitching": 76
+          "overall_pitching": 73
         },
         "fitness": 100,
         "morale": 70
@@ -20034,8 +20019,8 @@
       "evaluation_v18": {
         "previous_ovr": 58,
         "previous_pot": 64,
-        "ovr": 76,
-        "pot": 79,
+        "ovr": 73,
+        "pot": 76,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 27,
@@ -20134,15 +20119,14 @@
       "secondary_positions": [],
       "pitch_role": "선발",
       "rebalance_v27": {
-        "prev_ovr": 68,
-        "prev_pot": 71,
-        "new_ovr": 65,
-        "new_pot": 68,
+        "prev_ovr": 76,
+        "prev_pot": 79,
+        "new_ovr": 73,
+        "new_pot": 76,
         "ovr_delta": -3,
         "pot_delta": -3,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 68→65, POT 71→68)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -20165,19 +20149,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 73,
-        "potential": 76,
+        "overall": 78,
+        "potential": 81,
         "batting": null,
         "pitching": {
-          "stuff": 71,
-          "control": 71,
-          "hr_prevention": 74,
-          "stamina_proxy": 74,
-          "run_prevention": 76,
-          "traffic_control": 71,
-          "clutch": 74,
+          "stuff": 76,
+          "control": 76,
+          "hr_prevention": 78,
+          "stamina_proxy": 78,
+          "run_prevention": 80,
+          "traffic_control": 74,
+          "clutch": 78,
           "injury_resistance": 72,
-          "overall_pitching": 73
+          "overall_pitching": 78
         },
         "fitness": 100,
         "morale": 70
@@ -20185,8 +20169,8 @@
       "evaluation_v18": {
         "previous_ovr": 61,
         "previous_pot": 67,
-        "ovr": 73,
-        "pot": 76,
+        "ovr": 78,
+        "pot": 81,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 26,
@@ -20287,13 +20271,12 @@
       "rebalance_v27": {
         "prev_ovr": 73,
         "prev_pot": 76,
-        "new_ovr": 73,
-        "new_pot": 76,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "1군 확고한 주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 78,
+        "new_pot": 81,
+        "ovr_delta": 5,
+        "pot_delta": 5,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -20316,19 +20299,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 44,
-        "potential": 73,
+        "overall": 50,
+        "potential": 72,
         "batting": null,
         "pitching": {
-          "stuff": 44,
-          "control": 43,
-          "hr_prevention": 43,
+          "stuff": 50,
+          "control": 49,
+          "hr_prevention": 49,
           "stamina_proxy": 56,
-          "run_prevention": 44,
-          "traffic_control": 43,
-          "clutch": 43,
+          "run_prevention": 50,
+          "traffic_control": 49,
+          "clutch": 49,
           "injury_resistance": 72,
-          "overall_pitching": 44
+          "overall_pitching": 50
         },
         "fitness": 100,
         "morale": 70
@@ -20336,8 +20319,8 @@
       "evaluation_v18": {
         "previous_ovr": 40,
         "previous_pot": 45,
-        "ovr": 44,
-        "pot": 73,
+        "ovr": 50,
+        "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 20,
@@ -20389,13 +20372,12 @@
       "rebalance_v27": {
         "prev_ovr": 44,
         "prev_pot": 73,
-        "new_ovr": 44,
-        "new_pot": 73,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "1.5군 성장 유망주",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 50,
+        "new_pot": 72,
+        "ovr_delta": 6,
+        "pot_delta": -1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -20418,19 +20400,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 54,
-        "potential": 66,
+        "overall": 58,
+        "potential": 70,
         "batting": null,
         "pitching": {
-          "stuff": 57,
-          "control": 51,
-          "hr_prevention": 54,
+          "stuff": 61,
+          "control": 55,
+          "hr_prevention": 58,
           "stamina_proxy": 47,
-          "run_prevention": 53,
-          "traffic_control": 51,
-          "clutch": 59,
+          "run_prevention": 57,
+          "traffic_control": 55,
+          "clutch": 63,
           "injury_resistance": 54,
-          "overall_pitching": 54
+          "overall_pitching": 58
         },
         "fitness": 100,
         "morale": 70
@@ -20438,8 +20420,8 @@
       "evaluation_v18": {
         "previous_ovr": 52,
         "previous_pot": 71,
-        "ovr": 54,
-        "pot": 66,
+        "ovr": 58,
+        "pot": 70,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 21,
@@ -20580,13 +20562,12 @@
       "rebalance_v27": {
         "prev_ovr": 54,
         "prev_pot": 66,
-        "new_ovr": 54,
-        "new_pot": 66,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "1.5군 백업·뎁스",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 58,
+        "new_pot": 70,
+        "ovr_delta": 4,
+        "pot_delta": 4,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -20609,19 +20590,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 63,
-        "potential": 63,
+        "overall": 62,
+        "potential": 64,
         "batting": null,
         "pitching": {
-          "stuff": 65,
-          "control": 60,
-          "hr_prevention": 65,
+          "stuff": 64,
+          "control": 59,
+          "hr_prevention": 64,
           "stamina_proxy": 49,
-          "run_prevention": 62,
-          "traffic_control": 64,
-          "clutch": 64,
+          "run_prevention": 61,
+          "traffic_control": 63,
+          "clutch": 63,
           "injury_resistance": 72,
-          "overall_pitching": 63
+          "overall_pitching": 62
         },
         "fitness": 100,
         "morale": 70
@@ -20629,8 +20610,8 @@
       "evaluation_v18": {
         "previous_ovr": 55,
         "previous_pot": 61,
-        "ovr": 63,
-        "pot": 63,
+        "ovr": 62,
+        "pot": 64,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 27,
@@ -20825,15 +20806,14 @@
       "secondary_positions": [],
       "pitch_role": "중간",
       "rebalance_v27": {
-        "prev_ovr": 58,
-        "prev_pot": 61,
-        "new_ovr": 63,
-        "new_pot": 63,
-        "ovr_delta": 5,
-        "pot_delta": 2,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 58→63, POT 61→63)"
+        "prev_ovr": 63,
+        "prev_pot": 63,
+        "new_ovr": 62,
+        "new_pot": 64,
+        "ovr_delta": -1,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -20856,19 +20836,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 64,
-        "potential": 64,
+        "overall": 68,
+        "potential": 68,
         "batting": null,
         "pitching": {
-          "stuff": 59,
-          "control": 66,
-          "hr_prevention": 69,
-          "stamina_proxy": 54,
-          "run_prevention": 66,
-          "traffic_control": 63,
-          "clutch": 66,
+          "stuff": 63,
+          "control": 70,
+          "hr_prevention": 73,
+          "stamina_proxy": 56,
+          "run_prevention": 68,
+          "traffic_control": 67,
+          "clutch": 71,
           "injury_resistance": 54,
-          "overall_pitching": 64
+          "overall_pitching": 68
         },
         "fitness": 100,
         "morale": 70
@@ -20876,8 +20856,8 @@
       "evaluation_v18": {
         "previous_ovr": 59,
         "previous_pot": 59,
-        "ovr": 64,
-        "pot": 64,
+        "ovr": 68,
+        "pot": 68,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 34,
@@ -21155,15 +21135,14 @@
       "secondary_positions": [],
       "pitch_role": "필승조",
       "rebalance_v27": {
-        "prev_ovr": 65,
-        "prev_pot": 65,
-        "new_ovr": 64,
+        "prev_ovr": 64,
+        "prev_pot": 64,
+        "new_ovr": 68,
         "new_pot": 68,
-        "ovr_delta": -1,
-        "pot_delta": 3,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": true,
-        "reason": "과거 활약(2024시즌) 기반 반등 포텐셜(+4) 부여"
+        "ovr_delta": 4,
+        "pot_delta": 4,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -21186,19 +21165,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 58,
-        "potential": 59,
+        "overall": 64,
+        "potential": 65,
         "batting": null,
         "pitching": {
-          "stuff": 57,
-          "control": 59,
-          "hr_prevention": 63,
+          "stuff": 63,
+          "control": 65,
+          "hr_prevention": 69,
           "stamina_proxy": 54,
-          "run_prevention": 55,
-          "traffic_control": 54,
-          "clutch": 58,
+          "run_prevention": 64,
+          "traffic_control": 60,
+          "clutch": 65,
           "injury_resistance": 54,
-          "overall_pitching": 58
+          "overall_pitching": 64
         },
         "fitness": 100,
         "morale": 70
@@ -21206,8 +21185,8 @@
       "evaluation_v18": {
         "previous_ovr": 57,
         "previous_pot": 60,
-        "ovr": 58,
-        "pot": 59,
+        "ovr": 64,
+        "pot": 65,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 30,
@@ -21470,15 +21449,14 @@
       "secondary_positions": [],
       "pitch_role": "필승조",
       "rebalance_v27": {
-        "prev_ovr": 59,
+        "prev_ovr": 58,
         "prev_pot": 59,
-        "new_ovr": 58,
-        "new_pot": 59,
-        "ovr_delta": -1,
-        "pot_delta": 0,
-        "tier": "1.5군 백업·뎁스",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 59→58, POT 59→59)"
+        "new_ovr": 64,
+        "new_pot": 65,
+        "ovr_delta": 6,
+        "pot_delta": 6,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -21501,19 +21479,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 64,
-        "potential": 91,
+        "overall": 66,
+        "potential": 90,
         "batting": null,
         "pitching": {
-          "stuff": 83,
-          "control": 54,
-          "hr_prevention": 64,
+          "stuff": 84,
+          "control": 51,
+          "hr_prevention": 66,
           "stamina_proxy": 52,
-          "run_prevention": 58,
-          "traffic_control": 59,
-          "clutch": 63,
+          "run_prevention": 64,
+          "traffic_control": 54,
+          "clutch": 65,
           "injury_resistance": 43,
-          "overall_pitching": 64
+          "overall_pitching": 66
         },
         "fitness": 100,
         "morale": 70
@@ -21521,8 +21499,8 @@
       "evaluation_v18": {
         "previous_ovr": 58,
         "previous_pot": 80,
-        "ovr": 64,
-        "pot": 91,
+        "ovr": 66,
+        "pot": 90,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 20,
@@ -21661,15 +21639,14 @@
       "secondary_positions": [],
       "pitch_role": "중간",
       "rebalance_v27": {
-        "prev_ovr": 61,
-        "prev_pot": 87,
-        "new_ovr": 74,
-        "new_pot": 91,
-        "ovr_delta": 13,
-        "pot_delta": 4,
-        "tier": "1군 주전·필승조",
-        "bounce_back_eligible": true,
-        "reason": "2025 드래프트 전체 2순위 파이어볼러 잠재력 상향"
+        "prev_ovr": 64,
+        "prev_pot": 91,
+        "new_ovr": 66,
+        "new_pot": 90,
+        "ovr_delta": 2,
+        "pot_delta": -1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -21692,19 +21669,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 44,
-        "potential": 49,
+        "overall": 52,
+        "potential": 56,
         "batting": null,
         "pitching": {
-          "stuff": 44,
-          "control": 43,
-          "hr_prevention": 43,
+          "stuff": 52,
+          "control": 51,
+          "hr_prevention": 51,
           "stamina_proxy": 56,
-          "run_prevention": 44,
-          "traffic_control": 43,
-          "clutch": 43,
+          "run_prevention": 52,
+          "traffic_control": 51,
+          "clutch": 51,
           "injury_resistance": 72,
-          "overall_pitching": 44
+          "overall_pitching": 52
         },
         "fitness": 100,
         "morale": 70
@@ -21712,8 +21689,8 @@
       "evaluation_v18": {
         "previous_ovr": 40,
         "previous_pot": 45,
-        "ovr": 44,
-        "pot": 49,
+        "ovr": 52,
+        "pot": 56,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 26,
@@ -21765,14 +21742,13 @@
       "pitch_role": "중간",
       "rebalance_v27": {
         "prev_ovr": 44,
-        "prev_pot": 47,
-        "new_ovr": 44,
-        "new_pot": 49,
-        "ovr_delta": 0,
-        "pot_delta": 2,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "만 26세 성장 가능 연령대 OVR-POT 격차 재평가 (+5)"
+        "prev_pot": 49,
+        "new_ovr": 52,
+        "new_pot": 56,
+        "ovr_delta": 8,
+        "pot_delta": 7,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -21795,19 +21771,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 64,
-        "potential": 79,
+        "overall": 72,
+        "potential": 81,
         "batting": null,
         "pitching": {
-          "stuff": 66,
-          "control": 62,
-          "hr_prevention": 65,
-          "stamina_proxy": 54,
-          "run_prevention": 63,
-          "traffic_control": 58,
-          "clutch": 63,
-          "injury_resistance": 56,
-          "overall_pitching": 64
+          "stuff": 73,
+          "control": 70,
+          "hr_prevention": 72,
+          "stamina_proxy": 58,
+          "run_prevention": 73,
+          "traffic_control": 68,
+          "clutch": 74,
+          "injury_resistance": 74,
+          "overall_pitching": 72
         },
         "fitness": 100,
         "morale": 70
@@ -21815,8 +21791,8 @@
       "evaluation_v18": {
         "previous_ovr": 61,
         "previous_pot": 76,
-        "ovr": 64,
-        "pot": 79,
+        "ovr": 72,
+        "pot": 81,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 22,
@@ -21996,15 +21972,14 @@
       "secondary_positions": [],
       "pitch_role": "필승조",
       "rebalance_v27": {
-        "prev_ovr": 67,
+        "prev_ovr": 64,
         "prev_pot": 79,
-        "new_ovr": 64,
-        "new_pot": 79,
-        "ovr_delta": -3,
-        "pot_delta": 0,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 67→64, POT 79→79)"
+        "new_ovr": 72,
+        "new_pot": 81,
+        "ovr_delta": 8,
+        "pot_delta": 2,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -22027,19 +22002,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 75,
-        "potential": 75,
+        "overall": 68,
+        "potential": 68,
         "batting": null,
         "pitching": {
-          "stuff": 72,
-          "control": 85,
-          "hr_prevention": 67,
+          "stuff": 67,
+          "control": 69,
+          "hr_prevention": 60,
           "stamina_proxy": 54,
-          "run_prevention": 73,
-          "traffic_control": 75,
-          "clutch": 74,
+          "run_prevention": 67,
+          "traffic_control": 68,
+          "clutch": 70,
           "injury_resistance": 49,
-          "overall_pitching": 75
+          "overall_pitching": 68
         },
         "fitness": 100,
         "morale": 70
@@ -22047,8 +22022,8 @@
       "evaluation_v18": {
         "previous_ovr": 62,
         "previous_pot": 62,
-        "ovr": 75,
-        "pot": 75,
+        "ovr": 68,
+        "pot": 68,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 34,
@@ -22281,15 +22256,14 @@
       "secondary_positions": [],
       "pitch_role": "중간",
       "rebalance_v27": {
-        "prev_ovr": 67,
-        "prev_pot": 67,
-        "new_ovr": 75,
-        "new_pot": 75,
-        "ovr_delta": 8,
-        "pot_delta": 8,
-        "tier": "1군 확고한 주전",
-        "bounce_back_eligible": true,
-        "reason": "단일 시즌 부진 과도 반영 완화 · 과거 핵심 활약(2024시즌) 기준 바닥 보호"
+        "prev_ovr": 75,
+        "prev_pot": 75,
+        "new_ovr": 68,
+        "new_pot": 68,
+        "ovr_delta": -7,
+        "pot_delta": -7,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -22437,9 +22411,8 @@
         "new_pot": 69,
         "ovr_delta": 0,
         "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -22462,19 +22435,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 44,
-        "potential": 64,
+        "overall": 50,
+        "potential": 63,
         "batting": null,
         "pitching": {
-          "stuff": 44,
-          "control": 43,
-          "hr_prevention": 43,
+          "stuff": 50,
+          "control": 49,
+          "hr_prevention": 49,
           "stamina_proxy": 56,
-          "run_prevention": 44,
-          "traffic_control": 43,
-          "clutch": 43,
+          "run_prevention": 50,
+          "traffic_control": 49,
+          "clutch": 49,
           "injury_resistance": 72,
-          "overall_pitching": 44
+          "overall_pitching": 50
         },
         "fitness": 100,
         "morale": 70
@@ -22482,8 +22455,8 @@
       "evaluation_v18": {
         "previous_ovr": 40,
         "previous_pot": 45,
-        "ovr": 44,
-        "pot": 64,
+        "ovr": 50,
+        "pot": 63,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 23,
@@ -22536,13 +22509,12 @@
       "rebalance_v27": {
         "prev_ovr": 44,
         "prev_pot": 64,
-        "new_ovr": 44,
-        "new_pot": 64,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 50,
+        "new_pot": 63,
+        "ovr_delta": 6,
+        "pot_delta": -1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -22565,19 +22537,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 78,
-        "potential": 80,
+        "overall": 77,
+        "potential": 79,
         "batting": null,
         "pitching": {
-          "stuff": 72,
-          "control": 83,
-          "hr_prevention": 80,
-          "stamina_proxy": 75,
-          "run_prevention": 79,
-          "traffic_control": 79,
-          "clutch": 77,
+          "stuff": 71,
+          "control": 82,
+          "hr_prevention": 79,
+          "stamina_proxy": 78,
+          "run_prevention": 78,
+          "traffic_control": 77,
+          "clutch": 76,
           "injury_resistance": 65,
-          "overall_pitching": 78
+          "overall_pitching": 77
         },
         "fitness": 100,
         "morale": 70
@@ -22585,8 +22557,8 @@
       "evaluation_v18": {
         "previous_ovr": 66,
         "previous_pot": 72,
-        "ovr": 78,
-        "pot": 80,
+        "ovr": 77,
+        "pot": 79,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 27,
@@ -22685,15 +22657,14 @@
       "secondary_positions": [],
       "pitch_role": "선발",
       "rebalance_v27": {
-        "prev_ovr": 77,
+        "prev_ovr": 78,
         "prev_pot": 80,
-        "new_ovr": 78,
-        "new_pot": 80,
-        "ovr_delta": 1,
-        "pot_delta": 0,
-        "tier": "1군 확고한 주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 77→78, POT 80→80)"
+        "new_ovr": 77,
+        "new_pot": 79,
+        "ovr_delta": -1,
+        "pot_delta": -1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -22716,19 +22687,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 66,
-        "potential": 88,
+        "overall": 65,
+        "potential": 85,
         "batting": null,
         "pitching": {
           "stuff": 74,
           "control": 56,
-          "hr_prevention": 66,
-          "stamina_proxy": 57,
-          "run_prevention": 63,
-          "traffic_control": 60,
-          "clutch": 66,
+          "hr_prevention": 65,
+          "stamina_proxy": 64,
+          "run_prevention": 62,
+          "traffic_control": 59,
+          "clutch": 65,
           "injury_resistance": 63,
-          "overall_pitching": 66
+          "overall_pitching": 65
         },
         "fitness": 100,
         "morale": 70
@@ -22736,8 +22707,8 @@
       "evaluation_v18": {
         "previous_ovr": 57,
         "previous_pot": 79,
-        "ovr": 66,
-        "pot": 88,
+        "ovr": 65,
+        "pot": 85,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 21,
@@ -22917,15 +22888,14 @@
       "secondary_positions": [],
       "pitch_role": "롱릴리프",
       "rebalance_v27": {
-        "prev_ovr": 61,
-        "prev_pot": 84,
-        "new_ovr": 66,
-        "new_pot": 88,
-        "ovr_delta": 5,
-        "pot_delta": 4,
-        "tier": "핵심 특급 유망주",
-        "bounce_back_eligible": false,
-        "reason": "2024 드래프트 전체 1순위 좌완 유망주 상향"
+        "prev_ovr": 66,
+        "prev_pot": 88,
+        "new_ovr": 65,
+        "new_pot": 85,
+        "ovr_delta": -1,
+        "pot_delta": -3,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -22948,20 +22918,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 61,
-        "potential": 61,
+        "overall": 62,
+        "potential": 63,
         "batting": {
-          "contact": 66,
-          "power": 47,
-          "discipline": 77,
-          "avoid_k": 59,
+          "contact": 67,
+          "power": 48,
+          "discipline": 78,
+          "avoid_k": 60,
           "steal_production": 48,
           "availability": 66,
           "fielding": 68,
           "arm": 65,
           "speed": 49,
           "injury_resistance": 50,
-          "overall_offense": 61
+          "overall_offense": 62
         },
         "pitching": null,
         "fitness": 100,
@@ -22970,8 +22940,8 @@
       "evaluation_v18": {
         "previous_ovr": 49,
         "previous_pot": 54,
-        "ovr": 61,
-        "pot": 61,
+        "ovr": 62,
+        "pot": 63,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 29,
@@ -23170,15 +23140,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 58,
+        "prev_ovr": 61,
         "prev_pot": 61,
-        "new_ovr": 61,
-        "new_pot": 61,
-        "ovr_delta": 3,
-        "pot_delta": 0,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 58→61, POT 61→61)"
+        "new_ovr": 62,
+        "new_pot": 63,
+        "ovr_delta": 1,
+        "pot_delta": 2,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -23679,20 +23648,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 68,
-        "potential": 76,
+        "overall": 64,
+        "potential": 73,
         "batting": {
-          "contact": 82,
-          "power": 54,
-          "discipline": 93,
-          "avoid_k": 71,
+          "contact": 78,
+          "power": 50,
+          "discipline": 89,
+          "avoid_k": 67,
           "steal_production": 46,
           "availability": 61,
           "fielding": 69,
           "arm": 58,
           "speed": 48,
           "injury_resistance": 54,
-          "overall_offense": 68
+          "overall_offense": 64
         },
         "pitching": null,
         "fitness": 100,
@@ -23701,8 +23670,8 @@
       "evaluation_v18": {
         "previous_ovr": 54,
         "previous_pot": 62,
-        "ovr": 68,
-        "pot": 76,
+        "ovr": 64,
+        "pot": 73,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 24,
@@ -23898,15 +23867,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 65,
-        "prev_pot": 73,
-        "new_ovr": 68,
-        "new_pot": 76,
-        "ovr_delta": 3,
-        "pot_delta": 3,
-        "tier": "1군 주전·필승조",
-        "bounce_back_eligible": false,
-        "reason": "만 24세 성장 가능 연령대 OVR-POT 격차 재평가 (+8)"
+        "prev_ovr": 68,
+        "prev_pot": 76,
+        "new_ovr": 64,
+        "new_pot": 73,
+        "ovr_delta": -4,
+        "pot_delta": -3,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -23929,20 +23897,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 68,
-        "potential": 68,
+        "overall": 66,
+        "potential": 66,
         "batting": {
-          "contact": 69,
-          "power": 58,
-          "discipline": 84,
-          "avoid_k": 79,
+          "contact": 67,
+          "power": 56,
+          "discipline": 82,
+          "avoid_k": 77,
           "steal_production": 50,
           "availability": 90,
-          "fielding": 72,
-          "arm": 64,
+          "fielding": 76,
+          "arm": 72,
           "speed": 51,
           "injury_resistance": 48,
-          "overall_offense": 68
+          "overall_offense": 66
         },
         "pitching": null,
         "fitness": 100,
@@ -23951,8 +23919,8 @@
       "evaluation_v18": {
         "previous_ovr": 56,
         "previous_pot": 56,
-        "ovr": 68,
-        "pot": 68,
+        "ovr": 66,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 37,
@@ -24338,15 +24306,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 66,
-        "prev_pot": 66,
-        "new_ovr": 68,
-        "new_pot": 68,
-        "ovr_delta": 2,
-        "pot_delta": 2,
-        "tier": "1군 주전·필승조",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 66→68, POT 66→68)"
+        "prev_ovr": 68,
+        "prev_pot": 68,
+        "new_ovr": 66,
+        "new_pot": 66,
+        "ovr_delta": -2,
+        "pot_delta": -2,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -24551,20 +24518,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 76,
-        "potential": 84,
+        "overall": 80,
+        "potential": 87,
         "batting": {
-          "contact": 80,
-          "power": 89,
-          "discipline": 82,
+          "contact": 81,
+          "power": 88,
+          "discipline": 81,
           "avoid_k": 78,
           "steal_production": 48,
           "availability": 92,
-          "fielding": 67,
-          "arm": 61,
-          "speed": 50,
+          "fielding": 80,
+          "arm": 82,
+          "speed": 52,
           "injury_resistance": 54,
-          "overall_offense": 76
+          "overall_offense": 80
         },
         "pitching": null,
         "fitness": 100,
@@ -24573,8 +24540,8 @@
       "evaluation_v18": {
         "previous_ovr": 65,
         "previous_pot": 80,
-        "ovr": 76,
-        "pot": 84,
+        "ovr": 80,
+        "pot": 87,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 23,
@@ -24728,15 +24695,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 77,
-        "prev_pot": 83,
-        "new_ovr": 76,
-        "new_pot": 84,
-        "ovr_delta": -1,
-        "pot_delta": 1,
-        "tier": "1군 확고한 주전",
-        "bounce_back_eligible": false,
-        "reason": "만 23세 성장 가능 연령대 OVR-POT 격차 재평가 (+8)"
+        "prev_ovr": 76,
+        "prev_pot": 84,
+        "new_ovr": 80,
+        "new_pot": 87,
+        "ovr_delta": 4,
+        "pot_delta": 3,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -24759,20 +24725,20 @@
       "salary_krw": 900000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 80,
-        "potential": 87,
+        "overall": 85,
+        "potential": 89,
         "batting": {
-          "contact": 82,
-          "power": 95,
-          "discipline": 83,
-          "avoid_k": 81,
+          "contact": 85,
+          "power": 96,
+          "discipline": 85,
+          "avoid_k": 82,
           "steal_production": 45,
           "availability": 90,
-          "fielding": 57,
+          "fielding": 55,
           "arm": 60,
-          "speed": 59,
+          "speed": 58,
           "injury_resistance": 57,
-          "overall_offense": 80
+          "overall_offense": 85
         },
         "pitching": null,
         "fitness": 100,
@@ -24781,8 +24747,8 @@
       "evaluation_v18": {
         "previous_ovr": 72,
         "previous_pot": 78,
-        "ovr": 80,
-        "pot": 87,
+        "ovr": 85,
+        "pot": 89,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 27,
@@ -24972,15 +24938,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 84,
+        "prev_ovr": 80,
         "prev_pot": 87,
-        "new_ovr": 80,
-        "new_pot": 87,
-        "ovr_delta": -4,
-        "pot_delta": 0,
-        "tier": "올스타 핵심",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 84→80, POT 87→87)"
+        "new_ovr": 85,
+        "new_pot": 89,
+        "ovr_delta": 5,
+        "pot_delta": 2,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -25003,20 +24968,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 44,
+        "overall": 50,
         "potential": 71,
         "batting": {
-          "contact": 40,
-          "power": 40,
-          "discipline": 39,
-          "avoid_k": 39,
+          "contact": 46,
+          "power": 46,
+          "discipline": 45,
+          "avoid_k": 45,
           "steal_production": 48,
           "availability": 57,
           "fielding": 56,
           "arm": 57,
           "speed": 55,
           "injury_resistance": 72,
-          "overall_offense": 44
+          "overall_offense": 50
         },
         "pitching": null,
         "fitness": 100,
@@ -25025,7 +24990,7 @@
       "evaluation_v18": {
         "previous_ovr": 40,
         "previous_pot": 45,
-        "ovr": 44,
+        "ovr": 50,
         "pot": 71,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -25091,13 +25056,12 @@
       "rebalance_v27": {
         "prev_ovr": 44,
         "prev_pot": 71,
-        "new_ovr": 44,
+        "new_ovr": 50,
         "new_pot": 71,
-        "ovr_delta": 0,
+        "ovr_delta": 6,
         "pot_delta": 0,
-        "tier": "1.5군 성장 유망주",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -25120,20 +25084,20 @@
       "salary_krw": 1000000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 84,
+        "overall": 85,
         "potential": 90,
         "batting": {
-          "contact": 86,
-          "power": 99,
-          "discipline": 89,
-          "avoid_k": 85,
+          "contact": 82,
+          "power": 92,
+          "discipline": 83,
+          "avoid_k": 86,
           "steal_production": 46,
           "availability": 94,
-          "fielding": 72,
-          "arm": 52,
+          "fielding": 78,
+          "arm": 82,
           "speed": 57,
           "injury_resistance": 59,
-          "overall_offense": 84
+          "overall_offense": 85
         },
         "pitching": null,
         "fitness": 100,
@@ -25142,7 +25106,7 @@
       "evaluation_v18": {
         "previous_ovr": 71,
         "previous_pot": 77,
-        "ovr": 84,
+        "ovr": 85,
         "pot": 90,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
@@ -25406,15 +25370,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 82,
-        "prev_pot": 88,
-        "new_ovr": 84,
+        "prev_ovr": 84,
+        "prev_pot": 90,
+        "new_ovr": 85,
         "new_pot": 90,
-        "ovr_delta": 2,
-        "pot_delta": 2,
-        "tier": "올스타 핵심",
-        "bounce_back_eligible": false,
-        "reason": "KBO 대표 20대 거포 3루수 위상 반영 상향"
+        "ovr_delta": 1,
+        "pot_delta": 0,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -25437,20 +25400,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 70,
-        "potential": 75,
+        "overall": 67,
+        "potential": 74,
         "batting": {
-          "contact": 57,
-          "power": 90,
-          "discipline": 70,
-          "avoid_k": 63,
+          "contact": 63,
+          "power": 82,
+          "discipline": 66,
+          "avoid_k": 60,
           "steal_production": 48,
           "availability": 80,
           "fielding": 68,
           "arm": 64,
           "speed": 56,
           "injury_resistance": 58,
-          "overall_offense": 70
+          "overall_offense": 67
         },
         "pitching": null,
         "fitness": 100,
@@ -25459,8 +25422,8 @@
       "evaluation_v18": {
         "previous_ovr": 58,
         "previous_pot": 68,
-        "ovr": 70,
-        "pot": 75,
+        "ovr": 67,
+        "pot": 74,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 25,
@@ -25662,15 +25625,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 63,
-        "prev_pot": 67,
-        "new_ovr": 63,
-        "new_pot": 70,
-        "ovr_delta": 0,
-        "pot_delta": 3,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": true,
-        "reason": "과거 활약(2026시즌) 기반 반등 포텐셜(+7) 부여"
+        "prev_ovr": 70,
+        "prev_pot": 75,
+        "new_ovr": 67,
+        "new_pot": 74,
+        "ovr_delta": -3,
+        "pot_delta": -1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -25693,20 +25655,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 52,
-        "potential": 73,
+        "overall": 55,
+        "potential": 74,
         "batting": {
-          "contact": 52,
-          "power": 53,
-          "discipline": 49,
-          "avoid_k": 49,
+          "contact": 55,
+          "power": 56,
+          "discipline": 52,
+          "avoid_k": 52,
           "steal_production": 47,
           "availability": 56,
           "fielding": 54,
           "arm": 55,
           "speed": 54,
           "injury_resistance": 72,
-          "overall_offense": 52
+          "overall_offense": 55
         },
         "pitching": null,
         "fitness": 100,
@@ -25715,8 +25677,8 @@
       "evaluation_v18": {
         "previous_ovr": 52,
         "previous_pot": 71,
-        "ovr": 52,
-        "pot": 73,
+        "ovr": 55,
+        "pot": 74,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 20,
@@ -25818,13 +25780,12 @@
       "rebalance_v27": {
         "prev_ovr": 52,
         "prev_pot": 73,
-        "new_ovr": 52,
-        "new_pot": 73,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "1.5군 성장 유망주",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 55,
+        "new_pot": 74,
+        "ovr_delta": 3,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -25847,20 +25808,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 66,
-        "potential": 68,
+        "overall": 73,
+        "potential": 74,
         "batting": {
-          "contact": 67,
-          "power": 59,
-          "discipline": 71,
-          "avoid_k": 71,
-          "steal_production": 47,
+          "contact": 72,
+          "power": 64,
+          "discipline": 70,
+          "avoid_k": 78,
+          "steal_production": 80,
           "availability": 89,
-          "fielding": 72,
-          "arm": 61,
-          "speed": 59,
+          "fielding": 84,
+          "arm": 82,
+          "speed": 85,
           "injury_resistance": 55,
-          "overall_offense": 66
+          "overall_offense": 73
         },
         "pitching": null,
         "fitness": 100,
@@ -25869,8 +25830,8 @@
       "evaluation_v18": {
         "previous_ovr": 57,
         "previous_pot": 58,
-        "ovr": 66,
-        "pot": 68,
+        "ovr": 73,
+        "pot": 74,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 31,
@@ -26179,14 +26140,13 @@
       },
       "rebalance_v27": {
         "prev_ovr": 66,
-        "prev_pot": 66,
-        "new_ovr": 66,
-        "new_pot": 70,
-        "ovr_delta": 0,
-        "pot_delta": 4,
-        "tier": "1군 주전·필승조",
-        "bounce_back_eligible": true,
-        "reason": "과거 활약(2026시즌) 기반 반등 포텐셜(+4) 부여"
+        "prev_pot": 68,
+        "new_ovr": 73,
+        "new_pot": 74,
+        "ovr_delta": 7,
+        "pot_delta": 6,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -26209,20 +26169,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 65,
-        "potential": 66,
+        "overall": 69,
+        "potential": 70,
         "batting": {
-          "contact": 70,
-          "power": 57,
-          "discipline": 68,
-          "avoid_k": 73,
+          "contact": 71,
+          "power": 56,
+          "discipline": 72,
+          "avoid_k": 77,
           "steal_production": 48,
           "availability": 94,
-          "fielding": 63,
-          "arm": 58,
+          "fielding": 76,
+          "arm": 73,
           "speed": 57,
           "injury_resistance": 52,
-          "overall_offense": 65
+          "overall_offense": 69
         },
         "pitching": null,
         "fitness": 100,
@@ -26231,8 +26191,8 @@
       "evaluation_v18": {
         "previous_ovr": 58,
         "previous_pot": 61,
-        "ovr": 65,
-        "pot": 66,
+        "ovr": 69,
+        "pot": 70,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 30,
@@ -26489,15 +26449,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 66,
+        "prev_ovr": 65,
         "prev_pot": 66,
-        "new_ovr": 65,
-        "new_pot": 66,
-        "ovr_delta": -1,
-        "pot_delta": 0,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 66→65, POT 66→66)"
+        "new_ovr": 69,
+        "new_pot": 70,
+        "ovr_delta": 4,
+        "pot_delta": 4,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -26520,20 +26479,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 52,
-        "potential": 61,
+        "overall": 55,
+        "potential": 62,
         "batting": {
-          "contact": 52,
-          "power": 52,
-          "discipline": 51,
-          "avoid_k": 51,
+          "contact": 55,
+          "power": 55,
+          "discipline": 54,
+          "avoid_k": 54,
           "steal_production": 46,
           "availability": 56,
           "fielding": 52,
           "arm": 55,
           "speed": 53,
           "injury_resistance": 72,
-          "overall_offense": 52
+          "overall_offense": 55
         },
         "pitching": null,
         "fitness": 100,
@@ -26542,8 +26501,8 @@
       "evaluation_v18": {
         "previous_ovr": 51,
         "previous_pot": 56,
-        "ovr": 52,
-        "pot": 61,
+        "ovr": 55,
+        "pot": 62,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 24,
@@ -26656,13 +26615,12 @@
       "rebalance_v27": {
         "prev_ovr": 52,
         "prev_pot": 61,
-        "new_ovr": 52,
-        "new_pot": 61,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 55,
+        "new_pot": 62,
+        "ovr_delta": 3,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -26685,20 +26643,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 52,
-        "potential": 78,
+        "overall": 57,
+        "potential": 74,
         "batting": {
-          "contact": 52,
-          "power": 53,
-          "discipline": 49,
-          "avoid_k": 49,
+          "contact": 57,
+          "power": 58,
+          "discipline": 54,
+          "avoid_k": 54,
           "steal_production": 47,
           "availability": 57,
           "fielding": 55,
           "arm": 56,
           "speed": 54,
           "injury_resistance": 72,
-          "overall_offense": 52
+          "overall_offense": 57
         },
         "pitching": null,
         "fitness": 100,
@@ -26707,8 +26665,8 @@
       "evaluation_v18": {
         "previous_ovr": 51,
         "previous_pot": 59,
-        "ovr": 52,
-        "pot": 78,
+        "ovr": 57,
+        "pot": 74,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 24,
@@ -26839,13 +26797,12 @@
       "rebalance_v27": {
         "prev_ovr": 52,
         "prev_pot": 78,
-        "new_ovr": 52,
-        "new_pot": 78,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "1.5군 성장 유망주",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 57,
+        "new_pot": 74,
+        "ovr_delta": 5,
+        "pot_delta": -4,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -27225,15 +27182,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 76,
-        "prev_pot": 76,
+        "prev_ovr": 75,
+        "prev_pot": 75,
         "new_ovr": 75,
-        "new_pot": 76,
-        "ovr_delta": -1,
+        "new_pot": 75,
+        "ovr_delta": 0,
         "pot_delta": 0,
-        "tier": "1군 확고한 주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 76→75, POT 76→76)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -27256,20 +27212,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 52,
-        "potential": 64,
+        "overall": 55,
+        "potential": 65,
         "batting": {
-          "contact": 57,
-          "power": 58,
-          "discipline": 45,
-          "avoid_k": 46,
+          "contact": 60,
+          "power": 61,
+          "discipline": 48,
+          "avoid_k": 49,
           "steal_production": 46,
           "availability": 41,
           "fielding": 56,
           "arm": 40,
           "speed": 47,
           "injury_resistance": 45,
-          "overall_offense": 52
+          "overall_offense": 55
         },
         "pitching": null,
         "fitness": 100,
@@ -27278,8 +27234,8 @@
       "evaluation_v18": {
         "previous_ovr": 52,
         "previous_pot": 67,
-        "ovr": 52,
-        "pot": 64,
+        "ovr": 55,
+        "pot": 65,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 22,
@@ -27380,13 +27336,12 @@
       "rebalance_v27": {
         "prev_ovr": 52,
         "prev_pot": 64,
-        "new_ovr": 52,
-        "new_pot": 64,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 55,
+        "new_pot": 65,
+        "ovr_delta": 3,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -27409,20 +27364,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 52,
-        "potential": 67,
+        "overall": 57,
+        "potential": 66,
         "batting": {
-          "contact": 53,
-          "power": 52,
-          "discipline": 49,
-          "avoid_k": 49,
+          "contact": 58,
+          "power": 57,
+          "discipline": 54,
+          "avoid_k": 54,
           "steal_production": 47,
           "availability": 56,
-          "fielding": 54,
+          "fielding": 70,
           "arm": 55,
-          "speed": 54,
+          "speed": 75,
           "injury_resistance": 72,
-          "overall_offense": 52
+          "overall_offense": 57
         },
         "pitching": null,
         "fitness": 100,
@@ -27431,8 +27386,8 @@
       "evaluation_v18": {
         "previous_ovr": 52,
         "previous_pot": 60,
-        "ovr": 52,
-        "pot": 67,
+        "ovr": 57,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 24,
@@ -27534,13 +27489,12 @@
       "rebalance_v27": {
         "prev_ovr": 52,
         "prev_pot": 67,
-        "new_ovr": 52,
-        "new_pot": 67,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 57,
+        "new_pot": 66,
+        "ovr_delta": 5,
+        "pot_delta": -1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -27978,20 +27932,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 68,
+        "overall": 64,
         "potential": 78,
         "batting": {
-          "contact": 61,
-          "power": 80,
-          "discipline": 63,
-          "avoid_k": 65,
+          "contact": 62,
+          "power": 79,
+          "discipline": 65,
+          "avoid_k": 61,
           "steal_production": 48,
           "availability": 71,
           "fielding": 72,
           "arm": 71,
           "speed": 58,
           "injury_resistance": 77,
-          "overall_offense": 68
+          "overall_offense": 64
         },
         "pitching": null,
         "fitness": 100,
@@ -28000,7 +27954,7 @@
       "evaluation_v18": {
         "previous_ovr": 56,
         "previous_pot": 75,
-        "ovr": 68,
+        "ovr": 64,
         "pot": 78,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -28097,15 +28051,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 59,
-        "prev_pot": 75,
-        "new_ovr": 62,
-        "new_pot": 76,
-        "ovr_delta": 3,
-        "pot_delta": 1,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": false,
-        "reason": "만 20세 성장 가능 연령대 OVR-POT 격차 재평가 (+14)"
+        "prev_ovr": 68,
+        "prev_pot": 78,
+        "new_ovr": 64,
+        "new_pot": 78,
+        "ovr_delta": -4,
+        "pot_delta": 0,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -28128,20 +28081,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 65,
-        "potential": 69,
+        "overall": 66,
+        "potential": 70,
         "batting": {
-          "contact": 65,
-          "power": 55,
-          "discipline": 74,
-          "avoid_k": 74,
+          "contact": 66,
+          "power": 58,
+          "discipline": 75,
+          "avoid_k": 75,
           "steal_production": 48,
           "availability": 86,
-          "fielding": 70,
+          "fielding": 72,
           "arm": 71,
           "speed": 57,
           "injury_resistance": 45,
-          "overall_offense": 65
+          "overall_offense": 66
         },
         "pitching": null,
         "fitness": 100,
@@ -28150,8 +28103,8 @@
       "evaluation_v18": {
         "previous_ovr": 58,
         "previous_pot": 64,
-        "ovr": 65,
-        "pot": 69,
+        "ovr": 66,
+        "pot": 70,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 27,
@@ -28334,14 +28287,13 @@
       },
       "rebalance_v27": {
         "prev_ovr": 65,
-        "prev_pot": 68,
-        "new_ovr": 65,
-        "new_pot": 69,
-        "ovr_delta": 0,
+        "prev_pot": 69,
+        "new_ovr": 66,
+        "new_pot": 70,
+        "ovr_delta": 1,
         "pot_delta": 1,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": true,
-        "reason": "과거 활약(2024시즌) 기반 반등 포텐셜(+4) 부여"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -28364,20 +28316,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 59,
-        "potential": 61,
+        "overall": 60,
+        "potential": 62,
         "batting": {
-          "contact": 58,
-          "power": 62,
-          "discipline": 58,
-          "avoid_k": 59,
+          "contact": 59,
+          "power": 63,
+          "discipline": 59,
+          "avoid_k": 60,
           "steal_production": 48,
           "availability": 63,
           "fielding": 66,
           "arm": 60,
           "speed": 52,
           "injury_resistance": 57,
-          "overall_offense": 59
+          "overall_offense": 60
         },
         "pitching": null,
         "fitness": 100,
@@ -28386,8 +28338,8 @@
       "evaluation_v18": {
         "previous_ovr": 53,
         "previous_pot": 56,
-        "ovr": 59,
-        "pot": 61,
+        "ovr": 60,
+        "pot": 62,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 29,
@@ -28599,15 +28551,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 60,
+        "prev_ovr": 59,
         "prev_pot": 61,
-        "new_ovr": 59,
-        "new_pot": 61,
-        "ovr_delta": -1,
-        "pot_delta": 0,
-        "tier": "1.5군 백업·뎁스",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 60→59, POT 61→61)"
+        "new_ovr": 60,
+        "new_pot": 62,
+        "ovr_delta": 1,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -28630,20 +28581,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 71,
+        "overall": 73,
         "potential": 75,
         "batting": {
-          "contact": 76,
-          "power": 75,
-          "discipline": 80,
-          "avoid_k": 77,
+          "contact": 73,
+          "power": 77,
+          "discipline": 73,
+          "avoid_k": 79,
           "steal_production": 46,
           "availability": 92,
           "fielding": 66,
           "arm": 58,
           "speed": 46,
           "injury_resistance": 51,
-          "overall_offense": 71
+          "overall_offense": 73
         },
         "pitching": null,
         "fitness": 100,
@@ -28652,7 +28603,7 @@
       "evaluation_v18": {
         "previous_ovr": 63,
         "previous_pot": 66,
-        "ovr": 71,
+        "ovr": 73,
         "pot": 75,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
@@ -28922,15 +28873,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 74,
+        "prev_ovr": 71,
         "prev_pot": 75,
-        "new_ovr": 71,
+        "new_ovr": 73,
         "new_pot": 75,
-        "ovr_delta": -3,
+        "ovr_delta": 2,
         "pot_delta": 0,
-        "tier": "1군 주전·필승조",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 74→71, POT 75→75)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -28953,20 +28903,20 @@
       "salary_krw": 230000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 79,
+        "overall": 81,
         "potential": 89,
         "batting": {
-          "contact": 87,
-          "power": 83,
-          "discipline": 84,
-          "avoid_k": 85,
+          "contact": 86,
+          "power": 77,
+          "discipline": 79,
+          "avoid_k": 84,
           "steal_production": 47,
           "availability": 95,
           "fielding": 72,
           "arm": 54,
-          "speed": 59,
+          "speed": 74,
           "injury_resistance": 49,
-          "overall_offense": 79
+          "overall_offense": 81
         },
         "pitching": null,
         "fitness": 100,
@@ -28975,7 +28925,7 @@
       "evaluation_v18": {
         "previous_ovr": 70,
         "previous_pot": 85,
-        "ovr": 79,
+        "ovr": 81,
         "pot": 89,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
@@ -29171,14 +29121,13 @@
       },
       "rebalance_v27": {
         "prev_ovr": 79,
-        "prev_pot": 85,
-        "new_ovr": 77,
-        "new_pot": 86,
-        "ovr_delta": -2,
-        "pot_delta": 1,
-        "tier": "1군 확고한 주전",
-        "bounce_back_eligible": false,
-        "reason": "만 22세 성장 가능 연령대 OVR-POT 격차 재평가 (+9)"
+        "prev_pot": 89,
+        "new_ovr": 81,
+        "new_pot": 89,
+        "ovr_delta": 2,
+        "pot_delta": 0,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -29753,20 +29702,20 @@
       "salary_krw": 30000000,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 62,
-        "potential": 85,
+        "overall": 65,
+        "potential": 86,
         "batting": {
-          "contact": 68,
-          "power": 51,
-          "discipline": 74,
-          "avoid_k": 70,
-          "steal_production": 50,
+          "contact": 69,
+          "power": 58,
+          "discipline": 77,
+          "avoid_k": 73,
+          "steal_production": 75,
           "availability": 85,
-          "fielding": 58,
+          "fielding": 75,
           "arm": 54,
-          "speed": 52,
+          "speed": 82,
           "injury_resistance": 50,
-          "overall_offense": 62
+          "overall_offense": 65
         },
         "pitching": null,
         "fitness": 100,
@@ -29775,8 +29724,8 @@
       "evaluation_v18": {
         "previous_ovr": 54,
         "previous_pot": 76,
-        "ovr": 62,
-        "pot": 85,
+        "ovr": 65,
+        "pot": 86,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 20,
@@ -29876,15 +29825,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 60,
+        "prev_ovr": 62,
         "prev_pot": 85,
-        "new_ovr": 62,
-        "new_pot": 85,
-        "ovr_delta": 2,
-        "pot_delta": 0,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 60→62, POT 85→85)"
+        "new_ovr": 65,
+        "new_pot": 86,
+        "ovr_delta": 3,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -29907,20 +29855,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 56,
-        "potential": 65,
+        "overall": 59,
+        "potential": 66,
         "batting": {
-          "contact": 62,
-          "power": 45,
-          "discipline": 61,
-          "avoid_k": 56,
+          "contact": 65,
+          "power": 48,
+          "discipline": 64,
+          "avoid_k": 59,
           "steal_production": 46,
           "availability": 59,
           "fielding": 64,
           "arm": 68,
           "speed": 50,
           "injury_resistance": 53,
-          "overall_offense": 56
+          "overall_offense": 59
         },
         "pitching": null,
         "fitness": 100,
@@ -29929,8 +29877,8 @@
       "evaluation_v18": {
         "previous_ovr": 52,
         "previous_pot": 58,
-        "ovr": 56,
-        "pot": 65,
+        "ovr": 59,
+        "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 26,
@@ -30187,15 +30135,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 62,
+        "prev_ovr": 56,
         "prev_pot": 65,
-        "new_ovr": 56,
-        "new_pot": 65,
-        "ovr_delta": -6,
-        "pot_delta": 0,
-        "tier": "1.5군 백업·뎁스",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 62→56, POT 65→65)"
+        "new_ovr": 59,
+        "new_pot": 66,
+        "ovr_delta": 3,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -30218,20 +30165,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 67,
-        "potential": 76,
+        "overall": 63,
+        "potential": 74,
         "batting": {
-          "contact": 66,
-          "power": 75,
-          "discipline": 77,
-          "avoid_k": 67,
+          "contact": 62,
+          "power": 71,
+          "discipline": 73,
+          "avoid_k": 63,
           "steal_production": 48,
           "availability": 66,
           "fielding": 53,
           "arm": 60,
           "speed": 56,
           "injury_resistance": 59,
-          "overall_offense": 67
+          "overall_offense": 63
         },
         "pitching": null,
         "fitness": 100,
@@ -30240,8 +30187,8 @@
       "evaluation_v18": {
         "previous_ovr": 55,
         "previous_pot": 63,
-        "ovr": 67,
-        "pot": 76,
+        "ovr": 63,
+        "pot": 74,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 24,
@@ -30341,15 +30288,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 63,
+        "prev_ovr": 67,
         "prev_pot": 76,
-        "new_ovr": 67,
-        "new_pot": 76,
-        "ovr_delta": 4,
-        "pot_delta": 0,
-        "tier": "1군 주전·필승조",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 63→67, POT 76→76)"
+        "new_ovr": 63,
+        "new_pot": 74,
+        "ovr_delta": -4,
+        "pot_delta": -2,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -30372,20 +30318,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 51,
-        "potential": 63,
+        "overall": 55,
+        "potential": 65,
         "batting": {
-          "contact": 50,
-          "power": 51,
-          "discipline": 51,
-          "avoid_k": 51,
+          "contact": 54,
+          "power": 55,
+          "discipline": 55,
+          "avoid_k": 55,
           "steal_production": 45,
           "availability": 54,
           "fielding": 53,
           "arm": 54,
           "speed": 52,
           "injury_resistance": 72,
-          "overall_offense": 51
+          "overall_offense": 55
         },
         "pitching": null,
         "fitness": 100,
@@ -30394,8 +30340,8 @@
       "evaluation_v18": {
         "previous_ovr": 50,
         "previous_pot": 55,
-        "ovr": 51,
-        "pot": 63,
+        "ovr": 55,
+        "pot": 65,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 22,
@@ -30509,13 +30455,12 @@
       "rebalance_v27": {
         "prev_ovr": 51,
         "prev_pot": 63,
-        "new_ovr": 51,
-        "new_pot": 63,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 55,
+        "new_pot": 65,
+        "ovr_delta": 4,
+        "pot_delta": 2,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -30538,20 +30483,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 60,
-        "potential": 67,
+        "overall": 66,
+        "potential": 70,
         "batting": {
-          "contact": 60,
-          "power": 50,
-          "discipline": 67,
-          "avoid_k": 64,
-          "steal_production": 46,
+          "contact": 68,
+          "power": 54,
+          "discipline": 73,
+          "avoid_k": 70,
+          "steal_production": 81,
           "availability": 86,
-          "fielding": 61,
+          "fielding": 80,
           "arm": 73,
-          "speed": 55,
+          "speed": 86,
           "injury_resistance": 48,
-          "overall_offense": 60
+          "overall_offense": 66
         },
         "pitching": null,
         "fitness": 100,
@@ -30560,8 +30505,8 @@
       "evaluation_v18": {
         "previous_ovr": 55,
         "previous_pot": 61,
-        "ovr": 60,
-        "pot": 67,
+        "ovr": 66,
+        "pot": 70,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 27,
@@ -30803,15 +30748,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 64,
+        "prev_ovr": 60,
         "prev_pot": 67,
-        "new_ovr": 60,
-        "new_pot": 67,
-        "ovr_delta": -4,
-        "pot_delta": 0,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 64→60, POT 67→67)"
+        "new_ovr": 66,
+        "new_pot": 70,
+        "ovr_delta": 6,
+        "pot_delta": 3,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -30834,20 +30778,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 67,
+        "overall": 68,
         "potential": 71,
         "batting": {
-          "contact": 70,
-          "power": 70,
-          "discipline": 78,
-          "avoid_k": 69,
+          "contact": 71,
+          "power": 71,
+          "discipline": 79,
+          "avoid_k": 70,
           "steal_production": 48,
           "availability": 81,
           "fielding": 64,
           "arm": 56,
           "speed": 47,
           "injury_resistance": 45,
-          "overall_offense": 67
+          "overall_offense": 68
         },
         "pitching": null,
         "fitness": 100,
@@ -30856,7 +30800,7 @@
       "evaluation_v18": {
         "previous_ovr": 60,
         "previous_pot": 63,
-        "ovr": 67,
+        "ovr": 68,
         "pot": 71,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
@@ -31151,15 +31095,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 68,
-        "prev_pot": 69,
-        "new_ovr": 67,
+        "prev_ovr": 67,
+        "prev_pot": 71,
+        "new_ovr": 68,
         "new_pot": 71,
-        "ovr_delta": -1,
-        "pot_delta": 2,
-        "tier": "1군 주전·필승조",
-        "bounce_back_eligible": true,
-        "reason": "과거 활약(2025시즌) 기반 반등 포텐셜(+4) 부여"
+        "ovr_delta": 1,
+        "pot_delta": 0,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -31182,20 +31125,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 52,
-        "potential": 68,
+        "overall": 59,
+        "potential": 69,
         "batting": {
-          "contact": 45,
-          "power": 45,
-          "discipline": 61,
-          "avoid_k": 43,
+          "contact": 52,
+          "power": 70,
+          "discipline": 68,
+          "avoid_k": 50,
           "steal_production": 47,
           "availability": 62,
           "fielding": 67,
           "arm": 66,
           "speed": 57,
           "injury_resistance": 72,
-          "overall_offense": 52
+          "overall_offense": 59
         },
         "pitching": null,
         "fitness": 100,
@@ -31204,8 +31147,8 @@
       "evaluation_v18": {
         "previous_ovr": 49,
         "previous_pot": 54,
-        "ovr": 52,
-        "pot": 68,
+        "ovr": 59,
+        "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 25,
@@ -31402,15 +31345,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 54,
+        "prev_ovr": 52,
         "prev_pot": 68,
-        "new_ovr": 52,
-        "new_pot": 68,
-        "ovr_delta": -2,
-        "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 54→52, POT 68→68)"
+        "new_ovr": 59,
+        "new_pot": 69,
+        "ovr_delta": 7,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -31433,20 +31375,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 72,
+        "overall": 74,
         "potential": 78,
         "batting": {
-          "contact": 79,
-          "power": 70,
-          "discipline": 77,
-          "avoid_k": 77,
+          "contact": 82,
+          "power": 68,
+          "discipline": 76,
+          "avoid_k": 79,
           "steal_production": 46,
           "availability": 78,
           "fielding": 65,
           "arm": 67,
           "speed": 61,
           "injury_resistance": 62,
-          "overall_offense": 72
+          "overall_offense": 74
         },
         "pitching": null,
         "fitness": 100,
@@ -31455,7 +31397,7 @@
       "evaluation_v18": {
         "previous_ovr": 64,
         "previous_pot": 70,
-        "ovr": 72,
+        "ovr": 74,
         "pot": 78,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
@@ -31683,15 +31625,14 @@
         "DH": 88
       },
       "rebalance_v27": {
-        "prev_ovr": 75,
+        "prev_ovr": 72,
         "prev_pot": 78,
-        "new_ovr": 72,
+        "new_ovr": 74,
         "new_pot": 78,
-        "ovr_delta": -3,
+        "ovr_delta": 2,
         "pot_delta": 0,
-        "tier": "1군 주전·필승조",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 75→72, POT 78→78)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -31714,20 +31655,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 83,
-        "potential": 84,
+        "overall": 84,
+        "potential": 85,
         "batting": {
-          "contact": 87,
-          "power": 96,
-          "discipline": 97,
-          "avoid_k": 83,
+          "contact": 84,
+          "power": 86,
+          "discipline": 86,
+          "avoid_k": 84,
           "steal_production": 46,
           "availability": 93,
           "fielding": 68,
           "arm": 56,
           "speed": 59,
           "injury_resistance": 55,
-          "overall_offense": 83
+          "overall_offense": 84
         },
         "pitching": null,
         "fitness": 100,
@@ -31736,8 +31677,8 @@
       "evaluation_v18": {
         "previous_ovr": 69,
         "previous_pot": 72,
-        "ovr": 83,
-        "pot": 84,
+        "ovr": 84,
+        "pot": 85,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 28,
@@ -31882,13 +31823,12 @@
       "rebalance_v27": {
         "prev_ovr": 83,
         "prev_pot": 84,
-        "new_ovr": 83,
-        "new_pot": 84,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "올스타 핵심",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·경력·세부 지표 검증 완료 (기존 OVR/POT 적정 · 세부 스탯 공식 일치)"
+        "new_ovr": 84,
+        "new_pot": 85,
+        "ovr_delta": 1,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -118600,19 +118540,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 62,
-        "potential": 62,
+        "overall": 63,
+        "potential": 63,
         "batting": null,
         "pitching": {
-          "stuff": 62,
-          "control": 63,
-          "hr_prevention": 69,
+          "stuff": 63,
+          "control": 64,
+          "hr_prevention": 70,
           "stamina_proxy": 50,
-          "run_prevention": 60,
-          "traffic_control": 56,
-          "clutch": 65,
+          "run_prevention": 61,
+          "traffic_control": 57,
+          "clutch": 66,
           "injury_resistance": 72,
-          "overall_pitching": 62
+          "overall_pitching": 63
         },
         "fitness": 100,
         "morale": 70
@@ -118620,8 +118560,8 @@
       "evaluation_v18": {
         "previous_ovr": 53,
         "previous_pot": 53,
-        "ovr": 62,
-        "pot": 62,
+        "ovr": 63,
+        "pot": 63,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "medium",
         "age_used": 33,
@@ -118980,15 +118920,14 @@
       "secondary_positions": [],
       "pitch_role": "중간",
       "rebalance_v27": {
-        "prev_ovr": 53,
-        "prev_pot": 53,
-        "new_ovr": 62,
-        "new_pot": 67,
-        "ovr_delta": 9,
-        "pot_delta": 14,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": true,
-        "reason": "단일 시즌 부진 과도 반영 완화 · 과거 핵심 활약(2019시즌) 기준 바닥 보호 · 과거 활약(2019시즌) 기반 반등 포텐셜(+5) 부여"
+        "prev_ovr": 62,
+        "prev_pot": 62,
+        "new_ovr": 63,
+        "new_pot": 63,
+        "ovr_delta": 1,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -133320,19 +133259,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 55,
-        "potential": 60,
+        "overall": 56,
+        "potential": 61,
         "batting": null,
         "pitching": {
-          "stuff": 63,
-          "control": 50,
-          "hr_prevention": 53,
+          "stuff": 64,
+          "control": 51,
+          "hr_prevention": 54,
           "stamina_proxy": 48,
-          "run_prevention": 52,
-          "traffic_control": 50,
-          "clutch": 52,
+          "run_prevention": 53,
+          "traffic_control": 51,
+          "clutch": 53,
           "injury_resistance": 72,
-          "overall_pitching": 55
+          "overall_pitching": 56
         },
         "fitness": 100,
         "morale": 70
@@ -133340,8 +133279,8 @@
       "evaluation_v18": {
         "previous_ovr": 52,
         "previous_pot": 58,
-        "ovr": 55,
-        "pot": 60,
+        "ovr": 56,
+        "pot": 61,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 26,
@@ -133572,15 +133511,14 @@
       "secondary_positions": [],
       "pitch_role": "중간",
       "rebalance_v27": {
-        "prev_ovr": 49,
-        "prev_pot": 52,
-        "new_ovr": 55,
-        "new_pot": 60,
-        "ovr_delta": 6,
-        "pot_delta": 8,
-        "tier": "1.5군 백업·뎁스",
-        "bounce_back_eligible": false,
-        "reason": "만 26세 성장 가능 연령대 OVR-POT 격차 재평가 (+5)"
+        "prev_ovr": 55,
+        "prev_pot": 60,
+        "new_ovr": 56,
+        "new_pot": 61,
+        "ovr_delta": 1,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -161296,19 +161234,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 51,
-        "potential": 81,
+        "overall": 53,
+        "potential": 82,
         "batting": null,
         "pitching": {
-          "stuff": 69,
-          "control": 43,
-          "hr_prevention": 43,
+          "stuff": 71,
+          "control": 45,
+          "hr_prevention": 45,
           "stamina_proxy": 60,
-          "run_prevention": 39,
-          "traffic_control": 53,
-          "clutch": 31,
+          "run_prevention": 41,
+          "traffic_control": 55,
+          "clutch": 33,
           "injury_resistance": 47,
-          "overall_pitching": 51
+          "overall_pitching": 53
         },
         "fitness": 100,
         "morale": 70
@@ -161316,8 +161254,8 @@
       "evaluation_v18": {
         "previous_ovr": 46,
         "previous_pot": 75,
-        "ovr": 51,
-        "pot": 81,
+        "ovr": 53,
+        "pot": 82,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": null,
@@ -161372,13 +161310,12 @@
       "rebalance_v27": {
         "prev_ovr": 51,
         "prev_pot": 81,
-        "new_ovr": 51,
-        "new_pot": 81,
-        "ovr_delta": 0,
-        "pot_delta": 0,
-        "tier": "핵심 특급 유망주",
-        "bounce_back_eligible": false,
-        "reason": "신인 드래프트 통합 척도 검증 완료 (1R · 세부 능력치 정합성 일치)"
+        "new_ovr": 53,
+        "new_pot": 82,
+        "ovr_delta": 2,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -162417,19 +162354,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 49,
+        "overall": 50,
         "potential": 77,
         "batting": null,
         "pitching": {
-          "stuff": 51,
-          "control": 48,
-          "hr_prevention": 49,
+          "stuff": 52,
+          "control": 49,
+          "hr_prevention": 50,
           "stamina_proxy": 47,
-          "run_prevention": 53,
-          "traffic_control": 50,
-          "clutch": 34,
+          "run_prevention": 54,
+          "traffic_control": 51,
+          "clutch": 35,
           "injury_resistance": 47,
-          "overall_pitching": 49
+          "overall_pitching": 50
         },
         "fitness": 100,
         "morale": 70
@@ -162437,7 +162374,7 @@
       "evaluation_v18": {
         "previous_ovr": 44,
         "previous_pot": 71,
-        "ovr": 49,
+        "ovr": 50,
         "pot": 77,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -162493,13 +162430,12 @@
       "rebalance_v27": {
         "prev_ovr": 49,
         "prev_pot": 77,
-        "new_ovr": 49,
+        "new_ovr": 50,
         "new_pot": 77,
-        "ovr_delta": 0,
+        "ovr_delta": 1,
         "pot_delta": 0,
-        "tier": "1.5군 성장 유망주",
-        "bounce_back_eligible": false,
-        "reason": "신인 드래프트 통합 척도 검증 완료 (2R · 세부 능력치 정합성 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -163496,19 +163432,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 47,
+        "overall": 48,
         "potential": 74,
         "batting": null,
         "pitching": {
-          "stuff": 57,
-          "control": 43,
-          "hr_prevention": 44,
+          "stuff": 58,
+          "control": 44,
+          "hr_prevention": 45,
           "stamina_proxy": 50,
-          "run_prevention": 40,
-          "traffic_control": 45,
-          "clutch": 46,
+          "run_prevention": 41,
+          "traffic_control": 46,
+          "clutch": 47,
           "injury_resistance": 45,
-          "overall_pitching": 47
+          "overall_pitching": 48
         },
         "fitness": 100,
         "morale": 70
@@ -163516,7 +163452,7 @@
       "evaluation_v18": {
         "previous_ovr": 42,
         "previous_pot": 69,
-        "ovr": 47,
+        "ovr": 48,
         "pot": 74,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -163572,13 +163508,12 @@
       "rebalance_v27": {
         "prev_ovr": 47,
         "prev_pot": 74,
-        "new_ovr": 47,
+        "new_ovr": 48,
         "new_pot": 74,
-        "ovr_delta": 0,
+        "ovr_delta": 1,
         "pot_delta": 0,
-        "tier": "1.5군 성장 유망주",
-        "bounce_back_eligible": false,
-        "reason": "신인 드래프트 통합 척도 검증 완료 (3R · 세부 능력치 정합성 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -164613,19 +164548,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 46,
+        "overall": 47,
         "potential": 72,
         "batting": null,
         "pitching": {
-          "stuff": 50,
-          "control": 37,
-          "hr_prevention": 42,
+          "stuff": 51,
+          "control": 38,
+          "hr_prevention": 43,
           "stamina_proxy": 62,
-          "run_prevention": 47,
-          "traffic_control": 48,
-          "clutch": 40,
+          "run_prevention": 48,
+          "traffic_control": 49,
+          "clutch": 41,
           "injury_resistance": 45,
-          "overall_pitching": 46
+          "overall_pitching": 47
         },
         "fitness": 100,
         "morale": 70
@@ -164633,7 +164568,7 @@
       "evaluation_v18": {
         "previous_ovr": 41,
         "previous_pot": 67,
-        "ovr": 46,
+        "ovr": 47,
         "pot": 72,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -164689,13 +164624,12 @@
       "rebalance_v27": {
         "prev_ovr": 46,
         "prev_pot": 72,
-        "new_ovr": 46,
+        "new_ovr": 47,
         "new_pot": 72,
-        "ovr_delta": 0,
+        "ovr_delta": 1,
         "pot_delta": 0,
-        "tier": "1.5군 성장 유망주",
-        "bounce_back_eligible": false,
-        "reason": "신인 드래프트 통합 척도 검증 완료 (4R · 세부 능력치 정합성 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -165734,19 +165668,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 45,
+        "overall": 46,
         "potential": 70,
         "batting": null,
         "pitching": {
-          "stuff": 40,
-          "control": 49,
-          "hr_prevention": 46,
+          "stuff": 41,
+          "control": 50,
+          "hr_prevention": 47,
           "stamina_proxy": 50,
-          "run_prevention": 44,
-          "traffic_control": 58,
-          "clutch": 46,
+          "run_prevention": 45,
+          "traffic_control": 59,
+          "clutch": 47,
           "injury_resistance": 47,
-          "overall_pitching": 45
+          "overall_pitching": 46
         },
         "fitness": 100,
         "morale": 70
@@ -165754,7 +165688,7 @@
       "evaluation_v18": {
         "previous_ovr": 41,
         "previous_pot": 66,
-        "ovr": 45,
+        "ovr": 46,
         "pot": 70,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -165810,13 +165744,12 @@
       "rebalance_v27": {
         "prev_ovr": 45,
         "prev_pot": 70,
-        "new_ovr": 45,
+        "new_ovr": 46,
         "new_pot": 70,
-        "ovr_delta": 0,
+        "ovr_delta": 1,
         "pot_delta": 0,
-        "tier": "1.5군 성장 유망주",
-        "bounce_back_eligible": false,
-        "reason": "신인 드래프트 통합 척도 검증 완료 (5R · 세부 능력치 정합성 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -166841,20 +166774,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 43,
+        "overall": 46,
         "potential": 69,
         "batting": {
-          "contact": 38,
-          "power": 42,
-          "discipline": 45,
-          "avoid_k": 43,
+          "contact": 41,
+          "power": 45,
+          "discipline": 48,
+          "avoid_k": 46,
           "steal_production": 33,
           "availability": 42,
           "fielding": 60,
           "arm": 50,
           "speed": 35,
           "injury_resistance": 51,
-          "overall_offense": 43
+          "overall_offense": 46
         },
         "pitching": null,
         "fitness": 100,
@@ -166863,7 +166796,7 @@
       "evaluation_v18": {
         "previous_ovr": 40,
         "previous_pot": 65,
-        "ovr": 43,
+        "ovr": 46,
         "pot": 69,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -166929,13 +166862,12 @@
       "rebalance_v27": {
         "prev_ovr": 43,
         "prev_pot": 69,
-        "new_ovr": 43,
+        "new_ovr": 46,
         "new_pot": 69,
-        "ovr_delta": 0,
+        "ovr_delta": 3,
         "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "신인 드래프트 통합 척도 검증 완료 (6R · 세부 능력치 정합성 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -167943,19 +167875,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 42,
+        "overall": 44,
         "potential": 68,
         "batting": null,
         "pitching": {
-          "stuff": 37,
-          "control": 51,
-          "hr_prevention": 44,
+          "stuff": 39,
+          "control": 53,
+          "hr_prevention": 46,
           "stamina_proxy": 39,
-          "run_prevention": 39,
-          "traffic_control": 46,
-          "clutch": 40,
+          "run_prevention": 41,
+          "traffic_control": 48,
+          "clutch": 42,
           "injury_resistance": 45,
-          "overall_pitching": 42
+          "overall_pitching": 44
         },
         "fitness": 100,
         "morale": 70
@@ -167963,7 +167895,7 @@
       "evaluation_v18": {
         "previous_ovr": 39,
         "previous_pot": 64,
-        "ovr": 42,
+        "ovr": 44,
         "pot": 68,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -168019,13 +167951,12 @@
       "rebalance_v27": {
         "prev_ovr": 42,
         "prev_pot": 68,
-        "new_ovr": 42,
+        "new_ovr": 44,
         "new_pot": 68,
-        "ovr_delta": 0,
+        "ovr_delta": 2,
         "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "신인 드래프트 통합 척도 검증 완료 (7R · 세부 능력치 정합성 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -169036,19 +168967,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 42,
+        "overall": 44,
         "potential": 66,
         "batting": null,
         "pitching": {
-          "stuff": 36,
-          "control": 40,
-          "hr_prevention": 52,
+          "stuff": 38,
+          "control": 42,
+          "hr_prevention": 54,
           "stamina_proxy": 44,
-          "run_prevention": 50,
-          "traffic_control": 36,
-          "clutch": 42,
+          "run_prevention": 52,
+          "traffic_control": 38,
+          "clutch": 44,
           "injury_resistance": 48,
-          "overall_pitching": 42
+          "overall_pitching": 44
         },
         "fitness": 100,
         "morale": 70
@@ -169056,7 +168987,7 @@
       "evaluation_v18": {
         "previous_ovr": 39,
         "previous_pot": 64,
-        "ovr": 42,
+        "ovr": 44,
         "pot": 66,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -169112,13 +169043,12 @@
       "rebalance_v27": {
         "prev_ovr": 42,
         "prev_pot": 66,
-        "new_ovr": 42,
+        "new_ovr": 44,
         "new_pot": 66,
-        "ovr_delta": 0,
+        "ovr_delta": 2,
         "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "신인 드래프트 통합 척도 검증 완료 (8R · 세부 능력치 정합성 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -170143,19 +170073,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 41,
+        "overall": 43,
         "potential": 65,
         "batting": null,
         "pitching": {
-          "stuff": 49,
-          "control": 39,
-          "hr_prevention": 36,
+          "stuff": 51,
+          "control": 41,
+          "hr_prevention": 38,
           "stamina_proxy": 50,
-          "run_prevention": 37,
-          "traffic_control": 36,
-          "clutch": 41,
+          "run_prevention": 39,
+          "traffic_control": 38,
+          "clutch": 43,
           "injury_resistance": 46,
-          "overall_pitching": 41
+          "overall_pitching": 43
         },
         "fitness": 100,
         "morale": 70
@@ -170163,7 +170093,7 @@
       "evaluation_v18": {
         "previous_ovr": 39,
         "previous_pot": 63,
-        "ovr": 41,
+        "ovr": 43,
         "pot": 65,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -170219,13 +170149,12 @@
       "rebalance_v27": {
         "prev_ovr": 41,
         "prev_pot": 65,
-        "new_ovr": 41,
+        "new_ovr": 43,
         "new_pot": 65,
-        "ovr_delta": 0,
+        "ovr_delta": 2,
         "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "신인 드래프트 통합 척도 검증 완료 (9R · 세부 능력치 정합성 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -171261,20 +171190,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 41,
+        "overall": 43,
         "potential": 63,
         "batting": {
-          "contact": 33,
-          "power": 51,
-          "discipline": 41,
-          "avoid_k": 48,
+          "contact": 35,
+          "power": 53,
+          "discipline": 43,
+          "avoid_k": 50,
           "steal_production": 49,
           "availability": 38,
           "fielding": 36,
           "arm": 42,
           "speed": 34,
           "injury_resistance": 45,
-          "overall_offense": 41
+          "overall_offense": 43
         },
         "pitching": null,
         "fitness": 100,
@@ -171283,7 +171212,7 @@
       "evaluation_v18": {
         "previous_ovr": 38,
         "previous_pot": 63,
-        "ovr": 41,
+        "ovr": 43,
         "pot": 63,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -171351,13 +171280,12 @@
       "rebalance_v27": {
         "prev_ovr": 41,
         "prev_pot": 63,
-        "new_ovr": 41,
+        "new_ovr": 43,
         "new_pot": 63,
-        "ovr_delta": 0,
+        "ovr_delta": 2,
         "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "신인 드래프트 통합 척도 검증 완료 (10R · 세부 능력치 정합성 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -172396,20 +172324,20 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 41,
+        "overall": 43,
         "potential": 63,
         "batting": {
-          "contact": 47,
-          "power": 41,
-          "discipline": 39,
-          "avoid_k": 38,
+          "contact": 49,
+          "power": 43,
+          "discipline": 41,
+          "avoid_k": 40,
           "steal_production": 30,
           "availability": 40,
           "fielding": 40,
           "arm": 38,
           "speed": 38,
           "injury_resistance": 45,
-          "overall_offense": 41
+          "overall_offense": 43
         },
         "pitching": null,
         "fitness": 100,
@@ -172418,7 +172346,7 @@
       "evaluation_v18": {
         "previous_ovr": 38,
         "previous_pot": 62,
-        "ovr": 41,
+        "ovr": 43,
         "pot": 63,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
@@ -172487,13 +172415,12 @@
       "rebalance_v27": {
         "prev_ovr": 41,
         "prev_pot": 63,
-        "new_ovr": 41,
+        "new_ovr": 43,
         "new_pot": 63,
-        "ovr_delta": 0,
+        "ovr_delta": 2,
         "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "신인 드래프트 통합 척도 검증 완료 (11R · 세부 능력치 정합성 일치)"
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
@@ -172973,25 +172900,25 @@
         "source": "국군체육부대(상무) 공식 전역 및 KBO 등록 이력"
       },
       "game_ratings": {
-        "overall": 65,
-        "potential": 75,
+        "overall": 70,
+        "potential": 76,
         "batting": {
           "contact_proxy": 69,
           "power_proxy": 55,
           "eye_proxy": 80,
           "speed_proxy": 71,
           "defense_proxy": 72,
-          "contact": 65,
-          "power": 65,
-          "discipline": 65,
-          "avoid_k": 65,
+          "contact": 72,
+          "power": 62,
+          "discipline": 78,
+          "avoid_k": 75,
           "steal_production": 65,
           "availability": 65,
-          "fielding": 65,
+          "fielding": 74,
           "arm": 65,
-          "speed": 65,
+          "speed": 70,
           "injury_resistance": 70,
-          "overall_offense": 65
+          "overall_offense": 70
         },
         "pitching": null,
         "fitness": 94,
@@ -173000,20 +172927,19 @@
       "evaluation_v18": {
         "age_used": 26,
         "source_note": "v26 상무 전역 복귀 선수 복구 (한화 2B/LF)",
-        "ovr": 65,
-        "pot": 75,
+        "ovr": 70,
+        "pot": 76,
         "basis": "recalibrated_v27_unified_rating_engine"
       },
       "rebalance_v27": {
-        "prev_ovr": 68,
+        "prev_ovr": 65,
         "prev_pot": 75,
-        "new_ovr": 65,
-        "new_pot": 75,
-        "ovr_delta": -3,
-        "pot_delta": 0,
-        "tier": "1군 로테이션·준주전",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 68→65, POT 75→75)"
+        "new_ovr": 70,
+        "new_pot": 76,
+        "ovr_delta": 5,
+        "pot_delta": 1,
+        "tier": "hanwha_v43_realistic_2026_stats",
+        "reason": "한화 이글스 2025~2026 KBO 실전 성적·보직·유망주 층위 현실 보정"
       }
     },
     {
