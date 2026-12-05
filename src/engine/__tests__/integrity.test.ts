@@ -192,6 +192,7 @@ import {
   evaluatePlayerTradeValuationDetailed,
   evaluateRetiredNumberReview,
   isClubLegend,
+  isEligibleForFranchiseSpecialResign,
   LEGEND_TRADE_APPEARANCE_PROBABILITY,
   proposeFranchiseLongTermContract,
   rollLegendTradeAppearance,
@@ -2968,12 +2969,34 @@ function runAllTests() {
     const merch = computeClubFranchiseMerchandise(fCareer, 'LG');
     assert.ok(merch.annualTotalBillion > 0 && merch.perSeriesBillion > 0);
 
-    // (3) Special long-term contract (5 years) boosts fanSentiment & clubReputation
+    // (3) Special long-term contract (5 years): blocked while already on multi-year deal, allowed on final year, and excluded after signing
+    assert.equal(
+      isEligibleForFranchiseSpecialResign(fCareer, ojh),
+      false,
+      'Player already locked under multi-year contract (yearsRemaining >= 2) must be excluded from star special re-sign'
+    );
+    assert.throws(
+      () => proposeFranchiseLongTermContract(fCareer, ojh.id, 5, 11, 15),
+      /이미 다년·장기계약/,
+      'Cannot propose special re-sign to a player already on a multi-year deal'
+    );
+    ojh.contract = { ...ojh.contract, years: 1, yearsRemaining: 1 };
+    assert.equal(isEligibleForFranchiseSpecialResign(fCareer, ojh), true);
     const repBefore = fCareer.teams['LG'].clubReputation ?? 70;
     const fanBefore = fCareer.teams['LG'].fanSentiment ?? 65;
     const afterLong = proposeFranchiseLongTermContract(fCareer, ojh.id, 5, 11, 15).nextCareer;
     assert.equal(afterLong.players[ojh.id].franchiseLongTermSigned, true);
     assert.equal(afterLong.players[ojh.id].contract.years, 5);
+    assert.equal(
+      isEligibleForFranchiseSpecialResign(afterLong, afterLong.players[ojh.id]),
+      false,
+      'Player who just signed a 5-year franchise contract must immediately disappear from star special re-sign'
+    );
+    assert.throws(
+      () => proposeFranchiseLongTermContract(afterLong, ojh.id, 5, 12, 15),
+      /이미 다년·장기계약|이미 .* 특별 재계약/,
+      'Duplicate special re-sign right after signing must be blocked'
+    );
     assert.ok((afterLong.teams['LG'].clubReputation ?? 0) > repBefore);
     assert.ok((afterLong.teams['LG'].fanSentiment ?? 0) > fanBefore);
 

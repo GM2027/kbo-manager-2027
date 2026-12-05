@@ -119,6 +119,7 @@ import {
   evaluateLegendTradeAvailability,
   getFranchiseContractYearRange,
   getTeamFranchiseStars,
+  isEligibleForFranchiseSpecialResign,
   proposeFranchiseLongTermContract,
 } from '../engine/franchiseStarEngine';
 import { findRivalryBetween } from '../engine/rivalryEngine';
@@ -2180,9 +2181,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         <div className="space-y-4">
           {/* Franchise Star Long-Term Special Contract Panel (4~6년) */}
           {(() => {
-            const franchiseStars = getTeamFranchiseStars(career, career.playerTeamId).filter(
+            const allDomesticFranchiseStars = getTeamFranchiseStars(career, career.playerTeamId).filter(
               (a) => career.players[a.playerId]?.category === '국내'
             );
+            const franchiseStars = allDomesticFranchiseStars.filter((a) =>
+              isEligibleForFranchiseSpecialResign(career, career.players[a.playerId])
+            );
+            const lockedLongTermCount = allDomesticFranchiseStars.length - franchiseStars.length;
             if (franchiseStars.length === 0) return null;
             const filteredFranchiseStars = franchiseStars.filter((star) => {
               const pl = career.players[star.playerId];
@@ -2205,11 +2210,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         프랜차이즈 스타 특별 재계약 (전성기 3~6년 · 만 35세+ 베테랑 1~2년 · 원클럽 충성 할인)
                       </div>
                       <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-                        소속 기간·통산 기록·공헌도로 선정된 프랜차이즈 스타와 재계약을 체결하면 팬 지지율과 구단 평판이 상승합니다. 고령 베테랑(만 35세 이상)은 현실적으로 1~2년 단기 계약만 제안할 수 있습니다.
+                        소속 기간·통산 기록·공헌도로 선정된 프랜차이즈 스타와 재계약을 체결하면 팬 지지율과 구단 평판이 상승합니다. 이미 다년·장기계약(잔여 2년 이상)이 체결된 선수는 자동 제외되며, 고령 베테랑(만 35세 이상)은 1~2년 단기 계약만 제안할 수 있습니다.
                       </p>
                     </div>
                     <span className="font-mono-stats text-[11px] text-amber-800 dark:text-amber-200 font-bold px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30">
-                      등록 {franchiseStars.length}명 · 표시 {filteredFranchiseStars.length}명
+                      대상 {franchiseStars.length}명 · 표시 {filteredFranchiseStars.length}명
+                      {lockedLongTermCount > 0 ? ` (장기계약 보유 ${lockedLongTermCount}명 제외)` : ''}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">

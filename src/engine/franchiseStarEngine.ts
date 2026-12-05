@@ -356,6 +356,34 @@ export function getFranchiseContractYearRange(
   return { minYears: 3, maxYears: 6, defaultYears: 5, isVeteranShortTerm: false };
 }
 
+/**
+ * 프랜차이즈 스타 특별 재계약(장기/베테랑 연장) 대상 여부 판정
+ * - 이미 다년·장기계약(잔여 2년 이상)이 유지 중인 선수(FA 다년·비FA 다년·특별 재계약 포함)는 제외
+ * - 이미 당해 시즌 프랜차이즈 특별 재계약(만 35세+ 1년 베테랑 재계약 포함)을 확정한 선수도 제외
+ */
+export function isEligibleForFranchiseSpecialResign(
+  career: CareerSave,
+  player: Player | undefined
+): boolean {
+  if (!player) return false;
+  if (player.category !== '국내') return false;
+  if (player.rosterTier !== '1군' && player.rosterTier !== '2군') return false;
+  if (isMilitaryServing(player.militaryStatus)) return false;
+
+  const yearsRem = player.contract?.yearsRemaining ?? 0;
+  if (yearsRem >= 2 && player.contract?.status !== '만료') {
+    return false;
+  }
+  if (
+    player.franchiseLongTermSigned &&
+    player.contract?.status === '확정' &&
+    (player.contract?.startSeason ?? 0) >= career.season
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function proposeFranchiseLongTermContract(
   career: CareerSave,
   playerId: string,
@@ -369,6 +397,20 @@ export function proposeFranchiseLongTermContract(
   }
   if (target.category !== '국내') {
     throw new Error('프랜차이즈 스타 특별 연장 계약은 국내 선수에게만 제안할 수 있습니다.');
+  }
+  if ((target.contract?.yearsRemaining ?? 0) >= 2 && target.contract?.status !== '만료') {
+    throw new Error(
+      `${target.name} 선수는 이미 다년·장기계약(잔여 ${target.contract.yearsRemaining}년)이 체결되어 있어 특별 재계약 대상이 아닙니다.`
+    );
+  }
+  if (
+    target.franchiseLongTermSigned &&
+    target.contract?.status === '확정' &&
+    (target.contract?.startSeason ?? 0) >= career.season
+  ) {
+    throw new Error(
+      `${target.name} 선수는 이미 ${career.season}시즌 프랜차이즈 스타 특별 재계약을 완료했습니다.`
+    );
   }
   const assessment = evaluateFranchiseStar(career, target);
   if (assessment.tier === '일반') {
