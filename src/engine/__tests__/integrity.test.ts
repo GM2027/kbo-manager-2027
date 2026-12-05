@@ -280,9 +280,11 @@ import {
 import {
   acceptIncomingTradeOffer,
   getPendingIncomingTradeOffers,
+  getTradeBlockIneligibilityReason,
   isIncomingTradeWindowOpen,
   rejectIncomingTradeOffer,
   solicitIncomingTradeOffers,
+  togglePlayerTradeBlocked,
 } from '../incomingTradeEngine';
 import {
   computePlayerRivalrySpiritBonus,
@@ -6823,6 +6825,83 @@ function runAllTests() {
       aiTw.teams['키움'].rotationOrder.includes(aiHa.id) && (aiHaStats.GS ?? 0) >= 1,
       `AI team must promote and start its 1군 two-way SP (inRot=${aiTw.teams['키움'].rotationOrder.includes(aiHa.id)}, GS=${aiHaStats.GS})`
     );
+  }
+
+  // 85. 트레이드 불가 다수(8명·20명·극소수 잔여) 설정 시에도 타 구단 트레이드 제안 받기가 정상 동작하는지 회귀 검증
+  {
+    // (1) 상위 8명 트레이드 불가 설정 후 반복 제안 요청 시 전 9개 타 구단 오퍼 수신 가능 & 차단 선수 요청 0건
+    let blk8 = createNewCareer({ teamId: 'LG', gmName: '트불8테스트', seed: 85001 });
+    blk8.phase = 'REGULAR_SEASON';
+    const top8 = Object.values(blk8.players)
+      .filter((p) => p.teamId === 'LG' && p.category === '국내' && (p.rosterTier === '1군' || p.rosterTier === '2군'))
+      .sort((a, b) => b.ability - a.ability)
+      .slice(0, 8);
+    const blockedSet8 = new Set<string>();
+    for (const p of top8) {
+      blk8 = togglePlayerTradeBlocked(blk8, p.id, true).nextCareer;
+      blockedSet8.add(p.id);
+    }
+    for (let k = 0; k < 8; k++) {
+      blk8 = solicitIncomingTradeOffers(blk8).nextCareer;
+    }
+    const pend8 = getPendingIncomingTradeOffers(blk8);
+    assert.equal(pend8.length, 9, `All 9 rival clubs must be able to send offers with 8 untradeable players (got ${pend8.length})`);
+    for (const o of pend8) {
+      for (const rid of o.requestPlayerIds) {
+        assert.ok(!blockedSet8.has(rid), `Blocked player ${rid} must never be requested`);
+      }
+    }
+
+    // (2) 상위 20명(15명 초과) 트레이드 불가 설정 시에도 남은 선수 대상으로 제안이 정상 도착해야 함
+    let blk20 = createNewCareer({ teamId: 'LG', gmName: '트불20테스트', seed: 85002 });
+    blk20.phase = 'REGULAR_SEASON';
+    const top20 = Object.values(blk20.players)
+      .filter((p) => p.teamId === 'LG' && p.category === '국내' && (p.rosterTier === '1군' || p.rosterTier === '2군'))
+      .sort((a, b) => b.ability - a.ability)
+      .slice(0, 20);
+    const blockedSet20 = new Set<string>();
+    for (const p of top20) {
+      blk20 = togglePlayerTradeBlocked(blk20, p.id, true).nextCareer;
+      blockedSet20.add(p.id);
+    }
+    const res20 = solicitIncomingTradeOffers(blk20);
+    assert.ok(
+      res20.newOffers.length >= 2,
+      `Must still receive incoming offers when 20+ players are marked untradeable (got ${res20.newOffers.length})`
+    );
+    for (const o of res20.newOffers) {
+      for (const rid of o.requestPlayerIds) {
+        assert.ok(!blockedSet20.has(rid), `Blocked player ${rid} must never be requested`);
+      }
+    }
+
+    // (3) 트레이드 가능 국내 선수가 3명만 남아도 (기존 myPool < 12 컷오프 해제) 정상 제안 도착
+    let blkExtreme = createNewCareer({ teamId: 'LG', gmName: '트불극한테스트', seed: 85003 });
+    blkExtreme.phase = 'REGULAR_SEASON';
+    const allDom = Object.values(blkExtreme.players)
+      .filter(
+        (p) =>
+          p.teamId === 'LG' &&
+          getTradeBlockIneligibilityReason(blkExtreme, p) === null &&
+          !(p.age <= 23 && p.potential >= 85)
+      )
+      .sort((a, b) => b.ability - a.ability);
+    const keepUnblocked = new Set(allDom.slice(-3).map((p) => p.id));
+    for (const p of allDom) {
+      if (!keepUnblocked.has(p.id)) {
+        blkExtreme = togglePlayerTradeBlocked(blkExtreme, p.id, true).nextCareer;
+      }
+    }
+    const resExtreme = solicitIncomingTradeOffers(blkExtreme);
+    assert.ok(
+      resExtreme.newOffers.length >= 1,
+      `Must still receive offers even when only 3 unblocked domestic players remain (got ${resExtreme.newOffers.length})`
+    );
+    for (const o of resExtreme.newOffers) {
+      for (const rid of o.requestPlayerIds) {
+        assert.ok(keepUnblocked.has(rid), `Offer must only request one of the remaining unblocked players`);
+      }
+    }
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

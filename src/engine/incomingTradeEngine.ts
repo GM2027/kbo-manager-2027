@@ -305,6 +305,15 @@ function trimIncomingTradeOffersHistoryInPlace(career: CareerSave, maxTotal = 24
   ];
 }
 
+function shuffleWithRng<T>(items: T[], rng: SeededRng): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 function craftSingleIncomingOffer(
   career: CareerSave,
   rng: SeededRng,
@@ -316,71 +325,14 @@ function craftSingleIncomingOffer(
   const myPool = Object.values(career.players).filter(
     (p) => p.teamId === career.playerTeamId && isPlayerTradeable(career, p)
   );
-  if (myPool.length < 12) return null;
+  if (myPool.length === 0) return null;
 
-  const rivalTeams = TEAM_IDS.filter((t) => t !== career.playerTeamId && !excludeTeamIds.has(t));
+  const rivalTeams = shuffleWithRng(
+    TEAM_IDS.filter((t) => t !== career.playerTeamId && !excludeTeamIds.has(t)),
+    rng
+  );
   if (rivalTeams.length === 0) return null;
 
-  const fromTeamId = rivalTeams[rng.int(0, rivalTeams.length - 1)];
-  const stance = getClubStance(career, fromTeamId);
-
-  const rivalPool = Object.values(career.players).filter(
-    (p) => p.teamId === fromTeamId && isAiOfferablePlayer(career, p)
-  );
-  if (rivalPool.length < 6) return null;
-
-  // Prefer players who requested a trade, or players fitting rival club positional need & stance
-  const rivalActiveFirst = Object.values(career.players).filter(
-    (p) => p.teamId === fromTeamId && p.rosterTier === '1군' && !p.injury
-  );
-  const hasPosNeed = (cand: Player): boolean => {
-    if (cand.role === '투수') {
-      const isSp = cand.position === 'SP' || cand.pitchRole === '선발';
-      const same = rivalActiveFirst
-        .filter((p) => p.role === '투수' && (isSp ? p.position === 'SP' || p.pitchRole === '선발' : p.position !== 'SP' && p.pitchRole !== '선발'))
-        .sort((a, b) => b.ability - a.ability);
-      const benchMark = same[Math.min(same.length - 1, isSp ? 4 : 5)]?.ability ?? 66;
-      return same.length < (isSp ? 4 : 5) || cand.ability >= benchMark + 2;
-    }
-    const isOf = cand.position === 'LF' || cand.position === 'CF' || cand.position === 'RF';
-    const same = rivalActiveFirst
-      .filter((p) => p.role === '타자' && (p.position === cand.position || (isOf && (p.position === 'LF' || p.position === 'CF' || p.position === 'RF'))))
-      .sort((a, b) => b.ability - a.ability);
-    const benchMark = same[(isOf ? 3 : 1) - 1]?.ability ?? 65;
-    return same.length < (isOf ? 3 : 1) || cand.ability >= benchMark + 1;
-  };
-
-  const tradeRequesters = myPool.filter((p) => p.tradeRequested);
-  const highDissatPlayers = myPool.filter(
-    (p) => !p.tradeRequested && (p.dissatisfaction ?? 0) >= 65
-  );
-  let targetCandidates: Player[];
-  if (tradeRequesters.length > 0 && rng.next() < 0.72) {
-    targetCandidates = tradeRequesters;
-  } else if (highDissatPlayers.length > 0 && rng.next() < 0.45) {
-    // 불만도 65+ 높은 선수에게도 타 구단이 선제적으로 트레이드 제안 가능
-    targetCandidates = highDissatPlayers;
-  } else if (stance === '우승도전') {
-    const needFits = myPool.filter((p) => p.rosterTier === '1군' && p.ability >= 73 && p.ability <= 83 && hasPosNeed(p));
-    targetCandidates = needFits.length > 0 ? needFits : myPool.filter((p) => p.rosterTier === '1군' && p.ability >= 72 && p.ability <= 83);
-  } else if (stance === '리빌딩') {
-    const needFits = myPool.filter((p) => p.age <= 25 && p.potential >= 77 && (hasPosNeed(p) || p.potential >= 80));
-    targetCandidates = needFits.length > 0 ? needFits : myPool.filter((p) => p.age <= 25 && p.potential >= 77);
-  } else {
-    const needFits = myPool.filter((p) => p.ability >= 69 && p.ability <= 81 && hasPosNeed(p));
-    targetCandidates = needFits.length > 0 ? needFits : myPool.filter((p) => p.ability >= 69 && p.ability <= 81);
-  }
-  if (targetCandidates.length === 0) {
-    targetCandidates = myPool.filter((p) => p.ability >= 68 && p.ability <= 82);
-  }
-  if (targetCandidates.length === 0) return null;
-
-  const requestedPlayer = targetCandidates[rng.int(0, targetCandidates.length - 1)];
-  // 대칭 평가: AI 구단 입장에서 영입 대상(사용자 선수)은 시장가치(marketClubValue),
-  // AI 구단이 내주는 자기 선수는 내부 보호 프리미엄 포함 가치(homeClubValue)로 계산!
-  const reqVal = evaluatePlayerTradeValuationDetailed(career, requestedPlayer).marketClubValue;
-
-  // Build realistic balanced counter-package from rivalPool (using unified detailed valuation + user club need)
   const myActiveFirst = Object.values(career.players).filter(
     (p) => p.teamId === career.playerTeamId && p.rosterTier === '1군' && !p.injury
   );
@@ -401,130 +353,215 @@ function craftSingleIncomingOffer(
     return same.length < (isOf ? 3 : 1) || cand.ability >= benchMark + 1 || (cand.age <= 23 && cand.potential >= 80);
   };
 
-  const rivalSorted = rivalPool
-    .map((p) => ({
+  const tradeRequesters = myPool.filter((p) => p.tradeRequested);
+  const highDissatPlayers = myPool.filter(
+    (p) => !p.tradeRequested && (p.dissatisfaction ?? 0) >= 65
+  );
+  const myStance = getClubStance(career, career.playerTeamId);
+  const deadlineRound = getScheduleTradeDeadlineRound(career);
+
+  for (const fromTeamId of rivalTeams) {
+    const stance = getClubStance(career, fromTeamId);
+
+    const rivalPool = Object.values(career.players).filter(
+      (p) => p.teamId === fromTeamId && isAiOfferablePlayer(career, p)
+    );
+    if (rivalPool.length === 0) continue;
+
+    // Prefer players who requested a trade, or players fitting rival club positional need & stance
+    const rivalActiveFirst = Object.values(career.players).filter(
+      (p) => p.teamId === fromTeamId && p.rosterTier === '1군' && !p.injury
+    );
+    const hasPosNeed = (cand: Player): boolean => {
+      if (cand.role === '투수') {
+        const isSp = cand.position === 'SP' || cand.pitchRole === '선발';
+        const same = rivalActiveFirst
+          .filter((p) => p.role === '투수' && (isSp ? p.position === 'SP' || p.pitchRole === '선발' : p.position !== 'SP' && p.pitchRole !== '선발'))
+          .sort((a, b) => b.ability - a.ability);
+        const benchMark = same[Math.min(same.length - 1, isSp ? 4 : 5)]?.ability ?? 66;
+        return same.length < (isSp ? 4 : 5) || cand.ability >= benchMark + 2;
+      }
+      const isOf = cand.position === 'LF' || cand.position === 'CF' || cand.position === 'RF';
+      const same = rivalActiveFirst
+        .filter((p) => p.role === '타자' && (p.position === cand.position || (isOf && (p.position === 'LF' || p.position === 'CF' || p.position === 'RF'))))
+        .sort((a, b) => b.ability - a.ability);
+      const benchMark = same[(isOf ? 3 : 1) - 1]?.ability ?? 65;
+      return same.length < (isOf ? 3 : 1) || cand.ability >= benchMark + 1;
+    };
+
+    // 트레이드 불가 다수 설정 시에도 남은 트레이드 가능 선수(백업/2군 유망주 포함)를 단계적으로 탐색
+    const orderedCandidates: Player[] = [];
+    const seenIds = new Set<string>();
+    const pushTier = (list: Player[]) => {
+      for (const pl of shuffleWithRng(list, rng)) {
+        if (!seenIds.has(pl.id)) {
+          seenIds.add(pl.id);
+          orderedCandidates.push(pl);
+        }
+      }
+    };
+
+    if (tradeRequesters.length > 0 && rng.next() < 0.72) {
+      pushTier(tradeRequesters);
+    } else if (highDissatPlayers.length > 0 && rng.next() < 0.45) {
+      pushTier(highDissatPlayers);
+    }
+
+    if (stance === '우승도전') {
+      pushTier(myPool.filter((p) => p.rosterTier === '1군' && p.ability >= 73 && hasPosNeed(p)));
+      pushTier(myPool.filter((p) => p.rosterTier === '1군' && p.ability >= 72));
+    } else if (stance === '리빌딩') {
+      pushTier(myPool.filter((p) => p.age <= 25 && p.potential >= 77 && (hasPosNeed(p) || p.potential >= 80)));
+      pushTier(myPool.filter((p) => p.age <= 25 && p.potential >= 75));
+    } else {
+      pushTier(myPool.filter((p) => p.ability >= 69 && hasPosNeed(p)));
+      pushTier(myPool.filter((p) => p.ability >= 69));
+    }
+
+    // 2차/3차 폴백: 핵심 주전 다수가 트레이드 불가일 때 남은 1군 백업·2군 유망주·뎁스 자원까지 자연스럽게 탐색
+    pushTier(myPool.filter((p) => p.ability >= 64 || p.potential >= 72));
+    const remainingTop = [...myPool]
+      .filter((p) => !seenIds.has(p.id))
+      .sort((a, b) => b.ability + b.potential * 0.35 - (a.ability + a.potential * 0.35));
+    pushTier(remainingTop.slice(0, 12));
+
+    const rivalValCache = rivalPool.map((p) => ({
       p,
       val: evaluatePlayerTradeValuationDetailed(career, p).homeClubValue,
       fitsUser: fitsUserNeed(p),
-    }))
-    .filter(({ p }) => p.id !== requestedPlayer.id && isRealisticAiOfferForTarget(requestedPlayer, [p], stance));
+    }));
 
-  // Try 1:1 close match first (AI는 시장가치 105% 초과 오버페이 금지), else realistic 2:1 package
-  const closeOneToOneAll = rivalSorted.filter(
-    ({ val }) => val >= reqVal * 0.80 && val <= reqVal * 1.05
-  );
-  const closeOneToOneFit = closeOneToOneAll.filter((x) => x.fitsUser);
-  const closeOneToOne = closeOneToOneFit.length > 0 ? closeOneToOneFit : closeOneToOneAll;
+    for (const requestedPlayer of orderedCandidates.slice(0, 16)) {
+      // 대칭 평가: AI 구단 입장에서 영입 대상(사용자 선수)은 시장가치(marketClubValue),
+      // AI 구단이 내주는 자기 선수는 내부 보호 프리미엄 포함 가치(homeClubValue)로 계산!
+      const reqVal = evaluatePlayerTradeValuationDetailed(career, requestedPlayer).marketClubValue;
 
-  let offerPlayers: Player[] = [];
-  let offerCash = 0;
-
-  if (closeOneToOne.length > 0 && rng.next() < 0.64) {
-    const pick = closeOneToOne[rng.int(0, closeOneToOne.length - 1)];
-    offerPlayers = [pick.p];
-    if (pick.val < reqVal) {
-      offerCash = Math.min(3.5, Math.max(0.5, Number(((reqVal - pick.val) * 0.16).toFixed(1))));
-    }
-  } else {
-    // Realistic 2:1 package: 1 centerpiece (55~82% of reqVal) + 1 depth/prospect (<=74 OVR, 18~42% of reqVal)
-    const primaryCands = rivalSorted.filter(
-      ({ val }) => val >= reqVal * 0.55 && val <= reqVal * 0.82
-    );
-    const secondaryCands = rivalSorted.filter(
-      ({ val, p }) =>
-        p.ability <= 74 &&
-        val >= reqVal * 0.18 &&
-        val <= reqVal * 0.42 &&
-        (p.age <= 26 || p.ability >= 69)
-    );
-    if (primaryCands.length > 0 && secondaryCands.length > 0) {
-      const p1 = primaryCands[rng.int(0, primaryCands.length - 1)];
-      const secFiltered = secondaryCands.filter(
-        (x) =>
-          x.p.id !== p1.p.id &&
-          p1.val + Math.round(x.val * 0.78) <= reqVal * 1.06 &&
-          isRealisticAiOfferForTarget(requestedPlayer, [p1.p, x.p], stance)
+      const rivalSorted = rivalValCache.filter(
+        ({ p }) => p.id !== requestedPlayer.id && isRealisticAiOfferForTarget(requestedPlayer, [p], stance)
       );
-      if (secFiltered.length > 0) {
-        const p2 = secFiltered[rng.int(0, secFiltered.length - 1)];
-        offerPlayers = [p1.p, p2.p];
-        const sumVal = p1.val + Math.round(p2.val * 0.78);
-        if (sumVal < reqVal) {
-          offerCash = Math.min(4, Math.max(0.5, Number(((reqVal - sumVal) * 0.15).toFixed(1))));
+      if (rivalSorted.length === 0) continue;
+
+      // Try 1:1 close match first (AI는 시장가치 105% 초과 오버페이 금지), else realistic 2:1 package
+      const closeOneToOneAll = rivalSorted.filter(
+        ({ val }) => val >= reqVal * 0.80 && val <= reqVal * 1.05
+      );
+      const closeOneToOneFit = closeOneToOneAll.filter((x) => x.fitsUser);
+      const closeOneToOne = closeOneToOneFit.length > 0 ? closeOneToOneFit : closeOneToOneAll;
+
+      let offerPlayers: Player[] = [];
+      let offerCash = 0;
+
+      if (closeOneToOne.length > 0 && rng.next() < 0.64) {
+        const pick = closeOneToOne[rng.int(0, closeOneToOne.length - 1)];
+        offerPlayers = [pick.p];
+        if (pick.val < reqVal) {
+          offerCash = Math.min(3.5, Math.max(0.5, Number(((reqVal - pick.val) * 0.16).toFixed(1))));
+        }
+      } else {
+        // Realistic 2:1 package: 1 centerpiece (55~82% of reqVal) + 1 depth/prospect (<=74 OVR, 18~42% of reqVal)
+        const primaryCands = rivalSorted.filter(
+          ({ val }) => val >= reqVal * 0.55 && val <= reqVal * 0.82
+        );
+        const secondaryCands = rivalSorted.filter(
+          ({ val, p }) =>
+            p.ability <= 74 &&
+            val >= reqVal * 0.18 &&
+            val <= reqVal * 0.42 &&
+            (p.age <= 26 || p.ability >= 69)
+        );
+        if (primaryCands.length > 0 && secondaryCands.length > 0) {
+          const p1 = primaryCands[rng.int(0, primaryCands.length - 1)];
+          const secFiltered = secondaryCands.filter(
+            (x) =>
+              x.p.id !== p1.p.id &&
+              p1.val + Math.round(x.val * 0.78) <= reqVal * 1.06 &&
+              isRealisticAiOfferForTarget(requestedPlayer, [p1.p, x.p], stance)
+          );
+          if (secFiltered.length > 0) {
+            const p2 = secFiltered[rng.int(0, secFiltered.length - 1)];
+            offerPlayers = [p1.p, p2.p];
+            const sumVal = p1.val + Math.round(p2.val * 0.78);
+            if (sumVal < reqVal) {
+              offerCash = Math.min(4, Math.max(0.5, Number(((reqVal - sumVal) * 0.15).toFixed(1))));
+            }
+          }
         }
       }
+
+      if (offerPlayers.length === 0) {
+        // Nearest-value 1:1 fallback (저가치 백업/2군 매물도 현실적 허용 오차 내에서 매칭되도록 소폭 절대 오차 반영)
+        const minFallbackVal = reqVal < 40 ? Math.max(1, reqVal * 0.70 - 3) : reqVal * 0.78;
+        const maxFallbackVal =
+          reqVal < 40 ? Math.min(reqVal * 1.12 + 3, reqVal + 5) : reqVal * 1.05;
+        const nearestPool = [...rivalSorted]
+          .filter(({ val }) => val >= minFallbackVal && val <= maxFallbackVal)
+          .sort((a, b) => Math.abs(a.val - reqVal) - Math.abs(b.val - reqVal));
+        if (nearestPool.length === 0) continue;
+        offerPlayers = [nearestPool[0].p];
+        if (nearestPool[0].val < reqVal) {
+          offerCash = Math.min(4, Math.max(0.5, Number(((reqVal - nearestPool[0].val) * 0.16).toFixed(1))));
+        }
+      }
+
+      if (!isRealisticAiOfferForTarget(requestedPlayer, offerPlayers, stance)) continue;
+
+      // Validate KBO trade compliance
+      const compliance = validateTradeCompliance(career, {
+        targetTeamId: fromTeamId,
+        myPlayerIds: [requestedPlayer.id],
+        theirPlayerIds: offerPlayers.map((p) => p.id),
+      });
+      if (!compliance.valid) continue;
+
+      // 상위권 구단(우승도전)은 즉시전력감 영입을 위해 유망주 + 차기 지명권 패키지 제안 가능
+      let offerDraftPickRound: 1 | 2 | 3 | null = null;
+      if (
+        (stance === '우승도전' || myStance === '리빌딩') &&
+        reqVal >= 58 &&
+        offerCash >= 2 &&
+        rng.next() < 0.42
+      ) {
+        offerDraftPickRound = reqVal >= 76 ? 2 : 3;
+        offerCash = Math.max(0, Number((offerCash - (offerDraftPickRound === 2 ? 2.5 : 1.5)).toFixed(1)));
+      }
+
+      const fromName = KBO_TEAMS[fromTeamId].shortName;
+      const pickNote = offerDraftPickRound ? ` (차기 ${offerDraftPickRound}R 지명권 포함)` : '';
+      const stancePitch =
+        requestedPlayer.tradeRequested
+          ? `${requestedPlayer.name} 선수의 이적 요청 소식을 접하고 즉시 영입 패키지를 제안합니다.${pickNote}`
+          : stance === '우승도전'
+          ? `가을야구 우승 즉시전력감 보강을 위해 ${requestedPlayer.position} 자원 ${requestedPlayer.name} 영입을 희망합니다.${pickNote}`
+          : stance === '리빌딩'
+          ? requestedPlayer.age <= 26
+            ? `중장기 리빌딩 핵심 유망주 확보를 위해 ${requestedPlayer.name}(${requestedPlayer.age}세) 영입을 적극 타진합니다.${pickNote}`
+            : `전력 뎁스 보강 및 로스터 재편을 위해 ${requestedPlayer.position} 자원 ${requestedPlayer.name} 영입을 제안합니다.${pickNote}`
+          : `양 구단의 포지션 취약점을 상호 보완할 수 있는 균형 트레이드 제안입니다.${pickNote}`;
+
+      const expiresRound =
+        career.phase === 'OFFSEASON'
+          ? 144
+          : Math.min(Math.max(deadlineRound, career.gamesPlayed), career.gamesPlayed + 9);
+
+      const builtOffer: IncomingTradeOffer = {
+        id: `in-trade-${career.season}-${career.gamesPlayed}-${fromTeamId}-${rng.int(1000, 9999)}`,
+        fromTeamId,
+        createdDate: dateStr,
+        expiresRound,
+        offerPlayerIds: offerPlayers.map((p) => p.id),
+        requestPlayerIds: [requestedPlayer.id],
+        offerCashBillion: offerCash,
+        offerDraftPickRound,
+        reason: `[${fromName} 단장실] ${stancePitch}`,
+        aiStance: stance,
+        status: '대기',
+      };
+      if (!isPendingOfferStillValidAndRealistic(career, builtOffer)) continue;
+      return builtOffer;
     }
   }
 
-  if (offerPlayers.length === 0) {
-    // Only fall back to nearest-value 1:1 if within strict 78%..105% range (no absurd overpay offers!)
-    rivalSorted.sort((a, b) => Math.abs(a.val - reqVal) - Math.abs(b.val - reqVal));
-    if (rivalSorted.length === 0 || rivalSorted[0].val < reqVal * 0.78 || rivalSorted[0].val > reqVal * 1.05) {
-      return null;
-    }
-    offerPlayers = [rivalSorted[0].p];
-    if (rivalSorted[0].val < reqVal) {
-      offerCash = Math.min(4, Math.max(0.5, Number(((reqVal - rivalSorted[0].val) * 0.16).toFixed(1))));
-    }
-  }
-
-  if (!isRealisticAiOfferForTarget(requestedPlayer, offerPlayers, stance)) {
-    return null;
-  }
-
-  // Validate KBO trade compliance
-  const compliance = validateTradeCompliance(career, {
-    targetTeamId: fromTeamId,
-    myPlayerIds: [requestedPlayer.id],
-    theirPlayerIds: offerPlayers.map((p) => p.id),
-  });
-  if (!compliance.valid) return null;
-
-  // 상위권 구단(우승도전)은 즉시전력감 영입을 위해 유망주 + 차기 지명권 패키지 제안 가능
-  const myStance = getClubStance(career, career.playerTeamId);
-  let offerDraftPickRound: 1 | 2 | 3 | null = null;
-  if (
-    (stance === '우승도전' || myStance === '리빌딩') &&
-    reqVal >= 58 &&
-    offerCash >= 2 &&
-    rng.next() < 0.42
-  ) {
-    offerDraftPickRound = reqVal >= 76 ? 2 : 3;
-    offerCash = Math.max(0, Number((offerCash - (offerDraftPickRound === 2 ? 2.5 : 1.5)).toFixed(1)));
-  }
-
-  const fromName = KBO_TEAMS[fromTeamId].shortName;
-  const pickNote = offerDraftPickRound ? ` (차기 ${offerDraftPickRound}R 지명권 포함)` : '';
-  const stancePitch =
-    requestedPlayer.tradeRequested
-      ? `${requestedPlayer.name} 선수의 이적 요청 소식을 접하고 즉시 영입 패키지를 제안합니다.${pickNote}`
-      : stance === '우승도전'
-      ? `가을야구 우승 즉시전력감 보강을 위해 ${requestedPlayer.position} 자원 ${requestedPlayer.name} 영입을 희망합니다.${pickNote}`
-      : stance === '리빌딩'
-      ? `중장기 리빌딩 핵심 유망주 확보를 위해 ${requestedPlayer.name}(${requestedPlayer.age}세) 영입을 적극 타진합니다.${pickNote}`
-      : `양 구단의 포지션 취약점을 상호 보완할 수 있는 균형 트레이드 제안입니다.${pickNote}`;
-
-  const deadlineRound = getScheduleTradeDeadlineRound(career);
-  const expiresRound =
-    career.phase === 'OFFSEASON'
-      ? 144
-      : Math.min(Math.max(deadlineRound, career.gamesPlayed), career.gamesPlayed + 9);
-
-  const builtOffer: IncomingTradeOffer = {
-    id: `in-trade-${career.season}-${career.gamesPlayed}-${fromTeamId}-${rng.int(1000, 9999)}`,
-    fromTeamId,
-    createdDate: dateStr,
-    expiresRound,
-    offerPlayerIds: offerPlayers.map((p) => p.id),
-    requestPlayerIds: [requestedPlayer.id],
-    offerCashBillion: offerCash,
-    offerDraftPickRound,
-    reason: `[${fromName} 단장실] ${stancePitch}`,
-    aiStance: stance,
-    status: '대기',
-  };
-  if (!isPendingOfferStillValidAndRealistic(career, builtOffer)) return null;
-  return builtOffer;
+  return null;
 }
 
 /**
@@ -617,6 +654,16 @@ export function solicitIncomingTradeOffers(career: CareerSave): {
   const visiblePending = getPendingIncomingTradeOffers(next);
   const existingTeams = new Set<TeamId>(visiblePending.map((o) => o.fromTeamId));
 
+  const tradeableCount = Object.values(next.players).filter(
+    (p) => p.teamId === next.playerTeamId && isPlayerTradeable(next, p)
+  ).length;
+  if (tradeableCount === 0) {
+    throw new Error('현재 트레이드 가능한 소속 선수가 없습니다. 트레이드 불가 설정을 일부 해제한 뒤 다시 시도해 주세요.');
+  }
+  if (existingTeams.size >= TEAM_IDS.length - 1) {
+    throw new Error('전 구단(9개 구단)으로부터 이미 트레이드 제안이 도착해 있습니다. 기존 대기 제안을 먼저 처리하세요.');
+  }
+
   const newOffers: IncomingTradeOffer[] = [];
   const targetCount = Math.max(1, 2 - existingTeams.size);
   // 여러 구단·선수 조합을 탐색해 실제로 화면에 표시되고 성사 가능한 현실적 제안만 생성
@@ -632,7 +679,7 @@ export function solicitIncomingTradeOffers(career: CareerSave): {
   trimIncomingTradeOffersHistoryInPlace(next, 24);
 
   if (newOffers.length === 0) {
-    throw new Error('현재 추가 트레이드 제안을 보낼 수 있는 상대 구단이 없습니다. 기존 대기 제안을 먼저 처리하세요.');
+    throw new Error('현재 남은 트레이드 가능 선수들과 조건이 맞는 타 구단 제안을 찾지 못했습니다. 트레이드 불가 설정이나 기존 대기 제안을 확인해 주세요.');
   }
 
   next.rngState = rng.getState();
