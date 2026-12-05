@@ -195,6 +195,7 @@ import {
   emptyBatterStats,
   emptyPitcherStats,
   formatIP,
+  isTwoWayAutoDual,
 } from './stats';
 
 function cloneCareer(c: CareerSave): CareerSave {
@@ -6866,24 +6867,44 @@ export function getManagerPreGameRecommendation(
     form: s.form,
   }));
 
-  // 2) Pick optimal 5-man starting rotation from available 1군 pitchers (excluding closer)
+  // 2) Pick optimal 5-man (or 6-man when an AUTO_DUAL two-way starter is active) starting rotation from available 1군 pitchers (excluding true closers)
   const pitchersPool = Object.values(career.players)
     .filter(
       (p) =>
-        p.role === '투수' &&
         isEligible(p) &&
-        p.pitchRole !== '마무리' &&
-        p.position !== 'CL'
+        ((p.role === '투수' && p.position !== 'CL' && !(p.pitchRole === '마무리' && p.position !== 'SP')) ||
+          (isTwoWayAutoDual(p) &&
+            (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP' || p.pitchRole === '선발')))
     )
     .sort((a, b) => {
-      const spBonusA = a.position === 'SP' || a.pitchRole === '선발' ? 6 : 0;
-      const spBonusB = b.position === 'SP' || b.pitchRole === '선발' ? 6 : 0;
-      const scoreA = a.ability + a.form * 2.2 - a.fatigue * 0.28 + spBonusA;
-      const scoreB = b.ability + b.form * 2.2 - b.fatigue * 0.28 + spBonusB;
+      const spBonusA =
+        a.position === 'SP' ||
+        a.pitchRole === '선발' ||
+        (a.isTwoWay && a.twoWaySecondaryPosition === 'SP')
+          ? 6
+          : 0;
+      const spBonusB =
+        b.position === 'SP' ||
+        b.pitchRole === '선발' ||
+        (b.isTwoWay && b.twoWaySecondaryPosition === 'SP')
+          ? 6
+          : 0;
+      // 5인(6인) 선발 로테이션 편성 시 일시적 야수/선발 피로로 에이스나 투수 전환 투타겸업 선수가 탈락하지 않도록 피로 페널티 상한 제한
+      const fatiguePenA = Math.min(6, a.fatigue * 0.1);
+      const fatiguePenB = Math.min(6, b.fatigue * 0.1);
+      const scoreA = a.ability + a.form * 2.2 - fatiguePenA + spBonusA;
+      const scoreB = b.ability + b.form * 2.2 - fatiguePenB + spBonusB;
       return scoreB - scoreA;
     });
 
-  const recommendedRotation = pitchersPool.slice(0, 5).map((p, idx) => ({
+  const recRotSize =
+    pitchersPool.length >= 6 &&
+    pitchersPool.slice(0, 6).some((p) => isTwoWayAutoDual(p)) &&
+    !pitchersPool.slice(0, 5).some((p) => isTwoWayAutoDual(p))
+      ? 6
+      : 5;
+
+  const recommendedRotation = pitchersPool.slice(0, recRotSize).map((p, idx) => ({
     slot: idx + 1,
     playerId: p.id,
     playerName: p.name,

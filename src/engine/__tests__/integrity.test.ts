@@ -6704,6 +6704,127 @@ function runAllTests() {
     }
   }
 
+  // 84. 투타겸업 선수 타자 운용 후 투수 전환 시 선발 로테이션 편입·감독 추천·실제 선발 등판 및 6선발·AI 구단 등판 회귀 검증
+  {
+    let twRotCareer = createNewCareer({ teamId: '키움', gmName: '투타선발테스트', seed: 84001 });
+    twRotCareer.phase = 'REGULAR_SEASON';
+    const ha0 = Object.values(twRotCareer.players).find((p) => p.isTwoWay || p.name === '하현승')!;
+    assert.ok(ha0, '하현승 must exist on Kiwoom');
+    // 1군 타자(MANUAL 단일 역할)로 먼저 운용 중이던 상태 구성 (기존 5선발 풀 로테이션 + 야수 피로 누적 상태)
+    ha0.isTwoWay = true;
+    ha0.twoWayMode = 'MANUAL';
+    ha0.rosterTier = '1군';
+    ha0.gameDayActive = true;
+    ha0.ability = 84;
+    ha0.potential = 94;
+    ha0.fatigue = 54;
+    if (ha0.role === '투수') {
+      twRotCareer = switchTwoWayPlayerRole(twRotCareer, ha0.id);
+    }
+    const haAsBat = twRotCareer.players[ha0.id];
+    assert.equal(haAsBat.role, '타자', 'Player should start test in batter role');
+    assert.equal(twRotCareer.teams['키움'].rotationOrder.length, 5, 'Kiwoom should have full 5-man rotation');
+    assert.ok(!twRotCareer.teams['키움'].rotationOrder.includes(ha0.id), 'Batter-mode two-way should not be in rotationOrder');
+
+    // (1) 타자 -> 투수 전환 시 bullpenOrder가 아닌 rotationOrder에 즉시 선발투수(SP/선발)로 편입
+    twRotCareer = switchTwoWayPlayerRole(twRotCareer, ha0.id);
+    const haAsPit = twRotCareer.players[ha0.id];
+    assert.equal(haAsPit.role, '투수', 'Switched role must be 투수');
+    assert.equal(haAsPit.position, 'SP', 'Switched position must be SP');
+    assert.equal(haAsPit.pitchRole, '선발', 'Switched pitchRole must be 선발');
+    assert.ok(
+      twRotCareer.teams['키움'].rotationOrder.includes(ha0.id),
+      'Switched two-way SP must enter rotationOrder immediately instead of bullpenOrder'
+    );
+    assert.ok(
+      !twRotCareer.teams['키움'].bullpenOrder.includes(ha0.id),
+      'Switched two-way SP must not remain in bullpenOrder'
+    );
+
+    // (2) 기존 세이브처럼 불펜에 '마무리'로 오분류돼 있었고 야수 피로(54)가 남아 있어도 감독 추천 로테이션이 SP로 정상 선정
+    const mgrTestCareer = structuredClone(twRotCareer);
+    const mgrHa = mgrTestCareer.players[ha0.id];
+    mgrHa.pitchRole = '마무리';
+    mgrHa.fatigue = 54;
+    mgrTestCareer.teams['키움'].rotationOrder = mgrTestCareer.teams['키움'].rotationOrder.filter((id) => id !== ha0.id);
+    if (!mgrTestCareer.teams['키움'].bullpenOrder.includes(ha0.id)) {
+      mgrTestCareer.teams['키움'].bullpenOrder.push(ha0.id);
+    }
+    const mgrRec = getManagerPreGameRecommendation(mgrTestCareer);
+    assert.ok(
+      mgrRec.recommendedRotation.some((r) => r.playerId === ha0.id),
+      'Manager recommendation must include natural SP two-way pitcher even if previously mislabeled 마무리 with batting fatigue'
+    );
+    const afterMgrRot = applyManagerPreGameRecommendation(mgrTestCareer, 'rotation');
+    assert.ok(
+      afterMgrRot.teams['키움'].rotationOrder.includes(ha0.id),
+      'Applying manager rotation recommendation must place switched two-way SP into rotationOrder'
+    );
+    assert.equal(afterMgrRot.players[ha0.id].pitchRole, '선발');
+
+    // (3) 실제 정규시즌 2시리즈(6경기) 진행 시 전환된 투타겸업 선수가 선발 투수(GS >= 1)로 실제 등판
+    let simTw = structuredClone(twRotCareer);
+    simTw = simulateNextRegularSeries(simTw).nextCareer;
+    simTw = simulateNextRegularSeries(simTw).nextCareer;
+    const simHaStats = simTw.players[ha0.id].stats as PitcherStats;
+    assert.ok(
+      (simHaStats.GS ?? 0) >= 1 && (simHaStats.outs ?? 0) > 0,
+      `Switched two-way SP must actually start games in simulation (got GS=${simHaStats.GS}, outs=${simHaStats.outs})`
+    );
+
+    // (4) MANUAL 6인 로테이션 6번 슬롯에 배치된 투타겸업 선발도 6~7경기 내 실제 선발 등판 (slice(0,5) 절단 방지)
+    let sixMan = createNewCareer({ teamId: '키움', gmName: '6선발테스트', seed: 84002 });
+    sixMan.phase = 'REGULAR_SEASON';
+    const ha6 = Object.values(sixMan.players).find((p) => p.isTwoWay || p.name === '하현승')!;
+    ha6.isTwoWay = true;
+    ha6.twoWayMode = 'MANUAL';
+    ha6.rosterTier = '1군';
+    ha6.gameDayActive = true;
+    ha6.role = '투수';
+    ha6.position = 'SP';
+    ha6.pitchRole = '선발';
+    ha6.ability = 82;
+    ha6.fatigue = 0;
+    sixMan.teams['키움'].bullpenOrder = sixMan.teams['키움'].bullpenOrder.filter((id) => id !== ha6.id);
+    sixMan.teams['키움'].rotationOrder = sixMan.teams['키움'].rotationOrder.filter((id) => id !== ha6.id).slice(0, 5);
+    sixMan.teams['키움'].rotationOrder.push(ha6.id); // 6th starter slot
+    assert.equal(sixMan.teams['키움'].rotationOrder.length, 6);
+    for (let s = 0; s < 3; s++) {
+      sixMan = simulateNextRegularSeries(sixMan).nextCareer;
+    }
+    const ha6Stats = sixMan.players[ha6.id].stats as PitcherStats;
+    assert.ok(
+      (ha6Stats.GS ?? 0) >= 1,
+      `6th-slot MANUAL starter in 6-man rotation must start games instead of being sliced off (got GS=${ha6Stats.GS})`
+    );
+
+    // (5) AI 구단 소속 1군 투타겸업 SP가 불펜에 있더라도 AI가 로테이션에 승격해 실제 선발 등판시킴
+    let aiTw = createNewCareer({ teamId: 'LG', gmName: 'AI투타테스트', seed: 84003 });
+    aiTw.phase = 'REGULAR_SEASON';
+    const aiHa = Object.values(aiTw.players).find((p) => p.teamId === '키움' && (p.isTwoWay || p.name === '하현승'))!;
+    aiHa.isTwoWay = true;
+    aiHa.twoWayMode = 'MANUAL';
+    aiHa.rosterTier = '1군';
+    aiHa.gameDayActive = true;
+    aiHa.role = '투수';
+    aiHa.position = 'SP';
+    aiHa.pitchRole = '선발';
+    aiHa.ability = 86;
+    aiHa.fatigue = 0;
+    aiTw.teams['키움'].rotationOrder = aiTw.teams['키움'].rotationOrder.filter((id) => id !== aiHa.id);
+    if (!aiTw.teams['키움'].bullpenOrder.includes(aiHa.id)) {
+      aiTw.teams['키움'].bullpenOrder.push(aiHa.id);
+    }
+    for (let s = 0; s < 3; s++) {
+      aiTw = simulateNextRegularSeries(aiTw).nextCareer;
+    }
+    const aiHaStats = aiTw.players[aiHa.id].stats as PitcherStats;
+    assert.ok(
+      aiTw.teams['키움'].rotationOrder.includes(aiHa.id) && (aiHaStats.GS ?? 0) >= 1,
+      `AI team must promote and start its 1군 two-way SP (inRot=${aiTw.teams['키움'].rotationOrder.includes(aiHa.id)}, GS=${aiHaStats.GS})`
+    );
+  }
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 

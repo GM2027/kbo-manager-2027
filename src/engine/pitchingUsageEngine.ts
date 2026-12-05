@@ -211,21 +211,28 @@ export function assignTeamBullpenRolesInPlace(
 
   const remaining = () => bullpen.filter((p) => !assigned.has(p.id));
 
-  // 1) 마무리 (지정 pitchRole='마무리' 최우선 -> CL 포지션 -> 최고 레버리지)
+  const nonSpRemaining = () => {
+    const nonSp = remaining().filter((p) => p.position !== 'SP');
+    return nonSp.length > 0 ? nonSp : remaining();
+  };
+
+  // 1) 마무리 (지정 pitchRole='마무리' 최우선 -> CL 포지션 -> 비선발 최고 레버리지)
   if (!hasRole('마무리')) {
+    const closerPool = nonSpRemaining();
     const closer =
-      remaining().find((p) => p.pitchRole === '마무리') ??
-      remaining().find((p) => p.position === 'CL') ??
-      [...remaining()].sort((a, b) => scoreLeverage(b) - scoreLeverage(a))[0];
+      closerPool.find((p) => p.pitchRole === '마무리') ??
+      closerPool.find((p) => p.position === 'CL') ??
+      [...closerPool].sort((a, b) => scoreLeverage(b) - scoreLeverage(a))[0];
     if (closer) {
       closer.pitchRole = '마무리';
       assigned.add(closer.id);
     }
   }
 
-  // 2) 셋업맨 (8회 전담 핵심 불펜)
+  // 2) 셋업맨 (8회 전담 핵심 불펜 — 자연 SP/투타겸업 선발 자원은 가능하면 제외)
   if (!hasRole('셋업맨')) {
-    const setup = [...remaining()].sort((a, b) => scoreLeverage(b) - scoreLeverage(a))[0];
+    const setupPool = nonSpRemaining();
+    const setup = [...setupPool].sort((a, b) => scoreLeverage(b) - scoreLeverage(a))[0];
     if (setup) {
       setup.pitchRole = '셋업맨';
       assigned.add(setup.id);
@@ -337,11 +344,31 @@ export function buildRealisticPitchingPlan(
       (teamId === career.playerTeamId || p.ability >= 66)
   );
   for (const twp of autoDualStarters) {
-    rawRotation.push(twp);
-    rawRotIds.add(twp.id);
+    if (rawRotation.length >= 6) {
+      // 이미 6인이 채워진 경우 비-투타겸업 최약체 자리를 대체해 AUTO_DUAL 선발이 잘리지 않도록 보장
+      let weakestIdx = -1;
+      for (let i = rawRotation.length - 1; i >= 0; i--) {
+        if (!isTwoWayAutoDual(rawRotation[i])) {
+          if (weakestIdx < 0 || rawRotation[i].ability < rawRotation[weakestIdx].ability) {
+            weakestIdx = i;
+          }
+        }
+      }
+      if (weakestIdx >= 0) {
+        rawRotation[weakestIdx] = twp;
+        rawRotIds.add(twp.id);
+      }
+    } else {
+      rawRotation.push(twp);
+      rawRotIds.add(twp.id);
+    }
   }
 
-  const maxRegularRotation = rawRotation.some((p) => isTwoWayAutoDual(p)) ? 6 : 5;
+  const maxRegularRotation =
+    rawRotation.some((p) => isTwoWayAutoDual(p)) ||
+    (teamId === career.playerTeamId && tState.rotationOrder.length >= 6)
+      ? 6
+      : 5;
   const effectiveRotation = isPostseason
     ? rawRotation.slice(0, Math.min(4, Math.max(3, rawRotation.length)))
     : rawRotation.slice(0, maxRegularRotation);

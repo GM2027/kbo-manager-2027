@@ -622,8 +622,23 @@ function syncPlayerToTeamOrdersInPlace(career: CareerSave, p: Player, prevTeamId
     if (isSp) {
       ts.bullpenOrder = ts.bullpenOrder.filter((id) => id !== p.id);
       if (!ts.rotationOrder.includes(p.id)) {
-        if (ts.rotationOrder.length < 5) ts.rotationOrder.push(p.id);
-        else ts.bullpenOrder.push(p.id);
+        if (ts.rotationOrder.length < 5) {
+          ts.rotationOrder.push(p.id);
+        } else if (p.isTwoWay) {
+          const weakest = ts.rotationOrder
+            .map((id, idx) => ({ id, idx, pl: career.players[id] }))
+            .filter((x) => x.pl && !x.pl.isTwoWay)
+            .sort((a, b) => (a.pl?.ability ?? 99) - (b.pl?.ability ?? 99))[0];
+          if (weakest?.pl) {
+            ts.rotationOrder[weakest.idx] = p.id;
+            weakest.pl.pitchRole = '롱릴리프';
+            if (!ts.bullpenOrder.includes(weakest.pl.id)) ts.bullpenOrder.push(weakest.pl.id);
+          } else {
+            ts.bullpenOrder.push(p.id);
+          }
+        } else {
+          ts.bullpenOrder.push(p.id);
+        }
       }
     } else {
       ts.rotationOrder = ts.rotationOrder.filter((id) => id !== p.id);

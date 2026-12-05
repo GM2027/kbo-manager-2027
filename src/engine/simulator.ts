@@ -648,19 +648,31 @@ export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): voi
           return p.form <= -2 || (spEra !== null && spEra >= 5.85);
         })
         .sort((a, b) => scorePitcher(a) - scorePitcher(b))[0];
+      const weakestRotSp = [...rotPlayers].sort((a, b) => scorePitcher(a) - scorePitcher(b))[0];
       const bestAltSp = [...altStarters].sort((a, b) => scorePitcher(b) - scorePitcher(a))[0];
 
-      if (strugglingSp && bestAltSp && scorePitcher(bestAltSp) >= scorePitcher(strugglingSp) + 3.0) {
-        const rotIdx = t.rotationOrder.indexOf(strugglingSp.id);
+      const replaceTarget =
+        strugglingSp && bestAltSp && scorePitcher(bestAltSp) >= scorePitcher(strugglingSp) + 3.0
+          ? strugglingSp
+          : weakestRotSp &&
+              bestAltSp &&
+              (bestAltSp.isTwoWay
+                ? bestAltSp.ability >= weakestRotSp.ability - 1
+                : bestAltSp.ability >= weakestRotSp.ability + 4)
+            ? weakestRotSp
+            : undefined;
+
+      if (replaceTarget && bestAltSp) {
+        const rotIdx = t.rotationOrder.indexOf(replaceTarget.id);
         if (rotIdx >= 0) {
           bestAltSp.rosterTier = '1군';
           bestAltSp.gameDayActive = true;
           bestAltSp.pitchRole = '선발';
           t.bullpenOrder = t.bullpenOrder.filter((id) => id !== bestAltSp.id);
           t.rotationOrder[rotIdx] = bestAltSp.id;
-          strugglingSp.pitchRole = '롱릴리프';
-          if (!t.bullpenOrder.includes(strugglingSp.id)) {
-            t.bullpenOrder.push(strugglingSp.id);
+          replaceTarget.pitchRole = '롱릴리프';
+          if (!t.bullpenOrder.includes(replaceTarget.id)) {
+            t.bullpenOrder.push(replaceTarget.id);
           }
         }
       }
@@ -915,7 +927,39 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
     );
   });
 
-  if (t.rotationOrder.length >= 5) return;
+  if (t.rotationOrder.length >= 5) {
+    // AI 구단 1군 투타겸업 선발투수(SP)가 불펜에 대기 중이고 기존 최약체 선발과 경쟁력이 맞먹으면 로테이션에 승격
+    const idleTwoWaySp = Object.values(career.players)
+      .filter(
+        (p) =>
+          p.teamId === tid &&
+          p.role === '투수' &&
+          p.isTwoWay &&
+          p.position === 'SP' &&
+          p.rosterTier === '1군' &&
+          !p.injury &&
+          !t.rotationOrder.includes(p.id) &&
+          canPlayerAppearInFirstTeam(p)
+      )
+      .sort((a, b) => b.ability - a.ability)[0];
+    if (idleTwoWaySp) {
+      const weakestSlot = t.rotationOrder
+        .map((id, idx) => ({ id, idx, pl: career.players[id] }))
+        .filter((x) => x.pl && !x.pl.isTwoWay)
+        .sort((a, b) => (a.pl?.ability ?? 99) - (b.pl?.ability ?? 99))[0];
+      if (weakestSlot?.pl && idleTwoWaySp.ability >= weakestSlot.pl.ability - 2) {
+        idleTwoWaySp.gameDayActive = true;
+        idleTwoWaySp.pitchRole = '선발';
+        t.bullpenOrder = t.bullpenOrder.filter((id) => id !== idleTwoWaySp.id);
+        t.rotationOrder[weakestSlot.idx] = idleTwoWaySp.id;
+        weakestSlot.pl.pitchRole = '롱릴리프';
+        if (!t.bullpenOrder.includes(weakestSlot.pl.id)) {
+          t.bullpenOrder.push(weakestSlot.pl.id);
+        }
+      }
+    }
+    return;
+  }
 
   const rotSet = new Set(t.rotationOrder);
   const candidates = Object.values(career.players)
@@ -926,8 +970,7 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
         (p.rosterTier === '1군' || p.rosterTier === '2군') &&
         !p.injury &&
         !rotSet.has(p.id) &&
-        p.pitchRole !== '마무리' &&
-        p.pitchRole !== '셋업맨' &&
+        !(p.position !== 'SP' && (p.pitchRole === '마무리' || p.pitchRole === '셋업맨')) &&
         canPlayerAppearInFirstTeam(p)
     )
     .sort((a, b) => {
@@ -1253,9 +1296,29 @@ function applyLockedStarterOverride(
     const rawRot = tState.rotationOrder
       .map((id) => career.players[id])
       .filter((p): p is Player => Boolean(p && p.rosterTier === '1군' && !p.injury));
+    const rawRotIds = new Set(rawRot.map((p) => p.id));
+    for (const p of Object.values(career.players)) {
+      if (
+        p.teamId === teamId &&
+        p.rosterTier === '1군' &&
+        !p.injury &&
+        isTwoWayAutoDual(p) &&
+        !rawRotIds.has(p.id) &&
+        (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP' || p.pitchRole === '선발') &&
+        (teamId === career.playerTeamId || p.ability >= 66)
+      ) {
+        rawRot.push(p);
+        rawRotIds.add(p.id);
+      }
+    }
+    const maxRegRot =
+      rawRot.some((p) => isTwoWayAutoDual(p)) ||
+      (teamId === career.playerTeamId && tState.rotationOrder.length >= 6)
+        ? 6
+        : 5;
     const effRot = isPostseason
       ? rawRot.slice(0, Math.min(4, Math.max(3, rawRot.length)))
-      : rawRot.slice(0, 5);
+      : rawRot.slice(0, maxRegRot);
     const lockedIdx = effRot.findIndex((p) => p.id === lockedSp.id);
     if (lockedIdx >= 0 && effRot.length > 0) {
       tState.nextStarterIdx = (lockedIdx + 1) % effRot.length;

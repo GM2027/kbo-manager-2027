@@ -3402,7 +3402,9 @@ export function callUpPlayer(career: CareerSave, playerId: string): CareerSave {
   delete t.lineupPositions[playerId];
 
   if (p.role === '투수') {
-    if (p.pitchRole === '선발' && t.rotationOrder.length < 5) {
+    const rotLimit = isTwoWayAutoDual(p) ? 6 : 5;
+    if ((p.pitchRole === '선발' || (p.isTwoWay && p.position === 'SP')) && t.rotationOrder.length < rotLimit) {
+      p.pitchRole = '선발';
       t.rotationOrder.push(playerId);
     } else {
       t.bullpenOrder.push(playerId);
@@ -7875,8 +7877,15 @@ export function switchTwoWayPlayerRole(career: CareerSave, playerId: string): Ca
   const prevRole = p.role;
   const prevPos = p.position;
   const nextRole = prevRole === '투수' ? '타자' : '투수';
+  const isPitcherPosition = (pos?: Position): boolean => pos === 'SP' || pos === 'RP' || pos === 'CL';
   const nextPos: Position =
-    p.twoWaySecondaryPosition ?? (nextRole === '투수' ? 'SP' : 'RF');
+    nextRole === '투수'
+      ? isPitcherPosition(p.twoWaySecondaryPosition)
+        ? p.twoWaySecondaryPosition!
+        : 'SP'
+      : p.twoWaySecondaryPosition && !isPitcherPosition(p.twoWaySecondaryPosition)
+        ? p.twoWaySecondaryPosition
+        : 'RF';
 
   const prevStats = p.stats;
   const nextStats =
@@ -7933,21 +7942,94 @@ export function switchTwoWayPlayerRole(career: CareerSave, playerId: string): Ca
   }
 
   if (nextRole === '투수') {
-    p.pitchRole = nextPos === 'SP' ? '선발' : p.pitchRole ?? '선발';
+    const wantsStarter = nextPos === 'SP' || p.pitchRole === '선발' || !p.pitchRole;
+    p.pitchRole = wantsStarter ? '선발' : p.pitchRole ?? '중간계투';
+    if (wantsStarter) {
+      p.pitchRoleLockedByUser = undefined;
+    }
     if (team) {
       team.lineupOrder = team.lineupOrder.filter((id) => id !== playerId);
       team.benchOrder = team.benchOrder.filter((id) => id !== playerId);
       delete team.lineupPositions[playerId];
-      if (p.rosterTier === '1군' && !team.rotationOrder.includes(playerId) && !team.bullpenOrder.includes(playerId)) {
-        team.bullpenOrder.push(playerId);
+      if (p.rosterTier === '1군') {
+        if (!p.injury) p.gameDayActive = true;
+        if (wantsStarter) {
+          team.bullpenOrder = team.bullpenOrder.filter((id) => id !== playerId);
+          if (!team.rotationOrder.includes(playerId)) {
+            const prevRot = [...team.rotationOrder];
+            const prevNormIdx =
+              prevRot.length > 0
+                ? (((team.nextStarterIdx ?? 0) % prevRot.length) + prevRot.length) % prevRot.length
+                : 0;
+            const prevNextStarterId = prevRot[prevNormIdx];
+
+            if (team.rotationOrder.length < 5) {
+              team.rotationOrder.push(playerId);
+            } else {
+              // 기존 5인(또는 6인) 로테이션이 가득 차 있으면:
+              // - AUTO_DUAL 모드이고 5인 체제이며 기존 5선발이 모두 확실히 강하면 6선발로 합류
+              // - 그 외(MANUAL 투수 전환 또는 기존 최약체 선발 대비 경쟁력 충분)에는 최약체 선발을 불펜(롱릴리프)으로 내리고 즉시 선발 로테이션에 편입
+              const nonTwoWaySlots = team.rotationOrder
+                .map((id, idx) => ({ id, idx, pl: next.players[id] }))
+                .filter((x) => x.pl && !x.pl.isTwoWay);
+              const candidateSlots =
+                nonTwoWaySlots.length > 0
+                  ? nonTwoWaySlots
+                  : team.rotationOrder.map((id, idx) => ({ id, idx, pl: next.players[id] }));
+              const weakest = [...candidateSlots].sort(
+                (a, b) => (a.pl?.ability ?? 99) - (b.pl?.ability ?? 99)
+              )[0];
+
+              if (
+                isTwoWayAutoDual(p) &&
+                team.rotationOrder.length < 6 &&
+                weakest?.pl &&
+                weakest.pl.ability > p.ability + 3
+              ) {
+                team.rotationOrder.push(playerId);
+              } else if (weakest) {
+                const displaced = next.players[weakest.id];
+                team.rotationOrder[weakest.idx] = playerId;
+                if (displaced) {
+                  displaced.pitchRole = '롱릴리프';
+                  if (!team.bullpenOrder.includes(displaced.id)) {
+                    team.bullpenOrder.push(displaced.id);
+                  }
+                }
+              } else {
+                team.rotationOrder.push(playerId);
+              }
+            }
+
+            if (team.rotationOrder.length > 0) {
+              const keptIdx = prevNextStarterId ? team.rotationOrder.indexOf(prevNextStarterId) : -1;
+              team.nextStarterIdx =
+                keptIdx >= 0 ? keptIdx : prevNormIdx % team.rotationOrder.length;
+            }
+          }
+        } else if (!team.rotationOrder.includes(playerId) && !team.bullpenOrder.includes(playerId)) {
+          team.bullpenOrder.push(playerId);
+        }
       }
       reconcileTeamLineupPositionsInPlace(next, p.teamId);
     }
   } else {
     p.pitchRole = undefined;
     if (team) {
+      const prevRot = [...team.rotationOrder];
+      const prevNormIdx =
+        prevRot.length > 0
+          ? (((team.nextStarterIdx ?? 0) % prevRot.length) + prevRot.length) % prevRot.length
+          : 0;
+      const prevNextStarterId = prevRot[prevNormIdx];
       team.rotationOrder = team.rotationOrder.filter((id) => id !== playerId);
       team.bullpenOrder = team.bullpenOrder.filter((id) => id !== playerId);
+      if (team.rotationOrder.length > 0) {
+        const keptIdx = prevNextStarterId ? team.rotationOrder.indexOf(prevNextStarterId) : -1;
+        team.nextStarterIdx = keptIdx >= 0 ? keptIdx : prevNormIdx % team.rotationOrder.length;
+      } else {
+        team.nextStarterIdx = 0;
+      }
       if (p.rosterTier === '1군' && !team.lineupOrder.includes(playerId) && !team.benchOrder.includes(playerId)) {
         team.benchOrder.push(playerId);
       }
@@ -7976,6 +8058,7 @@ export function toggleTwoWayAutoDualMode(career: CareerSave, playerId: string): 
   const currentlyAuto = isTwoWayAutoDual(p);
   p.twoWayMode = currentlyAuto ? 'MANUAL' : 'AUTO_DUAL';
 
+  const team = next.teams[p.teamId];
   if (p.twoWayMode === 'AUTO_DUAL') {
     ensurePlayerOotpRatingsInPlace(p);
     // 양면 시즌 성적 컨테이너 정합성 보장
@@ -7984,14 +8067,33 @@ export function toggleTwoWayAutoDualMode(career: CareerSave, playerId: string): 
     } else if (p.role === '타자' && (!p.twoWayAltStats || !('outs' in p.twoWayAltStats))) {
       p.twoWayAltStats = emptyPitcherStats(false);
     }
-    const team = next.teams[p.teamId];
     if (team && p.rosterTier === '1군') {
-      if (p.role === '투수' && !team.rotationOrder.includes(p.id) && team.rotationOrder.length < 5) {
+      if (
+        p.role === '투수' &&
+        (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP' || p.pitchRole === '선발') &&
+        !team.rotationOrder.includes(p.id) &&
+        team.rotationOrder.length < 6
+      ) {
         team.bullpenOrder = team.bullpenOrder.filter((id) => id !== p.id);
         team.rotationOrder.push(p.id);
         p.pitchRole = '선발';
+        if (!p.injury) p.gameDayActive = true;
       }
     }
+  } else if (
+    team &&
+    p.rosterTier === '1군' &&
+    p.role === '투수' &&
+    p.position === 'SP' &&
+    !team.rotationOrder.includes(p.id)
+  ) {
+    // MANUAL 투수 전환 시 1군 SP 투타겸업 선수가 불펜에 고립되지 않도록 선발 로테이션 편입 보장
+    team.bullpenOrder = team.bullpenOrder.filter((id) => id !== p.id);
+    if (team.rotationOrder.length < 6) {
+      team.rotationOrder.push(p.id);
+    }
+    p.pitchRole = '선발';
+    if (!p.injury) p.gameDayActive = true;
   }
 
   next.version = bumpVersion(next.version);
