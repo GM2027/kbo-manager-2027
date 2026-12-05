@@ -2114,7 +2114,7 @@ export function resolveClubEventChoice(
   if (choiceId === 'INVEST_GROWTH' && target) {
     spendCash(2.0);
     const evRng = new SeededRng((next.rngState + next.gamesPlayed * 31 + target.ability * 7) >>> 0);
-    const potDelta = Math.max(0, Math.min(97, target.potential + 1) - target.potential);
+    const potDelta = Math.max(0, Math.min(99, target.potential + 1) - target.potential);
     const nextOvrTarget = Math.min(target.potential + potDelta, target.ability + 2);
     const ovrDelta = Math.max(0, nextOvrTarget - target.ability);
     if (ovrDelta > 0 || potDelta > 0) {
@@ -2496,9 +2496,9 @@ export function processSangmuDischarges(
     if (isDue) {
       const rawGain = rng.int(2, 4);
       const prevOvr = p.ability;
-      const nextPotTarget = Math.min(96, Math.max(p.potential, Math.min(p.potential + 1, prevOvr + rawGain)));
+      const nextPotTarget = Math.min(99, Math.max(p.potential, Math.min(p.potential + 1, prevOvr + rawGain)));
       const potDelta = Math.max(0, nextPotTarget - p.potential);
-      const nextOvrTarget = Math.min(96, Math.min(nextPotTarget, prevOvr + rawGain));
+      const nextOvrTarget = Math.min(99, Math.min(nextPotTarget, prevOvr + rawGain));
       const ovrDelta = Math.max(0, nextOvrTarget - prevOvr);
       p.militaryStatus = '군필';
       p.militaryChangedInGame = true;
@@ -3987,9 +3987,9 @@ export function processOverseasTrainingReturns(
       const rawPotGain = p.age <= 27 && rng.next() < (prog.id === 'US_DRIVELINE' ? 0.55 : 0.35) ? 1 : 0;
       const prevOvr = p.ability;
       const prevPot = p.potential;
-      const nextPotTarget = Math.min(97, prevPot + rawPotGain);
+      const nextPotTarget = Math.min(99, prevPot + rawPotGain);
       const potDelta = Math.max(0, nextPotTarget - prevPot);
-      const nextOvrTarget = Math.min(96, Math.min(nextPotTarget, prevOvr + gain));
+      const nextOvrTarget = Math.min(99, Math.min(nextPotTarget, prevOvr + gain));
       const ovrDelta = Math.max(0, nextOvrTarget - prevOvr);
 
       // 프로그램 특성에 맞는 임시 훈련 집중도 반영 후 세부능력치(현재·잠재) + 레거시 지표 일괄 성장

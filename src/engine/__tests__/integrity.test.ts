@@ -6625,6 +6625,85 @@ function runAllTests() {
     assert.equal(ntCareer.players[unknownAgGold.id].militaryStatus, '예술·체육요원');
   }
 
+  // (#77) Potential 96 ceiling bug fix: 2억 깜짝성장 (INVEST_GROWTH) must allow 96 -> 97 -> 98 -> 99 for both batters & pitchers
+  {
+    let potCareer = createNewCareer({ teamId: 'LG', gmName: '잠재력테스터', seed: 77001 });
+    potCareer.finances.cashBalanceBillion = 50;
+    const youngBat = Object.values(potCareer.players).find(
+      (p) => p.teamId === 'LG' && p.role === '타자' && p.category === '국내' && p.position !== 'DH'
+    )!;
+    const youngPit = Object.values(potCareer.players).find(
+      (p) => p.teamId === 'LG' && p.role === '투수' && p.category === '국내'
+    )!;
+    youngBat.ability = 82;
+    youngBat.potential = 96;
+    ensurePlayerOotpRatingsInPlace(youngBat);
+    if (youngBat.ootpRatings) {
+      // Simulate average defense/speed that previously trapped potential at 96 even when batting pot hit 99
+      youngBat.ootpRatings.baserunning.speed = 68;
+      youngBat.ootpRatings.baserunning.stealAbility = 60;
+      youngBat.ootpRatings.baserunning.baserunning = 66;
+      youngBat.ootpRatings.defense.infieldRange = 72;
+      youngBat.ootpRatings.defense.infieldError = 72;
+      youngBat.ootpRatings.defense.outfieldRange = 72;
+      youngBat.ootpRatings.defense.outfieldError = 72;
+    }
+    youngBat.potential = 96;
+
+    youngPit.ability = 82;
+    youngPit.potential = 96;
+    ensurePlayerOotpRatingsInPlace(youngPit);
+    if (youngPit.ootpRatings?.pitching) {
+      youngPit.ootpRatings.pitching.stamina = 68;
+      youngPit.ootpRatings.pitching.holdRunner = 62;
+    }
+    youngPit.potential = 96;
+
+    for (const expectedPot of [97, 98, 99]) {
+      const batEvId = `ev-pot96-bat-${expectedPot}`;
+      potCareer.clubEvents = [
+        {
+          id: batEvId,
+          date: '2027-05-01',
+          type: '깜짝성장',
+          title: '깜짝 성장 테스트',
+          description: '테스트',
+          targetPlayerId: youngBat.id,
+          choices: [{ id: 'INVEST_GROWTH', label: '전담 코칭 투입 (-2.0억)', effectPreview: '능력치 +2 · 잠재력 +1' }],
+          resolved: false,
+        },
+        ...(potCareer.clubEvents ?? []),
+      ];
+      potCareer = resolveClubEventChoice(potCareer, batEvId, 'INVEST_GROWTH').nextCareer;
+      assert.equal(
+        potCareer.players[youngBat.id].potential,
+        expectedPot,
+        `Batter potential must climb past 96 ceiling to ${expectedPot} after INVEST_GROWTH`
+      );
+
+      const pitEvId = `ev-pot96-pit-${expectedPot}`;
+      potCareer.clubEvents = [
+        {
+          id: pitEvId,
+          date: '2027-05-02',
+          type: '깜짝성장',
+          title: '깜짝 성장 투수 테스트',
+          description: '테스트',
+          targetPlayerId: youngPit.id,
+          choices: [{ id: 'INVEST_GROWTH', label: '전담 코칭 투입 (-2.0억)', effectPreview: '능력치 +2 · 잠재력 +1' }],
+          resolved: false,
+        },
+        ...(potCareer.clubEvents ?? []),
+      ];
+      potCareer = resolveClubEventChoice(potCareer, pitEvId, 'INVEST_GROWTH').nextCareer;
+      assert.equal(
+        potCareer.players[youngPit.id].potential,
+        expectedPot,
+        `Pitcher potential must climb past 96 ceiling to ${expectedPot} after INVEST_GROWTH`
+      );
+    }
+  }
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 

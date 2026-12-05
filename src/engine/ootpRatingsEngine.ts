@@ -276,7 +276,7 @@ export function computeOotpBatterOverall(
     splitBalance * 0.12;
 
   const defPos = computeOotpDefenseForPosition(def, pos, mode === 'cur' ? proficiency : undefined);
-  const defScore = mode === 'pot' ? Math.max(defPos, Math.min(96, defPos + 4)) : defPos;
+  const defScore = mode === 'pot' ? Math.max(defPos, Math.min(99, defPos + 4)) : defPos;
   const runScore = run.speed * 0.46 + run.stealAbility * 0.24 + run.baserunning * 0.30;
 
   // 포지션별 수비·주루·타격 가중치 차등 적용
@@ -344,7 +344,7 @@ export function computeOotpPitcherOverall(
 
   // 무브먼트 복합(피홈런억제 + 피안타억제 + 무브먼트 중복 과장 없이 통합 축 1개)
   const preventionAxis = movement * 0.36 + hrPrev * 0.34 + hitPrev * 0.30;
-  const staminaAxis = mode === 'pot' ? Math.min(96, pt.stamina + 3) : pt.stamina;
+  const staminaAxis = mode === 'pot' ? Math.min(99, pt.stamina + 3) : pt.stamina;
 
   const raw = isStarter
     ? stuff * 0.24 +
@@ -1160,6 +1160,43 @@ function alignOotpBatterToTarget(
       bat[k].pot = rInt(Math.max(bat[k].cur, bat[k].pot + dir), bat[k].cur, 99);
     }
   }
+
+  // 타격 세부 잠재력이 99 상한에 도달했는데도 수비·주루 가중치 때문에 targetPot(예: 97~99)에 못 미치면
+  // 해당 포지션 수비·주루를 함께 보정해 96 천장에 갇히지 않도록 해소 (현재 OVR 과상승 시 bat.cur 미세 재정렬)
+  let liftedNonBat = false;
+  for (let iter = 0; iter < 24; iter++) {
+    if (computeOotpBatterOverall(bat, def, run, pos, 'pot') >= targetPot) break;
+    let progressed = false;
+    if (pos === 'C') {
+      if (def.catcherBlocking < 99) { def.catcherBlocking = Math.min(99, def.catcherBlocking + 2); progressed = true; }
+      if (def.catcherFraming < 99) { def.catcherFraming = Math.min(99, def.catcherFraming + 2); progressed = true; }
+      if (def.catcherArm < 99) { def.catcherArm = Math.min(99, def.catcherArm + 2); progressed = true; }
+    } else if (pos === '1B' || pos === '2B' || pos === '3B' || pos === 'SS') {
+      if (def.infieldRange < 99) { def.infieldRange = Math.min(99, def.infieldRange + 2); progressed = true; }
+      if (def.infieldError < 99) { def.infieldError = Math.min(99, def.infieldError + 2); progressed = true; }
+      if (def.infieldArm < 99) { def.infieldArm = Math.min(99, def.infieldArm + 2); progressed = true; }
+      if (def.turnDP < 99) { def.turnDP = Math.min(99, def.turnDP + 2); progressed = true; }
+    } else if (pos === 'LF' || pos === 'CF' || pos === 'RF') {
+      if (def.outfieldRange < 99) { def.outfieldRange = Math.min(99, def.outfieldRange + 2); progressed = true; }
+      if (def.outfieldError < 99) { def.outfieldError = Math.min(99, def.outfieldError + 2); progressed = true; }
+      if (def.outfieldArm < 99) { def.outfieldArm = Math.min(99, def.outfieldArm + 2); progressed = true; }
+    }
+    if (run.speed < 99) { run.speed = Math.min(99, run.speed + 2); progressed = true; }
+    if (run.stealAbility < 99) { run.stealAbility = Math.min(99, run.stealAbility + 2); progressed = true; }
+    if (run.baserunning < 99) { run.baserunning = Math.min(99, run.baserunning + 2); progressed = true; }
+    if (!progressed) break;
+    liftedNonBat = true;
+  }
+  if (liftedNonBat) {
+    for (let iter = 0; iter < 12; iter++) {
+      const curOvr = computeOotpBatterOverall(bat, def, run, pos, 'cur', proficiency);
+      if (curOvr <= targetOvr) break;
+      for (const k of keys) {
+        if (computeOotpBatterOverall(bat, def, run, pos, 'cur', proficiency) <= targetOvr) break;
+        bat[k].cur = rInt(bat[k].cur - 1, 22, 99);
+      }
+    }
+  }
 }
 
 function alignOotpPitcherToTarget(
@@ -1226,6 +1263,34 @@ function alignOotpPitcherToTarget(
     for (const k of keys) {
       if (computeOotpPitcherOverall(pt, isStarter, 'pot') === targetPot) break;
       pt[k].pot = rInt(Math.max(pt[k].cur, pt[k].pot + dir), pt[k].cur, 99);
+    }
+    for (const pitch of pt.pitches) {
+      if (computeOotpPitcherOverall(pt, isStarter, 'pot') === targetPot) break;
+      pitch.pot = rInt(Math.max(pitch.cur, pitch.pot + dir), pitch.cur, 99);
+    }
+  }
+
+  // 투구 세부 잠재력이 99 상한에 닿아도 스태미나·주자견제 때문에 targetPot(97~99)에 못 미치면 함께 보정
+  let liftedPitchAux = false;
+  for (let iter = 0; iter < 24; iter++) {
+    if (computeOotpPitcherOverall(pt, isStarter, 'pot') >= targetPot) break;
+    let progressed = false;
+    for (const pitch of pt.pitches) {
+      if (pitch.pot < 99) { pitch.pot = Math.min(99, pitch.pot + 2); progressed = true; }
+    }
+    if (pt.stamina < 99) { pt.stamina = Math.min(99, pt.stamina + 2); progressed = true; }
+    if (pt.holdRunner < 99) { pt.holdRunner = Math.min(99, pt.holdRunner + 2); progressed = true; }
+    if (!progressed) break;
+    liftedPitchAux = true;
+  }
+  if (liftedPitchAux) {
+    for (let iter = 0; iter < 12; iter++) {
+      const curOvr = computeOotpPitcherOverall(pt, isStarter, 'cur');
+      if (curOvr <= targetOvr) break;
+      for (const k of keys) {
+        if (computeOotpPitcherOverall(pt, isStarter, 'cur') <= targetOvr) break;
+        pt[k].cur = rInt(pt[k].cur - 1, 22, 99);
+      }
     }
   }
 }
@@ -1719,6 +1784,13 @@ export function evolvePlayerOotpSubRatingsInPlace(params: {
     }
   }
   syncLegacyRatingsFromOotpInPlace(p, false);
+  // 구종 수(2구종 선발 등) 구조적 감점 등으로 모든 세부능력치가 99인데도 targetPot에 못 미친 경우 potDelta 유실 방지
+  if (potDelta > 0 && p.potential < targetPot) {
+    p.potential = clamp(targetPot, p.ability, 99);
+    if (p.v18Ratings) {
+      p.v18Ratings.potential = p.potential;
+    }
+  }
 
   // 정렬(align) 이후의 최종 세부능력치 변동을 실제 표기값 기준으로 재집계
   const finalChanged: { label: string; prev: number; next: number; isPot?: boolean }[] = [];
