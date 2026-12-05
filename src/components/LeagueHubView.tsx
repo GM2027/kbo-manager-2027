@@ -365,9 +365,19 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
       .sort((a, b) => b.ability - a.ability || b.potential - a.potential);
   }, [ulsanActiveRoster, ulsanFilter]);
 
-  const currentSeasonTournamentDone = (career.nationalTeamEvents ?? []).some(
-    (e) => e.season === career.season
+  const scheduledSeasonTournaments = useMemo(
+    () => getScheduledNationalTournamentsForSeason(career.season),
+    [career.season]
   );
+  const nextPendingTournament = useMemo(
+    () =>
+      scheduledSeasonTournaments.find(
+        (s) => !(career.nationalTeamEvents ?? []).some((e) => e.id === `nt-${s.key}`)
+      ) ?? null,
+    [scheduledSeasonTournaments, career.nationalTeamEvents]
+  );
+  const currentSeasonTournamentDone =
+    scheduledSeasonTournaments.length === 0 || !nextPendingTournament;
 
   const handleEnlist = (playerId: string) => {
     try {
@@ -1050,7 +1060,10 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                             </button>
                             <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                             <span className="text-[11px] text-slate-500 shrink-0">
-                              {p.position} · {p.age}세 · OVR {p.ability}/{p.potential} · {KBO_TEAMS[p.teamId].shortName}
+                              {(() => {
+                                const sc = getScoutedRatingDisplay(career, p, fogOfWarScouting);
+                                return `${p.position} · ${p.age}세 · OVR ${sc.ovrText}/${sc.potText} · ${KBO_TEAMS[p.teamId].shortName}`;
+                              })()}
                             </span>
                           </div>
                           <div className="text-[11px] font-mono-stats text-blue-700 dark:text-blue-300 mt-0.5">
@@ -1361,8 +1374,10 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                 className="px-4 py-2 rounded-md text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
               >
                 {currentSeasonTournamentDone
-                  ? `${career.season}시즌 대표팀 일정 진행됨`
-                  : `${career.season} 대표팀 즉시 조기 소집`}
+                  ? scheduledSeasonTournaments.length === 0
+                    ? `${career.season}시즌 예정 국제대회 없음`
+                    : `${career.season}시즌 대표팀 일정 모두 완료`
+                  : `${nextPendingTournament.tournamentName} 즉시 조기 소집`}
               </button>
             </div>
 

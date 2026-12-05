@@ -392,6 +392,16 @@ import {
   saveCareer,
   saveCareerAsNewSlot,
 } from '../../storage/careerStorage';
+import { rolloverUnexpectedBreakoutsForNewSeasonInPlace } from '../unexpectedStarEngine';
+import { classifyPlayerFaCompensationStatus } from '../faCompensationEngine';
+import { archiveOverseasSeasonByLevelInPlace } from '../overseasProgressionEngine';
+import { dispatchScoutForPlayer, getScoutedRatingDisplay } from '../scoutingFogEngine';
+import {
+  processAiClubsOffseasonForeignDecisionsInPlace,
+  processForeignPlayersMlbExportInPlace,
+} from '../foreignLifecycleEngine';
+import { applyDevelopmentalConversionInPlace } from '../developmentalEngine';
+import { reconcileTeamLineupPositionsInPlace } from '../lineupValidationEngine';
 import { BatterStats, PitcherStats } from '../../types/kbo';
 
 function runAllTests() {
@@ -7059,6 +7069,346 @@ function runAllTests() {
     assert.ok(
       !(wDmCareer.finances.deadMoneyEntries ?? []).some((d) => d.playerId === wTarget.id),
       'Claiming a waived player must clear waiving club deadMoneyEntry'
+    );
+  }
+
+  // 87. Second-Pass Full Audit Regression Suite (Cap, FA, Developmental, Foreign, Rivalry, Dissatisfaction, Unexpected Star, Lineup, Scouting, Overseas, News/Complaints/Posting)
+  {
+    // (1) unexpectedStarEngine: potential=97 선수가 장기각성 롤오버 시 94로 깎이지 않으며, 은퇴/FA 선수는 제외됨
+    const starCareer = createNewCareer({ teamId: 'KIA', gmName: '각성검증', seed: 87001 });
+    starCareer.season = 2028;
+    const eliteStar = Object.values(starCareer.players).find(
+      (p) => p.teamId === 'KIA' && p.rosterTier === '1군' && p.role === '타자'
+    )!;
+    eliteStar.ability = 86;
+    eliteStar.potential = 97;
+    const sampleBreakoutState: NonNullable<typeof eliteStar.unexpectedBreakout> = {
+      season: 2027,
+      track: '장기각성',
+      archetype: '베테랑 회춘',
+      startedAtRound: 24,
+      startedDate: '2027-05-01',
+      lastStepRound: 72,
+      stage: 2,
+      maxStages: 3,
+      targetOvrGain: 8,
+      appliedOvrGain: 4,
+      targetPotGain: 4,
+      appliedPotGain: 2,
+      popularityBonus: 12,
+      tradeValueBonus: 60,
+      salaryDemandBoostPct: 0.15,
+      mediaAttention: 80,
+      completed: false,
+      summary: '테스트 장기각성',
+      lifetimeMajorBreakouts: 1,
+    };
+    eliteStar.unexpectedBreakout = { ...sampleBreakoutState };
+    const retiredStar = Object.values(starCareer.players).find(
+      (p) => p.teamId === 'LG' && p.id !== eliteStar.id
+    )!;
+    retiredStar.rosterTier = '은퇴';
+    retiredStar.ability = 72;
+    retiredStar.potential = 78;
+    retiredStar.unexpectedBreakout = { ...sampleBreakoutState };
+    rolloverUnexpectedBreakoutsForNewSeasonInPlace(starCareer, 2028, new SeededRng(87001));
+    assert.ok(
+      eliteStar.potential >= 97,
+      `Elite prospect potential (97) must NEVER decrease during 장기각성 rollover (got ${eliteStar.potential})`
+    );
+    assert.equal(
+      retiredStar.unexpectedBreakout?.completed,
+      true,
+      'Retired player breakout must auto-complete without gaining OVR on rollover'
+    );
+    assert.equal(retiredStar.ability, 72, 'Retired player must not receive OVR boost on breakout rollover');
+
+    // (2) salaryCapEngine: 차차기 드래프트(Y+2) 1R 9단계 하락 적용, 2개 구단 동시 제재 시 최종 toPick 정확성, 정산 완료 시즌 streak 이중가산 방지
+    const capCareer = createNewCareer({ teamId: 'LG', gmName: '캡검증', seed: 87002 });
+    capCareer.season = 2027;
+    const lgHighSal = Object.values(capCareer.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군'
+    )!;
+    lgHighSal.contract.annualSalary = 180;
+    lgHighSal.contract.totalValue = 180;
+    migrateAndValidateCareerSave(capCareer, { mutateInPlace: true });
+    capCareer.competitiveBalance!.settledSeasons.push(2027);
+    capCareer.competitiveBalance!.clubs['LG'].exceedStreak = 2;
+    capCareer.competitiveBalance!.clubs['LG'].pendingDraftPenaltyForSeason = 2028;
+    capCareer.competitiveBalance!.clubs['SSG'].pendingDraftPenaltyForSeason = 2028;
+    const capSummaryPostSettle = computeSalaryCapSummary(capCareer, 'LG');
+    assert.equal(
+      capSummaryPostSettle.exceedCount,
+      2,
+      'Post-settlement computeSalaryCapSummary must NOT double-count consecutiveExceedCount'
+    );
+    const penRes = applyCompetitiveBalanceDraftPenalties(capCareer, 2029, [...TEAM_IDS]);
+    assert.equal(penRes.penaltyNotes.length, 2, 'Pending 2028 draft penalties must carry over and apply in 2029 draft');
+    const lgPen = penRes.penaltyNotes.find((x) => x.teamId === 'LG')!;
+    const ssgPen = penRes.penaltyNotes.find((x) => x.teamId === 'SSG')!;
+    assert.equal(
+      penRes.round1Order[lgPen.toPick - 1],
+      'LG',
+      `LG reported toPick (${lgPen.toPick}) must match actual final slot in round1Order`
+    );
+    assert.equal(
+      penRes.round1Order[ssgPen.toPick - 1],
+      'SSG',
+      `SSG reported toPick (${ssgPen.toPick}) must match actual final slot in round1Order`
+    );
+    assert.notEqual(lgPen.toPick, ssgPen.toPick, 'Two penalized teams must report distinct final toPick slots');
+
+    // (3) faCompensationEngine: 전년도 영입 FA 및 2군 장기체류 다년차 드래프트 선수는 자동보호(AUTO_EXEMPT) 제외
+    const faCompCareer = createNewCareer({ teamId: '한화', gmName: 'FA보상검증', seed: 87003 });
+    faCompCareer.season = 2028;
+    const priorFa = Object.values(faCompCareer.players).find(
+      (p) => p.teamId === '한화' && p.category === '국내' && p.rosterTier === '1군'
+    )!;
+    priorFa.signedAsFaSeason = 2027;
+    priorFa.draftYear = 2018;
+    priorFa.serviceYears = 9;
+    priorFa.rookieInfo = undefined;
+    priorFa.militaryStatus = '군필';
+    const priorFaClass = classifyPlayerFaCompensationStatus(faCompCareer, priorFa, { faSeason: 2028 });
+    assert.equal(
+      priorFaClass.status,
+      'ELIGIBLE',
+      `Prior-year FA (signedAsFaSeason=2027) must be ELIGIBLE in 2028 FA compensation (got ${priorFaClass.status}: ${priorFaClass.reason})`
+    );
+    const staleMinorsDraftee = Object.values(faCompCareer.players).find(
+      (p) => p.teamId === '한화' && p.category === '국내' && p.id !== priorFa.id
+    )!;
+    staleMinorsDraftee.rosterTier = '2군';
+    staleMinorsDraftee.draftYear = 2025;
+    staleMinorsDraftee.acquisitionInfo = {
+      type: '드래프트',
+      label: '2025 신인 드래프트 3R',
+      draftYear: 2025,
+      draftRound: 3,
+    };
+    staleMinorsDraftee.serviceYears = 0;
+    staleMinorsDraftee.rookieInfo = {
+      draftId: 1,
+      round: 3,
+      pickInRound: 5,
+      pickNotation: '3R 5순위',
+      school: '테스트고',
+      originType: '고졸',
+      signingBonusBillion: 1.0,
+      amateurSummary: '테스트',
+    };
+    staleMinorsDraftee.militaryStatus = '군필';
+    const staleClass = classifyPlayerFaCompensationStatus(faCompCareer, staleMinorsDraftee, { faSeason: 2028 });
+    assert.equal(
+      staleClass.status,
+      'ELIGIBLE',
+      `Multi-year 2군 drafted player (draftYear=2025) must NOT stay auto-exempt rookie in 2028 (got ${staleClass.status})`
+    );
+
+    // (4) rivalryEngine: 관심 라이벌 토글 반복 시 intensity 무한 증폭 불가
+    let rivCareer = createNewCareer({ teamId: 'LG', gmName: '라이벌검증', seed: 87004 });
+    const rivList = getTeamRivalries(rivCareer, 'LG');
+    assert.ok(rivList.length > 0, 'LG must have at least one rivalry');
+    const targetRiv = rivList[0];
+    const rivalTeamId = targetRiv.teamA === 'LG' ? targetRiv.teamB : targetRiv.teamA;
+    const baseIntensity = targetRiv.intensity;
+    for (let i = 0; i < 6; i++) {
+      rivCareer = toggleUserFocusRivalry(rivCareer, rivalTeamId).nextCareer;
+    }
+    const afterIntensity = getTeamRivalries(rivCareer, 'LG').find((r) => r.id === targetRiv.id)!.intensity;
+    assert.equal(
+      afterIntensity,
+      baseIntensity,
+      `Toggling user focus rivalry must not permanently inflate intensity (${baseIntensity} -> ${afterIntensity})`
+    );
+
+    // (5) dissatisfactionEngine: 해결 완료(resolved=true)된 트레이드 검토 후속조치는 불만 해소 시 tradeRequested 해제를 막지 않음
+    const disCareer = createNewCareer({ teamId: '삼성', gmName: '불만검증', seed: 87005 });
+    disCareer.phase = 'REGULAR_SEASON';
+    disCareer.gamesPlayed = 24;
+    const disPlayer = Object.values(disCareer.players).find(
+      (p) => p.teamId === '삼성' && p.rosterTier === '1군' && p.role === '타자'
+    )!;
+    disPlayer.dissatisfaction = 20;
+    disPlayer.morale = '만족';
+    disPlayer.tradeRequested = true;
+    disPlayer.pendingMeetingFollowUp = {
+      action: '트레이드 검토',
+      meetingDate: '2027-04-12',
+      meetingRound: 12,
+      evalAfterRound: 20,
+      startGames: 10,
+      startSalary: disPlayer.contract.annualSalary,
+      startContractYears: disPlayer.contract.yearsRemaining,
+      startTier: disPlayer.rosterTier,
+      resolved: true,
+    };
+    evaluateLeagueWeeklyDissatisfactionInPlace(disCareer, new SeededRng(87005), '2027-04-28', { force: true });
+    assert.equal(
+      disPlayer.tradeRequested,
+      false,
+      'Resolved 트레이드 검토 follow-up must allow tradeRequested to clear once dissatisfaction drops below 45'
+    );
+
+    // (6) overseasProgressionEngine: 시즌 막판 AAA 재활 중이던 MLB 선수가 아카이브 후 MLB 리그로 원복됨
+    const ovCareer = createNewCareer({ teamId: '키움', gmName: '해외재활검증', seed: 87006 });
+    ensureAmateurAndOverseasStateInPlace(ovCareer);
+    const rehabOv = ovCareer.amateurAndOverseas!.overseasPlayers.find((o) => o.league === 'MLB')!;
+    rehabOv.league = 'AAA';
+    rehabOv.status = '재활경기';
+    rehabOv.rehabFromLeague = 'MLB';
+    rehabOv.rehabGamesRemaining = 3;
+    archiveOverseasSeasonByLevelInPlace(rehabOv, ovCareer.season + 1);
+    assert.equal(
+      rehabOv.league,
+      'MLB',
+      `MLB player ending season on AAA rehab must restore to MLB on archive (got ${rehabOv.league})`
+    );
+    assert.equal(rehabOv.status, '현역');
+
+    // (7) scoutingFogEngine: getScoutedRatingDisplay가 시즌 경기수 이중 합산하지 않고, dispatchScoutForPlayer가 자팀 출신 FA 정밀 스카우트 허용
+    const scCareer = createNewCareer({ teamId: 'KT', gmName: '스카우팅검증', seed: 87007 });
+    scCareer.finances.cashBalanceBillion = 50;
+    const ownFa = Object.values(scCareer.players).find((p) => p.teamId === 'KT' && p.category === '국내')!;
+    ownFa.rosterTier = 'FA';
+    const beforeFog = getScoutedRatingDisplay(scCareer, ownFa, true);
+    assert.equal(beforeFog.isFogged, true, 'FA player should be fogged when fogOfWarScouting is enabled');
+    const scoutedRes = dispatchScoutForPlayer(scCareer, ownFa.id);
+    const afterFog = getScoutedRatingDisplay(scoutedRes.nextCareer, scoutedRes.nextCareer.players[ownFa.id], true);
+    assert.equal(afterFog.isFogged, false, 'Dispatching scout on own-team FA player must succeed and reveal ratings');
+
+    // (8) developmentalEngine: 육성선수 정식 전환 최저연봉 상향 시 totalValue 동기화
+    const devCareer = createNewCareer({ teamId: 'NC', gmName: '육성검증', seed: 87008 });
+    devCareer.phase = 'REGULAR_SEASON';
+    devCareer.gamesPlayed = 40;
+    devCareer.currentSeriesIndex = Math.min(devCareer.schedule.length - 1, 15); // 5월 이후 시리즈 날짜
+    const nc2nd = Object.values(devCareer.players)
+      .filter((p) => p.teamId === 'NC' && p.rosterTier === '2군')
+      .slice(0, 3);
+    for (const p of nc2nd) p.rosterTier = '제외후보';
+    const devP = Object.values(devCareer.players).find(
+      (p) => p.teamId === 'NC' && p.rosterTier === '육성'
+    );
+    if (devP) {
+      devP.contract.annualSalary = 0.25;
+      devP.contract.totalValue = 0.25;
+      devP.contract.yearsRemaining = 1;
+      applyDevelopmentalConversionInPlace(devCareer, devP.id, 'NC', []);
+      assert.ok(
+        devP.contract.annualSalary >= 0.3 && devP.contract.totalValue >= 0.3,
+        `Minimum salary bump on developmental conversion must update totalValue (salary=${devP.contract.annualSalary}, total=${devP.contract.totalValue})`
+      );
+    }
+
+    // (9) foreignLifecycleEngine: AI 대체 외국인 생년월일 생성 + 롤오버 오프시즌에서 MLB 역수출 시즌 키 +1 초과 방지
+    const fCareer = createNewCareer({ teamId: '두산', gmName: '외국인검증', seed: 87009 });
+    fCareer.phase = 'OFFSEASON';
+    fCareer.season = 2028;
+    fCareer.offseasonRolledOverSeason = 2028;
+    // AI 구단 중 LG의 기존 외국인 1명을 제외후보로 만들어 대체 외국인 생성을 유도
+    const lgForeign = Object.values(fCareer.players).find(
+      (p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군'
+    );
+    if (lgForeign) {
+      lgForeign.rosterTier = '제외후보';
+    }
+    const beforeIds = new Set(Object.keys(fCareer.players));
+    processAiClubsOffseasonForeignDecisionsInPlace(fCareer, new SeededRng(87009));
+    const newlySpawnedForeigns = Object.values(fCareer.players).filter(
+      (p) => !beforeIds.has(p.id) && p.category === '외국인'
+    );
+    assert.ok(newlySpawnedForeigns.length >= 1, 'AI club missing a foreign slot must spawn a replacement');
+    for (const sf of newlySpawnedForeigns) {
+      assert.ok(
+        Boolean(sf.birthDate) && typeof sf.birthYear === 'number',
+        `AI replacement foreign player ${sf.name} must include valid birthDate and birthYear`
+      );
+    }
+    fCareer.foreignMlbExportProcessedSeason = undefined;
+    processForeignPlayersMlbExportInPlace(fCareer, new SeededRng(87009));
+    assert.equal(
+      fCareer.foreignMlbExportProcessedSeason,
+      2028,
+      'Rolled-over offseason must mark foreignMlbExportProcessedSeason as career.season (2028), not 2029'
+    );
+
+    // (10) lineupValidationEngine: 부상 선수는 1군 선발 라인업에서 제외됨
+    const lvCareer = createNewCareer({ teamId: '롯데', gmName: '라인업검증', seed: 87010 });
+    const injStarterId = lvCareer.teams['롯데'].lineupOrder[0];
+    const injStarter = lvCareer.players[injStarterId];
+    injStarter.injury = {
+      id: 'inj-test-87',
+      playerId: injStarterId,
+      playerName: injStarter.name,
+      teamId: '롯데',
+      description: '햄스트링 염좌',
+      severity: '경미',
+      daysTotal: 10,
+      daysRemaining: 10,
+      occurredRound: 1,
+      occurredDate: '2027-04-01',
+    };
+    reconcileTeamLineupPositionsInPlace(lvCareer, '롯데', { forceResolveIfValid: true });
+    assert.ok(
+      !lvCareer.teams['롯데'].lineupOrder.includes(injStarterId),
+      'Injured player must be removed from starting lineup during reconciliation'
+    );
+
+    // (11) franchiseSystems / transactions: 롤오버 오프시즌 뉴스 시즌 일치, 이탈 선수 불만 자동종결, 단장 이적 후 구 구단 포스팅 정산 차단
+    const miscCareer = createNewCareer({ teamId: 'LG', gmName: '종합검증', seed: 87011 });
+    miscCareer.phase = 'OFFSEASON';
+    miscCareer.season = 2028;
+    miscCareer.offseasonRolledOverSeason = 2028;
+    assert.equal(
+      getNewsArticleSeason(miscCareer),
+      2028,
+      'getNewsArticleSeason must return career.season when offseasonRolledOverSeason === career.season'
+    );
+    const otherClubP = Object.values(miscCareer.players).find((p) => p.teamId === '두산')!;
+    miscCareer.complaints = [
+      {
+        id: 'cmp-departed-1',
+        playerId: otherClubP.id,
+        playerName: otherClubP.name,
+        position: otherClubP.position,
+        reason: '출장기회',
+        severity: '경고',
+        message: '테스트',
+        createdDate: '2028-04-01',
+        resolved: false,
+        unresolvedSeries: 0,
+      },
+    ];
+    const resolvedCmp = resolvePlayerComplaint(miscCareer, 'cmp-departed-1', '출전보장');
+    assert.equal(
+      resolvedCmp.nextCareer.complaints![0].resolved,
+      true,
+      'Resolving complaint for departed/other-team player must safely auto-close'
+    );
+    assert.ok(
+      !resolvedCmp.nextCareer.teams['LG'].lineupOrder.includes(otherClubP.id),
+      'Departed/other-team player must NEVER be inserted into user club lineup'
+    );
+    miscCareer.postingRecords = [
+      {
+        id: 'post-old-club',
+        playerId: otherClubP.id,
+        playerName: otherClubP.name,
+        teamId: '두산',
+        requestedDate: '2028-11-05',
+        announcedDate: '2028-11-05',
+        deadlineDate: '2028-12-05',
+        status: '계약성사',
+        offers: [],
+        acceptedOffer: { mlbTeam: 'LA 다저스', years: 4, guaranteedUsdMillions: 40, postingFeeUsd: 7625000 },
+        feePaidUsd: 7625000,
+        fundsClaimedToCash: false,
+      },
+    ];
+    assert.throws(
+      () => claimPostingFeeToCash(miscCareer, 'post-old-club'),
+      /구단|포스팅/,
+      'Claiming posting fee belonging to another club after GM transfer must throw'
     );
   }
 

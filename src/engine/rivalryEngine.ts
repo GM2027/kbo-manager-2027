@@ -534,8 +534,8 @@ export function toggleUserFocusRivalry(
     };
     list.push(hit);
   } else {
+    // getRivalryEffectProfile이 userFocused 시 동적 +6 보너스를 적용하므로 기본 intensity 영구 누적(토글 파밍) 방지
     hit.userFocused = true;
-    hit.intensity = Math.min(100, hit.intensity + 4);
   }
 
   if (!next.newsFeed) next.newsFeed = [];

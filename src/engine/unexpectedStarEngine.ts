@@ -357,9 +357,10 @@ function applyBreakoutStageStep(
   const prevOvr = p.ability;
   const prevPot = p.potential;
 
-  // 안전 상한 재검증
+  // 안전 상한 재검증 (이미 잠재력이 95~99인 초특급 유망주는 장기각성 시 기존 잠재력이 절대 하향되지 않도록 보장)
+  const effectivePotCeiling = Math.max(HARD_BREAKOUT_POT_CEILING, prevPot);
   const safePotDelta = Math.min(stepPot, Math.max(0, HARD_BREAKOUT_POT_CEILING - prevPot));
-  const nextPotCap = Math.min(HARD_BREAKOUT_POT_CEILING, Math.max(prevPot + safePotDelta, prevOvr));
+  const nextPotCap = Math.min(effectivePotCeiling, Math.max(prevPot + safePotDelta, prevOvr));
   const safeOvrDelta = Math.min(
     stepOvr,
     Math.max(0, Math.min(HARD_BREAKOUT_OVR_CEILING, nextPotCap) - prevOvr)
@@ -376,8 +377,8 @@ function applyBreakoutStageStep(
       reason: `[${st.archetype} · 장기각성 ${st.stage}/${st.maxStages}단계] ${st.summary}`,
       rng,
     });
-    // 전역 불변식(OVR <= POT <= 94, OVR <= 92) 및 v18Ratings 동기화 보장
-    p.potential = clamp(Math.max(p.potential, prevPot + safePotDelta), prevOvr, HARD_BREAKOUT_POT_CEILING);
+    // 전역 불변식(OVR <= POT <= effectivePotCeiling, 기존 POT 하향 방지) 및 v18Ratings 동기화 보장
+    p.potential = clamp(Math.max(p.potential, prevPot + safePotDelta), prevOvr, effectivePotCeiling);
     p.ability = clamp(Math.max(p.ability, prevOvr + safeOvrDelta), 35, Math.min(HARD_BREAKOUT_OVR_CEILING, p.potential));
     if (p.v18Ratings) {
       p.v18Ratings.overall = p.ability;
@@ -741,7 +742,12 @@ export function rolloverUnexpectedBreakoutsForNewSeasonInPlace(
     if (!st) continue;
 
     if (!st.completed) {
-      if (st.track === '장기각성') {
+      const isInactive =
+        p.rosterTier === '은퇴' ||
+        p.rosterTier === '해외이적' ||
+        p.rosterTier === 'FA' ||
+        p.rosterTier === '제외후보';
+      if (st.track === '장기각성' && !isInactive) {
         // 시즌 막판 각성 시작 선수는 오프시즌 전환 시 남은 단계 1회 마무리 정산
         st.stage = st.maxStages;
         applyBreakoutStageStep(career, p, st, 144, `${nextSeason}-01-01`, rng, logs);
@@ -765,6 +771,12 @@ export function rolloverUnexpectedBreakoutsForNewSeasonInPlace(
       st.tradeValueBonus = 0;
       st.salaryDemandBoostPct = 0;
       st.mediaAttention = 0;
+    }
+  }
+  if (logs.length > 0) {
+    career.growthLogs.push(...logs);
+    if (career.growthLogs.length > 300) {
+      career.growthLogs = career.growthLogs.slice(-300);
     }
   }
 }

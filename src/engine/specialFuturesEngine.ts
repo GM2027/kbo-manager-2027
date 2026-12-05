@@ -51,13 +51,23 @@ function addDaysIso(isoDate: string, days: number): string {
  */
 export function getCurrentInGameDate(career: CareerSave): string {
   if (career.phase === 'OFFSEASON') {
-    return `${career.season}-11-05`;
+    if (career.currentDate && /^\d{4}-\d{2}-\d{2}$/.test(career.currentDate)) {
+      return career.currentDate;
+    }
+    return career.offseasonRolledOverSeason === career.season
+      ? `${career.season}-01-15`
+      : `${career.season}-11-05`;
   }
   if (career.phase === 'POSTSEASON') {
+    if (career.currentDate && /^\d{4}-\d{2}-\d{2}$/.test(career.currentDate)) {
+      return career.currentDate;
+    }
     return `${career.season}-10-18`;
   }
   const curSeries = career.schedule?.[career.currentSeriesIndex];
-  const seriesDate = curSeries?.dates?.[curSeries.completedRounds] ?? curSeries?.dates?.[0];
+  const seriesDate =
+    curSeries?.dates?.[curSeries.completedRounds] ??
+    curSeries?.dates?.[Math.max(0, (curSeries?.dates?.length ?? 1) - 1)];
   if (seriesDate) {
     return seriesDate;
   }
@@ -370,7 +380,8 @@ export interface UlsanPlayerTransferCheck {
 export function evaluateUlsanTransferEligibility(
   career: CareerSave,
   ulsanPlayerId: string,
-  acquiringTeamId: TeamId = career.playerTeamId
+  acquiringTeamId: TeamId = career.playerTeamId,
+  offeredFeeOverride?: number
 ): UlsanPlayerTransferCheck {
   const uw = career.ulsanWhales ?? buildInitialUlsanWhalesState();
   const up = uw.roster.find((p) => p.id === ulsanPlayerId);
@@ -420,6 +431,7 @@ export function evaluateUlsanTransferEligibility(
         p.teamId === acquiringTeamId &&
         p.rosterTier !== '은퇴' &&
         p.rosterTier !== '해외이적' &&
+        p.rosterTier !== 'FA' &&
         p.rosterTier !== '제외후보'
     );
     const regCount = activeForeigns.filter((p) => p.category === '외국인').length;
@@ -443,14 +455,15 @@ export function evaluateUlsanTransferEligibility(
     }
   }
 
-  if (acquiringTeamId === career.playerTeamId) {
-    const cash = career.finances.cashBalanceBillion ?? 0;
-    if (cash < maxFeeBillion) {
+  if (acquiringTeamId === career.playerTeamId && career.finances.cashBalanceBillion !== null) {
+    const cash = career.finances.cashBalanceBillion;
+    const requiredFee = offeredFeeOverride !== undefined ? offeredFeeOverride : maxFeeBillion;
+    if (cash < requiredFee) {
       return {
         eligible: false,
         requiresDraft: false,
         maxTransferFeeBillion: maxFeeBillion,
-        reason: `보유 자금(${cash.toFixed(2)}억)이 이적료(${maxFeeBillion.toFixed(2)}억)보다 부족합니다.`,
+        reason: `보유 자금(${cash.toFixed(2)}억)이 이적료(${requiredFee.toFixed(2)}억)보다 부족합니다.`,
       };
     }
   }
@@ -477,6 +490,7 @@ function buildKboPlayerFromUlsan(
       p.category === '아시아쿼터' &&
       p.rosterTier !== '은퇴' &&
       p.rosterTier !== '해외이적' &&
+      p.rosterTier !== 'FA' &&
       p.rosterTier !== '제외후보'
   ).length;
   const category: Player['category'] = !up.isForeign
@@ -498,6 +512,8 @@ function buildKboPlayerFromUlsan(
     position: up.position,
     pitchRole: up.pitchRole,
     age: up.age,
+    birthYear: up.birthYear ?? career.season - up.age,
+    birthDate: up.birthDate ?? `${(up.birthYear ?? career.season - up.age)}-06-15`,
     ability: up.ability,
     potential: up.potential,
     abilityStatus: '확정',
@@ -537,6 +553,7 @@ function buildKboPlayerFromUlsan(
     morale: '만족',
     trainingFocus: up.role === '투수' ? '구위' : '타격',
     serviceYears: up.hasKboDraftHistory ? Math.max(0, Math.min(8, up.age - 22)) : 0,
+    clubTenureSeasons: 1,
     seasonRatingDelta: 0,
     lastEvaluatedAtTeamGames: career.gamesPlayed,
     stats: up.role === '투수' ? emptyPitcherStats() : emptyBatterStats(),
@@ -584,7 +601,12 @@ export function transferPlayerFromUlsanWhales(
   const next: CareerSave = structuredClone(career);
   ensureSpecialFuturesRosters(next);
 
-  const check = evaluateUlsanTransferEligibility(next, ulsanPlayerId, next.playerTeamId);
+  const check = evaluateUlsanTransferEligibility(
+    next,
+    ulsanPlayerId,
+    next.playerTeamId,
+    offeredTransferFeeBillion !== undefined ? Number(offeredTransferFeeBillion.toFixed(2)) : undefined
+  );
   if (!check.eligible) {
     throw new Error(check.reason);
   }
@@ -605,9 +627,10 @@ export function transferPlayerFromUlsanWhales(
     );
   }
 
-  const cash = next.finances.cashBalanceBillion ?? 0;
-  if (cash < fee) {
-    throw new Error(`보유 자금(${cash.toFixed(2)}억)이 이적료(${fee.toFixed(2)}억)보다 부족합니다.`);
+  if (next.finances.cashBalanceBillion !== null && next.finances.cashBalanceBillion < fee) {
+    throw new Error(
+      `보유 자금(${next.finances.cashBalanceBillion.toFixed(2)}억)이 이적료(${fee.toFixed(2)}억)보다 부족합니다.`
+    );
   }
 
   const dateStr = getCurrentInGameDate(next);
@@ -633,8 +656,10 @@ export function transferPlayerFromUlsanWhales(
     method: '시즌이적',
   });
 
-  // Deduct transfer fee from club cash
-  next.finances.cashBalanceBillion = Number((cash - fee).toFixed(2));
+  // Deduct transfer fee from club cash (preserve null cashBalanceBillion invariant)
+  if (next.finances.cashBalanceBillion !== null) {
+    next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - fee).toFixed(2));
+  }
   next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + fee).toFixed(2));
 
   next.transactionLogs.unshift({
@@ -790,6 +815,8 @@ export function injectUndraftedUlsanPlayersIntoDraft(
       id: maxId,
       name: up.name,
       age: up.age,
+      birthYear: up.birthYear ?? career.season - up.age,
+      birthDate: up.birthDate ?? `${(up.birthYear ?? career.season - up.age)}-06-15`,
       originType: '독립리그',
       school: '울산 웨일즈 (드래프트 참가)',
       role: up.role,

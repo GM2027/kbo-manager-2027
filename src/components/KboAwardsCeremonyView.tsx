@@ -65,7 +65,10 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
   const [sectionTab, setSectionTab] = useState<'ceremony' | 'races' | 'trophies'>('ceremony');
   const [notice, setNotice] = useState<string | null>(null);
   const liveRaces = useMemo(() => computeLiveAwardRaces(career), [career]);
-  const clubTrophies = career.leagueHistory?.trophies ?? [];
+  const clubTrophies = useMemo(
+    () => (career.leagueHistory?.trophies ?? []).filter((t) => t.teamId === career.playerTeamId),
+    [career.leagueHistory?.trophies, career.playerTeamId]
+  );
 
   const activeAwards: SeasonAwards | null = useMemo(() => {
     const exact = sortedHistory.find((a) => a.season === selectedSeason);
@@ -120,9 +123,17 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
     for (const slot of ggPreviewSlots) {
       const count = slot.label === '외야수' ? 3 : 1;
       for (let i = 0; i < count; i++) {
-        const cand = scored.find(
+        const slotCandidates = scored.filter(
           (x) => slot.posList.includes(x.player.position) && !usedOf.has(x.player.id)
         );
+        const qualifiedCand = slotCandidates.find((x) => {
+          const titles =
+            slot.slotType === 'P'
+              ? pitchingTitleHolderMap.get(x.player.id) ?? []
+              : battingTitleHolderMap.get(x.player.id) ?? [];
+          return checkGoldenGloveEligibility(x.player, slot.slotType, titles).eligible;
+        });
+        const cand = qualifiedCand ?? slotCandidates[0];
         if (!cand) continue;
         if (slot.label === '외야수') usedOf.add(cand.player.id);
         const titles =
@@ -1178,6 +1189,9 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
                       >
                         {g.name}
                       </button>
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {g.eligText}
                     </div>
                   </div>
                 ))}

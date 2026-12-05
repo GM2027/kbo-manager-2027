@@ -4536,6 +4536,9 @@ export function resolveMlbPosting(
   const next = cloneCareer(career);
   const rec = next.postingRecords.find((r) => r.id === postingId);
   if (!rec || rec.status !== '협상중') throw new Error('협상 중인 포스팅 건을 찾을 수 없습니다.');
+  if (rec.teamId !== next.playerTeamId) {
+    throw new Error('현재 소속 구단의 MLB 포스팅 건만 처리할 수 있습니다.');
+  }
 
   const p = next.players[rec.playerId];
   const resolvedDate = getCareerCurrentIsoDate(next);
@@ -4662,6 +4665,9 @@ export function claimPostingFeeToCash(
   const rec = next.postingRecords.find((r) => r.id === postingId);
   if (!rec || rec.status !== '계약성사' || rec.feePaidUsd <= 0) {
     throw new Error('정산 가능한 MLB 포스팅 이적료 건이 없습니다.');
+  }
+  if (rec.teamId !== next.playerTeamId) {
+    throw new Error('현재 소속 구단의 포스팅 이적료만 구단 자금으로 편입할 수 있습니다.');
   }
   if (rec.fundsClaimedToCash) {
     throw new Error('이미 구단 운영 자금으로 정산 완료된 이적료입니다.');
@@ -6351,7 +6357,9 @@ export function advanceToNextSeason(
         p.contract.status = '만료';
       }
     }
-    // #25 & #26: Refresh FA eligibility & A/B/C grade automatically
+    // #25 & #26: Refresh FA eligibility & A/B/C grade automatically + reset cross-season stale demotion/follow-up markers
+    p.lastDemotedRound = undefined;
+    p.pendingMeetingFollowUp = undefined;
     const faQual = computeFaQualification(next, p);
     p.contract.isFAEligible = faQual.isFaEligible;
     p.contract.faGrade = faQual.grade;

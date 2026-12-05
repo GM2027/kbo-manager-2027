@@ -276,9 +276,15 @@ export function applyDevelopmentalConversionInPlace(
   // 기존 계약, 능력치, 경기 기록 그대로 유지 (KBO 최저연봉 미달 시에만 최저선 보정: 2027~ 3,300만 원)
   const minSal = next.season >= 2027 ? 0.33 : 0.3;
   const existingSalary = p.contract.annualSalary >= minSal ? p.contract.annualSalary : minSal;
+  const years = Math.max(1, p.contract.years ?? 1);
+  const nextTotal = Math.max(
+    p.contract.totalValue ?? 0,
+    Number((existingSalary * years + (p.contract.signingBonus ?? 0)).toFixed(2))
+  );
   p.contract = {
     ...p.contract,
     annualSalary: existingSalary,
+    totalValue: nextTotal,
     note: `${p.contract.note ? `${p.contract.note} · ` : ''}${next.season} 정식 전환(#${oldNumber ?? '100+'}→#${newNumber} · 기존 계약·기록 유지)`,
   };
 
@@ -344,10 +350,15 @@ export function processCoachDevelopmentalDecisionsInPlace(
       if (officialCount < KBO_OFFICIAL_ROSTER_LIMIT) {
         const readyDev = Object.values(next.players)
           .filter((p) => {
-            const playedGames =
-              'games' in p.stats && typeof p.stats.games === 'number' ? p.stats.games : 0;
-            const pitchedOuts =
-              'ipOuts' in p.stats && typeof p.stats.ipOuts === 'number' ? p.stats.ipOuts : 0;
+            // 육성선수는 퓨처스리그(futuresStats)에 출전하므로 G/outs 기준을 futuresStats에서 조회
+            const playedGames = Math.max(
+              p.futuresStats?.G ?? 0,
+              'G' in p.stats && typeof p.stats.G === 'number' ? p.stats.G : 0
+            );
+            const pitchedOuts = Math.max(
+              p.futuresStats?.outs ?? 0,
+              'outs' in p.stats && typeof p.stats.outs === 'number' ? p.stats.outs : 0
+            );
             return (
               p.teamId === tid &&
               p.rosterTier === '육성' &&

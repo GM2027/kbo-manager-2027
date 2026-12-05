@@ -3164,6 +3164,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {activeTab === 'news' && (
             <NewsAndEventsView
               career={career}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onUpdateCareer={applyCareerUpdate}
               onNotify={handleNotify}
               onSelectPlayer={setSelectedPlayerId}
@@ -3221,6 +3222,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {activeTab === 'analytics' && (
             <AnalyticsCenterView
               career={career}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onSelectPlayer={(pl) => setSelectedPlayerId(pl.id)}
               onNavigateTab={(t) => setActiveTab(t)}
             />

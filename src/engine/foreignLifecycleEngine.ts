@@ -478,6 +478,10 @@ function spawnAiReplacementForeignPlayerInPlace(
     쿠바: 'MLB 40인 · AAA 트리플A',
   };
 
+  const repAge = rng.int(26, 31);
+  const repBirthYear = nextSeasonNum - repAge;
+  const repBirthMonth = String(rng.int(1, 12)).padStart(2, '0');
+  const repBirthDay = String(rng.int(1, 28)).padStart(2, '0');
   const repPlayer: Player = {
     id: repId,
     originType: 'virtual',
@@ -490,7 +494,9 @@ function spawnAiReplacementForeignPlayerInPlace(
     role: departed.role,
     position: departed.position,
     pitchRole: isP ? (departed.position === 'SP' ? '선발' : '중간') : undefined,
-    age: rng.int(26, 31),
+    age: repAge,
+    birthYear: repBirthYear,
+    birthDate: `${repBirthYear}-${repBirthMonth}-${repBirthDay}`,
     ability: repAbil,
     potential: Math.min(86, repAbil + rng.int(2, 5)),
     abilityStatus: '확정',
@@ -607,8 +613,15 @@ export function processForeignPlayersMlbExportInPlace(
   rng: SeededRng,
   options?: { dateStr?: string; nextSeasonNum?: number }
 ): { exportedSummaries: string[]; exportedUserNames: string[] } {
+  const isRolledOverOffseason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
   const nextSeasonNum =
-    options?.nextSeasonNum ?? (career.phase === 'OFFSEASON' ? career.season + 1 : career.season);
+    options?.nextSeasonNum ??
+    (isRolledOverOffseason
+      ? career.season
+      : career.phase === 'OFFSEASON'
+        ? career.season + 1
+        : career.season);
   const dateStr = options?.dateStr ?? `${nextSeasonNum - 1}-12-08`;
   const exportedSummaries: string[] = [];
   const exportedUserNames: string[] = [];
@@ -814,8 +827,11 @@ export function processAiClubsOffseasonForeignDecisionsInPlace(
   rng: SeededRng,
   options?: { dateStr?: string; nextSeasonNum?: number }
 ): { mlbExports: string[]; renewedCount: number; replacedCount: number; logs: string[] } {
+  const isRolledOverOffseason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
   const nextSeasonNum =
-    options?.nextSeasonNum ?? (career.phase === 'OFFSEASON' ? career.season + 1 : career.season + 1);
+    options?.nextSeasonNum ??
+    (isRolledOverOffseason ? career.season : career.season + 1);
   const dateStr = options?.dateStr ?? `${nextSeasonNum - 1}-12-10`;
   const logs: string[] = [];
 
@@ -832,7 +848,12 @@ export function processAiClubsOffseasonForeignDecisionsInPlace(
   for (const p of Object.values(career.players)) {
     if (p.teamId === career.playerTeamId) continue;
     if (p.category !== '외국인' && p.category !== '아시아쿼터') continue;
-    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') {
+    if (
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === 'FA' ||
+      p.rosterTier === '제외후보'
+    ) {
       continue;
     }
     if ((p.contract.endSeason ?? 0) >= nextSeasonNum && p.contract.status === '확정') {
@@ -1089,13 +1110,17 @@ export function renewForeignPlayerContract(
           x.teamId === next.playerTeamId &&
           x.category === '외국인' &&
           x.rosterTier !== '제외후보' &&
+          x.rosterTier !== 'FA' &&
           x.rosterTier !== '은퇴' &&
           x.rosterTier !== '해외이적'
       );
-      const reSignBonusCap = [...otherRegulars, p].reduce(
-        (acc, x) => acc + Math.max(0, getPlayerClubTenureSeasons(x)) * 100_000,
-        0
-      );
+      // KBO 규정: 기존 구단 재계약 2년차부터 연차당 +$10만 증액 (금번 재계약 대상 p는 +1년, 타 외국인은 현재 연차-1)
+      const reSignBonusCap =
+        otherRegulars.reduce(
+          (acc, x) => acc + Math.max(0, getPlayerClubTenureSeasons(x) - 1) * 100_000,
+          0
+        ) +
+        Math.max(1, getPlayerClubTenureSeasons(p)) * 100_000;
       const clubForeignCapUsd = 4_000_000 + reSignBonusCap;
       const otherSumUsd = otherRegulars.reduce((sum, x) => sum + (x.contract.totalValue || 0), 0);
       if (otherSumUsd + quote.suggestedTotalUsd > clubForeignCapUsd) {
@@ -1137,6 +1162,11 @@ export function renewForeignPlayerContract(
       totalValue: quote.suggestedTotalUsd,
       note: `${quote.targetSeason} ${p.category} 계약 유지 (${quote.adjustmentLabel} · $${quote.suggestedTotalUsd.toLocaleString()})`,
     };
+    if (p.rosterTier === 'FA') {
+      // 만료 FA 상태의 소속 외국인을 재계약한 경우 1군 현역 복귀 보장 (개막 시 제외후보 삭제 방지)
+      p.rosterTier = '1군';
+      p.gameDayActive = !p.injury;
+    }
     p.morale = '만족';
     p.kboAdaptation = Math.min(100, (p.kboAdaptation ?? 78) + 5);
 

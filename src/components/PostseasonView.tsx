@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Award, Calendar, ChevronRight, Crown, Flame, Play, Shield, Sparkles, Trophy } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { buildPitchRepertoire } from '../engine/deepFranchise';
-import { calcOPS } from '../engine/stats';
+import { calcOPS, formatIP } from '../engine/stats';
 import {
   BatterStats,
   CareerSave,
@@ -138,7 +138,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
         const w = pt.W ?? 0;
         const sv = pt.SV ?? 0;
         const so = pt.SO ?? 0;
-        const ip = (outs / 3).toFixed(1);
+        const ip = formatIP(outs);
         const era = outs > 0 ? ((er * 27) / outs).toFixed(2) : '0.00';
         const score = w * 12 + sv * 8 + so * 1.4 - er * 2.5 + outs * 0.4;
         return {

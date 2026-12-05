@@ -330,7 +330,11 @@ export function getPlayerClubTenureSeasons(player: Player): number {
  * - 1군·2군·대기 등록 선수 (은퇴·해외이적·육성·FA·제외후보·상무복무 제외)
  * - 당해 연도 신인(입단 1년차) 제외
  */
-export function isEligibleForTop40CompetitiveBalance(player: Player, teamId: TeamId): boolean {
+export function isEligibleForTop40CompetitiveBalance(
+  player: Player,
+  teamId: TeamId,
+  season?: number
+): boolean {
   if (player.teamId !== teamId) return false;
   if (player.category !== '국내') return false;
   if (
@@ -343,7 +347,13 @@ export function isEligibleForTop40CompetitiveBalance(player: Player, teamId: Tea
     return false;
   }
   if (isMilitaryServing(player.militaryStatus)) return false;
-  if (player.rookieInfo && (player.serviceYears ?? 0) === 0) return false;
+  // 당해 연도 신인(입단 1년차)만 Top-40 제외 (2군 장기 체류 다년차 드래프트 선수는 입단 연도 기준으로 정상 포함)
+  const draftYear = player.acquisitionInfo?.draftYear ?? player.draftYear;
+  const isTrueFirstYearRookie =
+    Boolean(player.rookieInfo) &&
+    (player.serviceYears ?? 0) === 0 &&
+    (typeof draftYear !== 'number' || typeof season !== 'number' || draftYear >= season);
+  if (isTrueFirstYearRookie) return false;
   return true;
 }
 
@@ -352,7 +362,7 @@ export function getEligibleFranchiseExceptionPlayers(
   teamId: TeamId = career.playerTeamId
 ): (Player & { countedBillion: number; tenureSeasons: number })[] {
   return Object.values(career.players)
-    .filter((p) => isEligibleForTop40CompetitiveBalance(p, teamId))
+    .filter((p) => isEligibleForTop40CompetitiveBalance(p, teamId, career.season))
     .map((p) => {
       const calc = computeOfficialContractCountedBillion(p);
       const tenureSeasons = getPlayerClubTenureSeasons(p);
@@ -648,6 +658,9 @@ export function computeSalaryCapSummary(
 
   // Read club state non-destructively (safe for pure selectors/renders)
   const existingClub = career.competitiveBalance?.clubs?.[teamId];
+  const alreadySettledThisSeason = Boolean(
+    career.competitiveBalance?.settledSeasons?.includes(season)
+  );
   const currentStreak =
     existingClub?.exceedStreak ??
     (teamId === career.playerTeamId ? career.finances?.salaryCapExceedStreak ?? 0 : 0);
@@ -659,7 +672,7 @@ export function computeSalaryCapSummary(
     const exP = career.players[exceptionPlayerId];
     if (
       !exP ||
-      !isEligibleForTop40CompetitiveBalance(exP, teamId) ||
+      !isEligibleForTop40CompetitiveBalance(exP, teamId, season) ||
       getPlayerClubTenureSeasons(exP) < 7
     ) {
       exceptionPlayerId = null;
@@ -672,7 +685,7 @@ export function computeSalaryCapSummary(
   }
 
   const eligibleRaw = Object.values(career.players)
-    .filter((p) => isEligibleForTop40CompetitiveBalance(p, teamId))
+    .filter((p) => isEligibleForTop40CompetitiveBalance(p, teamId, season))
     .map((p) => {
       const calc = computeOfficialContractCountedBillion(p);
       const tenure = getPlayerClubTenureSeasons(p);
@@ -712,7 +725,13 @@ export function computeSalaryCapSummary(
     : 0;
 
   const overCapBillion = Number(Math.max(0, teamTop40PayrollBillion - capBillion).toFixed(4));
-  const exceedCount = overCapBillion > 0 ? currentStreak + 1 : 0;
+  // 이미 당해 시즌 정산이 끝난 상태라면 정산 시 이미 +1 된 streak을 재가산하지 않음
+  const exceedCount =
+    overCapBillion > 0
+      ? alreadySettledThisSeason
+        ? Math.max(1, currentStreak)
+        : currentStreak + 1
+      : 0;
   const luxuryTaxRatePct = getProgressivePenaltyRatePct(exceedCount);
   const luxuryTaxBillion = Number(((overCapBillion * luxuryTaxRatePct) / 100).toFixed(4));
   const draftPenaltyWarning = exceedCount >= 3;
@@ -721,7 +740,12 @@ export function computeSalaryCapSummary(
     floorBillion !== null
       ? Number(Math.max(0, floorBillion - teamTop40PayrollBillion).toFixed(4))
       : 0;
-  const underFloorProjectedStreak = underFloorBillion > 0 ? underFloorCurrentStreak + 1 : 0;
+  const underFloorProjectedStreak =
+    underFloorBillion > 0
+      ? alreadySettledThisSeason
+        ? Math.max(1, underFloorCurrentStreak)
+        : underFloorCurrentStreak + 1
+      : 0;
   const floorPenaltyRatePct =
     floorEnabled && underFloorBillion > 0
       ? getProgressivePenaltyRatePct(underFloorProjectedStreak)
@@ -1317,7 +1341,8 @@ export function applyCompetitiveBalanceDraftPenalties(
   const penalizedTeams = TEAM_IDS.filter((tid) => {
     const club = cb.clubs[tid];
     return (
-      club.pendingDraftPenaltyForSeason === draftSeason &&
+      club.pendingDraftPenaltyForSeason !== null &&
+      club.pendingDraftPenaltyForSeason <= draftSeason &&
       !club.appliedDraftPenaltySeasons.includes(draftSeason)
     );
   });
@@ -1325,6 +1350,7 @@ export function applyCompetitiveBalanceDraftPenalties(
   // Sort by original slot index ascending so multiple penalized teams shift deterministically
   penalizedTeams.sort((a, b) => baseOrder.indexOf(a) - baseOrder.indexOf(b));
 
+  const appliedMeta: { teamId: TeamId; fromPick: number }[] = [];
   for (const tid of penalizedTeams) {
     const currentIdx = round1Order.indexOf(tid);
     if (currentIdx === -1) continue;
@@ -1332,7 +1358,6 @@ export function applyCompetitiveBalanceDraftPenalties(
     const targetIdx = Math.min(round1Order.length - 1, currentIdx + 9);
     round1Order.splice(currentIdx, 1);
     round1Order.splice(targetIdx, 0, tid);
-    const toPick = round1Order.indexOf(tid) + 1;
 
     const club = cb.clubs[tid];
     club.appliedDraftPenaltySeasons.push(draftSeason);
@@ -1340,16 +1365,27 @@ export function applyCompetitiveBalanceDraftPenalties(
 
     // Mark matching seasonHistory record as applied
     for (const rec of cb.seasonHistory) {
-      if (rec.teamId === tid && rec.draftPenaltyTargetSeason === draftSeason) {
+      if (
+        rec.teamId === tid &&
+        !rec.draftPenaltyApplied &&
+        rec.draftPenaltyTargetSeason !== null &&
+        rec.draftPenaltyTargetSeason <= draftSeason
+      ) {
         rec.draftPenaltyApplied = true;
       }
     }
 
+    appliedMeta.push({ teamId: tid, fromPick });
+  }
+
+  // 모든 제재 팀 이동 완료 후 최종 1R 순번으로 toPick 정확히 산출
+  for (const item of appliedMeta) {
+    const toPick = round1Order.indexOf(item.teamId) + 1;
     penaltyNotes.push({
-      teamId: tid,
-      fromPick,
+      teamId: item.teamId,
+      fromPick: item.fromPick,
       toPick,
-      reason: `경쟁균형세 3년 연속 초과 제재 (${fromPick}순위 → ${toPick}순위 · 9단계 하락)`,
+      reason: `경쟁균형세 3년 연속 초과 제재 (${item.fromPick}순위 → ${toPick}순위 · 9단계 하락)`,
     });
   }
 

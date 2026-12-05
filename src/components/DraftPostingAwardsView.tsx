@@ -484,10 +484,12 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
               </div>
             )}
 
-            {career.postingRecords.length > 0 && (
+            {career.postingRecords.filter((rec) => rec.teamId === career.playerTeamId).length > 0 && (
               <div className="space-y-2 pt-2">
                 <div className="text-xs font-bold">진행 및 완료된 포스팅 내역</div>
-                {career.postingRecords.map((rec) => {
+                {career.postingRecords
+                  .filter((rec) => rec.teamId === career.playerTeamId)
+                  .map((rec) => {
                   const estimatedKrwBillion = Number(((rec.feePaidUsd * 1350) / 100_000_000).toFixed(2));
                   return (
                     <div

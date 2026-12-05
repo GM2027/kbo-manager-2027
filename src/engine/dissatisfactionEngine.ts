@@ -377,6 +377,7 @@ export function diagnosePlayerDissatisfaction(
   if (p.rosterTier === '2군') {
     const recentlyDemoted =
       typeof p.lastDemotedRound === 'number' &&
+      career.gamesPlayed >= p.lastDemotedRound &&
       career.gamesPlayed - p.lastDemotedRound <= 24;
     if (p.ability >= 75 || (recentlyDemoted && p.ability >= 70) || (p.age >= 27 && p.ability >= 73)) {
       causes.push('2군 강등');
@@ -819,11 +820,15 @@ export function evaluateLeagueWeeklyDissatisfactionInPlace(
       // 1) 면담 후속 조치 실제 결과 검증
       if (p.pendingMeetingFollowUp && !p.pendingMeetingFollowUp.resolved) {
         const fu = p.pendingMeetingFollowUp;
+        const curG = getPlayerGamesPlayed(p);
+        if (career.gamesPlayed < fu.meetingRound || curG < fu.startGames) {
+          fu.resolved = true;
+          fu.outcomeNote = '새 시즌 개막으로 이전 시즌 면담 후속 평가가 종료되었습니다.';
+        } else {
         const waitedEnough =
           career.gamesPlayed >= fu.evalAfterRound ||
           daysBetweenIso(fu.meetingDate, today) >= 14;
         if (waitedEnough) {
-          const curG = getPlayerGamesPlayed(p);
           const deltaG = curG - fu.startGames;
           let fulfilled = false;
           let note = '';
@@ -877,6 +882,7 @@ export function evaluateLeagueWeeklyDissatisfactionInPlace(
           fu.resolved = true;
           fu.outcomeNote = note;
         }
+        }
       }
 
       // 2) 주간 원인별 증가 / 해소 시 점진적 감소 반영 (+ 수석코치 능력치 소폭 보정 · 10개 구단 동일 적용)
@@ -909,6 +915,7 @@ export function evaluateLeagueWeeklyDissatisfactionInPlace(
       // 2-b) 불만 40+ 발생 시 수석코치가 먼저 면담하고 단장에게 결과 보고 (10개 구단 동일 규칙)
       if ((p.dissatisfaction ?? 0) >= MEETING_MIN_DISSATISFACTION) {
         runBenchCoachPreMeetingInPlace(career, p, today);
+        score = clamp(Math.round(p.dissatisfaction ?? score), 0, 100);
       }
 
       // 3) 재계약 거부 가능성 갱신 (프랜차이즈 충성도 반영)
@@ -953,7 +960,13 @@ export function evaluateLeagueWeeklyDissatisfactionInPlace(
             });
           }
         }
-      } else if (score < 45 && p.tradeRequested && (!p.pendingMeetingFollowUp || p.pendingMeetingFollowUp.action !== '트레이드 검토')) {
+      } else if (
+        score < 45 &&
+        p.tradeRequested &&
+        (!p.pendingMeetingFollowUp ||
+          p.pendingMeetingFollowUp.resolved ||
+          p.pendingMeetingFollowUp.action !== '트레이드 검토')
+      ) {
         // 불만이 충분히 완화되면 트레이드 요청 자연 철회
         p.tradeRequested = false;
       }

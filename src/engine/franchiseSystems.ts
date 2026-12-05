@@ -682,8 +682,12 @@ export function ensureFranchiseState(career: CareerSave): void {
  * - 정규시즌/포스트시즌 뉴스는 현재 시즌(career.season)
  * - 오프시즌 스토브리그 뉴스는 다음 시즌(career.season + 1)으로 분류
  */
-export function getNewsArticleSeason(career: Pick<CareerSave, 'season' | 'phase'>): number {
-  return career.phase === 'OFFSEASON' ? career.season + 1 : career.season;
+export function getNewsArticleSeason(
+  career: Pick<CareerSave, 'season' | 'phase' | 'offseasonRolledOverSeason'>
+): number {
+  return career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+    ? career.season + 1
+    : career.season;
 }
 
 /**
@@ -2248,17 +2252,41 @@ export function resolvePlayerComplaint(
   action: '출전보장' | '연봉조정' | '포스팅지원' | '역할설명' | '트레이드수용'
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
   const backupSnapshot = cloneCareer(career);
+  const wasOpenBeforeEnsure = Boolean(
+    (career.complaints ?? []).find((c) => c.id === complaintId && !c.resolved)
+  );
   const next = cloneCareer(career);
   ensureFranchiseState(next);
 
   const cmp = next.complaints!.find((c) => c.id === complaintId);
-  if (!cmp || cmp.resolved) {
+  if (!cmp) {
+    throw new Error('이미 해결되었거나 유효하지 않은 면담 요청입니다.');
+  }
+  if (cmp.resolved) {
+    if (wasOpenBeforeEnsure) {
+      next.updatedAt = new Date().toISOString();
+      return { nextCareer: next, backupSnapshot };
+    }
     throw new Error('이미 해결되었거나 유효하지 않은 면담 요청입니다.');
   }
 
   const p = next.players[cmp.playerId];
   const myTeam = next.playerTeamId;
   const tState = next.teams[myTeam];
+  const isActiveOwnPlayer = Boolean(
+    p &&
+      p.teamId === myTeam &&
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== 'FA' &&
+      p.rosterTier !== '제외후보'
+  );
+  if (!isActiveOwnPlayer) {
+    cmp.resolved = true;
+    cmp.resolutionNote = '이미 이적·방출·은퇴 처리된 선수의 요청으로 자동 종결되었습니다.';
+    next.updatedAt = new Date().toISOString();
+    return { nextCareer: next, backupSnapshot };
+  }
   let note = '';
 
   if (p) {

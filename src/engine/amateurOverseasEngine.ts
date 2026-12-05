@@ -303,7 +303,10 @@ function pushNewsSafe(
   career.newsFeed = [
     {
       id: `news-ao-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
-      season: career.phase === 'OFFSEASON' ? career.season + 1 : career.season,
+      season:
+        career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+          ? career.season + 1
+          : career.season,
       ...article,
     },
     ...(career.newsFeed ?? []),

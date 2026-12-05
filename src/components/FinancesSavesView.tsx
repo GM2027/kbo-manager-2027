@@ -1110,7 +1110,7 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
               <div className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">시즌 누적 보수·제재 지출</div>
                 <div className="text-base font-black font-mono-stats text-slate-900 dark:text-white mt-0.5">
-                  보수 {(career.finances.maintenanceExpenseBillion ?? 0).toFixed(1)}억 · 제재{' '}
+                  보수 {(career.finances.payrollPaidBillion ?? 0).toFixed(1)}억 · 제재{' '}
                   {(career.finances.luxuryTaxPaidBillion ?? 0).toFixed(2)}억
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1830,9 +1830,26 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
+                  e.target.value = '';
                   if (!file) return;
                   const r = new FileReader();
-                  r.onload = () => onImportJson(String(r.result ?? ''));
+                  r.onload = () => {
+                    try {
+                      onImportJson(String(r.result ?? ''));
+                      setNotice({ type: 'ok', text: '세이브 JSON 파일을 성공적으로 불러왔습니다.' });
+                    } catch (err) {
+                      setNotice({
+                        type: 'err',
+                        text:
+                          err instanceof Error
+                            ? `JSON 불러오기 실패: ${err.message}`
+                            : '올바른 세이브 JSON 파일이 아닙니다.',
+                      });
+                    }
+                  };
+                  r.onerror = () => {
+                    setNotice({ type: 'err', text: '파일을 읽는 중 오류가 발생했습니다.' });
+                  };
                   r.readAsText(file);
                 }}
               />
@@ -1855,8 +1872,19 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                 type="button"
                 disabled={!importText.trim()}
                 onClick={() => {
-                  onImportJson(importText);
-                  setImportText('');
+                  try {
+                    onImportJson(importText);
+                    setImportText('');
+                    setNotice({ type: 'ok', text: '세이브 JSON 데이터를 성공적으로 불러왔습니다.' });
+                  } catch (err) {
+                    setNotice({
+                      type: 'err',
+                      text:
+                        err instanceof Error
+                          ? `JSON 불러오기 실패: ${err.message}`
+                          : '올바른 세이브 JSON 문자열이 아닙니다.',
+                    });
+                  }
                 }}
                 className="px-3 py-1.5 rounded bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold disabled:opacity-40"
               >

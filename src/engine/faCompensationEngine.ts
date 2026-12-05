@@ -211,7 +211,10 @@ function isAutoExemptRookieForFaSeason(p: Player, faSeason: number): boolean {
     return true;
   }
   if (p.rookieInfo && (p.serviceYears ?? 0) <= 0) {
-    return true;
+    // 2군 장기 체류 다년차 드래프트 선수가 평생 자동보호되지 않도록 입단 연도가 당해 FA 시즌 이상일 때만 신인 인정
+    if (typeof draftYear !== 'number' || draftYear >= faSeason) {
+      return true;
+    }
   }
   if (p.v18SourceId?.startsWith('D2027-') && faSeason <= 2027) {
     return true;
@@ -231,7 +234,7 @@ function isAutoExemptCurrentYearFa(
   if (signedPlayerId && p.id === signedPlayerId) {
     return { exempt: true, reason: '금번 영입 FA 선수 (자동 보호)' };
   }
-  if (p.signedAsFaSeason === faSeason || p.signedAsFaSeason === career.season) {
+  if (p.signedAsFaSeason === faSeason) {
     return { exempt: true, reason: `${faSeason}시즌 FA 계약 선수 (당해 연도 FA 자동 제외)` };
   }
   if (p.rosterTier === 'FA' || p.contract.status === 'FA') {

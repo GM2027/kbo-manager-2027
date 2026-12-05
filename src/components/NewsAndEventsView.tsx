@@ -48,11 +48,13 @@ import {
   TeamId,
 } from '../types/kbo';
 import { getBreakoutStatusBadge } from '../engine/unexpectedStarEngine';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { MlbTeamLogo } from './MlbTeamLogo';
 import { TeamLogo } from './TeamLogo';
 
 interface NewsAndEventsViewProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
   onSelectPlayer?: (playerId: string) => void;
@@ -62,13 +64,14 @@ type SubTab = 'news' | 'events' | 'coach' | 'owner';
 
 export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
   career,
+  fogOfWarScouting = false,
   onUpdateCareer,
   onNotify,
   onSelectPlayer,
 }) => {
   const unresolvedEvents = (career.clubEvents ?? []).filter((e) => !e.resolved);
-  const unresolvedComplaints = (career.complaints ?? []).filter((c) => {
-    if (c.resolved) return false;
+  const visibleComplaints = (career.complaints ?? []).filter((c) => {
+    if (c.resolved) return true;
     const pl = career.players[c.playerId];
     return Boolean(
       pl &&
@@ -79,6 +82,7 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
         pl.rosterTier !== '제외후보'
     );
   });
+  const unresolvedComplaints = visibleComplaints.filter((c) => !c.resolved);
   const activeCoachReports = (career.coachSwapReports ?? []).filter((r) => !r.applied);
 
   const [subTab, setSubTab] = useState<SubTab>(
@@ -357,16 +361,21 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] font-mono-stats">
-                          <span className="text-slate-700 dark:text-slate-300">
-                            OVR <strong>{pl.ability}</strong>
-                            {st.appliedOvrGain > 0 && (
-                              <span className="text-emerald-600 dark:text-emerald-400"> (+{st.appliedOvrGain})</span>
-                            )}{' '}
-                            · POT <strong>{pl.potential}</strong>
-                            {st.appliedPotGain > 0 && (
-                              <span className="text-emerald-600 dark:text-emerald-400"> (+{st.appliedPotGain})</span>
-                            )}
-                          </span>
+                          {(() => {
+                            const sc = getScoutedRatingDisplay(career, pl, fogOfWarScouting);
+                            return (
+                              <span className="text-slate-700 dark:text-slate-300">
+                                OVR <strong>{sc.ovrText}</strong>
+                                {!sc.isFogged && st.appliedOvrGain > 0 && (
+                                  <span className="text-emerald-600 dark:text-emerald-400"> (+{st.appliedOvrGain})</span>
+                                )}{' '}
+                                · POT <strong>{sc.potText}</strong>
+                                {!sc.isFogged && st.appliedPotGain > 0 && (
+                                  <span className="text-emerald-600 dark:text-emerald-400"> (+{st.appliedPotGain})</span>
+                                )}
+                              </span>
+                            );
+                          })()}
                           <span className="text-amber-700 dark:text-amber-400 font-bold">
                             언론 {st.mediaAttention}
                           </span>
@@ -951,13 +960,13 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
               </div>
             )}
 
-            {(career.complaints ?? []).length === 0 ? (
+            {visibleComplaints.length === 0 ? (
               <p className="text-xs text-slate-500 py-6 text-center">
                 현재 접수된 면담·포스팅 요청이 없습니다. 주 1회 자동 평가에서 불만 40 이상 선수가 발생하면 이곳에 표시됩니다.
               </p>
             ) : (
               <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                {(career.complaints ?? []).slice(0, 12).map((cmp) => (
+                {visibleComplaints.slice(0, 12).map((cmp) => (
                   <div key={cmp.id} className="py-3 first:pt-0 last:pb-0 space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-slate-900 dark:text-white">

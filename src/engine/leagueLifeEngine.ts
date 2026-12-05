@@ -36,7 +36,7 @@ import {
 } from '../types/kbo';
 import { resolveLastRealOverseasClubAndLeague } from './overseasProgressionEngine';
 import { getKboMinSalaryBillion } from '../data/v18Importer';
-import { advanceFaCompetitionRound, syncFaCompetitionMarketInPlace } from './faCompetitionEngine';
+import { advanceFaCompetitionRoundInPlace, syncFaCompetitionMarketInPlace } from './faCompetitionEngine';
 import {
   processAiClubsOffseasonForeignDecisionsInPlace,
   processForeignPlayersMlbExportInPlace,
@@ -70,7 +70,10 @@ function pushLifeNews(
   career.newsFeed = [
     {
       id: `news-life-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
-      season: career.phase === 'OFFSEASON' ? career.season + 1 : career.season,
+      season:
+        career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+          ? career.season + 1
+          : career.season,
       ...item,
     },
     ...(career.newsFeed ?? []),
@@ -2845,25 +2848,38 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
       p.rosterTier === '제외후보'
     )
       continue;
-    if (p.category === '국내' && (p.contract.yearsRemaining <= 1 || p.contract.status === '만료')) {
+    const isRolledOverOff =
+      career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
+    const targetSeasonForAi = isRolledOverOff ? career.season : career.season + 1;
+    if (
+      p.category === '국내' &&
+      (p.contract.status === '만료' ||
+        p.contract.yearsRemaining <= 0 ||
+        (!isRolledOverOff && p.contract.yearsRemaining <= 1))
+    ) {
       if (p.ability >= 74 && p.age <= 36) {
-        p.contract.yearsRemaining = p.ability >= 82 ? 3 : 2;
-        p.contract.endSeason = career.season + p.contract.yearsRemaining;
+        const renewYears = p.ability >= 82 ? 3 : 2;
+        p.contract.years = renewYears;
+        p.contract.yearsRemaining = renewYears;
+        p.contract.startSeason = targetSeasonForAi;
+        p.contract.endSeason = targetSeasonForAi + renewYears - 1;
         p.contract.status = '확정';
         aiRenewals++;
       }
     }
   }
+  const isRolledOverOffForeign =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
   const aiForeignRes = processAiClubsOffseasonForeignDecisionsInPlace(career, rng, {
     dateStr: today,
-    nextSeasonNum: career.season + 1,
+    nextSeasonNum: isRolledOverOffForeign ? career.season : career.season + 1,
   });
   aiRenewals += aiForeignRes.renewedCount;
   for (const fLog of aiForeignRes.logs) {
     logs.push(fLog);
   }
 
-  // 3. AI 9개 구단 FA 경쟁·재계약·보상 자동 진행 (공식 faCompetitionEngine 통합 연동 · 중복/무규정 계약 제거)
+  // 3. AI 9개 구단 FA 경쟁·재계약·보상 자동 진행 (in-place 직접 호출로 보상선수·MLB 진출·해외복귀 상태 누락 원천 방지)
   syncFaCompetitionMarketInPlace(career, today);
   const autoRounds = 2;
   for (let r = 0; r < autoRounds; r++) {
@@ -2871,14 +2887,7 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
       (n) => n.status === '입찰중'
     ).length;
     if (activeCount === 0) break;
-    const roundRes = advanceFaCompetitionRound(career);
-    // in-place 동기화
-    career.players = roundRes.nextCareer.players;
-    career.teams = roundRes.nextCareer.teams;
-    career.finances = roundRes.nextCareer.finances;
-    career.faCompetition = roundRes.nextCareer.faCompetition;
-    career.newsFeed = roundRes.nextCareer.newsFeed;
-    career.leagueAcquisitions = roundRes.nextCareer.leagueAcquisitions;
+    const roundRes = advanceFaCompetitionRoundInPlace(career, today);
     for (const sSummary of roundRes.signedSummaries) {
       aiFaSignings++;
       logs.push(`FA 시장 자동 계약 체결: ${sSummary}`);
@@ -3028,13 +3037,7 @@ export function completeAndAdvanceOffseason8Step(
       (n) => n.status === '입찰중'
     );
     if (hasOpenFa) {
-      const autoFa = advanceFaCompetitionRound(next);
-      next.players = autoFa.nextCareer.players;
-      next.teams = autoFa.nextCareer.teams;
-      next.finances = autoFa.nextCareer.finances;
-      next.faCompetition = autoFa.nextCareer.faCompetition;
-      next.newsFeed = autoFa.nextCareer.newsFeed;
-      next.leagueAcquisitions = autoFa.nextCareer.leagueAcquisitions;
+      advanceFaCompetitionRoundInPlace(next, next.currentDate);
     }
   }
 

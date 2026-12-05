@@ -384,7 +384,14 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
               className="px-4 py-2 text-xs font-bold rounded team-accent-btn flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
             >
               <Play className="w-3.5 h-3.5" />
-              <span>정규시즌 3경기(1시리즈) 진행</span>
+              <span>
+                정규시즌{' '}
+                {Math.max(
+                  1,
+                  nextSeries.endRound - Math.max(career.gamesPlayed, nextSeries.startRound - 1)
+                )}
+                경기(1시리즈) 진행
+              </span>
             </button>
           </div>
 

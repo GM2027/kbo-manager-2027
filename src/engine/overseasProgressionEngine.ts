@@ -112,15 +112,16 @@ export function syncOverseasClubsIntoCareerHistoryInPlace(
       .trim();
 
   // seasonHistory + transferHistory에서 연도순 해외 구단 체류 구간 수집
-  const stints: Array<{ club: string; season: number; isMlb: boolean }> = [];
+  const stints: Array<{ club: string; season: number; isMlb: boolean; order: number }> = [];
+  let seq = 0;
   const ascSeasons = [...(ov.seasonHistory ?? [])].sort((a, b) => a.season - b.season);
   for (const h of ascSeasons) {
     if (!h.clubName || h.clubName === 'FA/방출') continue;
-    const isMlb = normalizeOverseasLeagueLevel(h.league) === 'MLB' || Boolean(ov.mlbDebutSeason);
+    const isMlb = normalizeOverseasLeagueLevel(h.league) === 'MLB';
     for (const part of h.clubName.split('→')) {
       const cleaned = stripSuffix(part);
       if (cleaned && cleaned !== 'FA/방출') {
-        stints.push({ club: cleaned, season: h.season, isMlb });
+        stints.push({ club: cleaned, season: h.season, isMlb, order: seq++ });
       }
     }
   }
@@ -133,44 +134,40 @@ export function syncOverseasClubsIntoCareerHistoryInPlace(
     }
     const cleaned = stripSuffix(ev.toClub ?? '');
     if (!cleaned || cleaned === 'FA/방출' || cleaned === '은퇴') continue;
-    const isMlb =
-      (ev.toLeague ? normalizeOverseasLeagueLevel(ev.toLeague) === 'MLB' : false) ||
-      Boolean(ov.mlbDebutSeason);
-    stints.push({ club: cleaned, season: ev.season, isMlb });
+    const isMlb = ev.toLeague ? normalizeOverseasLeagueLevel(ev.toLeague) === 'MLB' : false;
+    stints.push({ club: cleaned, season: ev.season, isMlb, order: seq++ });
   }
+  stints.sort((a, b) => a.season - b.season || a.order - b.order);
 
-  // 기존 history의 한글/영문 구단명 모두 매칭해 중복 방지 및 기존 구단 종료 연도 확장
-  const existingClubs = new Set<string>();
-  for (const h of history) {
-    existingClubs.add(stripSuffix(h.teamLabel));
-    if (h.mlbTeamName) existingClubs.add(stripSuffix(h.mlbTeamName));
-  }
+  // 기존 history의 한글/영문 구단명과 체류 구간 비교해 중복 방지 및 재입단(리턴 스틴트) 보존
   const mergedNew: Array<{ club: string; fromSeason: number; toSeason: number; isMlb: boolean }> = [];
   for (const st of stints) {
     if (st.season >= returnSeason) continue;
-    const last = mergedNew[mergedNew.length - 1];
-    if (last && last.club === st.club) {
-      last.toSeason = Math.max(last.toSeason, st.season);
-      last.isMlb = last.isMlb || st.isMlb;
-    } else if (!existingClubs.has(st.club)) {
-      mergedNew.push({
-        club: st.club,
-        fromSeason: st.season,
-        toSeason: st.season,
-        isMlb: st.isMlb,
-      });
-      existingClubs.add(st.club);
-    } else {
-      // 이미 등록된 구단의 종료 연도 갱신
-      const found = history.find(
+    const lastNew = mergedNew[mergedNew.length - 1];
+    if (lastNew && lastNew.club === st.club) {
+      lastNew.toSeason = Math.max(lastNew.toSeason, st.season);
+      lastNew.isMlb = lastNew.isMlb || st.isMlb;
+      continue;
+    }
+    if (mergedNew.length === 0) {
+      const matchingExisting = history.find(
         (h) =>
-          stripSuffix(h.teamLabel) === st.club ||
-          (h.mlbTeamName && stripSuffix(h.mlbTeamName) === st.club)
+          (stripSuffix(h.teamLabel) === st.club ||
+            (h.mlbTeamName && stripSuffix(h.mlbTeamName) === st.club)) &&
+          st.season >= h.fromSeason &&
+          st.season <= (h.toSeason ?? h.fromSeason) + 1
       );
-      if (found) {
-        found.toSeason = Math.max(found.toSeason ?? found.fromSeason, st.season);
+      if (matchingExisting) {
+        matchingExisting.toSeason = Math.max(matchingExisting.toSeason ?? matchingExisting.fromSeason, st.season);
+        continue;
       }
     }
+    mergedNew.push({
+      club: st.club,
+      fromSeason: st.season,
+      toSeason: st.season,
+      isMlb: st.isMlb,
+    });
   }
 
   for (const item of mergedNew) {
@@ -522,7 +519,10 @@ function pushOverseasNews(
   career.newsFeed = [
     {
       id: `news-ov-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
-      season: career.phase === 'OFFSEASON' ? career.season + 1 : career.season,
+      season:
+        career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+          ? career.season + 1
+          : career.season,
       ...article,
     },
     ...(career.newsFeed ?? []),
@@ -689,9 +689,11 @@ export function executeMlbClubTransferInPlace(
   if (isSixTierOverseasLeague(nextLeague)) {
     const existingLine = ov.seasonStatsByLevel[nextLeague];
     if (existingLine && existingLine.g > 0 && oldClub && oldClub !== newClub && oldClub !== 'FA/방출') {
-      existingLine.clubName = existingLine.clubName.includes(newClub)
-        ? existingLine.clubName
-        : `${oldClub}→${newClub}`;
+      const parts = existingLine.clubName.split('→').filter(Boolean);
+      const lastPart = parts[parts.length - 1];
+      if (lastPart !== newClub) {
+        existingLine.clubName = `${existingLine.clubName || oldClub}→${newClub}`;
+      }
     } else if (!existingLine) {
       ov.seasonStatsByLevel[nextLeague] = createEmptyLevelStatLine(
         career.season,
@@ -1167,17 +1169,22 @@ export function processBiweeklyOverseasProgressionInPlace(
           Boolean(ov.draftApplication?.approved));
       if (!committedToKboDraft && ov.ability >= 71 && ov.age <= 34 && rng.next() < 0.14) {
         const newClub = rng.pick(MLB_30_CLUBS_SEED).clubName;
+        const newSalK = ov.ability >= 80 ? 3500 : 800;
         const init = determineInitialOverseasLeague({
           originCategory: ov.originCategory,
           age: ov.age,
           ability: ov.ability,
           potential: ov.potential,
-          annualSalaryUsdThousands: ov.ability >= 80 ? 3500 : 800,
+          annualSalaryUsdThousands: newSalK,
           clubName: newClub,
         });
         ov.clubName = newClub;
         ov.league = init.league;
         ov.contractType = init.contractType;
+        ov.annualSalaryUsdThousands = newSalK;
+        if (init.league === 'MLB' && !ov.mlbDebutSeason) {
+          ov.mlbDebutSeason = career.season;
+        }
         ov.rosterCompetition = init.rosterCompetition;
         ov.minorOptionsRemaining = init.minorOptionsRemaining;
         ov.status = '현역';
@@ -1190,8 +1197,16 @@ export function processBiweeklyOverseasProgressionInPlace(
         ov.lastMovementDate = isoDate;
         ov.daysAtCurrentLevel = 0;
         if (!ov.seasonStatsByLevel) ov.seasonStatsByLevel = {};
-        if (!ov.seasonStatsByLevel[init.league]) {
+        const prevLine = ov.seasonStatsByLevel[init.league];
+        if (!prevLine) {
           ov.seasonStatsByLevel[init.league] = createEmptyLevelStatLine(career.season, init.league, newClub, ov.role);
+        } else if (prevLine.g > 0 && prevLine.clubName && prevLine.clubName !== 'FA/방출') {
+          const parts = prevLine.clubName.split('→').filter(Boolean);
+          if (parts[parts.length - 1] !== newClub) {
+            prevLine.clubName = `${prevLine.clubName}→${newClub}`;
+          }
+        } else {
+          prevLine.clubName = newClub;
         }
         ov.currentSeasonStats = { ...ov.seasonStatsByLevel[init.league]! };
         ov.transferHistory.unshift({
@@ -1567,7 +1582,12 @@ export function archiveOverseasSeasonByLevelInPlace(
   }
 
   // 새 시즌용 초기화 (careerStatsByLevel은 영구 누적 유지, 시즌 폼은 새로 산출!)
-  const normLeague = normalizeOverseasLeagueLevel(ov.league);
+  // 재활경기(예: MLB 선수가 시즌 막판 AAA 재활 중) 상태였다면 원래 소속 리그로 복귀
+  const restoredLeague =
+    ov.status === '재활경기' && ov.rehabFromLeague
+      ? normalizeOverseasLeagueLevel(ov.rehabFromLeague)
+      : normalizeOverseasLeagueLevel(ov.league);
+  const normLeague = restoredLeague;
   ov.league = normLeague;
   ov.seasonFormOffset = undefined;
   ov.seasonStatsByLevel = {};

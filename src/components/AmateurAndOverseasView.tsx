@@ -196,12 +196,21 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
   }, [selectedOverseasId, activeOverseasPlayers, overseasPlayers, filteredOverseas]);
 
   const returnAudits = useMemo(() => {
+    const activeDraftSeason = career.draftState?.season ?? career.season + 1;
+    const targetDraftSeason = career.draftState?.completed
+      ? Math.max(career.season + 1, activeDraftSeason + 1)
+      : activeDraftSeason;
+    const draftEligibilityRefDate = `${targetDraftSeason}-04-01`;
     return overseasPlayers
       .filter((ov) => ov.status !== 'KBO복귀완료' && ov.status !== '은퇴')
-      .map((ov) => ({
-        player: ov,
-        audit: evaluateOverseasReturnEligibility(ov, currentIsoDate),
-      }))
+      .map((ov) => {
+        const refDate =
+          ov.originCategory === '아마추어직행' ? draftEligibilityRefDate : currentIsoDate;
+        return {
+          player: ov,
+          audit: evaluateOverseasReturnEligibility(ov, refDate),
+        };
+      })
       .sort((a, b) => {
         const prio = (x: typeof a) => {
           if (x.player.draftApplication?.approved) return 0;
@@ -211,7 +220,7 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
         };
         return prio(a) - prio(b) || a.audit.daysRemaining - b.audit.daysRemaining;
       });
-  }, [overseasPlayers, currentIsoDate]);
+  }, [overseasPlayers, currentIsoDate, career.draftState?.season, career.draftState?.completed, career.season]);
 
   const handleToggleWatchlist = (permanentId: string) => {
     const next = toggleAmateurProspectWatchlist(career, permanentId);
@@ -309,7 +318,7 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
           <div>
             <div className="text-slate-500 dark:text-slate-400">연간 해외 계약 확정</div>
             <div className="font-mono-stats text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
-              {signedThisSeasonCount} / 3명
+              {signedThisSeasonCount} / 2명
             </div>
           </div>
           <div>

@@ -69,13 +69,13 @@ export function getScoutedRatingDisplay(
     };
   }
 
-  // 타 구단/FA 선수의 1군 노출도에 따라 스카우팅 정확도 산출
+  // 타 구단/FA 선수의 1군 노출도에 따라 스카우팅 정확도 산출 (getLiveCareerStats는 이미 당해 시즌 G를 포함)
   const liveCareer = getLiveCareerStats(player);
   const seasonG =
     player.role === '타자'
       ? (player.stats as BatterStats)?.G ?? 0
       : (player.stats as PitcherStats)?.G ?? 0;
-  const g1 = seasonG + (liveCareer?.G ?? 0);
+  const g1 = Math.max(seasonG, liveCareer?.G ?? 0);
   const svc = player.serviceYears ?? 0;
 
   let margin = 6;
@@ -133,7 +133,13 @@ export function dispatchScoutForPlayer(
   if (!target) {
     throw new Error('해당 선수를 찾을 수 없습니다.');
   }
-  if (target.teamId === career.playerTeamId) {
+  const isActiveOwnClub =
+    target.teamId === career.playerTeamId &&
+    target.rosterTier !== '은퇴' &&
+    target.rosterTier !== '해외이적' &&
+    target.rosterTier !== 'FA' &&
+    target.rosterTier !== '제외후보';
+  if (isActiveOwnClub) {
     throw new Error('우리 구단 소속 선수는 이미 정밀 스카우팅이 완료되어 있습니다.');
   }
   if (career.scoutedPlayerIds?.[playerId]?.accuracy === 100) {

@@ -3,18 +3,21 @@ import { Activity, AlertTriangle, BarChart3, Crosshair, Flame, Shield, Target } 
 import { KBO_TEAMS } from '../data/kboTeams';
 import { buildAnalyticsReport, computeSalaryCapSummary, getTradeWindowStatus } from '../engine/deepFranchise';
 import { formatCompactPlayerPosition } from '../engine/positionEngine';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { CareerSave, Player } from '../types/kbo';
 import { PlayerPortrait } from './PlayerPortrait';
 import { TeamLogo } from './TeamLogo';
 
 interface AnalyticsCenterViewProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onSelectPlayer?: (player: Player) => void;
   onNavigateTab?: (tab: 'roster' | 'contracts' | 'finances') => void;
 }
 
 export const AnalyticsCenterView: React.FC<AnalyticsCenterViewProps> = ({
   career,
+  fogOfWarScouting = false,
   onSelectPlayer,
   onNavigateTab,
 }) => {
@@ -659,7 +662,10 @@ export const AnalyticsCenterView: React.FC<AnalyticsCenterViewProps> = ({
                               {' · '}만 {item.player.age}세
                             </span>
                             <span className="font-mono-stats font-bold text-orange-600 dark:text-orange-400">
-                              OVR {item.player.ability}/{item.player.potential}
+                              {(() => {
+                                const sc = getScoutedRatingDisplay(career, item.player, fogOfWarScouting);
+                                return `OVR ${sc.ovrText}/${sc.potText}`;
+                              })()}
                             </span>
                             <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${routeBadgeClass}`}>
                               {item.route}

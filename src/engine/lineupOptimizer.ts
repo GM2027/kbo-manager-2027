@@ -245,7 +245,7 @@ function buildBatterTraits(
       const hObp =
         typeof latest.OBP === 'number' && latest.OBP > 0
           ? latest.OBP
-          : clamp((latest.H ?? 0 + (latest.BB ?? 0)) / Math.max(1, hPa), 0.22, 0.48);
+          : clamp(((latest.H ?? 0) + (latest.BB ?? 0)) / Math.max(1, hPa), 0.22, 0.48);
       const hSlg = typeof latest.SLG === 'number' && latest.SLG > 0 ? latest.SLG : clamp(hOps - hObp, 0.24, 0.72);
       const hHrRate = ((latest.HR ?? 0) / Math.max(1, hPa)) * 520;
       const hKRate = (latest.SO ?? 0) / Math.max(1, hPa);

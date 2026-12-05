@@ -57,6 +57,7 @@ function isLineupEligibleBatter(career: CareerSave, p: Player | undefined, teamI
   if (!p) return false;
   if (p.teamId !== teamId || p.role !== '타자') return false;
   if (p.rosterTier !== '1군') return false;
+  if (p.injury) return false;
   if (isMilitaryServing(p.militaryStatus)) return false;
   if (p.overseasTrainingLocation) return false;
   const onNt =
@@ -424,18 +425,19 @@ export function reconcileTeamLineupPositionsInPlace(
     seen.add(chosen.id);
   }
 
-  // 3) If still fewer than 9 healthy 1군 batters (e.g., severe injury wave), keep available 1군 batters even if injured
+  // 3) If still fewer than 9 healthy 1군 batters (e.g., severe injury wave), keep available 1군 batters even if injured (excluding away on NT/overseas training)
   if (validStarters.length < 9) {
     const backupFirst = Object.values(career.players)
-      .filter(
-        (p) =>
-          p.teamId === teamId &&
-          p.role === '타자' &&
-          p.rosterTier === '1군' &&
-          !isMilitaryServing(p.militaryStatus) &&
-          !seen.has(p.id)
-      )
-      .sort((a, b) => b.ability - a.ability);
+      .filter((p) => {
+        if (p.teamId !== teamId || p.role !== '타자' || p.rosterTier !== '1군') return false;
+        if (isMilitaryServing(p.militaryStatus) || p.overseasTrainingLocation || seen.has(p.id)) return false;
+        const onNt =
+          p.nationalTeamDuty != null &&
+          career.gamesPlayed >= p.nationalTeamDuty.startRound &&
+          career.gamesPlayed < p.nationalTeamDuty.endRound;
+        return !onNt;
+      })
+      .sort((a, b) => (a.injury ? 1 : 0) - (b.injury ? 1 : 0) || b.ability - a.ability);
     for (const b of backupFirst) {
       if (validStarters.length >= 9) break;
       ensurePlayerPositionProficiencyInPlace(b);
