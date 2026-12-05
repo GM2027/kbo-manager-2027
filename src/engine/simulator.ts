@@ -2264,13 +2264,100 @@ function runTenGameGrowthEvaluation(
       let playingTimeNote = '';
       let isFuturesOnly = false;
 
+      const isTwoWayPlayer = Boolean(p.isTwoWay);
       const isFuturesDevEligible =
         (p.rosterTier === '2군' || p.rosterTier === '육성') &&
-        (p.age <= 25 || (p.growthCurveProfile === '대기만성' && p.age <= 27)) &&
-        p.potential - p.ability >= 4 &&
-        p.ability < 68;
+        (p.age <= 25 || (p.growthCurveProfile === '대기만성' && p.age <= 27) || (isTwoWayPlayer && p.age <= 27)) &&
+        p.potential - p.ability >= (isTwoWayPlayer ? 2 : 4) &&
+        p.ability < (isTwoWayPlayer ? 74 : 68);
 
-      if (p.role === '타자') {
+      const futuresEvalInterval = isTwoWayPlayer ? 15 : 30;
+      const evalBat1st = (b: BatterStats | undefined, minPa: number) => {
+        if (!b) return null;
+        const pa = b.PA ?? (p.role === '타자' ? p.ktSeriesBatting?.PA : 0) ?? 0;
+        if (pa < minPa) return null;
+        const src = b.PA !== null ? b : p.ktSeriesBatting!;
+        const ops = calcOPS(src) ?? 0.72;
+        return {
+          perf: (ops - 0.74) * 9.0,
+          text: `${pa}타석 OPS .${Math.round(ops * 1000)}`,
+          note: pa >= 60 ? '1군 주전 출장' : '1군 실전 출장',
+        };
+      };
+      const evalPit1st = (ps: PitcherStats | undefined, minOuts: number) => {
+        if (!ps) return null;
+        const outs = ps.outs ?? 0;
+        if (outs < minOuts) return null;
+        const era = calcERA(ps.ER, outs) ?? 4.2;
+        const whip = calcWHIP(ps.H, ps.BB, outs) ?? 1.35;
+        return {
+          perf: (4.2 - era) * 0.8 + (1.36 - whip) * 1.8,
+          text: `${formatIP(outs)}이닝 ERA ${era.toFixed(2)}`,
+          note: outs >= 60 ? '1군 주축 등판' : '1군 마운드 출장',
+        };
+      };
+
+      if (isTwoWayPlayer) {
+        const batSrc =
+          p.role === '타자'
+            ? (p.stats as BatterStats)
+            : p.twoWayAltStats && 'AB' in p.twoWayAltStats
+              ? (p.twoWayAltStats as BatterStats)
+              : undefined;
+        const pitSrc =
+          p.role === '투수'
+            ? (p.stats as PitcherStats)
+            : p.twoWayAltStats && 'outs' in p.twoWayAltStats
+              ? (p.twoWayAltStats as PitcherStats)
+              : undefined;
+        const batEval = evalBat1st(batSrc, 18);
+        const pitEval = evalPit1st(pitSrc, 18);
+
+        if (batEval && pitEval) {
+          qualifiedSample = true;
+          perfScore = Math.max(batEval.perf, pitEval.perf) + 0.55;
+          sampleText = `${batEval.text} · ${pitEval.text}`;
+          playingTimeNote = '1군 투타겸업 실전 활약';
+        } else if (batEval) {
+          qualifiedSample = true;
+          perfScore = batEval.perf + 0.25;
+          sampleText = batEval.text;
+          playingTimeNote = `투타겸업 ${batEval.note}`;
+        } else if (pitEval) {
+          qualifiedSample = true;
+          perfScore = pitEval.perf + 0.25;
+          sampleText = pitEval.text;
+          playingTimeNote = `투타겸업 ${pitEval.note}`;
+        } else if (isFuturesDevEligible && teamGames % futuresEvalInterval === 0) {
+          const fs = p.futuresStats;
+          const futG = fs?.G ?? 0;
+          const futAb = fs?.AB ?? 0;
+          const futOuts = fs?.outs ?? 0;
+          if (fs && (futG >= 6 || futAb >= 18 || futOuts >= 15)) {
+            let bestFutPerf = 0.2;
+            const futParts: string[] = [];
+            if (futAb >= 18) {
+              const fBb = fs.BB ?? Math.round(futAb * 0.09);
+              const fPa = Math.max(1, fs.PA ?? futAb + fBb);
+              const fObp = (fs.H + fBb) / fPa;
+              const fSlg = (fs.H + (fs.B2 ?? 0) + (fs.B3 ?? 0) * 2 + fs.HR * 3) / Math.max(1, futAb);
+              const fOps = Math.max(0.4, Math.min(1.3, fObp + fSlg));
+              bestFutPerf = Math.max(bestFutPerf, (fOps - 0.70) * 5.2 + 0.45);
+              futParts.push(`2군 타격 OPS .${Math.round(fOps * 1000)}`);
+            }
+            if (futOuts >= 15) {
+              const fEra = calcERA(fs.ER, futOuts) ?? 4.2;
+              bestFutPerf = Math.max(bestFutPerf, (4.3 - fEra) * 0.65 + 0.45);
+              futParts.push(`2군 투구 ${formatIP(futOuts)}이닝 ERA ${fEra.toFixed(2)}`);
+            }
+            qualifiedSample = true;
+            isFuturesOnly = true;
+            perfScore = bestFutPerf + (p.trainingFocus ? 0.35 : 0.15);
+            sampleText = futParts.length > 0 ? futParts.join(' · ') : `2군 ${futG}G 투타 육성`;
+            playingTimeNote = '투타겸업 2군 집중 육성';
+          }
+        }
+      } else if (p.role === '타자') {
         const b = p.stats as BatterStats;
         const pa = b.PA ?? p.ktSeriesBatting?.PA ?? 0;
         if (pa >= 25) {
@@ -2344,18 +2431,23 @@ function runTenGameGrowthEvaluation(
       else ageBias = -1.15 - injuryDrag * 0.65;
 
       const headroom = Math.max(0, p.potential - p.ability);
-      const potentialBonus = p.age <= 23 ? Math.min(0.65, headroom * 0.026) : p.age <= 27 ? Math.min(0.50, headroom * 0.020) : 0;
+      const rawPotBonus = p.age <= 23 ? Math.min(0.65, headroom * 0.026) : p.age <= 27 ? Math.min(0.50, headroom * 0.020) : 0;
+      const potentialBonus = isTwoWayPlayer && p.age <= 27 ? Number((rawPotBonus * 1.45).toFixed(3)) : rawPotBonus;
 
-      // Training focus alignment bonus
+      // Training focus alignment bonus (투타겸업 선수는 투·타 모든 집중훈련 종목과 시너지)
       const batterFocuses = new Set(['타격', '수비', '주루']);
       const pitcherFocuses = new Set(['구위', '제구', '체력']);
       const focusMatched =
+        (isTwoWayPlayer && Boolean(p.trainingFocus) && (batterFocuses.has(p.trainingFocus!) || pitcherFocuses.has(p.trainingFocus!))) ||
         (p.role === '타자' && p.trainingFocus && batterFocuses.has(p.trainingFocus)) ||
         (p.role === '투수' && p.trainingFocus && pitcherFocuses.has(p.trainingFocus));
-      const trainingBonus = focusMatched ? 0.22 : 0;
+      const trainingBonus = focusMatched ? (isTwoWayPlayer ? 0.36 : 0.22) : 0;
 
-      const roleCoachBonus =
-        (p.role === '타자' ? coachProf.hitCoachBonus : coachProf.pitchCoachBonus) + coachProf.managerBonus;
+      const roleCoachBonus = isTwoWayPlayer
+        ? Math.max(coachProf.hitCoachBonus, coachProf.pitchCoachBonus) +
+          Math.min(coachProf.hitCoachBonus, coachProf.pitchCoachBonus) * 0.35 +
+          coachProf.managerBonus
+        : (p.role === '타자' ? coachProf.hitCoachBonus : coachProf.pitchCoachBonus) + coachProf.managerBonus;
       const coachContribution = Number(roleCoachBonus.toFixed(2));
 
       const ootpPers = ensurePlayerOotpRatingsInPlace(p).personality;
@@ -2363,6 +2455,7 @@ function runTenGameGrowthEvaluation(
       const profEdge = (ootpPers.professionalism - 60) * 0.008;
       const durabilityEdge = p.age >= 32 ? (ootpPers.durability - 65) * 0.009 : 0;
 
+      const twoWayGrowthMomentum = isTwoWayPlayer && p.age <= 27 && headroom >= 2 ? 0.35 : 0;
       const combined =
         perfScore +
         ageBias +
@@ -2373,20 +2466,41 @@ function runTenGameGrowthEvaluation(
         rookieLeaderBoost +
         workEthicEdge +
         profEdge +
-        durabilityEdge -
+        durabilityEdge +
+        twoWayGrowthMomentum -
         (p.age <= 25 && (p.injuryHistoryCount ?? 0) >= 2 ? 0.45 : 0) +
         (rng.next() - 0.5) * 0.65;
 
       let delta = 0;
       if (isFuturesOnly) {
-        // 2군·육성 실전 성장: 신인 조기 폭주 방지 (시즌 최대 +2 점진 성장, OVR 68+ 도약은 1군 검증 필요)
-        if (combined >= 1.55 && p.seasonRatingDelta < 2 && p.ability < 68 && headroom >= 4) delta = 1;
+        // 2군·육성 실전 성장: 일반 유망주는 시즌 최대 +2(OVR 68 미만), 투타겸업 유망주는 양면 실전 육성으로 최대 +4(OVR 74 미만)
+        const futThresh = isTwoWayPlayer ? 1.05 : 1.55;
+        const futCap = isTwoWayPlayer ? 4 : 2;
+        const futOvrLimit = isTwoWayPlayer ? 74 : 68;
+        const futHeadroomMin = isTwoWayPlayer ? 2 : 4;
+        if (combined >= futThresh && p.seasonRatingDelta < futCap && p.ability < futOvrLimit && headroom >= futHeadroomMin) {
+          delta = isTwoWayPlayer && combined >= 2.25 && headroom >= 6 && p.seasonRatingDelta <= futCap - 2 ? 2 : 1;
+        }
       } else {
         // OVR 80+ 최상위 구간일수록 추가 상승 기준을 높여 다시즌 리그 엘리트 인플레이션 방지
-        const posThreshold =
+        const basePosThreshold =
           p.ability >= 88 ? 3.15 : p.ability >= 84 ? 2.75 : p.ability >= 80 ? 2.35 : 1.75;
-        if (combined >= 3.35 && p.age <= 24 && p.ability < 76 && headroom >= 7) delta = 2;
-        else if (combined >= posThreshold && p.age <= 34) delta = 1;
+        const posThreshold =
+          isTwoWayPlayer && p.age <= 27 && headroom >= 3
+            ? Math.max(1.25, basePosThreshold - 0.40)
+            : basePosThreshold;
+        const doubleJumpThresh = isTwoWayPlayer ? 2.65 : 3.35;
+        const doubleJumpAgeMax = isTwoWayPlayer ? 26 : 24;
+        const doubleJumpOvrMax = isTwoWayPlayer ? 80 : 76;
+        const doubleJumpHeadroom = isTwoWayPlayer ? 5 : 7;
+        if (
+          combined >= doubleJumpThresh &&
+          p.age <= doubleJumpAgeMax &&
+          p.ability < doubleJumpOvrMax &&
+          headroom >= doubleJumpHeadroom
+        ) {
+          delta = 2;
+        } else if (combined >= posThreshold && p.age <= 34) delta = 1;
         else if (combined >= Math.max(2.15, posThreshold + 0.4) && p.age >= 35) delta = 1;
         else if (combined <= -2.05 && p.age >= 33) delta = -2;
         else if (combined <= -1.05 || (p.age >= 32 && combined <= -0.85)) delta = -1;
@@ -2394,17 +2508,23 @@ function runTenGameGrowthEvaluation(
 
       if (delta === 0) continue;
 
-      // 시즌당 최대 변동 폭 제한 (신인 포함 시즌 중 과속 성장 방지: 1군 대활약 +3 / 일반 +2 / 2군 +2)
+      // 시즌당 최대 변동 폭 제한 (신인 포함 시즌 중 과속 성장 방지 · 투타겸업 젊은 유망주는 양면 실전 보정 +2 적용)
       const basePosCap = isFuturesOnly
-        ? 2
-        : !isFuturesOnly && perfScore >= 2.6 && p.age <= 24
-          ? 3
-          : 2;
+        ? isTwoWayPlayer
+          ? 4
+          : 2
+        : !isFuturesOnly && perfScore >= 2.6 && p.age <= (isTwoWayPlayer ? 26 : 24)
+          ? isTwoWayPlayer
+            ? 5
+            : 3
+          : isTwoWayPlayer && p.age <= 27
+            ? 4
+            : 2;
       const maxPosCap =
         p.ability >= 84
-          ? Math.min(basePosCap, 1)
+          ? Math.min(basePosCap, isTwoWayPlayer && p.age <= 27 ? 2 : 1)
           : p.ability >= 80
-            ? Math.min(basePosCap, 2)
+            ? Math.min(basePosCap, isTwoWayPlayer && p.age <= 27 ? 3 : 2)
             : basePosCap;
       const maxNegCap = p.age >= 35 ? -5 : -4;
       if (p.seasonRatingDelta + delta > maxPosCap) delta = Math.max(0, maxPosCap - p.seasonRatingDelta);

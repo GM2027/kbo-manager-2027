@@ -1879,6 +1879,23 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
     });
   }
 
+  // 1c) 극희귀 투타겸업(이도류) 신인이 가상 드래프트 풀에서 생성된 경우 150명 상한에 밀리지 않도록 최우선 보존
+  const rareTwoWayCandidates = baseCandidates.filter((c) => c.isTwoWay);
+  for (const c of rareTwoWayCandidates) {
+    const permId = c.permanentId ?? allocatePermanentPlayerId(career, 'KBO-AMA');
+    if (usedPermIds.has(permId)) continue;
+    const tuple = `${c.name}|${c.birthYear ?? season - c.age}|${c.school}`;
+    if (usedTuples.has(tuple)) continue;
+    usedPermIds.add(permId);
+    usedTuples.add(tuple);
+    merged.push({
+      ...c,
+      id: nextId++,
+      permanentId: permId,
+      birthYear: c.birthYear ?? season - c.age,
+    });
+  }
+
   // 2) Eligible HS 3학년 / College 4학년 (+ Early Draft 2학년) NOT signed abroad
   // 주의: season은 차기 입단 연도(예: 2028)일 수 있으므로 대학 3학년(draftEligibleSeason === career.season + 1)이 조기 편입되지 않도록
   //       고교 3학년 / 대학 4학년(또는 얼리드래프트 대상 / 현재 개최 연도 기준 자격자)만 엄격 선별

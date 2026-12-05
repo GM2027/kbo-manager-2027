@@ -3060,19 +3060,23 @@ export function runSpringCamp(
     const isInvited = invitedSet.has(p.id);
     if (p.rosterTier !== '1군' && !isInvited) continue;
 
+    const isTwoWayProspect = Boolean(p.isTwoWay && p.age <= 27 && p.ability < p.potential);
     if (intensity === '고강도') {
       p.fatigue = Math.min(35, p.fatigue + loc.fatigueDelta + 6);
-      if (p.age <= 25 && p.ability < p.potential && rng.next() < 0.22 + loc.growthBonus * 0.06) {
+      const campChance = (isTwoWayProspect ? 0.44 : 0.22) + loc.growthBonus * 0.06;
+      if ((p.age <= 25 || isTwoWayProspect) && p.ability < p.potential && rng.next() < campChance) {
+        const headroom = p.potential - p.ability;
+        const campGain = isTwoWayProspect && headroom >= 6 && rng.next() < 0.45 ? 2 : 1;
         evolvePlayerOotpSubRatingsInPlace({
           player: p,
           season: next.season,
           date: `${next.season}-02-20`,
-          ovrDelta: 1,
+          ovrDelta: campGain,
           potDelta: 0,
-          reason: `스프링캠프 특훈 (${loc.id})`,
+          reason: isTwoWayProspect ? `스프링캠프 투타겸업 집중특훈 (${loc.id})` : `스프링캠프 특훈 (${loc.id})`,
           rng,
         });
-        standoutNames.push(`${p.name}(OVR+1)`);
+        standoutNames.push(`${p.name}(OVR+${campGain})`);
       }
       p.form = Math.min(4, p.form + (rng.next() < 0.6 ? 1 : 0));
     } else if (intensity === '컨디션중심') {
@@ -3081,14 +3085,14 @@ export function runSpringCamp(
     } else {
       p.fatigue = Math.min(22, p.fatigue + Math.round(loc.fatigueDelta * 0.5));
       p.form = Math.min(4, p.form + (rng.next() < 0.65 ? 1 : 0));
-      if (isInvited && p.ability < p.potential && rng.next() < 0.25) {
+      if ((isInvited || isTwoWayProspect) && p.ability < p.potential && rng.next() < (isTwoWayProspect ? 0.45 : 0.25)) {
         evolvePlayerOotpSubRatingsInPlace({
           player: p,
           season: next.season,
           date: `${next.season}-02-20`,
           ovrDelta: 1,
           potDelta: 0,
-          reason: `스프링캠프 초청 성장 (${loc.id})`,
+          reason: isTwoWayProspect ? `스프링캠프 투타겸업 성장 (${loc.id})` : `스프링캠프 초청 성장 (${loc.id})`,
           rng,
         });
         standoutNames.push(`${p.name}(OVR+1)`);

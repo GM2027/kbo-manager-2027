@@ -1763,13 +1763,26 @@ export function evolvePlayerOotpSubRatingsInPlace(params: {
     alignOotpPitcherToTarget(o.pitching, isStarter, targetOvr, targetPot);
   }
 
-  // 투타겸업(Two-Way) 선수는 현재 운용 역할뿐 아니라 반대쪽 역할 세부능력치도 함께 성장/노쇠화 연동
+  // 투타겸업(Two-Way) 선수는 현재 운용 역할뿐 아니라 반대쪽 역할 세부능력치(구종·구속·체력 / 주력·수비 포함)도 함께 성장/노쇠화 연동
   if (p.isTwoWay) {
     if (p.role === '투수' && o.batting) {
       const altPos: Position =
         p.twoWaySecondaryPosition && !['SP', 'RP', 'CL'].includes(p.twoWaySecondaryPosition)
           ? p.twoWaySecondaryPosition
           : 'RF';
+      if (ovrDelta > 0 && p.age <= 27) {
+        if (rng.next() < 0.5) {
+          o.baserunning.speed = rInt(o.baserunning.speed + 1, 20, 99);
+          o.baserunning.baserunning = rInt(o.baserunning.baserunning + 1, 20, 99);
+        }
+        if (['LF', 'CF', 'RF'].includes(altPos) && rng.next() < 0.65) {
+          o.defense.outfieldRange = rInt(o.defense.outfieldRange + 1, 20, 99);
+          o.defense.outfieldError = rInt(o.defense.outfieldError + 1, 20, 99);
+        } else if (altPos !== 'DH' && rng.next() < 0.65) {
+          o.defense.infieldRange = rInt(o.defense.infieldRange + 1, 20, 99);
+          o.defense.infieldError = rInt(o.defense.infieldError + 1, 20, 99);
+        }
+      }
       alignOotpBatterToTarget(
         o.batting,
         o.defense,
@@ -1780,6 +1793,26 @@ export function evolvePlayerOotpSubRatingsInPlace(params: {
         getPositionProficiency(p, altPos)
       );
     } else if (p.role === '타자' && o.pitching) {
+      if (ovrDelta > 0) {
+        const pt = o.pitching;
+        if (pt.pitches.length > 0) {
+          const targetPitch = pt.pitches[rng.int(0, pt.pitches.length - 1)];
+          if (targetPitch.cur < targetPitch.pot) {
+            targetPitch.cur = rInt(
+              Math.min(targetPitch.pot, targetPitch.cur + Math.max(1, ovrDelta)),
+              25,
+              targetPitch.pot
+            );
+          }
+        }
+        if (p.age <= 26 && pt.stamina < 88 && rng.next() < 0.55) {
+          pt.stamina = rInt(pt.stamina + 1, 30, 96);
+        }
+        if (p.age <= 26 && rng.next() < 0.45) {
+          pt.avgVelocityKmh = Number(clamp(pt.avgVelocityKmh + 0.3, 128, 158).toFixed(1));
+          pt.maxVelocityKmh = Number(Math.min(162, Math.max(pt.avgVelocityKmh + 2.5, pt.maxVelocityKmh + 0.3)).toFixed(1));
+        }
+      }
       alignOotpPitcherToTarget(o.pitching, true, targetOvr, targetPot);
     }
   }

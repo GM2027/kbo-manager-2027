@@ -206,10 +206,17 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
     .filter(
       (c) =>
         !c.draftedBy &&
-        (roleFilter === '전체' || c.role === roleFilter) &&
+        (roleFilter === '전체' || c.isTwoWay || c.role === roleFilter) &&
         (originFilter === '전체' || c.originType === originFilter)
     )
-    .sort((a, b) => b.potential * 0.65 + b.ability - (a.potential * 0.65 + a.ability));
+    .sort(
+      (a, b) =>
+        b.potential * 0.65 +
+        b.ability +
+        (b.isTwoWay ? 10 : 0) -
+        (a.potential * 0.65 + a.ability + (a.isTwoWay ? 10 : 0))
+    );
+  const rareTwoWayInPool = ds.candidates.filter((c) => c.isTwoWay);
 
   const myDraftPicks = ds.picks.filter((p) => p.teamId === career.playerTeamId);
   const recentPicks = [...ds.picks].slice(-12).reverse();
@@ -1152,7 +1159,16 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                           추천 #{idx + 1}
                         </span>
                         <span className="text-xs font-extrabold truncate">{c.name}</span>
-                        <span className="text-[11px] font-mono-stats text-slate-500">{c.position}</span>
+                        {c.isTwoWay && (
+                          <span className="px-1.5 py-0.5 rounded bg-violet-600 text-white text-[10px] font-extrabold shrink-0">
+                            투타겸업
+                          </span>
+                        )}
+                        <span className="text-[11px] font-mono-stats text-slate-500">
+                          {c.isTwoWay && c.twoWaySecondaryPosition
+                            ? `${c.position}/${c.twoWaySecondaryPosition}`
+                            : c.position}
+                        </span>
                       </div>
                       <span
                         className={`px-1.5 py-0.5 rounded border text-[10px] font-extrabold font-mono-stats ${GRADE_STYLE[grade]}`}
@@ -1190,6 +1206,29 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* Rare Two-Way Prospect Alert Banner */}
+      {rareTwoWayInPool.length > 0 && (
+        <div className="p-3 rounded-md border border-violet-500/50 bg-gradient-to-r from-violet-500/15 via-fuchsia-500/10 to-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 font-extrabold text-violet-800 dark:text-violet-200">
+            <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0" />
+            <span>
+              극희귀 투타겸업(이도류) 신인 등장! —{' '}
+              {rareTwoWayInPool
+                .map(
+                  (tw) =>
+                    `${tw.name} (${tw.school} · ${tw.position}/${tw.twoWaySecondaryPosition ?? 'RF'}${
+                      tw.draftedBy ? ` · ${KBO_TEAMS[tw.draftedBy].shortName} 지명 완료` : ' · 지명 가능'
+                    })`
+                )
+                .join(', ')}
+            </span>
+          </div>
+          <span className="text-[11px] font-bold text-violet-700 dark:text-violet-300">
+            세대 초월 희귀 확률 유망주
+          </span>
         </div>
       )}
 
@@ -1281,6 +1320,11 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                         <td className="py-1.5 px-3">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-semibold">{c.name}</span>
+                            {c.isTwoWay && (
+                              <span className="px-1.5 py-0.5 rounded bg-violet-600 text-white text-[10px] font-extrabold">
+                                투타겸업
+                              </span>
+                            )}
                             {c.topProspectBadge && (
                               <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/50 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold">
                                 {c.topProspectBadge}
@@ -1330,7 +1374,11 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                           </span>{' '}
                           · {c.originType} · {c.school}
                         </td>
-                        <td className="py-1.5 px-2 font-mono-stats">{c.position}</td>
+                        <td className="py-1.5 px-2 font-mono-stats">
+                          {c.isTwoWay && c.twoWaySecondaryPosition
+                            ? `${c.position}/${c.twoWaySecondaryPosition}`
+                            : c.position}
+                        </td>
                         <td className="py-1.5 px-2 text-right font-mono-stats font-semibold">
                           <div>
                             {dispAb}/{dispPot}

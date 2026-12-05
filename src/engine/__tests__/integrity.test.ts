@@ -36,7 +36,7 @@ import {
   formatIP,
 } from '../stats';
 import { getTeamSponsorChoices, TEAM_STARTING_CASH_BILLION } from '../../data/financesData';
-import { getRecommendedDraftCandidates } from '../../data/draftPool';
+import { DRAFT_TWO_WAY_CLASS_PROBABILITY, getRecommendedDraftCandidates } from '../../data/draftPool';
 import {
   FUTURES_NORTH_TEAMS,
   FUTURES_SOUTH_TEAMS,
@@ -7504,6 +7504,126 @@ function runAllTests() {
       afterSponsor.finances.cashBalanceBillion,
       24.0,
       'Cash must be 2.0 + 28.0 (sponsor) - 6.0 (auto-settled obligation) = 24.0'
+    );
+  }
+
+  // 89. Two-Way Player Accelerated Growth + Ultra-Rare Two-Way Rookie Draft Prospects
+  {
+    // (1) 신인 드래프트 극희귀 투타겸업(이도류) 등장 확률 검증 (500기수 표본)
+    let classesWithTwoWay = 0;
+    let firstTwoWaySeed: number | null = null;
+    for (let s = 1; s <= 500; s++) {
+      const pool = generate150DraftCandidates(s * 97 + 13, false, 2029);
+      const tws = pool.filter((c) => c.isTwoWay);
+      assert.ok(tws.length <= 1, `Single draft class must have at most 1 two-way prospect (seed ${s} got ${tws.length})`);
+      if (tws.length === 1) {
+        classesWithTwoWay += 1;
+        if (firstTwoWaySeed === null) firstTwoWaySeed = s * 97 + 13;
+        const tw = tws[0];
+        assert.equal(tw.position, 'SP');
+        assert.ok(Boolean(tw.twoWaySecondaryPosition), 'Two-way draft candidate must have secondary position');
+        assert.equal(tw.scoutGrade, 'S');
+        assert.ok(tw.potential >= 91, `Rare two-way draft candidate potential must be >= 91 (got ${tw.potential})`);
+      }
+    }
+    const observedRate = classesWithTwoWay / 500;
+    assert.ok(
+      observedRate >= 0.02 && observedRate <= 0.12,
+      `Two-way draft class rate must be ultra-rare around ${DRAFT_TWO_WAY_CLASS_PROBABILITY} (got ${(observedRate * 100).toFixed(2)}%)`
+    );
+    assert.ok(firstTwoWaySeed !== null, 'Must find at least one two-way draft seed in 500 classes');
+
+    // (2) 보존 마스터(includeConfirmedHanwha=true) 드래프트 풀은 기존 불변 유지
+    const masterPool = generate150DraftCandidates(firstTwoWaySeed!, true, 2026);
+    assert.equal(
+      masterPool.filter((c) => c.isTwoWay).length,
+      0,
+      'Confirmed Hanwha master draft pool must never inject virtual two-way candidates'
+    );
+
+    // (3) 투타겸업 드래프트 유망주 지명 시 실제 isTwoWay/AUTO_DUAL/양면 OOTP 능력치 선수로 생성 + integrate 보존 검증
+    const twDraftCareer = createNewCareer({ teamId: 'LG', gmName: '이도류지명', seed: 89001 });
+    twDraftCareer.phase = 'INTRO';
+    const rarePool = generate150DraftCandidates(firstTwoWaySeed!, false, 2029);
+    const mergedPool = integrateAmateurAndOverseasIntoDraftCandidates(twDraftCareer, rarePool, 2029);
+    const rareCand = mergedPool.find((c) => c.isTwoWay);
+    assert.ok(rareCand, 'integrateAmateurAndOverseasIntoDraftCandidates must preserve rare two-way candidate');
+    twDraftCareer.draftState.season = 2029;
+    twDraftCareer.draftState.completed = false;
+    twDraftCareer.draftState.currentRound = 1;
+    twDraftCareer.draftState.currentPickInRound = 1;
+    twDraftCareer.draftState.draftOrder = ['LG', ...TEAM_IDS.filter((t) => t !== 'LG')];
+    twDraftCareer.draftState.candidates = mergedPool;
+    twDraftCareer.draftState.picks = [];
+    const recs = getRecommendedDraftCandidates(twDraftCareer.draftState, [], 3);
+    assert.ok(
+      recs.some((r) => r.candidate.id === rareCand!.id),
+      'Scout recommendations must highlight rare two-way prospect in TOP 3'
+    );
+    const pickedTwCareer = pickDraftCandidateForUser(twDraftCareer, rareCand!.id).nextCareer;
+    const draftedTwPlayer = Object.values(pickedTwCareer.players).find(
+      (p) => p.name === rareCand!.name && p.teamId === 'LG'
+    );
+    assert.ok(draftedTwPlayer, 'Drafted two-way rookie must be added to club roster');
+    assert.equal(draftedTwPlayer!.isTwoWay, true);
+    assert.equal(draftedTwPlayer!.twoWayMode, 'AUTO_DUAL');
+    assert.ok(Boolean(draftedTwPlayer!.twoWaySecondaryPosition));
+    assert.ok(
+      Boolean(draftedTwPlayer!.ootpRatings?.batting) && Boolean(draftedTwPlayer!.ootpRatings?.pitching),
+      'Drafted two-way rookie must initialize BOTH batting and pitching OOTP sub-ratings'
+    );
+
+    // (4) 투타겸업 선수 보조역할(twoWayAltStats) 활약 시 비시즌 고속성장 반영 및 1군 벤치 정체 오판 방지
+    let totalTwGain = 0;
+    const trials = 12;
+    for (let i = 0; i < trials; i++) {
+      const gCareer = createNewCareer({ teamId: 'KIA', gmName: '이도류성장', seed: 89100 + i });
+      const tw = Object.values(gCareer.players).find(
+        (p) => p.teamId === 'KIA' && p.category === '국내' && p.role === '투수'
+      )!;
+      tw.isTwoWay = true;
+      tw.twoWayMode = 'AUTO_DUAL';
+      tw.twoWaySecondaryPosition = 'RF';
+      tw.rosterTier = '1군';
+      tw.age = 20;
+      tw.birthYear = 2007;
+      tw.birthDate = '2007-05-01';
+      tw.ability = 58;
+      tw.potential = 93;
+      tw.ootpRatings = undefined;
+      tw.trainingFocus = '타격';
+      // 주 역할(투수)은 0이닝이지만 보조 역할(타자)로 1군에서 맹활약한 케이스
+      tw.stats = { G: 0, GS: 0, W: 0, L: 0, SV: 0, HLD: 0, outs: 0, R: 0, ER: 0, H: 0, BB: 0, SO: 0, HR: 0, PC: 0 };
+      tw.twoWayAltStats = {
+        G: 90,
+        PA: 360,
+        AB: 320,
+        H: 102,
+        B2: 22,
+        B3: 2,
+        HR: 16,
+        BB: 35,
+        HBP: 3,
+        SF: 2,
+        SO: 64,
+        R: 55,
+        RBI: 62,
+        SB: 8,
+        TB: 176,
+      };
+      gCareer.gamesPlayed = 144;
+      const beforeOvr = tw.ability;
+      const nextG = advanceToNextSeason(gCareer).nextCareer;
+      const afterTw = nextG.players[tw.id];
+      totalTwGain += afterTw.ability - beforeOvr;
+      assert.ok(
+        afterTw.potential >= 93,
+        `Active two-way player via twoWayAltStats must NEVER lose potential to bench stagnation (got ${afterTw.potential})`
+      );
+    }
+    assert.ok(
+      totalTwGain / trials >= 1.5,
+      `Young two-way prospect average offseason OVR gain should be accelerated (>= 1.5/yr, got ${(totalTwGain / trials).toFixed(2)})`
     );
   }
 

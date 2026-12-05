@@ -2834,7 +2834,12 @@ function addDraftedCandidateToCareer(
     },
     role: cand.role,
     position: cand.position,
-    pitchRole: cand.role === '투수' ? (cand.position === 'SP' ? '선발' : '중간') : undefined,
+    pitchRole: cand.role === '투수' || cand.isTwoWay ? (cand.position === 'SP' || cand.isTwoWay ? '선발' : '중간') : undefined,
+    isTwoWay: cand.isTwoWay ? true : undefined,
+    twoWayMode: cand.isTwoWay ? 'AUTO_DUAL' : undefined,
+    twoWaySecondaryPosition: cand.isTwoWay
+      ? cand.twoWaySecondaryPosition ?? (cand.role === '투수' ? 'RF' : 'SP')
+      : undefined,
     age: candResolvedAge,
     ability: cand.ability,
     potential: cand.potential,
@@ -2979,22 +2984,28 @@ function addDraftedCandidateToCareer(
     { pushNewsAlert: false }
   );
 
-  // 1라운더 특별 구단 효과 (팬 기대감 · 구단 인기도 상승 · 특보 발행)
-  if (isFirstRounder) {
+  // 1라운더 및 초희귀 투타겸업 신인 특별 구단 효과 (팬 기대감 · 구단 인기도 상승 · 특보 발행)
+  if (isFirstRounder || cand.isTwoWay) {
     const tState = next.teams[teamId];
     if (tState) {
-      tState.fanSentiment = Math.min(100, (tState.fanSentiment ?? 65) + 2);
-      tState.popularity = Math.min(100, tState.popularity + 1);
+      tState.fanSentiment = Math.min(100, (tState.fanSentiment ?? 65) + (cand.isTwoWay ? 4 : 2));
+      tState.popularity = Math.min(100, tState.popularity + (cand.isTwoWay ? 3 : 1));
       if (teamId === next.playerTeamId) {
-        tState.fanSentimentReason = `1라운더 특급 신인 ${cand.name}(${cand.school}) 지명으로 팬 기대감 고조`;
+        tState.fanSentimentReason = cand.isTwoWay
+          ? `극희귀 투타겸업(이도류) 신인 ${cand.name}(${cand.school}) 지명으로 구단 팬덤 열광`
+          : `1라운더 특급 신인 ${cand.name}(${cand.school}) 지명으로 팬 기대감 고조`;
       }
     }
-    if (teamId === next.playerTeamId || pickInRound === 1) {
+    if (cand.isTwoWay || teamId === next.playerTeamId || pickInRound === 1) {
       pushNews(next, {
         date: `${ds.season}-09-15`,
         category: '이적·계약',
-        headline: `[1라운더 탄생] ${KBO_TEAMS[teamId].shortName}, ${notation} ${cand.school} ${cand.name}(${cand.position}) 지명!`,
-        body: `${KBO_TEAMS[teamId].name}이 ${ds.season} KBO 신인 드래프트 1라운드 전체 ${overallPick}순위로 ${cand.school} 출신 ${cand.name}(능력 ${cand.ability} / 잠재 ${cand.potential} · 계약금 ${cand.signingBonusBillion}억 원)을 호명했습니다.`,
+        headline: cand.isTwoWay
+          ? `[역대급 투타겸업 지명] ${KBO_TEAMS[teamId].shortName}, ${notation} 초희귀 이도류 ${cand.school} ${cand.name}(${cand.position}/${cand.twoWaySecondaryPosition ?? 'RF'}) 지명!`
+          : `[1라운더 탄생] ${KBO_TEAMS[teamId].shortName}, ${notation} ${cand.school} ${cand.name}(${cand.position}) 지명!`,
+        body: cand.isTwoWay
+          ? `${KBO_TEAMS[teamId].name}이 ${ds.season} KBO 신인 드래프트 ${round}라운드 전체 ${overallPick}순위로 극히 희귀한 투타겸업(이도류) 유망주 ${cand.school} 출신 ${cand.name}(${cand.position}/${cand.twoWaySecondaryPosition ?? 'RF'} · 능력 ${cand.ability} / 잠재 ${cand.potential} · 계약금 ${cand.signingBonusBillion}억 원)을 지명했습니다.`
+          : `${KBO_TEAMS[teamId].name}이 ${ds.season} KBO 신인 드래프트 1라운드 전체 ${overallPick}순위로 ${cand.school} 출신 ${cand.name}(능력 ${cand.ability} / 잠재 ${cand.potential} · 계약금 ${cand.signingBonusBillion}억 원)을 호명했습니다.`,
         teamId,
         isHighlight: true,
       });
@@ -3030,8 +3041,8 @@ function finalizeDraftIfDoneInPlace(next: CareerSave): void {
         summary: `${ds.season} 신인 드래프트 11라운드(${ds.picks.length}픽) 완료 · ${next.playerTeamId} ${myPicks.length}명 지명`,
         detail:
           (next.phase === 'REGULAR_SEASON' || next.phase === 'POSTSEASON') && ds.season > next.season
-            ? `지명 신인은 ${next.season}시즌 종료(오프시즌 진입) 후 구단 2군에 정식 합류합니다 · 계약금 합계 ${bonusSum.toFixed(1)}억 원`
-            : `지명 신인 계약금 합계 ${bonusSum.toFixed(1)}억 원 미지급 기장`,
+            ? `지명 신인은 ${next.season}시즌 종료(오프시즌 진입) 후 구단 2군에 정식 합류합니다 · 계약금 합계 ${bonusSum.toFixed(1)}억 원 자동 정산`
+            : `지명 신인 계약금 합계 ${bonusSum.toFixed(1)}억 원 자동 정산 완료`,
       });
     }
   }
@@ -3051,10 +3062,13 @@ function advanceDraftPointer(ds: CareerSave['draftState']): void {
 }
 
 function selectAiDraftCandidate(ds: CareerSave['draftState'], rng: SeededRng) {
+  const score = (c: (typeof ds.candidates)[number]) =>
+    c.potential * 0.65 + c.ability + (c.isTwoWay ? 10 : 0);
   const available = ds.candidates
     .filter((c) => !c.draftedBy)
-    .sort((a, b) => b.potential * 0.65 + b.ability - (a.potential * 0.65 + a.ability));
+    .sort((a, b) => score(b) - score(a));
   if (available.length === 0) return null;
+  if (available[0].isTwoWay && rng.next() < 0.85) return available[0];
   const pickIdx = Math.min(available.length - 1, rng.int(0, Math.min(3, available.length - 1)));
   return available[pickIdx];
 }
@@ -5942,17 +5956,78 @@ export function advanceToNextSeason(
       continue;
     }
 
+    // 비시즌 유망주 성장 현실화용 시즌 실전 출전·성적 스냅샷 (commitSeasonStatsToCareer가 twoWayAltStats를 비우기 전 먼저 캡처!)
+    const preCommitTwoWayAltStats = p.twoWayAltStats;
+
     // #6: Permanently commit finished season stats into careerStats & historicalSeasons BEFORE wiping stats
     ensurePlayerRichMetadata(p);
     commitSeasonStatsToCareer(p, finishedSeasonNum);
 
-    // 비시즌 유망주 성장 현실화용 시즌 실전 출전·성적 스냅샷 (통계 초기화 전 캡처)
     let hadMeaningful1st = false;
     let strong1stPerf = false;
     let poor1stPerf = false;
     let hadMeaningful2nd = false;
     let strong2ndPerf = false;
-    if (p.role === '타자') {
+    const isTwoWayGrowth = Boolean(p.isTwoWay);
+    if (isTwoWayGrowth) {
+      const bSrc =
+        p.role === '타자'
+          ? (p.stats as BatterStats)
+          : preCommitTwoWayAltStats && 'AB' in preCommitTwoWayAltStats
+            ? (preCommitTwoWayAltStats as BatterStats)
+            : null;
+      const pSrc =
+        p.role === '투수'
+          ? (p.stats as PitcherStats)
+          : preCommitTwoWayAltStats && 'outs' in preCommitTwoWayAltStats
+            ? (preCommitTwoWayAltStats as PitcherStats)
+            : null;
+      const bPa = bSrc?.PA ?? 0;
+      const bOps = bSrc ? calcOPS(bSrc) : null;
+      const pOuts = pSrc?.outs ?? 0;
+      const pEra = pSrc ? calcERA(pSrc.ER, pOuts) : null;
+
+      if (bOps !== null && bPa >= 60) {
+        const sScore = Math.max(45, Math.min(98, Math.round(60 + (bOps - 0.65) * 85)));
+        p.recent3YrScore = Math.round(((p.recent3YrScore ?? p.ability) * 2 + sScore) / 3);
+      }
+      if (pEra !== null && pOuts >= 45) {
+        const sScore = Math.max(45, Math.min(98, Math.round(92 - (pEra - 2.2) * 11)));
+        p.recent3YrScore = Math.round(((p.recent3YrScore ?? p.ability) * 2 + sScore) / 3);
+      }
+      const hadBat1st = bPa >= 45;
+      const hadPit1st = pOuts >= 36;
+      const strongBat1st = hadBat1st && bOps !== null && bOps >= 0.74;
+      const strongPit1st = hadPit1st && pEra !== null && pEra <= 3.95;
+      const poorBat1st = bPa >= 65 && bOps !== null && bOps < 0.60;
+      const poorPit1st = pOuts >= 54 && pEra !== null && pEra > 5.6;
+
+      hadMeaningful1st = hadBat1st || hadPit1st;
+      strong1stPerf = strongBat1st || strongPit1st;
+      poor1stPerf =
+        hadMeaningful1st &&
+        (!hadBat1st || poorBat1st) &&
+        (!hadPit1st || poorPit1st);
+
+      const fs = p.futuresStats;
+      if (fs && (fs.G >= 12 || fs.AB >= 40 || fs.outs >= 36)) {
+        hadMeaningful2nd = true;
+        let fStrong = false;
+        if (fs.AB >= 40) {
+          const fBb = fs.BB ?? Math.round(fs.AB * 0.09);
+          const fPa = Math.max(1, fs.PA ?? fs.AB + fBb);
+          const fOps =
+            (fs.H + fBb) / fPa +
+            (fs.H + (fs.B2 ?? 0) + (fs.B3 ?? 0) * 2 + fs.HR * 3) / Math.max(1, fs.AB);
+          if (fOps >= 0.76) fStrong = true;
+        }
+        if (fs.outs >= 36) {
+          const fEra = calcERA(fs.ER, fs.outs);
+          if (fEra !== null && fEra <= 3.6) fStrong = true;
+        }
+        strong2ndPerf = fStrong;
+      }
+    } else if (p.role === '타자') {
       const b = p.stats as BatterStats;
       const pa = b.PA ?? 0;
       const ops = calcOPS(b);
@@ -6045,15 +6120,20 @@ export function advanceToNextSeason(
     // #1 & #8 + 선수별 성장 속도·출전 기회·실제 성적·훈련 태도·코칭 기반 현실적 비시즌 유망주 성장
     const injHist = p.injuryHistoryCount ?? 0;
     const curve = p.growthCurveProfile ?? '표준';
-    const growthMaxAge = curve === '대기만성' ? 28 : curve === '조기개화' ? 23 : 26;
+    const baseGrowthMaxAge = curve === '대기만성' ? 28 : curve === '조기개화' ? 23 : 26;
+    const growthMaxAge = isTwoWayGrowth ? Math.max(baseGrowthMaxAge, 28) : baseGrowthMaxAge;
     const headroom = Math.max(0, p.potential - p.ability);
     const workEthic = p.ootpRatings?.personality.workEthic ?? 62;
     const staff = next.coaches?.[p.teamId] ?? [];
-    const roleCoach = staff.find((c) => c.role === (p.role === '타자' ? '타격코치' : '투수코치'));
-    const coachDev =
-      p.role === '타자'
-        ? (roleCoach?.subRatings?.slumpCare ?? roleCoach?.developmentRating ?? roleCoach?.ability ?? 74)
-        : (roleCoach?.subRatings?.development ?? roleCoach?.developmentRating ?? roleCoach?.ability ?? 74);
+    const hitCoach = staff.find((c) => c.role === '타격코치');
+    const pitchCoach = staff.find((c) => c.role === '투수코치');
+    const hitCoachDev = hitCoach?.subRatings?.slumpCare ?? hitCoach?.developmentRating ?? hitCoach?.ability ?? 74;
+    const pitchCoachDev = pitchCoach?.subRatings?.development ?? pitchCoach?.developmentRating ?? pitchCoach?.ability ?? 74;
+    const coachDev = isTwoWayGrowth
+      ? Math.max(hitCoachDev, pitchCoachDev)
+      : p.role === '타자'
+        ? hitCoachDev
+        : pitchCoachDev;
 
     let baseGrowthProb =
       curve === '조기개화'
@@ -6071,29 +6151,34 @@ export function advanceToNextSeason(
     // 실전 출전 기회·성적·훈련·코칭 반영 (1군 벤치 방치는 성장 둔화, 실전 활약은 꾸준한 점진 성장)
     if (hadMeaningful1st) baseGrowthProb += strong1stPerf ? 0.18 : 0.08;
     else if (hadMeaningful2nd) baseGrowthProb += strong2ndPerf ? 0.12 : 0.05;
-    else if (isBenchStagnant) baseGrowthProb *= 0.42;
+    else if (isBenchStagnant) baseGrowthProb *= isTwoWayGrowth ? 0.72 : 0.42;
 
     if (poor1stPerf) baseGrowthProb -= 0.14;
-    if (p.trainingFocus) baseGrowthProb += 0.04;
+    if (p.trainingFocus) baseGrowthProb += isTwoWayGrowth ? 0.08 : 0.04;
+    if (isTwoWayGrowth) baseGrowthProb += 0.22;
     baseGrowthProb += (workEthic - 60) * 0.0035 + (coachDev - 74) * 0.0035;
-    baseGrowthProb = Math.max(0.06, Math.min(0.72, baseGrowthProb));
+    baseGrowthProb = Math.max(0.06, Math.min(isTwoWayGrowth ? 0.90 : 0.72, baseGrowthProb));
 
-    // OVR 78+ 최상위 구간 인플레이션 방지: 고구간일수록 비시즌 자연 상승 확률 엄격 축소
+    // OVR 78+ 최상위 구간 인플레이션 방지: 고구간일수록 비시즌 자연 상승 확률 엄격 축소 (투타겸업 유망주는 완만 적용)
     const growthProb =
       p.ability >= 85
-        ? baseGrowthProb * 0.08
+        ? baseGrowthProb * (isTwoWayGrowth ? 0.25 : 0.08)
         : p.ability >= 82
-          ? baseGrowthProb * 0.18
+          ? baseGrowthProb * (isTwoWayGrowth ? 0.48 : 0.18)
           : p.ability >= 80
-            ? baseGrowthProb * 0.32
+            ? baseGrowthProb * (isTwoWayGrowth ? 0.68 : 0.32)
             : p.ability >= 78
-              ? baseGrowthProb * 0.55
+              ? baseGrowthProb * (isTwoWayGrowth ? 0.82 : 0.55)
               : baseGrowthProb;
     const agingOffset = curve === '철강왕' ? 2 : curve === '대기만성' ? 1 : curve === '조기개화' ? -1 : 0;
 
     if (p.age <= growthMaxAge && headroom >= 2 && rng.next() < growthProb) {
       let gain = 1;
-      if (
+      if (isTwoWayGrowth && headroom >= 6 && (hadMeaningful1st || hadMeaningful2nd)) {
+        gain = p.ability < 72 && rng.next() < 0.55 ? 3 : 2;
+      } else if (isTwoWayGrowth && headroom >= 4 && rng.next() < 0.65) {
+        gain = 2;
+      } else if (
         p.ability < 66 &&
         headroom >= 10 &&
         (strong1stPerf || strong2ndPerf) &&
@@ -6124,7 +6209,9 @@ export function advanceToNextSeason(
         date: `${nextSeasonNum}-02-15`,
         ovrDelta: gain,
         potDelta: 0,
-        reason: `비시즌 유망주 성장(${curve} · ${expLabel})`,
+        reason: isTwoWayGrowth
+          ? `비시즌 투타겸업 고속성장(${curve} · ${expLabel})`
+          : `비시즌 유망주 성장(${curve} · ${expLabel})`,
         rng,
       });
       p.potentialTrend = gain >= 2 ? '급상승' : p.potentialTrend;

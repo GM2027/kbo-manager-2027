@@ -1901,6 +1901,10 @@ export interface DraftCandidate {
   invitedToDraftCeremony?: boolean;
   /** 고교 최대어 / 대학 최대어 칭호 */
   topProspectBadge?: '고교 최대어' | '대학 최대어';
+  /** 극히 희귀한 확률로 등장하는 투타겸업(이도류) 신인 여부 */
+  isTwoWay?: boolean;
+  /** 투타겸업 신인의 보조 포지션 (예: SP + RF/CF/1B/3B/DH) */
+  twoWaySecondaryPosition?: Position;
 }
 
 export interface DraftPickProvenance {

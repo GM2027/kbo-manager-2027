@@ -4,6 +4,9 @@ import { SeededRng } from '../engine/rng';
 import { DraftCandidate, DraftState, Position, TeamId } from '../types/kbo';
 import { DRAFT_ORDER_2026, INITIAL_VIRTUAL_DRAFT_ORDER_2028 } from './kboTeams';
 
+/** 신인 드래프트 기수당 극희귀 투타겸업(이도류) 신인 등장 확률 (6% — 평균 약 16~17시즌당 1명, 기수당 최대 1명) */
+export const DRAFT_TWO_WAY_CLASS_PROBABILITY = 0.06;
+
 export interface ConfirmedHanwhaRookieRaw {
   pickNotation: string;
   round: number;
@@ -460,6 +463,46 @@ export function generate150DraftCandidates(
     });
   }
 
+  // 극희귀 확률(6%/기수, 기수당 최대 1명)로 세대 초월 투타겸업(이도류) 신인 1명 등장
+  // (보존 마스터 2026 한화 고정 드래프트 풀에는 절대 개입하지 않으며, 독립 RNG를 사용해 기존 풀 결정론성 유지)
+  if (!includeConfirmedHanwha && candidates.length >= 8) {
+    const twoWayRng = new SeededRng(
+      ((seed * 2654435761) ^ (draftSeason * 1013904223) ^ 0x9e3779b9) >>> 0
+    );
+    if (twoWayRng.next() < DRAFT_TWO_WAY_CLASS_PROBABILITY) {
+      const targetIdx = twoWayRng.int(0, Math.min(7, candidates.length - 1));
+      const c = candidates[targetIdx];
+      const secondaryPool: Position[] = ['RF', 'CF', '1B', '3B', 'DH'];
+      const secondaryPos = secondaryPool[twoWayRng.int(0, secondaryPool.length - 1)];
+      const twAbility = Math.max(56, Math.min(63, Math.max(c.ability + 3, 56 + twoWayRng.int(0, 6))));
+      const twPotential = Math.max(91, Math.min(96, Math.max(c.potential + 3, 91 + twoWayRng.int(0, 5))));
+      const twErr = twoWayRng.int(-2, 2);
+      const twEra = (1.65 + twoWayRng.next() * 0.85).toFixed(2);
+      const twIp = twoWayRng.int(48, 76);
+      const twVelo = twoWayRng.int(150, 156);
+      const twAvg = twoWayRng.int(345, 415);
+      const twHr = twoWayRng.int(6, 13);
+      const twOps = (0.98 + twoWayRng.next() * 0.18).toFixed(3);
+
+      c.role = '투수';
+      c.position = 'SP';
+      c.isTwoWay = true;
+      c.twoWaySecondaryPosition = secondaryPos;
+      c.ability = twAbility;
+      c.potential = twPotential;
+      c.scoutedAbility = Math.max(52, Math.min(68, twAbility + twErr));
+      c.scoutedPotential = Math.max(88, Math.min(97, twPotential + twoWayRng.int(-2, 2)));
+      c.scoutAccuracy = '보통';
+      c.scoutGrade = 'S';
+      c.scoutTag = '세대 초월 투타겸업';
+      c.hiddenTrait = '성장 가속형';
+      c.signingBonusBillion = Number(
+        Math.max(c.signingBonusBillion, 4.3 + twoWayRng.next() * 1.2).toFixed(1)
+      );
+      c.amateurSummary = `[극희귀 투타겸업] 투구 ERA ${twEra} ${twIp}IP 최고 ${twVelo}km/h · 타격 AVG .${twAvg} ${twHr}HR OPS ${twOps} (SP/${secondaryPos})`;
+    }
+  }
+
   return candidates;
 }
 
@@ -494,7 +537,10 @@ export function getRecommendedDraftCandidates(
     let needBonus = 0;
     let reason = `최상위 종합 가치 (${c.scoutGrade ?? 'A'}급 · 잠재 ${c.potential})`;
 
-    if (c.position === 'SP' && spCount < 3) {
+    if (c.isTwoWay) {
+      needBonus += 9.5;
+      reason = `극희귀 투타겸업(이도류) 특급 유망주 · SP/${c.twoWaySecondaryPosition ?? 'RF'} (잠재 ${c.potential})`;
+    } else if (c.position === 'SP' && spCount < 3) {
       needBonus += 4.2;
       reason = `젊은 선발진 보강 추천 · ${c.originType} ${c.age}세 (잠재 ${c.potential})`;
     } else if (c.position === 'C' && catcherAvg < 76) {
