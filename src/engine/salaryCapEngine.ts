@@ -577,9 +577,187 @@ export function migrateAndValidateCareerSave(
       target.finances.usdUnpaid = 0;
       migrated = true;
     }
+    if (target.finances.cashBalanceBillion !== null) {
+      const autoRes = autoSettleUnpaidObligationsInPlace(target, { logSummary: false });
+      if (autoRes.settledCount > 0 || autoRes.reconciledLegacyCount > 0) {
+        migrated = true;
+      }
+    }
   }
 
   return { career: target, migrated, warnings };
+}
+
+/**
+ * 구단 미지급 계약 의무 목록을 보유 현금에서 자동 정산합니다.
+ * - `cashBalanceBillion === null`(운영자금 미편성 보존 마스터 세이브)에서는 아무 것도 차감하지 않습니다.
+ * - 보유 현금이 충분한 항목부터 즉시 완납 처리하며, 잔액이 일시 부족한 항목은 다음 수익 유입 시 자동 결제됩니다.
+ * - 기존 세이브의 선수 계약(ob-contract-/ob-foreign-) 중 이미 월별 급여(payrollPaidBillion)로 지급되는 연봉 잔액은 이중 차감하지 않고 자동 정산 완료로 정리합니다.
+ */
+export function autoSettleUnpaidObligationsInPlace(
+  career: CareerSave,
+  options?: { dateIso?: string; logSummary?: boolean }
+): {
+  settledCount: number;
+  reconciledLegacyCount: number;
+  krwSettledBillion: number;
+  usdSettled: number;
+} {
+  if (!career.finances || career.finances.cashBalanceBillion === null) {
+    return { settledCount: 0, reconciledLegacyCount: 0, krwSettledBillion: 0, usdSettled: 0 };
+  }
+  if (!Array.isArray(career.finances.obligations)) {
+    career.finances.obligations = [];
+  }
+
+  const today = options?.dateIso ?? getCurrentCareerDate(career).isoDate;
+  let settledCount = 0;
+  let reconciledLegacyCount = 0;
+  let krwSettledBillion = 0;
+  let usdSettled = 0;
+  const settledLabels: string[] = [];
+
+  for (const ob of career.finances.obligations) {
+    const remaining = Number(
+      Math.max(0, ob.amount - ob.paidAmount).toFixed(ob.currency === 'KRW' ? 2 : 0)
+    );
+    if (remaining <= 0) continue;
+
+    // 구 세이브 호환: 선수 계약(ob-contract-/ob-foreign-)의 연봉 잔액은 시즌 월별 분할 급여로 이미 지급되므로 이중 차감 방지
+    const isPlayerSalaryLedger =
+      ob.id.startsWith('ob-contract-') || ob.id.startsWith('ob-foreign-');
+    if (isPlayerSalaryLedger) {
+      if (ob.paidAmount > 0) {
+        ob.paidAmount = ob.amount;
+        reconciledLegacyCount += 1;
+        continue;
+      }
+      const actualUnpaidCap =
+        ob.currency === 'KRW'
+          ? Math.min(remaining, Math.max(0, career.finances.krwUnpaidBillion ?? 0))
+          : Math.min(remaining, Math.max(0, career.finances.usdUnpaid ?? 0));
+      if (actualUnpaidCap <= 0) {
+        ob.paidAmount = ob.amount;
+        reconciledLegacyCount += 1;
+        continue;
+      }
+      const krwCost =
+        ob.currency === 'KRW'
+          ? Number(actualUnpaidCap.toFixed(2))
+          : Number(((actualUnpaidCap * USD_TO_KRW_RATE) / 100_000_000).toFixed(2));
+      if (career.finances.cashBalanceBillion < krwCost) continue;
+
+      career.finances.cashBalanceBillion = Number(
+        (career.finances.cashBalanceBillion - krwCost).toFixed(2)
+      );
+      if (ob.currency === 'KRW') {
+        career.finances.krwUnpaidBillion = Math.max(
+          0,
+          Number(((career.finances.krwUnpaidBillion ?? 0) - actualUnpaidCap).toFixed(2))
+        );
+        career.finances.krwCashPaidBillion = Number(
+          ((career.finances.krwCashPaidBillion ?? 0) + actualUnpaidCap).toFixed(2)
+        );
+        krwSettledBillion = Number((krwSettledBillion + actualUnpaidCap).toFixed(2));
+      } else {
+        career.finances.usdUnpaid = Math.max(0, (career.finances.usdUnpaid ?? 0) - actualUnpaidCap);
+        career.finances.usdCashPaid = (career.finances.usdCashPaid ?? 0) + actualUnpaidCap;
+        usdSettled += actualUnpaidCap;
+      }
+      career.finances.seasonExpenseBillion = Number(
+        ((career.finances.seasonExpenseBillion ?? 0) + krwCost).toFixed(2)
+      );
+      ob.paidAmount = ob.amount;
+      settledCount += 1;
+      settledLabels.push(ob.label);
+      continue;
+    }
+
+    const krwCostBillion =
+      ob.currency === 'KRW'
+        ? remaining
+        : Number(((remaining * USD_TO_KRW_RATE) / 100_000_000).toFixed(2));
+
+    if (career.finances.cashBalanceBillion < krwCostBillion) {
+      // 보유 현금이 일시 부족하면 다음 수익 유입 시 자동 결제되도록 대기 유지
+      continue;
+    }
+
+    career.finances.cashBalanceBillion = Number(
+      (career.finances.cashBalanceBillion - krwCostBillion).toFixed(2)
+    );
+    ob.paidAmount = ob.amount;
+    if (ob.currency === 'KRW') {
+      career.finances.krwUnpaidBillion = Math.max(
+        0,
+        Number(((career.finances.krwUnpaidBillion ?? 0) - remaining).toFixed(2))
+      );
+      career.finances.krwCashPaidBillion = Number(
+        ((career.finances.krwCashPaidBillion ?? 0) + remaining).toFixed(2)
+      );
+      career.finances.seasonExpenseBillion = Number(
+        ((career.finances.seasonExpenseBillion ?? 0) + remaining).toFixed(2)
+      );
+      krwSettledBillion = Number((krwSettledBillion + remaining).toFixed(2));
+    } else {
+      career.finances.usdUnpaid = Math.max(0, (career.finances.usdUnpaid ?? 0) - remaining);
+      career.finances.usdCashPaid = (career.finances.usdCashPaid ?? 0) + remaining;
+      career.finances.seasonExpenseBillion = Number(
+        ((career.finances.seasonExpenseBillion ?? 0) + krwCostBillion).toFixed(2)
+      );
+      usdSettled += remaining;
+    }
+    settledCount += 1;
+    settledLabels.push(ob.label);
+  }
+
+  // 목록 외 잔여 원화 미지급금(예: FA 보상금 일시 미지급 잔액 등)도 현금 확보 시 자동 정산
+  const listUnpaidKrw = Number(
+    career.finances.obligations
+      .filter((o) => o.currency === 'KRW')
+      .reduce((s, o) => s + Math.max(0, o.amount - o.paidAmount), 0)
+      .toFixed(2)
+  );
+  const orphanKrw = Number(
+    Math.max(0, (career.finances.krwUnpaidBillion ?? 0) - listUnpaidKrw).toFixed(2)
+  );
+  if (orphanKrw > 0 && career.finances.cashBalanceBillion >= orphanKrw) {
+    career.finances.cashBalanceBillion = Number(
+      (career.finances.cashBalanceBillion - orphanKrw).toFixed(2)
+    );
+    career.finances.krwUnpaidBillion = Math.max(
+      0,
+      Number(((career.finances.krwUnpaidBillion ?? 0) - orphanKrw).toFixed(2))
+    );
+    career.finances.krwCashPaidBillion = Number(
+      ((career.finances.krwCashPaidBillion ?? 0) + orphanKrw).toFixed(2)
+    );
+    career.finances.seasonExpenseBillion = Number(
+      ((career.finances.seasonExpenseBillion ?? 0) + orphanKrw).toFixed(2)
+    );
+    krwSettledBillion = Number((krwSettledBillion + orphanKrw).toFixed(2));
+    settledCount += 1;
+    settledLabels.push(`잔여 계약·보상 미지급금 (${orphanKrw.toFixed(2)}억)`);
+  }
+
+  if (settledCount > 0 && (options?.logSummary ?? true)) {
+    const amountParts: string[] = [];
+    if (krwSettledBillion > 0) amountParts.push(`${krwSettledBillion.toFixed(2)}억 원`);
+    if (usdSettled > 0) amountParts.push(`$${usdSettled.toLocaleString()}`);
+    const preview = settledLabels.slice(0, 3).join(', ');
+    const more = settledLabels.length > 3 ? ` 외 ${settledLabels.length - 3}건` : '';
+    if (!Array.isArray(career.transactionLogs)) career.transactionLogs = [];
+    career.transactionLogs.unshift({
+      id: `tx-autopay-${Date.now()}-${settledCount}`,
+      date: today,
+      type: '재정',
+      teamId: career.playerTeamId,
+      summary: `계약 의무 자동 정산 완료 (${settledCount}건 · ${amountParts.join(' + ')})`,
+      detail: `${preview}${more} — 보유 현금 잔액 ${career.finances.cashBalanceBillion.toFixed(2)}억 원`,
+    });
+  }
+
+  return { settledCount, reconciledLegacyCount, krwSettledBillion, usdSettled };
 }
 
 // =============================================================================

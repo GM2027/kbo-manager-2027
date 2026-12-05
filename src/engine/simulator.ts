@@ -1,4 +1,5 @@
 import { syncAllAgesToDateInPlace } from './ageEngine';
+import { autoSettleUnpaidObligationsInPlace } from './salaryCapEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { DEFAULT_INVESTMENTS, TICKET_PRICE_CONFIG } from '../data/financesData';
 import { getV18EngineSkillBonus } from '../data/kboRealMetrics';
@@ -3179,6 +3180,7 @@ function simulateRegularGames(
       next.finances.spendingFrozenReason = `구단 운영 적자(${next.finances.cashBalanceBillion.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한`;
     } else {
       next.finances.spendingFrozenReason = null;
+      autoSettleUnpaidObligationsInPlace(next, { dateIso: seriesDate });
     }
   }
   if (seriesDate) {

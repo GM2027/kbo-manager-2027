@@ -270,6 +270,7 @@ import {
 } from '../transactions';
 import {
   applyCompetitiveBalanceDraftPenalties,
+  autoSettleUnpaidObligationsInPlace,
   computeOfficialContractCountedBillion,
   designateFranchiseExceptionPlayer,
   executeAtomicCareerMutation,
@@ -594,8 +595,12 @@ function runAllTests() {
   assert.equal(afterHire.coaches['LG'].length, COACH_ROLES.length);
   assert.equal(afterHire.coaches['LG'].find((c) => c.role === '감독')?.name, '이승엽');
   assert.ok(!getAvailableFaCoaches(afterHire).some((c) => c.name === '이승엽'));
-  assert.equal(afterHire.finances.krwUnpaidBillion, 7);
-  assert.equal(afterHire.finances.krwCashPaidBillion, 0);
+  assert.equal(afterHire.finances.krwUnpaidBillion, 0);
+  assert.equal(afterHire.finances.krwCashPaidBillion, 7);
+  assert.equal(
+    afterHire.finances.cashBalanceBillion,
+    Number((TEAM_STARTING_CASH_BILLION['LG'] - 7).toFixed(2))
+  );
 
   // 10. All 10 teams starting cash, corporate sponsor negotiation/expiration/renewal, operating cost & net profit
   for (const tid of TEAM_IDS) {
@@ -748,11 +753,15 @@ function runAllTests() {
     'Duplicate posting fee claim for same player/season must throw'
   );
 
-  // Master save optional starting fund activation + cash-backed obligation payment
+  // Master save optional starting fund activation + automatic settlement of all existing obligations
   const masterFunded = initializeStartingFunds(master).nextCareer;
-  assert.equal(masterFunded.finances.cashBalanceBillion, TEAM_STARTING_CASH_BILLION['한화']);
-  const paidFunded = payUnpaidObligation(masterFunded, obId).nextCareer;
-  assert.ok(paidFunded.finances.cashBalanceBillion! < TEAM_STARTING_CASH_BILLION['한화']);
+  assert.ok(masterFunded.finances.cashBalanceBillion! < TEAM_STARTING_CASH_BILLION['한화']);
+  assert.equal(masterFunded.finances.krwUnpaidBillion, 0);
+  assert.equal(masterFunded.finances.usdUnpaid, 0);
+  assert.ok(
+    masterFunded.finances.obligations.every((o) => o.paidAmount >= o.amount),
+    'initializeStartingFunds must automatically settle all existing unpaid obligations'
+  );
 
   // 13. Differentiated 3 Club Sponsors + Official Local Logo Paths
   for (const tid of TEAM_IDS) {
@@ -7409,6 +7418,92 @@ function runAllTests() {
       () => claimPostingFeeToCash(miscCareer, 'post-old-club'),
       /구단|포스팅/,
       'Claiming posting fee belonging to another club after GM transfer must throw'
+    );
+  }
+
+  // 88. Automatic Unpaid Contract Obligation Settlement (No Manual Payment Needed & Zero Double-Charging)
+  {
+    // (1) 기존 세이브 로드(migrateAndValidateCareerSave): 미지급 드래프트/코치 의무는 자동 정산, 기존 ob-contract/ob-foreign 연봉 잔액은 이중 차감 없이 정리
+    const legCareer = createNewCareer({ teamId: 'LG', gmName: '자동정산검증', seed: 88001 });
+    legCareer.finances.cashBalanceBillion = 100;
+    legCareer.finances.krwUnpaidBillion = 5.5;
+    legCareer.finances.usdUnpaid = 0;
+    legCareer.finances.obligations = [
+      {
+        id: 'ob-draft-legacy-1',
+        label: '신인 테스트 (1R 1순위) 계약금',
+        currency: 'KRW',
+        amount: 3.0,
+        paidAmount: 0,
+      },
+      {
+        id: 'ob-coach-hire-legacy-1',
+        label: 'FA 투수코치 테스트 2년 계약',
+        currency: 'KRW',
+        amount: 2.5,
+        paidAmount: 0,
+      },
+      {
+        // 계약금 10억은 이미 체결 시 지급되었고 잔액 30억은 월별 급여로 지급되는 구 세이브 선수 계약
+        id: 'ob-contract-legacy-fa',
+        label: '테스트FA 4년 계약 (총 40억)',
+        currency: 'KRW',
+        amount: 40.0,
+        paidAmount: 10.0,
+      },
+      {
+        // 외국인 계약금 $200k 기지급, 잔액 $800k는 월별 급여 지급되는 구 세이브 항목
+        id: 'ob-foreign-legacy-1',
+        label: '테스트외국인 1년 계약 ($1,000,000)',
+        currency: 'USD',
+        amount: 1_000_000,
+        paidAmount: 200_000,
+      },
+    ];
+    const migratedLeg = migrateAndValidateCareerSave(legCareer).career;
+    assert.equal(
+      migratedLeg.finances.cashBalanceBillion,
+      94.5,
+      `Legacy auto-settlement must deduct ONLY real unpaid 5.5억 (100 -> 94.5), NEVER double-charge player salaries (got ${migratedLeg.finances.cashBalanceBillion})`
+    );
+    assert.equal(migratedLeg.finances.krwUnpaidBillion, 0);
+    assert.ok(
+      migratedLeg.finances.obligations.every((o) => o.paidAmount >= o.amount),
+      'All obligations must be marked settled after migration auto-settlement'
+    );
+
+    // (2) 보유 현금이 일시 부족해 대기 중이던 의무는 수익 유입(스폰서 계약 등) 즉시 자동 완납
+    const waitCareer = createNewCareer({ teamId: 'LG', gmName: '대기자동결제', seed: 88002 });
+    waitCareer.finances.cashBalanceBillion = 2.0;
+    waitCareer.finances.krwUnpaidBillion = 6.0;
+    waitCareer.finances.obligations = [
+      {
+        id: 'ob-coach-wait-1',
+        label: 'FA 타격코치 2년 계약',
+        currency: 'KRW',
+        amount: 6.0,
+        paidAmount: 0,
+      },
+    ];
+    const notEnoughYet = autoSettleUnpaidObligationsInPlace(waitCareer, { logSummary: false });
+    assert.equal(notEnoughYet.settledCount, 0, 'Must wait when cash (2억) < obligation (6억)');
+    assert.equal(waitCareer.finances.krwUnpaidBillion, 6.0);
+
+    const afterSponsor = selectCorporateSponsor(waitCareer, 'sp-lg').nextCareer;
+    assert.equal(
+      afterSponsor.finances.krwUnpaidBillion,
+      0,
+      'Queued unpaid obligation must auto-settle immediately once sponsor revenue arrives'
+    );
+    assert.equal(
+      afterSponsor.finances.obligations[0].paidAmount,
+      6.0,
+      'Queued obligation paidAmount must equal amount after auto-settlement'
+    );
+    assert.equal(
+      afterSponsor.finances.cashBalanceBillion,
+      24.0,
+      'Cash must be 2.0 + 28.0 (sponsor) - 6.0 (auto-settled obligation) = 24.0'
     );
   }
 

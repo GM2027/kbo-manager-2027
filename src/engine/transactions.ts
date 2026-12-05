@@ -177,6 +177,7 @@ import {
 } from './leagueLifeEngine';
 import {
   applyCompetitiveBalanceDraftPenalties,
+  autoSettleUnpaidObligationsInPlace,
   ensureCompetitiveBalanceState,
   executeAtomicCareerMutation,
   getCurrentCareerDate,
@@ -331,6 +332,7 @@ export function applyStaffSelection(
 
   const totalCost = selectedCoaches.reduce((s, c) => s + c.totalBillion, 0);
   const existingCoachOb = next.finances.obligations.find((o) => o.id === `ob-staff-${next.season}`);
+  let staffAutoSettled = false;
   if (!existingCoachOb && totalCost > 0) {
     next.finances.obligations.push({
       id: `ob-staff-${next.season}`,
@@ -340,6 +342,11 @@ export function applyStaffSelection(
       paidAmount: 0,
     });
     next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + totalCost).toFixed(2));
+    const autoRes = autoSettleUnpaidObligationsInPlace(next, {
+      dateIso: '2026-03-02',
+      logSummary: false,
+    });
+    staffAutoSettled = autoRes.settledCount > 0;
   }
 
   next.transactionLogs.unshift({
@@ -348,7 +355,9 @@ export function applyStaffSelection(
     type: '계약',
     teamId,
     summary: `코칭스태프 선임 확정: ${selectedCoaches.map((c) => `${c.role} ${c.name}`).join(', ')}`,
-    detail: `총 약정 ${totalCost.toFixed(1)}억 원 (미지급 의무 기장, 현금 지급 0원)`,
+    detail: staffAutoSettled
+      ? `총 약정 ${totalCost.toFixed(1)}억 원 자동 정산 완료 (보유 현금 잔액 ${next.finances.cashBalanceBillion?.toFixed(2)}억 원)`
+      : `총 약정 ${totalCost.toFixed(1)}억 원 (현금 확보 시 자동 결제 대기)`,
   });
 
   next.version = bumpVersion(next.version);
@@ -476,16 +485,25 @@ export function hireFaCoach(
     amount: totalBillion,
     paidAmount: 0,
   });
+  const hireDate = getCareerCurrentIsoDate(next);
+  const hireAutoRes = autoSettleUnpaidObligationsInPlace(next, {
+    dateIso: hireDate,
+    logSummary: false,
+  });
 
   next.transactionLogs.unshift({
     id: `tx-coach-hire-${Date.now()}`,
-    date: getCareerCurrentIsoDate(next),
+    date: hireDate,
     type: '계약',
     teamId,
     summary: `FA ${signedCoach.role} ${signedCoach.name} 영입 확정 (${years}년 총액 ${totalBillion.toFixed(1)}억 원)`,
-    detail: currentRoleCoach
-      ? `기존 ${currentRoleCoach.name} 해지(FA 전환) 후 교체 선임 · 미지급 의무 기장(현금 지급 0원)`
-      : `공석 보직 선임 · 미지급 의무 기장(현금 지급 0원)`,
+    detail:
+      (currentRoleCoach
+        ? `기존 ${currentRoleCoach.name} 해지(FA 전환) 후 교체 선임 · `
+        : `공석 보직 선임 · `) +
+      (hireAutoRes.settledCount > 0
+        ? `보유 현금 자동 정산 완료 (잔액 ${next.finances.cashBalanceBillion?.toFixed(2)}억 원)`
+        : `현금 확보 시 자동 결제 대기`),
   });
 
   next.version = bumpVersion(next.version);
@@ -675,6 +693,7 @@ export function recruitOtherClubCoach(
   });
 
   const today = getCareerCurrentIsoDate(next);
+  autoSettleUnpaidObligationsInPlace(next, { dateIso: today, logSummary: false });
   next.transactionLogs.unshift({
     id: `tx-coach-recruit-${Date.now()}`,
     date: today,
@@ -897,13 +916,15 @@ export function approveBatchContracts(
       addedKrw += signingBonusNow;
       names.push(`${p.name}(${spanLabel} · 총 ${total.toFixed(2)}억 / 계약금 ${signingBonusNow.toFixed(2)}억)`);
 
-      next.finances.obligations.push({
-        id: `ob-contract-${p.id}-${Date.now()}`,
-        label: `${p.name} ${spanLabel} (${item.years}년 · 연 ${item.annualSalaryBillion}억${item.signingBonusBillion > 0 ? ` + 계약금 ${item.signingBonusBillion}억` : ''})`,
-        currency: 'KRW',
-        amount: total,
-        paidAmount: payFromCash ? signingBonusNow : 0,
-      });
+      if (signingBonusNow > 0) {
+        next.finances.obligations.push({
+          id: `ob-contract-${p.id}-${Date.now()}`,
+          label: `${p.name} ${spanLabel} 계약금 (${item.years}년 총 ${total.toFixed(2)}억 · 연봉 월별 자동정산)`,
+          currency: 'KRW',
+          amount: signingBonusNow,
+          paidAmount: payFromCash && next.finances.cashBalanceBillion !== null ? signingBonusNow : 0,
+        });
+      }
     }
 
     addedKrw = Number(addedKrw.toFixed(2));
@@ -928,6 +949,7 @@ export function approveBatchContracts(
     }
 
     const today = getCurrentCareerDate(next).isoDate;
+    autoSettleUnpaidObligationsInPlace(next, { dateIso: today, logSummary: false });
     next.transactionLogs.unshift({
       id: `tx-contracts-${Date.now()}`,
       date: today,
@@ -1495,15 +1517,18 @@ export function signForeignCandidate(
       next.finances.usdUnpaid += candidate.suggestedSigningBonusUsd;
     }
 
-    next.finances.obligations.push({
-      id: `ob-foreign-${newId}`,
-      label: `${candidate.name} [${candidate.category}] 1년 계약 ($${candidate.suggestedTotalUsd.toLocaleString()} · 계약금 $${candidate.suggestedSigningBonusUsd.toLocaleString()})`,
-      currency: 'USD',
-      amount: candidate.suggestedTotalUsd,
-      paidAmount: payFromCash ? candidate.suggestedSigningBonusUsd : 0,
-    });
+    if (candidate.suggestedSigningBonusUsd > 0) {
+      next.finances.obligations.push({
+        id: `ob-foreign-${newId}`,
+        label: `${candidate.name} [${candidate.category}] 계약금 ($${candidate.suggestedSigningBonusUsd.toLocaleString()} · 연봉 월별 자동정산)`,
+        currency: 'USD',
+        amount: candidate.suggestedSigningBonusUsd,
+        paidAmount: payFromCash && next.finances.cashBalanceBillion !== null ? candidate.suggestedSigningBonusUsd : 0,
+      });
+    }
 
     const foreignDate = foreignDateIso;
+    autoSettleUnpaidObligationsInPlace(next, { dateIso: foreignDate, logSummary: false });
     next.transactionLogs.unshift({
       id: `tx-foreign-${Date.now()}`,
       date: foreignDate,
@@ -2605,6 +2630,9 @@ export function executeTradeProposal(
   }
 
   const today = getCurrentCareerDate(next).isoDate;
+  if (receiveCashBillion > 0) {
+    autoSettleUnpaidObligationsInPlace(next, { dateIso: today });
+  }
   // 전체 구단 영입 현황 기록 (트레이드 양 구단 확정 영입 모두 기록 · 중복 방지)
   const tradeBatchTag = `${next.season}-${next.gamesPlayed}-${myTeam}-${targetTeamId}`;
   for (const pid of givePlayerIds) {
@@ -2982,6 +3010,7 @@ function addDraftedCandidateToCareer(
       amount: cand.signingBonusBillion,
       paidAmount: 0,
     });
+    autoSettleUnpaidObligationsInPlace(next, { dateIso: `${ds.season}-09-15`, logSummary: false });
   }
 }
 
@@ -4697,6 +4726,7 @@ export function claimPostingFeeToCash(
 
   rec.fundsClaimedToCash = true;
   rec.convertedCashBillion = convertedBillion;
+  autoSettleUnpaidObligationsInPlace(next, { dateIso: getCareerCurrentIsoDate(next) });
 
   next.transactionLogs.unshift({
     id: `tx-post-cash-${Date.now()}`,
@@ -4736,13 +4766,22 @@ export function initializeStartingFunds(career: CareerSave): {
   next.finances.cashBalanceBillion = baseCash;
   next.finances.startingCashBillion = baseCash;
 
+  const initDate = getCareerCurrentIsoDate(next);
+  const autoRes = autoSettleUnpaidObligationsInPlace(next, {
+    dateIso: initDate,
+    logSummary: false,
+  });
+
   next.transactionLogs.unshift({
     id: `tx-fund-init-${Date.now()}`,
-    date: getCareerCurrentIsoDate(next),
+    date: initDate,
     type: '재정',
     teamId: next.playerTeamId,
     summary: `구단 기본 운영자금 편성 완료 (+${baseCash.toFixed(1)}억 원)`,
-    detail: '스폰서 체결, 티켓/유니폼 판매 수익 적립 및 구단 시설 투자가 활성화되었습니다.',
+    detail:
+      autoRes.settledCount > 0
+        ? `기존 미지급 계약 의무 ${autoRes.settledCount}건 자동 정산 완료 (잔액 ${next.finances.cashBalanceBillion?.toFixed(2)}억 원) · 스폰서/시설 투자 활성화`
+        : '스폰서 체결, 티켓/유니폼 판매 수익 적립 및 구단 시설 투자가 활성화되었습니다.',
   });
 
   next.version = bumpVersion(next.version);
@@ -4853,6 +4892,9 @@ export function negotiateCorporateSponsor(
     ...negotiated,
     signedDate: today,
   };
+  if (bonusDelta > 0) {
+    autoSettleUnpaidObligationsInPlace(next, { dateIso: today });
+  }
 
   next.transactionLogs.unshift({
     id: `tx-sponsor-${Date.now()}`,
@@ -7168,6 +7210,7 @@ export function advanceToNextSeason(
   next.finances.postingRevenueBillion = 0;
   next.finances.seasonRevenueBillion = 0;
   next.finances.seasonExpenseBillion = 0;
+  autoSettleUnpaidObligationsInPlace(next, { dateIso: `${nextSeasonNum}-03-01` });
 
   // 2027+ 개정 최저연봉 3,300만 원(0.33억) 바닥 보정 및 전역 OVR <= POT 불변식 보장
   const nextMinSal = getKboMinSalaryBillion(nextSeasonNum);

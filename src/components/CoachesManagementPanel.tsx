@@ -982,7 +982,7 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
 
               <div className="p-3 rounded bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono-stats">
                 계약 총액:{' '}
-                <strong>{(hireYears * hireSalary + hireBonus).toFixed(1)}억 원</strong> (미지급 의무 기장 · 현금 지급 0원)
+                <strong>{(hireYears * hireSalary + hireBonus).toFixed(1)}억 원</strong> (보유 현금 자동 정산 · 잔액 부족 시 자동 대기)
               </div>
 
               <div className="flex justify-end gap-2">
@@ -1129,7 +1129,7 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
               <div className="p-3 rounded bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono-stats space-y-1">
                 <div>
                   계약 총액:{' '}
-                  <strong>{(rivalYears * rivalSalary + rivalBonus).toFixed(1)}억 원</strong> (미지급 의무 기장)
+                  <strong>{(rivalYears * rivalSalary + rivalBonus).toFixed(1)}억 원</strong> (보유 현금 자동 정산)
                 </div>
                 <div>
                   원 구단 합의금:{' '}

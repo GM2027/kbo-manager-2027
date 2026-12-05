@@ -45,7 +45,6 @@ import {
   executeOneTimeClubSpend,
   initializeStartingFunds,
   negotiateCorporateSponsor,
-  payUnpaidObligation,
   previewNegotiatedSponsorTerms,
   setTicketPricePolicy,
   SponsorNegotiationOptions,
@@ -231,17 +230,6 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
       type: 'ok',
       text: `홈 경기장 티켓 가격 정책을 [${TICKET_PRICE_CONFIG[policy].label}]으로 변경했습니다.`,
     });
-  };
-
-  const handlePay = (obId: string) => {
-    try {
-      setNotice(null);
-      const { nextCareer, backupSnapshot } = payUnpaidObligation(career, obId);
-      onUpdateCareer(nextCareer, backupSnapshot);
-      setNotice({ type: 'ok', text: '지급 처리가 완료되었습니다.' });
-    } catch (err) {
-      setNotice({ type: 'err', text: err instanceof Error ? err.message : '지급 처리 오류' });
-    }
   };
 
   const handleDownloadJson = () => {
@@ -476,7 +464,7 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
 
           {/* 4. Unpaid Contract Obligations */}
           <div className="p-3.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
-            <div className="text-slate-500">미지급 확정 의무 (원화 / 달러)</div>
+            <div className="text-slate-500">계약 의무 자동 정산 잔액 (원화 / 달러)</div>
             <div className="text-lg font-extrabold font-mono-stats mt-1">
               {career.finances.krwUnpaidBillion.toFixed(2)}억 + ${career.finances.usdUnpaid.toLocaleString()}
             </div>
@@ -1527,49 +1515,68 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
 
       {/* Obligations Ledger */}
       <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-2">
-        <div className="text-xs font-bold">미지급 계약 의무 목록 (수동 승인 지급 · 보유 현금에서 차감)</div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-bold">미지급 계약 의무 목록 (전 항목 자동 정산 · 보유 현금에서 자동 차감)</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              신인 계약금·코치 계약·선수 계약금 등 모든 의무 항목은 보유 현금에서 즉시 자동 결제되며, 잔액이 일시 부족한 경우에도 수익 유입 시 자동으로 완납 처리됩니다. (연봉은 시즌 월별 분할 자동 지급)
+            </div>
+          </div>
+          <span className="px-2 py-1 rounded text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
+            자동 정산 활성화
+          </span>
+        </div>
         {career.finances.obligations.length === 0 ? (
           <div className="p-3 text-xs text-slate-500 border border-dashed border-slate-300 dark:border-slate-700 rounded">
-            기록된 확정 미지급 의무가 없습니다.
+            기록된 계약 의무 정산 내역이 없습니다.
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
-            {career.finances.obligations.map((ob) => {
-              const remaining = Math.max(0, ob.amount - ob.paidAmount);
-              const paid = remaining <= 0;
-              return (
-                <div
-                  key={ob.id}
-                  className="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                >
-                  <div>
-                    <div className="font-semibold">{ob.label}</div>
-                    <div className="text-slate-500 font-mono-stats">
-                      약정{' '}
-                      {ob.currency === 'KRW'
-                        ? `${ob.amount.toFixed(2)}억 원`
-                        : `$${ob.amount.toLocaleString()}`}{' '}
-                      · 잔액{' '}
-                      {ob.currency === 'KRW'
-                        ? `${remaining.toFixed(2)}억 원`
-                        : `$${remaining.toLocaleString()}`}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={paid}
-                    onClick={() => handlePay(ob.id)}
-                    className={`px-3 py-1.5 rounded font-semibold shrink-0 ${
-                      paid
-                        ? 'border border-slate-200 dark:border-slate-700 text-slate-400'
-                        : 'bg-orange-600 hover:bg-orange-700 text-white'
-                    }`}
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded max-h-80 overflow-y-auto">
+            {[...career.finances.obligations]
+              .sort((a, b) => {
+                const remA = Math.max(0, a.amount - a.paidAmount);
+                const remB = Math.max(0, b.amount - b.paidAmount);
+                if (remA > 0 && remB <= 0) return -1;
+                if (remA <= 0 && remB > 0) return 1;
+                return 0;
+              })
+              .map((ob) => {
+                const remaining = Math.max(0, ob.amount - ob.paidAmount);
+                const paid = remaining <= 0;
+                return (
+                  <div
+                    key={ob.id}
+                    className="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                   >
-                    {paid ? '지급 완료' : '현금 지급 실행'}
-                  </button>
-                </div>
-              );
-            })}
+                    <div>
+                      <div className="font-semibold">{ob.label}</div>
+                      <div className="text-slate-500 font-mono-stats">
+                        약정{' '}
+                        {ob.currency === 'KRW'
+                          ? `${ob.amount.toFixed(2)}억 원`
+                          : `$${ob.amount.toLocaleString()}`}{' '}
+                        · 잔액{' '}
+                        {ob.currency === 'KRW'
+                          ? `${remaining.toFixed(2)}억 원`
+                          : `$${remaining.toLocaleString()}`}
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded text-[11px] font-bold shrink-0 ${
+                        paid
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                          : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                      }`}
+                    >
+                      {paid
+                        ? '자동 정산 완료'
+                        : career.finances.cashBalanceBillion === null
+                          ? '운영자금 편성 시 자동 정산'
+                          : '수익 유입 시 자동 결제 대기'}
+                    </span>
+                  </div>
+                );
+              })}
           </div>
         )}
       </div>

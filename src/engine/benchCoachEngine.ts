@@ -7,7 +7,7 @@ import {
   Player,
   TeamId,
 } from '../types/kbo';
-import { getCurrentCareerDate } from './salaryCapEngine';
+import { autoSettleUnpaidObligationsInPlace, getCurrentCareerDate } from './salaryCapEngine';
 
 export interface BenchCoachRatings {
   leadership: number;
@@ -368,6 +368,7 @@ export function promoteBenchCoachToManagerForUser(
     amount: totalBillion,
     paidAmount: 0,
   });
+  autoSettleUnpaidObligationsInPlace(next, { dateIso: today, logSummary: false });
   next.transactionLogs.unshift({
     id: `tx-coach-promote-${Date.now()}`,
     date: today,
