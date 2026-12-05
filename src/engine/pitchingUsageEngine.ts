@@ -408,11 +408,11 @@ export function buildRealisticPitchingPlan(
     const scheduled = effectiveRotation[scheduledIdx];
     const schedSlumpingBadly =
       !isPostseason &&
-      scheduled.fatigue >= 68 &&
-      scheduled.form <= -3 &&
-      effectiveRotation.length >= 4;
+      scheduled.fatigue >= 76 &&
+      scheduled.form <= -4 &&
+      effectiveRotation.length >= 5;
 
-    if (isEligibleForRegularStart(scheduled, 78) && !schedSlumpingBadly) {
+    if (isEligibleForRegularStart(scheduled, 80) && !schedSlumpingBadly) {
       starter = scheduled;
       tState.nextStarterIdx = (scheduledIdx + 1) % effectiveRotation.length;
     } else {
@@ -421,7 +421,7 @@ export function buildRealisticPitchingPlan(
       for (let offset = 1; offset < effectiveRotation.length; offset++) {
         const candIdx = (scheduledIdx + offset) % effectiveRotation.length;
         const cand = effectiveRotation[candIdx];
-        if (isEligibleForRegularStart(cand, 75)) {
+        if (isEligibleForRegularStart(cand, 78)) {
           foundIdx = candIdx;
           break;
         }
@@ -431,15 +431,17 @@ export function buildRealisticPitchingPlan(
         starter = effectiveRotation[foundIdx];
         tState.nextStarterIdx = (foundIdx + 1) % effectiveRotation.length;
       } else if (!isPostseason) {
-        // Regular season: look for 대체 선발 (2군/1군 비로테이션 SP) -> 임시 선발 (롱릴리프) -> 오프너
+        // Regular season: look for 대체 선발 (2군/1군 비로테이션 자연 SP) -> 3일 휴식 정규 선발 로테이션 순환 -> 최후 수단 임시선발/오프너
         const rotIds = new Set(tState.rotationOrder);
+        const isNaturalSp = (p: Player) =>
+          p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP');
         const substituteSp = Object.values(career.players)
           .filter((p) => {
             if (
               p.teamId !== teamId ||
               (p.rosterTier !== '1군' && p.rosterTier !== '2군') ||
               rotIds.has(p.id) ||
-              (p.position !== 'SP' && p.pitchRole !== '선발') ||
+              !isNaturalSp(p) ||
               !isPitcherEligibleForGame(career, p, false, isOnNationalDuty)
             ) {
               return false;
@@ -447,15 +449,36 @@ export function buildRealisticPitchingPlan(
             const startInfo = getLastStartInfo(p, date, round);
             if (startInfo.startedImmediatelyBefore) return false;
             if (startInfo.daysSinceLastStart !== null && startInfo.daysSinceLastStart < 4) return false;
-            return getPitcherRestDays(p, date, round) >= 4 && p.fatigue < 50;
+            return getPitcherRestDays(p, date, round) >= 4 && p.fatigue < 62;
           })
           .sort((a, b) => b.ability - a.ability)[0];
+
+        // 불펜 투수를 선발로 끌어다 쓰기 전에, 3일 이상 휴식한 정규 로테이션 선발(직전 경기 미등판)을 우선 투입
+        const shortRestRotationCandidate = !substituteSp && !isDoubleheaderGame2
+          ? effectiveRotation
+              .filter((p) => {
+                const startInfo = getLastStartInfo(p, date, round);
+                if (startInfo.startedImmediatelyBefore) return false;
+                if (startInfo.daysSinceLastStart !== null && startInfo.daysSinceLastStart < 3) return false;
+                return getPitcherRestDays(p, date, round) >= 3 && p.fatigue < 86;
+              })
+              .sort(
+                (a, b) =>
+                  getPitcherRestDays(b, date, round) - getPitcherRestDays(a, date, round) ||
+                  a.fatigue - b.fatigue
+              )[0]
+          : undefined;
 
         if (substituteSp) {
           starter = substituteSp;
           starterUsageType = isDoubleheaderGame2 ? '임시선발' : '대체선발';
+        } else if (shortRestRotationCandidate) {
+          starter = shortRestRotationCandidate;
+          starterUsageType = '정규선발';
+          tState.nextStarterIdx =
+            (effectiveRotation.indexOf(shortRestRotationCandidate) + 1) % effectiveRotation.length;
         } else {
-          // Check long reliever as spot starter (임시선발) or opener (오프너) — never allow 2 consecutive starts
+          // 최후 수단(더블헤더 2차전 또는 선발진 심각한 공백): 롱릴리프 임시선발 또는 오프너 — 마무리·셋업·필승조 절대 제외
           const freshLongReliever = eligibleFirstTeam
             .filter((p) => {
               if (rotIds.has(p.id) || normalizeBullpenRole(p.pitchRole) !== '롱릴리프') return false;
@@ -464,28 +487,31 @@ export function buildRealisticPitchingPlan(
               if (startInfo.daysSinceLastStart !== null && startInfo.daysSinceLastStart < 4) return false;
               return getPitcherRestDays(p, date, round) >= 2 && p.fatigue < 48;
             })
-            .sort((a, b) => b.ability - a.ability)[0];
+            .sort((a, b) => (b.position === 'SP' ? 20 : 0) + b.ability - ((a.position === 'SP' ? 20 : 0) + a.ability))[0];
 
-          const freshOpener = eligibleFirstTeam
-            .filter((p) => {
-              if (
-                rotIds.has(p.id) ||
-                p.id === freshLongReliever?.id ||
-                (normalizeBullpenRole(p.pitchRole) !== '중간계투' &&
-                  normalizeBullpenRole(p.pitchRole) !== '추격조')
-              ) {
-                return false;
-              }
-              const startInfo = getLastStartInfo(p, date, round);
-              if (startInfo.startedImmediatelyBefore) return false;
-              if (startInfo.daysSinceLastStart !== null && startInfo.daysSinceLastStart < 3) return false;
-              return (
-                getPitcherRestDays(p, date, round) >= 2 &&
-                (p.consecutivePitchDays ?? 0) === 0 &&
-                p.fatigue < 35
-              );
-            })
-            .sort((a, b) => b.ability - a.ability)[0];
+          const allowOpenerGame = isDoubleheaderGame2 || effectiveRotation.length <= 3;
+          const freshOpener = allowOpenerGame
+            ? eligibleFirstTeam
+                .filter((p) => {
+                  if (
+                    rotIds.has(p.id) ||
+                    p.id === freshLongReliever?.id ||
+                    (normalizeBullpenRole(p.pitchRole) !== '중간계투' &&
+                      normalizeBullpenRole(p.pitchRole) !== '추격조')
+                  ) {
+                    return false;
+                  }
+                  const startInfo = getLastStartInfo(p, date, round);
+                  if (startInfo.startedImmediatelyBefore) return false;
+                  if (startInfo.daysSinceLastStart !== null && startInfo.daysSinceLastStart < 3) return false;
+                  return (
+                    getPitcherRestDays(p, date, round) >= 2 &&
+                    (p.consecutivePitchDays ?? 0) === 0 &&
+                    p.fatigue < 35
+                  );
+                })
+                .sort((a, b) => b.ability - a.ability)[0]
+            : undefined;
 
           if (freshOpener && freshLongReliever) {
             starter = freshOpener;
@@ -536,15 +562,27 @@ export function buildRealisticPitchingPlan(
       .sort((a, b) => {
         const aPrevStartPen = getLastStartInfo(a, date, round).startedImmediatelyBefore ? -100 : 0;
         const bPrevStartPen = getLastStartInfo(b, date, round).startedImmediatelyBefore ? -100 : 0;
-        const aCloserPen = normalizeBullpenRole(a.pitchRole) === '마무리' || normalizeBullpenRole(a.pitchRole) === '셋업맨' ? -30 : 0;
-        const bCloserPen = normalizeBullpenRole(b.pitchRole) === '마무리' || normalizeBullpenRole(b.pitchRole) === '셋업맨' ? -30 : 0;
+        const aCloserPen =
+          normalizeBullpenRole(a.pitchRole) === '마무리' ||
+          normalizeBullpenRole(a.pitchRole) === '셋업맨'
+            ? -45
+            : normalizeBullpenRole(a.pitchRole) === '필승조'
+              ? -25
+              : 0;
+        const bCloserPen =
+          normalizeBullpenRole(b.pitchRole) === '마무리' ||
+          normalizeBullpenRole(b.pitchRole) === '셋업맨'
+            ? -45
+            : normalizeBullpenRole(b.pitchRole) === '필승조'
+              ? -25
+              : 0;
         return (
           bPrevStartPen +
-          (b.position === 'SP' ? 16 : 0) +
+          (b.position === 'SP' ? 40 : 0) +
           b.ability +
           getPitcherRestDays(b, date, round) * 3 +
           bCloserPen -
-          (aPrevStartPen + (a.position === 'SP' ? 16 : 0) + a.ability + getPitcherRestDays(a, date, round) * 3 + aCloserPen)
+          (aPrevStartPen + (a.position === 'SP' ? 40 : 0) + a.ability + getPitcherRestDays(a, date, round) * 3 + aCloserPen)
         );
       })[0];
     starter =
@@ -1614,7 +1652,8 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
       }
     }
 
-    // 2) Starter rotation competition: struggling 5th starter vs strong 1군/2군 alt starter
+    // 2) Starter rotation competition: struggling starter (30+ IP, ERA >= 6.0) vs strong 1군/2군 natural SP challenger
+    // 순수 불펜(RP/CL)은 롱릴리프라는 이유만으로 정규 선발 로테이션을 영구 탈취하지 않도록 자연 SP만 승격 대상 허용
     const rotPitchers = team.rotationOrder
       .map((id) => career.players[id])
       .filter((p): p is Player => Boolean(p && p.rosterTier === '1군' && !p.injury));
@@ -1622,8 +1661,8 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
       const weakestSp = rotPitchers
         .filter((p) => {
           const ps = p.stats as PitcherStats;
-          const era = (ps.outs ?? 0) >= 60 ? calcERA(ps.ER, ps.outs) : null;
-          return era !== null && era >= 5.75;
+          const era = (ps.outs ?? 0) >= 90 ? calcERA(ps.ER, ps.outs) : null;
+          return era !== null && era >= 6.0;
         })
         .sort((a, b) => (calcERA((b.stats as PitcherStats).ER, (b.stats as PitcherStats).outs) ?? 0) - (calcERA((a.stats as PitcherStats).ER, (a.stats as PitcherStats).outs) ?? 0))[0];
 
@@ -1655,7 +1694,7 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
               p.category === '외국인' &&
               (foreignFirstCount >= 3 || foreignPitchFirstCount >= 2)
             ) &&
-            (p.position === 'SP' || normalizeBullpenRole(p.pitchRole) === '롱릴리프') &&
+            (p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP')) &&
             p.ability >= (weakestSp?.ability ?? 99) - 2
         )
         .sort((a, b) => b.ability + b.form * 2 - (a.ability + a.form * 2))[0];

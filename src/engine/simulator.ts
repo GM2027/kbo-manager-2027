@@ -641,7 +641,7 @@ export function adjustAiLineupsAndRotationByFormInPlace(
       (p) =>
         p.role === '투수' &&
         !p.injury &&
-        (p.position === 'SP' || p.pitchRole === '선발') &&
+        (p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP')) &&
         !t.rotationOrder.includes(p.id) &&
         canPlayerAppearInFirstTeam(p)
     );
@@ -758,29 +758,48 @@ function reconcileAiFirstTeamRosterInPlace(
     rc.rosterTier = '1군';
     rc.gameDayActive = true;
     if (rc.role === '투수') {
-      const wantsSp = rc.position === 'SP' || rc.pitchRole === '선발';
-      if (wantsSp) {
+      const isNaturalSp = rc.position === 'SP' || (Boolean(rc.isTwoWay) && rc.twoWaySecondaryPosition === 'SP');
+      if (isNaturalSp) {
         if (t.rotationOrder.length < 5 && !t.rotationOrder.includes(rc.id)) {
           rc.pitchRole = '선발';
           t.bullpenOrder = t.bullpenOrder.filter((id) => id !== rc.id);
           t.rotationOrder.push(rc.id);
         } else if (!t.rotationOrder.includes(rc.id)) {
-          // 기존 5선발 중 최약체보다 명확히 우위(+3)이면 로테이션 복귀
-          const weakestIdx = t.rotationOrder
-            .map((id, idx) => ({ id, idx, ovr: career.players[id]?.ability ?? 99 }))
-            .sort((a, b) => a.ovr - b.ovr)[0];
-          if (weakestIdx && rc.ability >= weakestIdx.ovr + 3) {
-            const displaced = career.players[weakestIdx.id];
+          // 1) 임시로 로테이션을 채우고 있던 순수 불펜(RP/CL)이 있다면 실제 SP 복귀 시 즉시 원복
+          const nonSpRotSlot = t.rotationOrder
+            .map((id, idx) => ({ id, idx, pl: career.players[id] }))
+            .filter(
+              (x) =>
+                x.pl &&
+                x.pl.position !== 'SP' &&
+                !(x.pl.isTwoWay && x.pl.twoWaySecondaryPosition === 'SP')
+            )
+            .sort((a, b) => (a.pl?.ability ?? 99) - (b.pl?.ability ?? 99))[0];
+          if (nonSpRotSlot?.pl) {
+            const displaced = nonSpRotSlot.pl;
             rc.pitchRole = '선발';
             t.bullpenOrder = t.bullpenOrder.filter((id) => id !== rc.id);
-            t.rotationOrder[weakestIdx.idx] = rc.id;
-            if (displaced) {
-              displaced.pitchRole = '롱릴리프';
-              if (!t.bullpenOrder.includes(displaced.id)) t.bullpenOrder.push(displaced.id);
-            }
+            t.rotationOrder[nonSpRotSlot.idx] = rc.id;
+            displaced.pitchRole = displaced.position === 'CL' ? '마무리' : '중간계투';
+            if (!t.bullpenOrder.includes(displaced.id)) t.bullpenOrder.push(displaced.id);
           } else {
-            rc.pitchRole = '롱릴리프';
-            if (!t.bullpenOrder.includes(rc.id)) t.bullpenOrder.push(rc.id);
+            // 2) 기존 5선발 중 최약체보다 명확히 우위(+3)이면 로테이션 복귀
+            const weakestIdx = t.rotationOrder
+              .map((id, idx) => ({ id, idx, ovr: career.players[id]?.ability ?? 99 }))
+              .sort((a, b) => a.ovr - b.ovr)[0];
+            if (weakestIdx && rc.ability >= weakestIdx.ovr + 3) {
+              const displaced = career.players[weakestIdx.id];
+              rc.pitchRole = '선발';
+              t.bullpenOrder = t.bullpenOrder.filter((id) => id !== rc.id);
+              t.rotationOrder[weakestIdx.idx] = rc.id;
+              if (displaced) {
+                displaced.pitchRole = '롱릴리프';
+                if (!t.bullpenOrder.includes(displaced.id)) t.bullpenOrder.push(displaced.id);
+              }
+            } else {
+              rc.pitchRole = '롱릴리프';
+              if (!t.bullpenOrder.includes(rc.id)) t.bullpenOrder.push(rc.id);
+            }
           }
         }
       } else {
@@ -933,6 +952,46 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
     );
   });
 
+  const isNaturalStarterPitcher = (p: Player): boolean =>
+    p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP');
+
+  // 1) 로테이션에 임시 편입된 순수 불펜(RP/CL)이 있고, 1군/2군에 건강한 자연 선발(SP)이 있으면 즉시 본래 불펜으로 복귀시키고 SP 투입
+  const currentRotSet = new Set(t.rotationOrder);
+  const availableNaturalSps = Object.values(career.players)
+    .filter(
+      (p) =>
+        p.teamId === tid &&
+        p.role === '투수' &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+        !p.injury &&
+        !currentRotSet.has(p.id) &&
+        isNaturalStarterPitcher(p) &&
+        canPlayerAppearInFirstTeam(p)
+    )
+    .sort(
+      (a, b) =>
+        b.ability + (b.rosterTier === '1군' ? 4 : 0) + b.form * 0.8 -
+        (a.ability + (a.rosterTier === '1군' ? 4 : 0) + a.form * 0.8)
+    );
+
+  for (let i = 0; i < t.rotationOrder.length && availableNaturalSps.length > 0; i++) {
+    const curSp = career.players[t.rotationOrder[i]];
+    if (!curSp || isNaturalStarterPitcher(curSp)) continue;
+    const replacementSp = availableNaturalSps.shift();
+    if (!replacementSp) break;
+    replacementSp.rosterTier = '1군';
+    replacementSp.gameDayActive = true;
+    replacementSp.pitchRole = '선발';
+    t.bullpenOrder = t.bullpenOrder.filter((id) => id !== replacementSp.id);
+    t.rotationOrder[i] = replacementSp.id;
+    currentRotSet.delete(curSp.id);
+    currentRotSet.add(replacementSp.id);
+    curSp.pitchRole = curSp.position === 'CL' ? '마무리' : '중간계투';
+    if (!t.bullpenOrder.includes(curSp.id)) {
+      t.bullpenOrder.push(curSp.id);
+    }
+  }
+
   if (t.rotationOrder.length >= 5) {
     // AI 구단 1군 투타겸업 선발투수(SP)가 불펜에 대기 중이고 기존 최약체 선발과 경쟁력이 맞먹으면 로테이션에 승격
     const idleTwoWaySp = Object.values(career.players)
@@ -967,8 +1026,9 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
     return;
   }
 
+  // 2) 5인 미만 로테이션 보충: 1순위 = 구단 내 모든 건강한 자연 SP(1군/2군), 2순위(비상) = 비필승조 롱릴리프/고체력 투수
   const rotSet = new Set(t.rotationOrder);
-  const candidates = Object.values(career.players)
+  const naturalSpCandidates = Object.values(career.players)
     .filter(
       (p) =>
         p.teamId === tid &&
@@ -976,20 +1036,40 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
         (p.rosterTier === '1군' || p.rosterTier === '2군') &&
         !p.injury &&
         !rotSet.has(p.id) &&
-        !(p.position !== 'SP' && (p.pitchRole === '마무리' || p.pitchRole === '셋업맨')) &&
+        isNaturalStarterPitcher(p) &&
+        canPlayerAppearInFirstTeam(p)
+    )
+    .sort(
+      (a, b) =>
+        b.ability + (b.rosterTier === '1군' ? 4 : 0) + b.form * 0.8 -
+        (a.ability + (a.rosterTier === '1군' ? 4 : 0) + a.form * 0.8)
+    );
+
+  const emergencyRelieverCandidates = Object.values(career.players)
+    .filter(
+      (p) =>
+        p.teamId === tid &&
+        p.role === '투수' &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+        !p.injury &&
+        !rotSet.has(p.id) &&
+        !isNaturalStarterPitcher(p) &&
+        p.position !== 'CL' &&
+        p.pitchRole !== '마무리' &&
+        p.pitchRole !== '셋업맨' &&
+        p.pitchRole !== '필승조' &&
         canPlayerAppearInFirstTeam(p)
     )
     .sort((a, b) => {
-      const spScore = (x: Player): number => {
-        const isSp = x.position === 'SP' || x.pitchRole === '선발' ? 22 : 0;
-        const isLong = x.pitchRole === '롱릴리프' ? 10 : 0;
-        const stamina = x.ootpRatings?.pitching?.stamina ?? x.v18Ratings?.pitching?.stamina_proxy ?? 52;
-        return x.ability + isSp + isLong + (stamina - 50) * 0.25 + x.form * 0.8;
+      const emergScore = (x: Player): number => {
+        const isLong = x.pitchRole === '롱릴리프' ? 14 : 0;
+        const stamina = x.ootpRatings?.pitching?.stamina ?? x.v18Ratings?.pitching?.stamina_proxy ?? 45;
+        return x.ability * 0.65 + isLong + stamina * 0.45 + x.form * 0.6;
       };
-      return spScore(b) - spScore(a);
+      return emergScore(b) - emergScore(a);
     });
 
-  for (const cand of candidates) {
+  for (const cand of [...naturalSpCandidates, ...emergencyRelieverCandidates]) {
     if (t.rotationOrder.length >= 5) break;
     cand.rosterTier = '1군';
     cand.gameDayActive = true;

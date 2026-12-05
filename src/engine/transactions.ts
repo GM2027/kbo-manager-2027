@@ -1483,8 +1483,14 @@ export function signForeignCandidate(
 
     const t = next.teams[teamId];
     if (isP) {
-      if (t.rotationOrder.length < 5) t.rotationOrder.push(newId);
-      else t.bullpenOrder.push(newId);
+      const wantsStarter =
+        candidate.position === 'SP' || next.players[newId].pitchRole === '선발';
+      if (wantsStarter && t.rotationOrder.length < 5) {
+        next.players[newId].pitchRole = '선발';
+        t.rotationOrder.push(newId);
+      } else {
+        t.bullpenOrder.push(newId);
+      }
       if (t.lineupOrder.length < 9) {
         reconcileTeamLineupPositionsInPlace(next, teamId);
       }
@@ -6861,6 +6867,37 @@ export function advanceToNextSeason(
     }
     reconcileTeamLineupPositionsInPlace(next, tid);
 
+    const isNaturalSpForSeason = (p: Player): boolean =>
+      p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP');
+
+    // AI 구단은 새 시즌 진입 시 로테이션에 임시 편입돼 있던 순수 불펜(RP/CL)을 먼저 불펜으로 복귀
+    if (tid !== next.playerTeamId) {
+      const keptRot: string[] = [];
+      for (const rid of t.rotationOrder) {
+        const rp = next.players[rid];
+        if (!rp) continue;
+        if (isNaturalSpForSeason(rp)) {
+          keptRot.push(rid);
+        } else {
+          rp.pitchRole = rp.position === 'CL' ? '마무리' : '중간계투';
+          if (!t.bullpenOrder.includes(rid)) t.bullpenOrder.push(rid);
+        }
+      }
+      t.rotationOrder = keptRot;
+    }
+
+    const scoreStarterCandidate = (p: Player): number => {
+      const spBonus = isNaturalSpForSeason(p) ? 1000 : 0;
+      const bullpenPenalty =
+        p.position === 'CL' || p.pitchRole === '마무리' || p.pitchRole === '셋업맨'
+          ? -120
+          : p.pitchRole === '필승조'
+            ? -60
+            : 0;
+      const stamina = p.ootpRatings?.pitching?.stamina ?? p.v18Ratings?.pitching?.stamina_proxy ?? 50;
+      return spBonus + p.ability + stamina * 0.25 + bullpenPenalty;
+    };
+
     let replPitcherIdx = 1;
     while (t.rotationOrder.length < 5) {
       const regularCand = Object.values(next.players)
@@ -6876,32 +6913,36 @@ export function advanceToNextSeason(
             !isMilitaryServing(p.militaryStatus) &&
             !t.rotationOrder.includes(p.id)
         )
-        .sort((a, b) => b.ability - a.ability)[0];
+        .sort((a, b) => scoreStarterCandidate(b) - scoreStarterCandidate(a))[0];
 
       const devFallback =
-        regularCand ??
-        Object.values(next.players)
-          .filter(
-            (p) =>
-              p.teamId === tid &&
-              p.role === '투수' &&
-              p.rosterTier === '육성' &&
-              !isMilitaryServing(p.militaryStatus) &&
-              !t.rotationOrder.includes(p.id)
-          )
-          .sort((a, b) => b.ability - a.ability)[0];
+        regularCand && isNaturalSpForSeason(regularCand)
+          ? regularCand
+          : Object.values(next.players)
+              .filter(
+                (p) =>
+                  p.teamId === tid &&
+                  p.role === '투수' &&
+                  p.rosterTier === '육성' &&
+                  isNaturalSpForSeason(p) &&
+                  !isMilitaryServing(p.militaryStatus) &&
+                  !t.rotationOrder.includes(p.id)
+              )
+              .sort((a, b) => b.ability - a.ability)[0] ?? regularCand;
 
       const faFallback =
-        devFallback ??
-        Object.values(next.players)
-          .filter(
-            (p) =>
-              p.role === '투수' &&
-              p.rosterTier === 'FA' &&
-              p.category === '국내' &&
-              !t.rotationOrder.includes(p.id)
-          )
-          .sort((a, b) => b.ability - a.ability)[0];
+        devFallback && isNaturalSpForSeason(devFallback)
+          ? devFallback
+          : Object.values(next.players)
+              .filter(
+                (p) =>
+                  p.role === '투수' &&
+                  p.rosterTier === 'FA' &&
+                  p.category === '국내' &&
+                  isNaturalSpForSeason(p) &&
+                  !t.rotationOrder.includes(p.id)
+              )
+              .sort((a, b) => b.ability - a.ability)[0] ?? devFallback;
 
       let candidate = faFallback;
       if (!candidate) {

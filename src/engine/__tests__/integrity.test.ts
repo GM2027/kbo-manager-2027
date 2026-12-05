@@ -7963,6 +7963,75 @@ function runAllTests() {
     );
   }
 
+  // (#91) Bullpen relievers (RP/CL) must NOT hijack starting rotations when natural SPs exist
+  {
+    let bpRotCareer = createNewCareer({ teamId: '한화', gmName: '선발보호검증', seed: 91001 });
+    bpRotCareer.phase = 'REGULAR_SEASON';
+
+    // 1) Seed an existing-save bug: misplaced high-OVR RP inside SSG's rotationOrder while a healthy 2군 SP exists
+    const ssgRot = bpRotCareer.teams['SSG'].rotationOrder;
+    const ssgSpDisplaced = bpRotCareer.players[ssgRot[4]];
+    const ssgRp = Object.values(bpRotCareer.players).find(
+      (p) => p.teamId === 'SSG' && p.role === '투수' && p.position === 'RP' && p.rosterTier === '1군'
+    )!;
+    assert.ok(ssgSpDisplaced && ssgRp, 'SSG starter and reliever must exist');
+    ssgRot[4] = ssgRp.id;
+    ssgRp.pitchRole = '선발';
+    bpRotCareer.teams['SSG'].bullpenOrder = bpRotCareer.teams['SSG'].bullpenOrder.filter(
+      (id) => id !== ssgRp.id
+    );
+    ssgSpDisplaced.pitchRole = '롱릴리프';
+    bpRotCareer.teams['SSG'].bullpenOrder.push(ssgSpDisplaced.id);
+
+    // Simulating regular series must self-heal SSG's rotation (restore natural SP, return RP to bullpen)
+    // and prevent pure RPs from taking over starting rotations across 15 series (~45 games)
+    let nonSpStartsCount = 0;
+    for (let s = 0; s < 15 && bpRotCareer.phase === 'REGULAR_SEASON'; s++) {
+      const prevLen = bpRotCareer.gamesLedger.length;
+      bpRotCareer = simulateNextRegularSeries(bpRotCareer).nextCareer;
+      for (const gm of bpRotCareer.gamesLedger.slice(prevLen)) {
+        if (!gm.boxscore) continue;
+        for (const lines of [gm.boxscore.awayPitchers, gm.boxscore.homePitchers]) {
+          const spLine = lines.find((l) => l.GS > 0);
+          if (!spLine) continue;
+          const spPlayer = bpRotCareer.players[spLine.playerId];
+          if (spPlayer && spPlayer.position !== 'SP' && !(spPlayer.isTwoWay && spPlayer.twoWaySecondaryPosition === 'SP')) {
+            nonSpStartsCount++;
+          }
+        }
+      }
+    }
+    assert.equal(
+      nonSpStartsCount,
+      0,
+      `Natural SP depth exists across all 10 clubs; pure RP/CL starts must be 0 (got ${nonSpStartsCount})`
+    );
+    assert.ok(
+      !bpRotCareer.teams['SSG'].rotationOrder.includes(ssgRp.id),
+      'Misplaced RP inside SSG rotation must be automatically restored to bullpen when natural SP is available'
+    );
+
+    // 2) Offseason advanceToNextSeason must prioritize natural SP over higher-OVR CL/RP when refilling < 5 rotation
+    const offRotCareer = createNewCareer({ teamId: '한화', gmName: '오프시즌선발', seed: 91002 });
+    offRotCareer.gamesPlayed = 144;
+    const lgRot = offRotCareer.teams['LG'].rotationOrder;
+    const removedSpId = lgRot.pop()!;
+    const lgSp = offRotCareer.players[removedSpId];
+    lgSp.rosterTier = '2군';
+    lgSp.ability = 66;
+    const lgCloser = Object.values(offRotCareer.players).find(
+      (p) => p.teamId === 'LG' && p.role === '투수' && (p.position === 'CL' || p.position === 'RP') && p.rosterTier === '1군'
+    )!;
+    lgCloser.position = 'CL';
+    lgCloser.pitchRole = '마무리';
+    lgCloser.ability = 92;
+    const nextSeasonRotCareer = advanceToNextSeason(offRotCareer).nextCareer;
+    assert.ok(
+      !nextSeasonRotCareer.teams['LG'].rotationOrder.includes(lgCloser.id),
+      'Offseason rotation refill must NOT shove a high-OVR CL into rotationOrder when natural SPs exist'
+    );
+  }
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
