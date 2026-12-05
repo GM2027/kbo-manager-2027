@@ -3256,6 +3256,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               )}
               <RosterLineupView
                 career={career}
+                fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
                 onUpdateCareer={applyCareerUpdate}
                 onSelectPlayer={setSelectedPlayerId}
               />

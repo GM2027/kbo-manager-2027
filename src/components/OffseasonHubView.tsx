@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
@@ -37,6 +37,7 @@ export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
   onSelectPlayer,
 }) => {
   const teamInfo = KBO_TEAMS[career.playerTeamId];
+  const [actionError, setActionError] = useState<string | null>(null);
   const readiness = useMemo(() => getOffseason8StepReadiness(career), [career]);
   const currentDate = getCurrentCareerDate(career);
   const progressPct = Math.round(
@@ -148,18 +149,34 @@ export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  const { nextCareer, backupSnapshot } = enterNextSeasonOffseason(career);
-                  onUpdateCareer(nextCareer, backupSnapshot);
-                }}
-                className="px-5 py-2.5 rounded-lg bg-white text-slate-900 hover:bg-slate-100 text-xs font-black flex items-center gap-1.5 shadow cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 text-indigo-600" />
-                <span>{career.season + 1}시즌으로 넘어가기 (오프시즌 단장실 시작)</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      setActionError(null);
+                      const { nextCareer, backupSnapshot } = enterNextSeasonOffseason(career);
+                      onUpdateCareer(nextCareer, backupSnapshot);
+                    } catch (err) {
+                      setActionError(
+                        err instanceof Error
+                          ? err.message
+                          : '오프시즌 진입 처리 중 오류가 발생했습니다.'
+                      );
+                    }
+                  }}
+                  className="px-5 py-2.5 rounded-lg bg-white text-slate-900 hover:bg-slate-100 text-xs font-black flex items-center gap-1.5 shadow cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 text-indigo-600" />
+                  <span>{career.season + 1}시즌으로 넘어가기 (오프시즌 단장실 시작)</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                {actionError && (
+                  <div className="px-3 py-2 rounded bg-rose-950/70 border border-rose-400/50 text-[11px] font-semibold text-rose-100">
+                    {actionError}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>

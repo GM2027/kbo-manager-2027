@@ -155,9 +155,18 @@ export default function App() {
 
   const handleSaveAsNewSlot = (customLabel: string) => {
     if (!activeCareer) return;
-    const cloned = saveCareerAsNewSlot(activeCareer, customLabel);
-    setActiveCareer(cloned);
-    setRefreshTick((t) => t + 1);
+    try {
+      const cloned = saveCareerAsNewSlot(activeCareer, customLabel);
+      setGlobalError(null);
+      setActiveCareer(cloned);
+      setRefreshTick((t) => t + 1);
+    } catch (err) {
+      setGlobalError(
+        err instanceof Error
+          ? err.message
+          : '새 슬롯 저장에 실패했습니다. 기존 세이브 데이터는 안전하게 보호되었습니다.'
+      );
+    }
   };
 
   const handleImportJson = (raw: string) => {
@@ -185,8 +194,16 @@ export default function App() {
   return (
     <>
       {globalError && (
-        <div className="fixed bottom-4 right-4 z-50 max-w-sm p-3 rounded border border-red-500 bg-white dark:bg-slate-900 text-xs text-red-600 dark:text-red-400 shadow-lg">
-          {globalError}
+        <div className="fixed bottom-4 right-4 z-50 max-w-sm p-3 rounded border border-red-500 bg-white dark:bg-slate-900 text-xs text-red-600 dark:text-red-400 shadow-lg flex items-start justify-between gap-2">
+          <span className="leading-snug">{globalError}</span>
+          <button
+            type="button"
+            onClick={() => setGlobalError(null)}
+            aria-label="오류 알림 닫기"
+            className="text-red-500 hover:text-red-700 dark:hover:text-red-300 font-extrabold leading-none shrink-0 cursor-pointer"
+          >
+            ×
+          </button>
         </div>
       )}
 

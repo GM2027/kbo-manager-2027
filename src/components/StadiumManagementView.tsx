@@ -312,14 +312,14 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
 
   const maxSliderCash = useMemo(() => {
     if (!draftNewProj) return 0;
-    return Math.max(
-      0,
-      Math.floor(
+    return Number(
+      Math.max(
+        0,
         Math.min(
           Math.max(0, career.finances.cashBalanceBillion ?? 40) * 0.35,
           draftNewProj.totalCostBillion * 0.2
         )
-      )
+      ).toFixed(2)
     );
   }, [draftNewProj, career.finances.cashBalanceBillion]);
 
@@ -460,7 +460,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
 
   const handleConfirmFundingPlan = () => {
     try {
-      const res = updateNewStadiumFundingPlan(career, clubCashInput, loanYearsInput);
+      const res = updateNewStadiumFundingPlan(career, effectiveClubCashInput, loanYearsInput);
       onUpdateCareer(res.nextCareer);
       onNotify(
         `자금 조달 계획 확정 (구단 현금 ${res.fundingPlan.clubCashBillion}억 · 대출 ${res.fundingPlan.loanAmountBillion}억 / 연상환 ${res.fundingPlan.annualLoanPaymentBillion}억). 최종 승인 후 착공하세요.`,

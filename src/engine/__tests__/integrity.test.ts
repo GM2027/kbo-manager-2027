@@ -385,7 +385,20 @@ import {
   computeOotpOverall,
   computeOotpPotential,
   ensurePlayerOotpRatingsInPlace,
+  syncLegacyRatingsFromOotpInPlace,
 } from '../ootpRatingsEngine';
+import { getPositionProficiency } from '../positionEngine';
+import { holdGmPressConference } from '../teamMoraleMediaEngine';
+import {
+  buildNewDomeStadium,
+  getEffectiveTeamStadium,
+  remodelHomeStadiumFence,
+} from '../stadiumCustomEngine';
+import {
+  applyPlayerEditToCareer,
+  diffClubFinancesDraft,
+  playerToEditorDraft,
+} from '../editorEngine';
 import { getClubGmRecommendations, getRecommendedReleaseCandidates } from '../recommendations';
 import {
   listContinueOptions,
@@ -6563,13 +6576,19 @@ function runAllTests() {
     assert.equal(haBat.role, '타자');
     assert.ok('AB' in haBat.postseasonStats, 'Switched batter must have BatterStats postseasonStats');
     assert.ok(haBat.twoWayAltPostseasonStats && 'outs' in haBat.twoWayAltPostseasonStats && haBat.twoWayAltPostseasonStats.outs === 18);
-    assert.ok(haBat.v18Ratings?.batting && !haBat.v18Ratings?.pitching, 'Switched batter must sync v18Ratings.batting');
+    assert.ok(
+      haBat.v18Ratings?.batting && haBat.v18Ratings?.pitching,
+      'Switched two-way batter must sync v18Ratings.batting while preserving v18Ratings.pitching'
+    );
     // Switch back to pitcher -> original pitching postseasonStats restored cleanly
     twPsCareer = switchTwoWayPlayerRole(twPsCareer, ha.id);
     const haPit = twPsCareer.players[ha.id];
     assert.equal(haPit.role, '투수');
     assert.ok('outs' in haPit.postseasonStats && haPit.postseasonStats.outs === 18);
-    assert.ok(haPit.v18Ratings?.pitching && !haPit.v18Ratings?.batting, 'Switched pitcher must sync v18Ratings.pitching');
+    assert.ok(
+      haPit.v18Ratings?.pitching && haPit.v18Ratings?.batting,
+      'Switched two-way pitcher must sync v18Ratings.pitching while preserving v18Ratings.batting'
+    );
 
     // 2) Rolled-over Jan offseason MLB posting resolve uses current game date (NOT future December date)
     const janPostCareer = createNewCareer({ teamId: 'LG', gmName: '포스팅날짜테스터', seed: 75002 });
@@ -7624,6 +7643,323 @@ function runAllTests() {
     assert.ok(
       totalTwGain / trials >= 1.5,
       `Young two-way prospect average offseason OVR gain should be accelerated (>= 1.5/yr, got ${(totalTwGain / trials).toFixed(2)})`
+    );
+  }
+
+  // (#90) 3rd-pass comprehensive audit regression suite
+  {
+    // 1) gamePlayEngine: zero 0-pitch / 0-out ghost reliever appearances across simulated games
+    let gpCareer = createNewCareer({ teamId: 'LG', gmName: '3차감사', seed: 90001 });
+    gpCareer.phase = 'REGULAR_SEASON';
+    for (let s = 0; s < 5 && gpCareer.phase === 'REGULAR_SEASON'; s++) {
+      gpCareer = simulateNextRegularSeries(gpCareer).nextCareer;
+    }
+    for (const gm of gpCareer.gamesLedger) {
+      if (!gm.boxscore) continue;
+      for (const pl of [...gm.boxscore.awayPitchers, ...gm.boxscore.homePitchers]) {
+        assert.ok(
+          pl.PC > 0 || pl.outs > 0 || pl.H > 0 || pl.BB > 0,
+          `No pitcher should appear with 0 PC / 0 outs (${gm.id} ${pl.name})`
+        );
+      }
+    }
+
+    // 2) positionEngine & ootpRatingsEngine: pitcher-role two-way player gets valid RF/DH proficiency, defense ratings, and dual v18Ratings
+    const twTestCareer = createNewCareer({ teamId: 'SSG', gmName: '이도류검증', seed: 90002 });
+    const twP = Object.values(twTestCareer.players).find(
+      (p) => p.teamId === 'SSG' && p.role === '투수' && p.rosterTier === '1군'
+    )!;
+    twP.isTwoWay = true;
+    twP.twoWayMode = 'AUTO_DUAL';
+    twP.twoWaySecondaryPosition = 'RF';
+    twP.positionProficiency = undefined;
+    twP.ootpRatings = undefined;
+    twP.v18Ratings = undefined;
+    assert.ok(
+      getPositionProficiency(twP, 'RF') >= 75,
+      `Pitcher-role two-way player must have >= 75 proficiency at secondary RF (got ${getPositionProficiency(twP, 'RF')})`
+    );
+    assert.ok(
+      getPositionProficiency(twP, 'DH') >= 85,
+      `Pitcher-role two-way player must have >= 85 DH proficiency (got ${getPositionProficiency(twP, 'DH')})`
+    );
+    const twOotp = ensurePlayerOotpRatingsInPlace(twP);
+    assert.ok(
+      twOotp.defense.outfieldRange >= 45 && twOotp.defense.outfieldArm >= 55,
+      `Pitcher-role two-way player must get valid outfield defense ratings (range=${twOotp.defense.outfieldRange}, arm=${twOotp.defense.outfieldArm})`
+    );
+    syncLegacyRatingsFromOotpInPlace(twP, true);
+    const syncedV18 = twTestCareer.players[twP.id].v18Ratings;
+    assert.ok(
+      Boolean(syncedV18?.batting) && Boolean(syncedV18?.pitching),
+      'syncLegacyRatingsFromOotpInPlace must populate BOTH batting and pitching v18Ratings for two-way players'
+    );
+
+    // 3) teamMoraleMediaEngine: holdGmPressConference must not double-apply fanSentiment / ownerTrust
+    const mediaCareer = createNewCareer({ teamId: 'KT', gmName: '언론검증', seed: 90003 });
+    mediaCareer.teams['KT'].fanSentiment = 60;
+    const afterPress = holdGmPressConference(mediaCareer, 'TITLE_PLEDGE').nextCareer;
+    assert.equal(
+      afterPress.teams['KT'].fanSentiment,
+      66,
+      `holdGmPressConference('TITLE_PLEDGE') must apply fanSentiment +6 once (got ${afterPress.teams['KT'].fanSentiment})`
+    );
+    const mediaCareer2 = createNewCareer({ teamId: 'KT', gmName: '언론검증2', seed: 90013 });
+    mediaCareer2.ownerEval = {
+      ...(mediaCareer2.ownerEval ?? {
+        season: 2027,
+        targetRank: 5,
+        targetRankLabel: '포스트시즌 진출',
+        targetProfitNote: '재정 균형',
+        ownerTrust: 60,
+      }),
+      ownerTrust: 60,
+    };
+    const afterBack = holdGmPressConference(mediaCareer2, 'BACK_MANAGER').nextCareer;
+    assert.equal(
+      afterBack.ownerEval?.ownerTrust,
+      63,
+      `holdGmPressConference('BACK_MANAGER') must apply ownerTrust +3 once (got ${afterBack.ownerEval?.ownerTrust})`
+    );
+
+    // 4) salaryCapEngine: legacy ob-contract-* must not double-charge via orphanKrw or starve real obligations; stuck usdUnpaid clears
+    const obCareer = createNewCareer({ teamId: 'NC', gmName: '미지급검증', seed: 90004 });
+    obCareer.finances.cashBalanceBillion = 50;
+    obCareer.finances.krwUnpaidBillion = 10;
+    obCareer.finances.usdUnpaid = 200_000;
+    obCareer.finances.obligations = [
+      {
+        id: 'ob-contract-legacy-1',
+        label: '레거시 연봉 항목',
+        currency: 'KRW',
+        amount: 5,
+        paidAmount: 0,
+      },
+      {
+        id: 'ob-draft-real-1',
+        label: '신인 계약금',
+        currency: 'KRW',
+        amount: 5,
+        paidAmount: 0,
+      },
+    ];
+    const settleRes = autoSettleUnpaidObligationsInPlace(obCareer);
+    const settledDraftOb = obCareer.finances.obligations.find((o) => o.id === 'ob-draft-real-1');
+    assert.ok(
+      settledDraftOb && settledDraftOb.paidAmount >= settledDraftOb.amount,
+      'Real draft obligation must be settled cleanly'
+    );
+    assert.equal(
+      obCareer.finances.krwUnpaidBillion,
+      0,
+      'krwUnpaidBillion must reach 0 after auto-settlement'
+    );
+    assert.equal(
+      obCareer.finances.usdUnpaid,
+      0,
+      'Stuck orphan usdUnpaid must be settled to 0'
+    );
+    assert.ok(
+      Math.abs(settleRes.krwSettledBillion - 5) < 0.05,
+      `Legacy ob-contract-* must not double-charge via orphanKrw (expected ~5.0억, got ${settleRes.krwSettledBillion})`
+    );
+
+    // 5) waiverEngine & faCompetitionEngine: restricted unclaimed waiver excluded from FA market, lowball re-bid clears pending approval, waiver claim clears formerTeamId & scopes deadMoney
+    const wfCareer = createNewCareer({ teamId: '두산', gmName: '웨이버FA검증', seed: 90005 });
+    const wTarget = Object.values(wfCareer.players).find(
+      (p) => p.teamId === '두산' && p.category === '국내' && p.rosterTier === '2군'
+    )!;
+    const waivedItem = waiveDomesticPlayerInPlace(wfCareer, '두산', wTarget.id, { dateIso: '2027-05-01' });
+    // Seed dead money entries for both 두산 and another club to verify teamId scoping
+    wfCareer.finances.deadMoneyEntries = [
+      {
+        id: 'dm-1',
+        playerId: wTarget.id,
+        playerName: wTarget.name,
+        teamId: '두산',
+        releasedDate: '2027-05-01',
+        releasedSeason: 2027,
+        currency: 'KRW',
+        annualObligationBillion: 1.0,
+        remainingSeasons: 1,
+        totalRemainingBillion: 1.0,
+        reason: '웨이버 방출',
+      },
+      {
+        id: 'dm-2',
+        playerId: wTarget.id,
+        playerName: wTarget.name,
+        teamId: 'LG',
+        releasedDate: '2027-04-01',
+        releasedSeason: 2027,
+        currency: 'KRW',
+        annualObligationBillion: 0.5,
+        remainingSeasons: 1,
+        totalRemainingBillion: 0.5,
+        reason: '이전 구단 잔여',
+      },
+    ];
+    awardWaiverPlayerToTeamInPlace(wfCareer, waivedItem, '삼성', '2027-05-08');
+    assert.equal(wfCareer.players[wTarget.id].formerTeamId, undefined, 'Waiver claim must clear stale formerTeamId');
+    assert.ok(
+      (wfCareer.finances.deadMoneyEntries ?? []).some((d) => d.id === 'dm-2') &&
+        !(wfCareer.finances.deadMoneyEntries ?? []).some((d) => d.id === 'dm-1'),
+      'Waiver claim must remove only fromTeamId dead money entry'
+    );
+
+    // Restricted unclaimed waiver player must not appear in FA competition market
+    const restPlayer = Object.values(wfCareer.players).find(
+      (p) => p.teamId === '롯데' && p.category === '국내' && p.rosterTier === '2군'
+    )!;
+    restPlayer.rosterTier = 'FA';
+    restPlayer.contract.status = 'FA';
+    wfCareer.unclaimedFreeAgents = [
+      {
+        id: 'ufa-restrict-1',
+        player: structuredClone(restPlayer),
+        formerTeamId: '롯데',
+        waivedDate: '2027-07-28',
+        enteredFreeAgentDate: '2027-08-05',
+        waivedSeason: 2027,
+        eligibleSeason: 2028,
+        status: '당해시즌계약금지',
+      },
+    ];
+    wfCareer.phase = 'OFFSEASON';
+    wfCareer.offseasonRolledOverSeason = undefined;
+    syncFaCompetitionMarketInPlace(wfCareer);
+    assert.ok(
+      !wfCareer.faCompetition?.negotiations[restPlayer.id],
+      'Restricted unclaimed waiver player must NOT enter FA competition negotiations'
+    );
+
+    // Lowball re-bid in submitUserClubFaBid must clear 단장승인대기
+    const faPool = Object.keys(wfCareer.faCompetition?.negotiations ?? {});
+    if (faPool.length > 0) {
+      const sampleFaId = faPool[0];
+      const neg = wfCareer.faCompetition!.negotiations[sampleFaId];
+      neg.status = '단장승인대기';
+      neg.pendingWinnerTeamId = '두산';
+      neg.bids = [
+        {
+          teamId: 'LG',
+          years: 4,
+          annualBillion: 20,
+          totalBillion: 110,
+          score: 999,
+          isOriginalClub: false,
+          submittedDate: '2027-11-20',
+          note: '테스트 입찰',
+        },
+      ];
+      const rebidRes = submitUserClubFaBid(wfCareer, sampleFaId, 1, 0.5).nextCareer;
+      const updatedNeg = rebidRes.faCompetition!.negotiations[sampleFaId];
+      assert.equal(updatedNeg.status, '입찰중', 'Losing re-bid must clear 단장승인대기 status');
+      assert.equal(updatedNeg.pendingWinnerTeamId, undefined, 'Losing re-bid must clear pendingWinnerTeamId');
+    }
+
+    // 6) benchCoachEngine: acting manager preserves original playerManagement & tacticalUnderstanding
+    const bcCareer = createNewCareer({ teamId: '삼성', gmName: '수석검증', seed: 90006 });
+    bcCareer.coaches['삼성'] = (bcCareer.coaches['삼성'] ?? []).filter((c) => c.role !== '감독');
+    const benchC = (bcCareer.coaches['삼성'] ?? []).find((c) => c.role === '수석코치')!;
+    benchC.subRatings = { ...(benchC.subRatings ?? {}), playerManagement: 89, tacticalUnderstanding: 91 };
+    const actingRes = appointBenchCoachAsActingManagerForUser(bcCareer);
+    assert.equal(
+      actingRes.actingManager.subRatings?.playerManagement,
+      89,
+      'Acting manager must preserve original playerManagement subRating'
+    );
+    assert.equal(
+      actingRes.actingManager.subRatings?.tacticalUnderstanding,
+      91,
+      'Acting manager must preserve original tacticalUnderstanding subRating'
+    );
+
+    // 7) rookieJoinEngine: rookie-join news must carry season = classYear
+    const rjCareer = createNewCareer({ teamId: '키움', gmName: '신인합류검증', seed: 90007 });
+    rjCareer.season = 2027;
+    const sampleRookiePlayer = structuredClone(
+      Object.values(rjCareer.players).find((p) => p.teamId === '키움' && p.role === '투수')!
+    );
+    sampleRookiePlayer.id = 'rk-test-player-90007';
+    sampleRookiePlayer.name = '테스트신인';
+    sampleRookiePlayer.uniformNumber = undefined;
+    rjCareer.pendingDraftedRookies = [
+      {
+        player: sampleRookiePlayer,
+        draftedInSeason: 2027,
+        joinSeason: 2028,
+      },
+    ];
+    joinPendingDraftedRookiesInPlace(rjCareer, { targetJoinSeason: 2028, dateStr: '2028-02-01' });
+    const joinNews = (rjCareer.newsFeed ?? []).find((n) => n.headline.includes('2028 KBO 신인 드래프트 지명 선수'));
+    assert.ok(joinNews, 'Rookie join news must be created');
+    assert.equal(joinNews!.season, 2028, 'Rookie join news must be stamped with classYear (2028)');
+
+    // 8) stadiumCustomEngine: 투수친화 remodel stays 투수친화 & blocks duplicate charge; dome sets 0 naming revenue without sponsor
+    const stCareer = createNewCareer({ teamId: '한화', gmName: '구장검증', seed: 90008 });
+    stCareer.finances.cashBalanceBillion = 100;
+    const remodeled = remodelHomeStadiumFence(stCareer, '투수친화').nextCareer;
+    const effAfter = getEffectiveTeamStadium(remodeled, '한화');
+    assert.equal(
+      effAfter.fenceProfile,
+      '투수친화',
+      `Remodeling to 투수친화 must resolve as 투수친화 (got ${effAfter.fenceProfile}, PF=${effAfter.parkFactor})`
+    );
+    assert.throws(
+      () => remodelHomeStadiumFence(remodeled, '투수친화'),
+      /이미 '투수친화'/,
+      'Duplicate 투수친화 remodel must be blocked'
+    );
+    const domed = buildNewDomeStadium(remodeled, '대전 테스트 돔').nextCareer;
+    const domeOps = domed.stadiumSystem!.teamOps['한화'];
+    const domeSt = domed.stadiumSystem!.stadiums[domeOps.currentStadiumId];
+    assert.equal(domeSt.namingSponsor, null);
+    assert.equal(
+      domeSt.namingRightsAnnualBillion,
+      0,
+      'New dome without sponsor must have 0 namingRightsAnnualBillion'
+    );
+
+    // 9) editorEngine: direct OVR edit reconciles ootpRatings; usdUnpaid diff works; demoting starter keeps 9-man lineup
+    const edCareer = createNewCareer({ teamId: 'LG', gmName: '에디터검증', seed: 90009 });
+    const edTarget = Object.values(edCareer.players).find(
+      (p) => p.teamId === 'LG' && p.role === '타자' && edCareer.teams['LG'].lineupOrder.includes(p.id)
+    )!;
+    const edDraft = playerToEditorDraft(edTarget);
+    const oldOotpOvr = computeOotpOverall(edTarget);
+    edDraft.ability = Math.min(98, edTarget.ability + 10);
+    edDraft.potential = Math.max(edDraft.ability, edTarget.potential);
+    const afterOvrEdit = applyPlayerEditToCareer(edCareer, edDraft, 'INGAME').nextCareer;
+    const updatedEdP = afterOvrEdit.players[edTarget.id];
+    assert.ok(
+      computeOotpOverall(updatedEdP) > oldOotpOvr,
+      `Direct OVR edit must reconcile ootpRatings upward (${oldOotpOvr} -> ${computeOotpOverall(updatedEdP)})`
+    );
+
+    // Demoting starting batter via editor must preserve 9-man lineup
+    const demoteDraft = playerToEditorDraft(updatedEdP);
+    demoteDraft.rosterTier = '2군';
+    const afterDemoteEdit = applyPlayerEditToCareer(afterOvrEdit, demoteDraft, 'INGAME').nextCareer;
+    assert.equal(
+      afterDemoteEdit.teams['LG'].lineupOrder.length,
+      9,
+      'Moving starting batter to 2군 in editor must preserve 9-man lineupOrder'
+    );
+
+    // diffClubFinancesDraft must detect usdUnpaid changes
+    const finCheck = diffClubFinancesDraft(edCareer, {
+      teamId: 'LG',
+      cashBalanceBillion: edCareer.finances.cashBalanceBillion ?? 35,
+      ownerBudgetCapBillion: edCareer.finances.ownerBudgetCapBillion ?? 150,
+      ticketPricePolicy: edCareer.finances.ticketPricePolicy ?? '표준',
+      krwUnpaidBillion: edCareer.finances.krwUnpaidBillion ?? 0,
+      usdUnpaid: (edCareer.finances.usdUnpaid ?? 0) + 125_000,
+      investments: { ...(edCareer.finances.investments ?? { stadiumLevel: 3, academyLevel: 3, marketingLevel: 3, medicalLevel: 3 }) },
+    });
+    assert.ok(
+      finCheck.diffs.some((d) => d.field === 'usdUnpaid'),
+      'diffClubFinancesDraft must report usdUnpaid diff'
     );
   }
 

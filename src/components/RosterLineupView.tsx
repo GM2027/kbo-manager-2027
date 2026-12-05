@@ -103,6 +103,7 @@ import {
   setTeamBullpenPitcherRole,
 } from '../engine/pitchingUsageEngine';
 import { getCurrentCareerDate } from '../engine/salaryCapEngine';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import {
   formatMilitaryStatusLabel,
   formatThrowsBatsKorean,
@@ -158,6 +159,7 @@ import { TeamLogo } from './TeamLogo';
 
 interface RosterLineupViewProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onSelectPlayer?: (playerId: string) => void;
 }
@@ -166,6 +168,7 @@ const TRAINING_OPTIONS: TrainingFocus[] = [null, '타격', '수비', '주루', '
 
 export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   career,
+  fogOfWarScouting = false,
   onUpdateCareer,
   onSelectPlayer,
 }) => {
@@ -483,12 +486,18 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
       const pl = career.players[playerId];
       if (!pl) return;
       const res =
-        pl.category === '외국인' || pl.category === '아시아쿼터'
-          ? releaseForeignPlayer(career, playerId)
-          : releaseDomesticPlayerToWaiver(career, playerId);
+        pl.rosterTier === '육성'
+          ? releaseDevelopmentalPlayer(career, playerId)
+          : pl.category === '외국인' || pl.category === '아시아쿼터'
+            ? releaseForeignPlayer(career, playerId)
+            : releaseDomesticPlayerToWaiver(career, playerId);
       onUpdateCareer(res.nextCareer, res.backupSnapshot);
       if (selectedPlayer?.id === playerId) setSelectedPlayer(null);
-      setNotice(`${pl.name} 선수를 방출(웨이버 공시) 처리했습니다.`);
+      setNotice(
+        pl.rosterTier === '육성'
+          ? `${pl.name} 육성선수를 자유계약 방출 처리했습니다.`
+          : `${pl.name} 선수를 방출(웨이버 공시) 처리했습니다.`
+      );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : '방출 처리 오류');
     }
@@ -504,9 +513,11 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
       if (!pl) continue;
       try {
         const res =
-          pl.category === '외국인' || pl.category === '아시아쿼터'
-            ? releaseForeignPlayer(cur, pl.id)
-            : releaseDomesticPlayerToWaiver(cur, pl.id);
+          pl.rosterTier === '육성'
+            ? releaseDevelopmentalPlayer(cur, pl.id)
+            : pl.category === '외국인' || pl.category === '아시아쿼터'
+              ? releaseForeignPlayer(cur, pl.id)
+              : releaseDomesticPlayerToWaiver(cur, pl.id);
         cur = res.nextCareer;
         releasedNames.push(pl.name);
       } catch {
@@ -2048,8 +2059,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
           {/* KBO Official Roster (68-man) & Developmental Rules Status Bar */}
           {(() => {
             const quota = getClubRosterQuotaSummary(career, teamId);
-            const curMonth = Number((quota.currentDateIso || '').slice(5, 7)) || 3;
-            const targetFirstCap = curMonth >= 9 && career.phase === 'REGULAR_SEASON' ? 33 : 28;
+            const firstLimits = getKboFirstTeamRosterLimits(career);
+            const targetFirstCap = firstLimits.maxRegistered;
             const needsRebalance =
               quota.officialCount > quota.officialLimit ||
               quota.firstTeamCount !== targetFirstCap;
@@ -2498,7 +2509,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   </span>
                 </button>
                 <span className="text-[11px] text-slate-500 font-mono-stats">
-                  1군 최대 30명 · 육성선수는 정식 전환 후 콜업
+                  1군 최대 {getKboFirstTeamRosterLimits(career).maxRegistered}명 · 육성선수는 정식 전환 후 콜업
                 </span>
               </div>
             </div>
@@ -2796,7 +2807,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               : p.acquisitionInfo.label}
                           </div>
                         )}
-                        {p.contract.currency === 'KRW' && (() => {
+                        {p.contract.currency === 'KRW' ? (() => {
                           const yoy = computeYoYSalaryChange(
                             p.contract.annualSalary,
                             p.previousAnnualSalary
@@ -2820,7 +2831,16 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               <PlayerFaCountdownBadge career={career} player={p} />
                             </div>
                           );
-                        })()}
+                        })() : (
+                          <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-mono-stats text-slate-500 mt-0.5">
+                            <span>
+                              연봉 ${Math.round(p.contract.annualSalary).toLocaleString()}
+                              {p.contract.totalValue > p.contract.annualSalary
+                                ? ` (총 $${Math.round(p.contract.totalValue).toLocaleString()})`
+                                : ''}
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td
                         className="py-1.5 px-2 whitespace-nowrap font-mono-stats"
@@ -3442,7 +3462,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
             }
             return (
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded max-h-[460px] overflow-y-auto text-xs">
-                {logs.map((gr) => (
+                {logs.map((gr) => {
+                  const targetPlayer = career.players[gr.playerId];
+                  const isRivalFogged =
+                    fogOfWarScouting &&
+                    gr.teamId !== teamId &&
+                    Boolean(targetPlayer && getScoutedRatingDisplay(career, targetPlayer, true).isFogged);
+                  return (
                   <div key={gr.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2 font-bold">
@@ -3459,7 +3485,11 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             gr.delta > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
                           }`}
                         >
-                          {gr.prevAbility} → {gr.nextAbility} ({gr.delta > 0 ? `+${gr.delta}` : gr.delta})
+                          {isRivalFogged
+                            ? gr.delta > 0
+                              ? '성장 상승 (미정찰)'
+                              : '기량 하락 (미정찰)'
+                            : `${gr.prevAbility} → ${gr.nextAbility} (${gr.delta > 0 ? `+${gr.delta}` : gr.delta})`}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-600 dark:text-slate-300">
@@ -3471,7 +3501,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                       <div>{gr.sampleText}</div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             );
           })()}
@@ -3755,11 +3786,11 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
               {/* 스카우팅 레이더 · 타구/무브먼트 차트 + 6탭 세부능력치 패널 (개막 대기 포함 상시 표시) */}
               {(() => {
                 const modalBatProf =
-                  selectedPlayer.role === '타자'
+                  selectedPlayer.role === '타자' || selectedPlayer.isTwoWay
                     ? (selectedPlayer.battingProfile ?? buildBattingProfile(selectedPlayer))
                     : null;
                 const modalPitchRep =
-                  selectedPlayer.role === '투수'
+                  selectedPlayer.role === '투수' || selectedPlayer.isTwoWay
                     ? (selectedPlayer.pitchRepertoire ?? buildPitchRepertoire(selectedPlayer))
                     : null;
                 const modalGrowthLogs = (career.growthLogs ?? [])
@@ -3800,19 +3831,21 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                     <div>
                       {selectedPlayer.contract.status} ·{' '}
                       <span className="font-mono-stats font-bold text-slate-900 dark:text-white">
-                        {selectedPlayer.contract.currency === 'KRW' && selectedPlayer.contract.totalValue > 0
-                          ? formatKrwContractSummary({
-                              years: selectedPlayer.contract.years,
-                              totalBillion: selectedPlayer.contract.totalValue,
-                              annualSalaryBillion: selectedPlayer.contract.annualSalary,
-                              signingBonusBillion: selectedPlayer.contract.signingBonus,
-                              startSeason: selectedPlayer.contract.startSeason ?? career.season,
-                            })
-                          : `${selectedPlayer.contract.startSeason ?? career.season}~${
-                              selectedPlayer.contract.endSeason ??
-                              (selectedPlayer.contract.startSeason ?? career.season) +
-                                Math.max(0, selectedPlayer.contract.years - 1)
-                            }시즌 (총 ${selectedPlayer.contract.years}년 / 잔여 ${selectedPlayer.contract.yearsRemaining}년)`}
+                        {selectedPlayer.contract.currency === 'USD' && selectedPlayer.contract.totalValue > 0
+                          ? `${selectedPlayer.contract.years}년 총액 $${Math.round(selectedPlayer.contract.totalValue).toLocaleString()} (연봉 $${Math.round(selectedPlayer.contract.annualSalary).toLocaleString()} · 잔여 ${selectedPlayer.contract.yearsRemaining}년)`
+                          : selectedPlayer.contract.currency === 'KRW' && selectedPlayer.contract.totalValue > 0
+                            ? formatKrwContractSummary({
+                                years: selectedPlayer.contract.years,
+                                totalBillion: selectedPlayer.contract.totalValue,
+                                annualSalaryBillion: selectedPlayer.contract.annualSalary,
+                                signingBonusBillion: selectedPlayer.contract.signingBonus,
+                                startSeason: selectedPlayer.contract.startSeason ?? career.season,
+                              })
+                            : `${selectedPlayer.contract.startSeason ?? career.season}~${
+                                selectedPlayer.contract.endSeason ??
+                                (selectedPlayer.contract.startSeason ?? career.season) +
+                                  Math.max(0, selectedPlayer.contract.years - 1)
+                              }시즌 (총 ${selectedPlayer.contract.years}년 / 잔여 ${selectedPlayer.contract.yearsRemaining}년)`}
                       </span>{' '}
                       · {selectedPlayer.contract.note ?? '세부 계약 정보 확인 중'}
                     </div>
@@ -4183,7 +4216,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   const cAvg = cb.AB > 0 ? cb.H / cb.AB : 0;
                   const cObp = cb.AB + cb.BB > 0 ? (cb.H + cb.BB) / (cb.AB + cb.BB) : 0;
                   const cSlg = cb.AB > 0 ? (cb.H + cb.HR * 2.2) / cb.AB : 0;
-                  const cEra = cp.outs > 0 ? (cp.ER * 27) / cp.outs : 0;
+                  const cEra = calcERA(cp.ER, cp.outs);
                   return (
                     <div className="space-y-1.5">
                       <div className="font-bold flex items-center justify-between">
@@ -4225,7 +4258,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                 }
                 if (selectedPlayer.role === '투수' && 'outs' in liveCareer) {
                   const cp = liveCareer;
-                  const cEra = cp.outs > 0 ? (cp.ER * 27) / cp.outs : 0;
+                  const cEra = calcERA(cp.ER, cp.outs);
                   return (
                     <div className="space-y-1">
                       <div className="font-bold flex items-center justify-between">

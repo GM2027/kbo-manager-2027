@@ -171,9 +171,16 @@ export function assignTeamBullpenRolesInPlace(
     bullpen.some((p) => p.pitchRole === '셋업맨') &&
     bullpen.some((p) => p.pitchRole === '롱릴리프' || p.pitchRole === '추격조');
   if (isUser && alreadyHasModernRoles && !options?.forceReassign) {
-    // Normalize legacy '중간' label only
+    // Normalize legacy '중간' label and invalid bullpen roles (e.g. starter moved to bullpen)
     for (const p of bullpen) {
       if (p.pitchRole === '중간') p.pitchRole = '중간계투';
+      else if (!p.pitchRole || p.pitchRole === '선발' || p.pitchRole === '예비') {
+        p.pitchRole = p.position === 'SP' ? '롱릴리프' : '중간계투';
+      }
+    }
+    for (const sid of team.rotationOrder) {
+      const sp = career.players[sid];
+      if (sp) sp.pitchRole = '선발';
     }
     return;
   }
@@ -290,10 +297,17 @@ export function isPitcherEligibleForGame(
 ): boolean {
   if (p.role !== '투수' && !isTwoWayAutoDual(p)) return false;
   if (p.injury) return false;
-  if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === 'FA' || p.rosterTier === '제외후보') {
+  if (
+    p.rosterTier === '은퇴' ||
+    p.rosterTier === '해외이적' ||
+    p.rosterTier === 'FA' ||
+    p.rosterTier === '제외후보' ||
+    p.rosterTier === '대기'
+  ) {
     return false;
   }
   if (p.rosterTier === '육성' || isMilitaryServing(p.militaryStatus)) return false;
+  if (p.overseasTrainingLocation) return false;
   if (isOnNationalDuty(p)) return false;
   if (isPostseason && p.postseasonIneligibleSeason === career.season) return false;
   return true;
@@ -572,9 +586,9 @@ export function buildRealisticPitchingPlan(
 
   const bullpenPool = restedBullpen.length >= 3 ? [...restedBullpen] : [...rawBullpenPool];
 
-  // Postseason flexible bullpen: rested 4th/5th starters not pitching today can join bullpen as multi-inning weapons
+  // Postseason flexible bullpen: rested 4th/5th starters ONLY (protect #1~#3 scheduled rotation arms!)
   if (isPostseason) {
-    for (const sid of tState.rotationOrder) {
+    for (const sid of tState.rotationOrder.slice(3)) {
       if (sid === starter.id) continue;
       const sp = career.players[sid];
       if (
@@ -1613,6 +1627,18 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
         })
         .sort((a, b) => (calcERA((b.stats as PitcherStats).ER, (b.stats as PitcherStats).outs) ?? 0) - (calcERA((a.stats as PitcherStats).ER, (a.stats as PitcherStats).outs) ?? 0))[0];
 
+      const activeFirstTeam = Object.values(career.players).filter(
+        (p) => p.teamId === tid && p.rosterTier === '1군'
+      );
+      const foreignFirstCount = activeFirstTeam.filter((p) => p.category === '외국인').length;
+      const foreignPitchFirstCount = activeFirstTeam.filter(
+        (p) => p.category === '외국인' && p.role === '투수'
+      ).length;
+      const ntDutyIds = new Set(
+        career.activeNationalTeamDuty && career.gamesPlayed < career.activeNationalTeamDuty.endRound
+          ? career.activeNationalTeamDuty.playerIds
+          : []
+      );
       const challenger = Object.values(career.players)
         .filter(
           (p) =>
@@ -1621,6 +1647,14 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
             (p.rosterTier === '1군' || p.rosterTier === '2군') &&
             !team.rotationOrder.includes(p.id) &&
             !p.injury &&
+            !isMilitaryServing(p.militaryStatus) &&
+            !p.overseasTrainingLocation &&
+            !ntDutyIds.has(p.id) &&
+            !(
+              p.rosterTier === '2군' &&
+              p.category === '외국인' &&
+              (foreignFirstCount >= 3 || foreignPitchFirstCount >= 2)
+            ) &&
             (p.position === 'SP' || normalizeBullpenRole(p.pitchRole) === '롱릴리프') &&
             p.ability >= (weakestSp?.ability ?? 99) - 2
         )
@@ -1629,6 +1663,7 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
       if (weakestSp && challenger) {
         const idx = team.rotationOrder.indexOf(weakestSp.id);
         if (idx >= 0) {
+          const was2nd = challenger.rosterTier === '2군';
           challenger.rosterTier = '1군';
           challenger.gameDayActive = true;
           challenger.pitchRole = '선발';
@@ -1637,7 +1672,27 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
 
           weakestSp.pitchRole = '롱릴리프';
           weakestSp.dissatisfaction = Math.min(100, (weakestSp.dissatisfaction ?? 20) + 14);
-          if (!team.bullpenOrder.includes(weakestSp.id)) {
+          if (was2nd && activeFirstTeam.length >= 28) {
+            // 1군 정원 초과 방지: 2군 선발 콜업 시 부진 선발(또는 최약체 불펜)을 2군으로 조정
+            const demoteTarget =
+              activeFirstTeam
+                .filter(
+                  (x) =>
+                    x.id !== challenger.id &&
+                    x.role === '투수' &&
+                    x.category === '국내' &&
+                    !team.rotationOrder.includes(x.id) &&
+                    x.pitchRole !== '마무리' &&
+                    x.pitchRole !== '셋업맨'
+                )
+                .sort((a, b) => a.ability - b.ability)[0] ?? weakestSp;
+            demoteTarget.rosterTier = '2군';
+            demoteTarget.gameDayActive = false;
+            team.bullpenOrder = team.bullpenOrder.filter((id) => id !== demoteTarget.id);
+            if (demoteTarget.id !== weakestSp.id && !team.bullpenOrder.includes(weakestSp.id)) {
+              team.bullpenOrder.push(weakestSp.id);
+            }
+          } else if (!team.bullpenOrder.includes(weakestSp.id)) {
             team.bullpenOrder.push(weakestSp.id);
           }
         }

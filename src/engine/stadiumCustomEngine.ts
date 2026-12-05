@@ -168,17 +168,19 @@ export function remodelHomeStadiumFence(
   const sys = ensureStadiumSystemInPlace(next);
   const ops = sys.teamOps[tid];
   const st = ops ? sys.stadiums[ops.currentStadiumId] : undefined;
+  let actualParkFactor = preset.parkFactor;
   if (st) {
     const dimPresetMap: Record<StadiumFenceProfile, StadiumDimensions> = {
       극단투수친화: { leftM: 105, leftCenterM: 118, centerM: 126, rightCenterM: 118, rightM: 105, fenceHeightM: 5.0 },
-      투수친화: { leftM: 102, leftCenterM: 116, centerM: 124, rightCenterM: 116, rightM: 102, fenceHeightM: 3.8 },
+      투수친화: { leftM: 101, leftCenterM: 115, centerM: 123, rightCenterM: 115, rightM: 101, fenceHeightM: 3.4 },
       표준: { leftM: 99, leftCenterM: 114, centerM: 122, rightCenterM: 114, rightM: 99, fenceHeightM: 3.0 },
       타자친화: { leftM: 97, leftCenterM: 112, centerM: 120, rightCenterM: 112, rightM: 97, fenceHeightM: 2.6 },
       극단타자친화: { leftM: 94, leftCenterM: 108, centerM: 118, rightCenterM: 108, rightM: 94, fenceHeightM: 2.0 },
     };
     st.dimensions = { ...dimPresetMap[preset.profile] };
     st.parkFactors = computeParkFactorsFromSpec(st.dimensions, st.stadiumType, st.turfType);
-    next.customStadiums[tid].parkFactor = Number((st.parkFactors.runs / 100).toFixed(2));
+    actualParkFactor = Number((st.parkFactors.runs / 100).toFixed(2));
+    next.customStadiums[tid].parkFactor = actualParkFactor;
     ops.seasonFinance.expense.expansionRemodelBillion = Number(
       (ops.seasonFinance.expense.expansionRemodelBillion + preset.costBillion).toFixed(2)
     );
@@ -202,14 +204,14 @@ export function remodelHomeStadiumFence(
     date: dateStr,
     type: '재정',
     teamId: tid,
-    summary: `[홈 구장 담장 리모델링] ${cur.stadiumName} → ${preset.profile} (구장계수 ${preset.parkFactor.toFixed(2)} · ${preset.costBillion}억 원)`,
+    summary: `[홈 구장 담장 리모델링] ${cur.stadiumName} → ${preset.profile} (구장계수 ${actualParkFactor.toFixed(2)} · ${preset.costBillion}억 원)`,
   });
 
   pushNews(next, {
     date: dateStr,
     category: '구단사건',
     headline: `[구장 리모델링] ${KBO_TEAMS[tid].shortName}, ${cur.stadiumName} 외야 담장 '${preset.profile}' 개조 완료`,
-    body: `${KBO_TEAMS[tid].name}가 ${preset.costBillion}억 원을 투입해 홈 구장 외야 규격을 ${preset.label}(구장계수 ${preset.parkFactor.toFixed(2)})으로 개조했습니다. ${preset.summary}.`,
+    body: `${KBO_TEAMS[tid].name}가 ${preset.costBillion}억 원을 투입해 홈 구장 외야 규격을 ${preset.label}(구장계수 ${actualParkFactor.toFixed(2)})으로 개조했습니다. ${preset.summary}.`,
     teamId: tid,
     isHighlight: true,
   });
@@ -218,7 +220,7 @@ export function remodelHomeStadiumFence(
   return {
     nextCareer: next,
     backupSnapshot,
-    message: `${cur.stadiumName} 외야 담장을 '${preset.profile}'(구장계수 ${preset.parkFactor.toFixed(2)})으로 리모델링했습니다 (-${preset.costBillion}억 원).`,
+    message: `${cur.stadiumName} 외야 담장을 '${preset.profile}'(구장계수 ${actualParkFactor.toFixed(2)})으로 리모델링했습니다 (-${preset.costBillion}억 원).`,
   };
 }
 
@@ -307,7 +309,7 @@ export function buildNewDomeStadium(
       name: finalName,
       officialBaseName: finalName,
       namingSponsor: null,
-      namingRightsAnnualBillion: 4.0,
+      namingRightsAnnualBillion: 0,
       homeTeams: [tid],
       city: oldSt?.city ?? KBO_TEAMS[tid].city,
       openedYear: next.season,

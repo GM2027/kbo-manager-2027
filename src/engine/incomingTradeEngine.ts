@@ -315,6 +315,38 @@ function shuffleWithRng<T>(items: T[], rng: SeededRng): T[] {
   return arr;
 }
 
+function getIncomingTradeSeason(career: CareerSave): number {
+  return career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+    ? career.season + 1
+    : career.season;
+}
+
+function doesTeamOwnUpcomingDraftPick(
+  career: CareerSave,
+  teamId: TeamId,
+  round: 1 | 2 | 3
+): boolean {
+  const ds = career.draftState;
+  const targetSeason = ds.completed ? ds.season + 1 : ds.season;
+  const prov = (ds.pickProvenance ?? []).find(
+    (p) =>
+      p.round === round &&
+      p.originalTeamId === teamId &&
+      (p.targetDraftSeason === undefined || p.targetDraftSeason === targetSeason)
+  );
+  if (prov) {
+    return prov.ownerTeamId === teamId;
+  }
+  const tradedAway = (career.tradedDraftPicks ?? []).some(
+    (t) =>
+      t.round === round &&
+      t.originalTeamId === teamId &&
+      t.ownerTeamId !== teamId &&
+      (t.targetDraftSeason === undefined || t.targetDraftSeason === targetSeason)
+  );
+  return !tradedAway;
+}
+
 function craftSingleIncomingOffer(
   career: CareerSave,
   rng: SeededRng,
@@ -514,7 +546,7 @@ function craftSingleIncomingOffer(
       });
       if (!compliance.valid) continue;
 
-      // 상위권 구단(우승도전)은 즉시전력감 영입을 위해 유망주 + 차기 지명권 패키지 제안 가능
+      // 상위권 구단(우승도전)은 즉시전력감 영입을 위해 유망주 + 차기 지명권 패키지 제안 가능 (실제 보유 지명권만 제안)
       let offerDraftPickRound: 1 | 2 | 3 | null = null;
       if (
         (stance === '우승도전' || myStance === '리빌딩') &&
@@ -522,8 +554,11 @@ function craftSingleIncomingOffer(
         offerCash >= 2 &&
         rng.next() < 0.42
       ) {
-        offerDraftPickRound = reqVal >= 76 ? 2 : 3;
-        offerCash = Math.max(0, Number((offerCash - (offerDraftPickRound === 2 ? 2.5 : 1.5)).toFixed(1)));
+        const desiredRound: 2 | 3 = reqVal >= 76 ? 2 : 3;
+        if (doesTeamOwnUpcomingDraftPick(career, fromTeamId, desiredRound)) {
+          offerDraftPickRound = desiredRound;
+          offerCash = Math.max(0, Number((offerCash - (offerDraftPickRound === 2 ? 2.5 : 1.5)).toFixed(1)));
+        }
       }
 
       const fromName = KBO_TEAMS[fromTeamId].shortName;
@@ -617,7 +652,7 @@ export function refreshIncomingTradeOffers(
   career.newsFeed.unshift({
     id: `news-in-trade-${Date.now()}-${created.id}`,
     date: dateStr,
-    season: career.phase === 'OFFSEASON' ? career.season + 1 : career.season,
+    season: getIncomingTradeSeason(career),
     category: '이적·계약',
     headline: `[트레이드 제안 수신] ${KBO_TEAMS[created.fromTeamId].shortName}, ${reqNames} 영입 공식 제안`,
     body: `${KBO_TEAMS[created.fromTeamId].name}이(가) ${offNames}${
@@ -751,15 +786,16 @@ export function acceptIncomingTradeOffer(
     next.teams[myTeamId].bullpenOrder = next.teams[myTeamId].bullpenOrder.filter((id) => id !== pid);
 
     const tradeDateIso = getCurrentCareerDate(next).isoDate;
+    const tradeSeason = getIncomingTradeSeason(next);
     p.teamId = fromTeamId;
     p.clubTenureSeasons = 1;
     p.acquiredRound = next.gamesPlayed;
-    p.acquiredSeason = next.season;
+    p.acquiredSeason = tradeSeason;
     resetPlayerDissatisfactionOnTransferInPlace(next, p, '트레이드');
     appendPlayerTeamHistoryInPlace(
       p,
       fromTeamId,
-      next.season,
+      tradeSeason,
       `${KBO_TEAMS[myTeamId].shortName}→${KBO_TEAMS[fromTeamId].shortName} 트레이드`,
       {
         transferDate: tradeDateIso,
@@ -774,8 +810,8 @@ export function acceptIncomingTradeOffer(
       next,
       {
         dedupeKey: `trade-inc-${offer.id}-${pid}-${fromTeamId}`,
-        season: next.season,
-        date: getCurrentCareerDate(next).isoDate,
+        season: tradeSeason,
+        date: tradeDateIso,
         category: '트레이드',
         playerId: pid,
         playerName: p.name,
@@ -817,15 +853,16 @@ export function acceptIncomingTradeOffer(
     next.teams[fromTeamId].bullpenOrder = next.teams[fromTeamId].bullpenOrder.filter((id) => id !== pid);
 
     const recvTradeDateIso = getCurrentCareerDate(next).isoDate;
+    const recvTradeSeason = getIncomingTradeSeason(next);
     p.teamId = myTeamId;
     p.clubTenureSeasons = 1;
     p.acquiredRound = next.gamesPlayed;
-    p.acquiredSeason = next.season;
+    p.acquiredSeason = recvTradeSeason;
     resetPlayerDissatisfactionOnTransferInPlace(next, p, '트레이드');
     appendPlayerTeamHistoryInPlace(
       p,
       myTeamId,
-      next.season,
+      recvTradeSeason,
       `${KBO_TEAMS[fromTeamId].shortName}→${KBO_TEAMS[myTeamId].shortName} 트레이드`,
       {
         transferDate: recvTradeDateIso,
@@ -840,8 +877,8 @@ export function acceptIncomingTradeOffer(
       next,
       {
         dedupeKey: `trade-inc-${offer.id}-${pid}-${myTeamId}`,
-        season: next.season,
-        date: getCurrentCareerDate(next).isoDate,
+        season: recvTradeSeason,
+        date: recvTradeDateIso,
         category: '트레이드',
         playerId: pid,
         playerName: p.name,
@@ -953,7 +990,7 @@ export function acceptIncomingTradeOffer(
   next.newsFeed.unshift({
     id: `news-in-trade-done-${Date.now()}`,
     date: dateStr,
-    season: next.phase === 'OFFSEASON' ? next.season + 1 : next.season,
+    season: getIncomingTradeSeason(next),
     category: '이적·계약',
     headline: `[트레이드 성사] ${KBO_TEAMS[myTeamId].shortName}·${KBO_TEAMS[fromTeamId].shortName}, ${recvNames.join('·')} ↔ ${giveNames.join('·')} 맞트레이드`,
     body: `${KBO_TEAMS[fromTeamId].name}의 공식 트레이드 제안을 ${KBO_TEAMS[myTeamId].name} 단장실이 수락하며 트레이드가 최종 확정되었습니다.`,
@@ -1101,7 +1138,11 @@ export function solicitTradeBlockCompetingOffers(
   );
 
   const rivals = TEAM_IDS.filter((t) => t !== next.playerTeamId).sort(() => rng.next() - 0.5);
-  const usedTeams = new Set<TeamId>();
+  const usedTeams = new Set<TeamId>(
+    (next.incomingTradeOffers ?? [])
+      .filter((o) => o.status === '대기')
+      .map((o) => o.fromTeamId)
+  );
   const newOffers: IncomingTradeOffer[] = [];
   const deadlineRound = getScheduleTradeDeadlineRound(next);
 
@@ -1167,8 +1208,11 @@ export function solicitTradeBlockCompetingOffers(
     }
 
     if ((pref === '지명권 포함' && pkgVal < reqVal * 0.94) || (pkgVal < reqVal * 0.88 && reqVal >= 58)) {
-      offerDraftPickRound = reqVal >= 88 && pkgVal <= reqVal * 0.78 ? 2 : 3;
-      pkgVal += offerDraftPickRound === 2 ? 14 : 9;
+      const desiredRound: 2 | 3 = reqVal >= 88 && pkgVal <= reqVal * 0.78 ? 2 : 3;
+      if (doesTeamOwnUpcomingDraftPick(next, fromTeamId, desiredRound)) {
+        offerDraftPickRound = desiredRound;
+        pkgVal += offerDraftPickRound === 2 ? 14 : 9;
+      }
     }
 
     if (pkgVal < reqVal * 0.94) {

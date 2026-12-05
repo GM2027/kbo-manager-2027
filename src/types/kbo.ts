@@ -3810,6 +3810,10 @@ export interface StadiumEntity {
   aging: number;
   /** 팬 만족도 (1..100) */
   fanSatisfaction: number;
+  /** 증축·리모델링 완료에 따른 누적 팬 만족도 보너스 */
+  expansionFanBoost?: number;
+  /** 입장권 가격 정책에 따른 팬 만족도 보정치 */
+  ticketPricingFanShift?: number;
   /** 연간 기본 유지비 (억 원) */
   annualMaintenanceBillion: number;
   /** 세부 파크팩터 (100=리그 평균) */

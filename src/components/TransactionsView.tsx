@@ -50,6 +50,7 @@ import {
   getMyDepartedFaPlayers,
   quoteForeignPlayerRenewal,
   refreshVirtualForeignMarket,
+  releaseDevelopmentalPlayer,
   releaseForeignPlayer,
   renewForeignPlayerContract,
   signDomesticContractOneClick,
@@ -751,7 +752,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           years: quote.years,
           annualSalaryBillion: quote.annualSalaryBillion,
           signingBonusBillion: quote.signingBonusBillion,
-          cashRequiredNowBillion: quote.totalBillion,
+          cashRequiredNowBillion: quote.signingBonusBillion,
         },
       ],
     });
@@ -789,7 +790,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     const batchItems: Parameters<typeof previewContractSalaryCapImpact>[1]['items'] = [];
     for (const p of sorted) {
       const q = generateAiDomesticContract(p);
-      if (q.totalBillion <= remainingCash) {
+      if (q.signingBonusBillion <= remainingCash) {
         batchItems.push({
           existingPlayerId: p.id,
           playerName: p.name,
@@ -797,9 +798,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           years: q.years,
           annualSalaryBillion: q.annualSalaryBillion,
           signingBonusBillion: q.signingBonusBillion,
-          cashRequiredNowBillion: q.totalBillion,
+          cashRequiredNowBillion: q.signingBonusBillion,
         });
-        remainingCash -= q.totalBillion;
+        remainingCash -= q.signingBonusBillion;
       }
     }
     if (batchItems.length === 0) {
@@ -1120,6 +1121,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     try {
       setNotice(null);
       const pl = career.players[playerId];
+      if (pl && pl.rosterTier === '육성') {
+        const { nextCareer, backupSnapshot } = releaseDevelopmentalPlayer(career, playerId);
+        onUpdateCareer(nextCareer, backupSnapshot);
+        setNotice({
+          type: 'ok',
+          text: `${pl.name} 육성선수를 자유계약으로 방출 처리했습니다.`,
+        });
+        return;
+      }
       if (pl && (pl.category === '외국인' || pl.category === '아시아쿼터')) {
         const { nextCareer, backupSnapshot } = releaseForeignPlayer(career, playerId);
         onUpdateCareer(nextCareer, backupSnapshot);
@@ -2084,7 +2094,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             )}
                             <span className="truncate">{cand.playerName} ({cand.position} · {cand.age}세)</span>
                           </div>
-                          <span className="font-mono-stats text-indigo-600 dark:text-indigo-400 shrink-0">OVR {cand.ability}</span>
+                          <span className="font-mono-stats text-indigo-600 dark:text-indigo-400 shrink-0">
+                            {fogOfWarScouting && !isOrig
+                              ? `추정 OVR ~${Math.round(cand.ability / 5) * 5}±`
+                              : `OVR ${cand.ability}`}
+                          </span>
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           {cand.overseasClub} ·{' '}
@@ -2591,7 +2605,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           <div className="font-mono-stats font-bold text-slate-900 dark:text-white">
                             {quote.years}년 총액 {formatKrwBillionKorean(quote.totalBillion)}
                             <span className="font-normal text-[11px] text-slate-500 ml-1">
-                              ({career.season}~{career.season + quote.years - 1})
+                              ({getFaMarketCycleSeason(career)}~{getFaMarketCycleSeason(career) + quote.years - 1})
                             </span>
                           </div>
                           <div className="text-[10px] font-mono-stats text-slate-500">
@@ -3040,7 +3054,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           {formatKrwBillionKorean(krwCost)}
                         </span>{' '}
                         <span className="text-[11px] font-normal text-slate-500">
-                          (${c.suggestedTotalUsd.toLocaleString()} · {career.season}시즌)
+                          (${c.suggestedTotalUsd.toLocaleString()} · {getFaMarketCycleSeason(career)}시즌)
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500 leading-snug">{c.scoutingNote}</div>
@@ -3250,8 +3264,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              const { nextCareer } = togglePlayerOnTradeBlock(career, pid);
-                              onUpdateCareer(nextCareer);
+                              try {
+                                const { nextCareer } = togglePlayerOnTradeBlock(career, pid);
+                                onUpdateCareer(nextCareer);
+                              } catch (err) {
+                                setNotice({
+                                  type: 'err',
+                                  text: err instanceof Error ? err.message : '매물 제외 오류',
+                                });
+                              }
                             }}
                             className="text-rose-600 dark:text-rose-400 hover:underline font-extrabold cursor-pointer"
                             title="트레이드 블록에서 제외"
@@ -3358,6 +3379,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     Math.round(offer.offerCashBillion * 4.5) +
                     offerPickPoints;
                   const reqScore = reqPlayers.reduce((s, p) => s + computePlayerTradeValue(p).index, 0);
+                  const hasFoggedOfferPlayer =
+                    fogOfWarScouting &&
+                    offerPlayers.some((p) => getScoutedRatingDisplay(career, p, true).isFogged);
 
                   return (
                     <div
@@ -3375,7 +3399,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               </span>
                             </div>
                             <div className="text-[11px] text-slate-500">
-                              수신일 {offer.createdDate} · 마감 {offer.expiresRound}G · 가치 지수 {offerScore} vs {reqScore}
+                              수신일 {offer.createdDate} · 마감 {offer.expiresRound}G · 가치 지수{' '}
+                              {hasFoggedOfferPlayer ? '미정찰' : offerScore} vs {reqScore}
                             </div>
                           </div>
                         </div>
@@ -4018,15 +4043,28 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     </span>
                   )}
                 </div>
-                <span className="font-mono-stats">
-                  제시 가치 {tradeEval.giveScore} vs 요구 가치 {tradeEval.receiveScore}
-                  {tradeEval.giveMarketScore !== undefined && tradeEval.receiveMarketScore !== undefined
-                    ? ` (순수 시장지수 ${tradeEval.giveMarketScore} vs ${tradeEval.receiveMarketScore})`
-                    : ''}
-                  {tradeEval.franchiseSymbolicGap && tradeEval.franchiseSymbolicGap > 0
-                    ? ` · 프랜차이즈 상징성 +${tradeEval.franchiseSymbolicGap}pt`
-                    : ''}
-                </span>
+                {(() => {
+                  const hasFoggedReceive =
+                    fogOfWarScouting &&
+                    (tradeEval.receiveBreakdowns ?? []).some((b) => {
+                      const pl = career.players[b.playerId];
+                      return Boolean(pl && getScoutedRatingDisplay(career, pl, true).isFogged);
+                    });
+                  return (
+                    <span className="font-mono-stats">
+                      제시 가치 {tradeEval.giveScore} vs 요구 가치{' '}
+                      {hasFoggedReceive ? '미정찰' : tradeEval.receiveScore}
+                      {tradeEval.giveMarketScore !== undefined && tradeEval.receiveMarketScore !== undefined
+                        ? ` (순수 시장지수 ${tradeEval.giveMarketScore} vs ${
+                            hasFoggedReceive ? '미정찰' : tradeEval.receiveMarketScore
+                          })`
+                        : ''}
+                      {tradeEval.franchiseSymbolicGap && tradeEval.franchiseSymbolicGap > 0
+                        ? ` · 프랜차이즈 상징성 +${tradeEval.franchiseSymbolicGap}pt`
+                        : ''}
+                    </span>
+                  );
+                })()}
               </div>
               <p>{tradeEval.reason}</p>
 
@@ -4044,7 +4082,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       <div className="font-bold text-[11px] text-slate-600 dark:text-slate-300">
                         {group.title}
                       </div>
-                      {group.list.map((b) => (
+                      {group.list.map((b) => {
+                        const bPl = career.players[b.playerId];
+                        const isBreakdownFogged =
+                          fogOfWarScouting &&
+                          Boolean(bPl && getScoutedRatingDisplay(career, bPl, true).isFogged);
+                        return (
                         <div key={b.playerId} className="text-[11px] space-y-0.5">
                           <div className="flex items-center justify-between gap-1 font-mono-stats">
                             <span className="font-bold text-slate-800 dark:text-slate-100">
@@ -4052,7 +4095,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               {b.franchiseTier !== '일반' ? ` (${b.franchiseTier})` : ''}
                             </span>
                             <span className="text-indigo-600 dark:text-indigo-400">
-                              시장 {b.skillMarketIndex}
+                              {isBreakdownFogged ? '시장 미정찰' : `시장 ${b.skillMarketIndex}`}
                               {b.homeClubSymbolicPremium > 0 ? ` · 원소속 +${b.homeClubSymbolicPremium}` : ''}
                               {b.tradeRequestRelief > 0 ? ` · 이적요청 -${b.tradeRequestRelief}` : ''}
                             </span>
@@ -4063,7 +4106,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             </div>
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ))}
                 </div>
@@ -4138,8 +4182,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     </button>
                     <button
                       type="button"
+                      disabled={isTradeClosed}
                       onClick={() => handleExecuteTrade(true)}
-                      className="px-3.5 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold"
+                      className="px-3.5 py-1.5 rounded bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white font-bold"
                     >
                       역제안 즉시 수락·체결
                     </button>

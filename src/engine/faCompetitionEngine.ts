@@ -887,7 +887,7 @@ function getClubMarketProfile(
   const top40Salaries = salaries.sort((a, b) => b - a).slice(0, 40);
   const payrollBillion = top40Salaries.reduce((s, v) => s + v, 0);
 
-  const softCap = getAnnualKboCapBillion(career.season);
+  const softCap = getAnnualKboCapBillion(getFaMarketCycleSeason(career));
   const capHeadroomBillion = Number((softCap - payrollBillion).toFixed(2));
   const consecutiveExceedYears =
     career.competitiveBalance?.clubs?.[teamId]?.exceedStreak ?? 0;
@@ -1066,9 +1066,21 @@ export function getAllMarketFaPlayers(career: CareerSave): Player[] {
       .filter((r) => r.status === '계약성사')
       .map((r) => r.playerId)
   );
+  // 웨이버 미클레임 자유계약(당해 시즌 계약 금지) 선수는 FA 시장 노출 및 중복 계약 차단
+  const restrictedUnclaimedWaiverIds = new Set(
+    (career.unclaimedFreeAgents ?? [])
+      .filter(
+        (ufa) =>
+          ufa.status !== '은퇴' &&
+          ufa.status !== '재계약완료' &&
+          (ufa.status === '당해시즌계약금지' || career.season < ufa.eligibleSeason)
+      )
+      .map((ufa) => ufa.player.id)
+  );
   return Object.values(career.players)
     .filter((p) => {
       if (p.category !== '국내') return false;
+      if (restrictedUnclaimedWaiverIds.has(p.id)) return false;
       if (
         p.rosterTier === '은퇴' ||
         p.rosterTier === '해외이적' ||
@@ -1308,7 +1320,7 @@ function finalizeOverseasFaMlbSigningInPlace(
   if (!career.newsFeed) career.newsFeed = [];
   career.newsFeed.unshift({
     id: `news-mlb-ofa-${career.season}-${p.id}`,
-    season: career.phase === 'OFFSEASON' ? career.season + 1 : career.season,
+    season: getFaMarketCycleSeason(career),
     date: dateStr,
     category: 'MLB소식',
     headline: `[해외 FA MLB 진출 확정] 전 ${fromShort} ${p.name}, ${offer.mlbTeam}과 ${offer.years}년 $${offer.guaranteedUsdMillions}M 계약!`,
@@ -1547,7 +1559,8 @@ function buildClubAutoBidOffer(
         (isMega ? 0.98 + rng.next() * 0.14 : 0.94 + rng.next() * 0.14)
     ).toFixed(1)
   );
-  const minFloor = Number((Math.max(0.33, career.season >= 2027 ? 0.33 : 0.3) * offerYears).toFixed(1));
+  const cycleSeason = getFaMarketCycleSeason(career);
+  const minFloor = Number((Math.max(0.33, cycleSeason >= 2027 ? 0.33 : 0.3) * offerYears).toFixed(1));
   const targetStart = isMega
     ? comp.fairTotalBillion * (isOriginalClub ? 0.97 + rng.next() * 0.11 : 1.01 + rng.next() * 0.14)
     : comp.fairTotalBillion * valueDiscount * (0.9 + rng.next() * 0.14);
@@ -1563,7 +1576,7 @@ function buildClubAutoBidOffer(
     const preview = calculateExactFaContractBreakdown(offerTotal, offerYears, {
       age: p.age,
       injuryHistoryCount: p.injuryHistoryCount,
-      season: career.season,
+      season: cycleSeason,
     });
     const cComp = !isOriginalClub && comp.grade === 'C' ? comp.cashCompBillion : 0;
     const reqCash = preview.signingBonusBillion + cComp;
@@ -1612,7 +1625,8 @@ function buildGuaranteedOriginalClubRetentionBid(
     potential: p.potential,
   });
   const offerYears = clamp(comp.fairYears, 1, maxYears);
-  const minFloor = Number((Math.max(0.33, career.season >= 2027 ? 0.33 : 0.3) * offerYears).toFixed(1));
+  const retCycleSeason = getFaMarketCycleSeason(career);
+  const minFloor = Number((Math.max(0.33, retCycleSeason >= 2027 ? 0.33 : 0.3) * offerYears).toFixed(1));
   const offerTotal = Number(Math.max(minFloor, comp.fairTotalBillion * 1.02).toFixed(1));
   const annualBillion = Number((offerTotal / offerYears).toFixed(2));
   const need = computeClubPositionalNeed(career, tid, p, ctx);
@@ -1677,8 +1691,8 @@ function evaluateAiClubBidsForPlayerInPlace(
     if (isUserClub && !isOriginalClub && career.pendingFaProtection) continue;
 
     const extCount = state.externalSigningsByTeam[tid] ?? 0;
-    // KBO 외부 FA 영입 상한 준수 (원소속 재계약은 예외)
-    if (!isOriginalClub && extCount >= MAX_EXTERNAL_FA_PER_CLUB) continue;
+    // KBO 외부 FA 영입 상한 준수 (원소속 재계약 및 방출 자유계약 선수는 예외)
+    if (!isOriginalClub && !p.releasedAfter2026 && extCount >= MAX_EXTERNAL_FA_PER_CLUB) continue;
 
     const need = computeClubPositionalNeed(career, tid, p, ctx);
     const clubProfile =
@@ -1905,7 +1919,7 @@ function ensureBroadClubFaParticipationInPlace(
         if (!isOrig && isLifetimeOneClubFaRetentionPlayer(career, p, neg.formerTeamId).isLifetimeAnchor) {
           return false;
         }
-        if (!isOrig && extCount >= MAX_EXTERNAL_FA_PER_CLUB) return false;
+        if (!isOrig && !p.releasedAfter2026 && extCount >= MAX_EXTERNAL_FA_PER_CLUB) return false;
         if (isUserClub && !isOrig && career.pendingFaProtection) return false;
         return true;
       })
@@ -1978,7 +1992,7 @@ function ensureBroadClubFaParticipationInPlace(
       const isOrig = tid === neg.formerTeamId;
       if (isUserClub && !isOrig && career.pendingFaProtection) return false;
       const extCount = state.externalSigningsByTeam[tid] ?? 0;
-      if (!isOrig && extCount >= MAX_EXTERNAL_FA_PER_CLUB) return false;
+      if (!isOrig && !p.releasedAfter2026 && extCount >= MAX_EXTERNAL_FA_PER_CLUB) return false;
       return true;
     })
       .map((tid) => {
@@ -2444,6 +2458,12 @@ export function submitUserClubFaBid(
     };
   }
 
+  // 기존 '단장승인대기' 상태에서 저가 재입찰 제출 시 승인대기 권한 즉시 해제 (최저연봉 악용 차단)
+  if (neg.status === '단장승인대기') {
+    neg.status = '입찰중';
+    neg.pendingWinnerTeamId = undefined;
+  }
+
   const leaderLabel = mlbBeatsUser && neg.mlbOffer
     ? `MLB ${neg.mlbOffer.mlbTeam}(${neg.mlbOffer.years}년 $${neg.mlbOffer.guaranteedUsdMillions}M)`
     : topBid
@@ -2536,7 +2556,7 @@ export function advanceFaCompetitionRoundInPlace(
           if (!next.newsFeed) next.newsFeed = [];
           next.newsFeed.unshift({
             id: `news-mlb-ofa-fail-${next.season}-${p.id}`,
-            season: next.phase === 'OFFSEASON' ? next.season + 1 : next.season,
+            season: getFaMarketCycleSeason(next),
             date: dateStr,
             category: 'MLB소식',
             headline: `[해외 FA MLB 협상 결렬] ${p.name}, ${activeMlbOffer.mlbTeam} 계약 불발… KBO FA 협상 복귀`,
@@ -2744,7 +2764,7 @@ export function resolveRemainingAiFaCompetitionInPlace(
     const aiWinner = neg.bids.find((b) => {
       if (b.teamId === career.playerTeamId) return false;
       const isOrig = b.teamId === neg.formerTeamId;
-      return isOrig || (state.externalSigningsByTeam[b.teamId] ?? 0) < MAX_EXTERNAL_FA_PER_CLUB;
+      return isOrig || Boolean(p.releasedAfter2026) || (state.externalSigningsByTeam[b.teamId] ?? 0) < MAX_EXTERNAL_FA_PER_CLUB;
     });
 
     if (activeMlbOffer && activeMlbOffer.score > (aiWinner?.score ?? 0)) {

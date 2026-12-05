@@ -39,6 +39,7 @@ import {
   computeOotpPotential,
   ensurePlayerOotpRatingsInPlace,
   evaluatePitcherRoleFit,
+  reconcilePlayerOotpRatingsWithOvrPotInPlace,
   syncLegacyRatingsFromOotpInPlace,
 } from './ootpRatingsEngine';
 import { syncMlbExportsWithOverseasInPlace } from './franchiseSystems';
@@ -604,6 +605,10 @@ function syncPlayerToTeamOrdersInPlace(career: CareerSave, p: Player, prevTeamId
 
   if (inactive) {
     removePlayerFromTeamOrders(career, p.teamId, p.id);
+    reconcileTeamLineupPositionsInPlace(career, p.teamId);
+    if (prevTeamId && prevTeamId !== p.teamId) {
+      reconcileTeamLineupPositionsInPlace(career, prevTeamId);
+    }
     p.gameDayActive = false;
     if (serving && career.pendingFaProtection) {
       career.pendingFaProtection.protectedIds = career.pendingFaProtection.protectedIds.filter(
@@ -787,10 +792,13 @@ export function applyPlayerEditToCareer(
   }
 
   p.ootpRatings = editedOotp;
-  // OOTP 세부 능력치만 수정한 경우 포지션·보직 가중치 공식으로 OVR/POT 자동 재산출; OVR/POT를 직접 입력한 경우 사용자 지정값 존중
+  // OOTP 세부 능력치만 수정한 경우 포지션·보직 가중치 공식으로 OVR/POT 자동 재산출;
+  // OVR/POT를 직접 입력하고 세부 능력치는 그대로 둔 경우 세부 능력치(ootpRatings/v18Ratings)를 새 OVR/POT에 맞춰 동기화
   if (hasOotpDiff && !manualOvrPotChanged) {
     p.ability = clamp(computeOotpOverall(p), 25, 99);
     p.potential = clamp(Math.max(p.ability, computeOotpPotential(p)), p.ability, 99);
+  } else if (manualOvrPotChanged && !hasOotpDiff) {
+    reconcilePlayerOotpRatingsWithOvrPotInPlace(p);
   }
   syncLegacyRatingsFromOotpInPlace(p, true);
 
@@ -1123,12 +1131,27 @@ export function applyOverseasEditToCareer(
     if (bs !== as) diffs.push({ field, label, before: bs, after: as });
   };
   push('name', '이름', orig.name, draft.name.trim());
+  push('birthDate', '생년월일', orig.birthDate ?? '', draft.birthDate ?? '');
+  push('age', '나이', orig.age, Math.round(draft.age));
+  push('role', '역할', orig.role, draft.role);
   push('league', '해외 리그', orig.league, draft.league);
   push('clubName', '해외 소속팀', orig.clubName, draft.clubName.trim());
   push('position', '포지션', orig.position, draft.position);
   push('ability', '오버롤', orig.ability, draft.ability);
   push('potential', '포텐셜', orig.potential, draft.potential);
   push('originalKboTeamId', 'KBO 원소속', orig.originalKboTeamId ?? '없음', draft.originalKboTeamId || '없음');
+  push(
+    'annualSalaryUsdThousands',
+    '연봉(천 USD)',
+    Math.round(orig.annualSalaryUsdThousands ?? 0),
+    Math.max(0, Math.round(draft.annualSalaryUsdThousands))
+  );
+  push(
+    'contractYearsRemaining',
+    '잔여 계약(년)',
+    Math.round(orig.contractYearsRemaining ?? 0),
+    Math.max(0, Math.round(draft.contractYearsRemaining))
+  );
   push('militaryStatus', '병역 상태', orig.militaryStatus ?? '미확인', draft.militaryStatus);
   push(
     'returnRestrictionActive',
@@ -1238,6 +1261,12 @@ export function diffClubFinancesDraft(
   );
   push('ticketPricePolicy', '티켓 가격 정책', f.ticketPricePolicy ?? '표준', draft.ticketPricePolicy);
   push('krwUnpaidBillion', '원화 미지급금', `${(f.krwUnpaidBillion ?? 0).toFixed(1)}억`, `${draft.krwUnpaidBillion.toFixed(1)}억`);
+  push(
+    'usdUnpaid',
+    '외화 미지급금(USD)',
+    `$${Math.round(f.usdUnpaid ?? 0).toLocaleString()}`,
+    `$${Math.round(draft.usdUnpaid).toLocaleString()}`
+  );
   push('stadiumLevel', '구장 시설 Lv', curInv.stadiumLevel, draft.investments.stadiumLevel);
   push('academyLevel', '육성 아카데미 Lv', curInv.academyLevel, draft.investments.academyLevel);
   push('marketingLevel', '마케팅 Lv', curInv.marketingLevel, draft.investments.marketingLevel);
@@ -1304,8 +1333,10 @@ export function undoLastEditorChangeInCareer(career: CareerSave): {
   if (latest.targetType === 'NEW_PLAYER') {
     const target = next.players[latest.targetId];
     if (target) {
-      removePlayerFromTeamOrders(next, target.teamId, target.id);
+      const removedTeamId = target.teamId;
+      removePlayerFromTeamOrders(next, removedTeamId, target.id);
       delete next.players[latest.targetId];
+      reconcileTeamLineupPositionsInPlace(next, removedTeamId);
     }
     if (next.editorOriginals?.players) {
       delete next.editorOriginals.players[latest.targetId];
@@ -1330,6 +1361,7 @@ export function undoLastEditorChangeInCareer(career: CareerSave): {
       (o) => o.permanentId === prevOv.permanentId
     );
     if (idx >= 0) next.amateurAndOverseas.overseasPlayers[idx] = prevOv;
+    syncMlbExportsWithOverseasInPlace(next);
     const stillTouched = next.editorHistory.some(
       (h) => h.targetType === 'OVERSEAS' && h.targetId === latest.targetId
     );
@@ -1362,8 +1394,10 @@ export function restoreSinglePlayerOriginalInCareer(
   const orig = origMap[playerId];
   const cur = next.players[playerId];
   if (orig === null) {
+    const removedTeamId = cur?.teamId;
     if (cur) removePlayerFromTeamOrders(next, cur.teamId, cur.id);
     delete next.players[playerId];
+    if (removedTeamId) reconcileTeamLineupPositionsInPlace(next, removedTeamId);
   } else {
     if (cur && cur.teamId !== orig.teamId) {
       removePlayerFromTeamOrders(next, cur.teamId, cur.id);
@@ -1387,8 +1421,10 @@ export function restoreAllEditorOriginalsInCareer(career: CareerSave): CareerSav
     for (const [pid, origPl] of Object.entries(origs.players)) {
       const cur = next.players[pid];
       if (origPl === null) {
+        const removedTeamId = cur?.teamId;
         if (cur) removePlayerFromTeamOrders(next, cur.teamId, pid);
         delete next.players[pid];
+        if (removedTeamId) reconcileTeamLineupPositionsInPlace(next, removedTeamId);
       } else {
         if (cur && cur.teamId !== origPl.teamId) {
           removePlayerFromTeamOrders(next, cur.teamId, pid);
@@ -1403,6 +1439,7 @@ export function restoreAllEditorOriginalsInCareer(career: CareerSave): CareerSav
       const idx = next.amateurAndOverseas.overseasPlayers.findIndex((o) => o.permanentId === permId);
       if (idx >= 0) next.amateurAndOverseas.overseasPlayers[idx] = cloneObj(origOv);
     }
+    syncMlbExportsWithOverseasInPlace(next);
   }
   if (origs.finances) {
     next.finances = cloneObj(origs.finances);

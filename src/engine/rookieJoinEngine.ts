@@ -81,7 +81,7 @@ export function joinPendingDraftedRookiesInPlace(
     if (!career.newsFeed.some((n) => n.id === newsId)) {
       career.newsFeed.unshift({
         id: newsId,
-        season: career.season,
+        season: classYear,
         date: dateStr,
         category: '이적·계약',
         headline: `[신인 선수 정식 합류] ${classYear} KBO 신인 드래프트 지명 선수 ${joinedCount}명, 시즌 종료 후 각 구단 합류!`,

@@ -417,41 +417,50 @@ export function syncLegacyRatingsFromOotpInPlace(p: Player, preserveCurrentOvrPo
     p.potential = clamp(nextPot, p.ability, 99);
   }
 
-  if (p.role === '타자' && o.batting) {
+  const syncBat = (p.role === '타자' || Boolean(p.isTwoWay)) && Boolean(o.batting);
+  const syncPit = (p.role === '투수' || Boolean(p.isTwoWay)) && Boolean(o.pitching);
+
+  let nextV18Bat: NonNullable<Player['v18Ratings']>['batting'] = null;
+  let nextV18Pit: NonNullable<Player['v18Ratings']>['pitching'] = null;
+
+  if (syncBat && o.batting) {
+    const batPos: Position =
+      p.role === '타자'
+        ? p.position
+        : p.twoWaySecondaryPosition && !['SP', 'RP', 'CL'].includes(p.twoWaySecondaryPosition)
+          ? p.twoWaySecondaryPosition
+          : 'RF';
     const contactCur = computeDerivedContact(o.batting.babip.cur, o.batting.avoidK.cur);
     const powerCur = rInt(o.batting.hrPower.cur * 0.68 + o.batting.gapPower.cur * 0.32, 20, 99);
-    const defCur = computeOotpDefenseForPosition(o.defense, p.position);
+    const defCur = computeOotpDefenseForPosition(o.defense, batPos);
     const armCur =
-      p.position === 'C'
+      batPos === 'C'
         ? o.defense.catcherArm
-        : p.position === 'CF' || p.position === 'RF' || p.position === 'LF'
+        : batPos === 'CF' || batPos === 'RF' || batPos === 'LF'
         ? o.defense.outfieldArm
         : o.defense.infieldArm;
 
-    p.v18Ratings = {
-      overall: p.ability,
-      potential: p.potential,
-      batting: {
-        contact: contactCur,
-        power: powerCur,
-        discipline: o.batting.eye.cur,
-        avoid_k: o.batting.avoidK.cur,
-        steal_production: rInt(o.baserunning.stealAbility * 0.65 + o.baserunning.stealTendency * 0.35, 20, 99),
-        availability: o.personality.durability,
-        fielding: defCur,
-        arm: armCur,
-        speed: o.baserunning.speed,
-        injury_resistance: o.personality.durability,
-        overall_offense: p.ability,
-      },
-      pitching: null,
+    nextV18Bat = {
+      contact: contactCur,
+      power: powerCur,
+      discipline: o.batting.eye.cur,
+      avoid_k: o.batting.avoidK.cur,
+      steal_production: rInt(o.baserunning.stealAbility * 0.65 + o.baserunning.stealTendency * 0.35, 20, 99),
+      availability: o.personality.durability,
+      fielding: defCur,
+      arm: armCur,
+      speed: o.baserunning.speed,
+      injury_resistance: o.personality.durability,
+      overall_offense: p.ability,
     };
 
     if (p.battingProfile) {
       p.battingProfile.vsLeftEdge = rInt((o.batting.vsLHP.cur - 65) * 0.24, -8, 8);
       p.battingProfile.vsRightEdge = rInt((o.batting.vsRHP.cur - 65) * 0.24, -8, 8);
     }
-  } else if (p.role === '투수' && o.pitching) {
+  }
+
+  if (syncPit && o.pitching) {
     const roleCtx: PitcherRoleFitContext = {
       position: p.position,
       pitchRole: p.pitchRole,
@@ -467,21 +476,16 @@ export function syncLegacyRatingsFromOotpInPlace(p: Player, preserveCurrentOvrPo
     const traffic = rInt(o.pitching.control.cur * 0.55 + o.pitching.hitPrevent.cur * 0.45, 25, 99);
     const clutch = rInt((o.pitching.stuff.cur + o.personality.professionalism) * 0.5, 25, 99);
 
-    p.v18Ratings = {
-      overall: p.ability,
-      potential: p.potential,
-      batting: null,
-      pitching: {
-        stuff: o.pitching.stuff.cur,
-        control: o.pitching.control.cur,
-        hr_prevention: o.pitching.hrPrevent.cur,
-        stamina_proxy: o.pitching.stamina,
-        run_prevention: runPrev,
-        traffic_control: traffic,
-        clutch,
-        injury_resistance: o.personality.durability,
-        overall_pitching: p.ability,
-      },
+    nextV18Pit = {
+      stuff: o.pitching.stuff.cur,
+      control: o.pitching.control.cur,
+      hr_prevention: o.pitching.hrPrevent.cur,
+      stamina_proxy: o.pitching.stamina,
+      run_prevention: runPrev,
+      traffic_control: traffic,
+      clutch,
+      injury_resistance: o.personality.durability,
+      overall_pitching: p.ability,
     };
 
     if (p.pitchRepertoire) {
@@ -503,6 +507,15 @@ export function syncLegacyRatingsFromOotpInPlace(p: Player, preserveCurrentOvrPo
         usagePct: x.usagePct,
       }));
     }
+  }
+
+  if (syncBat || syncPit) {
+    p.v18Ratings = {
+      overall: p.ability,
+      potential: p.potential,
+      batting: nextV18Bat,
+      pitching: nextV18Pit,
+    };
   }
 }
 
@@ -710,29 +723,44 @@ export function buildOotpRatingsForPlayer(p: Player): OotpPlayerRatings {
     durability: rInt(baseDurability, 25, 98),
   };
 
-  // 2) 수비 (Defense — 내야/외야/포수 세부 분리, 주 포지션 및 멀티 포지션 숙련도 연동)
+  // 2) 수비 (Defense — 내야/외야/포수 세부 분리, 주 포지션 및 투타겸업 야수 포지션·멀티 포지션 숙련도 연동)
   // 유망주(<=23세)의 수비 툴(범위·송구)은 타격 완성 전에도 이미 잠재력 수준에 가깝게 발현됨 (OOTP 실제 툴 곡선)
+  const isTwoWay = Boolean(p.isTwoWay);
+  const canBat = p.role === '타자' || isTwoWay;
+  const canPitch = p.role === '투수' || isTwoWay;
+  const batPos: Position =
+    p.role === '타자'
+      ? p.position
+      : p.twoWaySecondaryPosition && !['SP', 'RP', 'CL'].includes(p.twoWaySecondaryPosition)
+      ? p.twoWaySecondaryPosition
+      : 'RF';
+
   const rookieToolBase = p.age <= 23 ? targetOvr * 0.48 + targetPot * 0.52 : targetOvr;
-  const baseFld = p.v18Ratings?.batting?.fielding ?? (p.role === '타자' ? rookieToolBase : 42);
-  const baseArm = p.v18Ratings?.batting?.arm ?? (p.role === '타자' ? rookieToolBase : 58);
-  const isCatcher = p.position === 'C' || (p.secondaryPositions?.includes('C') ?? false);
-  const isIF = ['1B', '2B', '3B', 'SS'].includes(p.position) || (p.secondaryPositions?.some((s) => ['1B', '2B', '3B', 'SS'].includes(s)) ?? false);
-  const isOF = ['LF', 'CF', 'RF'].includes(p.position) || (p.secondaryPositions?.some((s) => ['LF', 'CF', 'RF'].includes(s)) ?? false);
-  const upTheMiddleIf = p.position === 'SS' || p.position === '2B';
-  const centerOf = p.position === 'CF';
+  const baseFld = p.v18Ratings?.batting?.fielding ?? (canBat ? rookieToolBase : 42);
+  const baseArm = p.v18Ratings?.batting?.arm ?? (canBat ? rookieToolBase : 58);
+  const defCheckPos = canBat ? batPos : p.position;
+  const isCatcher = defCheckPos === 'C' || (p.secondaryPositions?.includes('C') ?? false);
+  const isIF =
+    ['1B', '2B', '3B', 'SS'].includes(defCheckPos) ||
+    (p.secondaryPositions?.some((s) => ['1B', '2B', '3B', 'SS'].includes(s)) ?? false);
+  const isOF =
+    ['LF', 'CF', 'RF'].includes(defCheckPos) ||
+    (p.secondaryPositions?.some((s) => ['LF', 'CF', 'RF'].includes(s)) ?? false);
+  const upTheMiddleIf = defCheckPos === 'SS' || defCheckPos === '2B';
+  const centerOf = defCheckPos === 'CF';
 
   const defense: OotpDefenseRatings = {
     infieldRange: isIF
-      ? rInt(baseFld + (upTheMiddleIf ? 5 : p.position === '1B' ? -8 : 0) + hashOffset(hKey + 'ir', 5), 25, 98)
+      ? rInt(baseFld + (upTheMiddleIf ? 5 : defCheckPos === '1B' ? -8 : 0) + hashOffset(hKey + 'ir', 5), 25, 98)
       : rInt(26 + hashOffset(hKey + 'ir', 8), 15, 52),
     infieldError: isIF
-      ? rInt(baseFld + (p.position === '1B' ? 4 : 1) + hashOffset(hKey + 'ie', 5), 28, 98)
+      ? rInt(baseFld + (defCheckPos === '1B' ? 4 : 1) + hashOffset(hKey + 'ie', 5), 28, 98)
       : rInt(30 + hashOffset(hKey + 'ie', 8), 15, 56),
     infieldArm: isIF
-      ? rInt(baseArm + (p.position === 'SS' || p.position === '3B' ? 6 : p.position === '1B' ? -8 : -2) + hashOffset(hKey + 'ia', 5), 25, 98)
+      ? rInt(baseArm + (defCheckPos === 'SS' || defCheckPos === '3B' ? 6 : defCheckPos === '1B' ? -8 : -2) + hashOffset(hKey + 'ia', 5), 25, 98)
       : rInt(34 + hashOffset(hKey + 'ia', 8), 18, 60),
     turnDP: isIF
-      ? rInt(baseFld + (p.position === '2B' || p.position === 'SS' ? 6 : p.position === '1B' ? -6 : -3) + hashOffset(hKey + 'dp', 5), 25, 98)
+      ? rInt(baseFld + (defCheckPos === '2B' || defCheckPos === 'SS' ? 6 : defCheckPos === '1B' ? -6 : -3) + hashOffset(hKey + 'dp', 5), 25, 98)
       : rInt(24 + hashOffset(hKey + 'dp', 7), 15, 48),
     outfieldRange: isOF
       ? rInt(baseFld + (centerOf ? 7 : -2) + hashOffset(hKey + 'or', 5), 25, 98)
@@ -741,7 +769,7 @@ export function buildOotpRatingsForPlayer(p: Player): OotpPlayerRatings {
       ? rInt(baseFld + 2 + hashOffset(hKey + 'oe', 5), 28, 98)
       : rInt(32 + hashOffset(hKey + 'oe', 8), 15, 56),
     outfieldArm: isOF
-      ? rInt(baseArm + (p.position === 'RF' ? 7 : p.position === 'CF' ? 2 : -2) + hashOffset(hKey + 'oa', 5), 25, 98)
+      ? rInt(baseArm + (defCheckPos === 'RF' ? 7 : defCheckPos === 'CF' ? 2 : -2) + hashOffset(hKey + 'oa', 5), 25, 98)
       : rInt(34 + hashOffset(hKey + 'oa', 8), 18, 58),
     catcherBlocking: isCatcher
       ? rInt(baseFld + 3 + hashOffset(hKey + 'cb', 5), 32, 98)
@@ -755,15 +783,6 @@ export function buildOotpRatingsForPlayer(p: Player): OotpPlayerRatings {
   };
 
   // 3) 주루 (Baserunning — 주력 / 도루 시도 성향 / 도루 능력 / 주루 판단력 구분)
-  const isTwoWay = Boolean(p.isTwoWay);
-  const canBat = p.role === '타자' || isTwoWay;
-  const canPitch = p.role === '투수' || isTwoWay;
-  const batPos: Position =
-    p.role === '타자'
-      ? p.position
-      : p.twoWaySecondaryPosition && !['SP', 'RP', 'CL'].includes(p.twoWaySecondaryPosition)
-      ? p.twoWaySecondaryPosition
-      : 'RF';
 
   const batSig = canBat ? extractBatterRecentSignals(p) : null;
   const rawSpeed =
@@ -1546,6 +1565,25 @@ export function reconcilePlayerOotpRatingsWithOvrPotInPlace(p: Player): boolean 
   } else if (p.role === '투수' && o.pitching) {
     const isStarter = p.position === 'SP' || p.pitchRole === '선발';
     alignOotpPitcherToTarget(o.pitching, isStarter, targetOvr, targetPot);
+  }
+  if (p.isTwoWay) {
+    if (p.role === '투수' && o.batting) {
+      const altPos: Position =
+        p.twoWaySecondaryPosition && !['SP', 'RP', 'CL'].includes(p.twoWaySecondaryPosition)
+          ? p.twoWaySecondaryPosition
+          : 'RF';
+      alignOotpBatterToTarget(
+        o.batting,
+        o.defense,
+        o.baserunning,
+        altPos,
+        targetOvr,
+        targetPot,
+        getPositionProficiency(p, altPos)
+      );
+    } else if (p.role === '타자' && o.pitching) {
+      alignOotpPitcherToTarget(o.pitching, true, targetOvr, targetPot);
+    }
   }
   syncLegacyRatingsFromOotpInPlace(p, true);
   return true;

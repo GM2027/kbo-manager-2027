@@ -14,7 +14,16 @@ import { getCareerCurrentIsoDate } from './ageEngine';
 import { pushNews } from './franchiseSystems';
 import { SeededRng } from './rng';
 import { addDaysIso, getDayOfWeekUtc, getOfficialKboAllStarDate } from './schedule';
-import { calcAVG, calcERA, calcOPS, formatRate2, formatRate3 } from './stats';
+import {
+  calcAVG,
+  calcERA,
+  calcOPS,
+  formatRate2,
+  formatRate3,
+  getPlayerSeasonBatterStats,
+  getPlayerSeasonPitcherStats,
+  isTwoWayAutoDual,
+} from './stats';
 
 export const DREAM_ALL_STAR_TEAMS: TeamId[] = ['두산', '롯데', '삼성', 'SSG', 'KT'];
 export const NANUM_ALL_STAR_TEAMS: TeamId[] = ['KIA', 'LG', 'NC', '한화', '키움'];
@@ -104,10 +113,10 @@ export function getTeamAllStarSide(teamId: TeamId): AllStarSide {
 }
 
 function scoreFirstHalfBatter(p: Player): { score: number; brief: string } {
-  const b = p.stats as BatterStats;
+  const b = getPlayerSeasonBatterStats(p);
   const ab = b?.AB ?? 0;
   const avg = calcAVG(b?.H ?? 0, ab) ?? 0;
-  const ops = calcOPS(b) ?? 0;
+  const ops = b ? calcOPS(b) ?? 0 : 0;
   const hr = b?.HR ?? 0;
   const rbi = b?.RBI ?? 0;
   const sb = b?.SB ?? 0;
@@ -121,7 +130,7 @@ function scoreFirstHalfBatter(p: Player): { score: number; brief: string } {
 }
 
 function scoreFirstHalfPitcher(p: Player, roleSlot: 'SP' | 'RP' | 'CL'): { score: number; brief: string } {
-  const pt = p.stats as PitcherStats;
+  const pt = getPlayerSeasonPitcherStats(p);
   const outs = pt?.outs ?? 0;
   const era = calcERA(pt?.ER ?? 0, outs) ?? 4.5;
   const w = pt?.W ?? 0;
@@ -178,9 +187,15 @@ function pickBest12ForSide(career: CareerSave, side: AllStarSide): AllStarSelect
     });
   };
 
-  // Pitchers (3): 선발, 중간, 마무리
-  pickBest('선발투수', (p) => p.role === '투수' && (p.position === 'SP' || p.pitchRole === '선발'), (p) =>
-    scoreFirstHalfPitcher(p, 'SP')
+  // Pitchers (3): 선발, 중간, 마무리 (투타겸업 선발 포함)
+  pickBest(
+    '선발투수',
+    (p) =>
+      (p.role === '투수' && (p.position === 'SP' || p.pitchRole === '선발')) ||
+      (isTwoWayAutoDual(p) &&
+        (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP' || p.pitchRole === '선발') &&
+        ((getPlayerSeasonPitcherStats(p)?.outs ?? 0) >= 24 || p.role === '투수')),
+    (p) => scoreFirstHalfPitcher(p, 'SP')
   );
   pickBest(
     '중간투수',
@@ -189,14 +204,14 @@ function pickBest12ForSide(career: CareerSave, side: AllStarSide): AllStarSelect
   );
   pickBest(
     '마무리투수',
-    (p) => p.role === '투수' && (p.position === 'CL' || p.pitchRole === '마무리' || ((p.stats as PitcherStats)?.SV ?? 0) > 0),
+    (p) => p.role === '투수' && (p.position === 'CL' || p.pitchRole === '마무리' || ((getPlayerSeasonPitcherStats(p)?.SV ?? 0) > 0)),
     (p) => scoreFirstHalfPitcher(p, 'CL')
   );
   if (entries.length < 3) {
     pickBest('불펜투수', (p) => p.role === '투수', (p) => scoreFirstHalfPitcher(p, 'RP'));
   }
 
-  // Batters (9): C, 1B, 2B, 3B, SS, OF x3, DH
+  // Batters (9): C, 1B, 2B, 3B, SS, OF x3, DH (투타겸업 타자 포함)
   const infieldSlots: { label: string; pos: Player['position'] }[] = [
     { label: '포수', pos: 'C' },
     { label: '1루수', pos: '1B' },
@@ -214,7 +229,13 @@ function pickBest12ForSide(career: CareerSave, side: AllStarSide): AllStarSelect
       scoreFirstHalfBatter
     );
   }
-  pickBest('지명타자', (p) => p.role === '타자', scoreFirstHalfBatter);
+  pickBest(
+    '지명타자',
+    (p) =>
+      p.role === '타자' ||
+      (isTwoWayAutoDual(p) && (getPlayerSeasonBatterStats(p)?.AB ?? 0) >= 30),
+    scoreFirstHalfBatter
+  );
 
   return entries;
 }
@@ -250,14 +271,20 @@ export function runKboAllStarEventInPlace(
     if (p.teamId === career.playerTeamId) myClubSelectedCount += 1;
   }
 
-  // Home Run Derby (4 sluggers from Dream + 4 from Nanum)
+  // Home Run Derby (4 sluggers from Dream + 4 from Nanum · 투타겸업 거포 포함)
   const pickSluggers = (side: AllStarSide): Player[] => {
     const teamSet = new Set<TeamId>(side === '드림' ? DREAM_ALL_STAR_TEAMS : NANUM_ALL_STAR_TEAMS);
     return Object.values(career.players)
-      .filter((p) => teamSet.has(p.teamId) && p.role === '타자' && p.rosterTier === '1군' && !p.injury)
+      .filter(
+        (p) =>
+          teamSet.has(p.teamId) &&
+          (p.role === '타자' || (isTwoWayAutoDual(p) && (getPlayerSeasonBatterStats(p)?.AB ?? 0) >= 30)) &&
+          p.rosterTier === '1군' &&
+          !p.injury
+      )
       .sort((a, b) => {
-        const hrA = (a.stats as BatterStats).HR ?? 0;
-        const hrB = (b.stats as BatterStats).HR ?? 0;
+        const hrA = getPlayerSeasonBatterStats(a)?.HR ?? 0;
+        const hrB = getPlayerSeasonBatterStats(b)?.HR ?? 0;
         const powA = a.ootpRatings?.batting?.hrPower.cur ?? a.ability;
         const powB = b.ootpRatings?.batting?.hrPower.cur ?? b.ability;
         return hrB * 3 + powB - (hrA * 3 + powA);
@@ -272,7 +299,7 @@ export function runKboAllStarEventInPlace(
 
   const hrDerbyParticipants: HomeRunDerbyParticipant[] = derbyPool
     .map(({ p, side }) => {
-      const seasonHr = (p.stats as BatterStats).HR ?? 0;
+      const seasonHr = getPlayerSeasonBatterStats(p)?.HR ?? 0;
       const hrPow = p.ootpRatings?.batting?.hrPower.cur ?? p.ability;
       const derbyHr = Math.max(3, Math.round(4 + (hrPow - 60) * 0.16 + rng.next() * 7));
       return {

@@ -234,10 +234,14 @@ export function appointBenchCoachAsActingManagerForUser(career: CareerSave): {
     confirmed: true,
     careerNote: `수석코치(${targetBench.name})에서 감독 대행 지정 · 차기 감독 유력 후보`,
     roleSummary: '감독 공석 기간 선수단 지휘 및 경기 운영 대행 (계약·트레이드 단장 전권)',
-    subRatings: buildCoachSubRatings('감독', actingAbility, `${targetBench.name}-acting`, {
-      leadership: ratings.leadership,
-      tactics: ratings.tacticalUnderstanding,
-    }),
+    subRatings: {
+      ...buildCoachSubRatings('감독', actingAbility, `${targetBench.name}-acting`, {
+        leadership: ratings.leadership,
+        tactics: ratings.tacticalUnderstanding,
+      }),
+      playerManagement: ratings.playerManagement,
+      tacticalUnderstanding: ratings.tacticalUnderstanding,
+    },
   };
 
   next.coaches[teamId] = [actingMgr, ...nextStaff.filter((c) => c.id !== targetBench.id)];

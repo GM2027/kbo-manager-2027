@@ -103,7 +103,7 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
   const [rivalYears, setRivalYears] = useState(2);
   const [rivalSalary, setRivalSalary] = useState(2);
   const [rivalBonus, setRivalBonus] = useState(0.5);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
   const canRecruitRival = canRecruitOtherClubCoachPhase(career.phase);
 
@@ -141,26 +141,39 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
 
   const handleImmediateFireManager = () => {
     if (!currentManager) return;
-    const backupSnapshot = career;
-    const next = structuredClone(career);
-    const rec = fireAndReplaceClubManager(
-      next,
-      myTeam,
-      `성적 부진(${myRow?.rank ?? 9}위 · 승률 ${(myRow?.pct ?? 0.38).toFixed(3)}) 문책 단장 전격 경질`,
-      getCareerCurrentIsoDate(next),
-      myRow?.rank ?? 9,
-      myRow?.pct ?? 0.38,
-      false
-    );
-    if (rec) {
-      next.updatedAt = new Date().toISOString();
-      onUpdateCareer(next, backupSnapshot);
-      const promoted = (next.coaches[myTeam] ?? []).find((c) => c.role === '감독');
-      setNotice(
-        promoted?.isActingManager
-          ? `${rec.firedManagerName} 감독 경질 후 기존 코치 ${rec.newManagerName}을(를) 감독대행으로 선임했습니다.`
-          : `${rec.firedManagerName} 감독을 전격 경질하고 ${rec.newManagerName} 신임 감독을 선임했습니다.`
+    try {
+      const backupSnapshot = career;
+      const next = structuredClone(career);
+      const rec = fireAndReplaceClubManager(
+        next,
+        myTeam,
+        `성적 부진(${myRow?.rank ?? 9}위 · 승률 ${(myRow?.pct ?? 0.38).toFixed(3)}) 문책 단장 전격 경질`,
+        getCareerCurrentIsoDate(next),
+        myRow?.rank ?? 9,
+        myRow?.pct ?? 0.38,
+        false
       );
+      if (rec) {
+        next.updatedAt = new Date().toISOString();
+        onUpdateCareer(next, backupSnapshot);
+        const promoted = (next.coaches[myTeam] ?? []).find((c) => c.role === '감독');
+        setNotice({
+          tone: 'ok',
+          text: promoted?.isActingManager
+            ? `${rec.firedManagerName} 감독 경질 후 기존 코치 ${rec.newManagerName}을(를) 감독대행으로 선임했습니다.`
+            : `${rec.firedManagerName} 감독을 전격 경질하고 ${rec.newManagerName} 신임 감독을 선임했습니다.`,
+        });
+      } else {
+        setNotice({
+          tone: 'err',
+          text: '감독 경질 후 대체 선임할 감독대행 또는 FA 감독 후보를 찾지 못했습니다. 먼저 FA 지도자 시장에서 후보를 확보해 주세요.',
+        });
+      }
+    } catch (err) {
+      setNotice({
+        tone: 'err',
+        text: err instanceof Error ? err.message : '감독 경질 처리 중 오류가 발생했습니다.',
+      });
     }
   };
 
@@ -168,14 +181,18 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
     try {
       const { nextCareer, backupSnapshot, addedCoaches } = scoutVirtualCoaches(career);
       onUpdateCareer(nextCareer, backupSnapshot);
-      setNotice(
-        `글로벌 지도자 스카우트 완료: 한국·일본·미국·도미니카 신임 지도자 ${addedCoaches.length}명 (${addedCoaches
+      setNotice({
+        tone: 'ok',
+        text: `글로벌 지도자 스카우트 완료: 한국·일본·미국·도미니카 신임 지도자 ${addedCoaches.length}명 (${addedCoaches
           .slice(0, 3)
           .map((c) => `${c.name}(${c.role})`)
-          .join(', ')} 등)이 FA 시장에 합류했습니다.`
-      );
+          .join(', ')} 등)이 FA 시장에 합류했습니다.`,
+      });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : '글로벌 코치 스카우트 오류');
+      setNotice({
+        tone: 'err',
+        text: err instanceof Error ? err.message : '글로벌 코치 스카우트 오류',
+      });
     }
   };
 
@@ -193,9 +210,9 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
       const { nextCareer, backupSnapshot } = terminateCoachContract(career, coachId);
       onUpdateCareer(nextCareer, backupSnapshot);
       setConfirmFireId(null);
-      setNotice('선택한 지도자의 계약이 해지되어 FA 시장으로 이동했습니다.');
+      setNotice({ tone: 'ok', text: '선택한 지도자의 계약이 해지되어 FA 시장으로 이동했습니다.' });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : '계약 해지 오류');
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '계약 해지 오류' });
     }
   };
 
@@ -211,12 +228,13 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
         replaceExisting: occupied,
       });
       onUpdateCareer(nextCareer, backupSnapshot);
-      setNotice(
-        `${hiringTarget.role} ${hiringTarget.name} 영입 확정 (총액 ${(hireYears * hireSalary + hireBonus).toFixed(1)}억 원 미지급 기장)`
-      );
+      setNotice({
+        tone: 'ok',
+        text: `${hiringTarget.role} ${hiringTarget.name} 영입 확정 (총액 ${(hireYears * hireSalary + hireBonus).toFixed(1)}억 원 미지급 기장)`,
+      });
       setHiringTarget(null);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'FA 지도자 영입 오류');
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : 'FA 지도자 영입 오류' });
     }
   };
 
@@ -271,14 +289,15 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
       );
       onUpdateCareer(nextCareer, backupSnapshot);
       const total = (rivalYears * rivalSalary + rivalBonus).toFixed(1);
-      setNotice(
-        `${KBO_TEAMS[recruitingRival.sourceTeamId].shortName} ${recruitingRival.coach.name} 코치를 ${rivalTargetRole} 보직으로 영입했습니다 (총액 ${total}억 원${
+      setNotice({
+        tone: 'ok',
+        text: `${KBO_TEAMS[recruitingRival.sourceTeamId].shortName} ${recruitingRival.coach.name} 코치를 ${rivalTargetRole} 보직으로 영입했습니다 (총액 ${total}억 원${
           buyoutBillion > 0 ? ` · 원 구단 합의금 ${buyoutBillion.toFixed(1)}억 원` : ''
-        }).`
-      );
+        }).`,
+      });
       setRecruitingRival(null);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : '타 구단 코치 영입 오류');
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '타 구단 코치 영입 오류' });
     }
   };
 
@@ -295,8 +314,14 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
   return (
     <div className="space-y-4">
       {notice && (
-        <div className="p-3 rounded border border-emerald-500/40 bg-emerald-500/10 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-          {notice}
+        <div
+          className={`p-3 rounded border text-xs font-medium ${
+            notice.tone === 'err'
+              ? 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+          }`}
+        >
+          {notice.text}
         </div>
       )}
 
@@ -349,11 +374,15 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
                   try {
                     const res = appointBenchCoachAsActingManagerForUser(career);
                     onUpdateCareer(res.nextCareer, res.backupSnapshot);
-                    setNotice(
-                      `${res.actingManager.name} 수석코치를 감독 대행으로 지정했습니다.`
-                    );
+                    setNotice({
+                      tone: 'ok',
+                      text: `${res.actingManager.name} 수석코치를 감독 대행으로 지정했습니다.`,
+                    });
                   } catch (err) {
-                    setNotice(err instanceof Error ? err.message : '감독 대행 지정 오류');
+                    setNotice({
+                      tone: 'err',
+                      text: err instanceof Error ? err.message : '감독 대행 지정 오류',
+                    });
                   }
                 }}
                 className="px-3 py-2 rounded border border-indigo-500/60 bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-indigo-700 dark:text-indigo-200 font-bold"
@@ -367,11 +396,15 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
                 try {
                   const res = promoteBenchCoachToManagerForUser(career);
                   onUpdateCareer(res.nextCareer, res.backupSnapshot);
-                  setNotice(
-                    `${res.promotedManager.name} 코치를 정식 감독으로 승격 선임했습니다.`
-                  );
+                  setNotice({
+                    tone: 'ok',
+                    text: `${res.promotedManager.name} 코치를 정식 감독으로 승격 선임했습니다.`,
+                  });
                 } catch (err) {
-                  setNotice(err instanceof Error ? err.message : '정식 감독 승격 오류');
+                  setNotice({
+                    tone: 'err',
+                    text: err instanceof Error ? err.message : '정식 감독 승격 오류',
+                  });
                 }
               }}
               className="px-3.5 py-2 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold"

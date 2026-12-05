@@ -16,7 +16,7 @@ import {
 import { reconcileGameStarterPositionsInPlace } from './lineupValidationEngine';
 import { optimizeOrderForFixedNineStarters } from './lineupOptimizer';
 import { SeededRng } from './rng';
-import { calcAVG, calcOPS, isTwoWayAutoDual } from './stats';
+import { calcAVG, calcOPS, getPlayerSeasonBatterStats, isTwoWayAutoDual } from './stats';
 
 export type BatterSubRole = '대타' | '대주자' | '대수비' | '부상교체';
 
@@ -156,9 +156,9 @@ export function getRunnerSpeedScore(p: Player): number {
   else if (p.age >= 36) score -= 22;
   else if (p.age >= 33) score -= 12;
   if (p.trainingFocus === '주루') score += 14;
-  const st = p.stats as BatterStats;
-  if ((st.SB ?? 0) >= 8) score += 10;
-  else if ((st.SB ?? 0) >= 3) score += 5;
+  const st = getPlayerSeasonBatterStats(p);
+  if ((st?.SB ?? 0) >= 8) score += 10;
+  else if ((st?.SB ?? 0) >= 3) score += 5;
   score -= Math.round(p.fatigue * 0.2);
   return Math.max(10, Math.min(100, score));
 }
@@ -638,6 +638,8 @@ export function buildRealisticGameLineupAndBench(
 
       for (const b of benchPool) {
         if (b.id === s.restedRegularId) continue;
+        // 투수 등록 투타겸업 선수는 오타니 룰 전담 처리 (고피로 휴식일 우회 투입 차단)
+        if (b.role === '투수' && isTwoWayAutoDual(b)) continue;
         // 주포지션 포수는 휴식 중 1루 등 타 야수 포지션 대체 투입 차단 (포수 또는 DH만 허용)
         if (b.position === 'C' && pos !== 'DH') continue;
         const posFit = getPositionFitScore(b, pos);
@@ -770,9 +772,11 @@ export function buildRealisticGameLineupAndBench(
     }
   }
 
-  // Ensure bench only contains valid eligible non-starter 1군 hitters
+  // Ensure bench only contains valid eligible non-starter 1군 hitters (휴식일 투수등록 투타겸업 선수의 대타/대수비 오투입 차단)
   const starterIdSet = new Set(starters.map((s) => s.player.id));
-  const finalBench = benchPool.filter((p) => !starterIdSet.has(p.id));
+  const finalBench = benchPool.filter(
+    (p) => !starterIdSet.has(p.id) && !(p.role === '투수' && isTwoWayAutoDual(p))
+  );
   void oppTeamId;
   void round;
 

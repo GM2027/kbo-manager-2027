@@ -193,6 +193,7 @@ interface ActivePitcherRuntime {
   line: BoxscorePitcherLine;
   enteredInning: number;
   enteredScoreDiff: number; // own - opp when entered
+  enteredRunnersCount: number;
   wasSaveSituation: boolean;
   runsInCurrentInning: number;
   blownSaveRecorded: boolean;
@@ -308,6 +309,7 @@ function initSideRuntime(
     line: starterLine,
     enteredInning: 1,
     enteredScoreDiff: 0,
+    enteredRunnersCount: 0,
     wasSaveSituation: false,
     runsInCurrentInning: 0,
     blownSaveRecorded: false,
@@ -415,10 +417,11 @@ function selectNextReliever(
 function shouldHookCurrentPitcher(
   pitcherRt: ActivePitcherRuntime,
   inning: number,
-  outs: number,
+  isBetweenInnings: boolean,
   ownScore: number,
   oppScore: number,
   hasRelieverAvailable: boolean,
+  hasAvailableCloser: boolean,
   isPostseason: boolean
 ): boolean {
   if (!hasRelieverAvailable) return false;
@@ -437,8 +440,8 @@ function shouldHookCurrentPitcher(
       72,
       isPostseason ? 110 : 104
     );
-    // 이닝 종료 시점 (outs === 0, 다음 이닝 시작 전 판단)
-    if (outs === 0) {
+    // 이닝 종료 시점 (다음 이닝 시작 전 판단)
+    if (isBetweenInnings) {
       if (pc >= pitchCap - 5) return true;
       if (inning >= 7 && pc >= 88) return true;
       if (inning >= 7 && Math.abs(diff) <= 3 && pc >= pitchCap - 14) return true;
@@ -462,13 +465,15 @@ function shouldHookCurrentPitcher(
   const relieverMaxPitches = isLong ? 46 : isCloser ? 26 : 24;
   const maxOuts = isLong ? 6 : 3;
 
-  if (outs === 0) {
-    // 9회 세이브 상황에서 비마무리 투수가 올라와 있다면 마무리로 교체
-    if (inning >= 9 && diff > 0 && diff <= 3 && !isCloser) return true;
+  if (isBetweenInnings) {
+    // 9회 세이브 상황에서 비마무리 투수가 올라와 있고 가용 마무리가 대기 중일 때만 마무리로 교체
+    if (inning >= 9 && diff > 0 && diff <= 3 && !isCloser && hasAvailableCloser) return true;
     if (pitcherRt.line.outs >= maxOuts || pc >= relieverMaxPitches - 4) return true;
     if (pitcherRt.line.R >= 2) return true;
     return false;
   }
+  // 0구 강판 방지: 이닝 도중 교체는 최소 1구 이상 투구 후(실제 위기/과투구 시)만 허용
+  if (pc === 0) return false;
   if (pc >= relieverMaxPitches + 8) return true;
   if (pitcherRt.runsInCurrentInning >= 3) return true;
   return false;
@@ -490,6 +495,7 @@ function bringInReliever(
     line,
     enteredInning: inning,
     enteredScoreDiff: ownScore - oppScore,
+    enteredRunnersCount: runnersCount,
     wasSaveSituation: isSaveSituation(inning, ownScore - oppScore, runnersCount),
     runsInCurrentInning: 0,
     blownSaveRecorded: false,
@@ -949,17 +955,22 @@ export function simulateRealisticBaseballGame(
 
     if (inning >= 2) {
       maybeDefensiveSub(defSide, inning, defScoreStart, batScoreStart, rng);
-      const hasMoreRelievers = defSide.relieversPool.some(
+      const availRelievers = defSide.relieversPool.filter(
         (r) => !defSide.usedPitcherIds.has(r.id)
+      );
+      const hasMoreRelievers = availRelievers.length > 0;
+      const hasAvailableCloser = availRelievers.some(
+        (r) => r.pitchRole === '마무리' || (!r.pitchRole && r.position === 'CL')
       );
       if (
         shouldHookCurrentPitcher(
           defSide.currentPitcher,
           inning,
-          0,
+          true,
           defScoreStart,
           batScoreStart,
           hasMoreRelievers,
+          hasAvailableCloser,
           isPostseason
         )
       ) {
@@ -1015,17 +1026,22 @@ export function simulateRealisticBaseballGame(
       // 이닝 도중 투수 교체 점검
       const defScoreNow = isHomeBatting ? awayRuns : homeRuns;
       const batScoreNow = isHomeBatting ? homeRuns : awayRuns;
-      const hasMoreRelievers = defSide.relieversPool.some(
+      const availRelieversNow = defSide.relieversPool.filter(
         (r) => !defSide.usedPitcherIds.has(r.id)
+      );
+      const hasMoreRelievers = availRelieversNow.length > 0;
+      const hasAvailableCloser = availRelieversNow.some(
+        (r) => r.pitchRole === '마무리' || (!r.pitchRole && r.position === 'CL')
       );
       if (
         shouldHookCurrentPitcher(
           defSide.currentPitcher,
           inning,
-          outs,
+          false,
           defScoreNow,
           batScoreNow,
           hasMoreRelievers,
+          hasAvailableCloser,
           isPostseason
         )
       ) {
@@ -1224,6 +1240,12 @@ export function simulateRealisticBaseballGame(
       batterLine.PA += 1;
 
       const runsAreEarnedNow = !(errorOccurredThisInning && virtualOutsWithoutError >= 3);
+      if (!runsAreEarnedNow) {
+        // 실책으로 이닝이 연장된(가상 3아웃 이후) 시점부터는 기존 주자 포함 이후 모든 득점이 비자책 처리
+        if (base1) base1.isEarned = false;
+        if (base2) base2.isEarned = false;
+        if (base3) base3.isEarned = false;
+      }
 
       // 0A) 접전 후반 무사 1루/1·2루 희생번트 작전 (OOTP 희생번트 능력치 반영)
       const scoreDiffBat = batScoreNow - defScoreNow;
@@ -1424,29 +1446,38 @@ export function simulateRealisticBaseballGame(
           // 3루타
           batterLine.B3 += 1;
           batterLine.TB += 3;
+          let walkedOffHit = false;
           for (const r of [base3, base2, base1]) {
             if (r) {
               recordRunScored(batSide, defSide, isHomeBatting, r, batterLine, true);
               inningRuns += 1;
+              if (checkWalkOff()) {
+                walkedOffHit = true;
+                break;
+              }
             }
           }
           base1 = null;
           base2 = null;
           base3 = batterRunner;
+          if (walkedOffHit) break;
         } else if (hitRoll < tripleShare + doubleShare) {
           // 2루타
           batterLine.B2 += 1;
           batterLine.TB += 2;
+          let walkedOffHit = false;
           if (base3) {
             recordRunScored(batSide, defSide, isHomeBatting, base3, batterLine, true);
             inningRuns += 1;
+            if (checkWalkOff()) walkedOffHit = true;
           }
-          if (base2) {
+          if (!walkedOffHit && base2) {
             recordRunScored(batSide, defSide, isHomeBatting, base2, batterLine, true);
             inningRuns += 1;
+            if (checkWalkOff()) walkedOffHit = true;
           }
           let next3: RunnerOnBase | null = null;
-          if (base1) {
+          if (!walkedOffHit && base1) {
             const rSkill = base1.baserunning * 0.55 + base1.speed * 0.45;
             const scoreFromFirst =
               outs === 2
@@ -1455,6 +1486,7 @@ export function simulateRealisticBaseballGame(
             if (rng.next() < scoreFromFirst) {
               recordRunScored(batSide, defSide, isHomeBatting, base1, batterLine, true);
               inningRuns += 1;
+              if (checkWalkOff()) walkedOffHit = true;
             } else {
               next3 = base1;
             }
@@ -1462,16 +1494,19 @@ export function simulateRealisticBaseballGame(
           base1 = null;
           base2 = batterRunner;
           base3 = next3;
+          if (walkedOffHit) break;
         } else {
           // 단타 (1루타)
           batterLine.TB += 1;
+          let walkedOffHit = false;
           if (base3) {
             recordRunScored(batSide, defSide, isHomeBatting, base3, batterLine, true);
             inningRuns += 1;
+            if (checkWalkOff()) walkedOffHit = true;
           }
           let next3: RunnerOnBase | null = null;
           let next2: RunnerOnBase | null = null;
-          if (base2) {
+          if (!walkedOffHit && base2) {
             const rSkill = base2.baserunning * 0.55 + base2.speed * 0.45;
             const scoreFromSecond =
               outs === 2
@@ -1480,11 +1515,12 @@ export function simulateRealisticBaseballGame(
             if (rng.next() < scoreFromSecond) {
               recordRunScored(batSide, defSide, isHomeBatting, base2, batterLine, true);
               inningRuns += 1;
+              if (checkWalkOff()) walkedOffHit = true;
             } else {
               next3 = base2;
             }
           }
-          if (base1) {
+          if (!walkedOffHit && base1) {
             const rSkill = base1.baserunning * 0.55 + base1.speed * 0.45;
             if (!next3 && rng.next() < clamp(0.24 + (rSkill - teamDefMetrics.outfieldArm) * 0.006, 0.08, 0.48)) {
               next3 = base1;
@@ -1495,6 +1531,7 @@ export function simulateRealisticBaseballGame(
           base1 = batterRunner;
           base2 = next2;
           base3 = next3;
+          if (walkedOffHit) break;
         }
 
         if (checkWalkOff()) break;
@@ -1676,7 +1713,8 @@ export function simulateRealisticBaseballGame(
     goAheadPitcherId: string | null,
     losingPitcherId: string | null,
     oppRuns: number,
-    oppHits: number
+    oppHits: number,
+    oppHbp: number
   ) => {
     if (side.pitchers.length === 0) return;
 
@@ -1692,7 +1730,7 @@ export function simulateRealisticBaseballGame(
         starter.SHO = 1;
         if (oppHits === 0) {
           starter.NH = 1;
-          if (starter.BB === 0 && side.errors === 0) {
+          if (starter.BB === 0 && oppHbp === 0 && side.errors === 0) {
             starter.PG = 1;
           }
         }
@@ -1722,11 +1760,18 @@ export function simulateRealisticBaseballGame(
       winRt.line.W = 1;
 
       const finalRt = side.pitchers[side.pitchers.length - 1];
+      const qualifiesOfficialSave =
+        finalRt.line.outs >= 9 ||
+        (finalRt.wasSaveSituation &&
+          finalRt.enteredScoreDiff > 0 &&
+          (finalRt.enteredScoreDiff <= finalRt.enteredRunnersCount + 2
+            ? finalRt.line.outs >= 1
+            : finalRt.enteredScoreDiff <= 3 && finalRt.line.outs >= 3));
       if (
         finalRt !== winRt &&
         finalRt.line.GS === 0 &&
         !finalRt.blownSaveRecorded &&
-        (finalRt.wasSaveSituation || finalRt.line.outs >= 9)
+        qualifiesOfficialSave
       ) {
         finalRt.line.SV = 1;
       }
@@ -1756,6 +1801,8 @@ export function simulateRealisticBaseballGame(
   const homeBatters = home.batterOrder.map((id) => home.batterMap.get(id)!);
   const awayHits = awayBatters.reduce((s, b) => s + b.H, 0);
   const homeHits = homeBatters.reduce((s, b) => s + b.H, 0);
+  const awayHbp = awayBatters.reduce((s, b) => s + (b.HBP ?? 0), 0);
+  const homeHbp = homeBatters.reduce((s, b) => s + (b.HBP ?? 0), 0);
 
   finalizePitchingDecisions(
     away,
@@ -1764,7 +1811,8 @@ export function simulateRealisticBaseballGame(
     awayGoAheadPitcherId,
     awayLosingPitcherId,
     homeRuns,
-    homeHits
+    homeHits,
+    homeHbp
   );
   finalizePitchingDecisions(
     home,
@@ -1773,7 +1821,8 @@ export function simulateRealisticBaseballGame(
     homeGoAheadPitcherId,
     homeLosingPitcherId,
     awayRuns,
-    awayHits
+    awayHits,
+    awayHbp
   );
 
   return {

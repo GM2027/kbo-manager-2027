@@ -36,11 +36,23 @@ const NATURAL_ADJACENCY: Partial<Record<Position, Partial<Record<Position, numbe
   DH: { '1B': 46, LF: 38, RF: 36 },
 };
 
+function resolveBatterPrimaryPosition(p: Player): Position | null {
+  if (p.role === '타자') return p.position;
+  if (p.isTwoWay) {
+    if (p.twoWaySecondaryPosition && ALL_HITTER_LINEUP_POSITIONS.includes(p.twoWaySecondaryPosition)) {
+      return p.twoWaySecondaryPosition;
+    }
+    return 'RF';
+  }
+  return null;
+}
+
 /**
- * 타자의 포지션별 수비 숙련도(0~100) 맵을 안전하게 초기화·보정합니다.
+ * 타자(및 투타겸업 선수)의 포지션별 수비 숙련도(0~100) 맵을 안전하게 초기화·보정합니다.
  */
 export function ensurePlayerPositionProficiencyInPlace(p: Player): Partial<Record<Position, number>> | undefined {
-  if (p.role !== '타자') return undefined;
+  const effectiveBatPos = resolveBatterPrimaryPosition(p);
+  if (!effectiveBatPos) return undefined;
 
   const baseFielding = p.v18Ratings?.batting?.fielding ?? p.ability ?? 60;
   const primaryDefault = clamp(78 + (baseFielding - 55) * 0.25 + (p.ability - 60) * 0.14, 76, 97);
@@ -64,7 +76,7 @@ export function ensurePlayerPositionProficiencyInPlace(p: Player): Partial<Recor
     RP: 0,
     CL: 0,
   };
-  const adj = NATURAL_ADJACENCY[p.position] ?? {};
+  const adj = NATURAL_ADJACENCY[effectiveBatPos] ?? {};
 
   for (const pos of ALL_HITTER_LINEUP_POSITIONS) {
     const existing = map[pos];
@@ -75,21 +87,21 @@ export function ensurePlayerPositionProficiencyInPlace(p: Player): Partial<Recor
     }
   }
 
-  // 주 포지션은 최소 76 이상 보장 (전담 DH는 최상위 지명타자 숙련도 보장)
-  map[p.position] = clamp(
-    Math.max(map[p.position] ?? primaryDefault, p.position === 'DH' ? 94 : primaryDefault),
-    p.position === 'DH' ? 92 : 76,
+  // 주 포지션(또는 투타겸업 야수 포지션)은 최소 76 이상 보장 (전담 DH는 최상위 지명타자 숙련도 보장)
+  map[effectiveBatPos] = clamp(
+    Math.max(map[effectiveBatPos] ?? primaryDefault, effectiveBatPos === 'DH' ? 94 : primaryDefault),
+    effectiveBatPos === 'DH' ? 92 : 76,
     100
   );
-  // 지명타자는 타자 전원 높은 적응도 유지
-  map.DH = clamp(Math.max(map.DH ?? (p.position === 'DH' ? 95 : 88), p.position === 'DH' ? 92 : 84), 80, 100);
+  // 지명타자는 타자 및 투타겸업 선수 전원 높은 적응도 유지
+  map.DH = clamp(Math.max(map.DH ?? (effectiveBatPos === 'DH' ? 95 : 88), effectiveBatPos === 'DH' ? 92 : 84), 80, 100);
 
   // 보조 포지션은 최소 60 이상 보장
   if (p.secondaryPositions && p.secondaryPositions.length > 0) {
     const cleanedSec: Position[] = [];
     for (let i = 0; i < p.secondaryPositions.length; i++) {
       const sp = p.secondaryPositions[i];
-      if (!sp || sp === p.position || sp === 'DH' || !ALL_FIELD_POSITIONS.includes(sp)) continue;
+      if (!sp || sp === effectiveBatPos || sp === 'DH' || !ALL_FIELD_POSITIONS.includes(sp)) continue;
       if (!cleanedSec.includes(sp)) cleanedSec.push(sp);
       const minSec = clamp(primaryDefault - 14 - i * 4, 60, 82);
       map[sp] = clamp(Math.max(map[sp] ?? minSec, minSec), 60, 96);
@@ -104,19 +116,23 @@ export function ensurePlayerPositionProficiencyInPlace(p: Player): Partial<Recor
  * 특정 포지션의 현재 수비 숙련도(0~100) 조회
  */
 export function getPositionProficiency(p: Player, pos: Position): number {
-  if (p.role !== '타자') {
+  const effectiveBatPos = resolveBatterPrimaryPosition(p);
+  if (!effectiveBatPos) {
     return p.position === pos ? 90 : 0;
   }
+  if (pos === 'SP' || pos === 'RP' || pos === 'CL') {
+    return p.position === pos || p.twoWaySecondaryPosition === pos ? 90 : 0;
+  }
   if (pos === 'DH') {
-    const baseDh = p.position === 'DH' ? 95 : 88;
-    return clamp(p.positionProficiency?.DH ?? baseDh, p.position === 'DH' ? 90 : 80, 100);
+    const baseDh = effectiveBatPos === 'DH' ? 95 : 88;
+    return clamp(p.positionProficiency?.DH ?? baseDh, effectiveBatPos === 'DH' ? 90 : 80, 100);
   }
   if (p.positionProficiency && typeof p.positionProficiency[pos] === 'number') {
     return clamp(p.positionProficiency[pos]!, 0, 100);
   }
-  if (p.position === pos) return 86;
+  if (effectiveBatPos === pos) return 86;
   if (p.secondaryPositions?.includes(pos)) return 72;
-  const adj = NATURAL_ADJACENCY[p.position]?.[pos];
+  const adj = NATURAL_ADJACENCY[effectiveBatPos]?.[pos];
   if (adj !== undefined) return adj;
   return pos === 'C' ? 8 : 24;
 }
@@ -125,7 +141,8 @@ export function getPositionProficiency(p: Player, pos: Position): number {
  * 선수의 주요 보조 포지션 목록 (숙련도 60 이상, 높은 순 정렬)
  */
 export function getMajorSecondaryPositions(p: Player, maxCount = 2): Position[] {
-  if (p.role !== '타자') return [];
+  const effectiveBatPos = resolveBatterPrimaryPosition(p);
+  if (!effectiveBatPos) return [];
   const candidates = new Set<Position>();
   for (const sp of p.secondaryPositions ?? []) {
     if (sp !== p.position && ALL_FIELD_POSITIONS.includes(sp)) {
@@ -270,7 +287,8 @@ export function evaluatePositionAssignment(
   penalty: number;
   warning?: string;
 } {
-  if (p.role !== '타자') {
+  const effectiveBatPos = resolveBatterPrimaryPosition(p);
+  if (!effectiveBatPos) {
     return {
       allowed: false,
       isPrimary: false,
@@ -282,7 +300,7 @@ export function evaluatePositionAssignment(
     };
   }
   const eff = computeEffectiveFieldingAtPosition(p, targetPos);
-  const isPrimary = p.position === targetPos || targetPos === 'DH';
+  const isPrimary = effectiveBatPos === targetPos || targetPos === 'DH';
   const isSecondary = !isPrimary && (p.secondaryPositions?.includes(targetPos) || eff.proficiency >= 60);
   const isUnfamiliar = !isPrimary && !isSecondary;
   const warning = isUnfamiliar
@@ -309,7 +327,8 @@ export function recordPositionAppearanceAndGrowProficiencyInPlace(
   playedPos: Position,
   isStarter: boolean
 ): { gained: number; unlockedSecondary: boolean; newProficiency: number } {
-  if (p.role !== '타자' || !ALL_FIELD_POSITIONS.includes(playedPos)) {
+  const effectiveBatPos = resolveBatterPrimaryPosition(p);
+  if (!effectiveBatPos || !ALL_FIELD_POSITIONS.includes(playedPos)) {
     return { gained: 0, unlockedSecondary: false, newProficiency: getPositionProficiency(p, playedPos) };
   }
 
@@ -320,9 +339,9 @@ export function recordPositionAppearanceAndGrowProficiencyInPlace(
   const current = map[playedPos] ?? getPositionProficiency(p, playedPos);
   const ageFactor = p.age <= 23 ? 1.35 : p.age <= 27 ? 1.15 : p.age <= 31 ? 0.95 : 0.65;
   const maxCap =
-    playedPos === p.position
+    playedPos === effectiveBatPos
       ? 99
-      : playedPos === 'C' && p.position !== 'C'
+      : playedPos === 'C' && effectiveBatPos !== 'C'
         ? 78
         : p.age <= 27
           ? 88
@@ -401,7 +420,7 @@ export function applyPositionTrainingProgressInPlace(
       : 1.0;
 
   for (const p of Object.values(career.players)) {
-    if (p.teamId !== teamId || p.role !== '타자') continue;
+    if (p.teamId !== teamId || (p.role !== '타자' && !p.isTwoWay)) continue;
     if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === 'FA') continue;
     if (p.injury) continue;
 

@@ -309,6 +309,8 @@ export function awardWaiverPlayerToTeamInPlace(
 
   basePlayer.id = targetId;
   basePlayer.teamId = winningTeamId;
+  basePlayer.formerTeamId = undefined;
+  basePlayer.clubTenureSeasons = 1;
   basePlayer.rosterTier = '2군';
   basePlayer.gameDayActive = false;
   basePlayer.morale = '만족';
@@ -333,10 +335,10 @@ export function awardWaiverPlayerToTeamInPlace(
   );
   career.players[targetId] = basePlayer;
 
-  // 타 구단이 웨이버 클레임으로 기존 계약을 전액 승계했으므로 원소속 구단의 데드머니 부담 해제
+  // 타 구단이 웨이버 클레임으로 기존 계약을 전액 승계했으므로 원소속(웨이버 공시) 구단의 데드머니 부담만 해제
   if (Array.isArray(career.finances.deadMoneyEntries) && career.finances.deadMoneyEntries.length > 0) {
     career.finances.deadMoneyEntries = career.finances.deadMoneyEntries.filter(
-      (d) => d.playerId !== item.player.id
+      (d) => !(d.playerId === item.player.id && d.teamId === item.fromTeamId)
     );
   }
 
@@ -646,6 +648,17 @@ export function processWaiverLifecycleInPlace(
 
     const unemployedDays = Math.max(0, diffCalendarDaysIso(fa.enteredFreeAgentDate, currentDateIso));
     const p = fa.player;
+    const livePlayer = career.players[p.id];
+    if (
+      livePlayer &&
+      (livePlayer.rosterTier === '1군' || livePlayer.rosterTier === '2군' || livePlayer.rosterTier === '육성')
+    ) {
+      // 이미 타 경로(FA/재영입 등)로 현역 복귀한 선수는 중복 영입·강제 은퇴 차단
+      fa.status = '재계약완료';
+      fa.signedTeamId = livePlayer.teamId;
+      fa.statusUpdatedDate = currentDateIso;
+      continue;
+    }
 
     // AI 구단 계약 가능 자유계약선수(또는 독립리그 활약 선수) 영입 시도
     if ((fa.status === '계약가능' || fa.status === '독립리그') && career.season >= fa.eligibleSeason) {
@@ -759,7 +772,19 @@ export function unlockUnclaimedFreeAgentsForNewSeasonInPlace(
       }
     }
 
-    // Retire long-unemployed veterans at offseason rollover
+    // Retire long-unemployed veterans at offseason rollover (이미 현역 복귀한 선수는 강제 은퇴 금지)
+    const liveUfaPlayer = career.players[fa.player.id];
+    if (
+      liveUfaPlayer &&
+      (liveUfaPlayer.rosterTier === '1군' ||
+        liveUfaPlayer.rosterTier === '2군' ||
+        liveUfaPlayer.rosterTier === '육성')
+    ) {
+      fa.status = '재계약완료';
+      fa.signedTeamId = liveUfaPlayer.teamId;
+      fa.statusUpdatedDate = dateIso;
+      continue;
+    }
     if (
       fa.player.age >= 36 ||
       (fa.player.age >= 33 && fa.player.ability <= 67) ||
@@ -832,6 +857,8 @@ export function signUnclaimedFreeAgentInPlace(
 
   signed.id = targetId;
   signed.teamId = signingTeamId;
+  signed.formerTeamId = undefined;
+  signed.clubTenureSeasons = 1;
   signed.rosterTier = '2군';
   signed.gameDayActive = false;
   signed.morale = '만족';

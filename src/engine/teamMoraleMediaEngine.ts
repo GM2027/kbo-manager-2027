@@ -280,6 +280,7 @@ export function holdGmPressConference(
   next.lastPressConferenceKey = `${next.season}:${next.phase}:${next.gamesPlayed}`;
   next.moraleMediaLog = [record, ...(next.moraleMediaLog ?? [])].slice(0, 30);
 
+  // fanSentiment/ownerTrust 변동은 위에서 이미 직접 반영했으므로 pushNews 이중 반영 방지
   pushNews(next, {
     date: dateStr,
     category: '구단사건',
@@ -287,8 +288,6 @@ export function holdGmPressConference(
     body: `${KBO_TEAMS[tid].name} 단장이 미디어 브리핑을 열고 ${opt.title}을 선언했습니다. (${effectSummary})`,
     teamId: tid,
     isHighlight: true,
-    fanSentimentImpact: actionId === 'TITLE_PLEDGE' ? 6 : actionId === 'REBUILD_VISION' ? -2 : 0,
-    ownerTrustImpact: actionId === 'BACK_MANAGER' ? 3 : actionId === 'REBUILD_VISION' ? 2 : 0,
   });
 
   next.updatedAt = new Date().toISOString();

@@ -161,8 +161,14 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const tradeVal = computePlayerTradeValue(player);
   const faQual = computeFaQualification(career, player);
   const agent = player.agent ?? buildPlayerAgent(player);
-  const pitchRep = player.role === '투수' ? (player.pitchRepertoire ?? buildPitchRepertoire(player)) : null;
-  const batProf = player.role === '타자' ? (player.battingProfile ?? buildBattingProfile(player)) : null;
+  const pitchRep =
+    player.role === '투수' || player.isTwoWay
+      ? (player.pitchRepertoire ?? buildPitchRepertoire(player))
+      : null;
+  const batProf =
+    player.role === '타자' || player.isTwoWay
+      ? (player.battingProfile ?? buildBattingProfile(player))
+      : null;
 
   const playerGrowthLogs = (career.growthLogs ?? [])
     .filter((g) => g.playerId === player.id)
@@ -1357,8 +1363,8 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 </span>
               </div>
             )}
-            {/* v18/v19 통합 능력치 재평가 근거 · 변경 전/후 비교 · 세부 능력치 · 과거 성적 */}
-            {player.v18Evaluation && (
+            {/* v18/v19 통합 능력치 재평가 근거 · 변경 전/후 비교 · 세부 능력치 · 과거 성적 (스카우팅 안개 활성 타구단 미정찰 선수는 비공개) */}
+            {player.v18Evaluation && !scoutView.isFogged && (
               <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2 text-[11px]">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="font-bold text-indigo-700 dark:text-indigo-300">
@@ -1611,38 +1617,53 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 space-y-1.5">
               <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center justify-between">
-                <span>{pitchRep ? '구종 · 투구 패턴' : '타구 성향 · 좌우 스플릿'}</span>
+                <span>
+                  {pitchRep && batProf
+                    ? '투타겸업 구종 · 타구 스플릿'
+                    : pitchRep
+                      ? '구종 · 투구 패턴'
+                      : '타구 성향 · 좌우 스플릿'}
+                </span>
                 <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold">
-                  특성: {player.hiddenTrait ?? '꾸준함'}
+                  특성: {scoutView.isFogged ? '미정찰' : (player.hiddenTrait ?? '꾸준함')}
                 </span>
               </div>
-              {pitchRep ? (
+              {scoutView.isFogged ? (
+                <div className="text-[11px] text-amber-700 dark:text-amber-300">
+                  스카우팅 안개 적용 중 — 정밀 스카우트 파견 후 구종·타구 스플릿·숨겨진 특성·잠재력 추세가 공개됩니다.
+                </div>
+              ) : (
                 <>
-                  <div className="font-mono-stats text-[11px] text-slate-700 dark:text-slate-300">
-                    {pitchRep.throws} · 평균 {pitchRep.avgVelocityKmh}km/h (최고 {pitchRep.maxVelocityKmh}) · 제구 {pitchRep.command} · 변화구{' '}
-                    {pitchRep.breakingSharpness}
-                  </div>
-                  <div className="text-[11px] text-slate-600 dark:text-slate-400 font-mono-stats">
-                    {pitchRep.pitches.map((pt) => `${pt.name} ${pt.grade}(${pt.usagePct}%)`).join(' · ')}
-                  </div>
-                </>
-              ) : batProf ? (
-                <>
-                  <div className="font-mono-stats text-[11px] text-slate-700 dark:text-slate-300">
-                    {batProf.bats} · {batProf.sprayTendency} (당 {batProf.pullPct}% / 중 {batProf.centerPct}% / 밀 {batProf.oppoPct}%)
-                  </div>
-                  {batProf.avgExitVelocityKmh !== undefined && (
-                    <div className="font-mono-stats text-[11px] text-orange-700 dark:text-orange-300 font-semibold">
-                      타구속도 평균 {batProf.avgExitVelocityKmh}km/h (최고 {batProf.maxExitVelocityKmh}km/h) · 발사각 {batProf.launchAngleDeg}° · 배럴 {batProf.barrelPct}% · 강타 {batProf.hardHitPct}% · 주력 {batProf.sprintSpeedMs}m/s
+                  {pitchRep && (
+                    <div className="space-y-1">
+                      <div className="font-mono-stats text-[11px] text-slate-700 dark:text-slate-300">
+                        {pitchRep.throws} · 평균 {pitchRep.avgVelocityKmh}km/h (최고 {pitchRep.maxVelocityKmh}) · 제구 {pitchRep.command} · 변화구{' '}
+                        {pitchRep.breakingSharpness}
+                      </div>
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400 font-mono-stats">
+                        {pitchRep.pitches.map((pt) => `${pt.name} ${pt.grade}(${pt.usagePct}%)`).join(' · ')}
+                      </div>
                     </div>
                   )}
-                  <div className="text-[11px] text-slate-600 dark:text-slate-400 font-mono-stats">
-                    좌투 {batProf.vsLeftEdge >= 0 ? `+${batProf.vsLeftEdge}` : batProf.vsLeftEdge} · 우투{' '}
-                    {batProf.vsRightEdge >= 0 ? `+${batProf.vsRightEdge}` : batProf.vsRightEdge} · 득점권{' '}
-                    {batProf.rispClutch >= 0 ? `+${batProf.rispClutch}` : batProf.rispClutch} · 변화구 {batProf.vsBreaking}
-                  </div>
+                  {batProf && (
+                    <div className={`space-y-1 ${pitchRep ? 'pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70' : ''}`}>
+                      <div className="font-mono-stats text-[11px] text-slate-700 dark:text-slate-300">
+                        {batProf.bats} · {batProf.sprayTendency} (당 {batProf.pullPct}% / 중 {batProf.centerPct}% / 밀 {batProf.oppoPct}%)
+                      </div>
+                      {batProf.avgExitVelocityKmh !== undefined && (
+                        <div className="font-mono-stats text-[11px] text-orange-700 dark:text-orange-300 font-semibold">
+                          타구속도 평균 {batProf.avgExitVelocityKmh}km/h (최고 {batProf.maxExitVelocityKmh}km/h) · 발사각 {batProf.launchAngleDeg}° · 배럴 {batProf.barrelPct}% · 강타 {batProf.hardHitPct}% · 주력 {batProf.sprintSpeedMs}m/s
+                        </div>
+                      )}
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400 font-mono-stats">
+                        좌투 {batProf.vsLeftEdge >= 0 ? `+${batProf.vsLeftEdge}` : batProf.vsLeftEdge} · 우투{' '}
+                        {batProf.vsRightEdge >= 0 ? `+${batProf.vsRightEdge}` : batProf.vsRightEdge} · 득점권{' '}
+                        {batProf.rispClutch >= 0 ? `+${batProf.rispClutch}` : batProf.rispClutch} · 변화구 {batProf.vsBreaking}
+                      </div>
+                    </div>
+                  )}
                 </>
-              ) : null}
+              )}
               <div className="text-[11px] text-slate-500">
                 혹사 관리:{' '}
                 <strong
@@ -1659,7 +1680,9 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 {player.role === '투수'
                   ? ` (${player.overuse?.consecutivePitchDays ?? 0}연투 · 7일 ${player.overuse?.recent7dPitches ?? 0}구)`
                   : ` (연속선발 ${player.overuse?.consecutiveStarts ?? 0}G)`}
-                {player.potentialTrend && player.potentialTrend !== '안정' ? ` · 잠재력 ${player.potentialTrend}` : ''}
+                {!scoutView.isFogged && player.potentialTrend && player.potentialTrend !== '안정'
+                  ? ` · 잠재력 ${player.potentialTrend}`
+                  : ''}
               </div>
             </div>
 
@@ -1671,7 +1694,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center justify-between gap-2">
                     <span>시장 가치 · 프랜차이즈 · FA</span>
                     <span className="font-mono-stats text-indigo-600 dark:text-indigo-400">
-                      시장지수 {detailVal.skillMarketIndex} ({tradeVal.tierLabel})
+                      {scoutView.isFogged ? '시장지수 미정찰' : `시장지수 ${detailVal.skillMarketIndex} (${tradeVal.tierLabel})`}
                     </span>
                   </div>
                   <div className="text-[11px] text-slate-700 dark:text-slate-300 flex flex-wrap items-center gap-x-2">
@@ -1904,7 +1927,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     <span>
                       ERA{' '}
                       <strong className="text-emerald-700 dark:text-emerald-400">
-                        {formatRate2(dual.pitching.outs > 0 ? (dual.pitching.ER * 27) / dual.pitching.outs : 0)}
+                        {formatRate2(calcERA(dual.pitching.ER, dual.pitching.outs))}
                       </strong>
                     </span>
                     <span>{dual.pitching.SO.toLocaleString()}탈삼진</span>
@@ -1963,7 +1986,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 <span>
                   ERA{' '}
                   <strong className="text-emerald-700 dark:text-emerald-400">
-                    {formatRate2(liveCareer.outs > 0 ? (liveCareer.ER * 27) / liveCareer.outs : 0)}
+                    {formatRate2(calcERA(liveCareer.ER, liveCareer.outs))}
                   </strong>
                 </span>
                 <span>{liveCareer.SO.toLocaleString()}탈삼진</span>
@@ -1998,7 +2021,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   return player.role === '타자'
                     ? `${fg}경기 · 타율 ${formatRate3(fab > 0 ? fh / fab : 0)} (${fh}안타/${fab}타수) · ${fhr}홈런 · ${frbi}타점`
                     : `${fg}경기 · ${fw}승 ${fl}패 · ${formatIP(fouts)}이닝 · ERA ${formatRate2(
-                        fouts > 0 ? (fer * 27) / fouts : 0
+                        calcERA(fer, fouts)
                       )} · ${fso}탈삼진`;
                 })()}
               </div>
@@ -2028,7 +2051,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                           : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
-                      OVR {log.delta >= 0 ? `+${log.delta}` : log.delta} ({log.nextAbility})
+                      {scoutView.isFogged
+                        ? log.delta >= 0
+                          ? '상승 추세'
+                          : '하락 추세'
+                        : `OVR ${log.delta >= 0 ? `+${log.delta}` : log.delta} (${log.nextAbility})`}
                     </span>
                   </div>
                 ))}

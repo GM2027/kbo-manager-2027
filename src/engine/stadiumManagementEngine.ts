@@ -162,7 +162,10 @@ function recomputeStadiumCompositeScoresInPlace(stadium: StadiumEntity): void {
       (s, k) => s + (stadium.facilities[k].grade * 0.55 + stadium.facilities[k].condition * 0.45),
       0
     ) / fanFacingKeys.length;
-  stadium.fanSatisfaction = Math.round(clamp(fanAvg * 0.85 + (100 - stadium.aging) * 0.15, 25, 100));
+  const baseSat = fanAvg * 0.85 + (100 - stadium.aging) * 0.15;
+  const expansionBonus = stadium.expansionFanBoost ?? 0;
+  const pricingShift = stadium.ticketPricingFanShift ?? 0;
+  stadium.fanSatisfaction = Math.round(clamp(baseSat + expansionBonus + pricingShift, 25, 100));
   stadium.parkFactors = computeParkFactorsFromSpec(
     stadium.dimensions,
     stadium.stadiumType,
@@ -527,8 +530,6 @@ export function updateTeamTicketPricing(
   const ops = sys.teamOps[tid];
   const st = sys.stadiums[ops.currentStadiumId];
 
-  const prevElast = computeTicketPriceElasticity(tid, ops.pricing, '평일');
-
   const cleanBase = {} as Record<TicketSeatTierKey, number>;
   for (const tier of TICKET_SEAT_TIERS) {
     const raw = nextPricing.basePricesKrw[tier.key] ?? tier.defaultPriceKrw;
@@ -577,12 +578,10 @@ export function updateTeamTicketPricing(
   else if (elast.priceRatio <= 0.91) next.finances.ticketPricePolicy = '저가';
   else next.finances.ticketPricePolicy = '표준';
 
-  // 이전 가격 대비 변화분만 반영 (동일 가격 반복 적용 시 팬 만족도 무한 파밍·중복 페널티 차단)
+  // 입장권 가격 정책의 팬 만족도 보정치를 구장 상태에 영구 반영 (재계산 시 유실·중복 파밍 방지)
   if (st) {
-    const netSatShift = Math.round((elast.fanSatisfactionDelta - prevElast.fanSatisfactionDelta) * 0.35);
-    if (netSatShift !== 0) {
-      st.fanSatisfaction = Math.round(clamp(st.fanSatisfaction + netSatShift, 25, 100));
-    }
+    st.ticketPricingFanShift = Math.round(clamp(elast.fanSatisfactionDelta * 0.35, -15, 12));
+    recomputeStadiumCompositeScoresInPlace(st);
   }
 
   next.transactionLogs.unshift({
@@ -836,7 +835,7 @@ export function settleStadiumGameAttendanceAndFinanceInPlace(
 
   const homeTeam = game.homeTeam;
   const ops = sys.teamOps[homeTeam];
-  const st = sys.stadiums[ops.currentStadiumId];
+  const st = ops ? sys.stadiums[ops.currentStadiumId] : undefined;
   if (!ops || !st) {
     return {
       settled: false,
@@ -868,7 +867,8 @@ export function settleStadiumGameAttendanceAndFinanceInPlace(
   const adBoardFactor = 0.75 + (st.facilities.scoreboard.grade / 100) * 0.55;
   const advertisingB = (KBO_TEAMS[homeTeam].basePopularity / 80) * 0.065 * adBoardFactor;
   const isNamingActive =
-    !st.namingRightsEndSeason || career.season <= st.namingRightsEndSeason;
+    Boolean(st.namingSponsor) &&
+    (!st.namingRightsEndSeason || career.season <= st.namingRightsEndSeason);
   const namingPerGameB = isNamingActive ? (st.namingRightsAnnualBillion ?? 0) / 72 : 0;
   const otherOpsB =
     (st.stadiumType === '돔구장' || st.stadiumType === '개폐식돔' ? 0.048 : 0.018) *
@@ -1446,8 +1446,11 @@ export function buildDefaultFundingPlan(
   const loanAmount = round2(Math.max(0, totalCostBillion - grant - ownerInv - sponsorInv - clubCash));
   const loanYears = 15;
   const rate = 3.8;
+  const r = rate / 100;
   const annualPayment =
-    loanAmount > 0 ? round2((loanAmount * (1 + (rate / 100) * (loanYears * 0.52))) / loanYears) : 0;
+    loanAmount > 0
+      ? round2((loanAmount * r * Math.pow(1 + r, loanYears)) / (Math.pow(1 + r, loanYears) - 1))
+      : 0;
 
   return {
     ownerInvestmentBillion: ownerInv,
@@ -1536,17 +1539,17 @@ export function saveNewStadiumDraft(
     'FUNDING_PLAN',
     'FINAL_CONFIRM',
   ];
+  const ownerApprovalIdx = DRAFT_STEP_ORDER.indexOf('OWNER_APPROVAL');
+  const prevIdx = prevDraft ? DRAFT_STEP_ORDER.indexOf(prevDraft.step) : -1;
+  const reqStep = nextStep ?? prevDraft?.step ?? 'DESIGN';
+  const reqIdx = DRAFT_STEP_ORDER.indexOf(reqStep);
   const resolvedStep: NewStadiumWorkflowStep = specMateriallyChanged
-    ? 'OWNER_APPROVAL'
-    : (() => {
-        const prevIdx = prevDraft ? DRAFT_STEP_ORDER.indexOf(prevDraft.step) : -1;
-        const reqStep = nextStep ?? prevDraft?.step ?? 'DESIGN';
-        const reqIdx = DRAFT_STEP_ORDER.indexOf(reqStep);
-        if (prevDraft && prevIdx >= 0 && reqIdx >= 0 && prevIdx > reqIdx) {
-          return prevDraft.step;
-        }
-        return reqStep;
-      })();
+    ? reqIdx >= 0 && reqIdx <= ownerApprovalIdx
+      ? reqStep
+      : 'OWNER_APPROVAL'
+    : prevDraft && prevIdx >= 0 && reqIdx >= 0 && prevIdx > reqIdx
+      ? prevDraft.step
+      : reqStep;
 
   const project: NewStadiumProject = {
     id: prevDraft?.id ?? `new-stad-${tid}-${Date.now()}`,
@@ -1677,8 +1680,11 @@ export function updateNewStadiumFundingPlan(
   );
   const yrs = Math.round(clamp(loanYears, 8, 25));
   const rate = 3.8;
+  const r = rate / 100;
   const annualLoan =
-    remaining > 0 ? round2((remaining * (1 + (rate / 100) * (yrs * 0.52))) / yrs) : 0;
+    remaining > 0
+      ? round2((remaining * r * Math.pow(1 + r, yrs)) / (Math.pow(1 + r, yrs) - 1))
+      : 0;
 
   draft.fundingPlan = {
     ...fp,
@@ -1806,14 +1812,15 @@ function completeNewStadiumOpeningInPlace(
     facilities[meta.key] = { grade: clamp(g, 70, 99), condition: 100 };
   }
 
+  const trimmedSponsor = project.spec.namingRightsSponsor?.trim() || '';
   const newStadium: StadiumEntity = {
     stadiumId: newStadiumId,
     designId: design.designId,
     name: project.spec.stadiumName,
     officialBaseName: project.spec.stadiumName,
-    namingSponsor: project.spec.namingRightsSponsor || null,
-    namingRightsAnnualBillion: project.spec.namingRightsAnnualBillion,
-    namingRightsEndSeason: project.spec.namingRightsSponsor ? career.season + 15 : undefined,
+    namingSponsor: trimmedSponsor || null,
+    namingRightsAnnualBillion: trimmedSponsor ? project.spec.namingRightsAnnualBillion : 0,
+    namingRightsEndSeason: trimmedSponsor ? career.season + 15 : undefined,
     homeTeams: [teamId],
     city: oldStadium?.city ?? KBO_TEAMS[teamId].city,
     openedYear: career.season,
@@ -2008,7 +2015,7 @@ export function advanceStadiumSystemOnDateInPlace(
   // 1) 모든 구단의 진행 중 공사(시설·증축·신구장) 날짜 기반 진행
   for (const tid of TEAM_IDS) {
     const ops = sys.teamOps[tid];
-    const st = sys.stadiums[ops.currentStadiumId];
+    const st = ops ? sys.stadiums[ops.currentStadiumId] : undefined;
     if (!ops || !st) continue;
 
     // 1-A. 시설/증축 공사 진행
@@ -2067,6 +2074,12 @@ export function advanceStadiumSystemOnDateInPlace(
               targetSt.facilities[fk].condition = clamp(targetSt.facilities[fk].condition + Math.round(boost * 1.2), 1, 100);
             }
             targetSt.aging = Math.max(0, targetSt.aging - meta.agingReduction);
+            if (meta.fanSatisfactionBoost) {
+              targetSt.expansionFanBoost = Math.min(
+                20,
+                (targetSt.expansionFanBoost ?? 0) + meta.fanSatisfactionBoost
+              );
+            }
             // 동일 물리 구장에 남아 있는 다른 진행 중 공사가 있으면 해당 제한 유지
             const remainingWorksOnStadium = Object.values(sys.teamOps).flatMap((o) =>
               o.activeWorks.filter(
@@ -2165,7 +2178,7 @@ function runAiClubStadiumDecisionInPlace(
   rng: SeededRng
 ): void {
   const ops = sys.teamOps[tid];
-  const st = sys.stadiums[ops.currentStadiumId];
+  const st = ops ? sys.stadiums[ops.currentStadiumId] : undefined;
   if (!ops || !st) return;
 
   // 1) 시설 유지보수 (상태 68 미만 시설 자동 보수)
@@ -2347,12 +2360,17 @@ export function processStadiumOffseasonRolloverInPlace(
     const ops = sys.teamOps[tid];
     if (!ops) continue;
 
-    // 건설 대출 연간 원리금 상환 (선수단 샐러리캡과 별도)
+    // 건설 대출 연간 원리금 상환 (선수단 샐러리캡과 별도, 이자 포함 원리금균등상환)
     let totalLoanPay = 0;
     for (const loan of ops.loans) {
       if (loan.yearsRemaining <= 0 || loan.remainingBillion <= 0) continue;
-      const pay = Math.min(loan.remainingBillion, loan.annualPaymentBillion);
-      loan.remainingBillion = round2(Math.max(0, loan.remainingBillion - pay));
+      const interest = round2(loan.remainingBillion * ((loan.interestRatePct ?? 0) / 100));
+      const totalDue = round2(loan.remainingBillion + interest);
+      const pay =
+        loan.yearsRemaining <= 1
+          ? totalDue
+          : Math.min(totalDue, loan.annualPaymentBillion);
+      loan.remainingBillion = round2(Math.max(0, totalDue - pay));
       loan.yearsRemaining -= 1;
       totalLoanPay += pay;
     }

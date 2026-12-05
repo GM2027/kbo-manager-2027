@@ -617,59 +617,44 @@ export function autoSettleUnpaidObligationsInPlace(
   let usdSettled = 0;
   const settledLabels: string[] = [];
 
+  const isPlayerSalaryLedgerId = (id: string) =>
+    id.startsWith('ob-contract-') || id.startsWith('ob-foreign-');
+  // 비선수급여(드래프트·코치·트레이드현금 등) 실제 미지급 잔액 추적 → 구 선수계약 항목의 잔액 잠식·부활·이중차감 원천 차단
+  let nonSalaryUnpaidKrwRemaining = Number(
+    career.finances.obligations
+      .filter((o) => !isPlayerSalaryLedgerId(o.id) && o.currency === 'KRW')
+      .reduce((s, o) => s + Math.max(0, o.amount - o.paidAmount), 0)
+      .toFixed(2)
+  );
+  let nonSalaryUnpaidUsdRemaining = Math.round(
+    career.finances.obligations
+      .filter((o) => !isPlayerSalaryLedgerId(o.id) && o.currency === 'USD')
+      .reduce((s, o) => s + Math.max(0, o.amount - o.paidAmount), 0)
+  );
+
   for (const ob of career.finances.obligations) {
     const remaining = Number(
       Math.max(0, ob.amount - ob.paidAmount).toFixed(ob.currency === 'KRW' ? 2 : 0)
     );
     if (remaining <= 0) continue;
 
-    // 구 세이브 호환: 선수 계약(ob-contract-/ob-foreign-)의 연봉 잔액은 시즌 월별 분할 급여로 이미 지급되므로 이중 차감 방지
-    const isPlayerSalaryLedger =
-      ob.id.startsWith('ob-contract-') || ob.id.startsWith('ob-foreign-');
-    if (isPlayerSalaryLedger) {
-      if (ob.paidAmount > 0) {
-        ob.paidAmount = ob.amount;
-        reconciledLegacyCount += 1;
-        continue;
-      }
-      const actualUnpaidCap =
-        ob.currency === 'KRW'
-          ? Math.min(remaining, Math.max(0, career.finances.krwUnpaidBillion ?? 0))
-          : Math.min(remaining, Math.max(0, career.finances.usdUnpaid ?? 0));
-      if (actualUnpaidCap <= 0) {
-        ob.paidAmount = ob.amount;
-        reconciledLegacyCount += 1;
-        continue;
-      }
-      const krwCost =
-        ob.currency === 'KRW'
-          ? Number(actualUnpaidCap.toFixed(2))
-          : Number(((actualUnpaidCap * USD_TO_KRW_RATE) / 100_000_000).toFixed(2));
-      if (career.finances.cashBalanceBillion < krwCost) continue;
-
-      career.finances.cashBalanceBillion = Number(
-        (career.finances.cashBalanceBillion - krwCost).toFixed(2)
-      );
-      if (ob.currency === 'KRW') {
-        career.finances.krwUnpaidBillion = Math.max(
-          0,
-          Number(((career.finances.krwUnpaidBillion ?? 0) - actualUnpaidCap).toFixed(2))
-        );
-        career.finances.krwCashPaidBillion = Number(
-          ((career.finances.krwCashPaidBillion ?? 0) + actualUnpaidCap).toFixed(2)
-        );
-        krwSettledBillion = Number((krwSettledBillion + actualUnpaidCap).toFixed(2));
-      } else {
-        career.finances.usdUnpaid = Math.max(0, (career.finances.usdUnpaid ?? 0) - actualUnpaidCap);
-        career.finances.usdCashPaid = (career.finances.usdCashPaid ?? 0) + actualUnpaidCap;
-        usdSettled += actualUnpaidCap;
-      }
-      career.finances.seasonExpenseBillion = Number(
-        ((career.finances.seasonExpenseBillion ?? 0) + krwCost).toFixed(2)
-      );
+    // 구 세이브 호환: 선수 계약(ob-contract-/ob-foreign-)의 연봉 잔액은 시즌 월별 분할 급여로 이미 지급되므로 이중 차감 없이 정리
+    if (isPlayerSalaryLedgerId(ob.id)) {
       ob.paidAmount = ob.amount;
-      settledCount += 1;
-      settledLabels.push(ob.label);
+      if (ob.currency === 'KRW') {
+        const curUnpaid = career.finances.krwUnpaidBillion ?? 0;
+        career.finances.krwUnpaidBillion = Math.min(
+          curUnpaid,
+          Math.max(nonSalaryUnpaidKrwRemaining, Number((curUnpaid - remaining).toFixed(2)))
+        );
+      } else {
+        const curUnpaid = career.finances.usdUnpaid ?? 0;
+        career.finances.usdUnpaid = Math.min(
+          curUnpaid,
+          Math.max(nonSalaryUnpaidUsdRemaining, curUnpaid - remaining)
+        );
+      }
+      reconciledLegacyCount += 1;
       continue;
     }
 
@@ -688,6 +673,9 @@ export function autoSettleUnpaidObligationsInPlace(
     );
     ob.paidAmount = ob.amount;
     if (ob.currency === 'KRW') {
+      nonSalaryUnpaidKrwRemaining = Number(
+        Math.max(0, nonSalaryUnpaidKrwRemaining - remaining).toFixed(2)
+      );
       career.finances.krwUnpaidBillion = Math.max(
         0,
         Number(((career.finances.krwUnpaidBillion ?? 0) - remaining).toFixed(2))
@@ -700,6 +688,7 @@ export function autoSettleUnpaidObligationsInPlace(
       );
       krwSettledBillion = Number((krwSettledBillion + remaining).toFixed(2));
     } else {
+      nonSalaryUnpaidUsdRemaining = Math.max(0, nonSalaryUnpaidUsdRemaining - remaining);
       career.finances.usdUnpaid = Math.max(0, (career.finances.usdUnpaid ?? 0) - remaining);
       career.finances.usdCashPaid = (career.finances.usdCashPaid ?? 0) + remaining;
       career.finances.seasonExpenseBillion = Number(
@@ -738,6 +727,30 @@ export function autoSettleUnpaidObligationsInPlace(
     krwSettledBillion = Number((krwSettledBillion + orphanKrw).toFixed(2));
     settledCount += 1;
     settledLabels.push(`잔여 계약·보상 미지급금 (${orphanKrw.toFixed(2)}억)`);
+  }
+
+  // 목록 외 잔여 외화(USD) 미지급금도 현금 확보 시 자동 정산
+  const listUnpaidUsd = Math.round(
+    career.finances.obligations
+      .filter((o) => o.currency === 'USD')
+      .reduce((s, o) => s + Math.max(0, o.amount - o.paidAmount), 0)
+  );
+  const orphanUsd = Math.max(0, Math.round((career.finances.usdUnpaid ?? 0) - listUnpaidUsd));
+  if (orphanUsd > 0) {
+    const orphanUsdKrwCost = Number(((orphanUsd * USD_TO_KRW_RATE) / 100_000_000).toFixed(2));
+    if (career.finances.cashBalanceBillion >= orphanUsdKrwCost) {
+      career.finances.cashBalanceBillion = Number(
+        (career.finances.cashBalanceBillion - orphanUsdKrwCost).toFixed(2)
+      );
+      career.finances.usdUnpaid = Math.max(0, Math.round((career.finances.usdUnpaid ?? 0) - orphanUsd));
+      career.finances.usdCashPaid = (career.finances.usdCashPaid ?? 0) + orphanUsd;
+      career.finances.seasonExpenseBillion = Number(
+        ((career.finances.seasonExpenseBillion ?? 0) + orphanUsdKrwCost).toFixed(2)
+      );
+      usdSettled += orphanUsd;
+      settledCount += 1;
+      settledLabels.push(`잔여 외화 계약 미지급금 ($${orphanUsd.toLocaleString()})`);
+    }
   }
 
   if (settledCount > 0 && (options?.logSummary ?? true)) {

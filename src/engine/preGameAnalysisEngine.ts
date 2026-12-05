@@ -333,6 +333,9 @@ function projectPreGameSnapshot(
         p.gameDayActive = p.rosterTier === '1군';
       }
     }
+    // simulator.ts 일일 컨디션 회귀와 동기화 (±3~5는 매일 1단계 완화)
+    if (p.form >= 3) p.form -= 1;
+    else if (p.form <= -3) p.form += 1;
   }
 
   // Mirror AI 1군 replacement for medium/long injuries
@@ -791,13 +794,13 @@ function buildOpponentSpotlights(
   const closer = oppBullpen.find((b) => b.role === '마무리');
   const keyPitcherObj =
     oppStarter.ability >= (closer?.ability ?? 0) - 2 ? oppStarter.player : closer!.player;
-  const kpStats = keyPitcherObj.stats as PitcherStats;
-  const kpEra = calcERA(kpStats?.ER ?? null, (kpStats?.outs ?? 0) > 0 ? kpStats.outs : null);
+  const kpStats = getPlayerSeasonPitcherStats(keyPitcherObj);
+  const kpEra = calcERA(kpStats?.ER ?? null, (kpStats?.outs ?? 0) > 0 ? kpStats!.outs : null);
   const keyPitcher: OpponentSpotlightPlayer = {
     player: keyPitcherObj,
     tag: '핵심 투수',
     statLine:
-      kpEra !== null
+      kpEra !== null && kpStats
         ? `ERA ${kpEra.toFixed(2)} · ${kpStats.W ?? 0}승 ${kpStats.L ?? 0}패${(kpStats.SV ?? 0) > 0 ? ` ${kpStats.SV}세` : ''} · ${kpStats.SO ?? 0}K`
         : `OVR ${keyPitcherObj.ability} · ${keyPitcherObj.id === oppStarter.player.id ? '오늘 선발투수' : '마무리 투수'}`,
     form: keyPitcherObj.form,
@@ -914,7 +917,12 @@ function buildStrengthsAndWeaknesses(params: {
   }
 
   // Weaknesses
-  if (oppBullpenSummary.restRecommended >= 2 || oppBullpenSummary.caution + oppBullpenSummary.restRecommended >= Math.ceil(oppBullpenSummary.total * 0.5)) {
+  if (
+    oppBullpenSummary.total > 0 &&
+    (oppBullpenSummary.restRecommended >= 2 ||
+      oppBullpenSummary.caution + oppBullpenSummary.restRecommended >=
+        Math.ceil(oppBullpenSummary.total * 0.5))
+  ) {
     weaknesses.push(
       `불펜 과부하 노출 — 연투·피로 투수 ${oppBullpenSummary.caution + oppBullpenSummary.restRecommended}명(휴식권장 ${oppBullpenSummary.restRecommended}명), 중반 이후 공략 유리`
     );
@@ -1241,7 +1249,7 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
       severity: p.injury!.severity,
       description: p.injury!.description,
       daysRemaining: Math.max(1, p.injury!.daysRemaining),
-      isCore: p.ability >= 76 || p.rosterTier === '1군',
+      isCore: p.ability >= 76 || p.rosterTier === '1군' || (career.players[p.id]?.rosterTier === '1군'),
     }))
     .sort((a, b) => (b.isCore ? 1 : 0) - (a.isCore ? 1 : 0) || b.ability - a.ability);
 

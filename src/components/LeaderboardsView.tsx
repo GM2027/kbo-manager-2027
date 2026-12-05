@@ -4,6 +4,7 @@ import { KBO_TEAMS } from '../data/kboTeams';
 import { getLiveCareerStats, getNationalityDisplay, getTwoWayLiveCareerStats } from '../data/playerMetadata';
 import {
   BatterTitleKey,
+  calcERA,
   computeLeaderboards,
   computeStandings,
   formatIP,
@@ -139,7 +140,7 @@ export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({ career, onSe
             ? ps.HLD
             : ps.outs;
         if (val <= 0) continue;
-        const era = ps.outs > 0 ? (ps.ER * 27) / ps.outs : 0;
+        const era = calcERA(ps.ER, ps.outs);
         rows.push({
           playerId: p.id,
           playerName: p.name,

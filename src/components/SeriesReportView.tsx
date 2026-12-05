@@ -20,9 +20,13 @@ import {
   calcSLG,
   calcWHIP,
   computeStandings,
+  emptyBatterStats,
+  emptyPitcherStats,
   formatIP,
   formatRate2,
   formatRate3,
+  getPlayerSeasonBatterStats,
+  getPlayerSeasonPitcherStats,
 } from '../engine/stats';
 import { BatterStats, CareerSave, GameRecord, PitcherStats, Player, TeamId } from '../types/kbo';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
@@ -89,26 +93,26 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
   );
 
   const batters = playersList
-    .filter((p) => p.role === '타자')
+    .filter((p) => p.role === '타자' || p.isTwoWay)
     .filter((p) => {
-      const s = p.stats as BatterStats;
+      const s = getPlayerSeasonBatterStats(p) ?? emptyBatterStats(false);
       return (s.G ?? 0) > 0 || (s.PA ?? 0) > 0 || (s.confirmedMinHR ?? 0) > 0 || Boolean(p.ktSeriesBatting);
     })
     .sort((a, b) => {
-      const sa = a.stats as BatterStats;
-      const sb = b.stats as BatterStats;
+      const sa = getPlayerSeasonBatterStats(a) ?? emptyBatterStats(false);
+      const sb = getPlayerSeasonBatterStats(b) ?? emptyBatterStats(false);
       return (sb.G ?? 0) - (sa.G ?? 0) || b.ability - a.ability;
     });
 
   const pitchers = playersList
-    .filter((p) => p.role === '투수')
+    .filter((p) => p.role === '투수' || p.isTwoWay)
     .filter((p) => {
-      const s = p.stats as PitcherStats;
+      const s = getPlayerSeasonPitcherStats(p) ?? emptyPitcherStats(false);
       return (s.G ?? 0) > 0 || (s.outs ?? 0) > 0;
     })
     .sort((a, b) => {
-      const sa = a.stats as PitcherStats;
-      const sb = b.stats as PitcherStats;
+      const sa = getPlayerSeasonPitcherStats(a) ?? emptyPitcherStats(false);
+      const sb = getPlayerSeasonPitcherStats(b) ?? emptyPitcherStats(false);
       return (sb.outs ?? 0) - (sa.outs ?? 0) || (sb.G ?? 0) - (sa.G ?? 0);
     });
 
@@ -700,7 +704,7 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 font-mono-stats">
                 {batters.map((p: Player) => {
-                  const b = p.stats as BatterStats;
+                  const b: BatterStats = getPlayerSeasonBatterStats(p) ?? emptyBatterStats(false);
                   const kt = p.ktSeriesBatting;
                   const isPartial = Boolean(b.isPartial && b.PA === null);
                   const avg = isPartial ? null : calcAVG(b.H, b.AB);
@@ -791,7 +795,7 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 font-mono-stats">
                 {pitchers.map((p: Player) => {
-                  const ps = p.stats as PitcherStats;
+                  const ps: PitcherStats = getPlayerSeasonPitcherStats(p) ?? emptyPitcherStats(false);
                   const era = calcERA(ps.ER, ps.outs);
                   const whip = calcWHIP(ps.H, ps.BB, ps.outs);
                   return (

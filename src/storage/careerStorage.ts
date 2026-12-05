@@ -1048,6 +1048,11 @@ function recordAutoBackupEntry(careerId: string, snapshot: CareerSave): void {
     const existing = memoryAutoBackupsCache.get(careerId) ?? readLocalStorageBackupsAsRecords(careerId);
     const nextList = [rec, ...existing].slice(0, MAX_AUTO_SAVE_BACKUPS);
     memoryAutoBackupsCache.set(careerId, nextList);
+    const prevSnaps = memoryAutoBackupSnapshotsCache.get(careerId) ?? [];
+    memoryAutoBackupSnapshotsCache.set(
+      careerId,
+      [snapshot, ...prevSnaps].slice(0, MAX_AUTO_SAVE_BACKUPS)
+    );
 
     if (hasIndexedDb()) {
       syncAutoBackupsToIdb(careerId, nextList);
@@ -1404,7 +1409,10 @@ export function saveCareerAsNewSlot(career: CareerSave, customLabel: string): Ca
     isArchived: false,
     updatedAt: new Date().toISOString(),
   };
-  saveCareer(cloned, undefined, { mode: 'manual', skipAutoBackup: true });
+  const ok = saveCareer(cloned, undefined, { mode: 'manual', skipAutoBackup: true });
+  if (!ok) {
+    throw new Error(getLastSaveError() || '새 슬롯 저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.');
+  }
   return cloned;
 }
 
@@ -1435,26 +1443,36 @@ export function archiveExistingCareersBeforeNewGame(): void {
     if (!idxMap[id].isArchived) {
       idxMap[id] = { ...idxMap[id], isArchived: true };
       changed = true;
+      // 대기 중인 비동기 자동저장 작업이 아카이브 상태를 덮어쓰지 않도록 즉시 취소
+      pendingIdbSaveTasks.delete(id);
       const existing = memoryCareersCache.get(id) ?? readSlotCareerFromLocalStorage(id);
       if (existing && !existing.isArchived) {
         const archived = { ...existing, isArchived: true };
         memoryCareersCache.set(id, archived);
-        try {
-          const packed = serializeAndCompressCareerChecked(archived);
-          writeCompressedCareerToIdb({
-            careerId: id,
-            storageFormat: 'compressed_v2',
-            slotKind: inferSlotKind(id, idxMap[id].slotKind),
-            payload: packed.compressed,
-            updatedAt: archived.updatedAt,
-            rawBytes: packed.rawBytes,
-            compressedBytes: packed.compressedBytes,
+        if (isBrowserAsyncIdbMode()) {
+          void persistTaskToIdbAsync({
+            career: archived,
+            mode: inferSlotKind(id, idxMap[id].slotKind),
+            skipAutoBackup: true,
           });
-          if (!hasIndexedDb()) {
-            writeCompressedPayloadToLocalStorageSafe(`${SLOT_V2_PREFIX}${id}`, packed.compressed, id);
+        } else {
+          try {
+            const packed = serializeAndCompressCareerChecked(archived);
+            writeCompressedCareerToIdb({
+              careerId: id,
+              storageFormat: 'compressed_v2',
+              slotKind: inferSlotKind(id, idxMap[id].slotKind),
+              payload: packed.compressed,
+              updatedAt: archived.updatedAt,
+              rawBytes: packed.rawBytes,
+              compressedBytes: packed.compressedBytes,
+            });
+            if (!hasIndexedDb()) {
+              writeCompressedPayloadToLocalStorageSafe(`${SLOT_V2_PREFIX}${id}`, packed.compressed, id);
+            }
+          } catch {
+            // ignore
           }
-        } catch {
-          // ignore
         }
       }
     }
@@ -1474,13 +1492,29 @@ export function listBackupsForCareer(careerId: string): CareerSave[] {
   const records =
     cached && cached.length > 0 ? cached : readLocalStorageBackupsAsRecords(careerId);
   const results: CareerSave[] = [];
+  const gzipToHydrate: AutoBackupRecord[] = [];
   for (const rec of records.slice(0, MAX_AUTO_SAVE_BACKUPS)) {
-    const parsed = decodeStoredCareerPayload(
-      rec.storageFormat === 'raw_json_v3' && typeof rec.payload === 'string'
-        ? rec.payload
-        : rec.payload
-    );
+    if (rec.storageFormat === 'gzip_v3' || rec.payload instanceof Uint8Array) {
+      gzipToHydrate.push(rec);
+      continue;
+    }
+    const parsed = decodeStoredCareerPayload(rec.payload);
     if (parsed) results.push(parsed);
+  }
+  if (gzipToHydrate.length > 0 && !memoryAutoBackupSnapshotsCache.has(careerId)) {
+    void (async () => {
+      const decodedList: CareerSave[] = [];
+      for (const rec of records.slice(0, MAX_AUTO_SAVE_BACKUPS)) {
+        const decoded = await decodeStoredCareerPayloadAsync({
+          storageFormat: rec.storageFormat ?? 'compressed_v2',
+          payload: rec.payload,
+        });
+        if (decoded) decodedList.push(decoded);
+      }
+      if (decodedList.length > 0 && !memoryAutoBackupSnapshotsCache.has(careerId)) {
+        memoryAutoBackupSnapshotsCache.set(careerId, decodedList);
+      }
+    })();
   }
   return results;
 }

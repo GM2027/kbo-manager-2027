@@ -275,10 +275,15 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
       .sort((a, b) => b.ability - a.ability);
   }, [activeCareer.amateurAndOverseas, scopeFilter, teamFilter, roleFilter, searchQuery]);
 
-  // Auto-select first player if none selected
+  // Auto-select first player if none selected; clear draft if selected player was deleted/restored away
   useEffect(() => {
-    if (selectedPlayerId && activeCareer.players[selectedPlayerId]) {
-      setPlayerDraft(playerToEditorDraft(activeCareer.players[selectedPlayerId]));
+    if (selectedPlayerId) {
+      if (activeCareer.players[selectedPlayerId]) {
+        setPlayerDraft(playerToEditorDraft(activeCareer.players[selectedPlayerId]));
+      } else {
+        setSelectedPlayerId(null);
+        setPlayerDraft(null);
+      }
     } else if (selectedOverseasId) {
       const ov = (activeCareer.amateurAndOverseas?.overseasPlayers ?? []).find(
         (o) => o.permanentId === selectedOverseasId
@@ -492,6 +497,10 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                 TEAM_STARTING_CASH_BILLION[financeTargetTeam],
               ownerBudgetCapBillion:
                 preGameStore.clubBudgetCapOverrides[financeTargetTeam] ?? 151.2,
+              ticketPricePolicy:
+                preGameStore.clubTicketPolicyOverrides?.[financeTargetTeam] ?? '표준',
+              krwUnpaidBillion:
+                preGameStore.clubKrwUnpaidOverrides?.[financeTargetTeam] ?? 0,
               investments: {
                 ...DEFAULT_INVESTMENTS,
                 ...(preGameStore.clubFacilityOverrides[financeTargetTeam] ?? {}),
@@ -2084,30 +2093,52 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                         </label>
                       )}
 
-                      <label className="space-y-1">
-                        <span className="font-bold">연봉 (억 원)</span>
-                        <input
-                          type="number"
-                          step="0.05"
-                          min={0}
-                          max={100}
-                          value={playerDraft.annualSalary}
-                          onChange={(e) => setPlayerDraft({ ...playerDraft, annualSalary: Number(e.target.value) })}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="font-bold">계약금 (억 원)</span>
-                        <input
-                          type="number"
-                          step="0.5"
-                          min={0}
-                          max={150}
-                          value={playerDraft.signingBonus}
-                          onChange={(e) => setPlayerDraft({ ...playerDraft, signingBonus: Number(e.target.value) })}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
-                        />
-                      </label>
+                      {(() => {
+                        const isUsdContract =
+                          activeCareer.players[playerDraft.id]?.contract.currency === 'USD';
+                        return (
+                          <>
+                            <label className="space-y-1">
+                              <span className="font-bold">
+                                {isUsdContract ? '연봉 (USD)' : '연봉 (억 원)'}
+                              </span>
+                              <input
+                                type="number"
+                                step={isUsdContract ? '10000' : '0.05'}
+                                min={0}
+                                max={isUsdContract ? 50000000 : 100}
+                                value={playerDraft.annualSalary}
+                                onChange={(e) =>
+                                  setPlayerDraft({
+                                    ...playerDraft,
+                                    annualSalary: Number(e.target.value),
+                                  })
+                                }
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
+                              />
+                            </label>
+                            <label className="space-y-1">
+                              <span className="font-bold">
+                                {isUsdContract ? '계약금 (USD)' : '계약금 (억 원)'}
+                              </span>
+                              <input
+                                type="number"
+                                step={isUsdContract ? '10000' : '0.5'}
+                                min={0}
+                                max={isUsdContract ? 50000000 : 150}
+                                value={playerDraft.signingBonus}
+                                onChange={(e) =>
+                                  setPlayerDraft({
+                                    ...playerDraft,
+                                    signingBonus: Number(e.target.value),
+                                  })
+                                }
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
+                              />
+                            </label>
+                          </>
+                        );
+                      })()}
                       <label className="space-y-1">
                         <span className="font-bold">계약 기간 / 잔여 기간 (년)</span>
                         <div className="flex gap-1.5">

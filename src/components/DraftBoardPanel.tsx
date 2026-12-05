@@ -209,13 +209,13 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
         (roleFilter === '전체' || c.isTwoWay || c.role === roleFilter) &&
         (originFilter === '전체' || c.originType === originFilter)
     )
-    .sort(
-      (a, b) =>
-        b.potential * 0.65 +
-        b.ability +
-        (b.isTwoWay ? 10 : 0) -
-        (a.potential * 0.65 + a.ability + (a.isTwoWay ? 10 : 0))
-    );
+    .sort((a, b) => {
+      const aAb = a.scoutAccuracy === '정밀' ? a.ability : (a.scoutedAbility ?? a.ability);
+      const aPot = a.scoutAccuracy === '정밀' ? a.potential : (a.scoutedPotential ?? a.potential);
+      const bAb = b.scoutAccuracy === '정밀' ? b.ability : (b.scoutedAbility ?? b.ability);
+      const bPot = b.scoutAccuracy === '정밀' ? b.potential : (b.scoutedPotential ?? b.potential);
+      return bPot * 0.65 + bAb + (b.isTwoWay ? 10 : 0) - (aPot * 0.65 + aAb + (a.isTwoWay ? 10 : 0));
+    });
   const rareTwoWayInPool = ds.candidates.filter((c) => c.isTwoWay);
 
   const myDraftPicks = ds.picks.filter((p) => p.teamId === career.playerTeamId);
@@ -1186,9 +1186,18 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                    <span className="font-mono-stats font-bold">
-                      능력 {c.ability} / 잠재 {c.potential} · 계약금 {c.signingBonusBillion.toFixed(1)}억
-                    </span>
+                    {(() => {
+                      const isRecExact = c.scoutAccuracy === '정밀';
+                      const dispAb = isRecExact ? c.ability : (c.scoutedAbility ?? c.ability);
+                      const dispPot = isRecExact ? c.potential : (c.scoutedPotential ?? c.potential);
+                      return (
+                        <span className="font-mono-stats font-bold">
+                          능력 {dispAb}
+                          {!isRecExact ? '±' : ''} / 잠재 {dispPot}
+                          {!isRecExact ? '±' : ''} · 계약금 {c.signingBonusBillion.toFixed(1)}억
+                        </span>
+                      );
+                    })()}
                     <button
                       type="button"
                       disabled={!isUserTurn || isDraftLocked}
