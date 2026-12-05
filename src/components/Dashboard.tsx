@@ -93,6 +93,7 @@ import { PlayerDetailModal } from './PlayerDetailModal';
 import { SeriesProgressModal } from './SeriesProgressModal';
 import { SoundSettingsModal } from './SoundSettingsPanel';
 import { TeamLogo } from './TeamLogo';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import type { TransactionsSubTab } from './TransactionsView';
 import type { AmateurSubTab } from './AmateurAndOverseasView';
 import { GlobalPlayerSearchModal } from './GlobalPlayerSearchModal';
@@ -176,6 +177,7 @@ interface DashboardProps {
   onSwitchCareer?: (careerId: string) => void;
   onRenameCareer?: (careerId: string, newLabel: string) => void;
   onDeleteCareer?: (careerId: string) => void;
+  onRefreshSavedCareers?: () => void;
   onExitToTitle: () => void;
 }
 
@@ -384,6 +386,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onSwitchCareer,
   onRenameCareer,
   onDeleteCareer,
+  onRefreshSavedCareers,
   onExitToTitle,
 }) => {
   const [activeTab, setActiveTabState] = useState<NavTab>('home');
@@ -1551,6 +1554,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               const now = new Date();
               const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
               if (ok) {
+                onRefreshSavedCareers?.();
                 setQuickSaveDone(true);
                 window.setTimeout(() => setQuickSaveDone(false), 2000);
               }
@@ -2160,7 +2164,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         </div>
                         {career.phase === 'REGULAR_SEASON' && myNextStarter && oppNextStarter && (
                           <div className="text-[11px] text-slate-500 font-mono-stats mt-0.5 truncate">
-                            예고 선발: {myNextStarter.name}({myNextStarter.ability}) vs {oppNextStarter.name}({oppNextStarter.ability})
+                            예고 선발: {myNextStarter.name}({myNextStarter.ability}) vs {oppNextStarter.name}(
+                            {getScoutedRatingDisplay(career, oppNextStarter, Boolean(settings.fogOfWarScouting)).ovrText})
                           </div>
                         )}
                         {nextRivalryProfile && (
@@ -3190,7 +3195,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
               career={career}
               fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onUpdateCareer={applyCareerUpdate}
-              onNavigateTab={(t) => setActiveTab(t)}
+              onNavigateTab={(t, subTab) => {
+                if (t === 'contracts' && subTab) {
+                  setContractsSubTab(subTab);
+                }
+                setActiveTab(t);
+              }}
               onSelectPlayer={setSelectedPlayerId}
             />
           )}

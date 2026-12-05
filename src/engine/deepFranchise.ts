@@ -1138,16 +1138,36 @@ export function recalculateTeamLeadership(career: CareerSave, teamId: TeamId): T
     )
   );
 
+  const resolvedCaptainId =
+    captain &&
+    captain.teamId === teamId &&
+    captain.rosterTier !== '은퇴' &&
+    captain.rosterTier !== '해외이적' &&
+    captain.rosterTier !== 'FA' &&
+    captain.rosterTier !== '제외후보'
+      ? captain.id
+      : null;
+  const prevLeadership = ts.leadership;
+  const actingCap = prevLeadership?.actingCaptainPlayerId
+    ? career.players[prevLeadership.actingCaptainPlayerId]
+    : undefined;
+  const keepActingCaptain = Boolean(
+    actingCap &&
+      actingCap.teamId === teamId &&
+      actingCap.rosterTier === '1군' &&
+      !actingCap.injury &&
+      !isMilitaryServing(actingCap.militaryStatus) &&
+      prevLeadership?.captainPlayerId === resolvedCaptainId
+  );
+
   ts.leadership = {
-    captainPlayerId:
-      captain &&
-      captain.teamId === teamId &&
-      captain.rosterTier !== '은퇴' &&
-      captain.rosterTier !== '해외이적' &&
-      captain.rosterTier !== 'FA' &&
-      captain.rosterTier !== '제외후보'
-        ? captain.id
-        : null,
+    captainPlayerId: resolvedCaptainId,
+    ...(keepActingCaptain
+      ? {
+          actingCaptainPlayerId: prevLeadership!.actingCaptainPlayerId,
+          actingCaptainReason: prevLeadership!.actingCaptainReason,
+        }
+      : {}),
     veteranLeadership,
     managerRelation,
     rookieAdaptationBonus,
@@ -1787,12 +1807,16 @@ function applyConfirmFaProtectionInPlace(
           ? pending.cashCompBillion
           : pending.cashCompBillion / 1.5)
   );
+  const faCycleSeason =
+    next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason !== next.season
+      ? next.season + 1
+      : next.season;
   const compRes = resolveFaProtectionAndCompensationSelection(
     next,
     next.playerTeamId,
     pending.fromTeamId,
     {
-      faSeason: next.season,
+      faSeason: faCycleSeason,
       signedPlayerId: pending.signedPlayerId,
       grade: pending.faGrade,
       submittedProtectedIds: protectedIds,
@@ -1820,7 +1844,7 @@ function applyConfirmFaProtectionInPlace(
     chosen.rosterTier = chosen.ability >= 71 ? '1군' : '2군';
     chosen.gameDayActive = chosen.rosterTier === '1군';
     chosen.clubTenureSeasons = 1;
-    chosen.faCompensationTransferredSeason = next.season;
+    chosen.faCompensationTransferredSeason = faCycleSeason;
     reassignNonConflictingUniformNumber(next, chosen, pending.fromTeamId);
     appendPlayerTeamHistoryInPlace(
       chosen,
@@ -2001,8 +2025,12 @@ function applyUserFaCompensationPickInPlace(
     target.teamId = next.playerTeamId;
     target.rosterTier = target.ability >= 71 ? '1군' : '2군';
     target.gameDayActive = target.rosterTier === '1군';
+    const pickFaCycleSeason =
+      next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason !== next.season
+        ? next.season + 1
+        : next.season;
     target.clubTenureSeasons = 1;
-    target.faCompensationTransferredSeason = next.season;
+    target.faCompensationTransferredSeason = pickFaCycleSeason;
     reassignNonConflictingUniformNumber(next, target, next.playerTeamId);
     appendPlayerTeamHistoryInPlace(
       target,
@@ -2129,8 +2157,12 @@ export function processExpiredFaCompensationDeadlinesInPlace(
   if (career.pendingFaProtection) {
     const deadline = career.pendingFaProtection.submissionDeadlineDate;
     if (forceAll || (deadline && currentIsoDate > deadline)) {
+      const faCycleSeason =
+        career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+          ? career.season + 1
+          : career.season;
       const pool = buildTeamFaProtectionPool(career, career.playerTeamId, {
-        faSeason: career.season,
+        faSeason: faCycleSeason,
         signedPlayerId: career.pendingFaProtection.signedPlayerId,
         grade: career.pendingFaProtection.faGrade,
       });
@@ -2902,7 +2934,9 @@ export function negotiateDomesticSalary(
       };
     }
 
-    const yearsRem = Math.max(1, p.contract.yearsRemaining);
+    const isNewSingleYearRenewal =
+      p.contract.status === '만료' || p.contract.yearsRemaining <= 0;
+    const yearsRem = isNewSingleYearRenewal ? 1 : Math.max(1, p.contract.yearsRemaining);
     const prevTotalYears = Math.max(1, p.contract.years ?? yearsRem);
     const targetStart =
       next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason === next.season
@@ -2911,13 +2945,23 @@ export function negotiateDomesticSalary(
         ? next.season + 1
         : next.season;
     p.contract.annualSalary = Number(offeredAnnualBillion.toFixed(2));
-    p.contract.years = Math.max(prevTotalYears, yearsRem);
-    p.contract.yearsRemaining = yearsRem;
-    if (p.contract.status === '만료' || !p.contract.startSeason || (p.contract.endSeason ?? 0) < targetStart) {
+    if (isNewSingleYearRenewal) {
+      // 만료된 기존 다년계약이 1년 재계약 후 유령 다년계약/계약금으로 남지 않도록 초기화
+      p.contract.years = 1;
+      p.contract.yearsRemaining = 1;
+      p.contract.signingBonus = 0;
       p.contract.startSeason = targetStart;
-      p.contract.endSeason = Math.max(p.contract.endSeason ?? 0, targetStart + yearsRem - 1);
+      p.contract.endSeason = targetStart;
+      p.contract.totalValue = Number(offeredAnnualBillion.toFixed(2));
+    } else {
+      p.contract.years = Math.max(prevTotalYears, yearsRem);
+      p.contract.yearsRemaining = yearsRem;
+      if (!p.contract.startSeason || (p.contract.endSeason ?? 0) < targetStart) {
+        p.contract.startSeason = targetStart;
+        p.contract.endSeason = Math.max(p.contract.endSeason ?? 0, targetStart + yearsRem - 1);
+      }
+      p.contract.totalValue = Number((offeredAnnualBillion * yearsRem + (p.contract.signingBonus ?? 0)).toFixed(2));
     }
-    p.contract.totalValue = Number((offeredAnnualBillion * yearsRem + (p.contract.signingBonus ?? 0)).toFixed(2));
     p.contract.status = '확정';
     p.salaryNegotiationStatus = '협상완료';
     const curDis = getPlayerDissatisfaction(p);
@@ -5230,7 +5274,7 @@ export function buildAnalyticsReport(career: CareerSave, teamId: TeamId = career
       if (isSellerCoreRole && !isImpendingFa) {
         score -= 16;
       }
-      if (tv.index >= 82) {
+      if (tv.index >= 560) {
         score -= 10;
       }
       if (!tradeWindow.isOpen) {
@@ -5258,11 +5302,11 @@ export function buildAnalyticsReport(career: CareerSave, teamId: TeamId = career
           : `${KBO_TEAMS[p.teamId].shortName} ${p.rosterTier} 협상 가능 매물`;
 
       estimatedCostLabel =
-        tv.index >= 86
+        tv.index >= 560
           ? '예상 대가: 1군 주전급 1명 + 유망주/지명권'
-          : tv.index >= 76
+          : tv.index >= 420
             ? '예상 대가: 1군 준주전급 1명 또는 상위 유망주'
-            : tv.index >= 64
+            : tv.index >= 280
               ? '예상 대가: 1군 백업 1명 또는 2군 유망주'
               : '예상 대가: 2군 백업 또는 현금 트레이드';
     }

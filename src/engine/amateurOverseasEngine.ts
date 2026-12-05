@@ -960,7 +960,11 @@ export function completeOverseasReturnToKboInPlace(
   const { years, annualBillion, isoDate } = opts;
   const signingBonusBillion =
     opts.signingBonusBillion ?? Number((annualBillion * 0.45).toFixed(1));
-  const totalBillion = Number((annualBillion * years).toFixed(1));
+  const totalBillion = Number((annualBillion * years + signingBonusBillion).toFixed(1));
+  const contractStartSeason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+      ? career.season + 1
+      : career.season;
   const refIso = isoDate || getCareerCurrentIsoDate(career);
 
   const existing =
@@ -1008,12 +1012,12 @@ export function completeOverseasReturnToKboInPlace(
       currency: 'KRW',
       years,
       yearsRemaining: years,
-      startSeason: career.season,
-      endSeason: career.season + years - 1,
+      startSeason: contractStartSeason,
+      endSeason: contractStartSeason + years - 1,
       annualSalary: annualBillion,
       signingBonus: signingBonusBillion,
       totalValue: totalBillion,
-      note: `${career.season} ${opts.notePrefix ?? '해외파 원소속 복귀'} (${prevClubLabel} → ${KBO_TEAMS[teamId].shortName})`,
+      note: `${contractStartSeason} ${opts.notePrefix ?? '해외파 원소속 복귀'} (${prevClubLabel} → ${KBO_TEAMS[teamId].shortName})`,
     };
     if (!existing.careerTeamHistory) existing.careerTeamHistory = [];
     if (
@@ -1109,17 +1113,19 @@ export function completeOverseasReturnToKboInPlace(
       consecutiveAppearances: 0,
       rosterTier: '1군',
       gameDayActive: true,
+      isReserveListed: true,
+      clubTenureSeasons: 1,
       contract: {
         status: '확정',
         currency: 'KRW',
         years,
         yearsRemaining: years,
-        startSeason: career.season,
-        endSeason: career.season + years - 1,
+        startSeason: contractStartSeason,
+        endSeason: contractStartSeason + years - 1,
         annualSalary: annualBillion,
         signingBonus: signingBonusBillion,
         totalValue: totalBillion,
-        note: `${career.season} ${opts.notePrefix ?? '해외파 원소속 복귀'} (${prevClubLabel})`,
+        note: `${contractStartSeason} ${opts.notePrefix ?? '해외파 원소속 복귀'} (${prevClubLabel})`,
       },
       injury: null,
       morale: '만족',
@@ -1134,6 +1140,7 @@ export function completeOverseasReturnToKboInPlace(
       postseasonStats: ov.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false),
     };
     career.players[pid] = player;
+    ensurePlayerUniformNumberUniqueInPlace(career.players, player);
   }
 
   // 복귀 구단 1군 로스터(불펜/선발/벤치)에 자동 등록 (중복 추가 방지)
@@ -1870,6 +1877,9 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
   }
 
   // 2) Eligible HS 3학년 / College 4학년 (+ Early Draft 2학년) NOT signed abroad
+  // 주의: season은 차기 입단 연도(예: 2028)일 수 있으므로 대학 3학년(draftEligibleSeason === career.season + 1)이 조기 편입되지 않도록
+  //       고교 3학년 / 대학 4학년(또는 얼리드래프트 대상 / 현재 개최 연도 기준 자격자)만 엄격 선별
+  const draftHoldSeason = Math.min(season, career.season);
   const eligibleAmateurs = state.prospects
     .filter(
       (p) =>
@@ -1879,7 +1889,7 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
         !p.draftedToTeamId &&
         (p.schoolType === '고교'
           ? p.grade >= 3
-          : p.draftEligibleSeason <= season || p.isEarlyDraftEligible)
+          : p.grade >= 4 || p.isEarlyDraftEligible || p.draftEligibleSeason <= draftHoldSeason)
     )
     .sort((a, b) => a.projectedDraftRank - b.projectedDraftRank);
 

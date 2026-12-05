@@ -204,7 +204,6 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
     const livePreview = useMemo(() => {
       const estSigningBonus = exactOffer.signingBonusBillion;
       const estAnnual = exactOffer.annualSalaryBillion;
-      const estFirstYearCash = Number((estSigningBonus + estAnnual).toFixed(2));
       if (mode === 'own') {
         return previewContractSalaryCapImpact(career, {
           title: `${p.name} 원소속 FA 재계약 승인 (${effectiveYears}년 총액 ${exactOffer.totalBillion.toFixed(1)}억 원)`,
@@ -217,11 +216,14 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
               years: effectiveYears,
               annualSalaryBillion: estAnnual,
               signingBonusBillion: estSigningBonus,
-              cashRequiredNowBillion: estFirstYearCash,
+              cashRequiredNowBillion: estSigningBonus,
             },
           ],
         });
       }
+      // 연봉은 시즌 월별 분할 지급, A/B등급 보상금은 보호명단 확정 이후 정산, 방출 자유계약 선수는 보상금 0원
+      const upfrontComp =
+        !p.releasedAfter2026 && item.grade === 'C' ? item.cashCompBillion : 0;
       return previewContractSalaryCapImpact(career, {
         title: `${p.name} 외부 FA ${item.grade}등급 공식 제안 (${effectiveYears}년 총액 ${exactOffer.totalBillion.toFixed(1)}억 원)`,
         beforeOverride: salaryCap,
@@ -233,8 +235,8 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
             years: effectiveYears,
             annualSalaryBillion: estAnnual,
             signingBonusBillion: estSigningBonus,
-            cashRequiredNowBillion: estFirstYearCash,
-            extraCompensationBillion: item.cashCompBillion,
+            cashRequiredNowBillion: estSigningBonus,
+            extraCompensationBillion: upfrontComp,
             isNewIncomingPlayer: true,
           },
         ],
@@ -248,6 +250,7 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
       salaryCap,
       p.id,
       p.name,
+      p.releasedAfter2026,
       effectiveYears,
       exactOffer,
       item.grade,
@@ -828,16 +831,25 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
   const handleSignForeign = (cand: VirtualForeignPoolItem) => {
     const krw = usdToKrwBillion(cand.suggestedTotalUsd);
+    const bonusKrw = usdToKrwBillion(cand.suggestedSigningBonusUsd);
     const extraBlockingChecks: string[] = [];
     if (cand.category === '아시아쿼터' && cand.suggestedTotalUsd > 200000) {
       extraBlockingChecks.push('아시아쿼터 신규 계약 상한($200,000)을 초과했습니다.');
     }
+    const replacePlayer = replaceId ? career.players[replaceId] : undefined;
+    const effectiveReplaceId =
+      replacePlayer && replacePlayer.category === cand.category ? replaceId : undefined;
+    if (replacePlayer && replacePlayer.category !== cand.category) {
+      extraBlockingChecks.push(
+        `교체 지정된 ${replacePlayer.name}(${replacePlayer.category}) 선수는 ${cand.category} 슬롯과 구분되어 교체할 수 없습니다.`
+      );
+    }
     if (
-      !replaceId &&
+      !effectiveReplaceId &&
       ((cand.category === '외국인' && foreignSlots.regularCount >= 3) ||
         (cand.category === '아시아쿼터' && foreignSlots.asianCount >= asiaQuotaLimit))
     ) {
-      extraBlockingChecks.push('보유 슬롯이 만석입니다. 기존 선수를 해지하거나 교체 지정하세요.');
+      extraBlockingChecks.push('보유 슬롯이 만석입니다. 동일 카테고리 기존 선수를 해지하거나 교체 지정하세요.');
     }
     const preview = previewContractSalaryCapImpact(career, {
       title: `${cand.name} [${cand.category}] 1년 영입 승인 ($${cand.suggestedTotalUsd.toLocaleString()})`,
@@ -847,8 +859,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           category: cand.category,
           years: 1,
           annualSalaryBillion: usdToKrwBillion(cand.suggestedSalaryUsd),
-          signingBonusBillion: usdToKrwBillion(cand.suggestedSigningBonusUsd),
-          cashRequiredNowBillion: krw,
+          signingBonusBillion: bonusKrw,
+          cashRequiredNowBillion: bonusKrw,
           isNewIncomingPlayer: true,
         },
       ],
@@ -856,7 +868,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     });
     setPendingContract({
       preview,
-      confirmLabel: replaceId ? '단장 승인 · 교체 영입 확정' : '단장 승인 · 외국인 영입 확정',
+      confirmLabel: effectiveReplaceId ? '단장 승인 · 교체 영입 확정' : '단장 승인 · 외국인 영입 확정',
       execute: () => {
         try {
           setNotice(null);
@@ -2941,10 +2953,14 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs max-h-[560px] overflow-y-auto overscroll-contain pr-1">
               {filteredForeignMarket.map((c) => {
                 const krwCost = usdToKrwBillion(c.suggestedTotalUsd);
-                const exceedsCash = cashBalance !== null && krwCost > cashBalance;
+                const bonusKrw = usdToKrwBillion(c.suggestedSigningBonusUsd);
+                const exceedsCash = cashBalance !== null && bonusKrw > cashBalance;
                 const isAiPick = recommendedForeign?.candidateId === c.id;
+                const replaceMatchesCategory = Boolean(
+                  replaceId && career.players[replaceId]?.category === c.category
+                );
                 const slotFull =
-                  !replaceId &&
+                  !replaceMatchesCategory &&
                   ((c.category === '외국인' && foreignSlots.regularCount >= 3) ||
                     (c.category === '아시아쿼터' && foreignSlots.asianCount >= asiaQuotaLimit));
 
@@ -3043,10 +3059,10 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       }`}
                     >
                       {exceedsCash
-                        ? `자금 부족 (필요 ${krwCost.toFixed(1)}억)`
+                        ? `계약금 자금 부족 (필요 ${bonusKrw.toFixed(1)}억)`
                         : slotFull
-                        ? '슬롯 만석 (기존 선수 해지/교체 지정 필요)'
-                        : replaceId
+                        ? '슬롯 만석 (동일 카테고리 해지/교체 지정 필요)'
+                        : replaceMatchesCategory
                         ? '교체 계약 체결'
                         : '계약 체결'}
                     </button>

@@ -166,7 +166,8 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 
   const playerGrowthLogs = (career.growthLogs ?? [])
     .filter((g) => g.playerId === player.id)
-    .slice(0, 6);
+    .slice(-6)
+    .reverse();
 
   const contractSummary =
     player.contract.currency === 'USD'
@@ -670,7 +671,10 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   />
                   <button
                     type="button"
-                    onClick={() => handleSaveUniformNumber(Number(numberInput))}
+                    onClick={() => {
+                      if (numberInput.trim() === '') return;
+                      handleSaveUniformNumber(Number(numberInput));
+                    }}
                     className="px-2.5 py-1 rounded bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold cursor-pointer"
                   >
                     적용

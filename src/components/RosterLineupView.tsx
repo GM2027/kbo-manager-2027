@@ -3764,7 +3764,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                     : null;
                 const modalGrowthLogs = (career.growthLogs ?? [])
                   .filter((g) => g.playerId === selectedPlayer.id)
-                  .slice(0, 6);
+                  .slice(-6)
+                  .reverse();
                 return (
                   <div className="space-y-3">
                     <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center justify-items-center">
@@ -4026,6 +4027,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
+                          if (uniformDraft.trim() === '') return;
                           const num = Number(uniformDraft);
                           if (!Number.isInteger(num)) return;
                           try {

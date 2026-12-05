@@ -163,35 +163,49 @@ const StarterCard: React.FC<{
       </div>
 
       {/* Ratings & Stamina Bar */}
-      <div className="grid grid-cols-3 gap-2 text-[11px] font-mono-stats">
-        <div>
-          <div className="flex justify-between text-slate-500 mb-0.5">
-            <span className="font-sans">구위</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200">{starter.stuff}</span>
+      {(() => {
+        const scoutDisp = getScoutedRatingDisplay(career, starter.player, fogOfWarScouting);
+        const maskSub = (val: number) => {
+          if (!scoutDisp.isFogged) return { text: String(val), pct: val };
+          const lo = Math.max(20, Math.floor((val - 6) / 5) * 5);
+          const hi = Math.min(99, lo + 15);
+          return { text: `${lo}~${hi}`, pct: Math.round((lo + hi) / 2) };
+        };
+        const stuffDisp = maskSub(starter.stuff);
+        const ctrlDisp = maskSub(starter.control);
+        const stamDisp = maskSub(starter.staminaRating);
+        return (
+          <div className="grid grid-cols-3 gap-2 text-[11px] font-mono-stats">
+            <div>
+              <div className="flex justify-between text-slate-500 mb-0.5">
+                <span className="font-sans">구위</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200">{stuffDisp.text}</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${stuffDisp.pct}%` }} />
+              </div>
+            </div>
+            <div>
+              <div className="flex justify-between text-slate-500 mb-0.5">
+                <span className="font-sans">제구</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200">{ctrlDisp.text}</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div className="h-full bg-sky-500 rounded-full" style={{ width: `${ctrlDisp.pct}%` }} />
+              </div>
+            </div>
+            <div>
+              <div className="flex justify-between text-slate-500 mb-0.5">
+                <span className="font-sans">지구력</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200">{stamDisp.text}</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div className="h-full bg-teal-500 rounded-full" style={{ width: `${stamDisp.pct}%` }} />
+              </div>
+            </div>
           </div>
-          <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-            <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${starter.stuff}%` }} />
-          </div>
-        </div>
-        <div>
-          <div className="flex justify-between text-slate-500 mb-0.5">
-            <span className="font-sans">제구</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200">{starter.control}</span>
-          </div>
-          <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-            <div className="h-full bg-sky-500 rounded-full" style={{ width: `${starter.control}%` }} />
-          </div>
-        </div>
-        <div>
-          <div className="flex justify-between text-slate-500 mb-0.5">
-            <span className="font-sans">지구력</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200">{starter.staminaRating}</span>
-          </div>
-          <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-            <div className="h-full bg-teal-500 rounded-full" style={{ width: `${starter.staminaRating}%` }} />
-          </div>
-        </div>
-      </div>
+        );
+      })()}
 
       <div className="pt-1 border-t border-slate-100 dark:border-slate-800/80">
         <div className="flex items-center justify-between text-[11px] mb-1">

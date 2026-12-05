@@ -153,8 +153,8 @@ export function getRunnerSpeedScore(p: Player): number {
   if (p.position === 'C' || p.position === '1B' || p.position === 'DH') score -= 20;
   if (p.age <= 24) score += 12;
   else if (p.age <= 28) score += 6;
-  else if (p.age >= 33) score -= 12;
   else if (p.age >= 36) score -= 22;
+  else if (p.age >= 33) score -= 12;
   if (p.trainingFocus === '주루') score += 14;
   const st = p.stats as BatterStats;
   if ((st.SB ?? 0) >= 8) score += 10;
@@ -395,6 +395,8 @@ export function applyOhtaniTwoWayLineupRuleInPlace(
     const dhIdx = starters.findIndex((s) => s.position === 'DH');
     if (dhIdx < 0) continue;
     const displaced = starters[dhIdx].player;
+    // 당일 선발 투수(오타니 룰 적용 중)가 이미 DH를 차지하고 있으면 밀어내지 않음
+    if (ownStarter && displaced.id === ownStarter.id) continue;
     // 사용자 구단은 1군 AUTO_DUAL 활성화 시 즉시 매일 DH 출전, AI 구단은 1군 타격 경쟁력 충족 시 자동 출전
     if (!isUserTeam && twp.ability < displaced.ability - 6) continue;
 

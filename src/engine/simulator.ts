@@ -399,6 +399,8 @@ export function ensureSeasonPlayerArcsInPlace(career: CareerSave): void {
         }
       }
 
+      if (p.rosterTier !== '1군') continue;
+
       if (p.role === '타자') {
         const opt = optimizeBattingLineup(career, p.teamId);
         if (opt.lineupOrder.length === 9) {
@@ -525,8 +527,11 @@ export function computePlayerGameDayPerformanceDelta(
  * - 잘 치는 벤치 선수를 주전으로 승격하고 타순(중심·리드오프) 미세 조정
  * - 심각한 부진/컨디션 난조 선발은 5선발 또는 대기 선발과 교체
  */
-export function adjustAiLineupsAndRotationByFormInPlace(career: CareerSave): void {
-  const round = career.gamesPlayed;
+export function adjustAiLineupsAndRotationByFormInPlace(
+  career: CareerSave,
+  roundOverride?: number
+): void {
+  const round = roundOverride ?? career.gamesPlayed;
   for (const tid of TEAM_IDS) {
     if (tid === career.playerTeamId) continue;
     const t = career.teams[tid];
@@ -2731,7 +2736,8 @@ function simulateRegularGames(
   }
 
   // Track matchups experiencing a rainout -> Doubleheader on Game 3 date (#9)
-  const doubleheaderMatchupKeys = new Set<string>();
+  // 1경기씩 진행(simulateNextRegularGame) 시에도 2차전 더블헤더 편성 상태를 시리즈 객체에 보존
+  const doubleheaderMatchupKeys = new Set<string>(series.doubleheaderMatchupKeys ?? []);
   const seriesNewsAttMult = Math.max(0.82, Math.min(1.22, 1 + (next.newsAttendanceBoostPct ?? 0) / 100));
 
   for (let offset = startOffset; offset < endOffset; offset++) {
@@ -2791,7 +2797,7 @@ function simulateRegularGames(
 
     // AI 감독 경기력·컨디션 기반 주기적 라인업/선발 로테이션 조정 (매 9경기)
     if (round > 0 && round % 9 === 0) {
-      adjustAiLineupsAndRotationByFormInPlace(next);
+      adjustAiLineupsAndRotationByFormInPlace(next, round);
     }
 
     for (const matchup of series.matchups) {
@@ -2799,6 +2805,7 @@ function simulateRegularGames(
       const isOutdoor = !getEffectiveTeamStadium(next, matchup.home).isDome;
       if (offset === 1 && isOutdoor && rng.next() < 0.045) {
         doubleheaderMatchupKeys.add(mKey);
+        series.doubleheaderMatchupKeys = Array.from(doubleheaderMatchupKeys);
       }
       const isDh = doubleheaderMatchupKeys.has(mKey) && (offset === 1 || offset === 2);
       const dhGameNo: 1 | 2 | undefined = isDh ? (offset === 1 ? 1 : 2) : undefined;
@@ -3181,13 +3188,25 @@ function simulateRegularGames(
   }
   enforceOvrPotInvariantInPlace(next.players);
 
+  // 현재 진행/종료된 시리즈의 누적 경기 목록 (1경기씩 진행해 시리즈를 마친 경우에도 전체 시리즈 승/패/스윕을 정확히 집계)
+  const seriesEndPlayedRound = series.startRound + Math.max(0, series.completedRounds - 1);
+  const seriesGamesSoFar = next.gamesLedger.filter(
+    (g) =>
+      !g.isPostseason &&
+      g.round >= series.startRound &&
+      g.round <= seriesEndPlayedRound &&
+      (g.awayTeam === next.playerTeamId || g.homeTeam === next.playerTeamId)
+  );
+  const totalSeriesWins = seriesGamesSoFar.filter((g) => g.winner === next.playerTeamId).length;
+  const totalSeriesLosses = seriesGamesSoFar.filter((g) => g.loser === next.playerTeamId).length;
+
   const seriesRivalryProfile = opponentTeam
     ? getRivalryEffectProfile(next, next.playerTeamId, opponentTeam)
     : null;
   if (completedWholeSeries && opponentTeam && seriesRivalryProfile) {
-    if (winsInSeries === 3) {
+    if (totalSeriesWins === 3) {
       escalateRivalryOnSeriesSweep(next, next.playerTeamId, opponentTeam, next.playerTeamId, seriesDate);
-    } else if (lossesInSeries === 3) {
+    } else if (totalSeriesLosses === 3) {
       escalateRivalryOnSeriesSweep(next, next.playerTeamId, opponentTeam, opponentTeam, seriesDate);
     }
   }
@@ -3222,15 +3241,6 @@ function simulateRegularGames(
   // 월별 고교·대학 전국대회, MLB 30개 구단 해외 스카우팅, 해외파 성적·승격·이적 자동 경량 산출 (월 1회 가드)
   processMonthlyAmateurAndOverseasInPlace(next, rng, seriesDate);
 
-  // 현재 진행/종료된 시리즈의 누적 경기 목록 (1경기씩 진행해 시리즈를 마친 경우에도 전체 시리즈 승/패/스윕을 정확히 집계)
-  const seriesEndPlayedRound = series.startRound + Math.max(0, series.completedRounds - 1);
-  const seriesGamesSoFar = next.gamesLedger.filter(
-    (g) =>
-      !g.isPostseason &&
-      g.round >= series.startRound &&
-      g.round <= seriesEndPlayedRound &&
-      (g.awayTeam === next.playerTeamId || g.homeTeam === next.playerTeamId)
-  );
   const fullSeriesRainouts = seriesGamesSoFar.filter((g) => g.isRainoutRescheduled).length;
   const seriesFeedbackGames =
     completedWholeSeries && seriesGamesSoFar.length >= playerTeamGames.length

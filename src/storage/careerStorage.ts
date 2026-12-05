@@ -189,7 +189,7 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
     const compressedBytes = gz ? gz.byteLength : rawBytes;
 
     memorySlotBytes.set(task.career.careerId, compressedBytes);
-    writeCompressedCareerToIdb({
+    const idbWritten = await writeCompressedCareerToIdb({
       careerId: task.career.careerId,
       storageFormat,
       slotKind: task.mode,
@@ -224,8 +224,8 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
       syncAutoBackupsToIdb(task.career.careerId, nextList);
     }
 
-    // Keep localStorage clean (no redundant 500KB+ slot/backup blobs when IndexedDB has the latest copy)
-    if (hasLocalStorage()) {
+    // Keep localStorage clean ONLY after IndexedDB write actually committed (prevents losing fallback slots on IDB failure)
+    if (idbWritten && hasLocalStorage()) {
       removeAllBackupKeysFromLocalStorage();
       try {
         for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -273,7 +273,12 @@ function installLifecycleFlushHooksOnce(): void {
 
 function scheduleIdbBackgroundSave(task: PendingIdbSaveTask, immediate = false): void {
   installLifecycleFlushHooksOnce();
-  pendingIdbSaveTasks.set(task.career.careerId, task);
+  const prevTask = pendingIdbSaveTasks.get(task.career.careerId);
+  const mergedTask: PendingIdbSaveTask =
+    prevTask?.backupSnapshot && !task.backupSnapshot && !task.skipAutoBackup && task.mode === 'auto'
+      ? { ...task, backupSnapshot: prevTask.backupSnapshot }
+      : task;
+  pendingIdbSaveTasks.set(task.career.careerId, mergedTask);
   if (immediate) {
     flushPendingIdbSavesNow();
     return;
@@ -341,6 +346,20 @@ export function inferSlotKind(careerId: string, explicit?: SaveSlotKind): SaveSl
   return 'auto';
 }
 
+function deduplicateByKeyFromEnd<T>(items: T[], getKey: (item: T) => string, maxItems: number): T[] {
+  const seen = new Set<string>();
+  const reversedOut: T[] = [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    const key = getKey(item);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    reversedOut.push(item);
+    if (reversedOut.length >= maxItems) break;
+  }
+  return reversedOut.reverse();
+}
+
 function deduplicateByKey<T>(items: T[], getKey: (item: T) => string, maxItems: number): T[] {
   const seen = new Set<string>();
   const out: T[] = [];
@@ -379,7 +398,8 @@ export function sanitizeCareerForStorage(career: CareerSave): CareerSave {
   }
 
   if (Array.isArray(career.growthLogs)) {
-    next.growthLogs = deduplicateByKey(
+    // growthLogs는 오래된 순(.push)으로 누적되므로 뒤쪽 최신 200건을 보존
+    next.growthLogs = deduplicateByKeyFromEnd(
       career.growthLogs,
       (g) => g.id || `${g.date}|${g.playerId}|${g.reason}|${g.prevAbility}`,
       200
@@ -387,7 +407,8 @@ export function sanitizeCareerForStorage(career: CareerSave): CareerSave {
   }
 
   if (Array.isArray(career.injuryLogs)) {
-    next.injuryLogs = deduplicateByKey(
+    // injuryLogs 역시 오래된 순(.push)으로 누적되므로 뒤쪽 최신 150건을 보존
+    next.injuryLogs = deduplicateByKeyFromEnd(
       career.injuryLogs,
       (inj) => inj.id || `${inj.date}|${inj.playerId}|${inj.description}`,
       150
@@ -580,16 +601,28 @@ function openCareerIdb(): Promise<IDBDatabase | null> {
   return cachedCareerIdbPromise;
 }
 
-function writeCompressedCareerToIdb(record: IdbCompressedCareerRecord): void {
-  void openCareerIdb().then((db) => {
-    if (!db) return;
-    try {
-      const tx = db.transaction(IDB_STORE_CAREERS, 'readwrite');
-      tx.objectStore(IDB_STORE_CAREERS).put(record);
-    } catch {
-      // keep existing record intact on IDB write failure
-    }
-  });
+function writeCompressedCareerToIdb(record: IdbCompressedCareerRecord): Promise<boolean> {
+  return openCareerIdb()
+    .then(
+      (db) =>
+        new Promise<boolean>((resolve) => {
+          if (!db) {
+            resolve(false);
+            return;
+          }
+          try {
+            const tx = db.transaction(IDB_STORE_CAREERS, 'readwrite');
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+            tx.onabort = () => resolve(false);
+            tx.objectStore(IDB_STORE_CAREERS).put(record);
+          } catch {
+            // keep existing record intact on IDB write failure
+            resolve(false);
+          }
+        })
+    )
+    .catch(() => false);
 }
 
 function syncAutoBackupsToIdb(careerId: string, latestRecords: AutoBackupRecord[]): void {
@@ -712,26 +745,29 @@ export async function hydrateCareersFromIndexedDb(): Promise<number> {
             arr.push(rec);
             grouped.set(rec.careerId, arr);
           }
+          const decodePromises: Promise<void>[] = [];
           for (const [cid, list] of grouped.entries()) {
             const sorted = list
               .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
               .slice(0, MAX_AUTO_SAVE_BACKUPS);
             memoryAutoBackupsCache.set(cid, sorted);
-            void (async () => {
-              const decodedList: CareerSave[] = [];
-              for (const rec of sorted) {
-                const decoded = await decodeStoredCareerPayloadAsync({
-                  storageFormat: rec.storageFormat ?? 'compressed_v2',
-                  payload: rec.payload,
-                });
-                if (decoded) decodedList.push(decoded);
-              }
-              if (decodedList.length > 0 && !memoryAutoBackupSnapshotsCache.has(cid)) {
-                memoryAutoBackupSnapshotsCache.set(cid, decodedList);
-              }
-            })();
+            decodePromises.push(
+              (async () => {
+                const decodedList: CareerSave[] = [];
+                for (const rec of sorted) {
+                  const decoded = await decodeStoredCareerPayloadAsync({
+                    storageFormat: rec.storageFormat ?? 'compressed_v2',
+                    payload: rec.payload,
+                  });
+                  if (decoded) decodedList.push(decoded);
+                }
+                if (decodedList.length > 0 && !memoryAutoBackupSnapshotsCache.has(cid)) {
+                  memoryAutoBackupSnapshotsCache.set(cid, decodedList);
+                }
+              })()
+            );
           }
-          resolve();
+          void Promise.all(decodePromises).finally(() => resolve());
         };
         req.onerror = () => resolve();
       } catch {

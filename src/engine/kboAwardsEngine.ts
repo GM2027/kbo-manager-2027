@@ -275,31 +275,38 @@ function computePriorKboFirstTeamTotals(
   let histOuts = 0;
   let histPA = 0;
   let hasPriorHist = false;
-  for (const h of player.historicalSeasons ?? []) {
-    if (typeof h.season !== 'number' || h.season >= season) continue;
-    hasPriorHist = true;
-    if (player.role === '투수') {
-      histOuts += parseHistoricalIpToOuts(h.IP);
-    } else {
-      histPA += Math.max(0, Number(h.PA ?? (h.AB ?? 0) + (h.BB ?? 0)));
+  const accumulateHist = (rows: Player['historicalSeasons'], asPitcher: boolean) => {
+    for (const h of rows ?? []) {
+      if (typeof h.season !== 'number' || h.season >= season) continue;
+      hasPriorHist = true;
+      if (asPitcher) {
+        histOuts += parseHistoricalIpToOuts(h.IP);
+      } else {
+        histPA += Math.max(0, Number(h.PA ?? (h.AB ?? 0) + (h.BB ?? 0)));
+      }
     }
+  };
+  accumulateHist(player.historicalSeasons, player.role === '투수');
+  if (player.isTwoWay && player.twoWayAltHistoricalSeasons) {
+    accumulateHist(player.twoWayAltHistoricalSeasons, player.role !== '투수');
   }
 
   let csOuts = 0;
   let csPA = 0;
   let hasCareerStats = false;
-  if (player.role === '투수') {
-    const cs = player.careerStats as CareerPitcherStats | undefined;
-    if (cs && typeof cs.outs === 'number') {
+  const accumulateCareer = (cs: Player['careerStats'] | Player['twoWayAltCareerStats']) => {
+    if (!cs) return;
+    if ('outs' in cs && typeof cs.outs === 'number') {
       hasCareerStats = true;
-      csOuts = Math.max(0, cs.outs);
-    }
-  } else {
-    const cs = player.careerStats as CareerBatterStats | undefined;
-    if (cs && (typeof cs.PA === 'number' || typeof cs.AB === 'number')) {
+      csOuts = Math.max(csOuts, Math.max(0, cs.outs));
+    } else if ('AB' in cs && (typeof cs.PA === 'number' || typeof cs.AB === 'number')) {
       hasCareerStats = true;
-      csPA = Math.max(0, cs.PA ?? cs.AB + (cs.BB ?? 0));
+      csPA = Math.max(csPA, Math.max(0, cs.PA ?? cs.AB + (cs.BB ?? 0)));
     }
+  };
+  accumulateCareer(player.careerStats);
+  if (player.isTwoWay) {
+    accumulateCareer(player.twoWayAltCareerStats);
   }
 
   if (hasPriorHist || hasCareerStats) {
@@ -382,7 +389,7 @@ export function evaluateOpeningDayRookieEligibility(
     };
   }
 
-  if (entryYearNumber > KBO_2026_AWARDS_RULES.ROOKIE_MAX_ENTRY_YEAR_NUMBER && !player.rookieInfo) {
+  if (entryYearNumber > KBO_2026_AWARDS_RULES.ROOKIE_MAX_ENTRY_YEAR_NUMBER) {
     return {
       season,
       eligible: false,
@@ -397,7 +404,7 @@ export function evaluateOpeningDayRookieEligibility(
     };
   }
 
-  if (player.role === '투수' && priorOuts > KBO_2026_AWARDS_RULES.ROOKIE_MAX_PRIOR_OUTS) {
+  if ((player.role === '투수' || player.isTwoWay) && priorOuts > KBO_2026_AWARDS_RULES.ROOKIE_MAX_PRIOR_OUTS) {
     return {
       season,
       eligible: false,
@@ -405,21 +412,21 @@ export function evaluateOpeningDayRookieEligibility(
       entryYearNumber,
       priorInnings,
       priorOuts,
-      priorPA: 0,
+      priorPA: player.isTwoWay ? priorPA : 0,
       hasOverseasProCareer: false,
       alreadyWonRookieOfYear: false,
       reason: `이전 1군 통산 ${formatIP(priorOuts)}이닝 (30이닝 상한 초과)`,
     };
   }
 
-  if (player.role === '타자' && priorPA > KBO_2026_AWARDS_RULES.ROOKIE_MAX_PRIOR_PA) {
+  if ((player.role === '타자' || player.isTwoWay) && priorPA > KBO_2026_AWARDS_RULES.ROOKIE_MAX_PRIOR_PA) {
     return {
       season,
       eligible: false,
       entryYear,
       entryYearNumber,
-      priorInnings: 0,
-      priorOuts: 0,
+      priorInnings: player.isTwoWay ? priorInnings : 0,
+      priorOuts: player.isTwoWay ? priorOuts : 0,
       priorPA,
       hasOverseasProCareer: false,
       alreadyWonRookieOfYear: false,
@@ -503,7 +510,24 @@ export function checkRookieOfYearEligibility(
 
   const requireAppearance = options?.requireCurrentSeasonAppearance !== false;
   if (requireAppearance) {
-    if (player.role === '투수') {
+    if (player.isTwoWay) {
+      const ps = getRegularPitcherStats(player);
+      const bs = getRegularBatterStats(player);
+      if ((ps.outs ?? 0) <= 0 && (bs.PA ?? 0) <= 0) {
+        return {
+          eligible: false,
+          reason: '당해 정규시즌 1군 등판·타석 기록 없음',
+          priorInnings: snap.priorInnings,
+          priorOuts: snap.priorOuts,
+          priorPA: snap.priorPA,
+          entryYear: snap.entryYear,
+          entryYearNumber: snap.entryYearNumber,
+          yearsSinceDebut: Math.max(0, snap.entryYearNumber - 1),
+          hasOverseasProCareer: false,
+          alreadyWonRookieOfYear: false,
+        };
+      }
+    } else if (player.role === '투수') {
       const ps = getRegularPitcherStats(player);
       if ((ps.outs ?? 0) <= 0) {
         return {
@@ -622,7 +646,7 @@ function computeRookieTeamContribution(
     (teamRank <= 5 ? 9 + (6 - teamRank) * 1.4 : 4 + (11 - teamRank) * 0.6) +
     Math.max(0, (teamPct - 0.42) * 24);
 
-  if (player.role === '타자') {
+  const calcBatContrib = (): number => {
     const b = getRegularBatterStats(player);
     const pa = b.PA ?? 0;
     const g = b.G ?? 0;
@@ -639,27 +663,34 @@ function computeRookieTeamContribution(
       qualityMult;
     const teamPts = rawTeamBonus * participationWeight;
     return Number(Math.max(0, Math.min(100, teamPts + Math.min(78, prod * 0.68))).toFixed(1));
+  };
+  const calcPitContrib = (): number => {
+    const ps = getRegularPitcherStats(player);
+    const ip = (ps.outs ?? 0) / 3;
+    const g = ps.G ?? 0;
+    const gs = ps.GS ?? 0;
+    const era = calcERA(ps.ER, ps.outs) ?? 5.5;
+    const isReliever = (ps.SV ?? 0) >= 6 || (ps.HLD ?? 0) >= 6 || (gs <= 5 && ip < 90);
+    const participationWeight = isReliever
+      ? Math.min(1, (ip / 50) * 0.6 + (g / 45) * 0.4)
+      : Math.min(1, (ip / 115) * 0.78 + (gs / 20) * 0.22);
+    const qualityMult = Math.max(0.4, Math.min(1.3, 0.6 + Math.max(0, 4.9 - era) * 0.24));
+    const prod =
+      ((ps.W ?? 0) * 4.4 +
+        (ps.SV ?? 0) * 2.25 +
+        (ps.HLD ?? 0) * 1.9 +
+        ip * 0.24 +
+        (ps.SO ?? 0) * 0.12) *
+      qualityMult;
+    const teamPts = rawTeamBonus * participationWeight;
+    return Number(Math.max(0, Math.min(100, teamPts + Math.min(78, prod * 0.78))).toFixed(1));
+  };
+  if (player.isTwoWay) {
+    const batC = calcBatContrib();
+    const pitC = calcPitContrib();
+    return Number(Math.min(100, Math.max(batC, pitC) + Math.min(batC, pitC) * 0.45).toFixed(1));
   }
-
-  const ps = getRegularPitcherStats(player);
-  const ip = (ps.outs ?? 0) / 3;
-  const g = ps.G ?? 0;
-  const gs = ps.GS ?? 0;
-  const era = calcERA(ps.ER, ps.outs) ?? 5.5;
-  const isReliever = (ps.SV ?? 0) >= 6 || (ps.HLD ?? 0) >= 6 || (gs <= 5 && ip < 90);
-  const participationWeight = isReliever
-    ? Math.min(1, (ip / 50) * 0.6 + (g / 45) * 0.4)
-    : Math.min(1, (ip / 115) * 0.78 + (gs / 20) * 0.22);
-  const qualityMult = Math.max(0.4, Math.min(1.3, 0.6 + Math.max(0, 4.9 - era) * 0.24));
-  const prod =
-    ((ps.W ?? 0) * 4.4 +
-      (ps.SV ?? 0) * 2.25 +
-      (ps.HLD ?? 0) * 1.9 +
-      ip * 0.24 +
-      (ps.SO ?? 0) * 0.12) *
-    qualityMult;
-  const teamPts = rawTeamBonus * participationWeight;
-  return Number(Math.max(0, Math.min(100, teamPts + Math.min(78, prod * 0.78))).toFixed(1));
+  return player.role === '타자' ? calcBatContrib() : calcPitContrib();
 }
 
 function getRookiePlayingTimeTier(
@@ -667,7 +698,7 @@ function getRookiePlayingTimeTier(
   seasonProgress: number
 ): { tier: 'primary' | 'secondary' | 'tiny'; volumeMultiplier: number } {
   const prog = Math.max(0.18, Math.min(1, seasonProgress));
-  if (player.role === '타자') {
+  const evalBatTier = (): { tier: 'primary' | 'secondary' | 'tiny'; volumeMultiplier: number } => {
     const b = getRegularBatterStats(player);
     const pa = b.PA ?? 0;
     const g = b.G ?? 0;
@@ -675,7 +706,6 @@ function getRookiePlayingTimeTier(
     const primaryMinG = Math.round(60 * prog);
     const secondaryMinPa = Math.round(80 * prog);
     const secondaryMinG = Math.round(25 * prog);
-    // 풀타임 주전급(380+ PA / 110+ G)에 높은 신뢰도 부여, 소표본은 강하게 감점
     const effRate = Math.max(pa / (380 * prog), g / (110 * prog));
     const volumeMultiplier = Number(
       Math.max(0.32, Math.min(1.08, 0.32 + Math.pow(Math.min(1.15, effRate), 0.85) * 0.72)).toFixed(3)
@@ -687,43 +717,54 @@ function getRookiePlayingTimeTier(
       return { tier: 'secondary', volumeMultiplier: Math.min(volumeMultiplier, 0.76) };
     }
     return { tier: 'tiny', volumeMultiplier: Math.min(volumeMultiplier, 0.45) };
+  };
+  const evalPitTier = (): { tier: 'primary' | 'secondary' | 'tiny'; volumeMultiplier: number } => {
+    const ps = getRegularPitcherStats(player);
+    const outs = ps.outs ?? 0;
+    const ip = outs / 3;
+    const g = ps.G ?? 0;
+    const gs = ps.GS ?? 0;
+    const w = ps.W ?? 0;
+    const sv = ps.SV ?? 0;
+    const hld = ps.HLD ?? 0;
+    const isReliever = sv >= 5 || hld >= 5 || (gs <= 4 && ip < 85);
+
+    const primaryMinOuts = Math.round(120 * prog); // 40.0 IP at 144G
+    const primaryMinG = Math.round(30 * prog); // 30G bullpen at 144G
+    const secondaryMinOuts = Math.round(45 * prog); // 15.0 IP at 144G
+    const secondaryMinG = Math.round(12 * prog);
+
+    const effRate = isReliever
+      ? Math.max(ip / (55 * prog), g / (48 * prog), (sv + hld) / (18 * prog))
+      : Math.max(ip / (115 * prog), gs / (20 * prog));
+    const volumeMultiplier = Number(
+      Math.max(0.32, Math.min(1.08, 0.32 + Math.pow(Math.min(1.15, effRate), 0.85) * 0.72)).toFixed(3)
+    );
+
+    if (
+      outs >= primaryMinOuts ||
+      g >= primaryMinG ||
+      w >= Math.max(3, Math.round(5 * prog)) ||
+      sv >= Math.max(3, Math.round(6 * prog)) ||
+      hld >= Math.max(4, Math.round(8 * prog))
+    ) {
+      return { tier: 'primary', volumeMultiplier };
+    }
+    if (outs >= secondaryMinOuts || g >= secondaryMinG) {
+      return { tier: 'secondary', volumeMultiplier: Math.min(volumeMultiplier, 0.76) };
+    }
+    return { tier: 'tiny', volumeMultiplier: Math.min(volumeMultiplier, 0.45) };
+  };
+  if (player.isTwoWay) {
+    const bt = evalBatTier();
+    const pt = evalPitTier();
+    const tierRank = { primary: 3, secondary: 2, tiny: 1 } as const;
+    return tierRank[bt.tier] > tierRank[pt.tier] ||
+      (bt.tier === pt.tier && bt.volumeMultiplier >= pt.volumeMultiplier)
+      ? bt
+      : pt;
   }
-
-  const ps = getRegularPitcherStats(player);
-  const outs = ps.outs ?? 0;
-  const ip = outs / 3;
-  const g = ps.G ?? 0;
-  const gs = ps.GS ?? 0;
-  const w = ps.W ?? 0;
-  const sv = ps.SV ?? 0;
-  const hld = ps.HLD ?? 0;
-  const isReliever = sv >= 5 || hld >= 5 || (gs <= 4 && ip < 85);
-
-  const primaryMinOuts = Math.round(120 * prog); // 40.0 IP at 144G
-  const primaryMinG = Math.round(30 * prog); // 30G bullpen at 144G
-  const secondaryMinOuts = Math.round(45 * prog); // 15.0 IP at 144G
-  const secondaryMinG = Math.round(12 * prog);
-
-  const effRate = isReliever
-    ? Math.max(ip / (55 * prog), g / (48 * prog), (sv + hld) / (18 * prog))
-    : Math.max(ip / (115 * prog), gs / (20 * prog));
-  const volumeMultiplier = Number(
-    Math.max(0.32, Math.min(1.08, 0.32 + Math.pow(Math.min(1.15, effRate), 0.85) * 0.72)).toFixed(3)
-  );
-
-  if (
-    outs >= primaryMinOuts ||
-    g >= primaryMinG ||
-    w >= Math.max(3, Math.round(5 * prog)) ||
-    sv >= Math.max(3, Math.round(6 * prog)) ||
-    hld >= Math.max(4, Math.round(8 * prog))
-  ) {
-    return { tier: 'primary', volumeMultiplier };
-  }
-  if (outs >= secondaryMinOuts || g >= secondaryMinG) {
-    return { tier: 'secondary', volumeMultiplier: Math.min(volumeMultiplier, 0.76) };
-  }
-  return { tier: 'tiny', volumeMultiplier: Math.min(volumeMultiplier, 0.45) };
+  return player.role === '타자' ? evalBatTier() : evalPitTier();
 }
 
 /**
@@ -1655,6 +1696,7 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
     const pool = slot.slotType === 'P' ? allPitchers : allBatters;
     const posPool = pool.filter((p) => {
       if (slot.slotKey.startsWith('OF') && usedOutfielders.has(p.id)) return false;
+      if (slot.slotType === 'DH' && usedNonDhWinners.has(p.id)) return false;
       if (slot.slotType === 'DH' && p.isTwoWay) return true;
       if (slot.slotType === 'P' && p.isTwoWay) return true;
       return slot.posList.includes(p.position);

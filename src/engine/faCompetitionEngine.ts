@@ -396,8 +396,9 @@ export function evaluateFaGradeAndComp(
       : p.ability >= 76 || p.contract.annualSalary >= 2.5
       ? 'B'
       : 'C');
-  const grade = resolveKboFaGradeWithExceptions(p, rawGrade, career.season).grade;
-  const minSal = career.season >= 2027 ? 0.33 : 0.3;
+  const faCycleSeason = getFaMarketCycleSeason(career);
+  const grade = resolveKboFaGradeWithExceptions(p, rawGrade, faCycleSeason).grade;
+  const minSal = faCycleSeason >= 2027 ? 0.33 : 0.3;
   const prevSal = Math.max(
     minSal,
     p.previousAnnualSalary ?? 0,
@@ -692,7 +693,7 @@ export function evaluateFaGradeAndComp(
   const breakdown = calculateExactFaContractBreakdown(fairTotalBillion, fairYears, {
     age: p.age,
     injuryHistoryCount: injCount,
-    season: career.season,
+    season: faCycleSeason,
   });
 
   const marketNote =
@@ -2059,20 +2060,28 @@ function finalizeAiClubFaSigningInPlace(
   p.signedAsFaSeason = faCycleSeason;
   p.morale = '만족';
   p.dissatisfaction = Math.min(p.dissatisfaction ?? 15, 18);
+  const isReleasedFreeAgent = Boolean(p.releasedAfter2026);
   const signDateIso = getCurrentCareerDate(career).isoDate;
   if (!isOriginalClub) {
     p.clubTenureSeasons = 1;
-    appendPlayerTeamHistoryInPlace(p, newTeamId, faCycleSeason, `${faCycleSeason} FA 이적`, {
-      transferDate: signDateIso,
-      moveType: 'FA 이적',
-      fromTeamId,
-    });
-    state.externalSigningsByTeam[newTeamId] = (state.externalSigningsByTeam[newTeamId] ?? 0) + 1;
-  } else {
-    p.releasedAfter2026 = undefined;
-    p.releaseDate = undefined;
-    p.releaseNote = undefined;
+    appendPlayerTeamHistoryInPlace(
+      p,
+      newTeamId,
+      faCycleSeason,
+      isReleasedFreeAgent ? `${faCycleSeason} 방출 자유계약 영입` : `${faCycleSeason} FA 이적`,
+      {
+        transferDate: signDateIso,
+        moveType: isReleasedFreeAgent ? '자유계약 영입' : 'FA 이적',
+        fromTeamId,
+      }
+    );
+    if (!isReleasedFreeAgent) {
+      state.externalSigningsByTeam[newTeamId] = (state.externalSigningsByTeam[newTeamId] ?? 0) + 1;
+    }
   }
+  p.releasedAfter2026 = undefined;
+  p.releaseDate = undefined;
+  p.releaseNote = undefined;
 
   p.contract = {
     status: '확정',
@@ -2111,9 +2120,13 @@ function finalizeAiClubFaSigningInPlace(
   // - B등급: 25인 보호 외 1명 + 연봉 100% (또는 연봉 200%)
   // - C등급: 보상선수 없음 · 연봉 150% 금전 보상만 처리
   // - 자동 제외 대상(당해 FA 선수·신인·외국인/아시아쿼터·군보류·FA 보상 이적자)은 보호 인원 외 자동 보호
-  p.faQualificationCount = getPriorFaQualificationCount(p, faCycleSeason) + 1;
-  let compSummary = '원소속팀 잔류 (보상 없음)';
-  if (!isOriginalClub) {
+  if (!isReleasedFreeAgent) {
+    p.faQualificationCount = getPriorFaQualificationCount(p, faCycleSeason) + 1;
+  }
+  let compSummary = isReleasedFreeAgent
+    ? '방출 자유계약 (보상 없음)'
+    : '원소속팀 잔류 (보상 없음)';
+  if (!isOriginalClub && !isReleasedFreeAgent) {
     const prevAnnualSal = prevAnnualSalBeforeAiSign;
     if ((comp.grade === 'A' || comp.grade === 'B') && fromTeamId === career.playerTeamId) {
       // 사용자 구단 FA 이탈 시: 영입 AI 구단이 20인(A)/25인(B) 보호명단 제출 → 사용자 단장이 3일 내 직접 보상선수 또는 금전 보상 선택!
@@ -2169,6 +2182,9 @@ function finalizeAiClubFaSigningInPlace(
             career.teams[newTeamId].benchOrder = career.teams[newTeamId].benchOrder.filter((id) => id !== compPlayer.id);
             career.teams[newTeamId].rotationOrder = career.teams[newTeamId].rotationOrder.filter((id) => id !== compPlayer.id);
             career.teams[newTeamId].bullpenOrder = career.teams[newTeamId].bullpenOrder.filter((id) => id !== compPlayer.id);
+            if (career.teams[newTeamId].lineupPositions) {
+              delete career.teams[newTeamId].lineupPositions[compPlayer.id];
+            }
           }
           compPlayer.teamId = fromTeamId;
           compPlayer.rosterTier = compPlayer.ability >= 71 ? '1군' : '2군';
@@ -2176,6 +2192,16 @@ function finalizeAiClubFaSigningInPlace(
           ensurePlayerUniformNumberUniqueInPlace(career.players, compPlayer);
           compPlayer.clubTenureSeasons = 1;
           compPlayer.faCompensationTransferredSeason = faCycleSeason;
+          const destTeamState = career.teams[fromTeamId];
+          if (destTeamState && compPlayer.rosterTier === '1군') {
+            if (compPlayer.role === '투수') {
+              if (!destTeamState.rotationOrder.includes(compPlayer.id) && !destTeamState.bullpenOrder.includes(compPlayer.id)) {
+                destTeamState.bullpenOrder.push(compPlayer.id);
+              }
+            } else if (!destTeamState.lineupOrder.includes(compPlayer.id) && !destTeamState.benchOrder.includes(compPlayer.id)) {
+              destTeamState.benchOrder.push(compPlayer.id);
+            }
+          }
           appendPlayerTeamHistoryInPlace(compPlayer, fromTeamId, faCycleSeason, `${p.name} FA 보상선수`, {
             transferDate: signDateIso,
             moveType: 'FA 보상선수',
@@ -2303,11 +2329,12 @@ export function submitUserClubFaBid(
     throw new Error('이미 계약이 마감된 FA 선수입니다.');
   }
 
+  const isReleasedFreeAgent = Boolean(p.releasedAfter2026);
   const isOriginalClub = neg.formerTeamId === next.playerTeamId;
   const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, neg.formerTeamId);
-  const isExternalLifetimeAnchor = !isOriginalClub && lifetimeRetention.isLifetimeAnchor;
+  const isExternalLifetimeAnchor = !isOriginalClub && !isReleasedFreeAgent && lifetimeRetention.isLifetimeAnchor;
   const extCount = state.externalSigningsByTeam[next.playerTeamId] ?? 0;
-  if (!isOriginalClub && extCount >= MAX_EXTERNAL_FA_PER_CLUB) {
+  if (!isOriginalClub && !isReleasedFreeAgent && extCount >= MAX_EXTERNAL_FA_PER_CLUB) {
     throw new Error(
       `KBO 규정상 단일 시즌(${faCycleSeason}시즌) 외부 FA 영입은 최대 ${MAX_EXTERNAL_FA_PER_CLUB}명까지 가능합니다. (현재 ${extCount}명 영입 완료 · 원소속 재계약은 제한 없음)`
     );
@@ -2320,7 +2347,7 @@ export function submitUserClubFaBid(
     season: faCycleSeason,
   });
   const signingBonus = previewBreakdown.signingBonusBillion;
-  const cComp = !isOriginalClub && comp.grade === 'C' ? comp.cashCompBillion : 0;
+  const cComp = !isOriginalClub && !isReleasedFreeAgent && comp.grade === 'C' ? comp.cashCompBillion : 0;
   const requiredCash = Number((signingBonus + cComp).toFixed(2));
   if (next.finances.cashBalanceBillion !== null && next.finances.cashBalanceBillion < requiredCash) {
     throw new Error(`예상 계약금${cComp > 0 ? '+C등급 보상금' : ''}(${requiredCash}억)이 현재 보유 자금을 초과합니다.`);
@@ -2554,17 +2581,18 @@ export function advanceFaCompetitionRoundInPlace(
 
     if (topBid.totalBillion < decideThreshold) continue;
 
+    const isOrigTop = topBid.teamId === neg.formerTeamId;
+    const topExtCnt = state.externalSigningsByTeam[topBid.teamId] ?? 0;
+    if (!isOrigTop && !p.releasedAfter2026 && topExtCnt >= MAX_EXTERNAL_FA_PER_CLUB) {
+      neg.bids = neg.bids.filter((b) => b.teamId !== topBid.teamId);
+      continue;
+    }
+
     if (topBid.teamId === next.playerTeamId) {
       neg.status = '단장승인대기';
       neg.pendingWinnerTeamId = next.playerTeamId;
       pendingUserApprovals.push(`${p.name} (${topBid.years}년 ${topBid.totalBillion.toFixed(1)}억)`);
     } else {
-      const isOrig = topBid.teamId === neg.formerTeamId;
-      const extCnt = state.externalSigningsByTeam[topBid.teamId] ?? 0;
-      if (!isOrig && extCnt >= MAX_EXTERNAL_FA_PER_CLUB) {
-        neg.bids = neg.bids.filter((b) => b.teamId !== topBid.teamId);
-        continue;
-      }
       finalizeAiClubFaSigningInPlace(next, state, neg, p, topBid, dateStr);
       signedSummaries.push(
         `${KBO_TEAMS[topBid.teamId].shortName} ← ${p.name} (${topBid.years}년 ${topBid.totalBillion.toFixed(1)}억)`
@@ -2639,10 +2667,10 @@ export function markFaNegotiationSignedInPlace(
     };
   }
   const state = career.faCompetition;
-  if (!isOriginalClub) {
+  const p = career.players[playerId];
+  if (!isOriginalClub && !p?.releasedAfter2026) {
     state.externalSigningsByTeam[signedTeamId] = (state.externalSigningsByTeam[signedTeamId] ?? 0) + 1;
   }
-  const p = career.players[playerId];
   const existing = state.negotiations[playerId];
   state.negotiations[playerId] = {
     playerId,

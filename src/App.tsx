@@ -320,6 +320,7 @@ export default function App() {
                 onSwitchCareer={handleContinueCareer}
                 onRenameCareer={handleRenameCareer}
                 onDeleteCareer={handleDeleteCareer}
+                onRefreshSavedCareers={() => setRefreshTick((t) => t + 1)}
                 onExitToTitle={() => {
                   setScreen('TITLE');
                   setRefreshTick((t) => t + 1);

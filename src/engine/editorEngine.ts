@@ -1485,6 +1485,14 @@ export function applyPreGameEditorStoreToNewCareerInPlace(
     };
     appliedCount += 1;
   }
+  if (store.clubTicketPolicyOverrides?.[tid]) {
+    career.finances.ticketPricePolicy = store.clubTicketPolicyOverrides[tid]!;
+    appliedCount += 1;
+  }
+  if (typeof store.clubKrwUnpaidOverrides?.[tid] === 'number') {
+    career.finances.krwUnpaidBillion = Number(Math.max(0, store.clubKrwUnpaidOverrides[tid]!).toFixed(2));
+    appliedCount += 1;
+  }
 
   if (appliedCount > 0) {
     enforceOvrPotInvariantInPlace(career.players);

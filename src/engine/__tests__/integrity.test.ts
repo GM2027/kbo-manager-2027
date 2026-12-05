@@ -116,9 +116,15 @@ import {
   buildRealisticGameLineupAndBench,
   evaluateBatterCompetitionAndMoraleInPlace,
   getPlatoonAndMatchupScore,
+  getRunnerSpeedScore,
   simulateInningByInningBattingBox,
   updateBatterWorkloadAndMoraleAfterGameInPlace,
 } from '../batterUsageEngine';
+import { sanitizeCareerForStorage } from '../../storage/careerStorage';
+import { evaluateOpeningDayRookieEligibility } from '../kboAwardsEngine';
+import { estimatePlayerCareerWar } from '../franchiseStarEngine';
+import { recalculateTeamLeadership } from '../deepFranchise';
+import { markFaNegotiationSignedInPlace } from '../faCompetitionEngine';
 import {
   addCalendarDaysIso,
   awardWaiverPlayerToTeamInPlace,
@@ -6902,6 +6908,158 @@ function runAllTests() {
         assert.ok(keepUnblocked.has(rid), `Offer must only request one of the remaining unblocked players`);
       }
     }
+  }
+
+  // 86. 종합 버그 수정 회귀 검증 (저장소 최신 로그 보존·만료 다년계약 1년 재계약·신인왕 6년/투타겸업·통산 WAR·웨이버 데드머니 해제·방출 FA 한도·임시주장 보존·주루 36+ 분기·투타 불펜 왕복)
+  {
+    // (1) sanitizeCareerForStorage는 오래된 순(.push) growthLogs/injuryLogs에서 최신 200/150건을 보존해야 함
+    const logCareer = createNewCareer({ teamId: 'LG', gmName: '로그보존', seed: 86001 });
+    logCareer.growthLogs = Array.from({ length: 240 }, (_, idx) => ({
+      id: `glog-${idx}`,
+      round: idx + 1,
+      date: `2027-04-${String((idx % 28) + 1).padStart(2, '0')}`,
+      playerId: 'p1',
+      playerName: '테스트',
+      teamId: 'LG' as const,
+      age: 22,
+      form: 1,
+      prevAbility: 70,
+      nextAbility: 71,
+      delta: 1,
+      sampleText: '테스트 표본',
+      reason: `성장 #${idx}`,
+      category: '성장' as const,
+      isUserTeam: true,
+    }));
+    logCareer.injuryLogs = Array.from({ length: 180 }, (_, idx) => ({
+      id: `ilog-${idx}`,
+      round: idx + 1,
+      date: `2027-04-${String((idx % 28) + 1).padStart(2, '0')}`,
+      playerId: 'p1',
+      playerName: '테스트',
+      teamId: 'LG' as const,
+      severity: '경미' as const,
+      description: `부상 #${idx}`,
+      days: 5,
+    }));
+    const sanitized = sanitizeCareerForStorage(logCareer);
+    assert.equal(sanitized.growthLogs.length, 200);
+    assert.equal(sanitized.growthLogs[sanitized.growthLogs.length - 1].id, 'glog-239', 'Newest growthLog must be preserved');
+    assert.equal(sanitized.growthLogs[0].id, 'glog-40', 'Oldest excess growthLogs must be dropped first');
+    assert.equal(sanitized.injuryLogs.length, 150);
+    assert.equal(sanitized.injuryLogs[sanitized.injuryLogs.length - 1].id, 'ilog-179', 'Newest injuryLog must be preserved');
+
+    // (2) 만료된 다년계약(4년, 계약금 12억) 선수가 1년 연봉 재계약 시 유령 다년계약·계약금 미잔존
+    const renCareer = createNewCareer({ teamId: 'LG', gmName: '재계약검증', seed: 86002 });
+    renCareer.phase = 'OFFSEASON';
+    const renTarget = Object.values(renCareer.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군'
+    )!;
+    renTarget.contract = {
+      ...renTarget.contract,
+      status: '만료',
+      years: 4,
+      yearsRemaining: 0,
+      signingBonus: 12,
+      annualSalary: 3.0,
+      startSeason: 2024,
+      endSeason: 2027,
+      totalValue: 24,
+    };
+    renTarget.dissatisfaction = 10;
+    const renRes = negotiateDomesticSalary(renCareer, renTarget.id, 12.0);
+    assert.ok(renRes.accepted, 'Generous 1-year renewal must be accepted');
+    const renAfter = renRes.nextCareer.players[renTarget.id];
+    assert.equal(renAfter.contract.years, 1, 'Expired multi-year renewal must reset contract.years to 1');
+    assert.equal(renAfter.contract.signingBonus, 0, 'Expired multi-year renewal must clear old signingBonus');
+    assert.equal(renAfter.contract.totalValue, 12.0, 'Total value must equal 1-year salary without ghost bonus');
+
+    // (3) 신인왕 6년 초과 제한은 rookieInfo가 있어도 적용되며, 투타겸업은 보조 역할 통산 기록도 합산 검사
+    const royCareer = createNewCareer({ teamId: '키움', gmName: '신인왕검증', seed: 86003 });
+    const oldDraftee = Object.values(royCareer.players).find((p) => p.teamId === '키움' && p.category === '국내')!;
+    oldDraftee.rookieInfo = { draftId: 1, round: 1, pickInRound: 1, pickNotation: '1R 1순위', school: '테스트고', originType: '고졸', signingBonusBillion: 3, amateurSummary: '테스트' };
+    oldDraftee.draftYear = 2020;
+    oldDraftee.serviceYears = 7;
+    const roySnapOld = evaluateOpeningDayRookieEligibility(oldDraftee, 2027, royCareer);
+    assert.equal(roySnapOld.eligible, false, 'Drafted player in year 8 must NOT be rookie-eligible despite rookieInfo');
+
+    const twRoy = Object.values(royCareer.players).find((p) => p.isTwoWay || p.name === '하현승')!;
+    twRoy.isTwoWay = true;
+    twRoy.role = '투수';
+    twRoy.draftYear = 2026;
+    twRoy.serviceYears = 1;
+    twRoy.careerStats = { seasons: 1, G: 5, W: 1, L: 0, SV: 0, HLD: 0, outs: 30, ER: 3, H: 8, BB: 2, SO: 10 }; // 10IP <= 30IP
+    twRoy.twoWayAltCareerStats = { seasons: 1, G: 100, PA: 380, AB: 340, H: 102, HR: 18, RBI: 65, BB: 35, SO: 70, SB: 8, R: 55 }; // 380PA > 60PA
+    const roySnapTw = evaluateOpeningDayRookieEligibility(twRoy, 2027, royCareer);
+    assert.equal(roySnapTw.eligible, false, 'Two-way player exceeding 60 prior PA in alt role must not be rookie-eligible');
+
+    // (4) estimatePlayerCareerWar는 투타겸업 선수의 투·타 통산 WAR를 모두 합산
+    const soloPitWar = estimatePlayerCareerWar({ ...twRoy, isTwoWay: false });
+    const dualWar = estimatePlayerCareerWar(twRoy);
+    assert.ok(dualWar > soloPitWar + 1.0, `Two-way career WAR (${dualWar}) must include batting WAR beyond pitching WAR (${soloPitWar})`);
+
+    // (5) getRunnerSpeedScore: 36세+ 분기가 33세+ 분기에 가려지지 않고 실제 -22 감점 적용
+    const speedBase = { ...oldDraftee, position: 'LF' as const, trainingFocus: null, fatigue: 0, stats: { ...oldDraftee.stats, SB: 0 } };
+    const s34 = getRunnerSpeedScore({ ...speedBase, age: 34 });
+    const s37 = getRunnerSpeedScore({ ...speedBase, age: 37 });
+    assert.ok(s37 < s34, `Age 37 speed score (${s37}) must be lower than age 34 (${s34})`);
+
+    // (6) 투타겸업 불펜(RP) 왕복 전환 시 선발(rotationOrder)로 강제 변질되지 않음
+    let rpTwCareer = createNewCareer({ teamId: '키움', gmName: '투타불펜검증', seed: 86004 });
+    const rpTw = Object.values(rpTwCareer.players).find((p) => p.teamId === '키움' && p.role === '투수' && p.position === 'RP' && p.rosterTier === '1군')!;
+    rpTw.isTwoWay = true;
+    rpTw.twoWayMode = 'MANUAL';
+    rpTw.twoWaySecondaryPosition = 'RF';
+    rpTwCareer = switchTwoWayPlayerRole(rpTwCareer, rpTw.id); // RP -> RF
+    assert.equal(rpTwCareer.players[rpTw.id].role, '타자');
+    rpTwCareer = switchTwoWayPlayerRole(rpTwCareer, rpTw.id); // RF -> RP
+    assert.equal(rpTwCareer.players[rpTw.id].position, 'RP');
+    assert.ok(!rpTwCareer.teams['키움'].rotationOrder.includes(rpTw.id), 'Two-way RP must stay in bullpen, not hijack rotationOrder');
+
+    // (7) recalculateTeamLeadership는 기존 유효 임시주장(actingCaptainPlayerId)을 지우지 않음
+    const capCareer = createNewCareer({ teamId: 'LG', gmName: '임시주장검증', seed: 86005 });
+    const lgFirst = Object.values(capCareer.players).filter((p) => p.teamId === 'LG' && p.rosterTier === '1군' && !p.injury);
+    capCareer.teams['LG'].leadership = {
+      ...(capCareer.teams['LG'].leadership ?? { captainPlayerId: null, veteranLeadership: 70, managerRelation: 70, rookieAdaptationBonus: 0 }),
+      captainPlayerId: lgFirst[0].id,
+      actingCaptainPlayerId: lgFirst[1].id,
+      actingCaptainReason: '주장 부상 이탈',
+    };
+    recalculateTeamLeadership(capCareer, 'LG');
+    assert.equal(
+      capCareer.teams['LG'].leadership?.actingCaptainPlayerId,
+      lgFirst[1].id,
+      'recalculateTeamLeadership must preserve valid actingCaptainPlayerId'
+    );
+
+    // (8) 방출 자유계약 선수(releasedAfter2026) 계약 시 외부 FA 2명 한도를 소모하지 않음
+    const relFaCareer = createNewCareer({ teamId: 'LG', gmName: '방출FA검증', seed: 86006 });
+    const relP = Object.values(relFaCareer.players).find((p) => p.teamId === '두산' && p.category === '국내')!;
+    relP.rosterTier = 'FA';
+    relP.releasedAfter2026 = true;
+    markFaNegotiationSignedInPlace(relFaCareer, relP.id, 'LG', 1, 1.0, false, '2027-11-25');
+    assert.equal(
+      relFaCareer.faCompetition?.externalSigningsByTeam['LG'] ?? 0,
+      0,
+      'Signing a released free agent must not increment externalSigningsByTeam'
+    );
+
+    // (9) 유저 웨이버 공시 선수를 타 구단이 클레임하면 유저 구단 deadMoneyEntries가 즉시 해제됨
+    const wDmCareer = createNewCareer({ teamId: 'LG', gmName: '웨이버데드머니', seed: 86007 });
+    wDmCareer.phase = 'REGULAR_SEASON';
+    const wTarget = Object.values(wDmCareer.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '2군' && p.contract.annualSalary > 0
+    )!;
+    const wObj = waiveDomesticPlayerInPlace(wDmCareer, 'LG', wTarget.id, { dateIso: '2027-05-01' });
+    assert.ok(
+      (wDmCareer.finances.deadMoneyEntries ?? []).some((d) => d.playerId === wTarget.id),
+      'Waiving user player should initially record deadMoneyEntry'
+    );
+    awardWaiverPlayerToTeamInPlace(wDmCareer, wObj, '키움', '2027-05-05');
+    assert.ok(
+      !(wDmCareer.finances.deadMoneyEntries ?? []).some((d) => d.playerId === wTarget.id),
+      'Claiming a waived player must clear waiving club deadMoneyEntry'
+    );
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

@@ -855,7 +855,7 @@ export function simulateInningByInningPitchingBox(params: {
     rng,
   } = params;
 
-  const totalHalfInnings = Math.max(1, Math.round(totalOutsNeeded / 3));
+  const totalHalfInnings = Math.max(1, Math.ceil(totalOutsNeeded / 3));
   const hookProfile = getManagerPitchingHookProfile(career, teamId);
 
   // Pre-distribute opponent hits across innings consistent with oppInningRuns
@@ -1174,7 +1174,8 @@ export function simulateInningByInningPitchingBox(params: {
     if (canMidInningHook) {
       const outsBeforeHook = rng.int(1, 2);
       const outsAfterHook = 3 - outsBeforeHook;
-      const runsBefore = Math.max(1, Math.min(innRuns, Math.ceil(innRuns * 0.72)));
+      const runsBefore =
+        innRuns > 0 ? Math.max(1, Math.min(innRuns, Math.ceil(innRuns * 0.72))) : 0;
       const runsAfter = innRuns - runsBefore;
       const hitsBefore = Math.max(Math.min(innHits, 1), Math.min(innHits, Math.ceil(innHits * 0.7)));
       const hitsAfter = innHits - hitsBefore;
@@ -1498,8 +1499,16 @@ export function updatePitcherWorkloadAfterGameInPlace(
         p.consecutivePitchDays = 0;
       }
       const isStarter = p.pitchRole === '선발' || career.teams[teamId]?.rotationOrder.includes(p.id);
-      const restRecover = (isStarter ? 12 : 16) + (options?.isRainout ? 8 : 0);
-      p.fatigue = Math.max(0, p.fatigue - restRecover);
+      const battedToday = Boolean(p.isTwoWay && p.lastPlayedRound === round && p.lastPlayedDate === date);
+      if (battedToday && !options?.isRainout) {
+        // 비등판일 타자/야수로 출전한 투타겸업 선수는 직전 등판의 고피로(>16)는 점진 회복하되 당일 야수 피로가 0으로 초기화되지 않도록 보존
+        if (p.fatigue > 16) {
+          p.fatigue = Math.max(16, p.fatigue - 8);
+        }
+      } else {
+        const restRecover = (isStarter ? 12 : 16) + (options?.isRainout ? 8 : 0);
+        p.fatigue = Math.max(0, p.fatigue - restRecover);
+      }
       p.recent3DayPitches = getRecent3DayPitchCount(p, date);
     }
   }

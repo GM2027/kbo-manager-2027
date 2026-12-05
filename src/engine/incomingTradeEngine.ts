@@ -20,6 +20,7 @@ import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { appendPlayerTeamHistoryInPlace } from './leagueLifeEngine';
 import { recordDraftPickTradeInPlace, syncActingCaptainInPlace } from './leagueLifeEngine';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
+import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { getCurrentCareerDate } from './salaryCapEngine';
 
 function getClubStance(career: CareerSave, teamId: TeamId): '우승도전' | '리빌딩' | '균형운영' {
@@ -187,7 +188,7 @@ function isPendingOfferStillValidAndRealistic(
   if (!tradeWin.isOpen) return false;
   const deadlineRound = getScheduleTradeDeadlineRound(career);
   const effectiveExpiresRound =
-    o.expiresRound <= 100 && deadlineRound > 100 && career.gamesPlayed <= deadlineRound
+    o.expiresRound === 100 && deadlineRound > 100 && career.gamesPlayed <= deadlineRound
       ? Math.max(o.expiresRound, deadlineRound)
       : o.expiresRound;
   if (career.phase === 'REGULAR_SEASON' && career.gamesPlayed > effectiveExpiresRound) return false;
@@ -887,23 +888,33 @@ export function acceptIncomingTradeOffer(
     );
   }
 
-  // Ensure user starting lineup remains 9 players if a starter was traded away
-  if (next.teams[myTeamId].lineupOrder.length < 9) {
-    const availableBench = Object.values(next.players)
-      .filter(
-        (p) =>
-          p.teamId === myTeamId &&
-          p.role === '타자' &&
-          p.rosterTier === '1군' &&
-          !next.teams[myTeamId].lineupOrder.includes(p.id)
-      )
-      .sort((a, b) => b.ability - a.ability);
-    for (const b of availableBench) {
-      if (next.teams[myTeamId].lineupOrder.length >= 9) break;
-      next.teams[myTeamId].lineupOrder.push(b.id);
-      next.teams[myTeamId].benchOrder = next.teams[myTeamId].benchOrder.filter((id) => id !== b.id);
+  // Ensure both clubs maintain valid 9-man healthy lineups & unique positions after trade
+  const refillTeamLineupInPlace = (tid: TeamId) => {
+    const team = next.teams[tid];
+    if (!team) return;
+    if (team.lineupOrder.length < 9) {
+      const availableBench = Object.values(next.players)
+        .filter(
+          (p) =>
+            p.teamId === tid &&
+            p.role === '타자' &&
+            p.rosterTier === '1군' &&
+            !p.injury &&
+            !isMilitaryServing(p.militaryStatus) &&
+            !team.lineupOrder.includes(p.id)
+        )
+        .sort((a, b) => b.ability - a.ability);
+      for (const b of availableBench) {
+        if (team.lineupOrder.length >= 9) break;
+        team.lineupOrder.push(b.id);
+        team.benchOrder = team.benchOrder.filter((id) => id !== b.id);
+        team.lineupPositions[b.id] = b.position;
+      }
     }
-  }
+    reconcileTeamLineupPositionsInPlace(next, tid);
+  };
+  refillTeamLineupInPlace(myTeamId);
+  refillTeamLineupInPlace(fromTeamId);
 
   offer.status = '수락';
   // Expire any other pending offers involving the moved players & clean up trade block / captains immediately

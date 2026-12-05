@@ -463,6 +463,11 @@ export function proposeFranchiseLongTermContract(
       );
     }
 
+    // 오프시즌 롤오버 전이면 다음 시즌부터 계약 효력 시작 (시즌 전환 시 즉시 만료 방지)
+    const contractStartSeason =
+      draft.phase === 'OFFSEASON' && draft.offseasonRolledOverSeason !== draft.season
+        ? draft.season + 1
+        : draft.season;
     // 기존 성적/기록 보존, 계약 갱신 (샐러리캡 예외 선수 지정과는 독립 유지)
     p.contract = {
       ...p.contract,
@@ -473,11 +478,11 @@ export function proposeFranchiseLongTermContract(
       annualSalary: Number(annualSalaryBillion.toFixed(2)),
       signingBonus: Number(signingBonusBillion.toFixed(2)),
       totalValue: offeredTotal,
-      startSeason: draft.season,
-      endSeason: draft.season + years - 1,
+      startSeason: contractStartSeason,
+      endSeason: contractStartSeason + years - 1,
       isFAEligible: false,
       faGrade: null,
-      note: `${draft.season} 프랜차이즈 스타 ${contractKindLabel}(${years}년 ${offeredTotal}억 · ${assessment.tier})`,
+      note: `${contractStartSeason} 프랜차이즈 스타 ${contractKindLabel}(${years}년 ${offeredTotal}억 · ${assessment.tier})`,
     };
     p.franchiseLongTermSigned = true;
     p.morale = '만족';
@@ -536,9 +541,15 @@ export const RETIRED_NUMBER_UNANIMOUS_TENURE = 10;
  * 선수의 KBO 통산 누적 추정 WAR 산출 (현재 시즌 실시간 기록 포함 · Statiz KBO WAR 스케일 보정)
  */
 export function estimatePlayerCareerWar(player: Player): number {
-  const live = getLiveCareerStats(player);
-
-  if ('AB' in live) {
+  const calcBatterWar = (live: {
+    AB?: number;
+    PA?: number;
+    BB?: number;
+    H?: number;
+    HR?: number;
+    SB?: number;
+    R?: number;
+  }): number => {
     const ab = live.AB ?? 0;
     const pa = Math.max(live.PA ?? 0, ab + (live.BB ?? 0));
     if (pa <= 0 || ab <= 0) return 0;
@@ -563,25 +574,51 @@ export function estimatePlayerCareerWar(player: Player): number {
     const battingRuns = ((ops - 0.725) * 140 + 15.5) * (pa / 500);
     const baserunningRuns =
       (live.SB ?? 0) * 0.16 + Math.max(0, (live.R ?? 0) - hr * 1.4 - h * 0.42) * 0.08;
-    const posAdj = (posBonusPer500[player.position] ?? 0) * (pa / 500);
-    const war = (battingRuns + baserunningRuns) / 10.2 + posAdj;
-    return Number(Math.max(-5, war).toFixed(1));
+    const batPos: Position =
+      player.position === 'SP' || player.position === 'RP' || player.position === 'CL'
+        ? player.twoWaySecondaryPosition ?? 'DH'
+        : player.position;
+    const posAdj = (posBonusPer500[batPos] ?? 0) * (pa / 500);
+    return Math.max(-5, (battingRuns + baserunningRuns) / 10.2 + posAdj);
+  };
+
+  const calcPitcherWar = (live: {
+    outs?: number;
+    ER: number;
+    H: number;
+    BB: number;
+    SV?: number;
+    HLD?: number;
+    SO?: number;
+    G: number;
+  }): number => {
+    const outs = live.outs ?? 0;
+    if (outs <= 0) return 0;
+    const ip = outs / 3;
+    const era = (live.ER * 9) / ip;
+    const whip = (live.H + live.BB) / ip;
+    const sv = live.SV ?? 0;
+    const hld = live.HLD ?? 0;
+    const so = live.SO ?? 0;
+    const isReliever = sv >= 40 || hld >= 50 || (live.G > 0 && ip / live.G < 2.2);
+    const replacementEra = isReliever ? 5.25 : 5.65;
+    const runsSaved = ((replacementEra - era) * ip) / 9 + (1.42 - whip) * (ip / 38) + so * 0.025;
+    const leverageBonus = isReliever ? sv * 0.045 + hld * 0.032 : 0;
+    return Math.max(-5, runsSaved / 9.6 + leverageBonus);
+  };
+
+  if (player.isTwoWay) {
+    const dual = getTwoWayLiveCareerStats(player);
+    const batWar = calcBatterWar(dual.batting);
+    const pitWar = calcPitcherWar(dual.pitching);
+    return Number(Math.max(-5, batWar + pitWar).toFixed(1));
   }
 
-  const outs = live.outs ?? 0;
-  if (outs <= 0) return 0;
-  const ip = outs / 3;
-  const era = (live.ER * 9) / ip;
-  const whip = (live.H + live.BB) / ip;
-  const sv = live.SV ?? 0;
-  const hld = live.HLD ?? 0;
-  const so = live.SO ?? 0;
-  const isReliever = sv >= 40 || hld >= 50 || (live.G > 0 && ip / live.G < 2.2);
-  const replacementEra = isReliever ? 5.25 : 5.65;
-  const runsSaved = ((replacementEra - era) * ip) / 9 + (1.42 - whip) * (ip / 38) + so * 0.025;
-  const leverageBonus = isReliever ? sv * 0.045 + hld * 0.032 : 0;
-  const war = runsSaved / 9.6 + leverageBonus;
-  return Number(Math.max(-5, war).toFixed(1));
+  const live = getLiveCareerStats(player);
+  if ('AB' in live) {
+    return Number(calcBatterWar(live).toFixed(1));
+  }
+  return Number(calcPitcherWar(live).toFixed(1));
 }
 
 /**
@@ -1578,10 +1615,12 @@ export function evaluateLegendTradeAvailability(
         reason: `[프랜차이즈 스타 · 지수 ${assess.score}] 본인 트레이드 요청으로 예외 검토 개방`,
       };
     }
-    if (
+    const hardUnlockedIds = getSeasonLegendTradeBlockIds(career);
+    const explicitBlockMatches =
       Array.isArray(career.legendTradeBlockPlayerIds) &&
-      career.legendTradeBlockPlayerIds.includes(player.id)
-    ) {
+      (career.legendTradeBlockSeason === undefined || career.legendTradeBlockSeason === career.season) &&
+      career.legendTradeBlockPlayerIds.includes(player.id);
+    if (explicitBlockMatches || hardUnlockedIds.includes(player.id)) {
       return {
         isLegend: true,
         available: true,

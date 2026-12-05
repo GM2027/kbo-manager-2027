@@ -12,6 +12,7 @@ import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEn
 import { pushNews } from './franchiseSystems';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { appendPlayerTeamHistoryInPlace } from './leagueLifeEngine';
+import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { computeStandings } from './stats';
 
@@ -70,10 +71,15 @@ export function buildRecommendedProtectionIds(career: CareerSave, teamId: TeamId
 }
 
 export function computeSecondaryDraftOrder(career: CareerSave): TeamId[] {
-  const standings = computeStandings(career.gamesLedger);
-  if (standings.length === TEAM_IDS.length) {
-    // 10위 → 1위 역순
-    return [...standings].reverse().map((r) => r.teamId);
+  if ((career.gamesLedger?.length ?? 0) > 0) {
+    const standings = computeStandings(career.gamesLedger);
+    if (standings.length === TEAM_IDS.length) {
+      // 10위 → 1위 역순
+      return [...standings].reverse().map((r) => r.teamId);
+    }
+  }
+  if (Array.isArray(career.nextSeasonDraftOrder) && career.nextSeasonDraftOrder.length === TEAM_IDS.length) {
+    return [...career.nextSeasonDraftOrder];
   }
   return [...TEAM_IDS].reverse();
 }
@@ -199,8 +205,9 @@ function executeSingleSecondaryPickInPlace(
     return passRec;
   }
 
-  const p = career.players[playerId];
-  if (!p) throw new Error('지명 대상 선수를 찾을 수 없습니다.');
+  const eligiblePool = getUnprotectedSecondaryDraftPool(career, pickingTeamId);
+  const p = eligiblePool.find((cand) => cand.id === playerId);
+  if (!p) throw new Error('지명 가능한 보호 제외 명단 선수가 아닙니다 (보호명단·자동보호·구단 유출 한도 확인).');
   const fromTeamId = p.teamId;
 
   // Transfer player to picking team
@@ -231,14 +238,33 @@ function executeSingleSecondaryPickInPlace(
     }
   );
 
-  // Remove from old club's lineup/rotation/bullpen
+  // Remove from old club's lineup/rotation/bullpen & reconcile if a starter was drafted
   const oldTeam = career.teams[fromTeamId];
   if (oldTeam) {
+    const wasInLineup = oldTeam.lineupOrder.includes(p.id);
     oldTeam.lineupOrder = oldTeam.lineupOrder.filter((id) => id !== p.id);
     oldTeam.benchOrder = oldTeam.benchOrder.filter((id) => id !== p.id);
     oldTeam.rotationOrder = oldTeam.rotationOrder.filter((id) => id !== p.id);
     oldTeam.bullpenOrder = oldTeam.bullpenOrder.filter((id) => id !== p.id);
     delete oldTeam.lineupPositions[p.id];
+    if (wasInLineup) {
+      reconcileTeamLineupPositionsInPlace(career, fromTeamId);
+    }
+  }
+
+  // Register drafted 1군 player into destination club's roster arrays
+  const destTeam = career.teams[pickingTeamId];
+  if (destTeam) {
+    if (p.role === '투수') {
+      if ((p.position === 'SP' || p.pitchRole === '선발') && destTeam.rotationOrder.length < 5) {
+        p.pitchRole = '선발';
+        if (!destTeam.rotationOrder.includes(p.id)) destTeam.rotationOrder.push(p.id);
+      } else if (!destTeam.rotationOrder.includes(p.id) && !destTeam.bullpenOrder.includes(p.id)) {
+        destTeam.bullpenOrder.push(p.id);
+      }
+    } else if (!destTeam.lineupOrder.includes(p.id) && !destTeam.benchOrder.includes(p.id)) {
+      destTeam.benchOrder.push(p.id);
+    }
   }
 
   // Settlement of KBO transfer fee (4억 / 3억 / 2억) if user team involved
@@ -248,6 +274,9 @@ function executeSingleSecondaryPickInPlace(
     );
     career.finances.operatingExpenseBillion = Number(
       ((career.finances.operatingExpenseBillion ?? 0) + fee).toFixed(2)
+    );
+    career.finances.seasonExpenseBillion = Number(
+      (career.finances.seasonExpenseBillion + fee).toFixed(2)
     );
   } else if (fromTeamId === career.playerTeamId && career.finances.cashBalanceBillion !== null) {
     career.finances.cashBalanceBillion = Number(
@@ -329,8 +358,13 @@ function advanceAiPicksUntilUserOrDoneInPlace(career: CareerSave, autoPickForUse
     }
     const pool = getUnprotectedSecondaryDraftPool(career, currentTeam);
     const minScore = sd.currentRound === 1 ? 128 : sd.currentRound === 2 ? 120 : 112;
+    const fee = SECONDARY_DRAFT_FEES_BILLION[sd.currentRound];
+    const userLacksCash =
+      currentTeam === career.playerTeamId &&
+      career.finances.cashBalanceBillion !== null &&
+      career.finances.cashBalanceBillion < fee;
     const best = pool[0];
-    if (best && scoreProtectionValue(best) >= minScore) {
+    if (!userLacksCash && best && scoreProtectionValue(best) >= minScore) {
       executeSingleSecondaryPickInPlace(career, currentTeam, best.id);
     } else {
       executeSingleSecondaryPickInPlace(career, currentTeam, null);

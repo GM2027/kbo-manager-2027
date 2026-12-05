@@ -16,12 +16,16 @@ import { CareerSave } from '../types/kbo';
 import { OffseasonFlowPanel } from './OffseasonFlowPanel';
 import { SecondaryDraftPanel } from './SecondaryDraftPanel';
 import { TeamLogo } from './TeamLogo';
+import { TransactionsSubTab } from './TransactionsView';
 
 interface OffseasonHubViewProps {
   career: CareerSave;
   fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
-  onNavigateTab: (tab: 'roster' | 'contracts' | 'draft' | 'finances' | 'analytics' | 'awards' | 'home') => void;
+  onNavigateTab: (
+    tab: 'roster' | 'contracts' | 'draft' | 'finances' | 'analytics' | 'awards' | 'home',
+    contractsSubTab?: TransactionsSubTab
+  ) => void;
   onSelectPlayer?: (playerId: string) => void;
 }
 
@@ -256,7 +260,7 @@ export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
             <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div>
               <div className="font-black text-amber-900 dark:text-amber-200">
-                {career.season} KBO 공식 시상식 확인 대기 중
+                {awardsSeasonNum} KBO 공식 시상식 확인 대기 중
               </div>
               <p className="text-slate-700 dark:text-slate-300 mt-0.5">
                 한국시리즈 우승 확정 후 시상식 결과를 먼저 확인해야 오프시즌 최종 개막 승인이 해금됩니다.
@@ -286,7 +290,7 @@ export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
       <OffseasonFlowPanel
         career={career}
         onUpdateCareer={onUpdateCareer}
-        onNavigateTab={(t) => onNavigateTab(t)}
+        onNavigateTab={(t, subTab) => onNavigateTab(t, subTab)}
         onSelectPlayer={onSelectPlayer}
       />
     </div>

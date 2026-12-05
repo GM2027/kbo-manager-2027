@@ -333,6 +333,13 @@ export function awardWaiverPlayerToTeamInPlace(
   );
   career.players[targetId] = basePlayer;
 
+  // 타 구단이 웨이버 클레임으로 기존 계약을 전액 승계했으므로 원소속 구단의 데드머니 부담 해제
+  if (Array.isArray(career.finances.deadMoneyEntries) && career.finances.deadMoneyEntries.length > 0) {
+    career.finances.deadMoneyEntries = career.finances.deadMoneyEntries.filter(
+      (d) => d.playerId !== item.player.id
+    );
+  }
+
   markReleasedPlayerSignedInPlace(
     career,
     item.player.id,
@@ -813,6 +820,15 @@ export function signUnclaimedFreeAgentInPlace(
   const signed: Player = existingOrig
     ? existingOrig
     : structuredClone(fa.player);
+
+  if (existingOrig) {
+    // 독립리그 개인 훈련으로 성장한 능력치·세부 레이팅을 원본 선수 레코드에 동기화
+    signed.ability = Math.max(signed.ability, fa.player.ability);
+    signed.potential = Math.max(signed.potential, fa.player.potential);
+    signed.age = Math.max(signed.age, fa.player.age);
+    if (fa.player.ootpRatings) signed.ootpRatings = structuredClone(fa.player.ootpRatings);
+    if (fa.player.v18Ratings) signed.v18Ratings = structuredClone(fa.player.v18Ratings);
+  }
 
   signed.id = targetId;
   signed.teamId = signingTeamId;

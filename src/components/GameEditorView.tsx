@@ -208,12 +208,14 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
         ...DEFAULT_INVESTMENTS,
         ...(preGameStore.clubFacilityOverrides[financeTargetTeam] ?? {}),
       };
+      const ticketPolicy = preGameStore.clubTicketPolicyOverrides?.[financeTargetTeam] ?? '표준';
+      const krwUnpaid = preGameStore.clubKrwUnpaidOverrides?.[financeTargetTeam] ?? 0;
       setFinanceDraft({
         teamId: financeTargetTeam,
         cashBalanceBillion: cash,
         ownerBudgetCapBillion: cap,
-        ticketPricePolicy: '표준',
-        krwUnpaidBillion: 0,
+        ticketPricePolicy: ticketPolicy,
+        krwUnpaidBillion: krwUnpaid,
         usdUnpaid: 0,
         investments: fac,
       });
@@ -540,6 +542,14 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                 ...preGameStore.clubFacilityOverrides,
                 [financeDraft.teamId]: { ...financeDraft.investments },
               },
+              clubTicketPolicyOverrides: {
+                ...(preGameStore.clubTicketPolicyOverrides ?? {}),
+                [financeDraft.teamId]: financeDraft.ticketPricePolicy,
+              },
+              clubKrwUnpaidOverrides: {
+                ...(preGameStore.clubKrwUnpaidOverrides ?? {}),
+                [financeDraft.teamId]: financeDraft.krwUnpaidBillion,
+              },
               history: [logEntry, ...preGameStore.history].slice(0, 120),
             };
             persistPreGameUpdate(nextCareer, nextStore);
@@ -577,25 +587,72 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
           clubCashOverrides: { ...preGameStore.clubCashOverrides },
           clubBudgetCapOverrides: { ...preGameStore.clubBudgetCapOverrides },
           clubFacilityOverrides: { ...preGameStore.clubFacilityOverrides },
+          clubTicketPolicyOverrides: { ...(preGameStore.clubTicketPolicyOverrides ?? {}) },
+          clubKrwUnpaidOverrides: { ...(preGameStore.clubKrwUnpaidOverrides ?? {}) },
         };
         if (latest.targetType === 'NEW_PLAYER') {
           nextStore.createdPlayers = nextStore.createdPlayers.filter((p) => p.id !== latest.targetId);
         } else if (latest.targetType === 'PLAYER') {
-          if (latest.prevSnapshot) {
-            // If there's an older edit for the same player, restore snapshot; else delete patch
-            const hasEarlier = nextStore.history.some((h) => h.targetId === latest.targetId);
+          const createdIdx = nextStore.createdPlayers.findIndex((p) => p.id === latest.targetId);
+          if (createdIdx >= 0 && latest.prevSnapshot) {
+            // 프리게임에서 직접 생성한 선수의 수정 취소는 createdPlayers 항목을 직전 스냅샷으로 복원
+            nextStore.createdPlayers[createdIdx] = latest.prevSnapshot as Player;
+            delete nextStore.playerPatches[latest.targetId];
+          } else if (latest.prevSnapshot) {
+            const hasEarlier = nextStore.history.some(
+              (h) => h.targetType === 'PLAYER' && h.targetId === latest.targetId
+            );
             if (hasEarlier) nextStore.playerPatches[latest.targetId] = latest.prevSnapshot as Player;
             else delete nextStore.playerPatches[latest.targetId];
           } else {
             delete nextStore.playerPatches[latest.targetId];
           }
         } else if (latest.targetType === 'OVERSEAS') {
-          delete nextStore.overseasPatches[latest.targetId];
+          const hasEarlier = nextStore.history.some(
+            (h) => h.targetType === 'OVERSEAS' && h.targetId === latest.targetId
+          );
+          if (hasEarlier && latest.prevSnapshot) {
+            nextStore.overseasPatches[latest.targetId] = latest.prevSnapshot as OverseasPlayerRecord;
+          } else {
+            delete nextStore.overseasPatches[latest.targetId];
+          }
         } else if (latest.targetType === 'FINANCES') {
           const tid = latest.targetId as TeamId;
-          delete nextStore.clubCashOverrides[tid];
-          delete nextStore.clubBudgetCapOverrides[tid];
-          delete nextStore.clubFacilityOverrides[tid];
+          const hasEarlier = nextStore.history.some(
+            (h) => h.targetType === 'FINANCES' && h.targetId === latest.targetId
+          );
+          const prevFin = latest.prevSnapshot as
+            | {
+                cashBalanceBillion?: number | null;
+                ownerBudgetCapBillion?: number;
+                ticketPricePolicy?: TicketPricePolicy;
+                krwUnpaidBillion?: number;
+                investments?: ClubInvestments;
+              }
+            | undefined;
+          if (hasEarlier && prevFin) {
+            if (typeof prevFin.cashBalanceBillion === 'number') {
+              nextStore.clubCashOverrides[tid] = prevFin.cashBalanceBillion;
+            }
+            if (typeof prevFin.ownerBudgetCapBillion === 'number') {
+              nextStore.clubBudgetCapOverrides[tid] = prevFin.ownerBudgetCapBillion;
+            }
+            if (prevFin.investments) {
+              nextStore.clubFacilityOverrides[tid] = { ...prevFin.investments };
+            }
+            if (prevFin.ticketPricePolicy) {
+              nextStore.clubTicketPolicyOverrides![tid] = prevFin.ticketPricePolicy;
+            }
+            if (typeof prevFin.krwUnpaidBillion === 'number') {
+              nextStore.clubKrwUnpaidOverrides![tid] = prevFin.krwUnpaidBillion;
+            }
+          } else {
+            delete nextStore.clubCashOverrides[tid];
+            delete nextStore.clubBudgetCapOverrides[tid];
+            delete nextStore.clubFacilityOverrides[tid];
+            delete nextStore.clubTicketPolicyOverrides![tid];
+            delete nextStore.clubKrwUnpaidOverrides![tid];
+          }
         }
         const rebuilt = createNewCareer({
           teamId: 'LG',

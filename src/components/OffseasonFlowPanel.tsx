@@ -62,11 +62,15 @@ import { BatterStats, CareerSave, OffseasonStep8, PitcherStats, Player, SpringCa
 import { ContractApprovalModal } from './ContractApprovalModal';
 import { CountryFlag, NationalityBadge } from './CountryFlag';
 import { TeamLogo } from './TeamLogo';
+import type { TransactionsSubTab } from './TransactionsView';
 
 interface OffseasonFlowPanelProps {
   career: CareerSave;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
-  onNavigateTab: (tab: 'roster' | 'contracts' | 'draft' | 'finances' | 'analytics') => void;
+  onNavigateTab: (
+    tab: 'roster' | 'contracts' | 'draft' | 'finances' | 'analytics',
+    contractsSubTab?: TransactionsSubTab
+  ) => void;
   onSelectPlayer?: (playerId: string) => void;
 }
 
@@ -702,7 +706,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => onNavigateTab('contracts')}
+                onClick={() => onNavigateTab('contracts', 'coaches')}
                 className="px-3.5 py-2 rounded-lg team-accent-btn font-bold shrink-0 cursor-pointer"
               >
                 감독·코치 인사 관리 열기
@@ -931,7 +935,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => onNavigateTab('contracts')}
+                    onClick={() => onNavigateTab('contracts', 'fa')}
                     className="text-indigo-600 dark:text-indigo-400 font-bold cursor-pointer"
                   >
                     FA 협상 열기 →
@@ -969,7 +973,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => onNavigateTab('contracts')}
+                    onClick={() => onNavigateTab('contracts', 'foreign')}
                     className="text-indigo-600 dark:text-indigo-400 font-bold cursor-pointer"
                   >
                     외국인 시장 열기 →
@@ -1225,7 +1229,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onNavigateTab('contracts')}
+                    onClick={() => onNavigateTab('contracts', 'trade')}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer"
                   >
                     <Briefcase className="w-3.5 h-3.5" />

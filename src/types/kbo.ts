@@ -1638,6 +1638,7 @@ export interface ScheduledSeries {
   travelDistanceKm?: number;
   rainoutCount?: number;
   doubleheaderNote?: string;
+  doubleheaderMatchupKeys?: string[];
   scheduleSource?: 'OFFICIAL' | 'PROJECTED';
   postponedDates?: string[];
 }
@@ -3547,6 +3548,8 @@ export interface PreGameEditorStore {
   clubCashOverrides: Partial<Record<TeamId, number>>;
   clubBudgetCapOverrides: Partial<Record<TeamId, number>>;
   clubFacilityOverrides: Partial<Record<TeamId, Partial<ClubInvestments>>>;
+  clubTicketPolicyOverrides?: Partial<Record<TeamId, TicketPricePolicy>>;
+  clubKrwUnpaidOverrides?: Partial<Record<TeamId, number>>;
   history: EditorChangeLogEntry[];
 }
 

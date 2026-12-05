@@ -1463,6 +1463,9 @@ export function signForeignCandidate(
     if (isP) {
       if (t.rotationOrder.length < 5) t.rotationOrder.push(newId);
       else t.bullpenOrder.push(newId);
+      if (t.lineupOrder.length < 9) {
+        reconcileTeamLineupPositionsInPlace(next, teamId);
+      }
     } else {
       if (t.lineupOrder.length < 9) {
         t.lineupOrder.push(newId);
@@ -2241,19 +2244,32 @@ export function evaluateTradeProposal(
     const extraCash = Number(Math.min(remainingCashRoom, Math.max(1.0, Math.ceil(gap / 4.5))).toFixed(1));
     const suggestedPick: 1 | 2 | 3 = gap >= 32 ? 1 : gap >= 18 ? 2 : 3;
 
-    const extraProspect = Object.values(career.players)
-      .filter(
-        (p) =>
-          p.teamId === career.playerTeamId &&
-          p.category === '국내' &&
-          !givePlayerIds.includes(p.id) &&
-          !p.injury &&
-          !isMilitaryServing(p.militaryStatus) &&
-          p.age <= 24 &&
-          p.potential >= 76 &&
-          (p.rosterTier === '2군' || p.rosterTier === '1군')
-      )
-      .sort((a, b) => b.potential - a.potential)[0];
+    const extraProspect =
+      givePlayerIds.length < 4
+        ? Object.values(career.players)
+            .filter(
+              (p) =>
+                p.teamId === career.playerTeamId &&
+                p.category === '국내' &&
+                !p.userTradeBlocked &&
+                !givePlayerIds.includes(p.id) &&
+                !p.injury &&
+                !isMilitaryServing(p.militaryStatus) &&
+                p.signedAsFaSeason !== career.season &&
+                !(p.nationalTeamDuty && career.gamesPlayed <= p.nationalTeamDuty.endRound) &&
+                !(
+                  p.rookieInfo &&
+                  p.serviceYears === 0 &&
+                  p.age <= 20 &&
+                  career.phase === 'REGULAR_SEASON' &&
+                  career.gamesPlayed < 30
+                ) &&
+                p.age <= 24 &&
+                p.potential >= 76 &&
+                (p.rosterTier === '2군' || p.rosterTier === '1군')
+            )
+            .sort((a, b) => b.potential - a.potential)[0]
+        : undefined;
 
     const symbolicPrefix =
       starNamesReceiving.length > 0
@@ -2563,6 +2579,8 @@ export function executeTradeProposal(
 
   givePlayerIds.forEach((pid) => movePlayer(pid, myTeam, targetTeamId));
   receivePlayerIds.forEach((pid) => movePlayer(pid, targetTeamId, myTeam));
+  reconcileTeamLineupPositionsInPlace(next, myTeam);
+  reconcileTeamLineupPositionsInPlace(next, targetTeamId);
 
   if (giveCashBillion > 0) {
     if (next.finances.cashBalanceBillion !== null) {
@@ -2999,7 +3017,7 @@ function advanceDraftPointer(ds: CareerSave['draftState']): void {
   } else {
     ds.currentRound = 12;
     ds.currentPickInRound = 1;
-    ds.completed = true;
+    // 완료 플래그는 직후 호출되는 finalizeDraftIfDoneInPlace가 정산/로그 기록과 함께 설정
   }
 }
 
@@ -3659,6 +3677,12 @@ export function togglePitcherRotationSpot(
   if (!pCur || pCur.teamId !== career.playerTeamId || pCur.role !== '투수') {
     throw new Error('보직을 변경할 투수를 찾을 수 없습니다.');
   }
+  if (pCur.rosterTier !== '1군' || isMilitaryServing(pCur.militaryStatus)) {
+    throw new Error('1군 등록 투수만 선발 로테이션 보직을 변경할 수 있습니다.');
+  }
+  if (pCur.injury && !career.teams[career.playerTeamId].rotationOrder.includes(pitcherId)) {
+    throw new Error('부상 중인 투수는 선발 로테이션에 편입할 수 없습니다.');
+  }
   const next = cloneCareer(career);
   const team = next.teams[next.playerTeamId];
   const p = next.players[pitcherId];
@@ -3877,8 +3901,13 @@ export function setLineupSlot(
   } else {
     team.lineupOrder[slotIndex] = playerId;
     team.benchOrder = team.benchOrder.filter((id) => id !== playerId);
-    if (oldId && !team.benchOrder.includes(oldId)) team.benchOrder.push(oldId);
-    incoming.gameDayActive = true;
+    if (oldId) {
+      delete team.lineupPositions[oldId];
+      if (!team.benchOrder.includes(oldId)) team.benchOrder.push(oldId);
+    }
+    if (!incoming.injury) {
+      incoming.gameDayActive = true;
+    }
   }
 
   // Determine target fielding position: explicit position, or slot's previous position / natural position / DH
@@ -3980,6 +4009,9 @@ export function swapRotationWithBullpen(
   const incoming = next.players[bullpenPlayerId];
   if (!incoming || incoming.teamId !== next.playerTeamId || incoming.role !== '투수') {
     throw new Error('교체할 투수를 찾을 수 없습니다.');
+  }
+  if (incoming.rosterTier !== '1군' || isMilitaryServing(incoming.militaryStatus) || incoming.injury) {
+    throw new Error('부상·2군·군복무 상태가 아닌 건강한 1군 투수만 선발 로테이션에 투입할 수 있습니다.');
   }
   if (outgoingId === bullpenPlayerId) return next;
 
@@ -4586,6 +4618,7 @@ export function resolveMlbPosting(
         faNeg.mlbOffer = undefined;
       }
       detachDepartedPlayerFromClubInPlace(next, p, fromTeamId);
+      reconcileTeamLineupPositionsInPlace(next, fromTeamId);
 
       // #2: Record exported KBO star in MLB tracker & publish MLB news
       recordMlbExportPlayer(next, p, offer.mlbTeam, offer.years, offer.guaranteedUsdMillions, postingDate, '포스팅');
@@ -5663,7 +5696,10 @@ export function advanceToNextSeason(
   next.legendTradeBlockPlayerIds = undefined;
   next.faReleasedSeason = enterOffseasonFirst ? nextSeasonNum : undefined;
   next.incomingTradeOffers = [];
-  next.nextSeasonDraftOrder = undefined;
+  next.nextSeasonDraftOrder =
+    enterOffseasonFirst && finishedStandings.length === TEAM_IDS.length
+      ? [...finishedStandings].reverse().map((r) => r.teamId)
+      : undefined;
   next.rainoutCount = 0;
   next.doubleheaderCount = 0;
   next.newsAttendanceBoostPct = 0;
@@ -7673,10 +7709,17 @@ export function signExternalFaPlayer(
 
     const fromTeam = originTeam;
     if (next.teams[fromTeam]) {
+      const wasInLineup = next.teams[fromTeam].lineupOrder.includes(p.id);
       next.teams[fromTeam].lineupOrder = next.teams[fromTeam].lineupOrder.filter((id) => id !== p.id);
       next.teams[fromTeam].benchOrder = next.teams[fromTeam].benchOrder.filter((id) => id !== p.id);
       next.teams[fromTeam].rotationOrder = next.teams[fromTeam].rotationOrder.filter((id) => id !== p.id);
       next.teams[fromTeam].bullpenOrder = next.teams[fromTeam].bullpenOrder.filter((id) => id !== p.id);
+      if (next.teams[fromTeam].lineupPositions) {
+        delete next.teams[fromTeam].lineupPositions[p.id];
+      }
+      if (wasInLineup) {
+        reconcileTeamLineupPositionsInPlace(next, fromTeam);
+      }
     }
 
     const prevAnnualSalBeforeSign = Math.max(0.33, p.previousAnnualSalary ?? p.contract.annualSalary ?? 1.0);
@@ -7942,8 +7985,12 @@ export function switchTwoWayPlayerRole(career: CareerSave, playerId: string): Ca
   }
 
   if (nextRole === '투수') {
-    const wantsStarter = nextPos === 'SP' || p.pitchRole === '선발' || !p.pitchRole;
-    p.pitchRole = wantsStarter ? '선발' : p.pitchRole ?? '중간계투';
+    const wantsStarter = nextPos === 'SP' || p.pitchRole === '선발';
+    p.pitchRole = wantsStarter
+      ? '선발'
+      : nextPos === 'CL'
+        ? '마무리'
+        : p.pitchRole ?? '중간계투';
     if (wantsStarter) {
       p.pitchRoleLockedByUser = undefined;
     }
@@ -8085,13 +8132,12 @@ export function toggleTwoWayAutoDualMode(career: CareerSave, playerId: string): 
     p.rosterTier === '1군' &&
     p.role === '투수' &&
     p.position === 'SP' &&
-    !team.rotationOrder.includes(p.id)
+    !team.rotationOrder.includes(p.id) &&
+    team.rotationOrder.length < 6
   ) {
-    // MANUAL 투수 전환 시 1군 SP 투타겸업 선수가 불펜에 고립되지 않도록 선발 로테이션 편입 보장
+    // MANUAL 투수 전환 시 1군 SP 투타겸업 선수가 불펜에 고립되지 않도록 선발 로테이션 편입 보장 (6인 만석 시 불펜 잔류)
     team.bullpenOrder = team.bullpenOrder.filter((id) => id !== p.id);
-    if (team.rotationOrder.length < 6) {
-      team.rotationOrder.push(p.id);
-    }
+    team.rotationOrder.push(p.id);
     p.pitchRole = '선발';
     if (!p.injury) p.gameDayActive = true;
   }
