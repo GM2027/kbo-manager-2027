@@ -155,7 +155,7 @@ export function getClubGmRecommendations(career: CareerSave): GmRecommendationIt
 
   // 5) Draft open (공식 드래프트 날짜 도달 시에만 진행 가능 추천 노출)
   const draftSchedule = getRookieDraftScheduleInfo(career);
-  if (draftSchedule.isOpen && !career.draftState.completed && career.draftState.currentRound <= 4) {
+  if (draftSchedule.isOpen && !career.draftState.completed && career.draftState.currentRound <= 11) {
     recs.push({
       id: 'rec-draft',
       priority: '긴급',
@@ -280,7 +280,7 @@ export function getRecommendedDomesticContractIds(career: CareerSave): string[] 
   const ids: string[] = [];
   for (const p of candidates) {
     const q = generateAiDomesticContract(p);
-    if (budget === null || q.totalBillion <= budget) {
+    if (budget === null || (q.signingBonusBillion ?? 0) <= budget) {
       ids.push(p.id);
     }
     if (ids.length >= 3) break;
@@ -523,7 +523,7 @@ export function getRecommendedReleaseCandidates(
         const ops = obp + slg;
         if (ops < 0.64) {
           score += 22;
-          reasons.push(`시즌 타격 부진(OPS .${Math.round(ops * 1000)})`);
+          reasons.push(`시즌 타격 부진(OPS ${ops.toFixed(3).replace(/^0/, '')})`);
         }
       }
     } else {

@@ -65,8 +65,12 @@ function openPortraitDb(): Promise<IDBDatabase | null> {
         pruneLegacyTransferCompositeCacheOnce(db);
         resolve(db);
       };
-      req.onerror = () => resolve(null);
+      req.onerror = () => {
+        dbPromise = null;
+        resolve(null);
+      };
     } catch {
+      dbPromise = null;
       resolve(null);
     }
   });
@@ -109,6 +113,7 @@ export async function getCachedPortrait(key: string): Promise<string | null> {
         }
       };
       req.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
     } catch {
       resolve(null);
     }
@@ -130,6 +135,7 @@ export async function putCachedPortrait(key: string, dataUrl: string): Promise<v
       });
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
     } catch {
       resolve();
     }

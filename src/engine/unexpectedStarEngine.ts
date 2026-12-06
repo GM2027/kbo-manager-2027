@@ -18,7 +18,14 @@ import {
   evolvePlayerOotpSubRatingsInPlace,
 } from './ootpRatingsEngine';
 import { SeededRng } from './rng';
-import { calcERA, calcOPS, calcWHIP, formatIP } from './stats';
+import {
+  calcERA,
+  calcOPS,
+  calcWHIP,
+  formatIP,
+  getPlayerSeasonBatterStats,
+  getPlayerSeasonPitcherStats,
+} from './stats';
 
 // =============================================================================
 // UNEXPECTED STAR BREAKOUT ENGINE
@@ -168,25 +175,30 @@ function evaluateBreakoutCandidate(
     if ((prev.lastHotStreakSeason ?? 0) >= career.season - 1) return null;
   }
 
-  // 1) 출전 기회 + 실제 성적 (1군 및 2군 모두 지원)
-  let playingTimeScore = 0;
-  let performanceScore = 0;
-  let sampleText = '';
-  let hasStrongSustainedStats = false;
+  // 1) 출전 기회 + 실제 성적 (1군 및 2군, 투타겸업 양면 모두 지원)
+  interface BreakoutPerfEval {
+    playingTimeScore: number;
+    performanceScore: number;
+    sampleText: string;
+    hasStrongSustainedStats: boolean;
+  }
+  const evals: BreakoutPerfEval[] = [];
 
-  if (p.role === '타자') {
-    const b = p.stats as BatterStats;
-    const pa = b.PA ?? 0;
+  if (p.role === '타자' || p.isTwoWay) {
+    const b = getPlayerSeasonBatterStats(p);
+    const pa = b?.PA ?? 0;
     const fs = p.futuresStats;
     const futG = fs?.G ?? 0;
     const futAb = fs?.AB ?? 0;
 
-    if (pa >= 24) {
+    if (b && pa >= 24) {
       const ops = calcOPS(b) ?? 0.7;
-      playingTimeScore = clamp((pa / 160) * 20 + 2, 4, 22);
-      performanceScore = clamp((ops - 0.64) * 82 + Math.max(0, p.form) * 1.1, 0, 28);
-      sampleText = `1군 ${pa}타석 OPS ${ops.toFixed(3)}`;
-      hasStrongSustainedStats = pa >= 65 && ops >= 0.81;
+      evals.push({
+        playingTimeScore: clamp((pa / 160) * 20 + 2, 4, 22),
+        performanceScore: clamp((ops - 0.64) * 82 + Math.max(0, p.form) * 1.1, 0, 28),
+        sampleText: `1군 ${pa}타석 OPS ${ops.toFixed(3)}`,
+        hasStrongSustainedStats: pa >= 65 && ops >= 0.81,
+      });
     } else if ((p.rosterTier === '2군' || p.rosterTier === '육성') && fs && (futG >= 8 || futAb >= 24)) {
       const fBb = fs.BB ?? Math.round(futAb * 0.09);
       const fPa = Math.max(1, fs.PA ?? futAb + fBb);
@@ -194,41 +206,52 @@ function evaluateBreakoutCandidate(
       const fTb = fs.H + (fs.B2 ?? 0) + (fs.B3 ?? 0) * 2 + fs.HR * 3;
       const fSlg = futAb > 0 ? fTb / futAb : 0.36;
       const fOps = clamp(fObp + fSlg, 0.35, 1.35);
-      playingTimeScore = clamp((futG / 28) * 18 + 3, 4, 20);
-      performanceScore = clamp((fOps - 0.7) * 76 + Math.max(0, p.form) * 0.9, 0, 26);
-      sampleText = `2군 ${futG}경기 OPS ${fOps.toFixed(3)}`;
-      hasStrongSustainedStats = futG >= 18 && fOps >= 0.86;
-    } else {
-      return null;
+      evals.push({
+        playingTimeScore: clamp((futG / 28) * 18 + 3, 4, 20),
+        performanceScore: clamp((fOps - 0.7) * 76 + Math.max(0, p.form) * 0.9, 0, 26),
+        sampleText: `2군 ${futG}경기 OPS ${fOps.toFixed(3)}`,
+        hasStrongSustainedStats: futG >= 18 && fOps >= 0.86,
+      });
     }
-  } else {
-    const ps = p.stats as PitcherStats;
-    const outs = ps.outs ?? 0;
+  }
+  if (p.role === '투수' || p.isTwoWay) {
+    const ps = getPlayerSeasonPitcherStats(p);
+    const outs = ps?.outs ?? 0;
     const fs = p.futuresStats;
     const futG = fs?.G ?? 0;
     const futOuts = fs?.outs ?? 0;
 
-    if (outs >= 21) {
+    if (ps && outs >= 21) {
       const era = calcERA(ps.ER, outs) ?? 4.3;
       const whip = calcWHIP(ps.H, ps.BB, outs) ?? 1.38;
-      playingTimeScore = clamp((outs / 150) * 20 + 2, 4, 22);
-      performanceScore = clamp(
-        (4.8 - era) * 7.8 + (1.42 - whip) * 14 + Math.max(0, p.form) * 1.0,
-        0,
-        28
-      );
-      sampleText = `1군 ${formatIP(outs)}이닝 ERA ${era.toFixed(2)}`;
-      hasStrongSustainedStats = outs >= 60 && era <= 3.35 && whip <= 1.24;
+      evals.push({
+        playingTimeScore: clamp((outs / 150) * 20 + 2, 4, 22),
+        performanceScore: clamp(
+          (4.8 - era) * 7.8 + (1.42 - whip) * 14 + Math.max(0, p.form) * 1.0,
+          0,
+          28
+        ),
+        sampleText: `1군 ${formatIP(outs)}이닝 ERA ${era.toFixed(2)}`,
+        hasStrongSustainedStats: outs >= 60 && era <= 3.35 && whip <= 1.24,
+      });
     } else if ((p.rosterTier === '2군' || p.rosterTier === '육성') && fs && (futG >= 6 || futOuts >= 21)) {
       const fEra = calcERA(fs.ER, futOuts) ?? 4.2;
-      playingTimeScore = clamp((futOuts / 90) * 18 + 3, 4, 20);
-      performanceScore = clamp((4.8 - fEra) * 7.5 + Math.max(0, p.form) * 0.8, 0, 26);
-      sampleText = `2군 ${formatIP(futOuts)}이닝 ERA ${fEra.toFixed(2)}`;
-      hasStrongSustainedStats = futOuts >= 54 && fEra <= 3.1;
-    } else {
-      return null;
+      evals.push({
+        playingTimeScore: clamp((futOuts / 90) * 18 + 3, 4, 20),
+        performanceScore: clamp((4.8 - fEra) * 7.5 + Math.max(0, p.form) * 0.8, 0, 26),
+        sampleText: `2군 ${formatIP(futOuts)}이닝 ERA ${fEra.toFixed(2)}`,
+        hasStrongSustainedStats: futOuts >= 54 && fEra <= 3.1,
+      });
     }
   }
+
+  if (evals.length === 0) return null;
+  evals.sort((a, b) => (b.performanceScore + b.playingTimeScore * 0.5) - (a.performanceScore + a.playingTimeScore * 0.5));
+  const bestEval = evals[0];
+  const playingTimeScore = bestEval.playingTimeScore;
+  const performanceScore = bestEval.performanceScore;
+  const sampleText = bestEval.sampleText;
+  const hasStrongSustainedStats = evals.some((e) => e.hasStrongSustainedStats);
 
   // 실제 성적이 일정 기준 미만이면 각성 후보 제외
   if (performanceScore < 11) return null;
@@ -474,14 +497,19 @@ function advanceActiveBreakoutsInPlace(
     } else {
       // 임시상승세: 실제 성적이 압도적으로 지속되고 시즌/커리어 상한 여유 시 진성 장기각성으로 전환 가능, 아니면 자연 회귀
       let stillHot = false;
-      if (p.role === '타자') {
-        const b = p.stats as BatterStats;
-        const ops = calcOPS(b) ?? 0.7;
-        stillHot = (b.PA ?? 0) >= 75 && ops >= 0.86;
-      } else {
-        const ps = p.stats as PitcherStats;
-        const era = calcERA(ps.ER, ps.outs) ?? 4.5;
-        stillHot = (ps.outs ?? 0) >= 66 && era <= 2.95;
+      if (p.role === '타자' || p.isTwoWay) {
+        const b = getPlayerSeasonBatterStats(p);
+        if (b) {
+          const ops = calcOPS(b) ?? 0.7;
+          if ((b.PA ?? 0) >= 75 && ops >= 0.86) stillHot = true;
+        }
+      }
+      if (!stillHot && (p.role === '투수' || p.isTwoWay)) {
+        const ps = getPlayerSeasonPitcherStats(p);
+        if (ps) {
+          const era = calcERA(ps.ER, ps.outs) ?? 4.5;
+          if ((ps.outs ?? 0) >= 66 && era <= 2.95) stillHot = true;
+        }
       }
 
       if (

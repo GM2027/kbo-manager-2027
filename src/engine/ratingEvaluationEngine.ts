@@ -588,7 +588,6 @@ export function evaluateRealKboPlayerV27(
       const totH = (prev.H ?? 0) + (r.H ?? 0);
       const totBb = (prev.BB ?? 0) + (r.BB ?? 0);
       const hasPa = prev.PA !== undefined || r.PA !== undefined;
-      const totPa = (prev.PA ?? 0) + (r.PA ?? 0);
       const totAb = (prev.AB ?? 0) + (r.AB ?? 0);
       const prevEffPa = prev.PA ?? prev.AB ?? 0;
       const rEffPa = r.PA ?? r.AB ?? 0;
@@ -603,7 +602,7 @@ export function evaluateRealKboPlayerV27(
       bySeason.set(r.season, {
         ...prev,
         G: (prev.G ?? 0) + (r.G ?? 0),
-        PA: hasPa && totPa > 0 ? totPa : undefined,
+        PA: hasPa && totEffPa > 0 ? totEffPa : undefined,
         AB: totAb,
         H: totH,
         B2: (prev.B2 ?? 0) + (r.B2 ?? 0),

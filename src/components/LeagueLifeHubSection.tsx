@@ -2,17 +2,23 @@ import React, { useMemo, useState } from 'react';
 import { Briefcase, Shield, UserMinus } from 'lucide-react';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { getMilitaryEnlistmentQueue } from '../engine/leagueLifeEngine';
+import {
+  formatFoggedRatingRange,
+  getScoutedRatingDisplay,
+} from '../engine/scoutingFogEngine';
 import { CareerSave, TeamId } from '../types/kbo';
 import { TeamLogo } from './TeamLogo';
 
 interface LeagueLifeHubSectionProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onSelectPlayer?: (playerId: string) => void;
   defaultSubTab?: 'retired' | 'released' | 'military';
 }
 
 export const LeagueLifeHubSection: React.FC<LeagueLifeHubSectionProps> = ({
   career,
+  fogOfWarScouting = false,
   onSelectPlayer,
   defaultSubTab = 'retired',
 }) => {
@@ -180,12 +186,21 @@ export const LeagueLifeHubSection: React.FC<LeagueLifeHubSectionProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {releasedList.map((r) => (
+                  {releasedList.map((r) => {
+                    const kboPl = r.playerId ? career.players[r.playerId] : undefined;
+                    const ovrDisplay = !fogOfWarScouting
+                      ? `${r.ability}`
+                      : kboPl
+                      ? getScoutedRatingDisplay(career, kboPl, true).ovrText
+                      : r.releasedFromTeamId === career.playerTeamId
+                      ? `${r.ability}`
+                      : formatFoggedRatingRange(`${career.careerId}:rel:${r.id}:ovr`, r.ability, 4);
+                    return (
                     <tr key={r.id}>
                       <td className="py-2.5 px-3 font-bold text-slate-900 dark:text-white">
                         {r.playerName}{' '}
                         <span className="font-normal text-slate-400">
-                          {r.position} · {r.age}세 · OVR {r.ability}
+                          {r.position} · {r.age}세 · OVR {ovrDisplay}
                         </span>
                       </td>
                       <td className="py-2.5 px-2 text-center">
@@ -213,7 +228,8 @@ export const LeagueLifeHubSection: React.FC<LeagueLifeHubSectionProps> = ({
                         {r.note ? <span className="text-slate-400"> · {r.note}</span> : null}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -260,7 +276,16 @@ export const LeagueLifeHubSection: React.FC<LeagueLifeHubSectionProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {militaryQueue.slice(0, 50).map((m) => (
+                {militaryQueue.slice(0, 50).map((m) => {
+                  const kboPl = career.players[m.playerId];
+                  const ovrDisplay = !fogOfWarScouting
+                    ? `${m.ability}`
+                    : kboPl
+                    ? getScoutedRatingDisplay(career, kboPl, true).ovrText
+                    : m.teamId === career.playerTeamId
+                    ? `${m.ability}`
+                    : formatFoggedRatingRange(`${career.careerId}:mil:${m.playerId}:ovr`, m.ability, 4);
+                  return (
                   <tr key={m.playerId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                     <td className="py-2 px-3">
                       <button
@@ -270,7 +295,7 @@ export const LeagueLifeHubSection: React.FC<LeagueLifeHubSectionProps> = ({
                       >
                         {m.playerName}{' '}
                         <span className="font-normal text-slate-400">
-                          {m.position} · {m.age}세 · OVR {m.ability}
+                          {m.position} · {m.age}세 · OVR {ovrDisplay}
                         </span>
                       </button>
                     </td>
@@ -297,7 +322,8 @@ export const LeagueLifeHubSection: React.FC<LeagueLifeHubSectionProps> = ({
                     </td>
                     <td className="py-2 px-3 text-slate-500 dark:text-slate-400">{m.note}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

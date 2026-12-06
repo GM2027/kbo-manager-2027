@@ -263,6 +263,20 @@ export function detachDepartedPlayerFromClubInPlace(
       );
       changed = true;
     }
+    if (Array.isArray(career.pendingFaCompensationPicks)) {
+      for (const pickCase of career.pendingFaCompensationPicks) {
+        if (pickCase.unprotectedCandidateIds?.includes(p.id)) {
+          pickCase.unprotectedCandidateIds = pickCase.unprotectedCandidateIds.filter(
+            (id) => id !== p.id
+          );
+          changed = true;
+        }
+        if (pickCase.protectedIds?.includes(p.id)) {
+          pickCase.protectedIds = pickCase.protectedIds.filter((id) => id !== p.id);
+          changed = true;
+        }
+      }
+    }
   }
 
   if (career.tradeBlock?.playerIds?.includes(p.id)) {
@@ -327,11 +341,11 @@ export function sanitizeDepartedPlayersInPlace(career: CareerSave): boolean {
       changed = true;
     }
 
-    if (p.rosterTier === 'FA') continue;
+    if (p.rosterTier === 'FA' || p.rosterTier === '제외후보') continue;
 
     const exportedSeason = exportedSeasonByPlayerId.get(p.id);
     const shouldWipeStaleSeasonStats =
-      !isOffseason ||
+      (!isOffseason && career.gamesPlayed === 0) ||
       (p.rosterTier === '해외이적' &&
         exportedSeason !== undefined &&
         exportedSeason < career.season);

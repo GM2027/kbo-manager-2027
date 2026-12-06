@@ -338,26 +338,41 @@ export function ensureVirtualForeignPortraitsInPlace(career: CareerSave): boolea
   let changed = false;
   const used = new Set<string>();
 
-  // 1. 현역/FA 가상 외국인·아시아쿼터 선수 우선 정리 (이미 유효하고 중복 없는 사진은 유지)
+  // 1. 현역/FA 가상 외국인·아시아쿼터 선수 2-pass 정리 (Pass 1: 기배정 유효 사진 등록, Pass 2: 미배정/충돌만 신규 할당)
   const activePlayers = Object.values(career.players).filter(
     (p) =>
       p.rosterTier !== '은퇴' &&
       p.rosterTier !== '제외후보' &&
-      p.rosterTier !== '해외이적'
+      p.rosterTier !== '해외이적' &&
+      isVirtualForeignOrAsianPlayer(p)
   );
+  const marketCandidates = Array.isArray(career.virtualForeignMarket)
+    ? career.virtualForeignMarket.filter((cand) => Boolean(cand.isVirtual))
+    : [];
 
+  const playersNeedingAlloc: Player[] = [];
   for (const p of activePlayers) {
-    if (!isVirtualForeignOrAsianPlayer(p)) continue;
     const norm = normalizeVirtualPortraitPath(p.licensedPhotoUrl);
     const catPool = getCategoryVirtualPortraitPool(p.category);
-
-    // 이미 본인 카테고리 풀의 유효한 사진이고 중복이 아니면 유지
     if (norm && catPool.includes(norm) && !used.has(norm)) {
       used.add(norm);
-      continue;
+    } else {
+      playersNeedingAlloc.push(p);
     }
+  }
 
-    // 미배정·카테고리 불일치·중복 사진인 경우 비중복 이미지 재할당
+  const marketNeedingAlloc: typeof marketCandidates = [];
+  for (const cand of marketCandidates) {
+    const norm = normalizeVirtualPortraitPath(cand.portraitUrl);
+    const catPool = getCategoryVirtualPortraitPool(cand.category);
+    if (norm && catPool.includes(norm) && !used.has(norm)) {
+      used.add(norm);
+    } else {
+      marketNeedingAlloc.push(cand);
+    }
+  }
+
+  for (const p of playersNeedingAlloc) {
     const allocated = allocateUniqueVirtualForeignPortraitUrl(
       p.nationality,
       p.category,
@@ -370,28 +385,16 @@ export function ensureVirtualForeignPortraitsInPlace(career: CareerSave): boolea
     }
   }
 
-  // 2. 해외 스카우트 마켓(가상 외국인·아시아쿼터 후보군) 비중복 이미지 보정
-  if (Array.isArray(career.virtualForeignMarket)) {
-    for (const cand of career.virtualForeignMarket) {
-      if (!cand.isVirtual) continue;
-      const norm = normalizeVirtualPortraitPath(cand.portraitUrl);
-      const catPool = getCategoryVirtualPortraitPool(cand.category);
-
-      if (norm && catPool.includes(norm) && !used.has(norm)) {
-        used.add(norm);
-        continue;
-      }
-
-      const allocated = allocateUniqueVirtualForeignPortraitUrl(
-        cand.nationality,
-        cand.category,
-        used,
-        `${cand.id}::${cand.name}`
-      );
-      if (cand.portraitUrl !== allocated) {
-        cand.portraitUrl = allocated;
-        changed = true;
-      }
+  for (const cand of marketNeedingAlloc) {
+    const allocated = allocateUniqueVirtualForeignPortraitUrl(
+      cand.nationality,
+      cand.category,
+      used,
+      `${cand.id}::${cand.name}`
+    );
+    if (cand.portraitUrl !== allocated) {
+      cand.portraitUrl = allocated;
+      changed = true;
     }
   }
 

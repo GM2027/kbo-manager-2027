@@ -530,6 +530,20 @@ export function canHoldPlayerMeeting(
       reason: '현재 팀 로스터에서 제외(방출·FA·은퇴)된 선수와는 면담할 수 없습니다.',
     };
   }
+  if (isMilitaryServing(player.militaryStatus)) {
+    return {
+      allowed: false,
+      daysRemaining: 0,
+      reason: '상무·군 복무 중인 선수와는 대면 면담을 진행할 수 없습니다.',
+    };
+  }
+  if (player.overseasTrainingLocation) {
+    return {
+      allowed: false,
+      daysRemaining: 0,
+      reason: `해외연수(${player.overseasTrainingLocation}) 파견 중인 선수와는 복귀 후 면담할 수 있습니다.`,
+    };
+  }
   const score = getPlayerDissatisfaction(player);
   if (score < MEETING_MIN_DISSATISFACTION) {
     return {

@@ -327,27 +327,39 @@ export function runKboAllStarEventInPlace(
   const nanumPower =
     nanumBest12.reduce((s, e) => s + (career.players[e.playerId]?.ability ?? 75), 0) /
     Math.max(1, nanumBest12.length);
-  const dreamScore = Math.max(2, Math.round(3 + (dreamPower - 74) * 0.25 + rng.next() * 7));
+  let dreamScore = Math.max(2, Math.round(3 + (dreamPower - 74) * 0.25 + rng.next() * 7));
   let nanumScore = Math.max(2, Math.round(3 + (nanumPower - 74) * 0.25 + rng.next() * 7));
   if (dreamScore === nanumScore && rng.next() < 0.75) {
-    nanumScore += 1;
+    if (rng.next() < 0.5) {
+      dreamScore += 1;
+    } else {
+      nanumScore += 1;
+    }
   }
   const winnerSide: AllStarSide | '무승부' =
     dreamScore > nanumScore ? '드림' : nanumScore > dreamScore ? '나눔' : '무승부';
 
-  // Pick Mr. All-Star (MVP from winning side's Best 12 batters or top pitcher)
-  const winningRoster = winnerSide === '드림' ? dreamBest12 : nanumBest12;
+  // Pick Mr. All-Star (MVP from winning side's Best 12 batters or top pitcher; both sides on draw)
+  const winningRoster =
+    winnerSide === '드림'
+      ? dreamBest12
+      : winnerSide === '나눔'
+      ? nanumBest12
+      : [...dreamBest12, ...nanumBest12];
   const mvpBatters = winningRoster.filter((e) => career.players[e.playerId]?.role === '타자');
   const mvpEntry =
     mvpBatters.length > 0
       ? mvpBatters[rng.int(0, Math.min(mvpBatters.length - 1, 5))]
       : winningRoster[0];
+  const winningScore = Math.max(dreamScore, nanumScore);
   const mvpHits = rng.int(2, 4);
-  const mvpHr = rng.next() < 0.72 ? rng.int(1, 2) : 0;
-  const mvpRbi = Math.max(mvpHr, rng.int(2, 4));
+  const mvpHr = rng.next() < 0.72 ? Math.min(mvpHits, winningScore, rng.int(1, 2)) : 0;
+  const mvpRbi = Math.min(winningScore, Math.max(mvpHr, rng.int(2, 4)));
   const gameLine =
     career.players[mvpEntry.playerId]?.role === '투수'
-      ? `2이닝 무실점 4탈삼진 (승리투수)`
+      ? winnerSide === '무승부'
+        ? `2이닝 무실점 4탈삼진`
+        : `2이닝 무실점 4탈삼진 (승리투수)`
       : `4타수 ${mvpHits}안타${mvpHr > 0 ? ` ${mvpHr}홈런` : ''} ${mvpRbi}타점`;
 
   const venues = [

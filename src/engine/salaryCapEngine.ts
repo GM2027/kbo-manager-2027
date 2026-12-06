@@ -1,6 +1,7 @@
 import { isMilitaryServing } from './militaryEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { sanitizePlayerCareerStatsInPlace } from '../data/playerMetadata';
+import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { ensureStadiumSystemInPlace } from './stadiumManagementEngine';
 import {
   CareerSave,
@@ -515,18 +516,23 @@ export function migrateAndValidateCareerSave(
       p.contract.years = 1;
       migrated = true;
     }
-    // Enforce invariant: Sangmu military players cannot sit on 1군 active roster
+    // Enforce invariant: Sangmu military players cannot sit on 1군 active roster (must be '대기', not '2군', to prevent dual Futures games)
     if (isMilitaryServing(p.militaryStatus) && p.rosterTier === '1군') {
-      p.rosterTier = '2군';
+      p.rosterTier = '대기';
       p.gameDayActive = false;
       const t = target.teams[p.teamId];
       if (t) {
+        const wasInLineup = t.lineupOrder.includes(p.id);
         t.lineupOrder = t.lineupOrder.filter((id) => id !== p.id);
         t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
         t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
         t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
+        if (t.lineupPositions) delete t.lineupPositions[p.id];
+        if (wasInLineup) {
+          reconcileTeamLineupPositionsInPlace(target, p.teamId);
+        }
       }
-      warnings.push(`상무 복무 중이던 ${p.name} 선수의 1군 등록 상태를 2군(상무)으로 정리했습니다.`);
+      warnings.push(`상무 복무 중이던 ${p.name} 선수의 1군 등록 상태를 대기(상무)로 정리했습니다.`);
       migrated = true;
     }
   }

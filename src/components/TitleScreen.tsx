@@ -631,7 +631,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 rows={7}
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
-                placeholder='{"id": "...", "season": 2026, ...}'
+                placeholder='{"careerId": "...", "season": 2027, ...}'
                 className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-xs font-mono text-slate-900 dark:text-slate-100"
               />
               {importError && (

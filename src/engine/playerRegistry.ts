@@ -284,7 +284,8 @@ export function searchAllLeaguePlayers(
       if ((b.G ?? 0) > 0) {
         const avg = calcAVG(b.H, b.AB);
         const ops = calcOPS(b);
-        statSummary = `${b.G}G .${avg !== null ? Math.round(avg * 1000).toString().padStart(3, '0') : '---'} ${b.HR ?? 0}HR ${b.RBI ?? 0}RBI OPS ${ops !== null ? ops.toFixed(3) : '-'}`;
+        const avgText = avg !== null ? avg.toFixed(3).replace(/^0/, '') : '.---';
+        statSummary = `${b.G}G ${avgText} ${b.HR ?? 0}HR ${b.RBI ?? 0}RBI OPS ${ops !== null ? ops.toFixed(3) : '-'}`;
       }
     } else {
       const pt = p.stats as import('../types/kbo').PitcherStats;

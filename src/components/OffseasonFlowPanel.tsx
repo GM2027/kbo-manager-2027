@@ -51,6 +51,7 @@ import {
   previewContractSalaryCapImpact,
 } from '../engine/salaryCapEngine';
 import { calcAVG, calcERA, computeStandings, formatIP } from '../engine/stats';
+import { formatFoggedRatingRange } from '../engine/scoutingFogEngine';
 import {
   approveAndStartNextSeasonFromOffseason,
   getMyDepartedFaPlayers,
@@ -67,6 +68,7 @@ import type { TransactionsSubTab } from './TransactionsView';
 
 interface OffseasonFlowPanelProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onNavigateTab: (
     tab: 'roster' | 'contracts' | 'draft' | 'finances' | 'analytics',
@@ -77,6 +79,7 @@ interface OffseasonFlowPanelProps {
 
 export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
   career,
+  fogOfWarScouting = false,
   onUpdateCareer,
   onNavigateTab,
   onSelectPlayer,
@@ -696,9 +699,13 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          const { nextCareer, backupSnapshot } = acceptGmJobOffer(career, offer.id);
-                          onUpdateCareer(nextCareer, backupSnapshot);
-                          markAutoSaved(`${KBO_TEAMS[offer.teamId].name} 신임 단장으로 취임했습니다!`);
+                          try {
+                            const { nextCareer, backupSnapshot } = acceptGmJobOffer(career, offer.id);
+                            onUpdateCareer(nextCareer, backupSnapshot);
+                            markAutoSaved(`${KBO_TEAMS[offer.teamId].name} 신임 단장으로 취임했습니다!`);
+                          } catch (err) {
+                            setFeedback(err instanceof Error ? err.message : '구단 이직 처리 중 오류가 발생했습니다.');
+                          }
                         }}
                         className="w-full py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer"
                       >
@@ -929,9 +936,13 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            const { nextCareer, backupSnapshot } = acknowledgeRetirementCeremony(career, c.id, false);
-                            onUpdateCareer(nextCareer, backupSnapshot);
-                            markAutoSaved(`${c.playerName} 공식 은퇴식을 거행했습니다.`);
+                            try {
+                              const { nextCareer, backupSnapshot } = acknowledgeRetirementCeremony(career, c.id, false);
+                              onUpdateCareer(nextCareer, backupSnapshot);
+                              markAutoSaved(`${c.playerName} 공식 은퇴식을 거행했습니다.`);
+                            } catch (err) {
+                              setFeedback(err instanceof Error ? err.message : '은퇴식 처리 불가');
+                            }
                           }}
                           className="px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer"
                         >
@@ -1315,7 +1326,10 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                               {cand.playerName} ({cand.position})
                             </span>
                             <span className="font-mono-stats font-bold text-indigo-600 dark:text-indigo-400">
-                              OVR {cand.ability}
+                              OVR{' '}
+                              {fogOfWarScouting && !isOrig
+                                ? formatFoggedRatingRange(`${career.careerId}:ret:${cand.id}:ovr`, cand.ability, 4)
+                                : cand.ability}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500 mt-0.5">

@@ -1270,7 +1270,34 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
       { name: '체인지업', grade: 75, usagePct: 16 },
     ],
   },
+  // 한화 오웬 화이트 (SSG 미치 화이트와 팀 구분)
+  '한화:화이트': {
+    throws: '우투',
+    avgVelocityKmh: 150.4,
+    maxVelocityKmh: 155.2,
+    command: 76,
+    breakingSharpness: 83,
+    pitches: [
+      { name: '포심', grade: 85, usagePct: 45 },
+      { name: '스위퍼', grade: 84, usagePct: 24 },
+      { name: '커터', grade: 81, usagePct: 18 },
+      { name: '체인지업', grade: 78, usagePct: 13 },
+    ],
+  },
   // SSG 랜더스
+  'SSG:화이트': {
+    throws: '우투',
+    avgVelocityKmh: 151.2,
+    maxVelocityKmh: 156.5,
+    command: 80,
+    breakingSharpness: 85,
+    pitches: [
+      { name: '포심', grade: 88, usagePct: 44 },
+      { name: '커브', grade: 86, usagePct: 22 },
+      { name: '커터', grade: 84, usagePct: 20 },
+      { name: '스위퍼', grade: 82, usagePct: 14 },
+    ],
+  },
   화이트: {
     throws: '우투',
     avgVelocityKmh: 151.2,
@@ -2078,3 +2105,36 @@ export const REAL_KBO_PLAYER_TOOL_OVERRIDES: Record<string, RealKboPlayerToolOve
     outfieldError: 79,
   },
 };
+
+const EXPLICIT_2027_ROOKIE_PITCHER_PROFILES = new Set(['하현승']);
+
+/**
+ * 투수의 실존 KBO 구종/구속 프로필을 안전하게 조회합니다.
+ * - 가상 선수 및 2027 신인 동명이인(예: 두산 이승민·정현우, 키움 김민준)의 1군 스타 프로필 오매칭 차단
+ * - 팀 구분 키(`${teamId}:${name}`) 우선 조회 (한화 오웬 화이트 vs SSG 미치 화이트)
+ * - 투구 손(좌/우투) 명백 불일치 시 매칭 거부
+ */
+export function lookupRealKboPitcherProfile(player: {
+  id?: string;
+  name: string;
+  teamId?: string;
+  originType?: string;
+  throws?: 'R' | 'L' | null;
+  acquisitionInfo?: { draftYear?: number };
+}): RealPitcherTrackManProfile | undefined {
+  if (player.originType === 'virtual') return undefined;
+  const is2027Rookie =
+    Boolean(player.id && player.id.startsWith('D2027-')) ||
+    player.acquisitionInfo?.draftYear === 2027;
+  if (is2027Rookie && !EXPLICIT_2027_ROOKIE_PITCHER_PROFILES.has(player.name)) {
+    return undefined;
+  }
+  const teamQualified = player.teamId
+    ? REAL_KBO_PITCHER_PROFILES[`${player.teamId}:${player.name}`]
+    : undefined;
+  const prof = teamQualified ?? REAL_KBO_PITCHER_PROFILES[player.name];
+  if (!prof) return undefined;
+  if (player.throws === 'R' && prof.throws === '좌투') return undefined;
+  if (player.throws === 'L' && prof.throws !== '좌투') return undefined;
+  return prof;
+}

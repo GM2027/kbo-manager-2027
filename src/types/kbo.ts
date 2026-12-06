@@ -814,6 +814,8 @@ export interface OotpPlayerRatings {
   growthHistory?: OotpGrowthHistoryEntry[];
   /** 사용자가 에디터에서 세부 능력치를 직접 수정한 경우 자동 재클램핑/오버라이드 방지 */
   userEdited?: boolean;
+  /** 레거시 불펜 체력 상한 보정 1회 적용 완료 여부 (이후 체력 훈련/성장 보존) */
+  bullpenStaminaCapApplied?: boolean;
 }
 
 export type PlayerGrowthCurveProfile = '조기개화' | '표준' | '대기만성' | '철강왕';

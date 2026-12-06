@@ -19,6 +19,7 @@ import { TeamLogo } from './TeamLogo';
 
 interface OnboardingFlowProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onOpenSectionTab: (tab: 'contracts' | 'roster') => void;
 }
@@ -34,6 +35,7 @@ const FLOW_STEPS: { phase: GamePhase; label: string }[] = [
 
 export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   career,
+  fogOfWarScouting = false,
   onUpdateCareer,
   onOpenSectionTab,
 }) => {
@@ -591,6 +593,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               </div>
               <DraftBoardPanel
                 career={career}
+                fogOfWarScouting={fogOfWarScouting}
                 onUpdateCareer={onUpdateCareer}
                 onCompletedAction={
                   <button

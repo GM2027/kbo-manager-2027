@@ -918,8 +918,7 @@ export function simulateInningByInningPitchingBox(params: {
 
   const totalHalfInnings = Math.max(
     1,
-    Math.ceil(totalOutsNeeded / 3),
-    oppInningRuns.length
+    Math.ceil(totalOutsNeeded / 3)
   );
   const hookProfile = getManagerPitchingHookProfile(career, teamId);
 
@@ -1417,8 +1416,8 @@ export function simulateInningByInningPitchingBox(params: {
     if (stLine.outs >= 21 && stLine.ER <= 3) stLine.QSP = 1;
     if (lines.length === 1 && stLine.outs >= totalOutsNeeded) {
       stLine.CG = 1;
-      if (stLine.R === 0) stLine.SHO = 1;
-      if (stLine.H === 0 && stLine.outs >= 27) {
+      if (teamWon && stLine.R === 0) stLine.SHO = 1;
+      if (teamWon && stLine.H === 0 && stLine.outs >= 27) {
         stLine.NH = 1;
         if (stLine.BB === 0 && stLine.R === 0) {
           stLine.PG = 1;
@@ -1432,13 +1431,19 @@ export function simulateInningByInningPitchingBox(params: {
     teamInningRuns.reduce((a, b) => a + (b ?? 0), 0) -
     oppInningRuns.reduce((a, b) => a + (b ?? 0), 0);
 
+  // 홈팀 끝내기 승리 시 마지막 이닝 초를 마친 투수의 exitedLead를 최종 리드(finalMargin)로 반영
+  if (isHomeSide && segments.length > 0) {
+    segments[segments.length - 1].exitedLead = finalMargin;
+  }
+
   if (teamWon) {
     // Check if starter qualifies for win (5+ IP and team held lead upon exit without losing it)
     const stSeg = segments[0];
     let leadLostAfterStarter = false;
     const stLastInn = stSeg.pitchedInnings[stSeg.pitchedInnings.length - 1] ?? 0;
     const startCheckIdx = Math.max(0, stLastInn - 1);
-    for (let i = startCheckIdx; i < totalHalfInnings; i++) {
+    const loopStartIdx = isHomeSide ? startCheckIdx : startCheckIdx + 1;
+    for (let i = loopStartIdx; i < totalHalfInnings; i++) {
       if (isHomeSide && i > startCheckIdx && teamCumBefore(i) - oppCumBefore(i + 1) <= 0) {
         leadLostAfterStarter = true;
         break;
@@ -1484,7 +1489,9 @@ export function simulateInningByInningPitchingBox(params: {
       const qualifiesForSave =
         lastLine.W === 0 &&
         lastSeg.finishedGame &&
-        ((lastSeg.enteredLead >= 1 && lastSeg.enteredLead <= 3 && lastLine.outs >= 1) ||
+        !lastSeg.blewSave &&
+        lastSeg.enteredLead >= 1 &&
+        ((lastSeg.enteredLead <= 3 && lastLine.outs >= 1) ||
           lastLine.outs >= 9);
       if (qualifiesForSave) {
         lastLine.SV = 1;

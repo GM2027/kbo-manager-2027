@@ -1351,7 +1351,7 @@ export function createPreservedHanwhaCareer(): CareerSave {
       champion: null,
     },
     awardsHistory: [],
-    championHistory: HISTORICAL_BASELINE_CHAMPIONS.map((c) => ({ ...c })),
+    championHistory: HISTORICAL_BASELINE_CHAMPIONS.filter((c) => c.season < 2026).map((c) => ({ ...c })),
     virtualForeignMarket: generateVirtualForeignMarket(2026, 46030),
     lastSeriesReport: {
       id: 'report-r7-r9',

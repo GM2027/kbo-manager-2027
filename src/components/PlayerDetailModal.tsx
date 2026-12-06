@@ -1789,7 +1789,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   <div className="text-[10px] text-slate-500">
                     경쟁균형세 예외 선수: {fran.isSalaryCapException ? '지정됨 (50% 제외)' : '미지정'} · 프랜차이즈 등급과 별도 관리
                   </div>
-                  {detailVal.homeClubSymbolicPremium > 0 && (
+                  {!scoutView.isFogged && detailVal.homeClubSymbolicPremium > 0 && (
                     <div className="text-[11px] font-mono-stats text-amber-700 dark:text-amber-300">
                       원소속 상징성 프리미엄 +{detailVal.homeClubSymbolicPremium}pt
                       {detailVal.tradeRequestRelief > 0
@@ -1797,7 +1797,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                         : ''}
                     </div>
                   )}
-                  {detailVal.lowValueReasons.length > 0 && (
+                  {!scoutView.isFogged && detailVal.lowValueReasons.length > 0 && (
                     <div className="text-[10px] text-rose-600 dark:text-rose-400 space-y-0.5">
                       {detailVal.lowValueReasons.slice(0, 3).map((r, idx) => (
                         <div key={idx}>· {r}</div>

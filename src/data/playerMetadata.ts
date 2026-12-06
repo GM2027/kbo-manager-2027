@@ -179,12 +179,14 @@ export const REAL_FOREIGN_PREVIOUS_CLUBS: Record<string, string> = {
   // 한화
   '윌켈 에르난데스': 'AAA 톨레도 머드헨스 (디트로이트 산하)',
   '오웬 화이트': 'MLB 텍사스 레인저스 · AAA 라운드록 익스프레스',
+  '한화:화이트': 'MLB 텍사스 레인저스 · AAA 라운드록 익스프레스',
   페라자: 'AAA 아이오와 컵스 (시카고 컵스 산하)',
   '요나단 페라자': 'AAA 아이오와 컵스 (시카고 컵스 산하)',
   왕옌청: 'NPB 도호쿠 라쿠텐 골든이글스 (2군)',
   '트로이 왓슨': 'AAA 버팔로 바이슨스 (토론토 산하)',
   // SSG
   '미치 화이트': 'MLB 밀워키 브루어스 · AAA 내슈빌 사운즈',
+  'SSG:화이트': 'MLB 밀워키 브루어스 · AAA 내슈빌 사운즈',
   화이트: 'MLB 밀워키 브루어스 · AAA 내슈빌 사운즈',
   '앤서니 베니지아노': 'MLB 마이애미 말린스 · AAA 잭슨빌 점보슈림프',
   베니지아노: 'MLB 마이애미 말린스 · AAA 잭슨빌 점보슈림프',
@@ -815,9 +817,11 @@ export function sanitizePlayerAgeAndServiceYearsInPlace(
       (typeof p.birthYear === 'number'
         ? realDraft.draftYear >= p.birthYear + 17 && realDraft.draftYear <= p.birthYear + 26
         : Math.abs(currentSeason - realDraft.draftYear - Math.max(0, p.age - 19)) <= 6);
+    const hasVerifiedV18Draft = Boolean(p.v18SourceId && p.acquisitionInfo?.draftYear);
     if (
       realDraft &&
       isRealDraftAgeCompatible &&
+      !hasVerifiedV18Draft &&
       (!p.acquisitionInfo || p.acquisitionInfo.draftYear !== realDraft.draftYear)
     ) {
       if (!p.rookieInfo) {
@@ -962,7 +966,16 @@ export function buildPlayerAcquisitionInfo(player: Player): PlayerAcquisitionInf
     };
   }
   const realInfo = REAL_PLAYER_DRAFT_INFO[player.name];
-  if (realInfo) return { ...realInfo };
+  if (realInfo) {
+    const draftYr = realInfo.draftYear;
+    const isAgeCompatible =
+      typeof draftYr !== 'number'
+        ? true
+        : typeof player.birthYear === 'number'
+          ? draftYr >= player.birthYear + 17 && draftYr <= player.birthYear + 26
+          : Math.abs(2026 - draftYr - Math.max(0, player.age - 19)) <= 6;
+    if (isAgeCompatible) return { ...realInfo };
+  }
 
   // Deterministic realistic draft metadata for remaining domestic players
   const h = simpleHash(`${player.teamId}-${player.name}`);
@@ -1544,6 +1557,7 @@ export function ensurePlayerRichMetadata(player: Player): void {
   }
   if ((player.category === '외국인' || player.category === '아시아쿼터') && !player.previousLeagueClub) {
     player.previousLeagueClub =
+      REAL_FOREIGN_PREVIOUS_CLUBS[`${player.teamId}:${player.name}`] ??
       REAL_FOREIGN_PREVIOUS_CLUBS[player.name] ??
       (player.category === '아시아쿼터'
         ? player.nationality === '호주'
@@ -4501,8 +4515,10 @@ export function applyRealPlayerMetadataAndNumbers(
       Boolean(p.rookieInfo) ||
       p.rosterTier === '육성';
     const realAge = REAL_KBO_PLAYER_AGES[p.teamId]?.[p.name];
+    const hasVerifiedAge = Boolean(p.birthDate || p.v18SourceId);
     const isHomonymAgeMismatch =
-      realAge !== undefined && (isYoungDraftOrDevRookie || Math.abs((p.age ?? realAge) - realAge) >= 6);
+      realAge !== undefined &&
+      (isYoungDraftOrDevRookie || (hasVerifiedAge && Math.abs((p.age ?? realAge) - realAge) >= 6));
     if (
       realAge !== undefined &&
       !isHomonymAgeMismatch &&
@@ -4511,7 +4527,7 @@ export function applyRealPlayerMetadataAndNumbers(
       if (!p.birthDate) {
         p.age = realAge;
       }
-      if (p.category === '국내') {
+      if (p.category === '국내' && !p.v18SourceId) {
         const realSy = REAL_KBO_2026_SERVICE_YEARS[p.name];
         if (realSy !== undefined) {
           p.serviceYears = realSy;
@@ -4556,37 +4572,31 @@ export function applyRealPlayerMetadataAndNumbers(
           }
         }
       } else {
-        const alreadySyncedOverride =
-          p.contract.years === contractOverride.years &&
-          p.contract.yearsRemaining === contractOverride.yearsRemaining &&
-          typeof p.contract.startSeason === 'number' &&
-          typeof p.contract.endSeason === 'number' &&
-          p.contract.endSeason - p.contract.startSeason + 1 === contractOverride.years;
-        const currentSeasonBase =
-          typeof p.contract.startSeason === 'number' && p.contract.startSeason >= 2026
-            ? p.contract.startSeason
-            : 2026;
-        const computedEndSeason = alreadySyncedOverride
-          ? p.contract.endSeason!
-          : currentSeasonBase + contractOverride.yearsRemaining - 1;
-        const computedStartSeason = alreadySyncedOverride
-          ? p.contract.startSeason!
-          : computedEndSeason - contractOverride.years + 1;
-        p.contract = {
-          ...p.contract,
-          status: '확정',
-          currency: contractOverride.currency,
-          years: contractOverride.years,
-          yearsRemaining: contractOverride.yearsRemaining,
-          startSeason: computedStartSeason,
-          endSeason: computedEndSeason,
-          annualSalary: contractOverride.annualSalary,
-          signingBonus: contractOverride.signingBonus,
-          totalValue: contractOverride.totalValue,
-          note: contractOverride.note,
-          optionType: contractOverride.optionType ?? p.contract.optionType,
-          optionYearSalary: contractOverride.optionYearSalary ?? p.contract.optionYearSalary,
-        };
+        const isV18OneYearForeign =
+          Boolean(p.v18SourceId) &&
+          p.category !== '국내' &&
+          contractOverride.years <= 1 &&
+          (p.contract.totalValue ?? 0) > 0;
+        const overrideEndSeason = 2026 + contractOverride.yearsRemaining - 1;
+        const overrideStartSeason = overrideEndSeason - contractOverride.years + 1;
+        const effectiveRemaining = overrideEndSeason - targetSeason + 1;
+        if (!isV18OneYearForeign && effectiveRemaining > 0) {
+          p.contract = {
+            ...p.contract,
+            status: '확정',
+            currency: contractOverride.currency,
+            years: contractOverride.years,
+            yearsRemaining: effectiveRemaining,
+            startSeason: overrideStartSeason,
+            endSeason: overrideEndSeason,
+            annualSalary: contractOverride.annualSalary,
+            signingBonus: contractOverride.signingBonus,
+            totalValue: contractOverride.totalValue,
+            note: contractOverride.note,
+            optionType: contractOverride.optionType ?? p.contract.optionType,
+            optionYearSalary: contractOverride.optionYearSalary ?? p.contract.optionYearSalary,
+          };
+        }
       }
     } else if (
       p.contract.annualSalary === 0 &&
@@ -4648,7 +4658,7 @@ export function applyRealPlayerMetadataAndNumbers(
 
   // 2.5) 전 구단 국내 선수 나이·입단연도·1군 등록일수(145일=1시즌) 정합성 최종 검증
   if (!options.preserveExistingContractsAndAges) {
-    sanitizePlayerAgeAndServiceYearsInPlace(players);
+    sanitizePlayerAgeAndServiceYearsInPlace(players, targetSeason);
   }
 
   // 3) Assign unique uniform numbers per team (preferring verified 2026 KBO official numbers, avoiding retired numbers)
@@ -4660,7 +4670,7 @@ export function applyRealPlayerMetadataAndNumbers(
   }
 
   // 5) 최종 일괄 정합성 보정 (나이·입단연도·연차·1군 등록일수 100% 일치 보장)
-  sanitizePlayerAgeAndServiceYearsInPlace(players);
+  sanitizePlayerAgeAndServiceYearsInPlace(players, targetSeason);
 }
 
 /**
@@ -4797,7 +4807,12 @@ export function reassignVerifiedUniformNumbersInPlace(
         }
       }
       if (pick === undefined && !retired.has(0) && !assigned.has(0)) pick = 0;
-      p.uniformNumber = pick ?? 99;
+      if (pick === undefined) {
+        let extra = 100;
+        while (assigned.has(extra) || retired.has(extra)) extra++;
+        pick = extra;
+      }
+      p.uniformNumber = pick;
       assigned.add(p.uniformNumber);
       lockedIds.add(p.id);
     }

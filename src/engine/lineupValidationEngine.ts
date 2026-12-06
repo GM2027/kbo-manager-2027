@@ -57,9 +57,17 @@ function isTwoWayHitterEligible(p: Player): boolean {
   return p.role === '타자' || (Boolean(p.isTwoWay) && p.twoWayMode !== 'MANUAL');
 }
 
-function getEffectiveHitterPrimaryPosition(p: Player): Position {
+export function getEffectiveHitterPrimaryPosition(p: Player): Position {
   if (p.role === '타자') return p.position;
-  return p.twoWaySecondaryPosition ?? 'RF';
+  if (
+    p.twoWaySecondaryPosition &&
+    p.twoWaySecondaryPosition !== 'SP' &&
+    p.twoWaySecondaryPosition !== 'RP' &&
+    p.twoWaySecondaryPosition !== 'CL'
+  ) {
+    return p.twoWaySecondaryPosition;
+  }
+  return 'RF';
 }
 
 function isLineupEligibleBatter(career: CareerSave, p: Player | undefined, teamId: TeamId): p is Player {
@@ -253,6 +261,7 @@ export function solveUniqueLineupPositions(
 
   const scoreMatrix: number[][] = targetPlayers.map((p, pIdx) => {
     const curPos = currentPosMap[p.id];
+    const effPos = getEffectiveHitterPrimaryPosition(p);
     return allPositions.map((pos, posIdx) => {
       if (lockedIdx >= 0) {
         if (pIdx === lockedIdx && posIdx !== lockedPosIdx) return -1e7;
@@ -261,13 +270,13 @@ export function solveUniqueLineupPositions(
       if (pos === 'DH') {
         const isCurrentBonus = curPos === 'DH' ? 14 : 0;
         const dhAffinity =
-          p.position === 'DH'
+          effPos === 'DH'
             ? 26
-            : p.position === '1B'
+            : effPos === '1B'
             ? 14
-            : p.position === 'LF' || p.position === 'RF' || p.position === '3B'
+            : effPos === 'LF' || effPos === 'RF' || effPos === '3B'
             ? 8
-            : p.position === 'C'
+            : effPos === 'C'
             ? 2
             : 0;
         return 62 + isCurrentBonus + dhAffinity;
@@ -275,12 +284,12 @@ export function solveUniqueLineupPositions(
 
       const prof = getPositionProficiency(p, pos);
       const eff = computeEffectiveFieldingAtPosition(p, pos);
-      const isPrimary = p.position === pos;
+      const isPrimary = effPos === pos;
       const isSecondary = !isPrimary && (p.secondaryPositions?.includes(pos) || prof >= 60);
       const isCurrentBonus = curPos === pos ? 16 : 0;
       const catcherPenalty = pos === 'C' && prof < 45 ? -260 : 0;
-      // 주전 포수(position === 'C')는 포수 자리 최우선 배정, 1루 등 타 야수 수비 강제 전환 억제
-      const primaryCatcherAnchor = p.position === 'C' ? (pos === 'C' ? 14 : -42) : 0;
+      // 주전 포수(effPos === 'C')는 포수 자리 최우선 배정, 1루 등 타 야수 수비 강제 전환 억제
+      const primaryCatcherAnchor = effPos === 'C' ? (pos === 'C' ? 14 : -42) : 0;
       const ssPenalty = pos === 'SS' && prof < 45 ? -75 : 0;
       const primaryBonus = isPrimary ? 34 : 0;
       const secondaryBonus = isSecondary ? 16 : 0;
@@ -422,19 +431,20 @@ export function reconcileTeamLineupPositionsInPlace(
 
   while (validStarters.length < 9 && benchEligible.length > 0) {
     const occupiedNow = new Set<Position>(
-      validStarters.map((p) => (ts.lineupPositions?.[p.id] ?? p.position) as Position)
+      validStarters.map((p) => (ts.lineupPositions?.[p.id] ?? getEffectiveHitterPrimaryPosition(p)) as Position)
     );
     const missingNow = ALL_FIELD_POSITIONS.filter((pos) => !occupiedNow.has(pos));
     let pickIdx = 0;
     if (missingNow.length > 0) {
       // Prioritize a missing catcher first, then any natural fit for a missing field slot
       const needC = missingNow.includes('C');
-      const idx = benchEligible.findIndex((b) =>
-        needC
-          ? b.position === 'C' || getPositionProficiency(b, 'C') >= 60
-          : missingNow.includes(b.position) ||
-            missingNow.some((mp) => getPositionProficiency(b, mp) >= 65)
-      );
+      const idx = benchEligible.findIndex((b) => {
+        const bEffPos = getEffectiveHitterPrimaryPosition(b);
+        return needC
+          ? bEffPos === 'C' || getPositionProficiency(b, 'C') >= 60
+          : missingNow.includes(bEffPos) ||
+              missingNow.some((mp) => getPositionProficiency(b, mp) >= 65);
+      });
       if (idx >= 0) pickIdx = idx;
     }
     const chosen = benchEligible.splice(pickIdx, 1)[0];

@@ -323,7 +323,7 @@ export function computeLeaderboards(
 
   for (const p of players) {
     const teamGames = Math.max(1, gamesByTeam.get(p.teamId) ?? career.gamesPlayed);
-    const minPA = Math.ceil(teamGames * 3.1);
+    const minPA = Math.max(1, Math.floor(teamGames * 3.1));
     const minOuts = teamGames * 3; // 1 IP per game
 
     if (isBatterCat && (p.role === '타자' || (p.isTwoWay && getPlayerSeasonBatterStats(p) !== null))) {

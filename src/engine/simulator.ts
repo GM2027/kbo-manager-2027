@@ -152,6 +152,8 @@ import {
   emptyBatterStats,
   emptyPitcherStats,
   formatIP,
+  getPlayerSeasonBatterStats,
+  getPlayerSeasonPitcherStats,
   isTwoWayAutoDual,
 } from './stats';
 
@@ -472,24 +474,31 @@ export function computePlayerGameDayPerformanceDelta(
   // 1. 컨디션 영향 (일시적 슬럼프·상승세가 본래 능력치를 과도하게 역전시키지 않도록 완만 적용)
   const formDelta = player.form * 0.28;
 
-  // 2. 최근/시즌 경기력 모멘텀 (표본 충분 시 제한 반영 · 악순환 피드백 방지)
+  // 2. 최근/시즌 경기력 모멘텀 (표본 충분 시 제한 반영 · 악순환 피드백 방지 · 투타겸업 양면 지원)
   let recentPerfDelta = 0;
-  if (player.role === '타자') {
-    const bs = player.stats as BatterStats;
+  let perfSamples = 0;
+  if (player.role === '타자' || player.isTwoWay) {
+    const bs = getPlayerSeasonBatterStats(player);
     if (bs && (bs.PA ?? 0) >= 45) {
       const ops = calcOPS(bs);
       if (ops !== null && Number.isFinite(ops)) {
-        recentPerfDelta = Math.max(-0.55, Math.min(0.55, (ops - 0.755) * 3.0));
+        recentPerfDelta += Math.max(-0.55, Math.min(0.55, (ops - 0.755) * 3.0));
+        perfSamples += 1;
       }
     }
-  } else if (player.role === '투수') {
-    const ps = player.stats as PitcherStats;
+  }
+  if (player.role === '투수' || player.isTwoWay) {
+    const ps = getPlayerSeasonPitcherStats(player);
     if (ps && (ps.outs ?? 0) >= 30) {
       const era = calcERA(ps.ER, ps.outs);
       if (era !== null && Number.isFinite(era)) {
-        recentPerfDelta = Math.max(-0.55, Math.min(0.55, (4.35 - era) * 0.28));
+        recentPerfDelta += Math.max(-0.55, Math.min(0.55, (4.35 - era) * 0.28));
+        perfSamples += 1;
       }
     }
+  }
+  if (perfSamples > 1) {
+    recentPerfDelta /= perfSamples;
   }
 
   // 3. 시즌 흐름 (전반기 <= 72G, 후반기 > 72G)
@@ -543,7 +552,7 @@ export function adjustAiLineupsAndRotationByFormInPlace(
       const arc = p.seasonArc && p.seasonArc.season === career.season
         ? (round <= 72 ? p.seasonArc.firstHalfDelta : p.seasonArc.secondHalfDelta)
         : 0;
-      const bs = p.stats as BatterStats;
+      const bs = getPlayerSeasonBatterStats(p);
       const ops = bs && (bs.PA ?? 0) >= 45 ? calcOPS(bs) : null;
       const opsBonus = ops !== null && Number.isFinite(ops) ? Math.max(-3, Math.min(3.5, (ops - 0.74) * 14)) : 0;
       return p.ability + p.form * 1.0 + opsBonus * 0.65 + arc * 0.35 - Math.max(0, p.fatigue - 62) * 0.10;
@@ -3373,12 +3382,13 @@ function simulateRegularGames(
   for (const p of myFirstTeamPlayers) {
     if (p.contract.incentiveBonusBillion && !p.contract.incentivePaid) {
       let achieved = false;
-      if (p.role === '타자') {
-        const b = p.stats as BatterStats;
-        if ((b.HR ?? 0) >= 20 || (b.RBI ?? 0) >= 80 || (b.H ?? 0) >= 120) achieved = true;
-      } else {
-        const ps = p.stats as PitcherStats;
-        if ((ps.W ?? 0) >= 10 || (ps.SV ?? 0) + (ps.HLD ?? 0) >= 15 || (ps.outs ?? 0) >= 450) achieved = true;
+      if (p.role === '타자' || p.isTwoWay) {
+        const b = getPlayerSeasonBatterStats(p);
+        if (b && ((b.HR ?? 0) >= 20 || (b.RBI ?? 0) >= 80 || (b.H ?? 0) >= 120)) achieved = true;
+      }
+      if (!achieved && (p.role === '투수' || p.isTwoWay)) {
+        const ps = getPlayerSeasonPitcherStats(p);
+        if (ps && ((ps.W ?? 0) >= 10 || (ps.SV ?? 0) + (ps.HLD ?? 0) >= 15 || (ps.outs ?? 0) >= 450)) achieved = true;
       }
       if (achieved) {
         p.contract.incentivePaid = true;
@@ -4041,8 +4051,21 @@ export function simulateNextPostseasonGame(
         }
       }
 
-      const bestBat = [...batScore.entries()].sort((a, b) => b[1].score - a[1].score)[0];
-      const bestPit = [...pitScore.entries()].sort((a, b) => b[1].score - a[1].score)[0];
+      const allKsCandidateIds = new Set<string>([...batScore.keys(), ...pitScore.keys()]);
+      const combinedCandidates = [...allKsCandidateIds]
+        .map((pid) => {
+          const b = batScore.get(pid);
+          const pt = pitScore.get(pid);
+          return {
+            playerId: pid,
+            name: b?.name ?? pt?.name ?? `${KBO_TEAMS[winner].shortName} 주장`,
+            bat: b,
+            pit: pt,
+            score: (b?.score ?? 0) + (pt?.score ?? 0),
+          };
+        })
+        .sort((a, b) => b.score - a.score);
+      const bestCombined = combinedCandidates[0];
 
       let ksMvp = {
         category: '한국시리즈 MVP',
@@ -4052,27 +4075,39 @@ export function simulateNextPostseasonGame(
         statSummary: '한국시리즈 우승 주역',
         votes: 76,
       };
-      if (bestBat && (!bestPit || bestBat[1].score >= bestPit[1].score)) {
-        const b = bestBat[1];
-        const avg = b.AB > 0 ? (b.H / b.AB).toFixed(3).replace(/^0/, '') : '.000';
-        ksMvp = {
-          category: '한국시리즈 MVP',
-          playerId: bestBat[0],
-          playerName: b.name,
-          teamId: winner,
-          statSummary: `KS 타율 ${avg} (${b.H}/${b.AB}) · ${b.HR}홈런 ${b.RBI}타점`,
-          votes: 79,
-        };
-      } else if (bestPit) {
-        const pt = bestPit[1];
-        ksMvp = {
-          category: '한국시리즈 MVP',
-          playerId: bestPit[0],
-          playerName: pt.name,
-          teamId: winner,
-          statSummary: `KS ${pt.W}승${pt.SV > 0 ? ` ${pt.SV}세이브` : ''} · ${formatIP(pt.outs)}이닝 ${pt.ER}자책 ${pt.SO}K`,
-          votes: 81,
-        };
+      if (bestCombined) {
+        const b = bestCombined.bat;
+        const pt = bestCombined.pit;
+        if (b && pt) {
+          const avg = b.AB > 0 ? (b.H / b.AB).toFixed(3).replace(/^0/, '') : '.000';
+          ksMvp = {
+            category: '한국시리즈 MVP',
+            playerId: bestCombined.playerId,
+            playerName: bestCombined.name,
+            teamId: winner,
+            statSummary: `KS [투] ${pt.W}승${pt.SV > 0 ? ` ${pt.SV}세이브` : ''} ${formatIP(pt.outs)}이닝 ${pt.ER}자책 ${pt.SO}K / [타] 타율 ${avg} (${b.H}/${b.AB}) ${b.HR}홈런 ${b.RBI}타점`,
+            votes: 84,
+          };
+        } else if (b) {
+          const avg = b.AB > 0 ? (b.H / b.AB).toFixed(3).replace(/^0/, '') : '.000';
+          ksMvp = {
+            category: '한국시리즈 MVP',
+            playerId: bestCombined.playerId,
+            playerName: b.name,
+            teamId: winner,
+            statSummary: `KS 타율 ${avg} (${b.H}/${b.AB}) · ${b.HR}홈런 ${b.RBI}타점`,
+            votes: 79,
+          };
+        } else if (pt) {
+          ksMvp = {
+            category: '한국시리즈 MVP',
+            playerId: bestCombined.playerId,
+            playerName: pt.name,
+            teamId: winner,
+            statSummary: `KS ${pt.W}승${pt.SV > 0 ? ` ${pt.SV}세이브` : ''} · ${formatIP(pt.outs)}이닝 ${pt.ER}자책 ${pt.SO}K`,
+            votes: 81,
+          };
+        }
       }
 
       ps.ksMvp = ksMvp;

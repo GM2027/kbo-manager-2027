@@ -16,7 +16,10 @@ import {
   startSecondaryDraft,
   toggleSecondaryDraftProtection,
 } from '../engine/secondaryDraftEngine';
-import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
+import {
+  formatFoggedRatingRange,
+  getScoutedRatingDisplay,
+} from '../engine/scoutingFogEngine';
 import { CareerSave, PlayerRole } from '../types/kbo';
 import { TeamLogo } from './TeamLogo';
 
@@ -38,9 +41,12 @@ export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
   const [roleFilter, setRoleFilter] = useState<'전체' | PlayerRole>('전체');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const isHeld = isSecondaryDraftSeason(getSecondaryDraftReferenceSeason(career));
+  const refSeason = getSecondaryDraftReferenceSeason(career);
+  const isHeld = isSecondaryDraftSeason(refSeason);
   const sd =
-    career.secondaryDraft && career.secondaryDraft.season === career.season
+    career.secondaryDraft &&
+    (career.secondaryDraft.season === refSeason ||
+      career.secondaryDraft.season === career.season)
       ? career.secondaryDraft
       : null;
 
@@ -187,8 +193,15 @@ export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onUpdateCareer(applyAutoRecommendedProtection(career));
-                  setNotice({ type: 'ok', text: 'AI 추천 35인 보호명단으로 재정렬했습니다.' });
+                  try {
+                    onUpdateCareer(applyAutoRecommendedProtection(career));
+                    setNotice({ type: 'ok', text: 'AI 추천 35인 보호명단으로 재정렬했습니다.' });
+                  } catch (err) {
+                    setNotice({
+                      type: 'err',
+                      text: err instanceof Error ? err.message : '자동 추천 적용 오류',
+                    });
+                  }
                 }}
                 className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold cursor-pointer"
               >
@@ -295,9 +308,16 @@ export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const { nextCareer, backupSnapshot } = autoCompleteSecondaryDraft(career);
-                  onUpdateCareer(nextCareer, backupSnapshot);
-                  setNotice({ type: 'ok', text: '남은 2차 드래프트 라운드를 일괄 완료했습니다.' });
+                  try {
+                    const { nextCareer, backupSnapshot } = autoCompleteSecondaryDraft(career);
+                    onUpdateCareer(nextCareer, backupSnapshot);
+                    setNotice({ type: 'ok', text: '남은 2차 드래프트 라운드를 일괄 완료했습니다.' });
+                  } catch (err) {
+                    setNotice({
+                      type: 'err',
+                      text: err instanceof Error ? err.message : '자동 완료 오류',
+                    });
+                  }
                 }}
                 className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-900 text-white font-bold cursor-pointer"
               >
@@ -436,7 +456,18 @@ export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
                       {pk.fromTeamId ? KBO_TEAMS[pk.fromTeamId].shortName : ''})
                     </span>
                     <span className="font-mono-stats text-slate-500 shrink-0">
-                      {pk.ability}/{pk.potential} · {pk.transferFeeBillion}억
+                      {(() => {
+                        if (!fogOfWarScouting || involvesMe) {
+                          return `${pk.ability}/${pk.potential}`;
+                        }
+                        const pickedPl = pk.playerId ? career.players[pk.playerId] : undefined;
+                        if (pickedPl) {
+                          const sv = getScoutedRatingDisplay(career, pickedPl, true);
+                          return `${sv.ovrText}/${sv.potText}`;
+                        }
+                        return `${formatFoggedRatingRange(`${career.careerId}:sd:${pk.overall}:ovr`, pk.ability ?? 60, 4)}/${formatFoggedRatingRange(`${career.careerId}:sd:${pk.overall}:pot`, pk.potential ?? 65, 5)}`;
+                      })()}{' '}
+                      · {pk.transferFeeBillion}억
                     </span>
                   </div>
                 );

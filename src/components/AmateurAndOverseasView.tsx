@@ -35,6 +35,7 @@ import {
   resolveLastRealOverseasClubAndLeague,
 } from '../engine/overseasProgressionEngine';
 import { getCurrentCareerDate } from '../engine/salaryCapEngine';
+import { formatFoggedRatingRange } from '../engine/scoutingFogEngine';
 import {
   AmateurProspect,
   CareerSave,
@@ -44,6 +45,7 @@ import { MlbTeamLogo } from './MlbTeamLogo';
 
 interface AmateurAndOverseasViewProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   initialSubTab?: AmateurSubTab;
   initialSelectedOverseasId?: string | null;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
@@ -92,6 +94,7 @@ const EVENT_TYPE_TONE: Record<string, string> = {
 
 export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
   career,
+  fogOfWarScouting = false,
   initialSubTab = 'prospects',
   initialSelectedOverseasId = null,
   onUpdateCareer,
@@ -388,8 +391,19 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                         </span>
                       </div>
                       <div className="text-[11px] font-mono-stats text-slate-600 dark:text-slate-300 mt-1">
-                        예상 #{hsFull?.projectedDraftRank ?? 1} · 능력 {hsTop.ability}/잠재 {hsTop.potential}
-                        {hsFull?.fastballKmh ? ` · 최고 ${hsFull.fastballKmh.toFixed(1)}km/h` : ''}
+                        예상 #{hsFull?.projectedDraftRank ?? 1} · 능력{' '}
+                        {fogOfWarScouting
+                          ? formatFoggedRatingRange(`${career.careerId}:am:${hsTop.permanentId}:ovr`, hsTop.ability, 4)
+                          : hsTop.ability}
+                        /잠재{' '}
+                        {fogOfWarScouting
+                          ? formatFoggedRatingRange(`${career.careerId}:am:${hsTop.permanentId}:pot`, hsTop.potential, 5)
+                          : hsTop.potential}
+                        {hsFull?.fastballKmh
+                          ? fogOfWarScouting
+                            ? ` · 구속 ${formatFoggedRatingRange(`${career.careerId}:am:${hsTop.permanentId}:fb`, hsFull.fastballKmh, 2, 130, 162)}km/h`
+                            : ` · 최고 ${hsFull.fastballKmh.toFixed(1)}km/h`
+                          : ''}
                       </div>
                     </div>
                   )}
@@ -405,8 +419,19 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                         </span>
                       </div>
                       <div className="text-[11px] font-mono-stats text-slate-600 dark:text-slate-300 mt-1">
-                        예상 #{colFull?.projectedDraftRank ?? '-'} · 능력 {colTop.ability}/잠재 {colTop.potential}
-                        {colFull?.fastballKmh ? ` · 최고 ${colFull.fastballKmh.toFixed(1)}km/h` : ''}
+                        예상 #{colFull?.projectedDraftRank ?? '-'} · 능력{' '}
+                        {fogOfWarScouting
+                          ? formatFoggedRatingRange(`${career.careerId}:am:${colTop.permanentId}:ovr`, colTop.ability, 4)
+                          : colTop.ability}
+                        /잠재{' '}
+                        {fogOfWarScouting
+                          ? formatFoggedRatingRange(`${career.careerId}:am:${colTop.permanentId}:pot`, colTop.potential, 5)
+                          : colTop.potential}
+                        {colFull?.fastballKmh
+                          ? fogOfWarScouting
+                            ? ` · 구속 ${formatFoggedRatingRange(`${career.careerId}:am:${colTop.permanentId}:fb`, colFull.fastballKmh, 2, 130, 162)}km/h`
+                            : ` · 최고 ${colFull.fastballKmh.toFixed(1)}km/h`
+                          : ''}
                       </div>
                     </div>
                   )}
@@ -566,13 +591,25 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                       </td>
                       <td className="py-2 px-2 font-mono-stats font-bold">{p.position}</td>
                       <td className="py-2 px-2 text-right font-mono-stats font-bold">
-                        <span className="text-orange-600 dark:text-orange-400">{p.ability}</span>
+                        <span className="text-orange-600 dark:text-orange-400">
+                          {fogOfWarScouting
+                            ? formatFoggedRatingRange(`${career.careerId}:am:${p.permanentId}:ovr`, p.ability, 4)
+                            : p.ability}
+                        </span>
                         <span className="text-slate-400">/</span>
-                        <span>{p.potential}</span>
+                        <span>
+                          {fogOfWarScouting
+                            ? formatFoggedRatingRange(`${career.careerId}:am:${p.permanentId}:pot`, p.potential, 5)
+                            : p.potential}
+                        </span>
                       </td>
                       <td className="py-2 px-2 text-right font-mono-stats text-slate-600 dark:text-slate-300">
                         {p.role === '투수'
-                          ? `${(p.fastballKmh ?? 144).toFixed(1)}km`
+                          ? fogOfWarScouting
+                            ? `${formatFoggedRatingRange(`${career.careerId}:am:${p.permanentId}:fb`, p.fastballKmh ?? 144, 2, 130, 162)}km`
+                            : `${(p.fastballKmh ?? 144).toFixed(1)}km`
+                          : fogOfWarScouting
+                          ? `파워 ${formatFoggedRatingRange(`${career.careerId}:am:${p.permanentId}:pw`, p.batPowerGrade ?? 65, 5)} / 컨택 ${formatFoggedRatingRange(`${career.careerId}:am:${p.permanentId}:ct`, p.batContactGrade ?? 65, 5)}`
                           : `파워 ${p.batPowerGrade ?? 65} / 컨택 ${p.batContactGrade ?? 65}`}
                       </td>
                       <td className="py-2 px-3 font-mono-stats text-[11px] text-slate-600 dark:text-slate-400">
@@ -665,7 +702,10 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                                 </span>
                               </span>
                               <span className="font-mono-stats text-slate-500 dark:text-slate-400">
-                                OVR {sp.ability}/{sp.potential}
+                                OVR{' '}
+                                {fogOfWarScouting
+                                  ? `${formatFoggedRatingRange(`${career.careerId}:am:${sp.permanentId}:ovr`, sp.ability, 4)}/${formatFoggedRatingRange(`${career.careerId}:am:${sp.permanentId}:pot`, sp.potential, 5)}`
+                                  : `${sp.ability}/${sp.potential}`}
                               </span>
                             </div>
                           );
@@ -724,8 +764,20 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono-stats">
-                          ID {p.permanentId} · 능력 {p.ability}/잠재 {p.potential}
-                          {p.fastballKmh ? ` · 최고 ${p.fastballKmh}km/h` : ''} · 해외 관심도 {p.overseasInterestLevel}/100
+                          ID {p.permanentId} · 능력{' '}
+                          {fogOfWarScouting
+                            ? formatFoggedRatingRange(`${career.careerId}:am:${p.permanentId}:ovr`, p.ability, 4)
+                            : p.ability}
+                          /잠재{' '}
+                          {fogOfWarScouting
+                            ? formatFoggedRatingRange(`${career.careerId}:am:${p.permanentId}:pot`, p.potential, 5)
+                            : p.potential}
+                          {p.fastballKmh
+                            ? fogOfWarScouting
+                              ? ` · 구속 ${formatFoggedRatingRange(`${career.careerId}:am:${p.permanentId}:fb`, p.fastballKmh, 2, 130, 162)}km/h`
+                              : ` · 최고 ${p.fastballKmh}km/h`
+                            : ''}{' '}
+                          · 해외 관심도 {p.overseasInterestLevel}/100
                           {p.age < 18 ? (p.guardianConsentReady ? ' · 보호자 동의 완료' : ' · 보호자 동의 심사중') : ''}
                         </div>
                       </div>
@@ -945,9 +997,17 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                           })()}
                         </td>
                         <td className="py-2 px-2 text-right font-mono-stats font-bold">
-                          <span className="text-orange-600 dark:text-orange-400">{ov.ability}</span>
+                          <span className="text-orange-600 dark:text-orange-400">
+                            {fogOfWarScouting && ov.originalKboTeamId !== career.playerTeamId
+                              ? formatFoggedRatingRange(`${career.careerId}:ov:${ov.permanentId}:ovr`, ov.ability, 4)
+                              : ov.ability}
+                          </span>
                           <span className="text-slate-400">/</span>
-                          <span>{ov.potential}</span>
+                          <span>
+                            {fogOfWarScouting && ov.originalKboTeamId !== career.playerTeamId
+                              ? formatFoggedRatingRange(`${career.careerId}:ov:${ov.permanentId}:pot`, ov.potential, 5)
+                              : ov.potential}
+                          </span>
                         </td>
                         <td className="py-2 px-3 font-mono-stats text-[11px] text-slate-700 dark:text-slate-300">
                           {statLine}
@@ -1274,7 +1334,10 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                           {ov.name}
                         </span>
                         <span className="font-mono-stats text-slate-500">
-                          {ov.position} · 만 {resolveAgeAtDate(ov, currentIsoDate)}세 · OVR {ov.ability}/{ov.potential}
+                          {ov.position} · 만 {resolveAgeAtDate(ov, currentIsoDate)}세 · OVR{' '}
+                          {fogOfWarScouting && ov.originalKboTeamId !== career.playerTeamId
+                            ? `${formatFoggedRatingRange(`${career.careerId}:ov:${ov.permanentId}:ovr`, ov.ability, 4)}/${formatFoggedRatingRange(`${career.careerId}:ov:${ov.permanentId}:pot`, ov.potential, 5)}`
+                            : `${ov.ability}/${ov.potential}`}
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-300">
                           {ov.originCategory}

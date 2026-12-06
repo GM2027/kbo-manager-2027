@@ -94,7 +94,10 @@ import { PlayerDetailModal } from './PlayerDetailModal';
 import { SeriesProgressModal } from './SeriesProgressModal';
 import { SoundSettingsModal } from './SoundSettingsPanel';
 import { TeamLogo } from './TeamLogo';
-import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
+import {
+  formatFoggedRatingRange,
+  getScoutedRatingDisplay,
+} from '../engine/scoutingFogEngine';
 import type { TransactionsSubTab } from './TransactionsView';
 import type { AmateurSubTab } from './AmateurAndOverseasView';
 import { GlobalPlayerSearchModal } from './GlobalPlayerSearchModal';
@@ -1986,6 +1989,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               {isOnboarding ? (
                 <OnboardingFlow
                   career={career}
+                  fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
                   onUpdateCareer={onUpdateCareer}
                   onOpenSectionTab={(t) => setActiveTab(t)}
                 />
@@ -2467,8 +2471,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             >
                               <div className="min-w-0">
                                 <div className="font-bold truncate">
-                                  [영입 후보] {candidate.name} ({candidate.position} · {candidate.ability}/{candidate.potential} ·{' '}
-                                  {formatKrwBillionKorean(candidate.signingCostBillion)})
+                                  [영입 후보] {candidate.name} ({candidate.position} ·{' '}
+                                  {settings.fogOfWarScouting
+                                    ? `${formatFoggedRatingRange(`${career.careerId}:dev:${candidate.id}:ovr`, candidate.ability, 4)}/${formatFoggedRatingRange(`${career.careerId}:dev:${candidate.id}:pot`, candidate.potential, 5)}`
+                                    : `${candidate.ability}/${candidate.potential}`}{' '}
+                                  · {formatKrwBillionKorean(candidate.signingCostBillion)})
                                 </div>
                                 <div className="text-[11px] text-slate-500 truncate">{reason}</div>
                               </div>
@@ -3295,6 +3302,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {activeTab === 'draft' && (
             <DraftPostingAwardsView
               career={career}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onUpdateCareer={applyCareerUpdate}
               onSelectPlayer={setSelectedPlayerId}
               onOpenAwardsCeremony={() => setActiveTab('awards')}
@@ -3306,6 +3314,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <AmateurAndOverseasView
               key={`${amateurFocus.subTab}-${amateurFocus.overseasId ?? 'none'}`}
               career={career}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               initialSubTab={amateurFocus.subTab}
               initialSelectedOverseasId={amateurFocus.overseasId}
               onUpdateCareer={applyCareerUpdate}
@@ -3353,6 +3362,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <LeagueLifeHubSection
               key="life-military"
               career={career}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               defaultSubTab="military"
               onSelectPlayer={setSelectedPlayerId}
             />
@@ -3362,6 +3372,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <LeagueLifeHubSection
               key="life-retired"
               career={career}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               defaultSubTab="retired"
               onSelectPlayer={setSelectedPlayerId}
             />
@@ -3372,6 +3383,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               key="hub-history"
               career={career}
               section="history"
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onUpdateCareer={applyCareerUpdate}
               onNotify={handleNotify}
               onSelectPlayer={setSelectedPlayerId}

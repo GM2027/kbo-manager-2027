@@ -32,6 +32,7 @@ import {
   calcOPS,
   calcSLG,
   calcWHIP,
+  computeLeaderboards,
   computeStandings,
   formatIP,
 } from '../stats';
@@ -77,6 +78,7 @@ import {
   computeAllClubsFinancialStatus,
   ensureClubFinancesInPlace,
   resetClubFinancesForNewSeasonInPlace,
+  transferPlayerClubFinancesInPlace,
 } from '../clubFinancesEngine';
 import {
   ensureLeagueAcquisitionsInPlace,
@@ -121,6 +123,7 @@ import {
   isPitcherEligibleForGame,
   normalizeBullpenRole,
   setTeamBullpenPitcherRole,
+  simulateInningByInningPitchingBox,
 } from '../pitchingUsageEngine';
 import {
   buildRealisticGameLineupAndBench,
@@ -223,6 +226,7 @@ import {
   checkGoldenGloveEligibility,
   checkRookieOfYearEligibility,
   computeNormalizedRegularAwardScore,
+  computeOfficialRegularTitles,
   confirmAwardsCeremonyAndEnterOffseason,
   KBO_2026_AWARDS_RULES,
   runOfficialSeasonAwardsCeremonyInPlace,
@@ -443,11 +447,15 @@ import {
   getRecommendedReleaseCandidates,
   getTeamTrainingRecommendations,
 } from '../recommendations';
-import { detachDepartedPlayerFromClubInPlace } from '../departedPlayerCleanup';
+import {
+  detachDepartedPlayerFromClubInPlace,
+  sanitizeDepartedPlayersInPlace,
+} from '../departedPlayerCleanup';
 import { parseInningsFloat } from '../ratingEvaluationEngine';
 import {
   __resetStorageMemoryCacheForTests,
   getManualSlotId,
+  importCareerJson,
   listContinueOptions,
   renameSavedCareer,
   saveCareer,
@@ -456,7 +464,18 @@ import {
 import { rolloverUnexpectedBreakoutsForNewSeasonInPlace } from '../unexpectedStarEngine';
 import { classifyPlayerFaCompensationStatus } from '../faCompensationEngine';
 import { archiveOverseasSeasonByLevelInPlace } from '../overseasProgressionEngine';
-import { dispatchScoutForPlayer, getScoutedRatingDisplay } from '../scoutingFogEngine';
+import {
+  dispatchScoutForPlayer,
+  formatFoggedRatingRange,
+  getScoutedRatingDisplay,
+} from '../scoutingFogEngine';
+import { lookupRealKboPitcherProfile } from '../../data/kboRealMetrics';
+import { ensureVirtualForeignPortraitsInPlace } from '../../data/virtualForeignPortraits';
+import {
+  autoCompleteSecondaryDraft,
+  initSecondaryDraftState,
+  startSecondaryDraft,
+} from '../secondaryDraftEngine';
 import {
   evaluateForeignPlayerSeasonOutcome,
   processAiClubsOffseasonForeignDecisionsInPlace,
@@ -1173,26 +1192,26 @@ function runAllTests() {
     }
   }
 
-  // (b) Realistic 2026 multi-year contracts across all 10 clubs (while preserving Hanwha master save invariants)
+  // (b) Realistic multi-year contracts across all 10 clubs (2026 master vs 2027 anchored remaining years)
   assert.equal(master.finances.krwUnpaidBillion, 43.3);
   assert.equal(master.finances.usdUnpaid, 1800000);
   assert.equal(master.finances.cashBalanceBillion, null);
-  const checkMultiYear = (teamId: (typeof TEAM_IDS)[number], name: string, minYears: number) => {
+  const checkMultiYear = (teamId: (typeof TEAM_IDS)[number], name: string, minYears2027: number) => {
     const found = Object.values(freshLG.players).find((p) => p.teamId === teamId && p.name === name);
     assert.ok(found, `Expected player ${teamId}-${name} to exist`);
     assert.ok(
-      found.contract.yearsRemaining >= minYears,
-      `Expected ${teamId}-${name} to have >=${minYears} years remaining, got ${found.contract.yearsRemaining}`
+      found.contract.yearsRemaining >= minYears2027,
+      `Expected ${teamId}-${name} to have >=${minYears2027} years remaining in 2027, got ${found.contract.yearsRemaining}`
     );
   };
-  checkMultiYear('LG', '오지환', 4);
+  checkMultiYear('LG', '오지환', 3);
   checkMultiYear('두산', '양의지', 2);
-  checkMultiYear('SSG', '최정', 3);
-  checkMultiYear('KIA', '나성범', 2);
+  checkMultiYear('SSG', '최정', 2);
+  checkMultiYear('KIA', '나성범', 1);
   checkMultiYear('NC', '박민우', 4);
-  checkMultiYear('롯데', '박세웅', 2);
-  checkMultiYear('삼성', '최원태', 3);
-  checkMultiYear('KT', '허경민', 3);
+  checkMultiYear('롯데', '박세웅', 1);
+  checkMultiYear('삼성', '최원태', 2);
+  checkMultiYear('KT', '허경민', 2);
   checkMultiYear('한화', '류현진', 5);
 
   // (c) Uniform numbers across all 10 clubs (unique per club, avoiding retired numbers, 101+ for 육성)
@@ -5247,7 +5266,12 @@ function runAllTests() {
     for (const c of [cleanCareer, preservedCareer]) {
       for (const p of Object.values(c.players)) {
         if (p.category !== '국내' || p.rosterTier === '은퇴') continue;
-        const maxAgeYears = Math.max(1, p.age - 19);
+        // 고졸 입단 기준: 3월~12월생은 생일 전 만 나이 = 18 + 경과시즌, 빠른 1~2월생(조기입학)은 생일 전 만 나이 = 17 + 경과시즌
+        const bm =
+          p.birthDate && /^\d{4}-\d{2}-\d{2}$/.test(p.birthDate)
+            ? Number(p.birthDate.slice(5, 7))
+            : 6;
+        const maxAgeYears = Math.max(1, p.age - (bm <= 2 ? 17 : 18));
         assert.ok(
           p.serviceYears <= maxAgeYears,
           `Impossible serviceYears for ${p.name} (${p.teamId}): age=${p.age}, serviceYears=${p.serviceYears} (max ${maxAgeYears})`
@@ -5262,29 +5286,44 @@ function runAllTests() {
       }
     }
 
-    // 대표 실제 KBO 선수 나이·연차 정확성 검증
+    // 대표 실제 KBO 선수 나이·연차 정확성 검증 (2027 시즌 기준)
     const findByName = (name: string) =>
       Object.values(cleanCareer.players).find((p) => p.name === name && p.category === '국내');
     const kimTaekYeon = findByName('김택연');
     assert.ok(kimTaekYeon, '김택연 must exist');
     assert.equal(kimTaekYeon!.age, 21);
-    assert.ok(kimTaekYeon!.serviceYears <= 2, `김택연 must be 2년차 (got ${kimTaekYeon!.serviceYears})`);
+    assert.ok(
+      kimTaekYeon!.serviceYears <= Math.max(2, cleanCareer.season - 2024),
+      `김택연 must not exceed draft span (got ${kimTaekYeon!.serviceYears})`
+    );
 
     const kimYoungWoo = findByName('김영우');
     if (kimYoungWoo) {
-      assert.ok(kimYoungWoo.serviceYears <= 2, `김영우 must not have inflated years (got ${kimYoungWoo.serviceYears})`);
+      assert.ok(
+        kimYoungWoo.serviceYears <= Math.max(2, cleanCareer.season - 2025),
+        `김영우 must not have inflated years (got ${kimYoungWoo.serviceYears})`
+      );
     }
     const jungJunJae = findByName('정준재');
     if (jungJunJae) {
-      assert.ok(jungJunJae.serviceYears <= 2, `정준재 must be 2년차 (got ${jungJunJae.serviceYears})`);
+      assert.ok(
+        jungJunJae.serviceYears <= Math.max(2, cleanCareer.season - 2024),
+        `정준재 must not exceed draft span (got ${jungJunJae.serviceYears})`
+      );
     }
     const parkYoungHyun = findByName('박영현');
     if (parkYoungHyun) {
-      assert.ok(parkYoungHyun.serviceYears <= 4, `박영현 must be 4년차 (got ${parkYoungHyun.serviceYears})`);
+      assert.ok(
+        parkYoungHyun.serviceYears <= Math.max(4, cleanCareer.season - 2022),
+        `박영현 must not exceed draft span (got ${parkYoungHyun.serviceYears})`
+      );
     }
     const kimDoYoung = findByName('김도영');
     if (kimDoYoung) {
-      assert.ok(kimDoYoung.serviceYears <= 4, `김도영 must be 4년차 (got ${kimDoYoung.serviceYears})`);
+      assert.ok(
+        kimDoYoung.serviceYears <= Math.max(4, cleanCareer.season - 2022),
+        `김도영 must not exceed draft span (got ${kimDoYoung.serviceYears})`
+      );
     }
 
     // 기존 손상 세이브 자동 보정 검증 (21세 9년차 강제 주입 -> sanitizePlayerAgeAndServiceYearsInPlace로 정상화)
@@ -8680,20 +8719,22 @@ function runAllTests() {
     assert.equal(getPlayerFaCountdownInfo(hanwha97, choi)?.label, '올 시즌 후 FA', 'Final-year FA multi-year contract must show 올 시즌 후 FA');
     assert.equal(getPlayerFaCountdownInfo(hanwha97, roh)?.label, '올 시즌 후 FA', '7th-year new FA candidate finishing 8th season must unify to 올 시즌 후 FA');
 
-    // (b) New 2027 LG career: final-year FA multi-year (김진성) & 7th-year new FA (구본혁) both show '올 시즌 후 FA';
-    // 2-year multi-year (임찬규) & 6th-year new FA (유영찬) both show 'FA까지 2년'
+    // (b) New 2027 career: final-year FA multi-year (임찬규) & 7th-year new FA (신민재) both show '올 시즌 후 FA';
+    // 2-year remaining multi-year (최정, ~2028) & 6th-year new FA (구본혁) both show 'FA까지 2년'
     const lg97 = createNewCareer({ teamId: 'LG', gmName: 'FA표기검증', seed: 97001 });
     lg97.phase = 'REGULAR_SEASON';
     const kimJs = Object.values(lg97.players).find((p) => p.name === '김진성')!;
-    const kooBh = Object.values(lg97.players).find((p) => p.name === '구본혁')!;
     const limCg = Object.values(lg97.players).find((p) => p.name === '임찬규')!;
-    const yooYc = Object.values(lg97.players).find((p) => p.name === '유영찬')!;
+    const shinMj = Object.values(lg97.players).find((p) => p.name === '신민재')!;
+    const kooBh = Object.values(lg97.players).find((p) => p.name === '구본혁')!;
+    const choiJ = Object.values(lg97.players).find((p) => p.name === '최정' && p.teamId === 'SSG')!;
     assert.equal(getPlayerFaCountdownInfo(lg97, kimJs)?.label, '올 시즌 후 FA');
-    assert.equal(getPlayerFaCountdownInfo(lg97, kooBh)?.label, '올 시즌 후 FA');
-    assert.equal(getPlayerFaCountdownInfo(lg97, limCg)?.seasonsUntilFa, 2);
-    assert.equal(getPlayerFaCountdownInfo(lg97, yooYc)?.seasonsUntilFa, 2);
-    assert.equal(getPlayerFaCountdownInfo(lg97, limCg)?.label, 'FA까지 2년 (~2028)');
-    assert.equal(getPlayerFaCountdownInfo(lg97, yooYc)?.label, 'FA까지 2년');
+    assert.equal(getPlayerFaCountdownInfo(lg97, limCg)?.label, '올 시즌 후 FA');
+    assert.equal(getPlayerFaCountdownInfo(lg97, shinMj)?.label, '올 시즌 후 FA');
+    assert.equal(getPlayerFaCountdownInfo(lg97, choiJ)?.seasonsUntilFa, 2);
+    assert.equal(getPlayerFaCountdownInfo(lg97, kooBh)?.seasonsUntilFa, 2);
+    assert.equal(getPlayerFaCountdownInfo(lg97, choiJ)?.label, 'FA까지 2년 (~2028)');
+    assert.equal(getPlayerFaCountdownInfo(lg97, kooBh)?.label, 'FA까지 2년');
   }
 
   // =========================================================================
@@ -9496,7 +9537,8 @@ function runAllTests() {
       'Offseason transfer counted toward nextSeason must persist after Jan 1 rollover'
     );
 
-    // (e) Player Lab records seasonExpenseBillion and unpaid obligation when cash is null
+    // (e) Player Lab records unpaid obligation when cash is null (no double-count before settlement),
+    // and updates seasonExpenseBillion once settled or paid directly from cash
     const lab106 = createNewCareer({ teamId: 'LG', gmName: '랩비용검증', seed: 106050 });
     lab106.finances.cashBalanceBillion = null;
     const prevExp = lab106.finances.seasonExpenseBillion;
@@ -9505,13 +9547,21 @@ function runAllTests() {
       (p) => p.teamId === 'LG' && p.role === '투수' && p.rosterTier === '1군' && !p.injury
     )!;
     const labRes = runPlayerLabProgram(lab106, labPitcher.id, 'COMMAND_CLINIC');
-    assert.ok(
-      labRes.nextCareer.finances.seasonExpenseBillion > prevExp,
-      'Player Lab must update seasonExpenseBillion'
+    assert.equal(
+      labRes.nextCareer.finances.seasonExpenseBillion,
+      prevExp,
+      'Player Lab must defer seasonExpenseBillion until cash settlement when cashBalanceBillion is null'
     );
     assert.ok(
       labRes.nextCareer.finances.krwUnpaidBillion > prevUnpaid,
       'Player Lab must record krwUnpaidBillion when cashBalanceBillion is null'
+    );
+    const labCostDelta = Number((labRes.nextCareer.finances.krwUnpaidBillion - prevUnpaid).toFixed(3));
+    labRes.nextCareer.finances.cashBalanceBillion = 50;
+    autoSettleUnpaidObligationsInPlace(labRes.nextCareer, { dateIso: '2027-03-02', logSummary: false });
+    assert.ok(
+      labRes.nextCareer.finances.seasonExpenseBillion >= Number((prevExp + labCostDelta - 0.01).toFixed(3)),
+      'Settling Player Lab obligation must record seasonExpenseBillion exactly once'
     );
 
     // (f) renameSavedCareer preserves lastPlayedCareerId when renaming a non-active slot
@@ -10169,6 +10219,233 @@ function runAllTests() {
       'manual_slot__career_auto_1',
       'getManualSlotId must still prefix non-slot career IDs with manual_slot__'
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 110. 7th-Pass Audit Regression Suite
+  //      - 2026 preserved master real ages (강민호 41, 김택연 21), multi-year contracts, and championHistory (< 2026)
+  //      - 2027 contract endSeason anchored to 2026 (류현진 2031, 강백호 2029), Owen White profile, rookie homonym guard
+  //      - 2-pass virtual foreign portrait allocation preserves existing portrait
+  //      - Secondary draft prevents duplicate execution after offseason rollover (2027 -> 2028)
+  //      - sanitizeDepartedPlayersInPlace preserves current-season stats of mid-season 제외후보
+  //      - applyCoachSwapRecommendation retains called-up 2군 batter in benchOrder when replacing bench batter
+  //      - computeLeaderboards qualifies 446 PA in 144G season & computeOfficialRegularTitles keeps co-leaders
+  //      - pitchingUsageEngine never awards simultaneous BS+SV or SHO on a 0-0 draw
+  //      - transferPlayerClubFinancesInPlace preserves oldTeamId deadMoneyEntries
+  //      - importCareerJson rejects malformed payload (`players: []` / unknown `playerTeamId`)
+  //      - formatFoggedRatingRange deterministically brackets the true rating
+  // ---------------------------------------------------------------------------
+  {
+    const m110 = createPreservedHanwhaCareer();
+    const kangMinHo = Object.values(m110.players).find((p) => p.name === '강민호' && p.teamId === '삼성');
+    const kimTaekYeon = Object.values(m110.players).find((p) => p.name === '김택연' && p.teamId === '두산');
+    const choiJeong = Object.values(m110.players).find((p) => p.name === '최정' && p.teamId === 'SSG');
+    assert.ok(kangMinHo && kangMinHo.age >= 40, `2026 preserved master 강민호 age must reflect real age (got ${kangMinHo?.age})`);
+    assert.ok(kimTaekYeon && kimTaekYeon.age <= 22, `2026 preserved master 김택연 age must reflect real age (got ${kimTaekYeon?.age})`);
+    assert.ok(
+      choiJeong && choiJeong.contract.years >= 3 && choiJeong.contract.totalValue >= 100,
+      `2026 preserved master 최정 multi-year contract must be preserved (got ${choiJeong?.contract.years}y / ${choiJeong?.contract.totalValue}억)`
+    );
+    assert.equal(
+      (m110.championHistory ?? []).some((c) => c.season >= 2026),
+      false,
+      '2026 preserved master must not include 2026 champion before season completes'
+    );
+
+    const c110 = createNewCareer({ teamId: '한화', gmName: '7차감사검증', seed: 110001 });
+    const ryu2027 = Object.values(c110.players).find((p) => p.name === '류현진' && p.teamId === '한화');
+    assert.ok(ryu2027, '2027 career must contain 류현진');
+    assert.equal(ryu2027.contract.endSeason, 2031, `류현진 contract endSeason must be 2031, not shifted to 2032 (got ${ryu2027.contract.endSeason})`);
+
+    const owenWhite = Object.values(c110.players).find((p) => p.teamId === '한화' && p.name.includes('화이트'));
+    assert.ok(owenWhite, '2027 career must contain 한화 화이트 (Owen White)');
+    const owenProf = lookupRealKboPitcherProfile(owenWhite);
+    assert.ok(owenProf && owenProf.throws === '우투', 'Owen White pitcher profile must resolve');
+    assert.equal(
+      lookupRealKboPitcherProfile({ id: 'D2027-102', name: '이승민', teamId: '두산', acquisitionInfo: { draftYear: 2027 } }),
+      undefined,
+      '2027 rookie homonym 이승민 must NOT inherit veteran pitcher profile'
+    );
+
+    // Virtual foreign portrait 2-pass preserves existing valid portrait even when an earlier entry is unassigned
+    const vfCareer = structuredClone(c110);
+    const vfMarket = vfCareer.virtualForeignMarket ?? [];
+    if (vfMarket.length >= 2 && vfMarket[1].portraitUrl) {
+      const preservedUrl = vfMarket[1].portraitUrl;
+      vfMarket[0].portraitUrl = undefined;
+      ensureVirtualForeignPortraitsInPlace(vfCareer);
+      assert.equal(vfMarket[1].portraitUrl, preservedUrl, '2-pass portrait sync must preserve existing valid portrait');
+      assert.ok(vfMarket[0].portraitUrl && vfMarket[0].portraitUrl !== preservedUrl, '2-pass portrait sync must assign non-conflicting portrait to unassigned entry');
+    }
+
+    // Secondary draft duplicate prevention across offseason rollover (2027 -> 2028)
+    const sdCareer = structuredClone(c110);
+    sdCareer.season = 2027;
+    sdCareer.phase = 'OFFSEASON';
+    const sdInit = initSecondaryDraftState(sdCareer);
+    const sdStarted = startSecondaryDraft(sdInit).nextCareer;
+    const sdDone = autoCompleteSecondaryDraft(sdStarted).nextCareer;
+    assert.equal(sdDone.secondaryDraft?.stage, 'COMPLETED');
+    sdDone.season = 2028;
+    sdDone.offseasonRolledOverSeason = 2028;
+    const sdAfterRollover = initSecondaryDraftState(sdDone);
+    assert.equal(
+      sdAfterRollover.secondaryDraft?.stage,
+      'COMPLETED',
+      'initSecondaryDraftState must NOT reset a completed 2027 secondary draft after offseason rollover to 2028'
+    );
+
+    // sanitizeDepartedPlayersInPlace preserves mid-season 제외후보 stats
+    const depCareer = structuredClone(c110);
+    depCareer.phase = 'REGULAR_SEASON';
+    depCareer.gamesPlayed = 50;
+    const cutPl = Object.values(depCareer.players).find((p) => p.teamId === '한화' && p.role === '타자' && p.rosterTier === '1군')!;
+    cutPl.rosterTier = '제외후보';
+    (cutPl.stats as BatterStats).G = 25;
+    (cutPl.stats as BatterStats).H = 22;
+    sanitizeDepartedPlayersInPlace(depCareer);
+    assert.equal((cutPl.stats as BatterStats).H, 22, 'Mid-season 제외후보 must retain current-season stats');
+
+    // applyCoachSwapRecommendation preserves called-up 2군 batter in benchOrder when replacing bench batter
+    const swapCareer = structuredClone(c110);
+    const myTeam = swapCareer.teams['한화'];
+    const benchBatId = myTeam.benchOrder.find((id) => swapCareer.players[id]?.role === '타자');
+    const minorBat = Object.values(swapCareer.players).find(
+      (p) => p.teamId === '한화' && p.role === '타자' && p.rosterTier === '2군'
+    );
+    if (benchBatId && minorBat) {
+      const benchPl = swapCareer.players[benchBatId];
+      swapCareer.coachSwapReports = [
+        {
+          id: 'rep-swap-110',
+          coachName: '테스트 수석코치',
+          coachRole: '수석코치',
+          slumpingPlayerId: benchPl.id,
+          slumpingPlayerName: benchPl.name,
+          slumpingForm: -2,
+          recommendedPlayerId: minorBat.id,
+          recommendedPlayerName: minorBat.name,
+          recommendedForm: 2,
+          reason: '2군 맹타 콜업 추천',
+          applied: false,
+        },
+      ];
+      const swapRes = applyCoachSwapRecommendation(swapCareer, 'rep-swap-110');
+      assert.equal(
+        swapRes.nextCareer.teams['한화'].benchOrder.includes(minorBat.id),
+        true,
+        'applyCoachSwapRecommendation must keep newly called-up 2군 batter in benchOrder'
+      );
+      assert.equal(
+        swapRes.nextCareer.teams['한화'].benchOrder.includes(benchBatId),
+        false,
+        'applyCoachSwapRecommendation must remove demoted bench batter from benchOrder'
+      );
+    }
+
+    // 446 PA qualification in 144G season & tied co-leaders in computeOfficialRegularTitles
+    const statCareer = structuredClone(c110);
+    statCareer.gamesPlayed = 144;
+    const twoBatters = Object.values(statCareer.players)
+      .filter((p) => p.role === '타자' && p.rosterTier === '1군')
+      .slice(0, 2);
+    for (const p of Object.values(statCareer.players)) {
+      if (p.role === '타자') {
+        const b = p.stats as BatterStats;
+        b.G = 0; b.PA = 0; b.AB = 0; b.H = 0; b.HR = 0; b.RBI = 0;
+      }
+    }
+    for (const tb of twoBatters) {
+      const b = tb.stats as BatterStats;
+      b.G = 144;
+      b.PA = 446;
+      b.AB = 400;
+      b.H = 140;
+      b.HR = 35;
+      b.RBI = 110;
+    }
+    const avgBoard = computeLeaderboards(statCareer, 'AVG');
+    assert.ok(
+      avgBoard.some((e) => e.playerId === twoBatters[0].id),
+      '446 PA in 144G season must qualify for AVG leaderboard (Math.floor(144 * 3.1) === 446)'
+    );
+    const titles = computeOfficialRegularTitles(statCareer);
+    const hrWinners = titles.battingTitles.filter((t) => t.category === '홈런왕');
+    assert.equal(hrWinners.length, 2, 'computeOfficialRegularTitles must retain tied co-leaders');
+
+    // Pitching boxscore: never award SHO in a 0-0 draw, and never award BS=1 & SV=1 simultaneously
+    const pitchCareer = structuredClone(c110);
+    const pitchPlan = buildRealisticPitchingPlan(pitchCareer, '한화', 1, '2027-04-01', {
+      isPostseason: false,
+      isOnNationalDuty: () => false,
+    });
+    const drawLines = simulateInningByInningPitchingBox({
+      career: pitchCareer,
+      teamId: '한화',
+      oppTeamId: 'LG',
+      plan: pitchPlan,
+      oppInningRuns: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+      teamInningRuns: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+      totalOutsNeeded: 27,
+      totalHitsAllowed: 3,
+      totalHrAllowed: 0,
+      teamWon: false,
+      teamLost: false,
+      isHomeSide: true,
+      round: 1,
+      date: '2027-04-01',
+      isPostseason: false,
+      isDoubleheaderGame2: false,
+      hasRivalry: false,
+      getPerfDelta: () => 0,
+      rng: new SeededRng(11012),
+    });
+    assert.equal(drawLines.every((l) => l.SHO === 0 && l.NH === 0 && l.PG === 0), true, '0-0 draw must never award SHO/NH/PG');
+    assert.equal(drawLines.every((l) => !((l.BS ?? 0) > 0 && l.SV > 0)), true, 'No pitcher may record both BS and SV');
+
+    // transferPlayerClubFinancesInPlace preserves deadMoneyEntries
+    const finCareer = structuredClone(c110);
+    ensureClubFinancesInPlace(finCareer);
+    finCareer.finances.deadMoneyEntries = [
+      {
+        id: 'dm-keep-110',
+        playerId: 'dm-pl-110',
+        playerName: '잔류데드머니',
+        teamId: '한화',
+        releasedDate: '2027-04-10',
+        releasedSeason: 2027,
+        currency: 'KRW',
+        annualObligationBillion: 2.5,
+        remainingSeasons: 2,
+        totalRemainingBillion: 5.0,
+        reason: '방출',
+      },
+    ];
+    transferPlayerClubFinancesInPlace(finCareer, '한화', 'LG');
+    assert.equal(
+      (finCareer.finances.deadMoneyEntries ?? []).some((d) => d.id === 'dm-keep-110'),
+      true,
+      'transferPlayerClubFinancesInPlace must preserve deadMoneyEntries across GM team transfer'
+    );
+
+    // importCareerJson rejects malformed structures
+    assert.throws(
+      () => importCareerJson(JSON.stringify({ careerId: 'bad', season: 2027, playerTeamId: 'LG', players: [], teams: { LG: {} } })),
+      /players|teams|형식|손상/,
+      'importCareerJson must reject array players field'
+    );
+    assert.throws(
+      () => importCareerJson(JSON.stringify({ careerId: 'bad2', season: 2027, playerTeamId: 'UNKNOWN', players: {}, teams: { LG: {} } })),
+      /소속 구단|teams|형식/,
+      'importCareerJson must reject unknown playerTeamId'
+    );
+
+    // formatFoggedRatingRange deterministically brackets the true rating
+    const fogRange1 = formatFoggedRatingRange('test-seed-110', 82, 4);
+    const fogRange2 = formatFoggedRatingRange('test-seed-110', 82, 4);
+    assert.equal(fogRange1, fogRange2, 'formatFoggedRatingRange must be deterministic');
+    const [rMin, rMax] = fogRange1.split('~').map(Number);
+    assert.ok(rMin <= 82 && 82 <= rMax && rMin < rMax, `formatFoggedRatingRange must bracket 82 (got ${fogRange1})`);
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

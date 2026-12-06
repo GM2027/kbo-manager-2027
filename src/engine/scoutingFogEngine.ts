@@ -26,6 +26,26 @@ function stableHashInt(key: string): number {
 }
 
 /**
+ * KBO 등록 로스터 외부 선수(외국인 영입풀·육성 트라이아웃·아마추어·해외파·신인 드래프트 타구단 지명 등)의
+ * 리얼 스카우팅(안개) 추정 범위 문자열을 결정론적으로 생성합니다.
+ */
+export function formatFoggedRatingRange(
+  seedKey: string,
+  value: number,
+  halfWidth = 4,
+  minBound = 25,
+  maxBound = 99
+): string {
+  const exact = Math.round(value);
+  const h = stableHashInt(seedKey);
+  const jitter = (h % (halfWidth + 1)) - Math.floor(halfWidth / 2);
+  const center = Math.max(minBound, Math.min(maxBound, exact + jitter));
+  const minVal = Math.max(minBound, Math.min(exact, center - halfWidth));
+  const maxVal = Math.min(maxBound, Math.max(exact, center + halfWidth));
+  return `${minVal}~${maxVal}`;
+}
+
+/**
  * 리얼 스카우팅(안개) 모드에서 선수의 능력치 표시 범위를 계산합니다.
  * - 모드 OFF, 우리 구단 소속, 은퇴 선수, 또는 정밀 스카우트 파견 완료 선수는 100% 정확한 수치 반환.
  * - 타 구단/FA 선수는 1군 노출도와 서비스 타임에 따라 ±2 ~ ±6 범위로 표시.
@@ -163,6 +183,15 @@ export function dispatchScoutForPlayer(
     next.finances.cashBalanceBillion = Number(
       (next.finances.cashBalanceBillion - SCOUT_DISPATCH_COST_BILLION).toFixed(2)
     );
+    next.finances.krwCashPaidBillion = Number(
+      ((next.finances.krwCashPaidBillion ?? 0) + SCOUT_DISPATCH_COST_BILLION).toFixed(2)
+    );
+    next.finances.seasonExpenseBillion = Number(
+      ((next.finances.seasonExpenseBillion ?? 0) + SCOUT_DISPATCH_COST_BILLION).toFixed(2)
+    );
+    next.finances.operatingExpenseBillion = Number(
+      ((next.finances.operatingExpenseBillion ?? 0) + SCOUT_DISPATCH_COST_BILLION).toFixed(2)
+    );
   } else {
     next.finances.krwUnpaidBillion = Number(
       ((next.finances.krwUnpaidBillion ?? 0) + SCOUT_DISPATCH_COST_BILLION).toFixed(2)
@@ -176,12 +205,6 @@ export function dispatchScoutForPlayer(
       paidAmount: 0,
     });
   }
-  next.finances.seasonExpenseBillion = Number(
-    ((next.finances.seasonExpenseBillion ?? 0) + SCOUT_DISPATCH_COST_BILLION).toFixed(2)
-  );
-  next.finances.operatingExpenseBillion = Number(
-    ((next.finances.operatingExpenseBillion ?? 0) + SCOUT_DISPATCH_COST_BILLION).toFixed(2)
-  );
 
   if (!next.scoutedPlayerIds) next.scoutedPlayerIds = {};
   next.scoutedPlayerIds[playerId] = {

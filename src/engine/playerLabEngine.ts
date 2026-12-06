@@ -301,6 +301,15 @@ export function runPlayerLabProgram(
     next.finances.cashBalanceBillion = Number(
       (next.finances.cashBalanceBillion - prog.costBillion).toFixed(2)
     );
+    next.finances.krwCashPaidBillion = Number(
+      ((next.finances.krwCashPaidBillion ?? 0) + prog.costBillion).toFixed(2)
+    );
+    next.finances.seasonExpenseBillion = Number(
+      ((next.finances.seasonExpenseBillion ?? 0) + prog.costBillion).toFixed(2)
+    );
+    next.finances.operatingExpenseBillion = Number(
+      ((next.finances.operatingExpenseBillion ?? 0) + prog.costBillion).toFixed(2)
+    );
   } else if (prog.costBillion > 0) {
     next.finances.krwUnpaidBillion = Number(
       (next.finances.krwUnpaidBillion + prog.costBillion).toFixed(2)
@@ -314,12 +323,6 @@ export function runPlayerLabProgram(
       paidAmount: 0,
     });
   }
-  next.finances.seasonExpenseBillion = Number(
-    ((next.finances.seasonExpenseBillion ?? 0) + prog.costBillion).toFixed(2)
-  );
-  next.finances.operatingExpenseBillion = Number(
-    ((next.finances.operatingExpenseBillion ?? 0) + prog.costBillion).toFixed(2)
-  );
 
   const record: PlayerLabRecord = {
     id: `lab-${Date.now()}-${playerId}`,

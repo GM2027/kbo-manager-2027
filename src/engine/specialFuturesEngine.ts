@@ -22,6 +22,7 @@ import {
   reassignNonConflictingUniformNumber,
 } from './deepFranchise';
 import { isMilitaryResolved, isMilitaryServing } from './militaryEngine';
+import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { SeededRng } from './rng';
 import { emptyBatterStats, emptyPitcherStats } from './stats';
 import { createVirtualFuturesDepthPlayer } from './virtualPlayerGenerator';
@@ -238,10 +239,22 @@ export function ensureSpecialFuturesRosters(career: CareerSave): void {
           existing.futuresStats = { G: 0, AB: 0, H: 0, HR: 0, RBI: 0, outs: 0, ER: 0, SO: 0, W: 0, L: 0 };
         }
         if (tState) {
+          const wasInLineup = tState.lineupOrder.includes(existing.id);
           tState.lineupOrder = tState.lineupOrder.filter((id) => id !== existing.id);
           tState.rotationOrder = tState.rotationOrder.filter((id) => id !== existing.id);
           tState.benchOrder = tState.benchOrder.filter((id) => id !== existing.id);
           tState.bullpenOrder = tState.bullpenOrder.filter((id) => id !== existing.id);
+          if (tState.lineupPositions) delete tState.lineupPositions[existing.id];
+          if (tState.leadership) {
+            if (tState.leadership.captainPlayerId === existing.id) tState.leadership.captainPlayerId = null;
+            if (tState.leadership.actingCaptainPlayerId === existing.id) {
+              tState.leadership.actingCaptainPlayerId = null;
+              tState.leadership.actingCaptainReason = undefined;
+            }
+          }
+          if (wasInLineup) {
+            reconcileTeamLineupPositionsInPlace(career, seed.originalTeamId);
+          }
         }
         if (wasFutures) affectedFuturesTeams.add(seed.originalTeamId);
         if (wasDev) affectedDevTeams.add(seed.originalTeamId);
@@ -694,9 +707,11 @@ export function transferPlayerFromUlsanWhales(
     method: '시즌이적',
   });
 
-  // Deduct transfer fee from club cash (preserve null cashBalanceBillion invariant)
+  // Deduct transfer fee from club cash (preserve null cashBalanceBillion invariant; avoid double-counting seasonExpenseBillion on later settlement)
   if (next.finances.cashBalanceBillion !== null) {
     next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - fee).toFixed(2));
+    next.finances.krwCashPaidBillion = Number(((next.finances.krwCashPaidBillion ?? 0) + fee).toFixed(2));
+    next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + fee).toFixed(2));
   } else if (fee > 0) {
     next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + fee).toFixed(2));
     if (!next.finances.obligations) next.finances.obligations = [];
@@ -708,7 +723,6 @@ export function transferPlayerFromUlsanWhales(
       paidAmount: 0,
     });
   }
-  next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + fee).toFixed(2));
 
   next.transactionLogs.unshift({
     id: `tx-ulsan-${Date.now()}`,

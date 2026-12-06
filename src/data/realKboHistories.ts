@@ -1102,6 +1102,7 @@ export const REAL_KBO_CAREER_HISTORIES: RealPlayerClubProfile[] = [
   },
   {
     name: '오웬 화이트',
+    aliases: ['화이트'],
     expectedTeamId: '한화',
     isOneClubMan: false,
     clubTenure2026: 1,

@@ -19,6 +19,7 @@ import { getMlbClubMeta, MlbTeamLogo } from './MlbTeamLogo';
 
 interface DraftPostingAwardsViewProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onSelectPlayer?: (playerId: string) => void;
   onOpenAwardsCeremony?: () => void;
@@ -27,6 +28,7 @@ interface DraftPostingAwardsViewProps {
 
 export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
   career,
+  fogOfWarScouting = false,
   onUpdateCareer,
   onSelectPlayer,
   onOpenAwardsCeremony,
@@ -229,7 +231,11 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
       {/* TAB 1: Special Draft */}
       {subTab === 'draft' && (
         <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4">
-          <DraftBoardPanel career={career} onUpdateCareer={onUpdateCareer} />
+          <DraftBoardPanel
+            career={career}
+            fogOfWarScouting={fogOfWarScouting}
+            onUpdateCareer={onUpdateCareer}
+          />
         </div>
       )}
 

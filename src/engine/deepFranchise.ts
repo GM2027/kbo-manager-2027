@@ -3,7 +3,11 @@ import { transferPlayerClubFinancesInPlace } from './clubFinancesEngine';
 import { reconcileSecondaryDraftOnTeamChangeInPlace } from './secondaryDraftEngine';
 import { buildCoachSubRatings } from '../data/coachesData';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
-import { REAL_KBO_BATTER_PROFILES, REAL_KBO_PITCHER_PROFILES } from '../data/kboRealMetrics';
+import {
+  lookupRealKboPitcherProfile,
+  REAL_KBO_BATTER_PROFILES,
+  REAL_KBO_PITCHER_PROFILES,
+} from '../data/kboRealMetrics';
 import {
   getLiveCareerStats,
   lookupRealKboPitcherHandedness,
@@ -344,7 +348,7 @@ export function isValidHiddenTraitForRole(
 
 export function buildPitchRepertoire(p: Player): PitchRepertoire {
   const h = stableHash(`${p.id}-${p.name}-pitch`);
-  const realProfile = REAL_KBO_PITCHER_PROFILES[p.name];
+  const realProfile = lookupRealKboPitcherProfile(p);
   if (realProfile) {
     const agePenalty = p.age >= 39 ? -2.0 : p.age >= 36 ? -1.0 : 0;
     const avgVelocityKmh = Number(Math.max(130, realProfile.avgVelocityKmh + agePenalty).toFixed(1));

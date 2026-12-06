@@ -53,7 +53,10 @@ import {
   PlayerForeignFlag,
 } from './PlayerStatusCompact';
 import { computeFaQualification } from '../engine/deepFranchise';
-import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
+import {
+  formatFoggedRatingRange,
+  getScoutedRatingDisplay,
+} from '../engine/scoutingFogEngine';
 import { AllStarGamePanel } from './AllStarGamePanel';
 import { ClubTrophyHallShowcase } from './ClubTrophyHallShowcase';
 import { FuturesTeamLogo, TeamLogo } from './TeamLogo';
@@ -1291,7 +1294,9 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                         <td className="py-2.5 px-2 font-semibold">{up.position}</td>
                         <td className="py-2.5 px-2 text-right font-mono-stats">{up.age}</td>
                         <td className="py-2.5 px-2 text-right font-mono-stats font-bold">
-                          {up.ability}/{up.potential}
+                          {fogOfWarScouting
+                            ? `${formatFoggedRatingRange(`${career.careerId}:ulsan:${up.id}:ovr`, up.ability, 4)}/${formatFoggedRatingRange(`${career.careerId}:ulsan:${up.id}:pot`, up.potential, 5)}`
+                            : `${up.ability}/${up.potential}`}
                         </td>
                         <td className="py-2.5 px-2">
                           <div className="text-[11px] text-slate-700 dark:text-slate-300">{up.previousClub}</div>
@@ -1839,7 +1844,18 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                         <td className="py-2.5 px-2 text-center font-mono-stats">{entry.pickNotation}</td>
                         <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400">{entry.school}</td>
                         <td className="py-2.5 px-2 text-center font-mono-stats">
-                          {entry.ability} / <span className="text-sky-600 dark:text-sky-400 font-bold">{entry.potential}</span>
+                          {fogOfWarScouting && entry.teamId !== career.playerTeamId ? (
+                            <>
+                              {formatFoggedRatingRange(`${career.careerId}:rb:${entry.season}:${entry.playerName}:ovr`, entry.ability, 4)} /{' '}
+                              <span className="text-sky-600 dark:text-sky-400 font-bold">
+                                {formatFoggedRatingRange(`${career.careerId}:rb:${entry.season}:${entry.playerName}:pot`, entry.potential, 5)}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              {entry.ability} / <span className="text-sky-600 dark:text-sky-400 font-bold">{entry.potential}</span>
+                            </>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono-stats font-extrabold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                           <div>{entry.signingBonusBillion.toFixed(1)}억 원</div>

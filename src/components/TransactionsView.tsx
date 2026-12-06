@@ -125,7 +125,10 @@ import {
 } from '../engine/franchiseStarEngine';
 import { findRivalryBetween } from '../engine/rivalryEngine';
 import { isMilitaryServing } from '../engine/militaryEngine';
-import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
+import {
+  formatFoggedRatingRange,
+  getScoutedRatingDisplay,
+} from '../engine/scoutingFogEngine';
 import { CareerSave, Player, ScoutDispatchMission, TeamId, VirtualForeignPoolItem } from '../types/kbo';
 import { CoachesManagementPanel } from './CoachesManagementPanel';
 import { ContractApprovalModal } from './ContractApprovalModal';
@@ -3178,7 +3181,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               />
                             </div>
                             <span className="font-mono-stats font-bold text-orange-600 dark:text-orange-400 shrink-0">
-                              {c.ability}/{c.potential}
+                              {fogOfWarScouting
+                                ? `${formatFoggedRatingRange(`${career.careerId}:fpool:${c.id}:ovr`, c.ability, 4)}/${formatFoggedRatingRange(`${career.careerId}:fpool:${c.id}:pot`, c.potential, 5)}`
+                                : `${c.ability}/${c.potential}`}
                             </span>
                           </div>
                           <div className="flex items-center justify-between text-[11px] text-slate-500">
@@ -4254,11 +4259,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             </span>
                             <span className="text-indigo-600 dark:text-indigo-400">
                               {isBreakdownFogged ? '시장 미정찰' : `시장 ${b.skillMarketIndex}`}
-                              {b.homeClubSymbolicPremium > 0 ? ` · 원소속 +${b.homeClubSymbolicPremium}` : ''}
-                              {b.tradeRequestRelief > 0 ? ` · 이적요청 -${b.tradeRequestRelief}` : ''}
+                              {!isBreakdownFogged && b.homeClubSymbolicPremium > 0 ? ` · 원소속 +${b.homeClubSymbolicPremium}` : ''}
+                              {!isBreakdownFogged && b.tradeRequestRelief > 0 ? ` · 이적요청 -${b.tradeRequestRelief}` : ''}
                             </span>
                           </div>
-                          {b.lowValueReasons.length > 0 && (
+                          {!isBreakdownFogged && b.lowValueReasons.length > 0 && (
                             <div className="text-[10px] text-rose-600 dark:text-rose-400">
                               사유: {b.lowValueReasons.join(' / ')}
                             </div>

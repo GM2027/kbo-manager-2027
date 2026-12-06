@@ -29,6 +29,7 @@ import {
   syncUpcomingSeasonDraftState,
 } from '../engine/transactions';
 import { getDraftPickingTeamForSlot } from '../engine/salaryCapEngine';
+import { formatFoggedRatingRange } from '../engine/scoutingFogEngine';
 import { CareerSave, DraftCandidate, DraftPickProvenance, DraftState, TeamId } from '../types/kbo';
 import { TeamLogo } from './TeamLogo';
 
@@ -36,6 +37,7 @@ type DraftPickItem = DraftState['picks'][number];
 
 interface DraftBoardPanelProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onCompletedAction?: React.ReactNode;
 }
@@ -51,6 +53,7 @@ const GRADE_STYLE: Record<NonNullable<DraftCandidate['scoutGrade']>, string> = {
 
 export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
   career,
+  fogOfWarScouting = false,
   onUpdateCareer,
   onCompletedAction,
 }) => {
@@ -75,6 +78,11 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
 
   const ds = career.draftState;
   const draftSchedule = getRookieDraftScheduleInfo(career);
+  const isPickFogged = (pk: DraftPickItem): boolean => {
+    if (!fogOfWarScouting || pk.teamId === career.playerTeamId) return false;
+    const cand = ds.candidates.find((c) => c.id === pk.candidateId);
+    return cand?.scoutAccuracy !== '정밀';
+  };
 
   // 기존 세이브 보정: 새 시즌(career.season)에 진입했는데 이전 연도 완료 드래프트(ds.season <= career.season)에 머물러 있으면 차기 드래프트 즉시 개설
   useEffect(() => {
@@ -463,8 +471,19 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                     <div className="p-2.5 rounded-lg bg-slate-950/55 border border-white/15">
                       <div className="text-[10px] text-slate-300 font-sans">현재 능력 / 잠재력</div>
                       <div className="text-xl font-black text-white mt-0.5">
-                        {round1Spotlight.pick.ability}
-                        <span className="text-sm text-slate-400">/{round1Spotlight.pick.potential}</span>
+                        {isPickFogged(round1Spotlight.pick) ? (
+                          <>
+                            {formatFoggedRatingRange(`${career.careerId}:dp:${round1Spotlight.pick.candidateId}:ovr`, round1Spotlight.pick.ability, 4)}
+                            <span className="text-sm text-slate-400">
+                              /{formatFoggedRatingRange(`${career.careerId}:dp:${round1Spotlight.pick.candidateId}:pot`, round1Spotlight.pick.potential, 5)}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            {round1Spotlight.pick.ability}
+                            <span className="text-sm text-slate-400">/{round1Spotlight.pick.potential}</span>
+                          </>
+                        )}
                       </div>
                     </div>
                     <div className="p-2.5 rounded-lg bg-slate-950/55 border border-white/15">
@@ -1122,7 +1141,15 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                 </div>
               </div>
               <div className="text-xs font-mono-stats font-bold text-slate-600 dark:text-slate-300 shrink-0">
-                능력 {latestPick.ability} / 잠재 {latestPick.potential} · 계약금 {latestPick.signingBonusBillion.toFixed(1)}억
+                능력{' '}
+                {isPickFogged(latestPick)
+                  ? formatFoggedRatingRange(`${career.careerId}:dp:${latestPick.candidateId}:ovr`, latestPick.ability, 4)
+                  : latestPick.ability}{' '}
+                / 잠재{' '}
+                {isPickFogged(latestPick)
+                  ? formatFoggedRatingRange(`${career.careerId}:dp:${latestPick.candidateId}:pot`, latestPick.potential, 5)
+                  : latestPick.potential}{' '}
+                · 계약금 {latestPick.signingBonusBillion.toFixed(1)}억
               </div>
             </motion.div>
           );
@@ -1480,7 +1507,10 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                       )}
                     </div>
                     <span className="font-mono-stats text-slate-500 shrink-0">
-                      {pk.position} {pk.ability}/{pk.potential}
+                      {pk.position}{' '}
+                      {isPickFogged(pk)
+                        ? `${formatFoggedRatingRange(`${career.careerId}:dp:${pk.candidateId}:ovr`, pk.ability, 4)}/${formatFoggedRatingRange(`${career.careerId}:dp:${pk.candidateId}:pot`, pk.potential, 5)}`
+                        : `${pk.ability}/${pk.potential}`}
                     </span>
                   </div>
                 ))}

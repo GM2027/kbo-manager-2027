@@ -33,6 +33,7 @@ import {
 } from './departedPlayerCleanup';
 import { calculateKoreanFullAge, parseIsoDate, syncAllAgesToDateInPlace } from './ageEngine';
 import { appendPlayerTeamHistoryInPlace } from './leagueLifeEngine';
+import { ensureClubFinancesInPlace } from './clubFinancesEngine';
 import { isMilitaryServing } from './militaryEngine';
 import {
   ALL_FIELD_POSITIONS,
@@ -829,6 +830,11 @@ export function applyPlayerEditToCareer(
     if (next.pendingFaProtection?.protectedIds?.includes(p.id)) {
       next.pendingFaProtection.protectedIds = next.pendingFaProtection.protectedIds.filter((id) => id !== p.id);
     }
+    if (next.tradeBlock?.playerIds?.includes(p.id)) {
+      next.tradeBlock.playerIds = next.tradeBlock.playerIds.filter((id) => id !== p.id);
+    }
+    p.markedForOffseasonRelease = false;
+    p.userTradeBlocked = undefined;
     appendPlayerTeamHistoryInPlace(p, draft.teamId, next.season, '에디터 소속 변경', {
       transferDate: dateIso,
       moveType: '트레이드',
@@ -843,12 +849,26 @@ export function applyPlayerEditToCareer(
     p.rosterTier = '대기';
     p.militaryEnlistDate = p.militaryEnlistDate ?? dateIso;
     p.militaryEnlistedSeason = p.militaryEnlistedSeason ?? next.season;
-    p.militaryReturnSeason = draft.militaryDischargeDate
+    p.militaryEnlistedRound = p.militaryEnlistedRound ?? next.gamesPlayed;
+    const dischargeYear = draft.militaryDischargeDate
       ? Number(draft.militaryDischargeDate.slice(0, 4))
       : next.season + 2;
+    const dischargeMonth = draft.militaryDischargeDate
+      ? Number(draft.militaryDischargeDate.slice(5, 7))
+      : 6;
+    p.militaryReturnSeason = Number.isFinite(dischargeYear) ? dischargeYear : next.season + 2;
+    p.militaryReturnRound =
+      Number.isFinite(dischargeMonth) && dischargeMonth > 3
+        ? Math.min(144, Math.round((dischargeMonth - 3) * 20))
+        : 0;
     p.militaryNote = `에디터 군 복무 설정 (${p.militaryDischargeDate ? `${p.militaryDischargeDate} 전역 예정` : '군보류'})`;
   } else {
     p.rosterTier = draft.rosterTier;
+    p.militaryEnlistDate = undefined;
+    p.militaryEnlistedSeason = undefined;
+    p.militaryEnlistedRound = undefined;
+    p.militaryReturnSeason = undefined;
+    p.militaryReturnRound = undefined;
     if (p.militaryStatus === '군필' && !p.militaryNote) {
       p.militaryNote = '에디터 병역 필 설정';
     }
@@ -1282,7 +1302,12 @@ export function diffClubFinancesDraft(
   if (!Number.isFinite(draft.ownerBudgetCapBillion) || draft.ownerBudgetCapBillion < 30 || draft.ownerBudgetCapBillion > 1000) {
     errors.push('구단주 예산 상한은 30억 ~ 1,000억 범위여야 합니다.');
   }
-  if (draft.krwUnpaidBillion < 0 || draft.usdUnpaid < 0) {
+  if (
+    !Number.isFinite(draft.krwUnpaidBillion) ||
+    draft.krwUnpaidBillion < 0 ||
+    !Number.isFinite(draft.usdUnpaid) ||
+    draft.usdUnpaid < 0
+  ) {
     errors.push('미지급 채무는 0 이상이어야 합니다.');
   }
   const facKeys: (keyof ClubInvestments)[] = [
@@ -1293,7 +1318,7 @@ export function diffClubFinancesDraft(
   ];
   for (const k of facKeys) {
     const lv = draft.investments[k];
-    if (lv < 1 || lv > 5) errors.push('구단 시설 레벨은 1~5 범위여야 합니다.');
+    if (!Number.isFinite(lv) || lv < 1 || lv > 5) errors.push('구단 시설 레벨은 1~5 범위여야 합니다.');
   }
 
   const f = career.finances;
@@ -1347,9 +1372,14 @@ export function applyClubFinancesEditToCareer(
   next.finances.krwUnpaidBillion = Number(draft.krwUnpaidBillion.toFixed(2));
   next.finances.usdUnpaid = Math.round(draft.usdUnpaid);
   next.finances.investments = { ...draft.investments };
-  if (next.finances.cashBalanceBillion > 0) {
+  if (next.finances.cashBalanceBillion >= 0) {
     next.finances.spendingFrozenReason = null;
+    next.finances.cumulativeDeficitBillion = 0;
+  } else {
+    next.finances.spendingFrozenReason = `구단 운영 적자(${next.finances.cashBalanceBillion.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한`;
+    next.finances.cumulativeDeficitBillion = Number(Math.abs(next.finances.cashBalanceBillion).toFixed(2));
   }
+  ensureClubFinancesInPlace(next);
 
   const logEntry: EditorChangeLogEntry = {
     id: `ed-fin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1384,6 +1414,7 @@ export function undoLastEditorChangeInCareer(career: CareerSave): {
     const target = next.players[latest.targetId];
     if (target) {
       const removedTeamId = target.teamId;
+      detachDepartedPlayerFromClubInPlace(next, target, removedTeamId);
       removePlayerFromTeamOrders(next, removedTeamId, target.id);
       delete next.players[latest.targetId];
       reconcileTeamLineupPositionsInPlace(next, removedTeamId);
@@ -1395,6 +1426,19 @@ export function undoLastEditorChangeInCareer(career: CareerSave): {
     const prevPlayer = cloneObj(latest.prevSnapshot as Player);
     const curPlayer = next.players[latest.targetId];
     if (curPlayer && curPlayer.teamId !== prevPlayer.teamId) {
+      const oldTeam = next.teams[curPlayer.teamId];
+      if (oldTeam?.leadership) {
+        if (oldTeam.leadership.captainPlayerId === curPlayer.id) oldTeam.leadership.captainPlayerId = null;
+        if (oldTeam.leadership.actingCaptainPlayerId === curPlayer.id) oldTeam.leadership.actingCaptainPlayerId = null;
+      }
+      const oldCb = next.competitiveBalance?.clubs?.[curPlayer.teamId];
+      if (oldCb && oldCb.exceptionPlayerId === curPlayer.id) oldCb.exceptionPlayerId = null;
+      if (next.pendingFaProtection?.protectedIds?.includes(curPlayer.id)) {
+        next.pendingFaProtection.protectedIds = next.pendingFaProtection.protectedIds.filter((id) => id !== curPlayer.id);
+      }
+      if (next.tradeBlock?.playerIds?.includes(curPlayer.id)) {
+        next.tradeBlock.playerIds = next.tradeBlock.playerIds.filter((id) => id !== curPlayer.id);
+      }
       removePlayerFromTeamOrders(next, curPlayer.teamId, curPlayer.id);
     }
     next.players[prevPlayer.id] = prevPlayer;

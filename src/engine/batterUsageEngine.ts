@@ -13,7 +13,10 @@ import {
   computeEffectiveFieldingAtPosition,
   getPositionProficiency,
 } from './positionEngine';
-import { reconcileGameStarterPositionsInPlace } from './lineupValidationEngine';
+import {
+  getEffectiveHitterPrimaryPosition,
+  reconcileGameStarterPositionsInPlace,
+} from './lineupValidationEngine';
 import { optimizeOrderForFixedNineStarters } from './lineupOptimizer';
 import { SeededRng } from './rng';
 import { calcAVG, calcOPS, getPlayerSeasonBatterStats, isTwoWayAutoDual } from './stats';
@@ -52,12 +55,13 @@ const DEFENSIVE_KEY_POSITIONS = new Set<Position>(['C', 'SS', 'CF', '2B', '3B'])
  */
 export function getBatterEligiblePositions(p: Player): Position[] {
   const set = new Set<Position>();
-  set.add(p.position);
+  const primaryPos = getEffectiveHitterPrimaryPosition(p);
+  set.add(primaryPos);
   if (p.secondaryPositions) {
     for (const sp of p.secondaryPositions) set.add(sp);
   }
 
-  switch (p.position) {
+  switch (primaryPos) {
     case 'SS':
       set.add('2B');
       set.add('3B');
@@ -127,7 +131,7 @@ export function isUtilityPlayer(p: Player): boolean {
  * 수비 포지션 호환성 점수 (포지션별 수비 숙련도 0~100 기반)
  */
 export function getPositionFitScore(p: Player, targetPos: Position): number {
-  if (p.position === targetPos) return 10;
+  if (getEffectiveHitterPrimaryPosition(p) === targetPos) return 10;
   if (targetPos === 'DH') return 8;
   const prof = getPositionProficiency(p, targetPos);
   if (targetPos === 'C') {
@@ -504,7 +508,7 @@ export function buildRealisticGameLineupAndBench(
     ) {
       baseStarters.push({
         player: p,
-        position: (tState.lineupPositions[p.id] ?? p.position) as Position,
+        position: (tState.lineupPositions[p.id] ?? getEffectiveHitterPrimaryPosition(p)) as Position,
         battingOrder: baseStarters.length + 1,
       });
       usedIds.add(p.id);
@@ -516,7 +520,7 @@ export function buildRealisticGameLineupAndBench(
     if (!usedIds.has(p.id)) {
       baseStarters.push({
         player: p,
-        position: (tState.lineupPositions[p.id] ?? p.position) as Position,
+        position: (tState.lineupPositions[p.id] ?? getEffectiveHitterPrimaryPosition(p)) as Position,
         battingOrder: baseStarters.length + 1,
       });
       usedIds.add(p.id);
@@ -537,7 +541,7 @@ export function buildRealisticGameLineupAndBench(
       if (baseStarters.length >= 9) break;
       baseStarters.push({
         player: p,
-        position: p.position,
+        position: getEffectiveHitterPrimaryPosition(p),
         battingOrder: baseStarters.length + 1,
       });
       usedIds.add(p.id);
@@ -1767,10 +1771,10 @@ export function evaluateBatterCompetitionAndMoraleInPlace(
     // Check hot bench challengers with meaningful playing time (충분한 표본 42PA+ 및 실질 맹타만 주전 도전 인정)
     const hotChallengers = benchHitters
       .map((b) => {
-        const st = b.stats as BatterStats;
-        const pa = st.PA ?? 0;
-        const ops = pa >= 42 ? calcOPS(st) : null;
-        const avg = pa >= 42 ? calcAVG(st.H, st.AB) : null;
+        const st = getPlayerSeasonBatterStats(b);
+        const pa = st?.PA ?? 0;
+        const ops = st && pa >= 42 ? calcOPS(st) : null;
+        const avg = st && pa >= 42 ? calcAVG(st.H, st.AB) : null;
         return { b, pa, ops, avg };
       })
       .filter(
@@ -1790,24 +1794,25 @@ export function evaluateBatterCompetitionAndMoraleInPlace(
           if (p.ability - chal.b.ability > 5) return false;
           if (p.ability >= 83 && p.ability - chal.b.ability > 2) return false;
           if (p.category !== '국내' && chal.b.ability < p.ability - 2) return false;
-          const targetPos = (team.lineupPositions[p.id] ?? p.position) as Position;
+          const targetPos = (team.lineupPositions[p.id] ?? getEffectiveHitterPrimaryPosition(p)) as Position;
           if (getPositionFitScore(chal.b, targetPos) < 4) return false;
-          const st = p.stats as BatterStats;
+          const st = getPlayerSeasonBatterStats(p);
+          if (!st) return false;
           const pa = st.PA ?? 0;
           if (pa < 85) return false;
           const ops = calcOPS(st);
           return ops !== null && ops <= 0.62;
         })
         .sort((a, b) => {
-          const stA = a.p.stats as BatterStats;
-          const stB = b.p.stats as BatterStats;
-          const opsA = calcOPS(stA) ?? 0.7;
-          const opsB = calcOPS(stB) ?? 0.7;
+          const stA = getPlayerSeasonBatterStats(a.p);
+          const stB = getPlayerSeasonBatterStats(b.p);
+          const opsA = stA ? (calcOPS(stA) ?? 0.7) : 0.7;
+          const opsB = stB ? (calcOPS(stB) ?? 0.7) : 0.7;
           return opsA - opsB;
         })[0];
 
       if (!strugglingTarget) continue;
-      const targetPos = (team.lineupPositions[strugglingTarget.p.id] ?? strugglingTarget.p.position) as Position;
+      const targetPos = (team.lineupPositions[strugglingTarget.p.id] ?? getEffectiveHitterPrimaryPosition(strugglingTarget.p)) as Position;
 
       if (!isUser) {
         // AI club automatically promotes hot bench challenger to starting lineup

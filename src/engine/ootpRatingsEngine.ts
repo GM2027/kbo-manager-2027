@@ -1,4 +1,5 @@
 import {
+  lookupRealKboPitcherProfile,
   REAL_KBO_BATTER_PROFILES,
   REAL_KBO_PITCHER_PROFILES,
   REAL_KBO_PLAYER_TOOL_OVERRIDES,
@@ -912,7 +913,7 @@ export function buildOotpRatingsForPlayer(p: Player): OotpPlayerRatings {
   // 4B) 투수 세부 능력치 + 구종 + 구속 + 보직 적합도 (순수 투수 및 투타겸업 선수)
   const isStarter = p.position === 'SP' || p.pitchRole === '선발' || (isTwoWay && (p.twoWaySecondaryPosition === 'SP' || !p.pitchRole));
   const legacyP = p.v18Ratings?.pitching;
-  const realPitch = REAL_KBO_PITCHER_PROFILES[p.name];
+  const realPitch = lookupRealKboPitcherProfile(p);
   const sigP = extractPitcherRecentSignals(p);
 
   const stuffCur = rInt((legacyP?.stuff ?? targetOvr) + sigP.stuffDelta * 0.55 + hashOffset(hKey + 'stf', 3), 25, 99);
@@ -1097,6 +1098,7 @@ export function buildOotpRatingsForPlayer(p: Player): OotpPlayerRatings {
     baserunning: baserunningRatings,
     personality,
     growthHistory: p.ootpRatings?.growthHistory ?? [],
+    bullpenStaminaCapApplied: true,
   };
 }
 
@@ -1477,7 +1479,17 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
         isTwoWay: p.isTwoWay,
         careerPitcherStats: getPlayerCareerPitcherStats(p),
       };
-      const bullpenStaminaCap = p.ootpRatings.userEdited ? null : computeBullpenStaminaCap(roleCtx);
+      const hasStaminaTrainingHistory =
+        p.trainingFocus === '체력' ||
+        Boolean(
+          p.ootpRatings.growthHistory?.some((g) =>
+            g.changedFields.some((f) => f.label === '체력')
+          )
+        );
+      const bullpenStaminaCap =
+        p.ootpRatings.userEdited || p.ootpRatings.bullpenStaminaCapApplied || hasStaminaTrainingHistory
+          ? null
+          : computeBullpenStaminaCap(roleCtx);
       let staminaCapped = false;
       if (bullpenStaminaCap !== null && pt.stamina > bullpenStaminaCap) {
         pt.stamina = bullpenStaminaCap;
@@ -1492,6 +1504,7 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
           };
         }
       }
+      p.ootpRatings.bullpenStaminaCapApplied = true;
       if (staminaCapped && p.role === '투수') {
         const isStarter = p.position === 'SP' || p.pitchRole === '선발';
         const targetOvr = rInt(p.ability, 25, 99);

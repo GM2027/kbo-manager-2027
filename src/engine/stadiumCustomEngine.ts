@@ -1,4 +1,4 @@
-import { KBO_TEAMS } from '../data/kboTeams';
+import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { DEFAULT_INVESTMENTS } from '../data/financesData';
 import {
   computeParkFactorsFromSpec,
@@ -418,6 +418,24 @@ export function buildNewDomeStadium(
     };
     ops.currentStadiumId = newStadiumId;
     ops.pendingOpeningGameStadiumId = newStadiumId;
+    ops.lastNewStadiumSeason = next.season;
+    ops.activeNewStadiumProject = null;
+    const prevStadiumId = oldSt?.stadiumId;
+    ops.activeWorks = (ops.activeWorks ?? []).filter(
+      (w) => w.stadiumId === newStadiumId || w.status !== '진행중'
+    );
+    if (oldSt && !oldSt.isRetired && prevStadiumId) {
+      const remainingSharedWorks = TEAM_IDS.flatMap((teamKey) => sys.teamOps[teamKey]?.activeWorks ?? []).filter(
+        (w) => w.stadiumId === prevStadiumId && w.status === '진행중'
+      );
+      oldSt.constructionSeatReduction = remainingSharedWorks.reduce(
+        (sum, w) => sum + (w.seatReductionDuringWork ?? 0),
+        0
+      );
+      if (!remainingSharedWorks.some((w) => w.useTemporaryVenue)) {
+        oldSt.temporaryVenueName = null;
+      }
+    }
     ops.seasonFinance.expense.newStadiumBuildBillion = Number(
       (ops.seasonFinance.expense.newStadiumBuildBillion + DOME_STADIUM_BUILD_COST_BILLION).toFixed(2)
     );

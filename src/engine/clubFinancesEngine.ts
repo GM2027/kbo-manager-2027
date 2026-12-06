@@ -518,9 +518,7 @@ export function transferPlayerClubFinancesInPlace(
     facilityCondition: undefined,
     activeSpendOfferIds: [...DEFAULT_ACTIVE_SPEND_IDS],
     usedSpendOfferIds: [],
-    deadMoneyEntries: (career.finances.deadMoneyEntries ?? []).filter(
-      (d) => d.teamId === newTeamId
-    ),
+    deadMoneyEntries: [...(career.finances.deadMoneyEntries ?? [])],
     spendingFrozenReason:
       targetSnap.cashBalanceBillion < 0
         ? `구단 운영 적자(${targetSnap.cashBalanceBillion.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한`

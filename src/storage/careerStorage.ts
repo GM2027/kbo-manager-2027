@@ -277,16 +277,11 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
       return;
     }
 
-    // Keep localStorage clean ONLY after IndexedDB write actually committed (prevents losing fallback slots on IDB failure)
+    // Keep localStorage clean ONLY for the specific slot that just committed to IDB (never wipe other slots' fallback copies!)
     if (idbWritten && hasLocalStorage()) {
-      removeAllBackupKeysFromLocalStorage();
+      pruneLocalStorageBackupsForCareer(cid, 0);
       try {
-        for (let i = localStorage.length - 1; i >= 0; i--) {
-          const k = localStorage.key(i);
-          if (k && k.startsWith(SLOT_V2_PREFIX)) {
-            localStorage.removeItem(k);
-          }
-        }
+        localStorage.removeItem(`${SLOT_V2_PREFIX}${cid}`);
       } catch {
         // ignore cleanup error
       }
@@ -762,6 +757,8 @@ function deleteCareerAndBackupsFromIdb(careerId: string): void {
  */
 export function hydrateCareersFromIndexedDb(): Promise<number> {
   if (idbHydrationPromise) return idbHydrationPromise;
+  // Snapshot all slot mutation epochs synchronously BEFORE any async IDB open/read
+  const initialEpochs = new Map<string, number>(slotMutationEpoch);
   const run = (async () => {
     const db = await openCareerIdb();
     if (!db) return 0;
@@ -773,13 +770,6 @@ export function hydrateCareersFromIndexedDb(): Promise<number> {
       req.onsuccess = () => {
         const rows = (req.result ?? []) as unknown[];
         void (async () => {
-          const epochSnapshot = new Map<string, number>();
-          for (const row of rows) {
-            const metaObj = row as Partial<IdbCompressedCareerRecord>;
-            if (typeof metaObj.careerId === 'string') {
-              epochSnapshot.set(metaObj.careerId, slotMutationEpoch.get(metaObj.careerId) ?? 0);
-            }
-          }
           const decodedEntries: Array<{
             career: CareerSave;
             slotKind: SaveSlotKind;
@@ -801,12 +791,12 @@ export function hydrateCareersFromIndexedDb(): Promise<number> {
             decodedEntries.push({ career: c, slotKind, compBytes });
           }
 
-          // Re-read index synchronously at commit time and skip any slot mutated during async decode
+          // Re-read index synchronously at commit time and skip any slot mutated/deleted since hydration began
           const idxMap = readIndexV2();
           let added = 0;
           const lastId = getLastPlayedCareerId();
           for (const { career: c, slotKind, compBytes } of decodedEntries) {
-            const beforeEpoch = epochSnapshot.get(c.careerId) ?? 0;
+            const beforeEpoch = initialEpochs.get(c.careerId) ?? 0;
             const currentEpoch = slotMutationEpoch.get(c.careerId) ?? 0;
             if (currentEpoch !== beforeEpoch) continue;
 
@@ -851,6 +841,8 @@ export function hydrateCareersFromIndexedDb(): Promise<number> {
           }
           const decodePromises: Promise<void>[] = [];
           for (const [cid, list] of grouped.entries()) {
+            const beforeEpoch = initialEpochs.get(cid) ?? 0;
+            if ((slotMutationEpoch.get(cid) ?? 0) !== beforeEpoch) continue;
             const sorted = list
               .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
               .slice(0, MAX_AUTO_SAVE_BACKUPS);
@@ -865,7 +857,11 @@ export function hydrateCareersFromIndexedDb(): Promise<number> {
                   });
                   if (decoded) decodedList.push(decoded);
                 }
-                if (decodedList.length > 0 && !memoryAutoBackupSnapshotsCache.has(cid)) {
+                if (
+                  (slotMutationEpoch.get(cid) ?? 0) === beforeEpoch &&
+                  decodedList.length > 0 &&
+                  !memoryAutoBackupSnapshotsCache.has(cid)
+                ) {
                   memoryAutoBackupSnapshotsCache.set(cid, decodedList);
                 }
               })()
@@ -1705,11 +1701,23 @@ export function restoreCareerFromBackup(careerId: string, backupIndex: number): 
   const list = listBackupsForCareer(careerId);
   const chosen = list[backupIndex];
   if (!chosen) return null;
-  const restored: CareerSave = {
-    ...chosen,
+  const clonedRaw: CareerSave = {
+    ...structuredClone(chosen),
     careerId,
     updatedAt: new Date().toISOString(),
   };
+  const { career: restored } = migrateAndValidateCareerSave(clonedRaw, { mutateInPlace: true });
+  ensureGlobalPlayerRegistryInPlace(restored);
+  ensureAmateurAndOverseasStateInPlace(restored);
+  ensureBenchCoachesInPlace(restored);
+  ensureLeagueAcquisitionsInPlace(restored);
+  sanitizePlayerAgeAndServiceYearsInPlace(restored.players, restored.season);
+  sanitizeCareerOvrPotInPlace(restored);
+  reconcileNationalTeamMilitaryExemptionsInPlace(restored);
+  ensureVirtualForeignPortraitsInPlace(restored);
+  ensureVirtualDraftedRookiePortraitsInPlace(restored);
+  sanitizeDepartedPlayersInPlace(restored);
+  ensureClubFinancesInPlace(restored);
   saveCareer(restored, undefined, { mode: 'auto', skipAutoBackup: true });
   return restored;
 }
@@ -1835,6 +1843,7 @@ export function getSyncStorageUsageSnapshot(): StorageUsageReport {
   let manualSlotCount = 0;
   let autoSlotCount = 0;
 
+  const idbAvail = hasIndexedDb();
   for (const [cid, item] of Object.entries(idxMap)) {
     const kind = inferSlotKind(cid, item.slotKind);
     if (kind === 'manual') manualSlotCount++;
@@ -1842,15 +1851,17 @@ export function getSyncStorageUsageSnapshot(): StorageUsageReport {
     const bytes = item.compressedBytes ?? memorySlotBytes.get(cid) ?? perSlotBytes[cid] ?? 0;
     if (bytes > 0) {
       perSlotBytes[cid] = bytes;
-      indexedDbBytes += bytes;
+      if (idbAvail) indexedDbBytes += bytes;
     }
   }
 
   let autoBackupCount = 0;
   for (const list of memoryAutoBackupsCache.values()) {
     autoBackupCount += list.length;
-    for (const rec of list) {
-      indexedDbBytes += rec.compressedBytes;
+    if (idbAvail) {
+      for (const rec of list) {
+        indexedDbBytes += rec.compressedBytes;
+      }
     }
   }
 
@@ -1970,9 +1981,16 @@ export function importCareerJson(rawJson: string): CareerSave {
   if (
     !parsed ||
     typeof parsed !== 'object' ||
-    !parsed.playerTeamId ||
+    typeof parsed.playerTeamId !== 'string' ||
     !parsed.players ||
+    typeof parsed.players !== 'object' ||
+    Array.isArray(parsed.players) ||
     !parsed.teams ||
+    typeof parsed.teams !== 'object' ||
+    Array.isArray(parsed.teams) ||
+    !(parsed.playerTeamId in parsed.teams) ||
+    typeof parsed.season !== 'number' ||
+    !Number.isFinite(parsed.season) ||
     !Array.isArray(parsed.gamesLedger) ||
     !Array.isArray(parsed.schedule)
   ) {

@@ -306,6 +306,7 @@ export const OffseasonHubView: React.FC<OffseasonHubViewProps> = ({
       {/* 8단계 오프시즌 단장 업무 패널 */}
       <OffseasonFlowPanel
         career={career}
+        fogOfWarScouting={fogOfWarScouting}
         onUpdateCareer={onUpdateCareer}
         onNavigateTab={(t, subTab) => onNavigateTab(t, subTab)}
         onSelectPlayer={onSelectPlayer}

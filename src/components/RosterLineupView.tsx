@@ -112,7 +112,10 @@ import {
   setTeamBullpenPitcherRole,
 } from '../engine/pitchingUsageEngine';
 import { getCurrentCareerDate } from '../engine/salaryCapEngine';
-import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
+import {
+  formatFoggedRatingRange,
+  getScoutedRatingDisplay,
+} from '../engine/scoutingFogEngine';
 import {
   formatMilitaryStatusLabel,
   formatThrowsBatsKorean,
@@ -2306,7 +2309,9 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                                   ({candidate.position} · {candidate.age}세)
                                 </span>
                                 <span className="font-mono-stats text-indigo-600 dark:text-indigo-400">
-                                  {candidate.ability}/{candidate.potential}
+                                  {fogOfWarScouting
+                                    ? `${formatFoggedRatingRange(`${career.careerId}:dev:${candidate.id}:ovr`, candidate.ability, 4)}/${formatFoggedRatingRange(`${career.careerId}:dev:${candidate.id}:pot`, candidate.potential, 5)}`
+                                    : `${candidate.ability}/${candidate.potential}`}
                                 </span>
                                 <span className="font-mono-stats text-[10px] text-orange-600 dark:text-orange-400">
                                   {formatKrwBillionKorean(candidate.signingCostBillion)}

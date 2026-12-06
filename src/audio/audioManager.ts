@@ -214,6 +214,7 @@ export class AudioManager {
 
   private customAudioFiles = new Map<SoundEventId, string>();
   private decodedBufferCache = new Map<string, AudioBuffer>();
+  private preloadingUrls = new Set<string>();
   private failedFileUrls = new Set<string>();
 
   private activeVoices = new Map<string, ActiveVoiceHandle>();
@@ -397,10 +398,11 @@ export class AudioManager {
 
   private ensureContext(): AudioContext | null {
     try {
-      if (!this.ctx) {
+      if (!this.ctx || this.ctx.state === 'closed') {
         const Ctor = getWebAudioCtor();
         if (!Ctor) return null;
         this.ctx = new Ctor();
+        this.noiseBuffer = null;
         this.masterGain = this.ctx.createGain();
         this.sfxGain = this.ctx.createGain();
         this.bgmGain = this.ctx.createGain();
@@ -628,6 +630,8 @@ export class AudioManager {
   }
 
   private async preloadCustomBuffer(ctx: AudioContext, url: string): Promise<void> {
+    if (this.preloadingUrls.has(url) || this.decodedBufferCache.has(url)) return;
+    this.preloadingUrls.add(url);
     try {
       if (typeof fetch === 'undefined') {
         this.failedFileUrls.add(url);
@@ -643,6 +647,8 @@ export class AudioManager {
       this.decodedBufferCache.set(url, decoded);
     } catch {
       this.failedFileUrls.add(url);
+    } finally {
+      this.preloadingUrls.delete(url);
     }
   }
 

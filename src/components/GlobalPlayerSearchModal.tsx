@@ -7,7 +7,10 @@ import {
   searchAllLeaguePlayers,
 } from '../engine/playerRegistry';
 import { formatCompactPlayerPosition } from '../engine/positionEngine';
-import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
+import {
+  formatFoggedRatingRange,
+  getScoutedRatingDisplay,
+} from '../engine/scoutingFogEngine';
 import { CareerSave, PlayerRole, Position, TeamId } from '../types/kbo';
 import { CountryFlag } from './CountryFlag';
 import { PlayerPortrait } from './PlayerPortrait';
@@ -380,6 +383,20 @@ export const GlobalPlayerSearchModal: React.FC<GlobalPlayerSearchModalProps> = (
                                 <span className="text-slate-400 mx-0.5">/</span>
                                 <span className="text-slate-600 dark:text-slate-400">
                                   {scoutView.potText}
+                                </span>
+                              </span>
+                            );
+                          }
+                          if (fogOfWarScouting && !kboPl) {
+                            return (
+                              <span
+                                className="text-amber-600 dark:text-amber-400"
+                                title="리얼 스카우팅 추정 범위 (외부 리그·유망주)"
+                              >
+                                {formatFoggedRatingRange(`${career.careerId}:gsearch:${entry.key}:ovr`, entry.ability, 4)}
+                                <span className="text-slate-400 mx-0.5">/</span>
+                                <span className="text-slate-600 dark:text-slate-400">
+                                  {formatFoggedRatingRange(`${career.careerId}:gsearch:${entry.key}:pot`, entry.potential, 5)}
                                 </span>
                               </span>
                             );

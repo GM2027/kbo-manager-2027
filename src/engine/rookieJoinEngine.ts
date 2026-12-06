@@ -2,6 +2,7 @@ import { KBO_TEAMS } from '../data/kboTeams';
 import {
   allocateTeamUniformNumber,
   ensurePlayerRichMetadata,
+  ensurePlayerUniformNumberUniqueInPlace,
   REAL_KBO_RETIRED_NUMBERS,
 } from '../data/playerMetadata';
 import { ensureVirtualDraftedRookiePortraitsInPlace } from '../data/virtualRookiePortraits';
@@ -50,14 +51,17 @@ export function joinPendingDraftedRookiesInPlace(
       p.rosterTier = '2군';
       p.gameDayActive = false;
       p.clubTenureSeasons = 1;
+      const retiredNums = getClubRetiredNumbersForRookieJoin(career, p.teamId);
       if (p.uniformNumber === undefined) {
         p.uniformNumber = allocateTeamUniformNumber(
           career.players,
           p.teamId,
           false,
           undefined,
-          getClubRetiredNumbersForRookieJoin(career, p.teamId)
+          retiredNums
         );
+      } else {
+        ensurePlayerUniformNumberUniqueInPlace(career.players, p, retiredNums);
       }
       ensurePlayerRichMetadata(p);
       ensurePlayerOotpRatingsInPlace(p);

@@ -81,7 +81,7 @@ export function recordLeagueAcquisitionInPlace(
       career.newsFeed.unshift({
         id: `news-acq-${cleanKey}`,
         season:
-          career.phase === 'OFFSEASON'
+          career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
             ? Math.max(input.season, career.season + 1)
             : input.season,
         date: input.date,

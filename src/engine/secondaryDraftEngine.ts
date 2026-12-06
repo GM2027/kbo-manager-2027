@@ -105,13 +105,19 @@ export function initSecondaryDraftState(career: CareerSave): CareerSave {
   if (!isSecondaryDraftSeason(refSeason)) {
     throw new Error(`${refSeason} 시즌 종료 후에는 2차 드래프트가 열리지 않습니다 (격년제).`);
   }
-  if (career.secondaryDraft && career.secondaryDraft.season === career.season) {
+  if (
+    career.secondaryDraft &&
+    (career.secondaryDraft.season === refSeason ||
+      (career.offseasonRolledOverSeason === career.season &&
+        career.secondaryDraft.season === career.season))
+  ) {
     if (career.secondaryDraft.stage === 'PROTECT') {
       const tid = career.playerTeamId;
       const curUserProt = career.secondaryDraft.protectedByTeam[tid] ?? [];
       const prunedUserProt = pruneUserProtectedIds(career, tid, curUserProt);
-      if (prunedUserProt.length !== curUserProt.length) {
+      if (prunedUserProt.length !== curUserProt.length || career.secondaryDraft.season !== refSeason) {
         const next = structuredClone(career);
+        next.secondaryDraft!.season = refSeason;
         next.secondaryDraft!.protectedByTeam[tid] = prunedUserProt;
         next.updatedAt = new Date().toISOString();
         return next;
@@ -128,7 +134,7 @@ export function initSecondaryDraftState(career: CareerSave): CareerSave {
   }
 
   next.secondaryDraft = {
-    season: next.season,
+    season: refSeason,
     stage: 'PROTECT',
     draftOrder,
     protectedByTeam,
@@ -141,12 +147,22 @@ export function initSecondaryDraftState(career: CareerSave): CareerSave {
   return next;
 }
 
+function isMatchingSecondaryDraftCycle(career: CareerSave): boolean {
+  const sd = career.secondaryDraft;
+  if (!sd) return false;
+  const refSeason = getSecondaryDraftReferenceSeason(career);
+  return (
+    sd.season === refSeason ||
+    (career.offseasonRolledOverSeason === career.season && sd.season === career.season)
+  );
+}
+
 export function toggleSecondaryDraftProtection(
   career: CareerSave,
   playerId: string
 ): CareerSave {
   const sd = career.secondaryDraft;
-  if (!sd || sd.season !== career.season || sd.stage !== 'PROTECT') {
+  if (!sd || !isMatchingSecondaryDraftCycle(career) || sd.stage !== 'PROTECT') {
     throw new Error('보호명단 지정 단계에서만 선수를 변경할 수 있습니다.');
   }
   const tid = career.playerTeamId;
@@ -172,7 +188,7 @@ export function toggleSecondaryDraftProtection(
 
 export function applyAutoRecommendedProtection(career: CareerSave): CareerSave {
   const sd = career.secondaryDraft;
-  if (!sd || sd.season !== career.season || sd.stage !== 'PROTECT') {
+  if (!sd || !isMatchingSecondaryDraftCycle(career) || sd.stage !== 'PROTECT') {
     throw new Error('보호명단 지정 단계가 아닙니다.');
   }
   const next = structuredClone(career);
@@ -325,21 +341,40 @@ function executeSingleSecondaryPickInPlace(
         paidAmount: 0,
       });
     }
-  } else if (fromTeamId === career.playerTeamId && career.finances.cashBalanceBillion !== null) {
-    career.finances.cashBalanceBillion = Number(
-      (career.finances.cashBalanceBillion + fee).toFixed(2)
-    );
+  } else if (fromTeamId === career.playerTeamId) {
+    if (career.finances.cashBalanceBillion !== null) {
+      career.finances.cashBalanceBillion = Number(
+        (career.finances.cashBalanceBillion + fee).toFixed(2)
+      );
+    }
     career.finances.seasonRevenueBillion = Number(
       (career.finances.seasonRevenueBillion + fee).toFixed(2)
     );
+    career.finances.compensationReceivedBillion = Number(
+      ((career.finances.compensationReceivedBillion ?? 0) + fee).toFixed(2)
+    );
+  }
+  // Sync AI club finances snapshots for 2차 드래프트 transfer fees
+  if (career.clubFinances) {
+    const pickFin = career.clubFinances[pickingTeamId];
+    if (pickFin && pickingTeamId !== career.playerTeamId) {
+      pickFin.cashBalanceBillion = Number((pickFin.cashBalanceBillion - fee).toFixed(2));
+      pickFin.seasonExpenseBillion = Number((pickFin.seasonExpenseBillion + fee).toFixed(2));
+    }
+    const fromFin = career.clubFinances[fromTeamId];
+    if (fromFin && fromTeamId !== career.playerTeamId) {
+      fromFin.cashBalanceBillion = Number((fromFin.cashBalanceBillion + fee).toFixed(2));
+      fromFin.seasonRevenueBillion = Number((fromFin.seasonRevenueBillion + fee).toFixed(2));
+    }
   }
 
   sd.lostCountByTeam[fromTeamId] = (sd.lostCountByTeam[fromTeamId] ?? 0) + 1;
 
+  const refSeasonForDedupe = getSecondaryDraftReferenceSeason(career);
   recordLeagueAcquisitionInPlace(
     career,
     {
-      dedupeKey: `2nd-draft-${career.season}-${round}-${overall}-${p.id}`,
+      dedupeKey: `2nd-draft-${refSeasonForDedupe}-${round}-${overall}-${p.id}`,
       season: draftSeasonForHistory,
       date: dateStr,
       category: '트레이드',
@@ -446,7 +481,7 @@ export function startSecondaryDraft(career: CareerSave): {
   backupSnapshot: CareerSave;
 } {
   const sd = career.secondaryDraft;
-  if (!sd || sd.season !== career.season || sd.stage !== 'PROTECT') {
+  if (!sd || !isMatchingSecondaryDraftCycle(career) || sd.stage !== 'PROTECT') {
     throw new Error('2차 드래프트 보호명단 단계가 아닙니다.');
   }
   const backupSnapshot = career;
@@ -479,7 +514,7 @@ export function makeUserSecondaryDraftPick(
   playerId: string | null
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; pick: SecondaryDraftPickRecord } {
   const sd = career.secondaryDraft;
-  if (!sd || sd.season !== career.season || sd.stage !== 'DRAFTING') {
+  if (!sd || !isMatchingSecondaryDraftCycle(career) || sd.stage !== 'DRAFTING') {
     throw new Error('현재 2차 드래프트 지명 진행 중이 아닙니다.');
   }
   const currentTeam = sd.draftOrder[sd.currentPickIdx];
@@ -512,7 +547,7 @@ export function makeUserSecondaryDraftPick(
  */
 export function reconcileSecondaryDraftOnTeamChangeInPlace(career: CareerSave): void {
   const sd = career.secondaryDraft;
-  if (!sd || sd.season !== career.season) return;
+  if (!sd || !isMatchingSecondaryDraftCycle(career)) return;
   if (sd.stage === 'DRAFTING') {
     advanceAiPicksUntilUserOrDoneInPlace(career, false);
   }
@@ -526,7 +561,7 @@ export function autoCompleteSecondaryDraft(career: CareerSave): {
   backupSnapshot: CareerSave;
 } {
   const sd = career.secondaryDraft;
-  if (!sd || sd.season !== career.season || sd.stage !== 'DRAFTING') {
+  if (!sd || !isMatchingSecondaryDraftCycle(career) || sd.stage !== 'DRAFTING') {
     throw new Error('진행 중인 2차 드래프트가 없습니다.');
   }
   const backupSnapshot = career;

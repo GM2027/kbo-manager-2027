@@ -1410,12 +1410,11 @@ export function computeOfficialRegularTitles(career: CareerSave): {
   const battingTitleHolderMap = new Map<string, string[]>();
   const pitchingTitleHolderMap = new Map<string, string[]>();
 
-  const battingTitles: AwardEntry[] = battingTitleKeys
-    .map((t): AwardEntry | null => {
-      const top = computeLeaderboards(career, t.key)[0];
-      if (!top) return null;
+  const battingTitles: AwardEntry[] = battingTitleKeys.flatMap((t): AwardEntry[] => {
+    const leaders = computeLeaderboards(career, t.key).filter((e) => e.rank === 1);
+    return leaders.map((top): AwardEntry => {
       const cur = battingTitleHolderMap.get(top.playerId) ?? [];
-      cur.push(t.label);
+      if (!cur.includes(t.label)) cur.push(t.label);
       battingTitleHolderMap.set(top.playerId, cur);
       const pl = career.players[top.playerId];
       return {
@@ -1426,15 +1425,14 @@ export function computeOfficialRegularTitles(career: CareerSave): {
         statSummary: top.displayValue,
         normalizedScore: pl ? computeNormalizedRegularAwardScore(pl) : undefined,
       };
-    })
-    .filter((x): x is AwardEntry => Boolean(x));
+    });
+  });
 
-  const pitchingTitles: AwardEntry[] = pitchingTitleKeys
-    .map((t): AwardEntry | null => {
-      const top = computeLeaderboards(career, t.key)[0];
-      if (!top) return null;
+  const pitchingTitles: AwardEntry[] = pitchingTitleKeys.flatMap((t): AwardEntry[] => {
+    const leaders = computeLeaderboards(career, t.key).filter((e) => e.rank === 1);
+    return leaders.map((top): AwardEntry => {
       const cur = pitchingTitleHolderMap.get(top.playerId) ?? [];
-      cur.push(t.label);
+      if (!cur.includes(t.label)) cur.push(t.label);
       pitchingTitleHolderMap.set(top.playerId, cur);
       const pl = career.players[top.playerId];
       return {
@@ -1445,8 +1443,8 @@ export function computeOfficialRegularTitles(career: CareerSave): {
         statSummary: top.displayValue,
         normalizedScore: pl ? computeNormalizedRegularAwardScore(pl) : undefined,
       };
-    })
-    .filter((x): x is AwardEntry => Boolean(x));
+    });
+  });
 
   return {
     battingTitles,
@@ -1788,12 +1786,21 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
   }
 
   // 6. 최동원상 (선발 최우수 투수)
+  const sortChoiCandidates = (a: Player, b: Player): number => {
+    const scoreDiff = computeNormalizedPitcherScore(b) - computeNormalizedPitcherScore(a);
+    if (Math.abs(scoreDiff) > 1e-6) return scoreDiff;
+    const stA = getRegularPitcherStats(a);
+    const stB = getRegularPitcherStats(b);
+    if ((stB.W ?? 0) !== (stA.W ?? 0)) return (stB.W ?? 0) - (stA.W ?? 0);
+    return (stB.SO ?? 0) - (stA.SO ?? 0);
+  };
   const choiBest =
     [...allPitchers]
       .filter((p) => (getRegularPitcherStats(p).GS ?? 0) >= 15)
-      .sort((a, b) => computeNormalizedPitcherScore(b) - computeNormalizedPitcherScore(a))[0] ??
-    [...allPitchers].sort((a, b) => computeNormalizedPitcherScore(b) - computeNormalizedPitcherScore(a))[0] ??
+      .sort(sortChoiCandidates)[0] ??
+    [...allPitchers].sort(sortChoiCandidates)[0] ??
     null;
+  const choiBestScore = choiBest ? computeNormalizedPitcherScore(choiBest) : 0;
 
   // 7. 한국시리즈 우승·준우승·KS MVP & 올해의 감독상
   const ksHistoryRec = (career.championHistory ?? []).find((c) => c.season === targetSeason);
@@ -1903,8 +1910,8 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
           playerName: choiBest.name,
           teamId: choiBest.teamId,
           statSummary: buildPitcherSummary(choiBest),
-          normalizedScore: getScore(choiBest),
-          votes: Math.min(98, Math.max(65, Math.round(56 + getScore(choiBest) * 0.42))),
+          normalizedScore: choiBestScore,
+          votes: Math.min(98, Math.max(65, Math.round(56 + choiBestScore * 0.42))),
         }
       : null,
     managerOfTheYear,

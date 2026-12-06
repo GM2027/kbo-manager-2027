@@ -37,6 +37,7 @@ export interface BenchCoachPromotionRecommendation {
 }
 
 function clamp(v: number, min: number, max: number): number {
+  if (!Number.isFinite(v)) return min;
   return Math.max(min, Math.min(max, v));
 }
 
@@ -337,8 +338,14 @@ export function promoteBenchCoachToManagerForUser(
     72,
     93
   );
-  const years = clamp(Math.round(params?.years ?? 2), 1, 5);
-  const annual = Number(Math.max(2.5, params?.annualSalaryBillion ?? Math.max(3.0, target.annualSalaryBillion + 1.2)).toFixed(1));
+  const rawYears =
+    typeof params?.years === 'number' && Number.isFinite(params.years) ? params.years : 2;
+  const years = clamp(Math.round(rawYears), 1, 5);
+  const rawAnnual =
+    typeof params?.annualSalaryBillion === 'number' && Number.isFinite(params.annualSalaryBillion)
+      ? params.annualSalaryBillion
+      : Math.max(3.0, target.annualSalaryBillion + 1.2);
+  const annual = Number(Math.max(2.5, rawAnnual).toFixed(1));
   const bonus = Number((annual * 0.35).toFixed(1));
   const totalBillion = Number((years * annual + bonus).toFixed(2));
 
