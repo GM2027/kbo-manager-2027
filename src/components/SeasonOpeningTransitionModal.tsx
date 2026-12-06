@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { FastForward } from 'lucide-react';
 import { audioManager } from '../audio/audioManager';
 import { KBO_TEAMS } from '../data/kboTeams';
@@ -24,17 +24,19 @@ export const SeasonOpeningTransitionModal: React.FC<SeasonOpeningTransitionModal
   onComplete,
 }) => {
   const team = KBO_TEAMS[teamId];
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     audioManager.play('season_transition');
     const timer = window.setTimeout(() => {
-      onComplete();
+      onCompleteRef.current();
     }, 2250);
     return () => {
       window.clearTimeout(timer);
       audioManager.stopEvent('season_transition');
     };
-  }, [onComplete]);
+  }, [fromSeason, toSeason, teamId]);
 
   const handleSkip = () => {
     audioManager.stopEvent('season_transition');

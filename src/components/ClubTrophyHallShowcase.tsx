@@ -537,7 +537,7 @@ export const ClubTrophyHallShowcase: React.FC<ClubTrophyHallShowcaseProps> = ({
           </div>
           <div className="rounded-xl border border-white/10 bg-white/[0.03] backdrop-blur-xs px-4 pt-5 pb-3">
             <div className="flex flex-wrap items-end gap-4 sm:gap-5 min-h-[116px]">
-              {clubKsTrophies.slice(0, 12).map((ks) => {
+              {clubKsTrophies.map((ks) => {
                 const isSel = activeTrophy?.id === ks.id;
                 return (
                   <motion.button
@@ -594,7 +594,7 @@ export const ClubTrophyHallShowcase: React.FC<ClubTrophyHallShowcaseProps> = ({
               </div>
             ) : (
               <div className="flex flex-wrap items-end gap-3.5 min-h-[96px]">
-                {clubAwardTrophies.slice(0, 18).map((item) => {
+                {clubAwardTrophies.map((item) => {
                   const isSel = activeTrophy?.id === item.id;
                   return (
                     <motion.button

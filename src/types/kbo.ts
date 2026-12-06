@@ -812,6 +812,8 @@ export interface OotpPlayerRatings {
   baserunning: OotpBaserunningRatings;
   personality: OotpPersonalityRatings;
   growthHistory?: OotpGrowthHistoryEntry[];
+  /** 사용자가 에디터에서 세부 능력치를 직접 수정한 경우 자동 재클램핑/오버라이드 방지 */
+  userEdited?: boolean;
 }
 
 export type PlayerGrowthCurveProfile = '조기개화' | '표준' | '대기만성' | '철강왕';

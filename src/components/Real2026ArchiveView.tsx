@@ -533,10 +533,17 @@ export const Real2026ArchiveView: React.FC<Real2026ArchiveViewProps> = ({
                 {REAL_2027_FA_APPROVED_22.map((fa) => {
                   const pid = findPlayerId(fa.playerName, fa.teamId);
                   const livePlayer = pid ? career.players[pid] : undefined;
-                  const liveStatus =
-                    livePlayer && livePlayer.rosterTier !== 'FA'
-                      ? `${KBO_TEAMS[livePlayer.teamId].shortName} 계약 완료`
-                      : fa.contractStatus;
+                  const liveStatus = !livePlayer
+                    ? fa.contractStatus
+                    : livePlayer.rosterTier === '은퇴'
+                      ? '은퇴'
+                      : livePlayer.rosterTier === '해외이적'
+                        ? '해외 진출'
+                        : livePlayer.rosterTier === '제외후보'
+                          ? '자유계약·방출'
+                          : livePlayer.rosterTier !== 'FA'
+                            ? `${KBO_TEAMS[livePlayer.teamId].shortName} 계약 완료`
+                            : fa.contractStatus;
                   return (
                     <div
                       key={`${fa.teamId}-${fa.playerName}`}
@@ -620,39 +627,47 @@ export const Real2026ArchiveView: React.FC<Real2026ArchiveViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono-stats">
-                  {drafted2027Players.map((p) => (
-                    <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      <td className="py-1.5 px-2.5 font-semibold">
-                        {p.rookieInfo?.pickNotation ?? p.acquisitionInfo?.label ?? '-'}
-                      </td>
-                      <td className="py-1.5 px-2 font-sans">
-                        <div className="inline-flex items-center gap-1.5">
-                          <TeamLogo teamId={p.teamId} size="xs" />
-                          <span>{KBO_TEAMS[p.teamId].shortName}</span>
-                        </div>
-                      </td>
-                      <td className="py-1.5 px-2 font-sans font-bold">
-                        {onSelectPlayer ? (
-                          <button
-                            type="button"
-                            onClick={() => onSelectPlayer(p.id)}
-                            className="hover:text-orange-600 hover:underline"
-                          >
-                            {p.name}
-                          </button>
-                        ) : (
-                          p.name
-                        )}
-                      </td>
-                      <td className="py-1.5 px-2 font-sans">{p.position}</td>
-                      <td className="py-1.5 px-2 text-right">
-                        {p.ability} / <strong className="text-sky-600 dark:text-sky-400">{p.potential}</strong>
-                      </td>
-                      <td className="py-1.5 px-2 text-right">
-                        {(p.contract.annualSalary * 10000).toLocaleString()}만
-                      </td>
-                    </tr>
-                  ))}
+                  {drafted2027Players.map((p) => {
+                    const draftTeamId: TeamId =
+                      p.careerTeamHistory?.find(
+                        (h) => h.moveType === '신인 드래프트' || h.fromSeason === 2027
+                      )?.teamId ?? p.teamId;
+                    const salary2027Text =
+                      p.contract.startSeason === 2027 && p.contract.currency === 'KRW'
+                        ? `${Math.round(p.contract.annualSalary * 10000).toLocaleString()}만`
+                        : '3,300만';
+                    return (
+                      <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        <td className="py-1.5 px-2.5 font-semibold">
+                          {p.rookieInfo?.pickNotation ?? p.acquisitionInfo?.label ?? '-'}
+                        </td>
+                        <td className="py-1.5 px-2 font-sans">
+                          <div className="inline-flex items-center gap-1.5">
+                            <TeamLogo teamId={draftTeamId} size="xs" />
+                            <span>{KBO_TEAMS[draftTeamId].shortName}</span>
+                          </div>
+                        </td>
+                        <td className="py-1.5 px-2 font-sans font-bold">
+                          {onSelectPlayer ? (
+                            <button
+                              type="button"
+                              onClick={() => onSelectPlayer(p.id)}
+                              className="hover:text-orange-600 hover:underline"
+                            >
+                              {p.name}
+                            </button>
+                          ) : (
+                            p.name
+                          )}
+                        </td>
+                        <td className="py-1.5 px-2 font-sans">{p.position}</td>
+                        <td className="py-1.5 px-2 text-right">
+                          {p.ability} / <strong className="text-sky-600 dark:text-sky-400">{p.potential}</strong>
+                        </td>
+                        <td className="py-1.5 px-2 text-right">{salary2027Text}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

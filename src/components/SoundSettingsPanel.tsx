@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Play,
   RotateCcw,
@@ -24,12 +24,28 @@ export const SoundSettingsPanel: React.FC<SoundSettingsPanelProps> = ({
   const [audio, setAudio] = useState<AudioSettings>(() => audioManager.getSettings());
   const [previewingId, setPreviewingId] = useState<SoundEventId | null>(null);
   const [previewNotice, setPreviewNotice] = useState<string | null>(null);
+  const previewTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    return audioManager.subscribe((next) => setAudio(next));
+    const unsub = audioManager.subscribe((next) => setAudio(next));
+    return () => {
+      unsub();
+      if (previewTimerRef.current !== null) {
+        window.clearTimeout(previewTimerRef.current);
+        previewTimerRef.current = null;
+      }
+    };
   }, []);
 
+  const clearPreviewTimer = () => {
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+  };
+
   const handlePreview = (id: SoundEventId, label: string) => {
+    clearPreviewTimer();
     setPreviewNotice(null);
     if (!audio.masterEnabled || audio.masterVolume <= 0) {
       setPreviewNotice('전체 사운드가 꺼져 있거나 음량이 0%입니다. 사운드를 켠 뒤 미리 들어보세요.');
@@ -39,18 +55,25 @@ export const SoundSettingsPanel: React.FC<SoundSettingsPanelProps> = ({
     if (res.played) {
       setPreviewingId(id);
       setPreviewNotice(`미리 듣기 재생 중: ${label}`);
+      previewTimerRef.current = window.setTimeout(() => {
+        setPreviewingId(null);
+        setPreviewNotice(null);
+        previewTimerRef.current = null;
+      }, 3200);
     } else {
       setPreviewNotice(`오디오 재생을 시작할 수 없습니다 (${res.reason ?? '환경 제한'}).`);
     }
   };
 
   const handleStopPreview = () => {
+    clearPreviewTimer();
     audioManager.stopAllActiveEvents();
     setPreviewingId(null);
     setPreviewNotice(null);
   };
 
   const handleReset = () => {
+    clearPreviewTimer();
     audioManager.stopAllActiveEvents();
     audioManager.resetSettings();
     setPreviewingId(null);
@@ -241,7 +264,10 @@ export const SoundSettingsModal: React.FC<SoundSettingsModalProps> = ({ open, on
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        audioManager.stopAllActiveEvents();
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

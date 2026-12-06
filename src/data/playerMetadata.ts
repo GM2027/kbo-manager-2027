@@ -4398,19 +4398,22 @@ export function enforceNoRetiredUniformNumbers(
  */
 export function appendTeamDevelopmentalSquad(
   players: Record<string, Player>,
-  tid: TeamId
+  tid: TeamId,
+  targetSeason = 2026
 ): void {
   const existingTeamNames = new Set(
     Object.values(players)
       .filter((p) => p.teamId === tid)
       .map((p) => p.name)
   );
+  const devMinSalary = targetSeason >= 2027 ? 0.33 : 0.3;
 
   const seeds = DEVELOPMENTAL_PLAYERS_SEED[tid] ?? [];
   seeds.forEach((s, idx) => {
     if (existingTeamNames.has(s.name)) return;
     const pid = `${tid}-육성-${idx + 1}-${s.name}`;
     const num = allocateTeamUniformNumber(players, tid, true, s.uniformNumber);
+    const estDraftYear = Math.max(2022, targetSeason - Math.max(0, s.age - 19));
     players[pid] = {
       id: pid,
       name: s.name,
@@ -4433,20 +4436,20 @@ export function appendTeamDevelopmentalSquad(
       nationality: '한국',
       acquisitionInfo: {
         type: '육성선수',
-        draftYear: Math.max(2022, 2026 - Math.max(0, s.age - 19)),
+        draftYear: estDraftYear,
         wasDevelopmental: true,
-        label: `${Math.max(2022, 2026 - Math.max(0, s.age - 19))} 육성선수 입단`,
+        label: `${estDraftYear} 육성선수 입단`,
       },
       contract: {
         status: '확정',
         currency: 'KRW',
         years: 1,
         yearsRemaining: 1,
-        annualSalary: 0.3,
+        annualSalary: devMinSalary,
         signingBonus: 0,
-        totalValue: 0.3,
-        startSeason: 2026,
-        endSeason: 2026,
+        totalValue: devMinSalary,
+        startSeason: targetSeason,
+        endSeason: targetSeason,
         note: '육성선수 계약 (정식선수 전환 시 1군 등록 가능)',
       },
       injury: null,
@@ -4469,15 +4472,23 @@ export function appendTeamDevelopmentalSquad(
  */
 export function applyRealPlayerMetadataAndNumbers(
   players: Record<string, Player>,
-  options: { preserveHanwhaMasterContracts: boolean; preserveExistingContractsAndAges?: boolean }
+  options: {
+    preserveHanwhaMasterContracts: boolean;
+    preserveExistingContractsAndAges?: boolean;
+    skipDevelopmentalBackfill?: boolean;
+    season?: number;
+  }
 ): void {
+  const targetSeason = options.season ?? 2026;
   // 1) Append developmental squad for all 10 teams if not yet present
-  for (const tid of TEAM_IDS) {
-    const hasDev = Object.values(players).some(
-      (p) => p.teamId === tid && p.rosterTier === '육성'
-    );
-    if (!hasDev) {
-      appendTeamDevelopmentalSquad(players, tid);
+  if (!options.skipDevelopmentalBackfill) {
+    for (const tid of TEAM_IDS) {
+      const hasDev = Object.values(players).some(
+        (p) => p.teamId === tid && p.rosterTier === '육성'
+      );
+      if (!hasDev) {
+        appendTeamDevelopmentalSquad(players, tid, targetSeason);
+      }
     }
   }
 
@@ -4497,23 +4508,44 @@ export function applyRealPlayerMetadataAndNumbers(
       !isHomonymAgeMismatch &&
       !(options.preserveHanwhaMasterContracts && p.teamId === '한화')
     ) {
-      p.age = realAge;
-      const realSy = REAL_KBO_2026_SERVICE_YEARS[p.name];
-      if (realSy !== undefined) {
-        p.serviceYears = realSy;
-      } else {
-        // 입단연도·나이 상한 내 현실적 연차 산정 (예전 Math.max 버그로 21세 9년차 등이 발생하던 문제 근절)
-        const maxPossible = Math.max(0, realAge - 19);
-        const estimated = p.rosterTier === '1군'
-          ? Math.max(0, Math.min(maxPossible, realAge - 21))
-          : Math.max(0, Math.min(maxPossible, realAge - 22));
-        p.serviceYears = Math.min(maxPossible, Math.max(estimated, Math.min(p.serviceYears, maxPossible)));
+      if (!p.birthDate) {
+        p.age = realAge;
+      }
+      if (p.category === '국내') {
+        const realSy = REAL_KBO_2026_SERVICE_YEARS[p.name];
+        if (realSy !== undefined) {
+          p.serviceYears = realSy;
+        } else {
+          const refAge = p.age ?? realAge;
+          // 입단연도·나이 상한 내 현실적 연차 산정 (예전 Math.max 버그로 21세 9년차 등이 발생하던 문제 근절)
+          const maxPossible = Math.max(0, refAge - 19);
+          const estimated = p.rosterTier === '1군'
+            ? Math.max(0, Math.min(maxPossible, refAge - 21))
+            : Math.max(0, Math.min(maxPossible, refAge - 22));
+          p.serviceYears = Math.min(maxPossible, Math.max(estimated, Math.min(p.serviceYears, maxPossible)));
+        }
       }
     }
 
     const contractOverride = REAL_KBO_CONTRACTS[p.teamId]?.[p.name];
-    // 신인·육성 동명이인(예: KIA 19세 신인 김선빈 D2027-043)이 37세 베테랑 김선빈의 3년 30억 FA 계약을 오상속하지 않도록 차단
-    if (contractOverride && !isHomonymAgeMismatch && !isYoungDraftOrDevRookie) {
+    const isAlreadyFaOrDeparted =
+      p.rosterTier === 'FA' ||
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === '제외후보' ||
+      p.contract.status === 'FA';
+    const hasConfirmedModernMultiYear =
+      (p.contract.years ?? 1) > 1 &&
+      typeof p.contract.endSeason === 'number' &&
+      p.contract.endSeason >= targetSeason;
+    // 신인·육성 동명이인, 2027 FA 승인 선수, 이미 2027 DB에 반영된 다년계약(예: 문승원 ~2029)은 2026 기준 시드로 덮어쓰지 않음
+    if (
+      contractOverride &&
+      !isHomonymAgeMismatch &&
+      !isYoungDraftOrDevRookie &&
+      !isAlreadyFaOrDeparted &&
+      !hasConfirmedModernMultiYear
+    ) {
       if (options.preserveHanwhaMasterContracts && p.teamId === '한화') {
         // Keep v4.60.30 master contract status intact, only enrich years/note where already multi-year or unconfirmed
         if (p.contract.status === '미확인' || p.name === '류현진') {
@@ -4616,7 +4648,7 @@ export function applyRealPlayerMetadataAndNumbers(
 
   // 2.5) 전 구단 국내 선수 나이·입단연도·1군 등록일수(145일=1시즌) 정합성 최종 검증
   if (!options.preserveExistingContractsAndAges) {
-    sanitizePlayerAgeAndServiceYearsInPlace(players, 2026);
+    sanitizePlayerAgeAndServiceYearsInPlace(players);
   }
 
   // 3) Assign unique uniform numbers per team (preferring verified 2026 KBO official numbers, avoiding retired numbers)
@@ -4628,7 +4660,7 @@ export function applyRealPlayerMetadataAndNumbers(
   }
 
   // 5) 최종 일괄 정합성 보정 (나이·입단연도·연차·1군 등록일수 100% 일치 보장)
-  sanitizePlayerAgeAndServiceYearsInPlace(players, 2026);
+  sanitizePlayerAgeAndServiceYearsInPlace(players);
 }
 
 /**

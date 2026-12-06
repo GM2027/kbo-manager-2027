@@ -167,11 +167,32 @@ function buildSangmuPlayerFromSeed(
  * 상무 피닉스 현실 선수단(전역 시 원소속팀 복귀)과 울산 웨일즈 현실 선수단을 초기화합니다.
  * 이미 존재하는 동일 이름·동일 원소속 선수는 중복 생성하지 않고 상무복무 상태로 전환합니다.
  */
+function findDuplicateActiveKboPlayerForUlsan(
+  career: CareerSave,
+  up: UlsanWhalesPlayer
+): Player | undefined {
+  const upBirthYear = up.birthYear ?? career.season - up.age;
+  return Object.values(career.players).find((p) => {
+    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') {
+      return false;
+    }
+    if (p.name !== up.name) return false;
+    if (up.birthDate && p.birthDate) {
+      return p.birthDate === up.birthDate;
+    }
+    const pBirthYear = p.birthYear ?? career.season - p.age;
+    return Math.abs(pBirthYear - upBirthYear) <= 1;
+  });
+}
+
 export function ensureSpecialFuturesRosters(career: CareerSave): void {
-  // 1) 울산 웨일즈 현실 선수단 및 특별 규정 상태 보장
+  // 1) 울산 웨일즈 현실 선수단 및 특별 규정 상태 보장 (이미 KBO 현역에 존재하는 실존 중복 선수 제거)
   if (!career.ulsanWhales) {
     career.ulsanWhales = buildInitialUlsanWhalesState();
   }
+  career.ulsanWhales.roster = career.ulsanWhales.roster.filter(
+    (up) => up.transferredToTeamId || !findDuplicateActiveKboPlayerForUlsan(career, up)
+  );
 
   // 2) 상무 피닉스 2026 현실 선수단 1회 시딩 (전역 후 재입대 방지)
   if (!career.hasSeededSangmuRoster) {
@@ -394,6 +415,15 @@ export function evaluateUlsanTransferEligibility(
       requiresDraft: false,
       maxTransferFeeBillion: 0,
       reason: `이미 ${KBO_TEAMS[up.transferredToTeamId].shortName}(으)로 이적 완료된 선수입니다.`,
+    };
+  }
+  const dupActive = findDuplicateActiveKboPlayerForUlsan(career, up);
+  if (dupActive) {
+    return {
+      eligible: false,
+      requiresDraft: false,
+      maxTransferFeeBillion: 0,
+      reason: `${up.name} 선수는 이미 ${KBO_TEAMS[dupActive.teamId].shortName} 로스터에 등록되어 있어 중복 영입할 수 없습니다.`,
     };
   }
 

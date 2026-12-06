@@ -10,6 +10,7 @@ import { joinPendingDraftedRookiesInPlace } from './rookieJoinEngine';
 import {
   buildCoachSubRatings,
   COACH_ROLE_METADATA,
+  COACH_ROLES,
   ensureBenchCoachesInPlace,
   REAL_FA_COACH_SEEDS,
   toCoach,
@@ -5300,8 +5301,6 @@ export function executeOneTimeClubSpend(
     for (const p of activeRoster) {
       if (p.rosterTier === '1군') {
         p.morale = '만족';
-      p.salaryNegotiationStatus = '협상완료';
-      p.demandedSalaryBillion = undefined;
         p.form = Math.min(5, p.form + 1);
       }
     }
@@ -6846,6 +6845,60 @@ export function advanceToNextSeason(
       teamId: next.playerTeamId,
       summary: `오프시즌 지도자 이동: ${[...newCoachDebuts, ...promotedManagers].join(' · ')}`,
     });
+  }
+
+  // 새 시즌 개막 전 공석 코칭 보직(시즌 중 감독대행 내부 승격으로 빈 수석코치 등)을 중복 없는 FA·신임 코치로 보충
+  const leagueCoachNames = new Set<string>(
+    TEAM_IDS.flatMap((t) => (next.coaches[t] ?? []).map((c) => c.name))
+  );
+  for (const tid of TEAM_IDS) {
+    if (!next.coaches[tid]) next.coaches[tid] = [];
+    for (const role of COACH_ROLES) {
+      if (next.coaches[tid].some((c) => c.role === role)) continue;
+      const faPool: Coach[] = next.faCoaches ?? [];
+      const faMatch: Coach | undefined =
+        faPool.find((c) => c.role === role && !leagueCoachNames.has(c.name)) ??
+        faPool.find((c) => c.role !== '감독' && !leagueCoachNames.has(c.name));
+      if (faMatch) {
+        next.faCoaches = faPool.filter((c) => c.id !== faMatch.id);
+        const hired: Coach = {
+          ...faMatch,
+          teamId: tid,
+          role,
+          confirmed: true,
+          isIncumbent: false,
+          isActingManager: false,
+          roleSummary: COACH_ROLE_METADATA[role]?.duties ?? faMatch.roleSummary,
+          subRatings: buildCoachSubRatings(role, faMatch.ability, faMatch.name),
+          careerNote: `${nextSeasonNum}시즌 ${KBO_TEAMS[tid].shortName} ${role} 선임`,
+        };
+        next.coaches[tid].push(hired);
+        leagueCoachNames.add(hired.name);
+      } else {
+        const fillName = `${KBO_TEAMS[tid].shortName} ${role} 신임`;
+        const ability = 74;
+        const hired: Coach = {
+          id: `coach-fill-${nextSeasonNum}-${tid}-${role}`,
+          teamId: tid,
+          role,
+          name: fillName,
+          ability,
+          contractYears: 2,
+          annualSalaryBillion: role === '감독' ? 3.0 : 1.0,
+          signingBonusBillion: role === '감독' ? 0.5 : 0.2,
+          totalBillion: role === '감독' ? 6.5 : 2.2,
+          confirmed: true,
+          isIncumbent: false,
+          isActingManager: false,
+          nationality: '한국',
+          roleSummary: COACH_ROLE_METADATA[role]?.duties ?? '',
+          subRatings: buildCoachSubRatings(role, ability, fillName),
+          careerNote: `${nextSeasonNum}시즌 ${KBO_TEAMS[tid].shortName} 내부 승격 선임`,
+        };
+        next.coaches[tid].push(hired);
+        leagueCoachNames.add(hired.name);
+      }
+    }
   }
 
   // Deduplicate FA coaches list to prevent multi-season duplicate accumulation

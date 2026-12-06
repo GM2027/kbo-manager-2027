@@ -23,6 +23,7 @@ export type GameEventAnimationPayload =
   | {
       id: string;
       type: 'MEGA_FA_DEAL';
+      season?: number;
       playerName: string;
       position: string;
       teamId: TeamId;
@@ -121,6 +122,7 @@ export type GameEventAnimationPayload =
 
 interface GameEventAnimationsProps {
   event: GameEventAnimationPayload;
+  season?: number;
   onComplete: (eventId: string) => void;
 }
 
@@ -230,6 +232,7 @@ const CONFETTI_SEEDS = Array.from({ length: 28 }, (_, i) => ({
 
 export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
   event,
+  season,
   onComplete,
 }) => {
   // 골든글러브 / MVP·신인왕 순차 표시 인덱스
@@ -586,7 +589,7 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
               </div>
             </div>
             <div className="text-right font-mono-stats text-[11px] text-slate-500">
-              <div>FORM FA-2026</div>
+              <div>FORM FA-{event.season ?? season ?? 2027}</div>
               <div className="font-bold text-slate-700">FINALIZED</div>
             </div>
           </div>

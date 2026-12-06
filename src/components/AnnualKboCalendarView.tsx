@@ -296,7 +296,9 @@ export const AnnualKboCalendarView: React.FC<AnnualKboCalendarViewProps> = ({
             >
               전체
             </button>
-            {[1, 2, 3, 5, 7, 8, 9, 10, 11, 12].map((m) => (
+            {Array.from(new Set(events.map((e) => e.month)))
+              .sort((a, b) => a - b)
+              .map((m) => (
               <button
                 key={m}
                 type="button"
@@ -315,13 +317,15 @@ export const AnnualKboCalendarView: React.FC<AnnualKboCalendarViewProps> = ({
 
         <div className="divide-y divide-slate-200 dark:divide-slate-800">
           {filteredEvents.map((ev) => {
-            const isPast = ev.date < dateInfo.isoDate;
+            const effectiveEnd = ev.endDate ?? ev.date;
+            const isPast = effectiveEnd < dateInfo.isoDate;
             const isToday = ev.date === dateInfo.isoDate;
+            const isOngoing = !isToday && ev.date <= dateInfo.isoDate && dateInfo.isoDate <= effectiveEnd;
             return (
               <div
                 key={ev.id}
                 className={`py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                  isToday ? 'bg-orange-500/10 -mx-2 px-2 rounded-md' : ''
+                  isToday || isOngoing ? 'bg-orange-500/10 -mx-2 px-2 rounded-md' : ''
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0">
@@ -361,6 +365,8 @@ export const AnnualKboCalendarView: React.FC<AnnualKboCalendarViewProps> = ({
                 <div className="shrink-0 text-[11px] font-bold">
                   {isToday ? (
                     <span className="px-2 py-0.5 rounded bg-orange-500 text-white">오늘</span>
+                  ) : isOngoing ? (
+                    <span className="px-2 py-0.5 rounded bg-emerald-600 text-white">진행 중</span>
                   ) : isPast ? (
                     <span className="text-slate-400">완료/경과</span>
                   ) : (

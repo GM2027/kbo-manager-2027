@@ -336,9 +336,9 @@ function initSideRuntime(
   };
 }
 
-function isSaveSituation(inning: number, scoreDiff: number, runnersCount: number): boolean {
+function isSaveSituation(_inning: number, scoreDiff: number, runnersCount: number): boolean {
   if (scoreDiff <= 0) return false;
-  if (inning >= 7 && scoreDiff <= 3) return true;
+  if (scoreDiff <= 3) return true;
   if (scoreDiff <= runnersCount + 2) return true;
   return false;
 }
@@ -1003,9 +1003,13 @@ export function simulateRealisticBaseballGame(
     let virtualOutsWithoutError = 0;
 
     // 연장 승부치기(채택 시 10회+) 무사 1·2루 배치
-    if (isTiebreakerInning) {
-      const prev1 = batSide.activeLineup[(batSide.nextSlotIdx + 8) % 9]?.player;
-      const prev2 = batSide.activeLineup[(batSide.nextSlotIdx + 7) % 9]?.player;
+    if (isTiebreakerInning && batSide.activeLineup.length > 0) {
+      const lineupLen = batSide.activeLineup.length;
+      const prev1 = batSide.activeLineup[(batSide.nextSlotIdx + lineupLen - 1) % lineupLen]?.player;
+      const prev2 =
+        lineupLen > 1
+          ? batSide.activeLineup[(batSide.nextSlotIdx + lineupLen - 2) % lineupLen]?.player
+          : undefined;
       const makeTieRunner = (pl: Player): RunnerOnBase => ({
         batterId: pl.id,
         responsiblePitcherId: defSide.currentPitcher.player.id,
@@ -1064,6 +1068,7 @@ export function simulateRealisticBaseballGame(
       }
 
       // 타순 슬롯 및 승부처 대타 점검
+      if (batSide.activeLineup.length === 0) break;
       const slotIdx = batSide.nextSlotIdx % batSide.activeLineup.length;
       maybePinchHit(batSide, slotIdx, inning, batScoreNow, defScoreNow, countRunners(), rng);
 

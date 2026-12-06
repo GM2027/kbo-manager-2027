@@ -21,7 +21,9 @@ import {
 import { buildPitchRepertoire, getFacilityEffectivenessMult, updateMedicalRehabProgress } from './deepFranchise';
 import { canPlayerAppearInFirstTeam } from './developmentalEngine';
 import { isPlayerOnNationalTeamDuty } from './franchiseSystems';
+import { isMilitaryServing } from './militaryEngine';
 import { reconcileGameStarterPositionsInPlace } from './lineupValidationEngine';
+import { getScoutedRatingDisplay } from './scoutingFogEngine';
 import { ensurePlayerOotpRatingsInPlace } from './ootpRatingsEngine';
 import {
   applyOffDayPitcherRecoveryInPlace,
@@ -351,12 +353,21 @@ function projectPreGameSnapshot(
         injP.rosterTier = '2군';
         injP.gameDayActive = false;
         t.lineupOrder = t.lineupOrder.filter((id) => id !== injP.id);
+        delete t.lineupPositions[injP.id];
         t.benchOrder = t.benchOrder.filter((id) => id !== injP.id);
         t.rotationOrder = t.rotationOrder.filter((id) => id !== injP.id);
         t.bullpenOrder = t.bullpenOrder.filter((id) => id !== injP.id);
 
         const replacement = teamPlayers
-          .filter((c) => c.rosterTier === '2군' && c.role === injP.role && !c.injury)
+          .filter(
+            (c) =>
+              c.rosterTier === '2군' &&
+              c.role === injP.role &&
+              !c.injury &&
+              !isMilitaryServing(c.militaryStatus) &&
+              !c.overseasTrainingLocation &&
+              !isPlayerOnNationalTeamDuty(c, snap.gamesPlayed)
+          )
           .sort((a, b) => b.ability - a.ability)[0];
         if (replacement) {
           replacement.rosterTier = '1군';
@@ -766,14 +777,25 @@ function buildOpponentSpotlights(
   oppTeamId: TeamId,
   oppLineup: PreGameBatterRow[],
   oppStarter: PreGameStarterComparison,
-  oppBullpen: OpponentBullpenStatusRow[]
+  oppBullpen: OpponentBullpenStatusRow[],
+  isPostseason: boolean,
+  fogOfWarScouting: boolean
 ): {
   keyPlayers: OpponentSpotlightPlayer[];
   hotPlayers: OpponentSpotlightPlayer[];
   coldPlayers: OpponentSpotlightPlayer[];
 } {
+  const fmtOppOvr = (p: Player) =>
+    fogOfWarScouting ? getScoutedRatingDisplay(snap, p, true).ovrText : String(p.ability);
+
   const oppActive = Object.values(snap.players).filter(
-    (p) => p.teamId === oppTeamId && p.rosterTier === '1군' && !p.injury
+    (p) =>
+      p.teamId === oppTeamId &&
+      p.rosterTier === '1군' &&
+      !p.injury &&
+      !isMilitaryServing(p.militaryStatus) &&
+      !p.overseasTrainingLocation &&
+      !(!isPostseason && isPlayerOnNationalTeamDuty(p, snap.gamesPlayed))
   );
 
   // Key players: top 2 hitters from lineup + top pitcher (today's starter or closer)
@@ -786,9 +808,9 @@ function buildOpponentSpotlights(
       statLine:
         row.pa >= 10 && row.avg !== null && row.ops !== null
           ? `타율 ${row.avg.toFixed(3).replace(/^0/, '')} · ${row.hr}HR ${row.rbi}타점 · OPS ${row.ops.toFixed(3)}`
-          : `OVR ${row.ability} · ${row.battingOrder}번 타자 (${row.position})`,
+          : `OVR ${fmtOppOvr(row.player)} · ${row.battingOrder}번 타자 (${row.position})`,
       form: row.form,
-      reason: `${row.battingOrder}번 중심 타선 핵심 (${row.position} · OVR ${row.ability})`,
+      reason: `${row.battingOrder}번 중심 타선 핵심 (${row.position} · OVR ${fmtOppOvr(row.player)})`,
     }));
 
   const closer = oppBullpen.find((b) => b.role === '마무리');
@@ -802,7 +824,7 @@ function buildOpponentSpotlights(
     statLine:
       kpEra !== null && kpStats
         ? `ERA ${kpEra.toFixed(2)} · ${kpStats.W ?? 0}승 ${kpStats.L ?? 0}패${(kpStats.SV ?? 0) > 0 ? ` ${kpStats.SV}세` : ''} · ${kpStats.SO ?? 0}K`
-        : `OVR ${keyPitcherObj.ability} · ${keyPitcherObj.id === oppStarter.player.id ? '오늘 선발투수' : '마무리 투수'}`,
+        : `OVR ${fmtOppOvr(keyPitcherObj)} · ${keyPitcherObj.id === oppStarter.player.id ? '오늘 선발투수' : '마무리 투수'}`,
     form: keyPitcherObj.form,
     reason:
       keyPitcherObj.id === oppStarter.player.id
@@ -815,7 +837,7 @@ function buildOpponentSpotlights(
   // Hot & Cold players
   const scoredTrend = oppActive.map((p) => {
     let perfScore = p.form * 2.4;
-    let statLine = `OVR ${p.ability} · 컨디션 ${p.form >= 0 ? `+${p.form}` : p.form}`;
+    let statLine = `OVR ${fmtOppOvr(p)} · 컨디션 ${p.form >= 0 ? `+${p.form}` : p.form}`;
     if (p.role === '타자') {
       const b = getBatterStatsSource(p);
       const pa = b?.PA ?? 0;
@@ -871,6 +893,8 @@ function buildOpponentSpotlights(
 }
 
 function buildStrengthsAndWeaknesses(params: {
+  snap: CareerSave;
+  fogOfWarScouting: boolean;
   oppTeamId: TeamId;
   oppPowers: Record<PowerCategoryKey, number>;
   myPowers: Record<PowerCategoryKey, number>;
@@ -880,7 +904,10 @@ function buildStrengthsAndWeaknesses(params: {
   oppBullpenSummary: { total: number; available: number; caution: number; restRecommended: number };
   oppLineup: PreGameBatterRow[];
 }): { strengths: string[]; weaknesses: string[] } {
-  const { oppTeamId, oppPowers, myPowers, oppStarter, oppForm, oppInjuries, oppBullpenSummary, oppLineup } = params;
+  const { snap, fogOfWarScouting, oppTeamId, oppPowers, myPowers, oppStarter, oppForm, oppInjuries, oppBullpenSummary, oppLineup } = params;
+  const oppStarterOvrText = fogOfWarScouting
+    ? getScoutedRatingDisplay(snap, oppStarter.player, true).ovrText
+    : String(oppStarter.ability);
   const oppName = KBO_TEAMS[oppTeamId].shortName;
   const strengths: string[] = [];
   const weaknesses: string[] = [];
@@ -898,7 +925,7 @@ function buildStrengthsAndWeaknesses(params: {
       strengths.push(`강력한 타선 화력(타격 ${sc}점) — ${topBat ? `${topBat.player.name} 중심의 장타·출루 생산력 우수` : '상위 타선 집중력 우수'}`);
     } else if (cat === '선발투수' && (sc >= 74 || diff >= 3)) {
       strengths.push(
-        `경쟁력 있는 선발 마운드(${oppStarter.player.name} · OVR ${oppStarter.ability} · 구속 ${oppStarter.velocityKmh}km/h)`
+        `경쟁력 있는 선발 마운드(${oppStarter.player.name} · OVR ${oppStarterOvrText} · 구속 ${oppStarter.velocityKmh}km/h)`
       );
     } else if (cat === '불펜' && (sc >= 73 || diff >= 3)) {
       strengths.push(`탄탄한 뒷문 계투진(불펜 ${sc}점 · 가용 ${oppBullpenSummary.available}/${oppBullpenSummary.total}명)`);
@@ -975,6 +1002,7 @@ function buildStrengthsAndWeaknesses(params: {
 
 function buildCoachingReport(params: {
   snap: CareerSave;
+  fogOfWarScouting: boolean;
   myTeamId: TeamId;
   oppTeamId: TeamId;
   myStarter: PreGameStarterComparison;
@@ -990,6 +1018,7 @@ function buildCoachingReport(params: {
 }): PreGameCoachingReport {
   const {
     snap,
+    fogOfWarScouting,
     myTeamId,
     oppTeamId,
     myStarter,
@@ -1033,9 +1062,22 @@ function buildCoachingReport(params: {
         }에서 역전을 노리겠습니다.`
       : `[${managerStyle}] 팽팽한 백중세(${winPct}% vs ${100 - winPct}%)입니다. ${stadium}(${parkLabel}) 구장 특성과 중반 불펜 타이밍 싸움이 승부를 가를 것입니다.`;
 
+  const topOppBatterOvrText = topOppBatter
+    ? fogOfWarScouting
+      ? getScoutedRatingDisplay(snap, topOppBatter, true).ovrText
+      : String(topOppBatter.ability)
+    : '';
+  const oppStarterControlText = fogOfWarScouting
+    ? oppStarter.control >= 78
+      ? '우수'
+      : oppStarter.control >= 68
+      ? '보통'
+      : '기복'
+    : String(oppStarter.control);
+
   const pitchingPlan =
     `${myStarter.player.name}(체력 ${myStarter.staminaRemainingPct}% · 휴식 ${myStarter.restDays}일)은 ` +
-    `${topOppBatter ? `${oppName} 핵심 타자 ${topOppBatter.name}(OVR ${topOppBatter.ability})과의 승부가 핵심` : '상대 중심 타선 억제가 핵심'}입니다. ` +
+    `${topOppBatter ? `${oppName} 핵심 타자 ${topOppBatter.name}(OVR ${topOppBatterOvrText})과의 승부가 핵심` : '상대 중심 타선 억제가 핵심'}입니다. ` +
     `${
       parkLabel === '타자 친화'
         ? '타자 친화 구장이므로 낮은 코스 제구와 땅볼 유도에 집중합니다.'
@@ -1043,7 +1085,7 @@ function buildCoachingReport(params: {
     }`;
 
   const battingPlan =
-    `상대 선발 ${oppStarter.player.name}(${oppStarter.throwsLabel} · 평균 ${oppStarter.velocityKmh}km/h · 제구 ${oppStarter.control}) 상대로 ` +
+    `상대 선발 ${oppStarter.player.name}(${oppStarter.throwsLabel} · 평균 ${oppStarter.velocityKmh}km/h · 제구 ${oppStarterControlText}) 상대로 ` +
     `${
       oppStarter.control <= 68
         ? '유인구를 철저히 참아내며 볼넷과 투구 수 누적을 유도해야 합니다.'
@@ -1089,7 +1131,11 @@ function buildCoachingReport(params: {
  * 실제 경기 실행 시 100% 동일하게 적용될 LockedGameLineupPlan을 생성합니다.
  * 원본 career 객체는 절대 변경하지 않습니다.
  */
-export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport | null {
+export function buildPreGameAnalysis(
+  career: CareerSave,
+  options?: { fogOfWarScouting?: boolean }
+): PreGameAnalysisReport | null {
+  const fogOfWarScouting = Boolean(options?.fogOfWarScouting);
   const myTeamId = career.playerTeamId;
   let round = 0;
   let date = career.currentDate ?? `${career.season}-04-01`;
@@ -1102,6 +1148,7 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
   let startOffset = 0;
   let hasMondayRestBefore = false;
   let isAllStarBreakBefore = false;
+  let isDoubleheaderGame2 = false;
 
   if (career.phase === 'REGULAR_SEASON') {
     if (career.gamesPlayed >= career.totalRegularGames || career.currentSeriesIndex >= career.schedule.length) {
@@ -1130,6 +1177,9 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
     remainingSeriesGames = Math.max(1, seriesLength - startOffset);
     hasMondayRestBefore = Boolean(series.hasMondayRestBefore);
     isAllStarBreakBefore = Boolean(series.isAllStarBreakBefore);
+    const mKey = `${awayTeam}-${homeTeam}`;
+    isDoubleheaderGame2 =
+      startOffset === 2 && Boolean(series.doubleheaderMatchupKeys?.includes(mKey));
   } else if (career.phase === 'POSTSEASON' && career.postseason.currentSeries && !career.postseason.currentSeries.winnerTeam) {
     const psSeries = career.postseason.currentSeries;
     // 사용자 구단이 출전하지 않는 타 구단 포스트시즌 경기라도 분석 가능하지만,
@@ -1178,12 +1228,12 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
   // Build starting pitching plans using the exact engine function
   const awayPitchPlan = buildRealisticPitchingPlan(snap, awayTeam, round, date, {
     isPostseason,
-    isDoubleheaderGame2: false,
+    isDoubleheaderGame2,
     isOnNationalDuty: onNtDuty,
   });
   const homePitchPlan = buildRealisticPitchingPlan(snap, homeTeam, round, date, {
     isPostseason,
-    isDoubleheaderGame2: false,
+    isDoubleheaderGame2,
     isOnNationalDuty: onNtDuty,
   });
 
@@ -1205,7 +1255,7 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
     round,
     {
       isPostseason,
-      isDoubleheaderGame2: false,
+      isDoubleheaderGame2,
       ownStarter: oppPitchPlan.starter,
       isOnNationalDuty: onNtDuty,
       getPerfDelta: (p) => clamp(p.form * 0.45, -2.5, 2.5),
@@ -1282,8 +1332,12 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
     switch (key) {
       case '타격':
         return '1~9번 선발 타선 능력치·OPS·컨디션';
-      case '선발투수':
-        return `${myStarter.player.name}(${myStarter.ability}) vs ${oppStarter.player.name}(${oppStarter.ability})`;
+      case '선발투수': {
+        const oppOvrTxt = fogOfWarScouting
+          ? getScoutedRatingDisplay(snap, oppStarter.player, true).ovrText
+          : String(oppStarter.ability);
+        return `${myStarter.player.name}(${myStarter.ability}) vs ${oppStarter.player.name}(${oppOvrTxt})`;
+      }
       case '불펜':
         return `1군 계투진 능력치·연투·체력 가용성`;
       case '수비':
@@ -1336,8 +1390,18 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
   const parkLabel: '타자 친화' | '투수 친화' | '중립' =
     parkFactor >= 1.03 ? '타자 친화' : parkFactor <= 0.97 ? '투수 친화' : '중립';
 
-  const spotlights = buildOpponentSpotlights(snap, oppTeamId, oppLineup, oppStarter, oppBullpen);
+  const spotlights = buildOpponentSpotlights(
+    snap,
+    oppTeamId,
+    oppLineup,
+    oppStarter,
+    oppBullpen,
+    isPostseason,
+    fogOfWarScouting
+  );
   const { strengths: oppStrengths, weaknesses: oppWeaknesses } = buildStrengthsAndWeaknesses({
+    snap,
+    fogOfWarScouting,
     oppTeamId,
     oppPowers,
     myPowers,
@@ -1350,6 +1414,7 @@ export function buildPreGameAnalysis(career: CareerSave): PreGameAnalysisReport 
 
   const coachingReport = buildCoachingReport({
     snap,
+    fogOfWarScouting,
     myTeamId,
     oppTeamId,
     myStarter,

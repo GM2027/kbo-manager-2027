@@ -1477,7 +1477,7 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
         isTwoWay: p.isTwoWay,
         careerPitcherStats: getPlayerCareerPitcherStats(p),
       };
-      const bullpenStaminaCap = computeBullpenStaminaCap(roleCtx);
+      const bullpenStaminaCap = p.ootpRatings.userEdited ? null : computeBullpenStaminaCap(roleCtx);
       let staminaCapped = false;
       if (bullpenStaminaCap !== null && pt.stamina > bullpenStaminaCap) {
         pt.stamina = bullpenStaminaCap;
@@ -1509,23 +1509,25 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
         b[k].cur = rInt(b[k].cur, 1, 100);
         b[k].pot = rInt(Math.max(b[k].cur, b[k].pot), b[k].cur, 100);
       }
-      const beforeSpd = p.ootpRatings.baserunning.speed;
-      const beforeDef = computeOotpDefenseForPosition(p.ootpRatings.defense, p.position);
-      applyRealKboToolOverridesInPlace(p, p.ootpRatings);
-      const afterDef = computeOotpDefenseForPosition(p.ootpRatings.defense, p.position);
-      if (p.role === '타자' && (p.ootpRatings.baserunning.speed !== beforeSpd || afterDef !== beforeDef)) {
-        const targetOvr = rInt(p.ability, 25, 99);
-        const targetPot = rInt(Math.max(targetOvr, p.potential), targetOvr, 99);
-        alignOotpBatterToTarget(
-          b,
-          p.ootpRatings.defense,
-          p.ootpRatings.baserunning,
-          p.position,
-          targetOvr,
-          targetPot,
-          getPositionProficiency(p, p.position)
-        );
-        syncLegacyRatingsFromOotpInPlace(p, true);
+      if (!p.ootpRatings.userEdited) {
+        const beforeSpd = p.ootpRatings.baserunning.speed;
+        const beforeDef = computeOotpDefenseForPosition(p.ootpRatings.defense, p.position);
+        applyRealKboToolOverridesInPlace(p, p.ootpRatings);
+        const afterDef = computeOotpDefenseForPosition(p.ootpRatings.defense, p.position);
+        if (p.role === '타자' && (p.ootpRatings.baserunning.speed !== beforeSpd || afterDef !== beforeDef)) {
+          const targetOvr = rInt(p.ability, 25, 99);
+          const targetPot = rInt(Math.max(targetOvr, p.potential), targetOvr, 99);
+          alignOotpBatterToTarget(
+            b,
+            p.ootpRatings.defense,
+            p.ootpRatings.baserunning,
+            p.position,
+            targetOvr,
+            targetPot,
+            getPositionProficiency(p, p.position)
+          );
+          syncLegacyRatingsFromOotpInPlace(p, true);
+        }
       }
     }
   }

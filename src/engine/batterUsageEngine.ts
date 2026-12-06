@@ -270,6 +270,7 @@ function isBatterEligibleForGame(
   if (p.role !== '타자' && !isTwoWayAutoDual(p)) return false;
   if (!canPlayerAppearInFirstTeam(p)) return false;
   if (p.injury) return false;
+  if (p.overseasTrainingLocation) return false;
   if (isOnNationalDuty(p)) return false;
   if (isPostseason && p.postseasonIneligibleSeason === career.season) return false;
   return true;
@@ -1267,8 +1268,9 @@ export function simulateInningByInningBattingBox(params: {
     const paCount = inningPAs[innIdx];
     const paEntriesThisInning: { entryIdx: number; slotIdx: number }[] = [];
 
+    const activeSlotLen = Math.max(1, activeSlots.length);
     for (let k = 0; k < paCount; k++) {
-      const slotIdx = batterCursor % 9;
+      const slotIdx = batterCursor % activeSlotLen;
       batterCursor++;
 
       let currentSlot = activeSlots[slotIdx];
@@ -1707,7 +1709,15 @@ export function updateBatterWorkloadAndMoraleAfterGameInPlace(
           p.morale = '만족';
         }
       }
-    } else if (!p.injury && !p.overseasTrainingLocation) {
+    } else if (
+      !p.injury &&
+      !p.overseasTrainingLocation &&
+      !(
+        p.nationalTeamDuty != null &&
+        career.gamesPlayed >= p.nationalTeamDuty.startRound &&
+        career.gamesPlayed < p.nationalTeamDuty.endRound
+      )
+    ) {
       // Did not play today -> recover fatigue!
       const isRegular = lineupSet.has(p.id);
       const recover = isRegular ? 15 : 10;

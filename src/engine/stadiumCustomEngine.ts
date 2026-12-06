@@ -185,6 +185,16 @@ export function remodelHomeStadiumFence(
     st.parkFactors = computeParkFactorsFromSpec(st.dimensions, st.stadiumType, st.turfType);
     actualParkFactor = Number((st.parkFactors.runs / 100).toFixed(2));
     next.customStadiums[tid].parkFactor = actualParkFactor;
+    for (const coTid of st.homeTeams) {
+      if (coTid !== tid && next.customStadiums[coTid]) {
+        next.customStadiums[coTid] = {
+          ...next.customStadiums[coTid]!,
+          fenceProfile: preset.profile,
+          parkFactor: actualParkFactor,
+          lastRemodeledSeason: next.season,
+        };
+      }
+    }
     ops.seasonFinance.expense.expansionRemodelBillion = Number(
       (ops.seasonFinance.expense.expansionRemodelBillion + preset.costBillion).toFixed(2)
     );
@@ -259,7 +269,10 @@ export function buildNewDomeStadium(
       ? '잠실 신축 돔구장'
       : `${KBO_TEAMS[tid].shortName} 스카이 돔파크`;
   const finalName = customStadiumName?.trim() ? customStadiumName.trim() : defaultDomeName;
-  const newCapacity = Math.max(25500, Math.min(34000, cur.capacity + 5500));
+  const existingSysOps = next.stadiumSystem?.teamOps?.[tid];
+  const existingStadium = existingSysOps ? next.stadiumSystem?.stadiums?.[existingSysOps.currentStadiumId] : undefined;
+  const baseCapacity = existingStadium?.maxCapacity ?? cur.capacity;
+  const newCapacity = Math.max(25500, Math.min(34000, baseCapacity + 5500));
 
   next.finances.cashBalanceBillion = Number(
     ((next.finances.cashBalanceBillion ?? 0) - DOME_STADIUM_BUILD_COST_BILLION).toFixed(2)
@@ -346,7 +359,11 @@ export function buildNewDomeStadium(
 
     if (oldSt) {
       oldSt.homeTeams = oldSt.homeTeams.filter((t) => t !== tid);
-      if (oldSt.homeTeams.length === 0) oldSt.isRetired = true;
+      if (oldSt.homeTeams.length === 0) {
+        oldSt.isRetired = true;
+      } else if (oldSt.homeTeams.length === 1 && oldSt.ownershipType === '공동 위탁운영') {
+        oldSt.ownershipType = '시립 위탁운영';
+      }
       const oldHist = sys.histories[oldSt.stadiumId];
       if (oldHist) {
         const entry = oldHist.homeTeamsHistory.find((h) => h.teamId === tid && !h.toSeason);
@@ -362,6 +379,9 @@ export function buildNewDomeStadium(
     }
 
     sys.stadiums[newStadiumId] = newDome;
+    const domePf = Number((newDome.parkFactors.runs / 100).toFixed(3));
+    next.customStadiums[tid].parkFactor = domePf;
+    next.customStadiums[tid].fenceProfile = inferDefaultFenceProfile(domePf);
     sys.histories[newStadiumId] = {
       stadiumId: newStadiumId,
       openedDate: dateStr,

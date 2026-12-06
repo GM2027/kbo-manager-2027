@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, Building2, Check, CheckCircle2, ChevronRight, Sparkles, UserMinus, Users } from 'lucide-react';
 import { getTeamSponsorChoices } from '../data/financesData';
 import { KBO_TEAMS } from '../data/kboTeams';
@@ -41,6 +41,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const currentCoaches = career.coaches[career.playerTeamId] ?? [];
   const [coachEdits, setCoachEdits] = useState<Coach[]>(currentCoaches);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCoachEdits(career.coaches[career.playerTeamId] ?? []);
+  }, [career.playerTeamId, career.coaches]);
 
   const teamPlayers = Object.values(career.players).filter(
     (p) =>
@@ -393,7 +397,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
           <div className="flex items-center justify-between pt-2">
             <div className="text-xs font-mono-stats text-slate-600 dark:text-slate-300">
-              일괄 선임 합계: {coachEdits.reduce((s, c) => s + c.totalBillion, 0).toFixed(1)}억 원 (현금 지급 0원)
+              일괄 선임 합계: {coachEdits.reduce((s, c) => s + c.totalBillion, 0).toFixed(1)}억 원 (
+              {career.finances.cashBalanceBillion !== null
+                ? '승인 시 보유 현금에서 계약금·연봉 정산'
+                : '운영자금 미편성 시 미지급 의무액으로 기록'}
+              )
             </div>
             <div className="flex gap-2">
               <button

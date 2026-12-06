@@ -458,10 +458,10 @@ export const PitcherMovementChart: React.FC<{ player: Player }> = ({ player }) =
           낙차 (-드롭)
         </text>
         <text x="24" y="85" textAnchor="start" fontSize="7.5" fill="#94A3B8" fontWeight="700">
-          글러브측
+          {isLeftHanded ? '암사이드' : '글러브측'}
         </text>
         <text x="216" y="85" textAnchor="end" fontSize="7.5" fill="#94A3B8" fontWeight="700">
-          암사이드
+          {isLeftHanded ? '글러브측' : '암사이드'}
         </text>
 
         {/* Pitch Bubbles */}

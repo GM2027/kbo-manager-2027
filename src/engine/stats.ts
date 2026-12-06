@@ -239,8 +239,20 @@ export function computeStandings(gamesLedger: GameRecord[]): StandingsRow[] {
     };
   });
 
+  // 동률 시 KBO 공식 타이브레이커(상대전적 → 득실차 → 다승 → 구단 코드) 적용
+  const h2hWins = new Map<string, number>();
+  for (const g of regGames) {
+    if (g.isDraw || !g.winner || g.winner === '무승부' || !g.loser || g.loser === '무승부') continue;
+    const key = `${g.winner}::${g.loser}`;
+    h2hWins.set(key, (h2hWins.get(key) ?? 0) + 1);
+  }
+
   rows.sort((a, b) => {
-    if (b.pct !== a.pct) return b.pct - a.pct;
+    if (Math.abs(b.pct - a.pct) > 1e-9) return b.pct - a.pct;
+    const abWins = h2hWins.get(`${a.teamId}::${b.teamId}`) ?? 0;
+    const baWins = h2hWins.get(`${b.teamId}::${a.teamId}`) ?? 0;
+    if (baWins !== abWins) return baWins - abWins;
+    if (b.runDiff !== a.runDiff) return b.runDiff - a.runDiff;
     if (b.wins !== a.wins) return b.wins - a.wins;
     return a.teamId.localeCompare(b.teamId, 'ko');
   });
@@ -253,7 +265,7 @@ export function computeStandings(gamesLedger: GameRecord[]): StandingsRow[] {
       r.gb = 0;
     } else {
       const prev = rows[i - 1];
-      const samePct = Math.abs(r.pct - prev.pct) < 1e-6 && r.wins === prev.wins && r.losses === prev.losses;
+      const samePct = Math.abs(r.pct - prev.pct) < 1e-6;
       r.rank = samePct ? prev.rank : i + 1;
       r.gb = ((leader.wins - r.wins) + (r.losses - leader.losses)) / 2;
     }
@@ -287,11 +299,12 @@ export function computeLeaderboards(
       return false;
     }
     if (p.rosterTier === 'FA') {
-      const g =
+      const primaryG =
         p.role === '타자'
           ? (p.stats as BatterStats).G ?? 0
           : (p.stats as PitcherStats).G ?? 0;
-      if (g <= 0) return false;
+      const altG = p.twoWayAltStats ? (p.twoWayAltStats.G ?? 0) : 0;
+      if (primaryG <= 0 && altG <= 0) return false;
     }
     return true;
   });
@@ -515,7 +528,8 @@ export function verifySeasonTeamPlayerReconciliation(
     // 시즌 중 웨이버 미계약 은퇴·해외이적 선수의 당해 시즌 누적 기록과 투타 겸업 보조 성적(twoWayAltStats)도 누락 없이 합산
     const b = getPlayerSeasonBatterStats(p);
     if (b) {
-      playerRunsTotal += b.R ?? 0;
+      const runs = b.isPartial && b.PA === null ? (p.ktSeriesBatting?.R ?? b.R ?? 0) : (b.R ?? 0);
+      playerRunsTotal += runs;
     }
     const pt = getPlayerSeasonPitcherStats(p);
     if (pt) {

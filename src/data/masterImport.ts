@@ -12,6 +12,7 @@ import {
 } from '../types/kbo';
 import { ensureAmateurAndOverseasStateInPlace } from '../engine/amateurOverseasEngine';
 import { ensureGlobalPlayerRegistryInPlace } from '../engine/playerRegistry';
+import { reconcileAllTeamsLineupPositionsInPlace } from '../engine/lineupValidationEngine';
 import { emptyBatterStats, emptyPitcherStats } from '../engine/stats';
 import { generateRegularSeasonSchedule } from '../engine/schedule';
 import { buildInitialCoachesForMode } from './coachesData';
@@ -1370,5 +1371,6 @@ export function createPreservedHanwhaCareer(): CareerSave {
 
   ensureGlobalPlayerRegistryInPlace(preserved);
   ensureAmateurAndOverseasStateInPlace(preserved);
+  reconcileAllTeamsLineupPositionsInPlace(preserved);
   return preserved;
 }

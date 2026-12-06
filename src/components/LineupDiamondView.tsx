@@ -81,12 +81,14 @@ export const LineupDiamondView: React.FC<LineupDiamondViewProps> = ({
     }
   });
 
-  // Next scheduled starting pitcher from rotation
+  // Next scheduled starting pitcher from rotation (synced with pitchingUsageEngine.ts)
   const rotationIds = teamState.rotationOrder ?? [];
-  const nextSpId =
+  const nextSpIdx =
     rotationIds.length > 0
-      ? rotationIds[career.gamesPlayed % rotationIds.length]
-      : undefined;
+      ? ((teamState.nextStarterIdx ?? 0) % rotationIds.length + rotationIds.length) %
+        rotationIds.length
+      : 0;
+  const nextSpId = rotationIds.length > 0 ? rotationIds[nextSpIdx] : undefined;
   const startingPitcher =
     (nextSpId ? career.players[nextSpId] : undefined) ??
     (rotationIds[0] ? career.players[rotationIds[0]] : undefined);
@@ -407,7 +409,7 @@ export const LineupDiamondView: React.FC<LineupDiamondViewProps> = ({
             <div className="flex items-center justify-between text-[10px] font-bold text-sky-300">
               <span>다음 예정 선발</span>
               <span className="font-mono-stats">
-                #{(career.gamesPlayed % Math.max(1, rotationIds.length)) + 1}선발
+                #{nextSpIdx + 1}선발
               </span>
             </div>
             {startingPitcher ? (

@@ -94,7 +94,8 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
           const rawMonth = Number((g.date ?? '').split('-')[1] ?? 4);
           const mKey = rawMonth <= 4 ? '03-04' : rawMonth >= 9 ? '09-10' : String(rawMonth).padStart(2, '0');
           const curM = monthMap.get(mKey) ?? { w: 0, l: 0, d: 0 };
-          if (g.isDraw) curM.d += 1;
+          const isDrawGame = g.isDraw || g.winner === '무승부' || g.loser === '무승부';
+          if (isDrawGame) curM.d += 1;
           else if (g.winner === myTeam) curM.w += 1;
           else curM.l += 1;
           monthMap.set(mKey, curM);
@@ -320,17 +321,22 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
                   );
                 })}
 
-              {/* X-axis round labels */}
-              {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-                const idx = Math.min(
-                  rankCheckpoints.length - 1,
-                  Math.round(ratio * (rankCheckpoints.length - 1))
-                );
+              {/* X-axis round labels (deduplicated & aligned to exact plotted index) */}
+              {Array.from(
+                new Set(
+                  [0, 0.25, 0.5, 0.75, 1].map((ratio) =>
+                    Math.min(
+                      rankCheckpoints.length - 1,
+                      Math.round(ratio * (rankCheckpoints.length - 1))
+                    )
+                  )
+                )
+              ).map((idx) => {
                 const cp = rankCheckpoints[idx];
-                const x = padL + ratio * plotW;
+                const x = padL + (idx / Math.max(1, rankCheckpoints.length - 1)) * plotW;
                 return (
                   <text
-                    key={ratio}
+                    key={`rank-tick-${idx}`}
                     x={x}
                     y={H - 6}
                     textAnchor="middle"
@@ -438,17 +444,22 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
                 );
               })()}
 
-              {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-                const idx = Math.min(
-                  marginPoints.length - 1,
-                  Math.round(ratio * (marginPoints.length - 1))
-                );
+              {Array.from(
+                new Set(
+                  [0, 0.25, 0.5, 0.75, 1].map((ratio) =>
+                    Math.min(
+                      Math.max(0, marginPoints.length - 1),
+                      Math.round(ratio * Math.max(0, marginPoints.length - 1))
+                    )
+                  )
+                )
+              ).map((idx) => {
                 const pt = marginPoints[idx];
                 if (!pt) return null;
-                const x = padL + ratio * plotW;
+                const x = padL + (idx / Math.max(1, marginPoints.length - 1)) * plotW;
                 return (
                   <text
-                    key={ratio}
+                    key={`margin-tick-${idx}`}
                     x={x}
                     y={H - 6}
                     textAnchor="middle"

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FastForward } from 'lucide-react';
 import { audioManager } from '../audio/audioManager';
 import { KBO_TEAMS } from '../data/kboTeams';
@@ -110,6 +110,9 @@ export const ClubIntroAnimation: React.FC<ClubIntroAnimationProps> = ({
   const cfg = CLUB_INTRO_CONFIGS[teamId];
   const [urlIndex, setUrlIndex] = useState(0);
 
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+
   useEffect(() => {
     preloadAllKboTeamLogos();
     setUrlIndex(0);
@@ -118,13 +121,13 @@ export const ClubIntroAnimation: React.FC<ClubIntroAnimationProps> = ({
   useEffect(() => {
     audioManager.play('club_select');
     const timer = window.setTimeout(() => {
-      onComplete();
+      onCompleteRef.current();
     }, 2150);
     return () => {
       window.clearTimeout(timer);
       audioManager.stopEvent('club_select');
     };
-  }, [onComplete]);
+  }, [teamId]);
 
   const handleSkip = () => {
     audioManager.stopEvent('club_select');

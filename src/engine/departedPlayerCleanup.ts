@@ -20,28 +20,23 @@ export function isDepartedOrNonClubTier(tier?: RosterTier | null): boolean {
   return tier === '은퇴' || tier === '해외이적' || tier === 'FA' || tier === '제외후보';
 }
 
-/**
- * 해당 선수에게 현재 시즌 정규시즌 누적 스탯이 남아있는지 판별
- */
-export function hasNonEmptySeasonStats(p: Player): boolean {
-  if (p.ktSeriesBatting) return true;
-  if (p.role === '타자') {
-    const b = p.stats as BatterStats | undefined;
-    if (!b) return false;
-    return (
-      (b.G ?? 0) > 0 ||
-      (b.PA ?? 0) > 0 ||
-      (b.AB ?? 0) > 0 ||
-      (b.H ?? 0) > 0 ||
-      (b.HR ?? 0) > 0 ||
-      (b.RBI ?? 0) > 0 ||
-      (b.R ?? 0) > 0 ||
-      (b.SB ?? 0) > 0 ||
-      (b.confirmedMinHR ?? 0) > 0 ||
-      (b.confirmedMinRBI ?? 0) > 0
-    );
-  }
-  const ps = p.stats as PitcherStats | undefined;
+function hasNonEmptyBatterStatsObj(b?: BatterStats | null): boolean {
+  if (!b) return false;
+  return (
+    (b.G ?? 0) > 0 ||
+    (b.PA ?? 0) > 0 ||
+    (b.AB ?? 0) > 0 ||
+    (b.H ?? 0) > 0 ||
+    (b.HR ?? 0) > 0 ||
+    (b.RBI ?? 0) > 0 ||
+    (b.R ?? 0) > 0 ||
+    (b.SB ?? 0) > 0 ||
+    (b.confirmedMinHR ?? 0) > 0 ||
+    (b.confirmedMinRBI ?? 0) > 0
+  );
+}
+
+function hasNonEmptyPitcherStatsObj(ps?: PitcherStats | null): boolean {
   if (!ps) return false;
   return (
     (ps.G ?? 0) > 0 ||
@@ -55,16 +50,32 @@ export function hasNonEmptySeasonStats(p: Player): boolean {
 }
 
 /**
+ * 해당 선수에게 현재 시즌 정규시즌 누적 스탯이 남아있는지 판별
+ */
+export function hasNonEmptySeasonStats(p: Player): boolean {
+  if (p.ktSeriesBatting) return true;
+  if (p.role === '타자') {
+    if (hasNonEmptyBatterStatsObj(p.stats as BatterStats | undefined)) return true;
+    if (p.isTwoWay && hasNonEmptyPitcherStatsObj(p.twoWayAltStats as PitcherStats | undefined)) return true;
+    return false;
+  }
+  if (hasNonEmptyPitcherStatsObj(p.stats as PitcherStats | undefined)) return true;
+  if (p.isTwoWay && hasNonEmptyBatterStatsObj(p.twoWayAltStats as BatterStats | undefined)) return true;
+  return false;
+}
+
+/**
  * 해당 선수에게 포스트시즌 누적 스탯이 남아있는지 판별
  */
 export function hasNonEmptyPostseasonStats(p: Player): boolean {
-  if (!p.postseasonStats) return false;
   if (p.role === '타자') {
-    const b = p.postseasonStats as BatterStats;
-    return (b.G ?? 0) > 0 || (b.PA ?? 0) > 0 || (b.AB ?? 0) > 0 || (b.H ?? 0) > 0;
+    if (hasNonEmptyBatterStatsObj(p.postseasonStats as BatterStats | undefined)) return true;
+    if (p.isTwoWay && hasNonEmptyPitcherStatsObj(p.twoWayAltPostseasonStats as PitcherStats | undefined)) return true;
+    return false;
   }
-  const ps = p.postseasonStats as PitcherStats;
-  return (ps.G ?? 0) > 0 || (ps.outs ?? 0) > 0 || (ps.W ?? 0) > 0 || (ps.SV ?? 0) > 0;
+  if (hasNonEmptyPitcherStatsObj(p.postseasonStats as PitcherStats | undefined)) return true;
+  if (p.isTwoWay && hasNonEmptyBatterStatsObj(p.twoWayAltPostseasonStats as BatterStats | undefined)) return true;
+  return false;
 }
 
 /**
@@ -97,14 +108,15 @@ export function resetPlayerSeasonStatsInPlace(p: Player): void {
   p.twoWayAltStats = undefined;
   p.twoWayAltPostseasonStats = undefined;
   p.futuresStats = createEmptyFuturesStats();
-  if (p.role === '투수') {
+  if (p.role === '투수' || p.isTwoWay) {
     p.lastPitchedRound = -5;
     p.lastPitchedDate = undefined;
     p.consecutivePitchDays = 0;
     p.recent3DayPitches = 0;
     p.recentPitchLog = [];
     p.starterUsageType = undefined;
-  } else {
+  }
+  if (p.role === '타자' || p.isTwoWay) {
     p.lastPlayedRound = undefined;
     p.lastPlayedDate = undefined;
     p.benchIdleGames = 0;
@@ -188,6 +200,23 @@ export function detachDepartedPlayerFromClubInPlace(
         changed = true;
       }
     }
+    const cbClub = career.competitiveBalance?.clubs?.[tid];
+    if (cbClub && cbClub.exceptionPlayerId === p.id) {
+      cbClub.exceptionPlayerId = null;
+      changed = true;
+    }
+  }
+
+  if (career.pendingFaProtection?.protectedIds?.includes(p.id)) {
+    career.pendingFaProtection.protectedIds = career.pendingFaProtection.protectedIds.filter(
+      (id) => id !== p.id
+    );
+    changed = true;
+  }
+
+  if (career.legendTradeBlockPlayerIds?.includes(p.id)) {
+    career.legendTradeBlockPlayerIds = career.legendTradeBlockPlayerIds.filter((id) => id !== p.id);
+    changed = true;
   }
 
   if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') {
@@ -292,11 +321,13 @@ export function sanitizeDepartedPlayersInPlace(career: CareerSave): boolean {
   const isOffseason = career.phase === 'OFFSEASON';
 
   for (const p of Object.values(career.players)) {
-    if (p.rosterTier !== '해외이적' && p.rosterTier !== '은퇴' && p.rosterTier !== '제외후보') continue;
+    if (!isDepartedOrNonClubTier(p.rosterTier)) continue;
 
     if (detachDepartedPlayerFromClubInPlace(career, p)) {
       changed = true;
     }
+
+    if (p.rosterTier === 'FA') continue;
 
     const exportedSeason = exportedSeasonByPlayerId.get(p.id);
     const shouldWipeStaleSeasonStats =

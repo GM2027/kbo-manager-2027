@@ -1365,9 +1365,11 @@ function applyLockedStarterOverride(
     lockedSp.teamId !== teamId ||
     (lockedSp.role !== '투수' && !isTwoWayAutoDual(lockedSp)) ||
     lockedSp.injury ||
-    lockedSp.rosterTier === '은퇴' ||
-    lockedSp.rosterTier === '해외이적' ||
-    lockedSp.rosterTier === 'FA'
+    lockedSp.rosterTier !== '1군' ||
+    isMilitaryServing(lockedSp.militaryStatus) ||
+    Boolean(lockedSp.overseasTrainingLocation) ||
+    isPlayerOnNationalTeamDuty(lockedSp, career.gamesPlayed) ||
+    (isPostseason && lockedSp.postseasonIneligibleSeason === career.season)
   ) {
     return plan;
   }
@@ -1454,6 +1456,7 @@ function simulateSingleGame(
   ensureSeasonPlayerArcsInPlace(career);
   const useLocked =
     Boolean(lockedPlan) &&
+    (lockedPlan!.season === undefined || lockedPlan!.season === career.season) &&
     lockedPlan!.round === round &&
     lockedPlan!.awayTeam === awayTeam &&
     lockedPlan!.homeTeam === homeTeam &&
@@ -2211,7 +2214,7 @@ function simulateSingleGame(
   );
 
   const game: GameRecord = {
-    id: `sim-${isPostseason ? 'ps' : 'reg'}-r${round}-${awayTeam}-${homeTeam}`,
+    id: `sim-s${career.season}-${isPostseason ? 'ps' : 'reg'}-r${round}-${awayTeam}-${homeTeam}`,
     round,
     date,
     awayTeam,
@@ -2333,6 +2336,9 @@ function advanceDailyRecoveryAndInjuries(career: CareerSave): void {
         p.form = Math.max(-5, p.form - 2); // v4.58: post-injury return starts with lower form, not permanent ability drop
         p.gameDayActive = p.rosterTier === '1군';
       }
+    } else if (p.rosterTier === '1군' && (p.rehabGamesLeft ?? 0) > 0) {
+      // 1군 복귀 선수도 경기일 경과에 따라 재활 실전 감각 페널티 자연 해소 (시즌 영구 디버프 고착 방지)
+      p.rehabGamesLeft = Math.max(0, (p.rehabGamesLeft ?? 0) - 1);
     }
   }
 }
@@ -2384,7 +2390,8 @@ function runTenGameGrowthEvaluation(
         p.potential - p.ability >= (isTwoWayPlayer ? 2 : 4) &&
         p.ability < (isTwoWayPlayer ? 74 : 68);
 
-      const futuresEvalInterval = isTwoWayPlayer ? 15 : 30;
+      // 10경기 주기 게이트(teamGames % 10 === 0)와 정합되도록 투타겸업 20경기 / 일반 30경기 주기 적용
+      const futuresEvalInterval = isTwoWayPlayer ? 20 : 30;
       const evalBat1st = (b: BatterStats | undefined, minPa: number) => {
         if (!b) return null;
         const pa = b.PA ?? (p.role === '타자' ? p.ktSeriesBatting?.PA : 0) ?? 0;
@@ -2915,7 +2922,13 @@ function simulateRegularGames(
   const inv = next.finances.investments ?? DEFAULT_INVESTMENTS;
   const stadiumMult = 1 + (inv.stadiumLevel - 1) * 0.1;
   const marketingMult = 1 + (inv.marketingLevel - 1) * 0.18;
-  const sponsorMerchMult = 1 + (next.finances.sponsor?.merchBoostPct ?? 0) / 100;
+  const activeSponsorForMerch =
+    next.finances.sponsor &&
+    next.finances.sponsor.status !== '만료' &&
+    (next.finances.sponsor.yearsRemaining ?? 1) > 0
+      ? next.finances.sponsor
+      : null;
+  const sponsorMerchMult = 1 + (activeSponsorForMerch?.merchBoostPct ?? 0) / 100;
 
   const myTopStars = Object.values(next.players)
     .filter((p) => p.teamId === next.playerTeamId && p.rosterTier === '1군')
@@ -2998,10 +3011,19 @@ function simulateRegularGames(
         t.benchOrder = t.benchOrder.filter((id) => id !== injP.id);
         t.rotationOrder = t.rotationOrder.filter((id) => id !== injP.id);
         t.bullpenOrder = t.bullpenOrder.filter((id) => id !== injP.id);
+        if (t.lineupPositions) delete t.lineupPositions[injP.id];
 
         const needsSp = injP.role === '투수' && t.rotationOrder.length < 5;
         const replacement = teamPlayers
-          .filter((c) => c.rosterTier === '2군' && c.role === injP.role && !c.injury)
+          .filter(
+            (c) =>
+              c.rosterTier === '2군' &&
+              c.role === injP.role &&
+              !c.injury &&
+              !isMilitaryServing(c.militaryStatus) &&
+              !c.overseasTrainingLocation &&
+              !isPlayerOnNationalTeamDuty(c, next.gamesPlayed)
+          )
           .sort((a, b) => {
             const aSpBonus = needsSp && a.position === 'SP' ? 14 : 0;
             const bSpBonus = needsSp && b.position === 'SP' ? 14 : 0;
@@ -3058,7 +3080,7 @@ function simulateRegularGames(
       if (isDh && dhGameNo) {
         res.game.isDoubleheader = true;
         res.game.doubleheaderGameNo = dhGameNo;
-        res.game.isRainoutRescheduled = true;
+        res.game.isRainoutRescheduled = dhGameNo === 1;
         const dhNote = `우천 취소 → 더블헤더 ${dhGameNo}차전 편성 (${gameDate})`;
         res.game.substitutionNotes = [...(res.game.substitutionNotes ?? []), dhNote];
         if (dhGameNo === 2) {
@@ -3381,8 +3403,9 @@ function simulateRegularGames(
   next.finances.seasonRevenueBillion = Number(
     (next.finances.seasonRevenueBillion + totalSeriesRevWithFranchise).toFixed(3)
   );
+  const totalSeriesOperatingCost = Number((seriesOperatingCost + roundedStadiumOpDelta).toFixed(3));
   next.finances.operatingExpenseBillion = Number(
-    ((next.finances.operatingExpenseBillion ?? 0) + seriesOperatingCost).toFixed(3)
+    ((next.finances.operatingExpenseBillion ?? 0) + totalSeriesOperatingCost).toFixed(3)
   );
   next.finances.merchCogsBillion = Number(
     ((next.finances.merchCogsBillion ?? 0) + merchCogsBillion).toFixed(3)
@@ -3456,7 +3479,7 @@ function simulateRegularGames(
     merchCogsBillion,
     sponsorBillion: seriesSponsorBillion,
     attendanceBonusBillion,
-    operatingCostBillion: seriesOperatingCost,
+    operatingCostBillion: totalSeriesOperatingCost,
     travelCostBillion,
     payrollCostBillion,
     incentiveCostBillion,

@@ -375,7 +375,10 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
   onSelectPlayer,
   onBackToHome,
 }) => {
-  const analysis = useMemo(() => buildPreGameAnalysis(career), [career]);
+  const analysis = useMemo(
+    () => buildPreGameAnalysis(career, { fogOfWarScouting }),
+    [career, fogOfWarScouting]
+  );
 
   if (!analysis) {
     return (

@@ -57,6 +57,8 @@ export function parseInningsFloat(ipVal: unknown): number {
   if (wholeFrac) return Number(wholeFrac[1]) + Number(wholeFrac[2]) / 3;
   const fracOnly = s.match(/^(\d)\/3$/);
   if (fracOnly) return Number(fracOnly[1]) / 3;
+  const baseballDec = s.match(/^(\d+)\.([012])$/);
+  if (baseballDec) return Number(baseballDec[1]) + Number(baseballDec[2]) / 3;
   const n = Number(s);
   return Number.isFinite(n) ? n : 0;
 }
@@ -585,18 +587,23 @@ export function evaluateRealKboPlayerV27(
       const totEr = (prev.ER ?? 0) + (r.ER ?? 0);
       const totH = (prev.H ?? 0) + (r.H ?? 0);
       const totBb = (prev.BB ?? 0) + (r.BB ?? 0);
+      const hasPa = prev.PA !== undefined || r.PA !== undefined;
       const totPa = (prev.PA ?? 0) + (r.PA ?? 0);
       const totAb = (prev.AB ?? 0) + (r.AB ?? 0);
+      const prevEffPa = prev.PA ?? prev.AB ?? 0;
+      const rEffPa = r.PA ?? r.AB ?? 0;
+      const totEffPa = prevEffPa + rEffPa;
       const prevOps = resolveRecordOps(prev);
       const rOps = resolveRecordOps(r);
       const mergedOps =
-        prevOps !== null && rOps !== null && totPa > 0
-          ? Number(((prevOps * (prev.PA ?? 1) + rOps * (r.PA ?? 1)) / totPa).toFixed(3))
+        prevOps !== null && rOps !== null && totEffPa > 0
+          ? Number(((prevOps * Math.max(1, prevEffPa) + rOps * Math.max(1, rEffPa)) / totEffPa).toFixed(3))
           : (prevOps ?? rOps ?? undefined);
+      const totOuts = Math.round(totIp * 3);
       bySeason.set(r.season, {
         ...prev,
         G: (prev.G ?? 0) + (r.G ?? 0),
-        PA: totPa,
+        PA: hasPa && totPa > 0 ? totPa : undefined,
         AB: totAb,
         H: totH,
         B2: (prev.B2 ?? 0) + (r.B2 ?? 0),
@@ -605,7 +612,7 @@ export function evaluateRealKboPlayerV27(
         BB: totBb,
         SO: (prev.SO ?? 0) + (r.SO ?? 0),
         ER: totEr,
-        IP: totIp > 0 ? totIp.toFixed(1) : prev.IP,
+        IP: totIp > 0 ? `${Math.floor(totOuts / 3)}.${totOuts % 3}` : prev.IP,
         ERA: totIp > 0 ? Number(((totEr * 9) / totIp).toFixed(2)) : prev.ERA,
         WHIP: totIp > 0 ? Number(((totH + totBb) / totIp).toFixed(2)) : prev.WHIP,
         AVG: totAb > 0 ? Number((totH / totAb).toFixed(3)) : prev.AVG,

@@ -432,15 +432,23 @@ export function ensureFranchiseState(career: CareerSave): void {
       c.subRatings = buildCoachSubRatings(c.role, c.ability, c.name);
     }
   };
+  const activeCoachNamesLeague = new Set<string>(
+    TEAM_IDS.flatMap((tid) => (career.coaches[tid] ?? []).map((c) => c.name))
+  );
   for (const tid of TEAM_IDS) {
     if (!career.coaches[tid]) career.coaches[tid] = [];
     for (const c of career.coaches[tid]) ensureCoachMetadata(c);
-    const seedList = REAL_2026_TEAM_COACHES[tid] ?? [];
-    for (const role of COACH_ROLES) {
-      if (!career.coaches[tid].some((c) => c.role === role)) {
-        const seed = seedList.find((s) => s.role === role);
-        if (seed) {
-          career.coaches[tid].push(toCoach(seed, tid, `${tid}-${role}-auto`, true, true));
+    // 초기 세이브 구성(또는 코치 배열이 완전히 비어 있는 구 세이브)에만 누락 역할 시드 보충
+    // 이미 감독대행 승격·해임 등으로 공석이 된 수석코치 등에는 원본 시드를 재삽입(분신 복제)하지 않음
+    if (isFirstFranchiseInit || career.coaches[tid].length === 0) {
+      const seedList = REAL_2026_TEAM_COACHES[tid] ?? [];
+      for (const role of COACH_ROLES) {
+        if (!career.coaches[tid].some((c) => c.role === role)) {
+          const seed = seedList.find((s) => s.role === role);
+          if (seed && !activeCoachNamesLeague.has(seed.name)) {
+            career.coaches[tid].push(toCoach(seed, tid, `${tid}-${role}-auto`, true, true));
+            activeCoachNamesLeague.add(seed.name);
+          }
         }
       }
     }
@@ -566,7 +574,7 @@ export function ensureFranchiseState(career: CareerSave): void {
         { label: 'KBO 통산 최다 세이브', value: '427 SV', holder: '오승환 (삼성 · 영구결번)', season: 2025 },
         { label: 'KBO 통산 최저 ERA (1000IP+)', value: '1.20 ERA', holder: '선동열 (KIA · 영구결번)', season: 1995 },
         { label: '한 시즌 최다 홈런', value: '56 HR', holder: '이승엽 (삼성)', season: 2003 },
-        { label: '한 시즌 최다 안타', value: '202 H', holder: '빅터 레이예스 (롯데)', season: 2024 },
+        { label: '한 시즌 최다 안타', value: '211 H', holder: '빅터 레이예스 (롯데)', season: 2026 },
         { label: '한 시즌 최다 탈삼진', value: '225 K', holder: '아리엘 미란다 (두산)', season: 2021 },
       ],
     };
@@ -663,6 +671,8 @@ export function ensureFranchiseState(career: CareerSave): void {
     applyRealPlayerMetadataAndNumbers(career.players, {
       preserveHanwhaMasterContracts: career.isPreservedMaster,
       preserveExistingContractsAndAges: !isFirstFranchiseInit,
+      skipDevelopmentalBackfill: !isFirstFranchiseInit && isModernDb,
+      season: career.season,
     });
   }
   void REAL_MILITARY_EXEMPT_PLAYERS;
@@ -2178,14 +2188,24 @@ export function resolveClubEventChoice(
   const tState = next.teams[myTeam];
   const target = ev.targetPlayerId ? next.players[ev.targetPlayerId] : undefined;
 
-  const spendCash = (amt: number) => {
+  const spendCash = (amt: number, label = '구단 사건 지출') => {
     if (next.finances.cashBalanceBillion !== null) {
       if (next.finances.cashBalanceBillion < amt) {
         throw new Error(`보유 자금(${next.finances.cashBalanceBillion.toFixed(2)}억)이 부족합니다 (필요 ${amt}억).`);
       }
       next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - amt).toFixed(2));
-      next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + amt).toFixed(2));
+    } else if (amt > 0) {
+      next.finances.krwUnpaidBillion = Number(((next.finances.krwUnpaidBillion ?? 0) + amt).toFixed(2));
+      if (!next.finances.obligations) next.finances.obligations = [];
+      next.finances.obligations.unshift({
+        id: `obl-ev-${Date.now()}`,
+        label,
+        currency: 'KRW',
+        amount: amt,
+        paidAmount: 0,
+      });
     }
+    next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + amt).toFixed(2));
   };
 
   let summary = '사건 처리 완료';
@@ -2232,12 +2252,17 @@ export function resolveClubEventChoice(
     target.morale = '만족';
     summary = `${target.name} 심리·컨디셔닝 지원 (-1.0억) → 폼 회복`;
   } else if (choiceId === 'DEMOTE_RESET' && target) {
+    const wasInLineup = tState.lineupOrder.includes(target.id);
     target.rosterTier = '2군';
     target.gameDayActive = false;
     tState.lineupOrder = tState.lineupOrder.filter((id) => id !== target.id);
     tState.benchOrder = tState.benchOrder.filter((id) => id !== target.id);
     tState.rotationOrder = tState.rotationOrder.filter((id) => id !== target.id);
     tState.bullpenOrder = tState.bullpenOrder.filter((id) => id !== target.id);
+    if (tState.lineupPositions) delete tState.lineupPositions[target.id];
+    if (wasInLineup) {
+      reconcileTeamLineupPositionsInPlace(next, myTeam);
+    }
     target.form = Math.min(2, target.form + 1);
     summary = `${target.name} 2군 퓨처스 재조정 이동`;
   } else if (choiceId === 'PUSH_THROUGH' && target) {
@@ -2262,6 +2287,8 @@ export function resolveClubEventChoice(
   } else if (choiceId === 'ACCEPT_FUNDS') {
     if (next.finances.cashBalanceBillion !== null) {
       next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion + 12).toFixed(2));
+    } else if ((next.finances.krwUnpaidBillion ?? 0) > 0) {
+      next.finances.krwUnpaidBillion = Number(Math.max(0, next.finances.krwUnpaidBillion - 12).toFixed(2));
     }
     next.finances.seasonRevenueBillion = Number((next.finances.seasonRevenueBillion + 12).toFixed(2));
     if (next.ownerEval && next.ownerEval.targetRank > 1) {
@@ -2272,6 +2299,8 @@ export function resolveClubEventChoice(
   } else if (choiceId === 'YOUTH_GRANT') {
     if (next.finances.cashBalanceBillion !== null) {
       next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion + 6).toFixed(2));
+    } else if ((next.finances.krwUnpaidBillion ?? 0) > 0) {
+      next.finances.krwUnpaidBillion = Number(Math.max(0, next.finances.krwUnpaidBillion - 6).toFixed(2));
     }
     next.finances.seasonRevenueBillion = Number((next.finances.seasonRevenueBillion + 6).toFixed(2));
     for (const pl of Object.values(next.players)) {
@@ -2394,10 +2423,28 @@ export function resolvePlayerComplaint(
           throw new Error(`연봉 보전 지급에 필요한 자금(${raise}억)이 부족합니다.`);
         }
         next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - raise).toFixed(2));
-        next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + raise).toFixed(2));
+      } else {
+        next.finances.krwUnpaidBillion = Number(((next.finances.krwUnpaidBillion ?? 0) + raise).toFixed(2));
+        if (!next.finances.obligations) next.finances.obligations = [];
+        next.finances.obligations.unshift({
+          id: `obl-cmp-${Date.now()}-${p.id}`,
+          label: `${p.name} 연봉 인상 보전`,
+          currency: 'KRW',
+          amount: raise,
+          paidAmount: 0,
+        });
       }
-      p.contract.annualSalary = Number((p.contract.annualSalary + raise).toFixed(2));
-      p.contract.totalValue = Number((p.contract.totalValue + raise).toFixed(2));
+      next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + raise).toFixed(2));
+      if (p.contract.currency === 'USD') {
+        const usdRaise = Math.round((raise * 100_000_000) / 1350);
+        p.contract.annualSalary = Math.round(p.contract.annualSalary + usdRaise);
+        p.contract.totalValue = Math.round(p.contract.totalValue + usdRaise);
+        note = `${p.name} 연봉 인상 보전 (+$${usdRaise.toLocaleString()} · 약 ${raise}억 원) 합의 → 사기 [만족]`;
+      } else {
+        p.contract.annualSalary = Number((p.contract.annualSalary + raise).toFixed(2));
+        p.contract.totalValue = Number((p.contract.totalValue + raise).toFixed(2));
+        note = `${p.name} 연봉 인상 보전 (+${raise}억 원) 합의 → 사기 [만족]`;
+      }
       p.salaryNegotiationStatus = '협상완료';
       p.demandedSalaryBillion = undefined;
       p.morale = '만족';
@@ -2407,7 +2454,6 @@ export function resolvePlayerComplaint(
       );
       p.form = Math.min(5, p.form + 1);
       p.tradeRequested = false;
-      note = `${p.name} 연봉 인상 보전 (+${raise}억 원) 합의 → 사기 [만족]`;
     } else if (action === '포스팅지원') {
       p.postingRequested = true;
       p.morale = '만족';
@@ -3352,8 +3398,18 @@ export function dispatchOverseasScout(
 
   if (next.finances.cashBalanceBillion !== null) {
     next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - cfg.cost).toFixed(2));
-    next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + cfg.cost).toFixed(2));
+  } else {
+    next.finances.krwUnpaidBillion = Number(((next.finances.krwUnpaidBillion ?? 0) + cfg.cost).toFixed(2));
+    if (!next.finances.obligations) next.finances.obligations = [];
+    next.finances.obligations.unshift({
+      id: `obl-ovscout-${Date.now()}`,
+      label: `해외 스카우트 파견 (${region})`,
+      currency: 'KRW',
+      amount: cfg.cost,
+      paidAmount: 0,
+    });
   }
+  next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + cfg.cost).toFixed(2));
 
   const isPitcher = rng.next() < 0.58;
   const pos: VirtualForeignPoolItem['position'] = isPitcher
@@ -4022,13 +4078,27 @@ export function exercisePlayerOption(
   const optSal = p.contract.optionYearSalary ?? p.contract.annualSalary;
 
   if (exercise) {
-    if (next.finances.cashBalanceBillion !== null && next.finances.cashBalanceBillion < optSal) {
-      throw new Error(`옵션 연봉(${optSal}억) 실행에 필요한 보유 자금이 부족합니다.`);
+    const optCostBillion =
+      p.contract.currency === 'USD'
+        ? Number(((optSal * 1350) / 100_000_000).toFixed(2))
+        : optSal;
+    if (next.finances.cashBalanceBillion !== null && next.finances.cashBalanceBillion < optCostBillion) {
+      throw new Error(`옵션 연봉(${optCostBillion}억) 실행에 필요한 보유 자금이 부족합니다.`);
     }
     if (next.finances.cashBalanceBillion !== null) {
-      next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - optSal).toFixed(2));
-      next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + optSal).toFixed(2));
+      next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - optCostBillion).toFixed(2));
+    } else if (optCostBillion > 0) {
+      next.finances.krwUnpaidBillion = Number(((next.finances.krwUnpaidBillion ?? 0) + optCostBillion).toFixed(2));
+      if (!next.finances.obligations) next.finances.obligations = [];
+      next.finances.obligations.unshift({
+        id: `obl-opt-${Date.now()}-${p.id}`,
+        label: `${p.name} 계약 옵션 실행`,
+        currency: 'KRW',
+        amount: optCostBillion,
+        paidAmount: 0,
+      });
     }
+    next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + optCostBillion).toFixed(2));
     p.contract.yearsRemaining += 1;
     p.contract.annualSalary = optSal;
     p.contract.optionType = '없음';
@@ -4048,10 +4118,15 @@ export function exercisePlayerOption(
       p.contract.isFAEligible = true;
       const ts = next.teams[p.teamId];
       if (ts) {
+        const wasInLineup = ts.lineupOrder.includes(p.id);
         ts.lineupOrder = ts.lineupOrder.filter((id) => id !== p.id);
         ts.benchOrder = ts.benchOrder.filter((id) => id !== p.id);
         ts.rotationOrder = ts.rotationOrder.filter((id) => id !== p.id);
         ts.bullpenOrder = ts.bullpenOrder.filter((id) => id !== p.id);
+        if (ts.lineupPositions) delete ts.lineupPositions[p.id];
+        if (wasInLineup) {
+          reconcileTeamLineupPositionsInPlace(next, p.teamId);
+        }
       }
     }
   }
@@ -4243,8 +4318,18 @@ export function sendPlayerToOverseasTraining(
 
   if (next.finances.cashBalanceBillion !== null) {
     next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - prog.costBillion).toFixed(2));
-    next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + prog.costBillion).toFixed(2));
+  } else if (prog.costBillion > 0) {
+    next.finances.krwUnpaidBillion = Number(((next.finances.krwUnpaidBillion ?? 0) + prog.costBillion).toFixed(2));
+    if (!next.finances.obligations) next.finances.obligations = [];
+    next.finances.obligations.unshift({
+      id: `obl-ost-${Date.now()}-${p.id}`,
+      label: `${p.name} 해외연수 (${prog.location})`,
+      currency: 'KRW',
+      amount: prog.costBillion,
+      paidAmount: 0,
+    });
   }
+  next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + prog.costBillion).toFixed(2));
 
   const dateStr = getCareerCurrentIsoDate(next);
   const isImmediate = next.phase !== 'REGULAR_SEASON' && next.phase !== 'POSTSEASON';
@@ -4283,11 +4368,15 @@ export function sendPlayerToOverseasTraining(
         cmp.resolutionNote = `${prog.location} 해외연수 파견으로 출전·벤치 불만 종료`;
       }
     }
+    const wasInLineup = t.lineupOrder.includes(p.id);
     t.lineupOrder = t.lineupOrder.filter((id) => id !== p.id);
     t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
     t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
     t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
     if (t.lineupPositions) delete t.lineupPositions[p.id];
+    if (wasInLineup) {
+      reconcileTeamLineupPositionsInPlace(next, next.playerTeamId);
+    }
   }
 
   next.overseasTrainings!.unshift(rec);
@@ -4487,6 +4576,7 @@ export function fireAndReplaceClubManager(
       .filter((c) => c.role === '감독' && c.name !== oldMgr.name)
       .sort((a, b) => b.ability - a.ability);
 
+    let promotedInternalActing = false;
     if (faMgrs[0]) {
       const picked = faMgrs[0];
       next.faCoaches = next.faCoaches.filter((c) => c.id !== picked.id);
@@ -4514,6 +4604,7 @@ export function fireAndReplaceClubManager(
         };
       } else {
         newMgr = appointActingManagerInPlace(next, teamId, oldMgr.name, reason);
+        promotedInternalActing = true;
       }
     }
 
@@ -4526,8 +4617,10 @@ export function fireAndReplaceClubManager(
       isActingManager: false,
       careerNote: `FA · ${next.season}시즌 ${KBO_TEAMS[teamId].shortName} 감독 경질`,
     });
-    staff[mgrIdx] = newMgr;
-    next.coaches[teamId] = staff;
+    if (!promotedInternalActing) {
+      staff[mgrIdx] = newMgr;
+      next.coaches[teamId] = staff;
+    }
   }
 
   if (!next.firedManagerTeamsThisSeason!.includes(teamId)) {
@@ -4692,15 +4785,22 @@ export function processLeagueManagerFiringsAndOtherClubGms(
 
           const newId = `${tid}-F-AUTO-${next.gamesPlayed}-${replacement.id}`;
           const isP = replacement.role === '투수';
+          const resolvedPitchRole = isP
+            ? replacement.position === 'CL'
+              ? '마무리'
+              : replacement.position === 'RP'
+              ? '중간'
+              : '선발'
+            : undefined;
           next.players[newId] = {
             id: newId,
             originType: 'virtual',
             name: replacement.name,
             teamId: tid,
-            category: '외국인',
+            category: replacement.category,
             role: replacement.role,
             position: replacement.position,
-            pitchRole: isP ? '선발' : undefined,
+            pitchRole: resolvedPitchRole,
             age: replacement.age,
             ability: replacement.ability,
             potential: replacement.potential,
@@ -5192,9 +5292,15 @@ export function archiveCompletedSeasonRecords(
     ...(next.seasonHistory ?? []).filter((s) => s.season !== next.season),
   ].sort((a, b) => b.season - a.season);
 
-  // Update KBO single-season records if broken
+  // Update KBO single-season records strictly against the CURRENT stored record (never downgrade!)
   const records = next.leagueHistory!.clubRecords;
-  if (hrTop && hrTop.value > 56) {
+  const parseStoredRecordVal = (label: string, fallback: number): number => {
+    const existing = records.find((r) => r.label === label);
+    if (!existing) return fallback;
+    const parsed = Number(existing.value.replace(/[^0-9.]/g, ''));
+    return Number.isFinite(parsed) && parsed > 0 ? Math.max(fallback, parsed) : fallback;
+  };
+  if (hrTop && hrTop.value > parseStoredRecordVal('한 시즌 최다 홈런', 56)) {
     const idx = records.findIndex((r) => r.label === '한 시즌 최다 홈런');
     const rec = {
       label: '한 시즌 최다 홈런',
@@ -5206,7 +5312,7 @@ export function archiveCompletedSeasonRecords(
     else records.unshift(rec);
   }
   const hTop = computeLeaderboards(next, 'H')[0];
-  if (hTop && hTop.value > 202) {
+  if (hTop && hTop.value > parseStoredRecordVal('한 시즌 최다 안타', 211)) {
     const idx = records.findIndex((r) => r.label === '한 시즌 최다 안타');
     const rec = {
       label: '한 시즌 최다 안타',
@@ -5218,7 +5324,7 @@ export function archiveCompletedSeasonRecords(
     else records.unshift(rec);
   }
   const soTop = computeLeaderboards(next, 'SO')[0];
-  if (soTop && soTop.value > 225) {
+  if (soTop && soTop.value > parseStoredRecordVal('한 시즌 최다 탈삼진', 225)) {
     const idx = records.findIndex((r) => r.label === '한 시즌 최다 탈삼진');
     const rec = {
       label: '한 시즌 최다 탈삼진',
@@ -6023,16 +6129,33 @@ export function simulateMlbExportsAndOtherClubNews(
       });
     } else if (otherClubs.length > 0) {
       const leader = otherClubs[0];
-      const hotStreak = otherClubs.find((c) => c.streak.startsWith('W') && Number(c.streak.slice(1)) >= 4);
-      const coldStreak = otherClubs.find((c) => c.streak.startsWith('L') && Number(c.streak.slice(1)) >= 4);
+      const parseStreak = (s: string): { kind: 'W' | 'L' | 'NONE'; count: number } => {
+        if (s.endsWith('연승')) return { kind: 'W', count: parseInt(s, 10) || 0 };
+        if (s.endsWith('연패')) return { kind: 'L', count: parseInt(s, 10) || 0 };
+        if (s.startsWith('W')) return { kind: 'W', count: Number(s.slice(1)) || 0 };
+        if (s.startsWith('L')) return { kind: 'L', count: Number(s.slice(1)) || 0 };
+        return { kind: 'NONE', count: 0 };
+      };
+      const hotStreak = otherClubs.find((c) => {
+        const st = parseStreak(c.streak);
+        return st.kind === 'W' && st.count >= 4;
+      });
+      const coldStreak = otherClubs.find((c) => {
+        const st = parseStreak(c.streak);
+        return st.kind === 'L' && st.count >= 4;
+      });
       const picked = hotStreak ?? coldStreak ?? leader;
-      const isHot = picked.streak.startsWith('W');
+      const pickedStreak = parseStreak(picked.streak);
+      const isHot = pickedStreak.kind === 'W' && pickedStreak.count >= 4;
+      const isCold = pickedStreak.kind === 'L' && pickedStreak.count >= 4;
       pushNews(next, {
         date: dateStr,
         category: '타구단소식',
         headline: isHot
-          ? `[타구단 소식] ${KBO_TEAMS[picked.teamId].shortName} ${picked.streak.slice(1)}연승 상승세, 리그 ${picked.rank}위 순항`
-          : `[타구단 소식] ${KBO_TEAMS[picked.teamId].shortName}, 연패 탈출 총력전 (${picked.wins}승 ${picked.losses}패)`,
+          ? `[타구단 소식] ${KBO_TEAMS[picked.teamId].shortName} ${pickedStreak.count}연승 상승세, 리그 ${picked.rank}위 순항`
+          : isCold
+          ? `[타구단 소식] ${KBO_TEAMS[picked.teamId].shortName}, ${pickedStreak.count}연패 탈출 총력전 (${picked.wins}승 ${picked.losses}패)`
+          : `[타구단 소식] ${KBO_TEAMS[picked.teamId].shortName}, 리그 ${picked.rank}위 선두권 경쟁 (${picked.wins}승 ${picked.losses}패)`,
         body: `${KBO_TEAMS[picked.teamId].name}이(가) 시즌 ${picked.games}경기 기준 ${picked.wins}승 ${picked.losses}패(승률 ${picked.pct.toFixed(3)}, ${picked.rank}위)로 치열한 순위 경쟁을 이어가고 있습니다.`,
         teamId: picked.teamId,
       });
@@ -7102,18 +7225,22 @@ export function recruitDevelopmentalCandidate(
       wasDevelopmental: true,
       label: `${next.season} ${devOrigin} 육성선수 영입 (${cand.originNote})`,
     },
-    contract: {
-      status: '확정',
-      currency: 'KRW',
-      years: 1,
-      yearsRemaining: 1,
-      startSeason: next.season,
-      endSeason: next.season,
-      annualSalary: 0.3,
-      signingBonus: cand.signingCostBillion,
-      totalValue: Number((0.3 + cand.signingCostBillion).toFixed(2)),
-      note: `${next.season} 육성선수 입단 (${formatKrwContractSummary({ years: 1, totalBillion: Number((0.3 + cand.signingCostBillion).toFixed(2)), annualSalaryBillion: 0.3, signingBonusBillion: cand.signingCostBillion, startSeason: next.season })})`,
-    },
+    contract: (() => {
+      const devMinSal = next.season >= 2027 ? 0.33 : 0.3;
+      const devTotal = Number((devMinSal + cand.signingCostBillion).toFixed(2));
+      return {
+        status: '확정' as const,
+        currency: 'KRW' as const,
+        years: 1,
+        yearsRemaining: 1,
+        startSeason: next.season,
+        endSeason: next.season,
+        annualSalary: devMinSal,
+        signingBonus: cand.signingCostBillion,
+        totalValue: devTotal,
+        note: `${next.season} 육성선수 입단 (${formatKrwContractSummary({ years: 1, totalBillion: devTotal, annualSalaryBillion: devMinSal, signingBonusBillion: cand.signingCostBillion, startSeason: next.season })})`,
+      };
+    })(),
     injury: null,
     morale: '만족',
     trainingFocus: isP ? '구위' : '타격',

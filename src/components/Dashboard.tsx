@@ -3622,7 +3622,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
       {/* KBO Event Animations Overlay Queue (Opening Day / Mega FA / Blockbuster Trade / Manager Change / KS Champion / Golden Glove / MVP·ROY / Retirement) */}
       {eventAnimQueue.length > 0 && !seasonTransition && (
         <GameEventAnimations
+          key={eventAnimQueue[0].id}
           event={eventAnimQueue[0]}
+          season={career.season}
           onComplete={handleCompleteEventAnim}
         />
       )}

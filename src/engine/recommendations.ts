@@ -1,5 +1,5 @@
 import { getRookieDraftScheduleInfo } from './calendarEngine';
-import { evaluateFuturesCallupCandidate } from './franchiseSystems';
+import { evaluateFuturesCallupCandidate, getActiveKboRuleModifiers } from './franchiseSystems';
 import { isMilitaryServing } from './militaryEngine';
 import { getTeamSponsorChoices } from '../data/financesData';
 import { KBO_TEAMS } from '../data/kboTeams';
@@ -118,13 +118,14 @@ export function getClubGmRecommendations(career: CareerSave): GmRecommendationIt
 
   // 3) Foreigner slot vacancy
   const foreignSlots = getForeignSlotCounts(career, teamId);
-  if (foreignSlots.regularCount < 3 || foreignSlots.asianCount < 1) {
+  const asiaQuotaLimit = getActiveKboRuleModifiers(career).asiaQuotaLimit;
+  if (foreignSlots.regularCount < 3 || foreignSlots.asianCount < asiaQuotaLimit) {
     const missingType = foreignSlots.regularCount < 3 ? '일반 외국인' : '아시아쿼터';
     recs.push({
       id: 'rec-foreign-slot',
       priority: '추천',
       category: '계약·외국인',
-      title: `${missingType} 빈 슬롯 보강 추천 (${foreignSlots.regularCount}/3 · 아시아 ${foreignSlots.asianCount}/1)`,
+      title: `${missingType} 빈 슬롯 보강 추천 (${foreignSlots.regularCount}/3 · 아시아 ${foreignSlots.asianCount}/${asiaQuotaLimit})`,
       description: `가상 해외 스카우트 마켓에서 보유 자금 한도 내 즉시전력감 ${missingType} 선수를 영입해 전력을 끌어올리세요.`,
       targetTab: 'transactions',
       ctaLabel: '외국인 영입 이동',
@@ -296,19 +297,25 @@ export function getRecommendedForeignCandidateId(
 ): { candidateId: string; reason: string } | null {
   if (market.length === 0) return null;
   const slots = getForeignSlotCounts(career, career.playerTeamId);
-  const budget = career.finances.cashBalanceBillion;
+  const asiaQuotaLimit = getActiveKboRuleModifiers(career).asiaQuotaLimit;
+  const regularOpen = slots.regularCount < 3;
+  const asianOpen = slots.asianCount < asiaQuotaLimit;
+  if (!regularOpen && !asianOpen) return null;
 
+  const budget = career.finances.cashBalanceBillion;
   const affordable = market.filter((m) =>
     budget === null ? true : usdToKrwBillion(m.suggestedTotalUsd) <= budget
   );
-  const pool = affordable.length > 0 ? affordable : market;
+  if (affordable.length === 0) return null;
 
-  // Prefer Asian quarter if Asian slot is open and regular slots are full
-  const preferAsian = slots.asianCount === 0 && slots.regularCount >= 3;
-  const filtered = preferAsian
-    ? pool.filter((m) => m.category === '아시아쿼터')
-    : pool;
-  const finalPool = filtered.length > 0 ? filtered : pool;
+  // Prefer/restrict by actually open foreign or Asian-quota slot
+  const preferAsian = asianOpen && !regularOpen;
+  const finalPool = preferAsian
+    ? affordable.filter((m) => m.category === '아시아쿼터')
+    : !asianOpen
+    ? affordable.filter((m) => m.category !== '아시아쿼터')
+    : affordable;
+  if (finalPool.length === 0) return null;
 
   // Check whether pitching or hitting needs more help
   const myFirst = Object.values(career.players).filter(
@@ -418,7 +425,10 @@ export function getTeamTrainingRecommendations(career: CareerSave): TrainingReco
         p.teamId === career.playerTeamId &&
         p.rosterTier !== '은퇴' &&
         p.rosterTier !== '해외이적' &&
-        p.rosterTier !== '제외후보'
+        p.rosterTier !== 'FA' &&
+        p.rosterTier !== '제외후보' &&
+        !isMilitaryServing(p.militaryStatus) &&
+        !p.overseasTrainingLocation
     )
     .sort((a, b) => b.ability - a.ability)
     .map((p) => {

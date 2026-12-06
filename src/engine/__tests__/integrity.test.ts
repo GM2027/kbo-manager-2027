@@ -431,10 +431,18 @@ import {
 } from '../stadiumManagementEngine';
 import {
   applyPlayerEditToCareer,
+  createNewPlayerInCareer,
   diffClubFinancesDraft,
   playerToEditorDraft,
 } from '../editorEngine';
-import { getClubGmRecommendations, getRecommendedReleaseCandidates } from '../recommendations';
+import {
+  getClubGmRecommendations,
+  getRecommendedForeignCandidateId,
+  getRecommendedReleaseCandidates,
+  getTeamTrainingRecommendations,
+} from '../recommendations';
+import { detachDepartedPlayerFromClubInPlace } from '../departedPlayerCleanup';
+import { parseInningsFloat } from '../ratingEvaluationEngine';
 import {
   __resetStorageMemoryCacheForTests,
   listContinueOptions,
@@ -1173,7 +1181,7 @@ function runAllTests() {
     );
   };
   checkMultiYear('LG', '오지환', 4);
-  checkMultiYear('두산', '양의지', 3);
+  checkMultiYear('두산', '양의지', 2);
   checkMultiYear('SSG', '최정', 3);
   checkMultiYear('KIA', '나성범', 2);
   checkMultiYear('NC', '박민우', 4);
@@ -9693,6 +9701,242 @@ function runAllTests() {
       c107.draftState.candidates.every((cand) => Boolean(cand.permanentId)),
       'All draft candidates including Ulsan Whales must have permanentId assigned'
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 108. 5th-pass codebase audit regression guards:
+  //      - New 2027 career skips legacy 2026 metadata overwrite (preserves 2027 FAs,
+  //        문승원 2029 contract, foreign serviceYears, and no duplicate 이승현/하재훈)
+  //      - Preserved 2026 Hanwha career has valid 9-unique-position lineups on all 10 teams
+  //      - executeOneTimeClubSpend('BONUS') does not lock salaryNegotiationStatus
+  //      - fireAndReplaceClubManager never clones promoted 수석코치
+  //      - game.id includes season; rehabGamesLeft decrements for recovered 1군 players
+  //      - computeStandings breaks equal-pct ties by head-to-head record
+  //      - createNewPlayerInCareer foreign player uses USD currency
+  //      - parseInningsFloat accurately parses .1/.2 baseball innings
+  //      - detachDepartedPlayerFromClubInPlace clears exceptionPlayerId/protectedIds/legendTradeBlock
+  //      - getTeamTrainingRecommendations excludes FA/military/overseas-training & foreign rec respects full slots
+  // ---------------------------------------------------------------------------
+  {
+    const c108 = createNewCareer({ teamId: 'LG', gmName: '5차감사검증', seed: 108001 });
+
+    // (a) 2027 DB integrity preserved (no legacy 2026 applyRealPlayerMetadataAndNumbers corruption)
+    const parkDw = Object.values(c108.players).find((p) => p.name === '박동원');
+    assert.ok(parkDw, '박동원 must exist in 2027 DB');
+    assert.equal(parkDw!.contract.status, 'FA', '박동원 must keep 2027 FA contract status');
+
+    const moonSw = Object.values(c108.players).find((p) => p.name === '문승원');
+    assert.ok(moonSw, '문승원 must exist in 2027 DB');
+    assert.equal(moonSw!.contract.endSeason, 2029, '문승원 must keep 2029 multi-year contract endSeason');
+
+    const foreignPlayers = Object.values(c108.players).filter(
+      (p) => (p.category === '외국인' || p.category === '아시아쿼터') && p.rosterTier === '1군'
+    );
+    assert.ok(foreignPlayers.length >= 20, 'Must have active foreign players');
+    assert.ok(
+      foreignPlayers.every((p) => (p.serviceYears ?? 0) <= 6),
+      'Foreign players must NOT have serviceYears overwritten by domestic age heuristic (7~14 yrs)'
+    );
+
+    const leeShDup = Object.values(c108.players).filter(
+      (p) => p.name.startsWith('이승현') && p.birthDate === '2002-05-19'
+    );
+    assert.equal(leeShDup.length, 1, 'Samsung lefty 이승현(2002-05-19) must not be duplicated by Sangmu roster');
+    assert.equal(c108.players['sangmu-real-삼성-18'], undefined, 'Duplicate sangmu-real-삼성-18 must not be spawned');
+
+    const haJhInKbo = Object.values(c108.players).some(
+      (p) => p.name === '하재훈' && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적' && p.rosterTier !== '제외후보'
+    );
+    const haJhInUlsan = (c108.ulsanWhales?.roster ?? []).some((u) => u.name === '하재훈');
+    assert.ok(!(haJhInKbo && haJhInUlsan), '하재훈 must not exist simultaneously on an active KBO club and Ulsan Whales');
+
+    // (b) Preserved 2026 Hanwha career has valid starting lineups across all 10 teams
+    const preserved2026 = createPreservedHanwhaCareer();
+    for (const tid of TEAM_IDS) {
+      const lrep = validateStartingLineup(preserved2026, tid);
+      assert.equal(
+        lrep.isValid,
+        true,
+        `Preserved 2026 career team ${tid} must have valid 9-unique-position lineup (${lrep.summary})`
+      );
+    }
+
+    // (c) executeOneTimeClubSpend('BONUS') must NOT mutate salaryNegotiationStatus
+    const bonusCareer = structuredClone(c108);
+    bonusCareer.finances.cashBalanceBillion = 50;
+    const bonusTarget = Object.values(bonusCareer.players).find(
+      (p) => p.teamId === 'LG' && p.rosterTier === '1군' && p.category === '국내'
+    )!;
+    bonusTarget.salaryNegotiationStatus = '미협상';
+    const afterBonus = executeOneTimeClubSpend(bonusCareer, 'BONUS').nextCareer;
+    assert.equal(
+      afterBonus.players[bonusTarget.id].salaryNegotiationStatus,
+      '미협상',
+      'Bonus payout must never mark player salaryNegotiationStatus as 협상완료'
+    );
+
+    // (d) fireAndReplaceClubManager never clones promoted 수석코치
+    const fireCareer = structuredClone(c108);
+    fireCareer.phase = 'REGULAR_SEASON';
+    fireCareer.finances.cashBalanceBillion = 100;
+    const lgBenchBefore = (fireCareer.coaches['LG'] ?? []).find((c) => c.role === '수석코치')!;
+    assert.ok(lgBenchBefore);
+    const firingRec = fireAndReplaceClubManager(
+      fireCareer,
+      'LG',
+      '성적 부진 테스트',
+      '2027-07-01',
+      9,
+      0.38,
+      true
+    );
+    assert.ok(firingRec);
+    const promotedMatches = (fireCareer.coaches['LG'] ?? []).filter((c) => c.name === lgBenchBefore.name);
+    assert.equal(
+      promotedMatches.length,
+      1,
+      'fireAndReplaceClubManager must not clone promoted 수석코치'
+    );
+
+    // (e) game.id includes season & rehabGamesLeft decrements on 1군 game days
+    const simCareer = structuredClone(c108);
+    simCareer.phase = 'REGULAR_SEASON';
+    const rehabPlayer = Object.values(simCareer.players).find(
+      (p) => p.teamId === 'LG' && p.rosterTier === '1군' && !p.injury
+    )!;
+    rehabPlayer.rehabGamesLeft = 3;
+    const afterGame1 = simulateNextRegularGame(simCareer).nextCareer;
+    assert.ok(
+      afterGame1.gamesLedger[0].id.includes(`-s${simCareer.season}-`),
+      `Simulated game.id must include season prefix (got ${afterGame1.gamesLedger[0].id})`
+    );
+    assert.equal(
+      afterGame1.players[rehabPlayer.id].rehabGamesLeft,
+      2,
+      'rehabGamesLeft must decrement by 1 per game day for recovered 1군 players'
+    );
+
+    // (f) computeStandings breaks equal winning-pct ties by head-to-head
+    const mkH2hGame = (id: string, winner: 'LG' | 'KIA', loser: 'LG' | 'KIA'): GameRecord => ({
+      id,
+      round: 1,
+      date: '2027-04-01',
+      awayTeam: winner,
+      homeTeam: loser,
+      awayRuns: 5,
+      homeRuns: 2,
+      awayHits: 9,
+      homeHits: 5,
+      awayErrors: 0,
+      homeErrors: 0,
+      innings: { away: [5, 0, 0, 0, 0, 0, 0, 0, 0], home: [2, 0, 0, 0, 0, 0, 0, 0, 0] },
+      winner,
+      loser,
+      isDraw: false,
+      attendance: 15000,
+      isPostseason: false,
+      source: 'SIMULATED',
+      isSynthetic: false,
+      keyPerformers: [],
+      boxscore: { awayBatters: [], homeBatters: [], awayPitchers: [], homePitchers: [] },
+    });
+    const h2hLedger: GameRecord[] = [
+      mkH2hGame('g1', 'LG', 'KIA'),
+      mkH2hGame('g2', 'LG', 'KIA'),
+      mkH2hGame('g3', 'KIA', 'LG'),
+      // Add extra games so both LG and KIA end up 2-2 (same pct, same runDiff) while LG leads H2H 2-1
+      { ...mkH2hGame('g4', 'KIA', 'LG'), awayTeam: 'KIA', homeTeam: '두산', winner: 'KIA', loser: '두산' },
+      { ...mkH2hGame('g5', 'LG', 'KIA'), awayTeam: '두산', homeTeam: 'LG', winner: '두산', loser: 'LG' },
+    ];
+    const h2hStandings = computeStandings(h2hLedger);
+    const lgIdx = h2hStandings.findIndex((r) => r.teamId === 'LG');
+    const kiaIdx = h2hStandings.findIndex((r) => r.teamId === 'KIA');
+    assert.ok(lgIdx < kiaIdx, `LG (2-1 H2H vs KIA) must rank above KIA on equal pct/runDiff (LG=${lgIdx}, KIA=${kiaIdx})`);
+
+    // (g) createNewPlayerInCareer foreign player stores USD currency
+    const newForeignRes = createNewPlayerInCareer(
+      c108,
+      {
+        name: '마이크 테스트',
+        teamId: 'LG',
+        role: '타자',
+        position: '1B',
+        secondaryPositions: [],
+        pitchRole: '선발',
+        category: '외국인',
+        nationality: '미국',
+        birthDate: '1997-04-12',
+        heightCm: 190,
+        weightKg: 98,
+        throws: 'R',
+        bats: 'L',
+        uniformNumber: 98,
+        ability: 80,
+        potential: 84,
+        contactProxy: 80,
+        powerProxy: 84,
+        eyeProxy: 78,
+        speedProxy: 65,
+        defenseProxy: 74,
+        stuffProxy: 60,
+        controlProxy: 60,
+        movementProxy: 60,
+        staminaProxy: 60,
+        rosterTier: '1군',
+        militaryStatus: '해당 없음',
+        annualSalary: 10,
+        years: 1,
+        school: 'UCLA',
+        hiddenTrait: '',
+      },
+      'INGAME'
+    );
+    assert.equal(newForeignRes.createdPlayer.contract.currency, 'USD');
+    assert.ok(
+      newForeignRes.createdPlayer.contract.annualSalary >= 500000,
+      'Foreign player created with 10억 input must store converted USD salary'
+    );
+
+    // (h) parseInningsFloat parses baseball .1/.2 notation accurately
+    assert.ok(Math.abs(parseInningsFloat('10.1') - (10 + 1 / 3)) < 1e-6, '10.1 IP must equal 10 + 1/3');
+    assert.ok(Math.abs(parseInningsFloat('10.2') - (10 + 2 / 3)) < 1e-6, '10.2 IP must equal 10 + 2/3');
+
+    // (i) detachDepartedPlayerFromClubInPlace clears exceptionPlayerId, protectedIds & legendTradeBlockPlayerIds
+    const depCareer = structuredClone(c108);
+    const depPlayer = Object.values(depCareer.players).find(
+      (p) => p.teamId === 'LG' && p.rosterTier === '1군'
+    )!;
+    if (depCareer.competitiveBalance?.clubs?.['LG']) {
+      depCareer.competitiveBalance.clubs['LG'].exceptionPlayerId = depPlayer.id;
+    }
+    depCareer.pendingFaProtection = {
+      signedPlayerId: 'dummy-fa',
+      signedPlayerName: '테스트FA',
+      faGrade: 'A',
+      fromTeamId: '두산',
+      protectionLimit: 20,
+      protectedIds: [depPlayer.id],
+      cashCompBillion: 6,
+    };
+    depCareer.legendTradeBlockPlayerIds = [depPlayer.id];
+    depPlayer.rosterTier = '은퇴';
+    detachDepartedPlayerFromClubInPlace(depCareer, depPlayer, 'LG');
+    if (depCareer.competitiveBalance?.clubs?.['LG']) {
+      assert.equal(depCareer.competitiveBalance.clubs['LG'].exceptionPlayerId, null);
+    }
+    assert.equal(depCareer.pendingFaProtection?.protectedIds.includes(depPlayer.id), false);
+    assert.equal(depCareer.legendTradeBlockPlayerIds.includes(depPlayer.id), false);
+
+    // (j) getTeamTrainingRecommendations excludes FA/military/overseas-training & foreign rec respects full slots
+    const recCareer = structuredClone(c108);
+    const trainTargets = Object.values(recCareer.players).filter((p) => p.teamId === 'LG' && p.rosterTier === '1군');
+    trainTargets[0].rosterTier = 'FA';
+    trainTargets[1].overseasTrainingLocation = '미국 드라이브라인';
+    const trainRecs = getTeamTrainingRecommendations(recCareer);
+    assert.equal(trainRecs.some((r) => r.playerId === trainTargets[0].id), false, 'Training recs must exclude FA players');
+    assert.equal(trainRecs.some((r) => r.playerId === trainTargets[1].id), false, 'Training recs must exclude overseas training players');
+    const foreignRecFull = getRecommendedForeignCandidateId(recCareer, recCareer.virtualForeignMarket ?? []);
+    assert.equal(foreignRecFull, null, 'Foreign candidate recommendation must return null when all regular+asia slots are full');
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

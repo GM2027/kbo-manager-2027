@@ -379,6 +379,7 @@ export const REAL_2026_SANGMU_PHOENIX_ROSTER: SangmuRealPlayerSeed[] = [
   },
   // 삼성 라이온즈 (3명)
   {
+    sourcePlayerId: 'v15-0211',
     name: '이승현',
     originalTeamId: '삼성',
     role: '투수',
