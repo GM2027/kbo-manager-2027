@@ -1940,7 +1940,7 @@ export const REAL_KBO_BATTER_HANDEDNESS: Record<
   이호준: { throws: 'R', bats: 'L' },
   정보근: { throws: 'R', bats: 'R' },
   박재엽: { throws: 'R', bats: 'R' },
-  김동현: { throws: 'R', bats: 'R' },
+  김동현: { throws: 'R', bats: 'L' },
   김세민: { throws: 'R', bats: 'R' },
   김동혁: { throws: 'L', bats: 'L' },
   최항: { throws: 'R', bats: 'L' },
