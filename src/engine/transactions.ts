@@ -3433,6 +3433,11 @@ export function callUpPlayer(career: CareerSave, playerId: string): CareerSave {
       `${pCur.name} 선수는 현재 상무 피닉스 군 복무 중${pCur.militaryReturnSeason ? `(${pCur.militaryReturnSeason}시즌 전역 예정)` : ''}이므로 1군에 콜업할 수 없습니다.`
     );
   }
+  if (pCur.overseasTrainingLocation) {
+    throw new Error(
+      `${pCur.name} 선수는 현재 ${pCur.overseasTrainingLocation} 해외연수 중${pCur.overseasTrainingReturnRound ? `(R${pCur.overseasTrainingReturnRound} 복귀 예정)` : ''}이므로 복귀 전까지 1군에 콜업할 수 없습니다.`
+    );
+  }
   if (pCur.rosterTier === '1군') {
     throw new Error(`${pCur.name} 선수는 이미 1군 엔트리에 등록되어 있습니다.`);
   }

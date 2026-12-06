@@ -322,7 +322,8 @@ export function diagnosePlayerDissatisfaction(
     !p.teamId ||
     isInactiveRosterTier(p.rosterTier) ||
     isMilitaryServing(p.militaryStatus) ||
-    p.injury
+    p.injury ||
+    p.overseasTrainingLocation
   ) {
     return { causes: [], rawIncrease: 0, rawDecay: 4 };
   }
@@ -800,6 +801,12 @@ export function evaluateLeagueWeeklyDissatisfactionInPlace(
     if (!pl || pl.teamId !== career.playerTeamId || isInactiveRosterTier(pl.rosterTier)) {
       c.resolved = true;
       c.resolutionNote = '구단 이탈/이적으로 불만 종료';
+    } else if (
+      pl.overseasTrainingLocation &&
+      (c.reason === '출장기회' || c.reason === '2군강등' || c.reason === '보직변경')
+    ) {
+      c.resolved = true;
+      c.resolutionNote = '해외연수 파견 중 출전·벤치 불만 종료';
     }
   }
 
@@ -817,8 +824,13 @@ export function evaluateLeagueWeeklyDissatisfactionInPlace(
       const profile = getPlayerDissatisfactionProfile(career, p);
       const diag = diagnosePlayerDissatisfaction(career, p);
 
-      // 1) 면담 후속 조치 실제 결과 검증
-      if (p.pendingMeetingFollowUp && !p.pendingMeetingFollowUp.resolved) {
+      // 1) 면담 후속 조치 실제 결과 검증 (해외연수·군복무 중에는 미이행 패널티 유예)
+      if (
+        p.pendingMeetingFollowUp &&
+        !p.pendingMeetingFollowUp.resolved &&
+        !p.overseasTrainingLocation &&
+        !isMilitaryServing(p.militaryStatus)
+      ) {
         const fu = p.pendingMeetingFollowUp;
         const curG = getPlayerGamesPlayed(p);
         if (career.gamesPlayed < fu.meetingRound || curG < fu.startGames) {

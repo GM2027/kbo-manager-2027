@@ -343,6 +343,40 @@ export function ensureFranchiseState(career: CareerSave): void {
     // 기존 세이브 보정: 구버전에서 해외연수로 표기 OVR/POT만 올라가고 세부능력치가 미반영된 선수 자동 동기화
     const syncedIds = new Set<string>();
     for (const rec of career.overseasTrainings) {
+      if (rec.status === '연수중') {
+        const pl = career.players[rec.playerId];
+        if (pl && pl.overseasTrainingLocation) {
+          if (pl.rosterTier === '1군') {
+            pl.rosterTier = '대기';
+            pl.gameDayActive = false;
+            const teamObj = career.teams[pl.teamId];
+            if (teamObj) {
+              teamObj.lineupOrder = teamObj.lineupOrder.filter((id) => id !== pl.id);
+              teamObj.benchOrder = teamObj.benchOrder.filter((id) => id !== pl.id);
+              teamObj.rotationOrder = teamObj.rotationOrder.filter((id) => id !== pl.id);
+              teamObj.bullpenOrder = teamObj.bullpenOrder.filter((id) => id !== pl.id);
+              if (teamObj.lineupPositions) delete teamObj.lineupPositions[pl.id];
+            }
+          }
+          pl.benchIdleGames = 0;
+          if (pl.activeDissatisfactionCauses?.length) {
+            pl.activeDissatisfactionCauses = pl.activeDissatisfactionCauses.filter(
+              (c) => c !== '출전 기회 부족' && c !== '2군 강등' && c !== '보직/역할 변경'
+            );
+          }
+          for (const cmp of career.complaints ?? []) {
+            if (
+              !cmp.resolved &&
+              cmp.playerId === pl.id &&
+              (cmp.reason === '출장기회' || cmp.reason === '2군강등' || cmp.reason === '보직변경')
+            ) {
+              cmp.resolved = true;
+              cmp.resolutionNote = '해외연수 파견 중 출전·벤치 불만 자동 종료';
+            }
+          }
+        }
+        continue;
+      }
       if (rec.status !== '복귀완료' || syncedIds.has(rec.playerId)) continue;
       syncedIds.add(rec.playerId);
       const pl = career.players[rec.playerId];
@@ -1334,7 +1368,8 @@ export function generatePostSeriesCoachFeedbackAndReports(
       p.teamId === myTeam &&
       !p.injury &&
       !isInactiveRosterTier(p.rosterTier) &&
-      !isMilitaryServing(p.militaryStatus)
+      !isMilitaryServing(p.militaryStatus) &&
+      !p.overseasTrainingLocation
   );
 
   // Check slumping hitters in lineup (strictly match target defensive position / verified secondary position!)
@@ -1534,6 +1569,9 @@ export function applyCoachSwapRecommendation(
   const rec = next.players[report.recommendedPlayerId];
   if (!slump || !rec || slump.teamId !== next.playerTeamId || rec.teamId !== next.playerTeamId) {
     throw new Error('교체 대상 선수가 현재 구단 로스터에 존재하지 않습니다.');
+  }
+  if (rec.overseasTrainingLocation) {
+    throw new Error(`${rec.name} 선수는 현재 ${rec.overseasTrainingLocation} 해외연수 중이므로 콜업할 수 없습니다.`);
   }
 
   const t = next.teams[next.playerTeamId];
@@ -1946,8 +1984,21 @@ export function processSeriesEventsAndComplaints(
       c.resolutionNote = '구단 이탈/이적으로 불만 종료';
     }
   }
+  for (const c of next.complaints ?? []) {
+    if (c.resolved) continue;
+    const pl = next.players[c.playerId];
+    if (
+      pl?.overseasTrainingLocation &&
+      (c.reason === '출장기회' || c.reason === '2군강등' || c.reason === '보직변경')
+    ) {
+      c.resolved = true;
+      c.resolutionNote = '해외연수 파견으로 출전·벤치 불만 종료';
+    }
+  }
   const existingOpen = (next.complaints ?? []).filter((c) => !c.resolved);
   for (const c of existingOpen) {
+    const plCheck = next.players[c.playerId];
+    if (plCheck?.overseasTrainingLocation) continue;
     c.unresolvedSeries += 1;
     if (c.unresolvedSeries >= 3 && c.reason !== '트레이드요구') {
       c.reason = '트레이드요구';
@@ -1978,6 +2029,7 @@ export function processSeriesEventsAndComplaints(
         !alreadyIds.has(p.id) &&
         p.ability >= 74 &&
         !p.injury &&
+        !p.overseasTrainingLocation &&
         !isInactiveRosterTier(p.rosterTier) &&
         !isMilitaryServing(p.militaryStatus) &&
         (p.rosterTier === '2군' || tState.benchOrder.includes(p.id))
@@ -2002,6 +2054,7 @@ export function processSeriesEventsAndComplaints(
             p.category === '국내' &&
             !isInactiveRosterTier(p.rosterTier) &&
             !isMilitaryServing(p.militaryStatus) &&
+            !p.overseasTrainingLocation &&
             p.rosterTier !== 'FA' &&
             Math.max(p.serviceYears ?? 0, Math.floor((p.registrationDays ?? 0) / 145)) >= 7 &&
             (p.ability >= 85 || (p.overseasInterest === '적극희망' && p.ability >= 84)) &&
@@ -2030,6 +2083,7 @@ export function processSeriesEventsAndComplaints(
         !resolvedSalaryIdsThisSeason.has(p.id) &&
         p.category === '국내' &&
         p.rosterTier === '1군' &&
+        !p.overseasTrainingLocation &&
         p.serviceYears >= 4 &&
         p.salaryNegotiationStatus !== '협상완료' &&
         p.ability >= 80 &&
@@ -4085,10 +4139,27 @@ export function sendPlayerToOverseasTraining(
     p.gameDayActive = false;
     p.overseasTrainingLocation = prog.location;
     p.overseasTrainingReturnRound = rec.returnRound;
+    p.benchIdleGames = 0;
+    if (p.activeDissatisfactionCauses?.length) {
+      p.activeDissatisfactionCauses = p.activeDissatisfactionCauses.filter(
+        (c) => c !== '출전 기회 부족' && c !== '2군 강등' && c !== '보직/역할 변경'
+      );
+    }
+    for (const cmp of next.complaints ?? []) {
+      if (
+        !cmp.resolved &&
+        cmp.playerId === p.id &&
+        (cmp.reason === '출장기회' || cmp.reason === '2군강등' || cmp.reason === '보직변경')
+      ) {
+        cmp.resolved = true;
+        cmp.resolutionNote = `${prog.location} 해외연수 파견으로 출전·벤치 불만 종료`;
+      }
+    }
     t.lineupOrder = t.lineupOrder.filter((id) => id !== p.id);
     t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
     t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
     t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
+    if (t.lineupPositions) delete t.lineupPositions[p.id];
   }
 
   next.overseasTrainings!.unshift(rec);

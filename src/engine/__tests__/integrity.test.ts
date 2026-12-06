@@ -304,6 +304,7 @@ import {
 import {
   canHoldPlayerMeeting,
   conductGmPlayerMeeting,
+  diagnosePlayerDissatisfaction,
   evaluateLeagueWeeklyDissatisfactionInPlace,
   getDissatisfactionLevel,
   getPlayerDissatisfaction,
@@ -380,6 +381,7 @@ import {
   runNationalTeamTournament,
   scoutVirtualCoaches,
   sendPlayerToOverseasTraining,
+  ensureFranchiseState,
 } from '../franchiseSystems';
 import {
   computeOotpOverall,
@@ -8506,6 +8508,106 @@ function runAllTests() {
     assert.ok(
       agEv.selectedPlayers.some((sp) => agBase.players[sp.playerId]?.militaryStatus === '미필'),
       'Asian Games roster must include confirmed 미필 domestic players'
+    );
+  }
+
+  // =========================================================================
+  // 96. Overseas Training Players Excluded from AI Call-Up Recommendations & Bench Dissatisfaction
+  // =========================================================================
+  {
+    const osCareer = createNewCareer({ teamId: 'LG', gmName: '연수검증', seed: 96001 });
+    osCareer.phase = 'REGULAR_SEASON';
+    osCareer.gamesPlayed = 24;
+    osCareer.finances.cashBalanceBillion = 50;
+
+    // Pick a high-OVR domestic batter (would otherwise top call-up recommendations & trigger bench dissatisfaction!)
+    const target = Object.values(osCareer.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.role === '타자' && p.rosterTier === '1군'
+    )!;
+    target.ability = 86;
+    target.potential = 90;
+    target.form = 3;
+    target.dissatisfaction = 55;
+    target.morale = '불만';
+    target.activeDissatisfactionCauses = ['출전 기회 부족', '2군 강등'];
+    osCareer.complaints = [
+      {
+        id: 'cmp-bench-pre-os',
+        playerId: target.id,
+        playerName: target.name,
+        position: target.position,
+        reason: '출장기회',
+        severity: '경고',
+        message: `${target.name} 벤치 대기 불만`,
+        createdDate: '2027-05-01',
+        unresolvedSeries: 1,
+      },
+    ];
+
+    const dispatched = sendPlayerToOverseasTraining(osCareer, target.id, 'US_DRIVELINE').nextCareer;
+    const osPlayer = dispatched.players[target.id];
+    assert.ok(Boolean(osPlayer.overseasTrainingLocation), 'Dispatched player must have overseasTrainingLocation set');
+    assert.equal(osPlayer.rosterTier, '대기', 'In-season overseas training player must be moved to 대기 tier');
+
+    // (a) Pre-existing bench/playing-time complaint must be auto-resolved upon dispatch
+    const preCmp = (dispatched.complaints ?? []).find((c) => c.id === 'cmp-bench-pre-os');
+    assert.equal(preCmp?.resolved, true, 'Dispatching to overseas training must resolve open bench/playing-time complaints');
+    assert.ok(
+      !(osPlayer.activeDissatisfactionCauses ?? []).includes('출전 기회 부족'),
+      'Active playing-time dissatisfaction cause must be cleared upon overseas training dispatch'
+    );
+
+    // (b) Must NOT appear in AI Call-Up & Demotion Recommendations or GM Recommendations
+    const moves96 = getRecommendedRosterMoves(dispatched);
+    assert.ok(
+      !moves96.some((m) => m.player.id === target.id && m.action === '콜업'),
+      `Overseas-training player ${osPlayer.name} must NEVER be recommended for call-up`
+    );
+    const gmRecs96 = getClubGmRecommendations(dispatched);
+    assert.ok(
+      !gmRecs96.some((r) => r.title.includes(osPlayer.name) && r.title.includes('콜업')),
+      `Overseas-training player ${osPlayer.name} must NEVER appear in GM call-up recommendations`
+    );
+
+    // (c) Direct callUpPlayer must be blocked while overseas training
+    assert.throws(
+      () => callUpPlayer(dispatched, target.id),
+      /해외연수/,
+      'callUpPlayer must reject players currently on overseas training'
+    );
+
+    // (d) Must NEVER receive bench/playing-time dissatisfaction while on overseas training
+    const diagOs = diagnosePlayerDissatisfaction(dispatched, osPlayer);
+    assert.equal(diagOs.causes.length, 0, 'Overseas-training player must have zero active dissatisfaction causes');
+    assert.equal(diagOs.rawIncrease, 0, 'Overseas-training player must have zero dissatisfaction increase');
+
+    // (e) Legacy save recovery: even if an overseas-training player was previously called up to 1군 bench with a bench complaint,
+    // ensureFranchiseState + evaluateLeagueWeeklyDissatisfactionInPlace must clean it up!
+    osPlayer.rosterTier = '1군';
+    dispatched.teams['LG'].benchOrder.push(target.id);
+    dispatched.complaints!.unshift({
+      id: 'cmp-legacy-os-bench',
+      playerId: target.id,
+      playerName: target.name,
+      position: target.position,
+      reason: '출장기회',
+      severity: '경고',
+      message: `${target.name} 벤치 대기 불만 (구 세이브)`,
+      createdDate: '2027-05-05',
+      unresolvedSeries: 2,
+    });
+    ensureFranchiseState(dispatched);
+    assert.equal(dispatched.players[target.id].rosterTier, '대기', 'Legacy save overseas trainee mistakenly on 1군 must be restored to 대기');
+    assert.ok(!dispatched.teams['LG'].benchOrder.includes(target.id), 'Overseas trainee must be removed from benchOrder');
+    assert.equal(
+      dispatched.complaints!.find((c) => c.id === 'cmp-legacy-os-bench')?.resolved,
+      true,
+      'Legacy save bench complaint for overseas trainee must be auto-resolved'
+    );
+    evaluateLeagueWeeklyDissatisfactionInPlace(dispatched, new SeededRng(96001), '2027-05-15', { force: true });
+    assert.ok(
+      !(dispatched.complaints ?? []).some((c) => !c.resolved && c.playerId === target.id && c.reason === '출장기회'),
+      'Weekly dissatisfaction evaluation must never reopen bench complaints for overseas trainees'
     );
   }
 

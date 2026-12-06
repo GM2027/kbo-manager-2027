@@ -2985,6 +2985,15 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                                 </>
                               );
                             })()
+                          ) : p.overseasTrainingLocation ? (
+                            <button
+                              type="button"
+                              disabled
+                              title={`${p.overseasTrainingLocation} 해외연수 중${p.overseasTrainingReturnRound ? ` (R${p.overseasTrainingReturnRound} 복귀 예정)` : ''} — 복귀 전까지 1군 콜업 불가`}
+                              className="px-2 py-0.5 rounded text-[11px] font-semibold border border-sky-300 dark:border-sky-800 text-sky-600 dark:text-sky-400 cursor-not-allowed whitespace-nowrap"
+                            >
+                              해외연수중
+                            </button>
                           ) : isMilitaryServing(p.militaryStatus) ? (
                             <button
                               type="button"
@@ -4378,6 +4387,15 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         </div>
                       );
                     })()
+                  ) : selectedPlayer.overseasTrainingLocation ? (
+                    <button
+                      type="button"
+                      disabled
+                      title={`${selectedPlayer.overseasTrainingLocation} 해외연수 중${selectedPlayer.overseasTrainingReturnRound ? ` (R${selectedPlayer.overseasTrainingReturnRound} 복귀 예정)` : ''} — 복귀 후 1군 등록 가능`}
+                      className="px-3 py-1 rounded border border-sky-300 dark:border-sky-800 text-sky-600 dark:text-sky-400 font-semibold cursor-not-allowed"
+                    >
+                      해외연수중 (1군 콜업 불가)
+                    </button>
                   ) : isMilitaryServing(selectedPlayer.militaryStatus) ? (
                     <button
                       type="button"

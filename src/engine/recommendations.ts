@@ -37,7 +37,11 @@ export function getClubGmRecommendations(career: CareerSave): GmRecommendationIt
   const myPlayers = Object.values(career.players).filter((p) => p.teamId === teamId);
   const firstTeam = myPlayers.filter((p) => p.rosterTier === '1군');
   const futuresTeam = myPlayers.filter(
-    (p) => p.rosterTier === '2군' && !p.injury && !isMilitaryServing(p.militaryStatus)
+    (p) =>
+      p.rosterTier === '2군' &&
+      !p.injury &&
+      !isMilitaryServing(p.militaryStatus) &&
+      !p.overseasTrainingLocation
   );
 
   // 1) Sponsor check
@@ -94,7 +98,8 @@ export function getClubGmRecommendations(career: CareerSave): GmRecommendationIt
       (p) =>
         p.rosterTier === '2군' &&
         !p.injury &&
-        !isMilitaryServing(p.militaryStatus)
+        !isMilitaryServing(p.militaryStatus) &&
+        !p.overseasTrainingLocation
     )
     .map((p) => evaluateFuturesCallupCandidate(p))
     .filter((e) => e.isHot)
@@ -239,7 +244,8 @@ export function getRecommendedRosterMoves(career: CareerSave): RosterMoveRecomme
       (p) =>
         (p.rosterTier === '2군' || p.rosterTier === '대기') &&
         !p.injury &&
-        !isMilitaryServing(p.militaryStatus)
+        !isMilitaryServing(p.militaryStatus) &&
+        !p.overseasTrainingLocation
     )
     .map((p) => evaluateFuturesCallupCandidate(p))
     .sort((a, b) => Number(b.isHot) - Number(a.isHot) || b.score - a.score);

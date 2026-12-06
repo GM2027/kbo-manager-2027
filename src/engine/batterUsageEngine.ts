@@ -1707,7 +1707,7 @@ export function updateBatterWorkloadAndMoraleAfterGameInPlace(
           p.morale = '만족';
         }
       }
-    } else if (!p.injury) {
+    } else if (!p.injury && !p.overseasTrainingLocation) {
       // Did not play today -> recover fatigue!
       const isRegular = lineupSet.has(p.id);
       const recover = isRegular ? 15 : 10;
@@ -1747,7 +1747,8 @@ export function evaluateBatterCompetitionAndMoraleInPlace(
         p.role === '타자' &&
         p.rosterTier === '1군' &&
         !lineupSet.has(p.id) &&
-        !p.injury
+        !p.injury &&
+        !p.overseasTrainingLocation
     );
     const regularHitters = team.lineupOrder
       .map((id, idx) => ({ p: career.players[id], idx }))

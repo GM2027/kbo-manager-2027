@@ -815,7 +815,11 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                       ops: number;
                     }>).map((row, idx) => {
                       const isMine = row.player.teamId === myTeam;
-                      const isHotCallup = isMine && row.ops >= 0.88 && row.player.rosterTier === '2군';
+                      const isHotCallup =
+                        isMine &&
+                        row.ops >= 0.88 &&
+                        row.player.rosterTier === '2군' &&
+                        !row.player.overseasTrainingLocation;
                       return (
                         <tr
                           key={row.player.id}
@@ -908,7 +912,12 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                       era: number;
                     }>).map((row, idx) => {
                       const isMine = row.player.teamId === myTeam;
-                      const isHotCallup = isMine && row.era <= 2.6 && row.outs >= 24 && row.player.rosterTier === '2군';
+                      const isHotCallup =
+                        isMine &&
+                        row.era <= 2.6 &&
+                        row.outs >= 24 &&
+                        row.player.rosterTier === '2군' &&
+                        !row.player.overseasTrainingLocation;
                       return (
                         <tr
                           key={row.player.id}
