@@ -206,8 +206,11 @@ import {
   evaluateRetiredNumberReview,
   isClubLegend,
   isEligibleForFranchiseSpecialResign,
+  isEligibleForNonFaMultiYearContract,
   LEGEND_TRADE_APPEARANCE_PROBABILITY,
   proposeFranchiseLongTermContract,
+  proposeNonFaMultiYearContract,
+  quoteNonFaMultiYearContract,
   rollLegendTradeAppearance,
   signRetiredLegendAsStaff,
 } from '../franchiseStarEngine';
@@ -8977,6 +8980,63 @@ function runAllTests() {
     assert.equal(samsungAfter.seasonRevenueBillion, 0);
     assert.equal(samsungAfter.seasonExpenseBillion, 0);
     assert.equal(samsungAfter.cashBalanceBillion, samsungCashBeforeReset);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 103. Non-FA multi-year contracts open to ALL eligible domestic players
+  //      (not restricted to franchise stars)
+  // ---------------------------------------------------------------------------
+  {
+    const nonFaCareer = createNewCareer({ teamId: 'LG', gmName: '비FA다년검증', seed: 103010 });
+    nonFaCareer.finances.cashBalanceBillion = 200;
+
+    // Pick a non-franchise ('일반') eligible domestic 1군/2군 player
+    const regularTarget = Object.values(nonFaCareer.players).find(
+      (p) =>
+        p.teamId === 'LG' &&
+        p.category === '국내' &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+        p.age <= 31 &&
+        isEligibleForNonFaMultiYearContract(nonFaCareer, p) &&
+        evaluateFranchiseStar(nonFaCareer, p).tier === '일반'
+    );
+    assert.ok(regularTarget, 'LG must have a non-franchise domestic player eligible for non-FA multi-year contract');
+
+    const quote = quoteNonFaMultiYearContract(nonFaCareer, regularTarget!, 3);
+    assert.equal(quote.isFranchiseStar, false);
+    assert.equal(quote.yearRange.minYears, 2);
+    assert.ok(quote.minAcceptedTotalBillion > 0);
+
+    // Lowball offer below minAcceptedTotalBillion must be rejected
+    assert.throws(
+      () => proposeNonFaMultiYearContract(nonFaCareer, regularTarget!.id, 3, 0.2, 0),
+      /비FA 다년계약 조건/,
+      'Lowball non-FA multi-year offer to general player must be rejected'
+    );
+
+    // Fair offer succeeds cleanly for a non-franchise player
+    const cashBefore = nonFaCareer.finances.cashBalanceBillion!;
+    const signedRes = proposeNonFaMultiYearContract(
+      nonFaCareer,
+      regularTarget!.id,
+      3,
+      quote.suggestedAnnualBillion,
+      quote.suggestedBonusBillion
+    );
+    const signedPlayer = signedRes.nextCareer.players[regularTarget!.id];
+    assert.equal(signedPlayer.contract.status, '확정');
+    assert.equal(signedPlayer.contract.years, 3);
+    assert.equal(signedPlayer.contract.yearsRemaining, 3);
+    assert.ok((signedPlayer.contract.note ?? '').includes('비FA 다년계약'));
+    assert.equal(
+      signedRes.nextCareer.finances.cashBalanceBillion,
+      Number((cashBefore - quote.suggestedBonusBillion).toFixed(2))
+    );
+    assert.equal(
+      isEligibleForNonFaMultiYearContract(signedRes.nextCareer, signedPlayer),
+      false,
+      'Player who just signed a 3-year non-FA multi-year deal must immediately leave eligible list'
+    );
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

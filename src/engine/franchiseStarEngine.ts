@@ -334,7 +334,8 @@ export interface FranchiseContractYearRange {
  */
 export function getFranchiseContractYearRange(
   age: number,
-  ability = 75
+  ability = 75,
+  isFranchiseStar = true
 ): FranchiseContractYearRange {
   if (age >= 38) {
     return { minYears: 1, maxYears: 2, defaultYears: 1, isVeteranShortTerm: true };
@@ -348,18 +349,116 @@ export function getFranchiseContractYearRange(
     };
   }
   if (age === 34) {
-    return { minYears: 1, maxYears: 3, defaultYears: 2, isVeteranShortTerm: false };
+    return {
+      minYears: isFranchiseStar ? 1 : 2,
+      maxYears: 3,
+      defaultYears: 2,
+      isVeteranShortTerm: false,
+    };
   }
   if (age === 33) {
     return { minYears: 2, maxYears: 4, defaultYears: 3, isVeteranShortTerm: false };
   }
+  if (!isFranchiseStar) {
+    return { minYears: 2, maxYears: 6, defaultYears: ability >= 78 ? 4 : 3, isVeteranShortTerm: false };
+  }
   return { minYears: 3, maxYears: 6, defaultYears: 5, isVeteranShortTerm: false };
 }
 
+export interface NonFaContractQuote {
+  isFranchiseStar: boolean;
+  franchiseTier: FranchiseStarTier;
+  yearRange: FranchiseContractYearRange;
+  suggestedAnnualBillion: number;
+  suggestedBonusBillion: number;
+  suggestedTotalBillion: number;
+  minAcceptedTotalBillion: number;
+}
+
 /**
- * 프랜차이즈 스타 특별 재계약(장기/베테랑 연장) 대상 여부 판정
+ * 프랜차이즈 스타 및 일반 국내 선수 공용 비FA 다년계약 적정 조건 산출
+ */
+export function quoteNonFaMultiYearContract(
+  career: CareerSave,
+  player: Player,
+  requestedYears?: number
+): NonFaContractQuote {
+  const assessment = evaluateFranchiseStar(career, player);
+  const isFranchiseStar = assessment.tier !== '일반';
+  const yearRange = getFranchiseContractYearRange(player.age, player.ability, isFranchiseStar);
+  const years = Math.max(
+    yearRange.minYears,
+    Math.min(yearRange.maxYears, requestedYears ?? yearRange.defaultYears)
+  );
+
+  let minAcceptedTotalBillion: number;
+  let suggestedAnnualBillion: number;
+  let suggestedBonusBillion: number;
+
+  if (isFranchiseStar) {
+    // 프랜차이즈 스타 원클럽 충성 할인(약 7~14%) 반영
+    const marketAnnual = Math.max(2.5, Number(((player.ability - 65) * 0.65).toFixed(1)));
+    const loyaltyDiscount =
+      assessment.tier === '레전드' ? 0.86 : assessment.tier === '핵심 프랜차이즈' ? 0.9 : 0.93;
+    minAcceptedTotalBillion = Number((marketAnnual * years * loyaltyDiscount).toFixed(1));
+    suggestedAnnualBillion = Math.max(3, Number(((player.ability - 65) * 0.58).toFixed(1)));
+    suggestedBonusBillion =
+      years === 1
+        ? 0
+        : Math.max(
+            yearRange.isVeteranShortTerm ? 0.5 : 2,
+            Number(
+              (
+                suggestedAnnualBillion *
+                years *
+                (yearRange.isVeteranShortTerm ? 0.18 : 0.25)
+              ).toFixed(1)
+            )
+          );
+  } else {
+    // 일반 국내 선수(유망주·주전·백업) 비FA 다년계약 시장가 산출
+    const ab = player.ability;
+    const abilityBase =
+      ab >= 78
+        ? 3.5 + (ab - 78) * 0.85
+        : ab >= 70
+        ? 1.0 + (ab - 70) * 0.31
+        : Math.max(0.45, 0.45 + Math.max(0, ab - 60) * 0.055);
+    const potUpside =
+      player.age <= 26 && player.potential > ab ? (player.potential - ab) * 0.06 : 0;
+    const salaryAnchor = Math.max(0.4, (player.contract?.annualSalary ?? 0.5) * 1.05);
+    const marketAnnual = Number(Math.max(0.5, salaryAnchor, abilityBase + potUpside).toFixed(1));
+    const longTermPremium = years >= 4 ? 1.05 : 1.0;
+    minAcceptedTotalBillion = Number((marketAnnual * years * longTermPremium).toFixed(1));
+
+    const bonusRatio = years <= 1 ? 0 : years >= 4 ? 0.22 : 0.16;
+    suggestedBonusBillion =
+      years <= 1 ? 0 : Number((minAcceptedTotalBillion * bonusRatio).toFixed(1));
+    suggestedAnnualBillion = Number(
+      Math.max(0.4, (minAcceptedTotalBillion - suggestedBonusBillion) / Math.max(1, years) + 0.1).toFixed(1)
+    );
+  }
+
+  const suggestedTotalBillion = Number(
+    (suggestedAnnualBillion * years + suggestedBonusBillion).toFixed(1)
+  );
+
+  return {
+    isFranchiseStar,
+    franchiseTier: assessment.tier,
+    yearRange,
+    suggestedAnnualBillion,
+    suggestedBonusBillion,
+    suggestedTotalBillion,
+    minAcceptedTotalBillion,
+  };
+}
+
+/**
+ * 비FA 다년계약 및 프랜차이즈 스타 특별 재계약 대상 여부 판정
+ * - 소속 국내 선수(1군·2군, 상무 복무 제외) 전체 대상
  * - 이미 다년·장기계약(잔여 2년 이상)이 유지 중인 선수(FA 다년·비FA 다년·특별 재계약 포함)는 제외
- * - 이미 당해 시즌 프랜차이즈 특별 재계약(만 35세+ 1년 베테랑 재계약 포함)을 확정한 선수도 제외
+ * - 이미 당해 시즌 비FA 다년계약(또는 프랜차이즈 특별 재계약)을 확정한 선수도 제외
  */
 export function isEligibleForFranchiseSpecialResign(
   career: CareerSave,
@@ -384,6 +483,8 @@ export function isEligibleForFranchiseSpecialResign(
   return true;
 }
 
+export const isEligibleForNonFaMultiYearContract = isEligibleForFranchiseSpecialResign;
+
 export function proposeFranchiseLongTermContract(
   career: CareerSave,
   playerId: string,
@@ -396,11 +497,17 @@ export function proposeFranchiseLongTermContract(
     throw new Error('소속 구단 선수를 찾을 수 없습니다.');
   }
   if (target.category !== '국내') {
-    throw new Error('프랜차이즈 스타 특별 연장 계약은 국내 선수에게만 제안할 수 있습니다.');
+    throw new Error('비FA 다년계약 및 특별 연장 계약은 국내 선수에게만 제안할 수 있습니다.');
+  }
+  if (target.rosterTier !== '1군' && target.rosterTier !== '2군') {
+    throw new Error('현역 1군·2군 정식 등록 국내 선수에게만 비FA 다년계약을 제안할 수 있습니다.');
+  }
+  if (isMilitaryServing(target.militaryStatus)) {
+    throw new Error('상무·군 복무 중인 선수에게는 비FA 다년계약을 제안할 수 없습니다.');
   }
   if ((target.contract?.yearsRemaining ?? 0) >= 2 && target.contract?.status !== '만료') {
     throw new Error(
-      `${target.name} 선수는 이미 다년·장기계약(잔여 ${target.contract.yearsRemaining}년)이 체결되어 있어 특별 재계약 대상이 아닙니다.`
+      `${target.name} 선수는 이미 다년·장기계약(잔여 ${target.contract.yearsRemaining}년)이 체결되어 있어 다년 연장 대상이 아닙니다.`
     );
   }
   if (
@@ -409,37 +516,37 @@ export function proposeFranchiseLongTermContract(
     (target.contract?.startSeason ?? 0) >= career.season
   ) {
     throw new Error(
-      `${target.name} 선수는 이미 ${career.season}시즌 프랜차이즈 스타 특별 재계약을 완료했습니다.`
+      `${target.name} 선수는 이미 ${career.season}시즌 다년·특별 재계약을 완료했습니다.`
     );
   }
   const assessment = evaluateFranchiseStar(career, target);
-  if (assessment.tier === '일반') {
-    throw new Error(
-      `${target.name} 선수는 아직 프랜차이즈 스타 등급(준프랜차이즈 이상)에 도달하지 않았습니다. (현재 소속 ${assessment.tenureSeasons}시즌 · 종합 ${assessment.score}점)`
-    );
-  }
-  const yearRange = getFranchiseContractYearRange(target.age, target.ability);
+  const isFranchiseStar = assessment.tier !== '일반';
+  const quote = quoteNonFaMultiYearContract(career, target, years);
+  const yearRange = quote.yearRange;
   if (years < yearRange.minYears || years > yearRange.maxYears) {
     throw new Error(
       yearRange.isVeteranShortTerm
         ? `계약 기간 현실성 제한: 만 ${target.age}세 ${target.name} 선수는 고령 베테랑으로 현실적인 ${yearRange.minYears}~${yearRange.maxYears}년 계약만 제안할 수 있습니다.`
-        : `만 ${target.age}세 ${target.name} 선수의 프랜차이즈 연장 계약은 ${yearRange.minYears}~${yearRange.maxYears}년 범위로 제안해야 합니다.`
+        : `만 ${target.age}세 ${target.name} 선수의 ${isFranchiseStar ? '프랜차이즈 연장' : '비FA 다년'} 계약은 ${yearRange.minYears}~${yearRange.maxYears}년 범위로 제안해야 합니다.`
     );
   }
 
-  // 프랜차이즈 스타 원클럽 충성 할인(약 8~12%) 반영한 최소 수용 기준
-  const marketAnnual = Math.max(2.5, Number(((target.ability - 65) * 0.65).toFixed(1)));
-  const loyaltyDiscount = assessment.tier === '레전드' ? 0.86 : assessment.tier === '핵심 프랜차이즈' ? 0.9 : 0.93;
-  const minAcceptedTotal = Number((marketAnnual * years * loyaltyDiscount).toFixed(1));
+  const minAcceptedTotal = quote.minAcceptedTotalBillion;
   const offeredTotal = Number((annualSalaryBillion * years + signingBonusBillion).toFixed(1));
 
   if (offeredTotal < minAcceptedTotal) {
     throw new Error(
-      `${target.name}(${assessment.tier}) 선수가 잔류 의사는 있으나 조건이 부족하다고 판단했습니다. (제안 ${offeredTotal.toFixed(1)}억 / 최소 희망 총액 약 ${minAcceptedTotal.toFixed(1)}억)`
+      isFranchiseStar
+        ? `${target.name}(${assessment.tier}) 선수가 잔류 의사는 있으나 조건이 부족하다고 판단했습니다. (제안 ${offeredTotal.toFixed(1)}억 / 최소 희망 총액 약 ${minAcceptedTotal.toFixed(1)}억)`
+        : `${target.name} 선수가 비FA 다년계약 조건이 기대에 미치지 못한다고 거절했습니다. (제안 ${offeredTotal.toFixed(1)}억 / 최소 희망 총액 약 ${minAcceptedTotal.toFixed(1)}억)`
     );
   }
 
-  const contractKindLabel = yearRange.isVeteranShortTerm ? '베테랑 재계약' : '장기계약';
+  const contractKindLabel = isFranchiseStar
+    ? yearRange.isVeteranShortTerm
+      ? '베테랑 재계약'
+      : '장기계약'
+    : '비FA 다년계약';
 
   const { nextCareer, backupSnapshot } = executeAtomicCareerMutation(career, (draft) => {
     const p = draft.players[playerId];
@@ -482,51 +589,73 @@ export function proposeFranchiseLongTermContract(
       endSeason: contractStartSeason + years - 1,
       isFAEligible: false,
       faGrade: null,
-      note: `${contractStartSeason} 프랜차이즈 스타 ${contractKindLabel}(${years}년 ${offeredTotal}억 · ${assessment.tier})`,
+      note: isFranchiseStar
+        ? `${contractStartSeason} 프랜차이즈 스타 ${contractKindLabel}(${years}년 ${offeredTotal}억 · ${assessment.tier})`
+        : `${contractStartSeason} 비FA 다년계약(${years}년 ${offeredTotal}억)`,
     };
     p.franchiseLongTermSigned = true;
     p.morale = '만족';
     p.tradeRequested = false;
 
-    // 팬 지지율 및 구단 평판 상승
-    team.fanSentiment = Math.min(100, (team.fanSentiment ?? 65) + 6);
-    team.clubReputation = Math.min(100, (team.clubReputation ?? 70) + 5);
-    team.popularity = Math.min(100, team.popularity + 3);
-    team.fanSentimentReason = `프랜차이즈 스타 ${p.name} ${years}년 ${contractKindLabel} 성사`;
+    if (isFranchiseStar) {
+      // 팬 지지율 및 구단 평판 상승
+      team.fanSentiment = Math.min(100, (team.fanSentiment ?? 65) + 6);
+      team.clubReputation = Math.min(100, (team.clubReputation ?? 70) + 5);
+      team.popularity = Math.min(100, team.popularity + 3);
+      team.fanSentimentReason = `프랜차이즈 스타 ${p.name} ${years}년 ${contractKindLabel} 성사`;
+    } else if (p.ability >= 76) {
+      team.fanSentiment = Math.min(100, (team.fanSentiment ?? 65) + 2);
+      team.clubReputation = Math.min(100, (team.clubReputation ?? 70) + 1);
+      team.fanSentimentReason = `핵심 전력 ${p.name} ${years}년 비FA 다년계약 체결`;
+    }
 
     draft.transactionLogs.unshift({
       id: `tx-fran-ext-${Date.now()}`,
       date: isoDate,
       type: '계약',
       teamId: draft.playerTeamId,
-      summary: `프랜차이즈 스타 ${contractKindLabel}: ${p.name}(${assessment.tier}) ${years}년 총 ${offeredTotal}억 (연봉 ${annualSalaryBillion}억 · 계약금 ${signingBonusBillion}억)`,
-      detail: '팬 지지율 +6 · 구단 평판 +5 · KBO 경쟁균형세 계약 산정식 반영 (예외 선수 지정은 별도 관리)',
+      summary: isFranchiseStar
+        ? `프랜차이즈 스타 ${contractKindLabel}: ${p.name}(${assessment.tier}) ${years}년 총 ${offeredTotal}억 (연봉 ${annualSalaryBillion}억 · 계약금 ${signingBonusBillion}억)`
+        : `비FA 다년계약 체결: ${p.name} ${years}년 총 ${offeredTotal}억 (연봉 ${annualSalaryBillion}억 · 계약금 ${signingBonusBillion}억)`,
+      detail: isFranchiseStar
+        ? '팬 지지율 +6 · 구단 평판 +5 · KBO 경쟁균형세 계약 산정식 반영 (예외 선수 지정은 별도 관리)'
+        : '선수 사기 상승 · KBO 경쟁균형세(샐러리캡) 다년계약 산정식 자동 반영',
     });
 
-    draft.newsFeed = [
-      {
-        id: `news-fran-ext-${Date.now()}`,
-        season: draft.season,
-        date: isoDate,
-        category: '이적·계약' as const,
-        headline: yearRange.isVeteranShortTerm
-          ? `[베테랑 잔류] ${KBO_TEAMS[draft.playerTeamId].shortName}, 레전드 ${p.name}과 ${years}년 ${offeredTotal}억 재계약`
-          : `[종신 선언] ${KBO_TEAMS[draft.playerTeamId].shortName}, 프랜차이즈 스타 ${p.name}과 ${years}년 ${offeredTotal}억 장기 연장`,
-        body: `${KBO_TEAMS[draft.playerTeamId].name}이 구단 상징 ${p.name}(${assessment.tier} · 소속 ${assessment.tenureSeasons}시즌) 선수와 ${years}년 총액 ${offeredTotal}억 원(계약금 ${signingBonusBillion}억 포함)에 ${contractKindLabel}을 체결했습니다. 팬들은 구단의 레전드 예우에 뜨거운 환호를 보내고 있습니다.`,
-        teamId: draft.playerTeamId,
-        isHighlight: true,
-      },
-      ...(draft.newsFeed ?? []),
-    ].slice(0, 120);
+    if (isFranchiseStar || offeredTotal >= 15 || p.ability >= 75) {
+      draft.newsFeed = [
+        {
+          id: `news-fran-ext-${Date.now()}`,
+          season: draft.season,
+          date: isoDate,
+          category: '이적·계약' as const,
+          headline: isFranchiseStar
+            ? yearRange.isVeteranShortTerm
+              ? `[베테랑 잔류] ${KBO_TEAMS[draft.playerTeamId].shortName}, 레전드 ${p.name}과 ${years}년 ${offeredTotal}억 재계약`
+              : `[종신 선언] ${KBO_TEAMS[draft.playerTeamId].shortName}, 프랜차이즈 스타 ${p.name}과 ${years}년 ${offeredTotal}억 장기 연장`
+            : `[비FA 다년계약] ${KBO_TEAMS[draft.playerTeamId].shortName}, ${p.name}과 ${years}년 ${offeredTotal}억 연장 합의`,
+          body: isFranchiseStar
+            ? `${KBO_TEAMS[draft.playerTeamId].name}이 구단 상징 ${p.name}(${assessment.tier} · 소속 ${assessment.tenureSeasons}시즌) 선수와 ${years}년 총액 ${offeredTotal}억 원(계약금 ${signingBonusBillion}억 포함)에 ${contractKindLabel}을 체결했습니다. 팬들은 구단의 레전드 예우에 뜨거운 환호를 보내고 있습니다.`
+            : `${KBO_TEAMS[draft.playerTeamId].name}이 ${p.name}(${p.position} · ${p.age}세) 선수와 ${years}년 총액 ${offeredTotal}억 원(연봉 ${annualSalaryBillion}억 · 계약금 ${signingBonusBillion}억) 규모의 비FA 다년계약을 체결하며 장기 전력 확보에 나섰습니다.`,
+          teamId: draft.playerTeamId,
+          isHighlight: isFranchiseStar || offeredTotal >= 40,
+        },
+        ...(draft.newsFeed ?? []),
+      ].slice(0, 120);
+    }
     draft.updatedAt = new Date().toISOString();
   });
 
   return {
     nextCareer,
     backupSnapshot,
-    message: `${target.name}(${assessment.tier}) 선수와 ${years}년 총 ${offeredTotal}억 원 프랜차이즈 ${contractKindLabel}을 체결했습니다! (팬 지지율 +6 · 구단 평판 +5)`,
+    message: isFranchiseStar
+      ? `${target.name}(${assessment.tier}) 선수와 ${years}년 총 ${offeredTotal}억 원 프랜차이즈 ${contractKindLabel}을 체결했습니다! (팬 지지율 +6 · 구단 평판 +5)`
+      : `${target.name} 선수와 ${years}년 총 ${offeredTotal}억 원 비FA 다년계약을 체결했습니다!`,
   };
 }
+
+export const proposeNonFaMultiYearContract = proposeFranchiseLongTermContract;
 
 // =============================================================================
 // 4. PERMANENT RETIRED NUMBER REVIEW COMMITTEE (영구결번 심사 · WAR 60+ & ~10시즌)

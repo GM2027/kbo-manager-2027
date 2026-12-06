@@ -118,10 +118,10 @@ import {
 import {
   evaluateFranchiseStar,
   evaluateLegendTradeAvailability,
-  getFranchiseContractYearRange,
   getTeamFranchiseStars,
-  isEligibleForFranchiseSpecialResign,
-  proposeFranchiseLongTermContract,
+  isEligibleForNonFaMultiYearContract,
+  proposeNonFaMultiYearContract,
+  quoteNonFaMultiYearContract,
 } from '../engine/franchiseStarEngine';
 import { findRivalryBetween } from '../engine/rivalryEngine';
 import { isMilitaryServing } from '../engine/militaryEngine';
@@ -563,6 +563,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [domesticFilter, setDomesticFilter] = useState<'pending' | 'all'>('pending');
+  const [nonFaScope, setNonFaScope] = useState<'all' | 'franchise' | 'regular'>('all');
   const [franchiseSearch, setFranchiseSearch] = useState<string>('');
   const [domesticSearch, setDomesticSearch] = useState<string>('');
   const [faSearch, setFaSearch] = useState<string>('');
@@ -2247,57 +2248,112 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       {/* TAB 1: AI-Delegated One-Click Domestic Contracts with Budget Cap */}
       {subTab === 'contracts' && (
         <div className="space-y-4">
-          {/* Franchise Star Long-Term Special Contract Panel (4~6년) */}
+          {/* Non-FA Multi-Year & Franchise Star Long-Term Contract Panel (전체 국내 선수 대상) */}
           {(() => {
-            const allDomesticFranchiseStars = getTeamFranchiseStars(career, career.playerTeamId).filter(
-              (a) => career.players[a.playerId]?.category === '국내'
+            const franchiseMap = new Map(
+              getTeamFranchiseStars(career, career.playerTeamId)
+                .filter((a) => career.players[a.playerId]?.category === '국내')
+                .map((a) => [a.playerId, a])
             );
-            const franchiseStars = allDomesticFranchiseStars.filter((a) =>
-              isEligibleForFranchiseSpecialResign(career, career.players[a.playerId])
+            const allClubDomesticActive = Object.values(career.players).filter(
+              (p) =>
+                p.teamId === career.playerTeamId &&
+                p.category === '국내' &&
+                (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+                !isMilitaryServing(p.militaryStatus)
             );
-            const lockedLongTermCount = allDomesticFranchiseStars.length - franchiseStars.length;
-            if (franchiseStars.length === 0) return null;
-            const filteredFranchiseStars = franchiseStars.filter((star) => {
-              const pl = career.players[star.playerId];
-              return matchesQuery(
-                franchiseSearch,
-                pl?.name,
-                pl?.position,
-                pl?.uniformNumber,
-                star.tier,
-                star.protectionTier
-              );
+            const eligibleCandidates = allClubDomesticActive
+              .filter((p) => isEligibleForNonFaMultiYearContract(career, p))
+              .map((p) => {
+                const star = franchiseMap.get(p.id) ?? evaluateFranchiseStar(career, p);
+                return { player: p, star, isFranchise: star.tier !== '일반' };
+              })
+              .sort((a, b) => {
+                if (a.isFranchise !== b.isFranchise) return a.isFranchise ? -1 : 1;
+                if (a.isFranchise && b.isFranchise && b.star.score !== a.star.score) {
+                  return b.star.score - a.star.score;
+                }
+                return (
+                  b.player.ability - a.player.ability ||
+                  b.player.potential - a.player.potential ||
+                  a.player.name.localeCompare(b.player.name, 'ko')
+                );
+              });
+            const lockedLongTermCount = allClubDomesticActive.length - eligibleCandidates.length;
+            const franchiseEligibleCount = eligibleCandidates.filter((c) => c.isFranchise).length;
+            const regularEligibleCount = eligibleCandidates.length - franchiseEligibleCount;
+            if (eligibleCandidates.length === 0) return null;
+
+            const scopedCandidates = eligibleCandidates.filter((c) => {
+              if (nonFaScope === 'franchise') return c.isFranchise;
+              if (nonFaScope === 'regular') return !c.isFranchise;
+              return true;
             });
+            const filteredCandidates = scopedCandidates.filter(({ player: pl, star, isFranchise }) =>
+              matchesQuery(
+                franchiseSearch,
+                pl.name,
+                pl.position,
+                pl.rosterTier,
+                pl.uniformNumber,
+                isFranchise ? star.tier : '일반 비FA 다년',
+                star.protectionTier
+              )
+            );
             return (
               <div className="border border-amber-500/40 bg-amber-50/40 dark:bg-amber-950/15 rounded-md overflow-hidden text-xs flex flex-col">
-                {/* 고정 상단 헤더: 제목 · 등록 인원 · 검색 */}
+                {/* 고정 상단 헤더: 제목 · 범위 필터 · 검색 */}
                 <div className="p-4 border-b border-amber-200/80 dark:border-amber-900/50 bg-amber-50/90 dark:bg-amber-950/40 space-y-2.5 shrink-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="text-sm font-extrabold text-amber-800 dark:text-amber-300">
-                        프랜차이즈 스타 특별 재계약 (전성기 3~6년 · 만 35세+ 베테랑 1~2년 · 원클럽 충성 할인)
+                        비FA 다년계약 · 프랜차이즈 장기 연장 (전체 국내 선수 2~6년 · 만 35세+ 베테랑 1~2년)
                       </div>
                       <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-                        소속 기간·통산 기록·공헌도로 선정된 프랜차이즈 스타와 재계약을 체결하면 팬 지지율과 구단 평판이 상승합니다. 이미 다년·장기계약(잔여 2년 이상)이 체결된 선수는 자동 제외되며, 고령 베테랑(만 35세 이상)은 1~2년 단기 계약만 제안할 수 있습니다.
+                        프랜차이즈 스타뿐 아니라 구단 소속 1군·2군 전체 국내 선수에게 비FA 다년계약을 제안할 수 있습니다. 프랜차이즈 스타는 원클럽 충성 할인 및 팬 지지율·구단 평판 보너스가 적용되며, 이미 잔여 2년 이상 다년계약이 유지 중인 선수는 자동 제외됩니다.
                       </p>
                     </div>
                     <span className="font-mono-stats text-[11px] text-amber-800 dark:text-amber-200 font-bold px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30">
-                      대상 {franchiseStars.length}명 · 표시 {filteredFranchiseStars.length}명
-                      {lockedLongTermCount > 0 ? ` (장기계약 보유 ${lockedLongTermCount}명 제외)` : ''}
+                      대상 {eligibleCandidates.length}명 · 표시 {filteredCandidates.length}명
+                      {lockedLongTermCount > 0 ? ` (다년계약 보유 ${lockedLongTermCount}명 제외)` : ''}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="relative flex-1 min-w-[200px] max-w-xs">
-                      <Search className="w-3.5 h-3.5 text-amber-700/60 dark:text-amber-300/60 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={franchiseSearch}
-                        onChange={(e) => setFranchiseSearch(e.target.value)}
-                        placeholder="프랜차이즈 선수 이름 · 포지션 · 등급 검색"
-                        className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded border border-amber-400/50 bg-white dark:bg-slate-950"
-                      />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex rounded border border-amber-400/50 bg-white dark:bg-slate-950 overflow-hidden text-[11px]">
+                        {(
+                          [
+                            { id: 'all', label: `전체 (${eligibleCandidates.length})` },
+                            { id: 'franchise', label: `프랜차이즈 (${franchiseEligibleCount})` },
+                            { id: 'regular', label: `일반 선수 (${regularEligibleCount})` },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setNonFaScope(opt.id)}
+                            className={`px-2.5 py-1 font-bold transition-colors ${
+                              nonFaScope === opt.id
+                                ? 'bg-amber-600 text-white'
+                                : 'text-slate-600 dark:text-slate-300 hover:bg-amber-500/10'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="relative min-w-[200px] max-w-xs">
+                        <Search className="w-3.5 h-3.5 text-amber-700/60 dark:text-amber-300/60 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={franchiseSearch}
+                          onChange={(e) => setFranchiseSearch(e.target.value)}
+                          placeholder="선수 이름 · 포지션 · 1군/2군 · 등급 검색"
+                          className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded border border-amber-400/50 bg-white dark:bg-slate-950"
+                        />
+                      </div>
                     </div>
-                    {franchiseStars.length > 5 && (
+                    {filteredCandidates.length > 5 && (
                       <span className="text-[10px] text-amber-800/80 dark:text-amber-300/80 font-medium">
                         목록 영역에서 마우스 휠·스크롤바로 마지막 선수까지 확인할 수 있습니다.
                       </span>
@@ -2305,43 +2361,41 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   </div>
                 </div>
 
-                {/* 세로 스크롤 목록 영역 (전체 등록 선수 누락 없이 출력) */}
-                {filteredFranchiseStars.length === 0 ? (
+                {/* 세로 스크롤 목록 영역 (전체 대상 선수 누락 없이 출력) */}
+                {filteredCandidates.length === 0 ? (
                   <div className="p-6 text-center text-slate-500">
-                    검색 조건에 해당하는 프랜차이즈 선수가 없습니다.
+                    검색 조건에 해당하는 비FA 다년계약 대상 선수가 없습니다.
                   </div>
                 ) : (
                   <div
                     data-testid="franchise-stars-scroll-list"
                     className="max-h-[420px] overflow-y-auto overscroll-contain px-4 divide-y divide-amber-200/70 dark:divide-amber-900/40"
                   >
-                    {filteredFranchiseStars.map((star, idx) => {
-                      const p = career.players[star.playerId];
-                      if (!p) return null;
-                      const yearRange = getFranchiseContractYearRange(p.age, p.ability);
+                    {filteredCandidates.map(({ player: p, star, isFranchise }, idx) => {
+                      const baseQuote = quoteNonFaMultiYearContract(career, p);
+                      const yearRange = baseQuote.yearRange;
                       const rawSelectedYears = franYearsMap[p.id] ?? yearRange.defaultYears;
                       const years = Math.max(
                         yearRange.minYears,
                         Math.min(yearRange.maxYears, rawSelectedYears)
                       );
+                      const quote = quoteNonFaMultiYearContract(career, p, years);
                       const yearOptions = Array.from(
                         { length: yearRange.maxYears - yearRange.minYears + 1 },
                         (_, i) => yearRange.minYears + i
                       );
-                      const defaultAnnual = Math.max(3, Number(((p.ability - 65) * 0.58).toFixed(1)));
-                      const defaultBonus =
-                        years === 1
-                          ? 0
-                          : Math.max(
-                              yearRange.isVeteranShortTerm ? 0.5 : 2,
-                              Number((defaultAnnual * years * (yearRange.isVeteranShortTerm ? 0.18 : 0.25)).toFixed(1))
-                            );
+                      const defaultAnnual = quote.suggestedAnnualBillion;
+                      const defaultBonus = quote.suggestedBonusBillion;
                       const annualVal = Number(franAnnualMap[p.id] ?? defaultAnnual);
                       const bonusVal = Number(franBonusMap[p.id] ?? defaultBonus);
                       const safeAnnual = Number.isFinite(annualVal) && annualVal > 0 ? annualVal : defaultAnnual;
                       const safeBonus = Number.isFinite(bonusVal) && bonusVal >= 0 ? bonusVal : defaultBonus;
                       const estTotal = Number((safeAnnual * years + safeBonus).toFixed(1));
-                      const contractKindLabel = yearRange.isVeteranShortTerm ? '베테랑 재계약' : '장기계약';
+                      const contractKindLabel = isFranchise
+                        ? yearRange.isVeteranShortTerm
+                          ? '베테랑 재계약'
+                          : '장기계약'
+                        : '비FA 다년계약';
 
                       return (
                         <div
@@ -2350,7 +2404,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           className="py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5"
                         >
                           <div className="space-y-0.5 min-w-0">
-                            <div className="flex items-center gap-1.5 whitespace-nowrap min-w-0">
+                            <div className="flex items-center gap-1.5 whitespace-nowrap min-w-0 flex-wrap">
                               <span className="font-mono-stats text-[10px] text-amber-700/70 dark:text-amber-300/70 font-bold w-5 shrink-0">
                                 {idx + 1}.
                               </span>
@@ -2361,22 +2415,23 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               >
                                 {p.name}
                               </button>
-                              <FranchiseStarIcon
-                                active={star.tier === '레전드' || star.tier === '핵심 프랜차이즈'}
-                                title={star.tier}
-                              />
+                              {isFranchise ? (
+                                <FranchiseStarIcon
+                                  active={star.tier === '레전드' || star.tier === '핵심 프랜차이즈'}
+                                  title={star.tier}
+                                />
+                              ) : (
+                                <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[10px] font-bold shrink-0">
+                                  일반 · {p.rosterTier}
+                                </span>
+                              )}
                               <PlayerCompactTag career={career} player={p} />
                               <span className="font-mono-stats text-slate-500 shrink-0">
-                                {p.position} · {p.age}세 · OVR {p.ability} · {star.tenureSeasons}시즌
+                                {p.position} · {p.age}세 · OVR {p.ability}/{p.potential} · {star.tenureSeasons}시즌
                               </span>
                               {yearRange.isVeteranShortTerm && (
                                 <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-300 shrink-0">
                                   베테랑 1~2년
-                                </span>
-                              )}
-                              {p.franchiseLongTermSigned && (
-                                <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
-                                  · {contractKindLabel}
                                 </span>
                               )}
                             </div>
@@ -2389,16 +2444,27 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 signingBonusBillion: p.contract.signingBonus,
                                 startSeason: p.contract.startSeason,
                               })}{' '}
-                              · 기념상품 연 {star.annualMerchBillion}억
+                              · 희망 총액 약 {quote.minAcceptedTotalBillion.toFixed(1)}억+
+                              {isFranchise ? ` (충성할인 · 기념상품 연 ${star.annualMerchBillion}억)` : ''}
                             </div>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                             <select
                               value={years}
-                              onChange={(e) =>
-                                setFranYearsMap((prev) => ({ ...prev, [p.id]: Number(e.target.value) }))
-                              }
+                              onChange={(e) => {
+                                const nextYears = Number(e.target.value);
+                                setFranYearsMap((prev) => ({ ...prev, [p.id]: nextYears }));
+                                const nextQ = quoteNonFaMultiYearContract(career, p, nextYears);
+                                setFranAnnualMap((prev) => ({
+                                  ...prev,
+                                  [p.id]: String(nextQ.suggestedAnnualBillion),
+                                }));
+                                setFranBonusMap((prev) => ({
+                                  ...prev,
+                                  [p.id]: String(nextQ.suggestedBonusBillion),
+                                }));
+                              }}
                               className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
                             >
                               {yearOptions.map((y) => (
@@ -2410,8 +2476,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             <span className="text-slate-500">연봉</span>
                             <input
                               type="number"
-                              step="0.5"
-                              min="1"
+                              step="0.1"
+                              min="0.4"
                               max="40"
                               value={franAnnualMap[p.id] ?? String(defaultAnnual)}
                               onChange={(e) =>
@@ -2422,7 +2488,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             <span className="text-slate-500">계약금</span>
                             <input
                               type="number"
-                              step="1"
+                              step="0.5"
                               min="0"
                               max="100"
                               value={franBonusMap[p.id] ?? String(defaultBonus)}
@@ -2438,7 +2504,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               type="button"
                               onClick={() => {
                                 const preview = previewContractSalaryCapImpact(career, {
-                                  title: `${p.name}(${star.tier}) 프랜차이즈 ${contractKindLabel} (${years}년 총 ${estTotal}억)`,
+                                  title: isFranchise
+                                    ? `${p.name}(${star.tier}) 프랜차이즈 ${contractKindLabel} (${years}년 총 ${estTotal}억)`
+                                    : `${p.name} 비FA 다년계약 (${years}년 총 ${estTotal}억)`,
                                   items: [
                                     {
                                       existingPlayerId: p.id,
@@ -2453,11 +2521,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 });
                                 setPendingContract({
                                   preview,
-                                  confirmLabel: `단장 승인 · 프랜차이즈 ${contractKindLabel} 체결`,
+                                  confirmLabel: isFranchise
+                                    ? `단장 승인 · 프랜차이즈 ${contractKindLabel} 체결`
+                                    : `단장 승인 · 비FA 다년계약 (${years}년) 체결`,
                                   execute: () => {
                                     try {
                                       setNotice(null);
-                                      const res = proposeFranchiseLongTermContract(
+                                      const res = proposeNonFaMultiYearContract(
                                         career,
                                         p.id,
                                         years,
@@ -2475,9 +2545,17 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                   },
                                 });
                               }}
-                              className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold"
+                              className={`px-2.5 py-1 rounded text-white font-bold ${
+                                isFranchise
+                                  ? 'bg-amber-600 hover:bg-amber-700'
+                                  : 'bg-sky-600 hover:bg-sky-700'
+                              }`}
                             >
-                              {yearRange.isVeteranShortTerm ? '재계약 제안' : '장기계약 제안'}
+                              {isFranchise
+                                ? yearRange.isVeteranShortTerm
+                                  ? '재계약 제안'
+                                  : '장기계약 제안'
+                                : '비FA 다년 제안'}
                             </button>
                           </div>
                         </div>
