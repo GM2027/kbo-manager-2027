@@ -81,7 +81,9 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
 
   const currentSeasonAwardExists = sortedHistory.some((a) => a.season === career.season);
   const canRunManualAwards =
-    career.gamesPlayed >= career.totalRegularGames && !currentSeasonAwardExists;
+    career.gamesPlayed >= career.totalRegularGames &&
+    !currentSeasonAwardExists &&
+    (career.phase === 'OFFSEASON' || Boolean(career.postseason?.champion));
 
   // 시즌 진행 중(시상식 집계 전) 실시간 정규시즌 예상 판세 계산 (postseasonStats 배제)
   const liveProjection = useMemo(() => {

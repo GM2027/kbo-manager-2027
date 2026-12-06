@@ -17,8 +17,12 @@ import {
   evaluatePlayerTradeValuationDetailed,
 } from './franchiseStarEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
-import { appendPlayerTeamHistoryInPlace } from './leagueLifeEngine';
-import { recordDraftPickTradeInPlace, syncActingCaptainInPlace } from './leagueLifeEngine';
+import {
+  appendPlayerTeamHistoryInPlace,
+  doesTeamOwnUpcomingDraftPick,
+  recordDraftPickTradeInPlace,
+  syncActingCaptainInPlace,
+} from './leagueLifeEngine';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { getCurrentCareerDate } from './salaryCapEngine';
@@ -74,8 +78,8 @@ export function getTradeBlockIneligibilityReason(career: CareerSave, p: Player):
   if (p.nationalTeamDuty && career.gamesPlayed <= p.nationalTeamDuty.endRound) {
     return `${p.name} 선수는 국가대표 소집 중이라 트레이드 블록에 등록할 수 없습니다.`;
   }
-  if (p.signedAsFaSeason === career.season) {
-    return `${p.name} 선수는 당해 연도 FA 신규 계약 선수로 KBO 규정상 1년간 트레이드가 제한됩니다.`;
+  if (typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason >= career.season) {
+    return `${p.name} 선수는 당해·신규 FA 계약 선수로 KBO 규정상 1년간 트레이드가 제한됩니다.`;
   }
   if (
     p.rookieInfo &&
@@ -218,6 +222,13 @@ function isPendingOfferStillValidAndRealistic(
     offPlayers.push(p);
   }
 
+  if (
+    o.offerDraftPickRound &&
+    !doesTeamOwnUpcomingDraftPick(career, o.fromTeamId, o.offerDraftPickRound)
+  ) {
+    return false;
+  }
+
   // 기존 세이브에 남아 있던 패치 전 비현실 AI 오퍼(에이스·핵심 스타 과다 제시 등) 자동 만료/차단
   if (!isRealisticAiOfferForTarget(reqPlayers[0], offPlayers, o.aiStance)) return false;
 
@@ -322,32 +333,6 @@ function getIncomingTradeSeason(career: CareerSave): number {
   return career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
     ? career.season + 1
     : career.season;
-}
-
-function doesTeamOwnUpcomingDraftPick(
-  career: CareerSave,
-  teamId: TeamId,
-  round: 1 | 2 | 3
-): boolean {
-  const ds = career.draftState;
-  const targetSeason = ds.completed ? ds.season + 1 : ds.season;
-  const prov = (ds.pickProvenance ?? []).find(
-    (p) =>
-      p.round === round &&
-      p.originalTeamId === teamId &&
-      (p.targetDraftSeason === undefined || p.targetDraftSeason === targetSeason)
-  );
-  if (prov) {
-    return prov.ownerTeamId === teamId;
-  }
-  const tradedAway = (career.tradedDraftPicks ?? []).some(
-    (t) =>
-      t.round === round &&
-      t.originalTeamId === teamId &&
-      t.ownerTeamId !== teamId &&
-      (t.targetDraftSeason === undefined || t.targetDraftSeason === targetSeason)
-  );
-  return !tradedAway;
 }
 
 function craftSingleIncomingOffer(

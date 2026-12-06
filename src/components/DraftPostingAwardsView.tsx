@@ -106,6 +106,7 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
     : postingCandidates.filter(
         (p) =>
           p.postingRequested &&
+          getPlayerPostingQualification(p).meetsSevenSeasonRule &&
           !p.postedThisYear &&
           !hasPlayerAttemptedMlbPosting(career, p) &&
           !activePostingPlayerIds.has(p.id) &&

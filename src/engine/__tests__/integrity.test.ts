@@ -183,6 +183,7 @@ import {
   isMlbHistoryEntry,
   OFFSEASON_8_STEPS,
   processOffseasonRetiredCareersInPlace,
+  doesTeamOwnUpcomingDraftPick,
   recordDraftPickTradeInPlace,
   recordRookieSigningBonusTop10InPlace,
   selectAnnualTopAmateurProspectsInPlace,
@@ -364,8 +365,10 @@ import {
 import {
   evaluateUlsanTransferEligibility,
   getUlsanTransferWindowStatus,
+  resetUlsanWhalesForNewSeason,
   transferPlayerFromUlsanWhales,
 } from '../specialFuturesEngine';
+import { runPlayerLabProgram } from '../playerLabEngine';
 import {
   advanceOffseasonStep,
   applyAllCoachFormRecommendations,
@@ -433,6 +436,7 @@ import {
 } from '../editorEngine';
 import { getClubGmRecommendations, getRecommendedReleaseCandidates } from '../recommendations';
 import {
+  __resetStorageMemoryCacheForTests,
   listContinueOptions,
   renameSavedCareer,
   saveCareer,
@@ -9313,6 +9317,212 @@ function runAllTests() {
     assert.ok(stHist);
     for (const h of Object.values(stHist!)) {
       assert.equal(h.maxSingleGameAttendance, 0, `${h.stadiumId} initial maxSingleGameAttendance must start at 0`);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 106. Third-pass 22-bug audit regression suite:
+  //      - Duplicate draft pick trade blocked & trade compliance rejects injured/offseason-FA/unowned picks
+  //      - FA compensation basis never collapses to 0.33억 when previousAnnualSalary === 0
+  //      - Own-club offseason expiring FA still in 1군/2군 can re-sign without deadlock
+  //      - Released FA signing clears releasedAfter2026 & does not increment faQualificationCount
+  //      - Retired overseas player rejected from applyOverseasPlayerForDraft
+  //      - Ulsan Whales offseason transfer sets contract to next season & preserves quota on rollover
+  //      - Player Lab updates seasonExpenseBillion and records obligation when cash is null
+  //      - renameSavedCareer preserves lastPlayedCareerId for other slots
+  // ---------------------------------------------------------------------------
+  {
+    // (a) Trade draft pick ownership & compliance checks
+    const c106 = createNewCareer({ teamId: 'LG', gmName: '3차감사검증', seed: 106010 });
+    c106.phase = 'REGULAR_SEASON';
+    assert.equal(doesTeamOwnUpcomingDraftPick(c106, 'LG', 1), true);
+    recordDraftPickTradeInPlace(c106, 1, 'LG', '한화', `${c106.season}-06-10`);
+    assert.equal(doesTeamOwnUpcomingDraftPick(c106, 'LG', 1), false, 'LG must no longer own traded 1R pick');
+    const lgBatter = Object.values(c106.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군' && !p.injury
+    )!;
+    const hwBatter = Object.values(c106.players).find(
+      (p) => p.teamId === '한화' && p.category === '국내' && p.rosterTier === '1군' && !p.injury
+    )!;
+    assert.ok(lgBatter && hwBatter);
+    const dupPickCheck = validateTradeCompliance(c106, {
+      targetTeamId: '한화',
+      myPlayerIds: [lgBatter.id],
+      theirPlayerIds: [hwBatter.id],
+      draftPickRound: 1,
+    });
+    assert.equal(dupPickCheck.valid, false, 'Trading an already-traded 1R draft pick must be blocked');
+
+    // Injured player & offseason newly signed FA must be rejected by validateTradeCompliance
+    lgBatter.injury = {
+      id: 'inj-106',
+      playerId: lgBatter.id,
+      playerName: lgBatter.name,
+      teamId: 'LG',
+      description: '발목 염좌',
+      severity: '보통',
+      daysRemaining: 10,
+      daysTotal: 14,
+      occurredRound: 5,
+      occurredDate: `${c106.season}-04-10`,
+    };
+    const injTradeCheck = validateTradeCompliance(c106, {
+      targetTeamId: '한화',
+      myPlayerIds: [lgBatter.id],
+      theirPlayerIds: [hwBatter.id],
+    });
+    assert.equal(injTradeCheck.valid, false, 'Injured player must be blocked from trade');
+    lgBatter.injury = null;
+
+    c106.phase = 'OFFSEASON';
+    lgBatter.signedAsFaSeason = c106.season + 1;
+    const offFaTradeCheck = validateTradeCompliance(c106, {
+      targetTeamId: '한화',
+      myPlayerIds: [lgBatter.id],
+      theirPlayerIds: [hwBatter.id],
+    });
+    assert.equal(offFaTradeCheck.valid, false, 'Offseason newly signed FA (season+1) must be blocked from trade');
+    lgBatter.signedAsFaSeason = undefined;
+
+    // (b) FA compensation basis with previousAnnualSalary === 0 + released FA cleanup + own offseason expiring FA
+    const fa106 = createNewCareer({ teamId: 'LG', gmName: 'FA보상검증', seed: 106020 });
+    fa106.phase = 'OFFSEASON';
+    fa106.offseasonRolledOverSeason = fa106.season;
+    fa106.finances.cashBalanceBillion = 200;
+    const extTarget = Object.values(fa106.players).find(
+      (p) => p.teamId === '삼성' && p.category === '국내' && p.rosterTier === '1군' && p.age <= 30
+    )!;
+    extTarget.formerTeamId = '삼성';
+    extTarget.rosterTier = 'FA';
+    extTarget.previousAnnualSalary = 0; // previously caused 0 ?? annualSalary => 0.33억 bug
+    extTarget.contract = {
+      ...extTarget.contract,
+      status: '만료',
+      currency: 'KRW',
+      annualSalary: 6.0,
+      yearsRemaining: 0,
+      isFAEligible: true,
+      faGrade: 'A',
+    };
+    const extSign106 = signExternalFaPlayer(fa106, extTarget.id, 3, 80.0);
+    assert.equal(extSign106.accepted, true);
+    assert.ok(extSign106.nextCareer.pendingFaProtection, 'A-grade external FA must require protection list');
+    assert.equal(
+      extSign106.nextCareer.pendingFaProtection!.previousAnnualSalaryBillion,
+      6.0,
+      'FA compensation basis must use 6.0억 annualSalary instead of collapsing to 0.33억 when previousAnnualSalary is 0'
+    );
+
+    // Released FA clears releasedAfter2026 & does not increment faQualificationCount
+    const relFa106 = createNewCareer({ teamId: 'LG', gmName: '방출FA검증', seed: 106021 });
+    relFa106.phase = 'OFFSEASON';
+    relFa106.offseasonRolledOverSeason = relFa106.season;
+    relFa106.finances.cashBalanceBillion = 200;
+    const relTarget = Object.values(relFa106.players).find(
+      (p) => p.teamId === '두산' && p.category === '국내' && p.rosterTier === '1군' && p.ability <= 75 && p.age <= 32
+    )!;
+    relTarget.formerTeamId = '두산';
+    relTarget.rosterTier = 'FA';
+    relTarget.releasedAfter2026 = true;
+    relTarget.releaseNote = '웨이버 방출';
+    relTarget.faQualificationCount = 0;
+    relTarget.contract = { ...relTarget.contract, status: '만료', yearsRemaining: 0, isFAEligible: true, faGrade: 'C' };
+    const relSign106 = signExternalFaPlayer(relFa106, relTarget.id, 2, 40.0);
+    assert.equal(relSign106.accepted, true);
+    assert.equal(relSign106.nextCareer.players[relTarget.id].releasedAfter2026, undefined, 'releasedAfter2026 must be cleared after signing');
+    assert.equal(relSign106.nextCareer.players[relTarget.id].faQualificationCount, 0, 'Released FA signing must not increment faQualificationCount');
+
+    // Own-club offseason expiring FA still in 1군 can re-sign without deadlock
+    const ownFa106 = createNewCareer({ teamId: 'LG', gmName: '원소속FA검증', seed: 106022 });
+    ownFa106.phase = 'OFFSEASON';
+    ownFa106.offseasonRolledOverSeason = ownFa106.season;
+    ownFa106.finances.cashBalanceBillion = 200;
+    const ownExpiring = Object.values(ownFa106.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군' && p.age <= 30
+    )!;
+    ownExpiring.contract = { ...ownExpiring.contract, status: '만료', yearsRemaining: 0, isFAEligible: true, faGrade: 'B' };
+    const ownSign106 = signExternalFaPlayer(ownFa106, ownExpiring.id, 3, 60.0);
+    assert.equal(ownSign106.accepted, true, 'Own-club offseason expiring FA in 1군 must be able to re-sign without deadlock');
+    assert.equal(ownSign106.needsProtectionList, false);
+
+    // (c) Retired overseas player must be rejected from draft apply
+    const ov106 = createNewCareer({ teamId: 'LG', gmName: '해외파검증', seed: 106030 });
+    const retiredOv = ov106.amateurAndOverseas!.overseasPlayers[0];
+    assert.ok(retiredOv);
+    retiredOv.status = '은퇴';
+    assert.throws(
+      () => applyOverseasPlayerForDraft(ov106, retiredOv.permanentId),
+      /이미 은퇴/,
+      'Retired overseas player must be rejected from rookie draft application'
+    );
+
+    // (d) Ulsan Whales pre-rollover offseason transfer sets contract to nextSeason & preserves quota across rollover
+    const uw106 = createNewCareer({ teamId: 'LG', gmName: '울산오프검증', seed: 106040 });
+    uw106.phase = 'OFFSEASON';
+    uw106.offseasonRolledOverSeason = undefined;
+    uw106.finances.cashBalanceBillion = 50;
+    const uwCand = uw106.ulsanWhales!.roster.find((p) => !p.isForeign && p.hasKboDraftHistory && !p.transferredToTeamId)!;
+    assert.ok(uwCand);
+    const uwRes = transferPlayerFromUlsanWhales(uw106, uwCand.id);
+    assert.equal(uwRes.player.contract.startSeason, uw106.season + 1, 'Pre-rollover offseason Ulsan transfer must start next season');
+    assert.equal(uwRes.player.contract.endSeason, uw106.season + 1);
+    resetUlsanWhalesForNewSeason(uwRes.nextCareer, uw106.season + 1);
+    assert.equal(
+      uwRes.nextCareer.ulsanWhales!.seasonTransfersUsed,
+      1,
+      'Offseason transfer counted toward nextSeason must persist after Jan 1 rollover'
+    );
+
+    // (e) Player Lab records seasonExpenseBillion and unpaid obligation when cash is null
+    const lab106 = createNewCareer({ teamId: 'LG', gmName: '랩비용검증', seed: 106050 });
+    lab106.finances.cashBalanceBillion = null;
+    const prevExp = lab106.finances.seasonExpenseBillion;
+    const prevUnpaid = lab106.finances.krwUnpaidBillion;
+    const labPitcher = Object.values(lab106.players).find(
+      (p) => p.teamId === 'LG' && p.role === '투수' && p.rosterTier === '1군' && !p.injury
+    )!;
+    const labRes = runPlayerLabProgram(lab106, labPitcher.id, 'COMMAND_CLINIC');
+    assert.ok(
+      labRes.nextCareer.finances.seasonExpenseBillion > prevExp,
+      'Player Lab must update seasonExpenseBillion'
+    );
+    assert.ok(
+      labRes.nextCareer.finances.krwUnpaidBillion > prevUnpaid,
+      'Player Lab must record krwUnpaidBillion when cashBalanceBillion is null'
+    );
+
+    // (f) renameSavedCareer preserves lastPlayedCareerId when renaming a non-active slot
+    const prevLs106 = (globalThis as unknown as { localStorage?: Storage }).localStorage;
+    const store106 = new Map<string, string>();
+    (globalThis as unknown as { localStorage: Storage }).localStorage = {
+      get length() { return store106.size; },
+      clear() { store106.clear(); },
+      getItem(k: string) { return store106.has(k) ? store106.get(k)! : null; },
+      key(i: number) { return Array.from(store106.keys())[i] ?? null; },
+      removeItem(k: string) { store106.delete(k); },
+      setItem(k: string, v: string) { store106.set(k, v); },
+    };
+    __resetStorageMemoryCacheForTests();
+    try {
+      const slotA = createNewCareer({ teamId: 'LG', gmName: '단장A', seed: 106061 });
+      const slotB = createNewCareer({ teamId: 'KIA', gmName: '단장B', seed: 106062 });
+      saveCareer(slotA);
+      saveCareer(slotB); // slotB is now lastPlayed
+      const okRenameA = renameSavedCareer(slotA.careerId, '보관 슬롯 A');
+      assert.equal(okRenameA, true);
+      const opts106 = listContinueOptions();
+      assert.equal(
+        opts106.lastPlayedCareer?.careerId,
+        slotB.careerId,
+        'Renaming an older slot must not hijack lastPlayedCareerId'
+      );
+    } finally {
+      __resetStorageMemoryCacheForTests();
+      if (prevLs106) {
+        (globalThis as unknown as { localStorage: Storage }).localStorage = prevLs106;
+      } else {
+        delete (globalThis as unknown as { localStorage?: Storage }).localStorage;
+      }
     }
   }
 

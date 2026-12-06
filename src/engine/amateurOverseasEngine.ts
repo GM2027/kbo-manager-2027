@@ -801,6 +801,13 @@ export function applyOverseasPlayerForDraft(
   const ov = state.overseasPlayers.find((o) => o.permanentId === permanentId);
   if (!ov) throw new Error('대상 해외파 선수를 찾을 수 없습니다.');
 
+  if (ov.status === '은퇴') {
+    throw new Error(`${ov.name} 선수는 이미 은퇴하여 KBO 신인 드래프트에 참가 신청할 수 없습니다.`);
+  }
+  if (ov.status === 'KBO복귀완료') {
+    throw new Error(`${ov.name} 선수는 이미 KBO 리그에 복귀 완료된 선수입니다.`);
+  }
+
   const currentIso = getCurrentCareerDate(next).isoDate;
   const activeDraftSeason = next.draftState?.season ?? next.season + 1;
   const targetSeason = next.draftState.completed
@@ -824,6 +831,9 @@ export function applyOverseasPlayerForDraft(
   } else if (audit.blockedByMilitaryDuty) {
     approved = false;
     reviewReason = audit.militaryRequirementNote ?? audit.reason;
+  } else if (!audit.canApplyRookieDraft) {
+    approved = false;
+    reviewReason = audit.reason;
   } else if (compareIsoDate(currentIso, applicationDeadlineDate) > 0 && !next.draftState.completed && next.draftState.picks.length > 0) {
     approved = false;
     reviewReason = `${targetSeason} 신인 드래프트 참가 신청 마감일(${applicationDeadlineDate})이 경과했습니다. 차기 연도 드래프트로 신청하세요.`;
@@ -1996,9 +2006,10 @@ export function markAmateurOrOverseasDraftedInPlace(
   }
   const ov = state.overseasPlayers.find((o) => o.permanentId === permanentId);
   if (ov) {
+    const draftEventYear = Math.min(career.season, season - 1);
     ov.status = 'KBO복귀완료';
     ov.transferHistory.unshift({
-      date: `${season}-09-15`,
+      date: `${draftEventYear}-09-15`,
       season,
       eventType: 'KBO복귀',
       fromClub: ov.clubName,

@@ -476,6 +476,12 @@ export function evaluateUlsanTransferEligibility(
   };
 }
 
+function getUlsanTransferCycleSeason(career: CareerSave): number {
+  return career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+    ? career.season + 1
+    : career.season;
+}
+
 function buildKboPlayerFromUlsan(
   career: CareerSave,
   up: UlsanWhalesPlayer,
@@ -483,6 +489,7 @@ function buildKboPlayerFromUlsan(
   transferFeeBillion: number,
   method: '시즌이적' | '신인드래프트'
 ): Player {
+  const contractSeason = getUlsanTransferCycleSeason(career);
   const isAsiaNat = up.isForeign && ['일본', '대만', '호주'].includes(up.nationality);
   const existingAsia = Object.values(career.players).filter(
     (p) =>
@@ -534,8 +541,8 @@ function buildKboPlayerFromUlsan(
             signingBonus: 0,
             totalValue: annualKrw,
             note: `울산 웨일즈 ${method} 영입 (이적료 ${transferFeeBillion.toFixed(2)}억)`,
-            startSeason: career.season,
-            endSeason: career.season,
+            startSeason: contractSeason,
+            endSeason: contractSeason,
           }
         : {
             status: '확정',
@@ -546,8 +553,8 @@ function buildKboPlayerFromUlsan(
             signingBonus: 0,
             totalValue: annualUsd,
             note: `울산 웨일즈 외국인 양도 영입 (상한 $10만 규정 · 이적료 ${transferFeeBillion.toFixed(2)}억)`,
-            startSeason: career.season,
-            endSeason: career.season,
+            startSeason: contractSeason,
+            endSeason: contractSeason,
           },
     injury: null,
     morale: '만족',
@@ -566,14 +573,14 @@ function buildKboPlayerFromUlsan(
     previousLeagueClub: `울산 웨일즈 · ${up.previousClub}`,
     uniformNumber: up.uniformNumber,
     acquiredRound: career.gamesPlayed,
-    acquiredSeason: career.season,
+    acquiredSeason: contractSeason,
     registrationDays: up.hasKboDraftHistory ? Math.max(0, (up.age - 23) * 40) : 0,
     acquisitionInfo: {
       type: category === '국내' ? (method === '신인드래프트' ? '드래프트' : 'FA/트레이드') : category,
       label:
         method === '신인드래프트'
-          ? `${career.season} KBO 신인드래프트 (울산 웨일즈 출신)`
-          : `${career.season} 울산 웨일즈 양도 영입`,
+          ? `${contractSeason} KBO 신인드래프트 (울산 웨일즈 출신)`
+          : `${contractSeason} 울산 웨일즈 양도 영입`,
     },
   };
 
@@ -639,13 +646,14 @@ export function transferPlayerFromUlsanWhales(
   reassignNonConflictingUniformNumber(next, newPlayer, next.playerTeamId);
 
   // Mark transferred in Ulsan Whales
+  const transferCycleSeason = getUlsanTransferCycleSeason(next);
   up.transferredToTeamId = next.playerTeamId;
-  up.transferredSeason = next.season;
+  up.transferredSeason = transferCycleSeason;
   up.transferredDate = dateStr;
   uw.seasonTransfersUsed += 1;
   uw.transferHistory.unshift({
     id: `uw-tx-${Date.now()}-${up.id}`,
-    season: next.season,
+    season: transferCycleSeason,
     date: dateStr,
     playerId: up.id,
     playerName: up.name,
@@ -659,6 +667,16 @@ export function transferPlayerFromUlsanWhales(
   // Deduct transfer fee from club cash (preserve null cashBalanceBillion invariant)
   if (next.finances.cashBalanceBillion !== null) {
     next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - fee).toFixed(2));
+  } else if (fee > 0) {
+    next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + fee).toFixed(2));
+    if (!next.finances.obligations) next.finances.obligations = [];
+    next.finances.obligations.unshift({
+      id: `obl-ulsan-${Date.now()}-${up.id}`,
+      label: `울산 웨일즈 양도 이적료 (${up.name})`,
+      currency: 'KRW',
+      amount: fee,
+      paidAmount: 0,
+    });
   }
   next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + fee).toFixed(2));
 
@@ -871,7 +889,10 @@ export function markUlsanPlayerDrafted(
 export function resetUlsanWhalesForNewSeason(career: CareerSave, nextSeason: number): void {
   ensureSpecialFuturesRosters(career);
   const uw = career.ulsanWhales!;
-  uw.seasonTransfersUsed = 0;
+  // 직전 포스트시즌 종료 후 오프시즌 창구에서 차기 시즌(nextSeason) 몫으로 이미 영입한 인원은 유지하고, 전년도 분만 초기화
+  uw.seasonTransfersUsed = (uw.transferHistory ?? []).filter(
+    (h) => h.method === '시즌이적' && h.season === nextSeason
+  ).length;
   const nextIso = `${nextSeason}-01-01`;
   for (const p of uw.roster) {
     if (!p.transferredToTeamId) {

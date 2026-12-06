@@ -13,6 +13,7 @@ import {
 import { findRealPlayerClubProfile } from '../data/realKboHistories';
 import {
   appendPlayerTeamHistoryInPlace,
+  doesTeamOwnUpcomingDraftPick,
   getAwardSalaryDemandMultiplier,
   getDefendingChampionTeamId,
 } from './leagueLifeEngine';
@@ -1756,7 +1757,11 @@ export function computeFaQualification(
   } else {
     rawGrade = 'C';
   }
-  const { grade, exceptionNote } = resolveKboFaGradeWithExceptions(p, rawGrade, career.season);
+  const faCycleSeason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+      ? career.season + 1
+      : career.season;
+  const { grade, exceptionNote } = resolveKboFaGradeWithExceptions(p, rawGrade, faCycleSeason);
 
   const baseCompRule =
     grade === 'A'
@@ -2754,6 +2759,8 @@ export function validateTradeCompliance(
     targetTeamId: TeamId;
     myPlayerIds: string[];
     theirPlayerIds: string[];
+    draftPickRound?: number | null;
+    receiveDraftPickRound?: number | null;
   }
 ): { valid: boolean; reason?: string } {
   ensureDeepFranchiseState(career);
@@ -2770,7 +2777,16 @@ export function validateTradeCompliance(
     };
   }
 
-  // #30 & #33: Player eligibility & duplicate contract audit
+  // #30 & #33: Self-trade, duplicate IDs, draft pick ownership & player eligibility audit
+  if (params.targetTeamId === career.playerTeamId) {
+    return { valid: false, reason: '자기 구단과는 트레이드를 진행할 수 없습니다.' };
+  }
+  if (
+    new Set(params.myPlayerIds).size !== params.myPlayerIds.length ||
+    new Set(params.theirPlayerIds).size !== params.theirPlayerIds.length
+  ) {
+    return { valid: false, reason: '중복된 선수 ID가 포함된 트레이드 제안은 처리할 수 없습니다.' };
+  }
   const allMy = params.myPlayerIds.map((id) => career.players[id]).filter(Boolean);
   const allTheir = params.theirPlayerIds.map((id) => career.players[id]).filter(Boolean);
   if (allMy.length !== params.myPlayerIds.length || allTheir.length !== params.theirPlayerIds.length) {
@@ -2799,11 +2815,17 @@ export function validateTradeCompliance(
     if (isMilitaryServing(p.militaryStatus)) {
       return { valid: false, reason: `${p.name} 선수는 상무 피닉스 군 복무 중이라 트레이드 불가 대상입니다.` };
     }
+    if (p.overseasTrainingLocation) {
+      return { valid: false, reason: `${p.name} 선수는 현재 ${p.overseasTrainingLocation} 해외연수 중이라 트레이드할 수 없습니다.` };
+    }
+    if (p.injury) {
+      return { valid: false, reason: `${p.name} 선수는 현재 부상 중이라 트레이드할 수 없습니다.` };
+    }
     if (p.nationalTeamDuty && career.gamesPlayed <= p.nationalTeamDuty.endRound) {
       return { valid: false, reason: `${p.name} 선수는 국가대표 소집 중이라 트레이드 승인이 보류됩니다.` };
     }
-    if (p.signedAsFaSeason === career.season) {
-      return { valid: false, reason: `${p.name} 선수는 당해 연도 FA 신규 계약 선수로 KBO 규정상 1년간 트레이드가 제한됩니다.` };
+    if (typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason >= career.season) {
+      return { valid: false, reason: `${p.name} 선수는 당해·신규 FA 계약 선수로 KBO 규정상 1년간 트레이드가 제한됩니다.` };
     }
     if (p.rookieInfo && p.serviceYears === 0 && p.age <= 20 && career.phase === 'REGULAR_SEASON' && career.gamesPlayed < 30) {
       return { valid: false, reason: `${p.name} 선수는 당해 연도 신인 등록 보호 기간 중이라 트레이드가 제한됩니다.` };
@@ -2819,6 +2841,24 @@ export function validateTradeCompliance(
   }
   if (allTheir.some((p) => p.teamId !== params.targetTeamId)) {
     return { valid: false, reason: '상대 구단 소속이 아닌 선수가 포함되어 있어 거래가 차단되었습니다.' };
+  }
+  if (
+    params.draftPickRound &&
+    !doesTeamOwnUpcomingDraftPick(career, career.playerTeamId, params.draftPickRound)
+  ) {
+    return {
+      valid: false,
+      reason: `우리 구단은 차기 드래프트 ${params.draftPickRound}라운드 지명권을 보유하고 있지 않습니다.`,
+    };
+  }
+  if (
+    params.receiveDraftPickRound &&
+    !doesTeamOwnUpcomingDraftPick(career, params.targetTeamId, params.receiveDraftPickRound)
+  ) {
+    return {
+      valid: false,
+      reason: `${KBO_TEAMS[params.targetTeamId].shortName}은(는) 차기 드래프트 ${params.receiveDraftPickRound}라운드 지명권을 보유하고 있지 않습니다.`,
+    };
   }
 
   return { valid: true };

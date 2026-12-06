@@ -20,11 +20,13 @@ import { TEAM_UI_THEMES } from './data/realKboHistories';
 import {
   archiveExistingCareersBeforeNewGame,
   deleteSavedCareer,
+  getBaseCareerId,
   getLastSaveError,
   hydrateCareersFromIndexedDb,
   importCareerJson,
   listContinueOptions,
   loadCareerById,
+  loadCareerByIdAsync,
   loadSettings,
   renameSavedCareer,
   saveAutoCareer,
@@ -127,9 +129,9 @@ export default function App() {
     setScreen('PREGAME_EDITOR');
   };
 
-  const handleContinueCareer = (careerId: string) => {
+  const handleContinueCareer = async (careerId: string) => {
     setGlobalError(null);
-    const loaded = loadCareerById(careerId);
+    const loaded = loadCareerById(careerId) ?? (await loadCareerByIdAsync(careerId));
     if (!loaded) {
       setGlobalError('선택한 세이브 슬롯을 불러올 수 없습니다.');
       return;
@@ -289,7 +291,7 @@ export default function App() {
 
         {screen === 'CLUB_INTRO' && activeCareer && (
           <motion.div
-            key={`screen-club-intro-${activeCareer.careerId}`}
+            key={`screen-club-intro-${getBaseCareerId(activeCareer.careerId)}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -313,7 +315,7 @@ export default function App() {
 
         {screen === 'CAREER' && activeCareer && (
           <motion.div
-            key={`screen-career-${activeCareer.careerId}`}
+            key={`screen-career-${getBaseCareerId(activeCareer.careerId)}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

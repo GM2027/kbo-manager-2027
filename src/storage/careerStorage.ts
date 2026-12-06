@@ -36,6 +36,7 @@ export type SaveSlotKind = 'manual' | 'auto';
 export interface SaveCareerOptions {
   mode?: SaveSlotKind;
   skipAutoBackup?: boolean;
+  skipUpdateLastPlayed?: boolean;
 }
 
 export interface CareerSummaryItem {
@@ -107,15 +108,30 @@ const memoryAutoBackupSnapshotsCache = new Map<string, CareerSave[]>();
 const memorySlotBytes = new Map<string, number>();
 const memoryCompressedCache = new Map<
   string,
-  { signature: string; compressed: string; rawBytes: number; compressedBytes: number }
+  {
+    signature: string;
+    inputSignature?: string;
+    compressed: string;
+    rawBytes: number;
+    compressedBytes: number;
+  }
 >();
 let legacyMigrated = false;
 let lastSaveErrorMessage: string | null = null;
 let cachedCareerIdbPromise: Promise<IDBDatabase | null> | null = null;
+let idbHydrationPromise: Promise<number> | null = null;
+const slotMutationEpoch = new Map<string, number>();
+
+function bumpSlotEpoch(careerId: string): number {
+  const next = (slotMutationEpoch.get(careerId) ?? 0) + 1;
+  slotMutationEpoch.set(careerId, next);
+  return next;
+}
 
 interface PendingIdbSaveTask {
   career: CareerSave;
   mode: SaveSlotKind;
+  epoch: number;
   backupSnapshot?: CareerSave;
   skipAutoBackup?: boolean;
 }
@@ -125,7 +141,7 @@ let pendingIdbFlushTimer: ReturnType<typeof setTimeout> | null = null;
 let lifecycleFlushHooksInstalled = false;
 
 function buildCareerCompressionSignature(c: CareerSave): string {
-  return `${c.careerId}|${c.version}|${c.season}|${c.phase}|${c.gamesPlayed}|${c.gamesLedger?.length ?? 0}`;
+  return `${c.careerId}|${c.version}|${c.updatedAt ?? ''}|${c.season}|${c.phase}|${c.gamesPlayed}|${c.gamesLedger?.length ?? 0}`;
 }
 
 function isBrowserAsyncIdbMode(): boolean {
@@ -182,16 +198,19 @@ async function decodeStoredCareerPayloadAsync(raw: unknown): Promise<CareerSave 
 
 async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
   try {
+    const cid = task.career.careerId;
+    if (slotMutationEpoch.get(cid) !== task.epoch) return;
     const rawJson = JSON.stringify(task.career);
     const rawBytes = byteLengthUtf16(rawJson);
     const gz = await gzipTextAsync(rawJson);
+    if (slotMutationEpoch.get(cid) !== task.epoch) return;
     const payload: string | Uint8Array = gz ?? rawJson;
     const storageFormat: IdbCompressedCareerRecord['storageFormat'] = gz ? 'gzip_v3' : 'raw_json_v3';
     const compressedBytes = gz ? gz.byteLength : rawBytes;
 
-    memorySlotBytes.set(task.career.careerId, compressedBytes);
+    memorySlotBytes.set(cid, compressedBytes);
     const idbWritten = await writeCompressedCareerToIdb({
-      careerId: task.career.careerId,
+      careerId: cid,
       storageFormat,
       slotKind: task.mode,
       payload,
@@ -199,17 +218,19 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
       rawBytes,
       compressedBytes,
     });
+    if (slotMutationEpoch.get(cid) !== task.epoch) return;
 
     // Rolling auto-save backups in IndexedDB (async, non-blocking)
     if (task.mode === 'auto' && task.backupSnapshot && !task.skipAutoBackup) {
       const snap = task.backupSnapshot;
       const snapJson = JSON.stringify(snap);
       const snapGz = await gzipTextAsync(snapJson);
+      if (slotMutationEpoch.get(cid) !== task.epoch) return;
       const snapPayload: string | Uint8Array = snapGz ?? snapJson;
       const snapBytes = snapGz ? snapGz.byteLength : byteLengthUtf16(snapJson);
       const rec: AutoBackupRecord = {
-        backupKey: `${task.career.careerId}__auto_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
-        careerId: task.career.careerId,
+        backupKey: `${cid}__auto_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+        careerId: cid,
         storageFormat: snapGz ? 'gzip_v3' : 'raw_json_v3',
         payload: snapPayload,
         updatedAt: snap.updatedAt || new Date().toISOString(),
@@ -219,10 +240,10 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
         totalRegularGames: snap.totalRegularGames,
         compressedBytes: snapBytes,
       };
-      const existing = memoryAutoBackupsCache.get(task.career.careerId) ?? [];
+      const existing = memoryAutoBackupsCache.get(cid) ?? [];
       const nextList = [rec, ...existing].slice(0, MAX_AUTO_SAVE_BACKUPS);
-      memoryAutoBackupsCache.set(task.career.careerId, nextList);
-      syncAutoBackupsToIdb(task.career.careerId, nextList);
+      memoryAutoBackupsCache.set(cid, nextList);
+      syncAutoBackupsToIdb(cid, nextList);
     }
 
     // Keep localStorage clean ONLY after IndexedDB write actually committed (prevents losing fallback slots on IDB failure)
@@ -679,11 +700,13 @@ function deleteCareerAndBackupsFromIdb(careerId: string): void {
 /**
  * 앱 최초 구동 시 IndexedDB에 보관된 압축 세이브 및 최근 3개 자동 백업을 메모리 캐시와 인덱스에 동기화합니다.
  */
-export async function hydrateCareersFromIndexedDb(): Promise<number> {
-  const db = await openCareerIdb();
-  if (!db) return 0;
+export function hydrateCareersFromIndexedDb(): Promise<number> {
+  if (idbHydrationPromise) return idbHydrationPromise;
+  const run = (async () => {
+    const db = await openCareerIdb();
+    if (!db) return 0;
 
-  const loadedCount = await new Promise<number>((resolve) => {
+    const loadedCount = await new Promise<number>((resolve) => {
     try {
       const tx = db.transaction(IDB_STORE_CAREERS, 'readonly');
       const req = tx.objectStore(IDB_STORE_CAREERS).getAll();
@@ -777,7 +800,36 @@ export async function hydrateCareersFromIndexedDb(): Promise<number> {
     });
   }
 
-  return loadedCount;
+    return loadedCount;
+  })();
+  idbHydrationPromise = run.finally(() => {
+    idbHydrationPromise = null;
+  });
+  return idbHydrationPromise;
+}
+
+async function readSingleCareerFromIdbAsync(careerId: string): Promise<CareerSave | null> {
+  const db = await openCareerIdb();
+  if (!db) return null;
+  const row = await new Promise<unknown>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE_CAREERS, 'readonly');
+      const req = tx.objectStore(IDB_STORE_CAREERS).get(careerId);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  if (!row) return null;
+  const decoded = await decodeStoredCareerPayloadAsync(row);
+  if (decoded && decoded.careerId) {
+    const existing = memoryCareersCache.get(decoded.careerId);
+    if (!existing || (decoded.updatedAt ?? '') > (existing.updatedAt ?? '')) {
+      memoryCareersCache.set(decoded.careerId, decoded);
+    }
+  }
+  return decoded;
 }
 
 // -----------------------------------------------------------------------------
@@ -1026,7 +1078,11 @@ function recordAutoBackupEntry(careerId: string, snapshot: CareerSave): void {
       memoryCompressedCache.get(careerId);
     const cachedAltSig = buildCareerCompressionSignature({ ...snapshot, careerId });
     const packed =
-      cached && (cached.signature === sig || cached.signature === cachedAltSig)
+      cached &&
+      (cached.signature === sig ||
+        cached.signature === cachedAltSig ||
+        cached.inputSignature === sig ||
+        cached.inputSignature === cachedAltSig)
         ? {
             compressed: cached.compressed,
             rawBytes: cached.rawBytes,
@@ -1227,6 +1283,24 @@ export function loadCareerById(careerId: string): CareerSave | null {
 }
 
 /**
+ * 콜드 스타트 직후 IndexedDB 복원이 아직 진행 중인 시점에도 안전하게 세이브를 불러오는 비동기 로더입니다.
+ */
+export async function loadCareerByIdAsync(careerId: string): Promise<CareerSave | null> {
+  const syncLoaded = loadCareerById(careerId);
+  if (syncLoaded) return syncLoaded;
+  if (hasIndexedDb()) {
+    await hydrateCareersFromIndexedDb();
+    const afterHydrate = loadCareerById(careerId);
+    if (afterHydrate) return afterHydrate;
+    const direct = await readSingleCareerFromIdbAsync(careerId);
+    if (direct) {
+      return loadCareerById(careerId);
+    }
+  }
+  return null;
+}
+
+/**
  * 핵심 세이브 저장 함수 (기존 시그니처 100% 호환 + 압축·IndexedDB·실패 보호·수동/자동 구분)
  * - 동일 careerId 슬롯에 저장 시 기존 슬롯 데이터를 덮어씁니다 (중복 슬롯 생성 없음).
  * - 직렬화/압축 검증 또는 저장 실패 시 기존 세이브 데이터를 절대 훼손하지 않고 false를 반환합니다.
@@ -1249,6 +1323,7 @@ export function saveCareer(
   // Fast non-blocking browser path (IndexedDB + native off-main-thread gzip):
   // Eliminates ~950ms~1,780ms synchronous JS LZW compression stalls on every click!
   if (isBrowserAsyncIdbMode()) {
+    const epoch = bumpSlotEpoch(stamped.careerId);
     memoryCareersCache.set(stamped.careerId, stamped);
     if (mode === 'auto' && backupSnapshot && !options?.skipAutoBackup) {
       const prevSnaps = memoryAutoBackupSnapshotsCache.get(stamped.careerId) ?? [];
@@ -1258,20 +1333,26 @@ export function saveCareer(
       );
     }
 
+    const effectiveLastPlayedId = options?.skipUpdateLastPlayed
+      ? getLastPlayedCareerId()
+      : stamped.careerId;
     const idxMap = readIndexV2();
     idxMap[stamped.careerId] = buildCareerSummary(
       stamped,
-      stamped.careerId,
+      effectiveLastPlayedId,
       mode,
       memorySlotBytes.get(stamped.careerId)
     );
     writeIndexV2(idxMap);
-    setLastPlayedCareerId(stamped.careerId);
+    if (!options?.skipUpdateLastPlayed) {
+      setLastPlayedCareerId(stamped.careerId);
+    }
 
     scheduleIdbBackgroundSave(
       {
         career: stamped,
         mode,
+        epoch,
         backupSnapshot,
         skipAutoBackup: options?.skipAutoBackup,
       },
@@ -1341,15 +1422,26 @@ export function saveCareer(
   memorySlotBytes.set(stamped.careerId, packed.compressedBytes);
   memoryCompressedCache.set(stamped.careerId, {
     signature: buildCareerCompressionSignature(stamped),
+    inputSignature: buildCareerCompressionSignature(career),
     compressed: packed.compressed,
     rawBytes: packed.rawBytes,
     compressedBytes: packed.compressedBytes,
   });
 
+  const effectiveLastPlayedId = options?.skipUpdateLastPlayed
+    ? getLastPlayedCareerId()
+    : stamped.careerId;
   const idxMap = readIndexV2();
-  idxMap[stamped.careerId] = buildCareerSummary(stamped, stamped.careerId, mode, packed.compressedBytes);
+  idxMap[stamped.careerId] = buildCareerSummary(
+    stamped,
+    effectiveLastPlayedId,
+    mode,
+    packed.compressedBytes
+  );
   writeIndexV2(idxMap);
-  setLastPlayedCareerId(stamped.careerId);
+  if (!options?.skipUpdateLastPlayed) {
+    setLastPlayedCareerId(stamped.careerId);
+  }
 
   return wroteLocal || idbAvailable || !hasLocalStorage();
 }
@@ -1368,7 +1460,11 @@ export function saveManualCareer(career: CareerSave): { ok: boolean; savedCareer
     isArchived: false,
     updatedAt: new Date().toISOString(),
   };
-  const ok = saveCareer(manualCareer, undefined, { mode: 'manual', skipAutoBackup: true });
+  const ok = saveCareer(manualCareer, undefined, {
+    mode: 'manual',
+    skipAutoBackup: true,
+    skipUpdateLastPlayed: Boolean(getLastPlayedCareerId()),
+  });
   return { ok, savedCareer: manualCareer };
 }
 
@@ -1435,6 +1531,7 @@ export function renameSavedCareer(careerId: string, newLabel: string): boolean {
   return saveCareer(updated, undefined, {
     mode: inferSlotKind(careerId, idxItem?.slotKind),
     skipAutoBackup: true,
+    skipUpdateLastPlayed: true,
   });
 }
 
@@ -1448,6 +1545,7 @@ export function archiveExistingCareersBeforeNewGame(): void {
       changed = true;
       // 대기 중인 비동기 자동저장 작업이 아카이브 상태를 덮어쓰지 않도록 즉시 취소
       pendingIdbSaveTasks.delete(id);
+      const archiveEpoch = bumpSlotEpoch(id);
       const existing = memoryCareersCache.get(id) ?? readSlotCareerFromLocalStorage(id);
       if (existing && !existing.isArchived) {
         const archived = { ...existing, isArchived: true };
@@ -1456,6 +1554,7 @@ export function archiveExistingCareersBeforeNewGame(): void {
           void persistTaskToIdbAsync({
             career: archived,
             mode: inferSlotKind(id, idxMap[id].slotKind),
+            epoch: archiveEpoch,
             skipAutoBackup: true,
           });
         } else {
@@ -1537,11 +1636,13 @@ export function restoreCareerFromBackup(careerId: string, backupIndex: number): 
 
 export function deleteSavedCareer(careerId: string): void {
   ensureLegacyCareersMigrated();
+  bumpSlotEpoch(careerId);
   pendingIdbSaveTasks.delete(careerId);
   memoryCareersCache.delete(careerId);
   memoryAutoBackupsCache.delete(careerId);
   memoryAutoBackupSnapshotsCache.delete(careerId);
   memorySlotBytes.delete(careerId);
+  memoryCompressedCache.delete(careerId);
   deleteCareerAndBackupsFromIdb(careerId);
 
   const idxMap = readIndexV2();
@@ -1821,7 +1922,12 @@ export function importCareerJson(rawJson: string): CareerSave {
   ensureVirtualDraftedRookiePortraitsInPlace(imported);
   sanitizeDepartedPlayersInPlace(imported);
   ensureClubFinancesInPlace(imported);
-  saveCareer(imported, undefined, { mode: 'manual', skipAutoBackup: true });
+  const savedOk = saveCareer(imported, undefined, { mode: 'manual', skipAutoBackup: true });
+  if (!savedOk) {
+    throw new Error(
+      getLastSaveError() || '불러온 세이브를 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.'
+    );
+  }
   return imported;
 }
 
@@ -1834,6 +1940,7 @@ export function __resetStorageMemoryCacheForTests(): void {
     pendingIdbFlushTimer = null;
   }
   pendingIdbSaveTasks.clear();
+  slotMutationEpoch.clear();
   memoryCareersCache.clear();
   memoryAutoBackupsCache.clear();
   memoryAutoBackupSnapshotsCache.clear();
@@ -1842,4 +1949,5 @@ export function __resetStorageMemoryCacheForTests(): void {
   legacyMigrated = false;
   lastSaveErrorMessage = null;
   cachedCareerIdbPromise = null;
+  idbHydrationPromise = null;
 }

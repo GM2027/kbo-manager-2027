@@ -166,6 +166,7 @@ import {
 import {
   appendPlayerTeamHistoryInPlace,
   assignRetiredPlayerCareerInPlace,
+  doesTeamOwnUpcomingDraftPick,
   ensureDraftPickProvenanceInPlace,
   getOffseason8StepReadiness,
   markReleasedPlayerSignedInPlace,
@@ -1895,11 +1896,13 @@ export function evaluateTradeProposal(
   const givePlayers = givePlayerIds.map((id) => career.players[id]).filter(Boolean);
   const receivePlayers = receivePlayerIds.map((id) => career.players[id]).filter(Boolean);
 
-  // #29, #30, #33: Official KBO trade deadline, eligibility audit & duplicate contract guard
+  // #29, #30, #33: Official KBO trade deadline, eligibility audit & duplicate contract/pick guard
   const compliance = validateTradeCompliance(career, {
     targetTeamId,
     myPlayerIds: givePlayerIds,
     theirPlayerIds: receivePlayerIds,
+    draftPickRound,
+    receiveDraftPickRound: extras?.receiveDraftPickRound ?? null,
   });
   if (!compliance.valid) {
     return {
@@ -2426,8 +2429,11 @@ export function evaluateTradeProposal(
         ? `${taxReasons.join('·')}을 고려해 `
         : '';
 
+    const userOwnsSuggestedPick =
+      !draftPickRound && doesTeamOwnUpcomingDraftPick(career, career.playerTeamId, suggestedPick);
+
     const counterOffer: TradeCounterOffer =
-      (preferYouth || targetHasStarOrYoungCore) && !draftPickRound
+      (preferYouth || targetHasStarOrYoungCore) && userOwnsSuggestedPick
         ? {
             description: `${symbolicPrefix}신인 드래프트 ${suggestedPick}라운드 지명권${
               extraProspect && gap >= 34 ? ` 및 유망주 ${extraProspect.name}(${extraProspect.position})` : ''
@@ -2445,7 +2451,7 @@ export function evaluateTradeProposal(
             extraCashBillion: extraCash >= 1 && !targetHasStarOrYoungCore ? extraCash : undefined,
             requestedPlayerId: extraProspect.id,
             requestedPlayerName: extraProspect.name,
-            requestedPickRound: !draftPickRound && gap >= 34 ? suggestedPick : undefined,
+            requestedPickRound: userOwnsSuggestedPick && gap >= 34 ? suggestedPick : undefined,
             negotiationTip: '역제안 유망주·지명권 조건을 트레이드 구성에 반영해 재협상할 수 있습니다.',
           }
         : {
@@ -2454,7 +2460,7 @@ export function evaluateTradeProposal(
                 ? `${symbolicPrefix}현금 +${extraCash}억 원을 추가 포함하면 트레이드를 최종 승인하겠습니다.`
                 : `${symbolicPrefix}1군 즉시전력 또는 상위 지명권을 추가 보강해 주세요.`,
             extraCashBillion: extraCash >= 1 ? extraCash : undefined,
-            requestedPickRound: extraCash < 1 && !draftPickRound ? suggestedPick : undefined,
+            requestedPickRound: extraCash < 1 && userOwnsSuggestedPick ? suggestedPick : undefined,
             negotiationTip: '역제안 조건을 반영하거나 다른 유망주/지명권으로 보강해 재협상할 수 있습니다.',
           };
 
@@ -2616,18 +2622,20 @@ export function executeTradeProposal(
     throw new Error('단일 트레이드에서 구단당 4명을 초과하는 거래는 허용되지 않습니다.');
   }
 
-  // 역제안 수락(forceAcceptCounter) 경로에서도 KBO 규정·현금 상한·레전드 보호는 반드시 재검증
+  // 역제안 수락(forceAcceptCounter) 경로에서도 KBO 규정·현금 상한·지명권 소유·레전드 보호는 반드시 재검증
+  const receiveDraftPickRound = extras?.receiveDraftPickRound ?? null;
   const compliance = validateTradeCompliance(career, {
     targetTeamId,
     myPlayerIds: givePlayerIds,
     theirPlayerIds: receivePlayerIds,
+    draftPickRound,
+    receiveDraftPickRound,
   });
   if (!compliance.valid) {
     throw new Error(compliance.reason ?? 'KBO 트레이드 승인 규정에 위배되어 거래가 차단되었습니다.');
   }
   const giveCashBillion = Math.max(0, Number((cashIncludeBillion || 0).toFixed(1)));
   const receiveCashBillion = Math.max(0, Number((extras?.receiveCashBillion || 0).toFixed(1)));
-  const receiveDraftPickRound = extras?.receiveDraftPickRound ?? null;
 
   if (giveCashBillion > MAX_KBO_TRADE_CASH_BILLION || receiveCashBillion > MAX_KBO_TRADE_CASH_BILLION) {
     throw new Error(
@@ -2673,6 +2681,10 @@ export function executeTradeProposal(
   const myTeam = next.playerTeamId;
 
   const uniformChangeLogs: string[] = [];
+  const tradeSeason =
+    next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason !== next.season
+      ? next.season + 1
+      : next.season;
   const movePlayer = (pid: string, fromTeam: TeamId, toTeam: TeamId) => {
     const p = next.players[pid];
     if (!p) return;
@@ -2682,13 +2694,13 @@ export function executeTradeProposal(
 
     // 기존 계약(contract) 및 누적/시즌 기록(stats, careerStats)은 단장 승인 트레이드 시 100% 그대로 유지!
     const tradeDateIso = getCurrentCareerDate(next).isoDate;
+    const oldNum = p.uniformNumber;
     p.teamId = toTeam;
     p.clubTenureSeasons = 1;
     p.acquiredRound = next.gamesPlayed;
-    p.acquiredSeason = next.season;
-    ensurePlayerUniformNumberUniqueInPlace(next.players, p);
+    p.acquiredSeason = tradeSeason;
     resetPlayerDissatisfactionOnTransferInPlace(next, p, '트레이드');
-    appendPlayerTeamHistoryInPlace(p, toTeam, next.season, `${fromTeam}→${toTeam} 트레이드`, {
+    appendPlayerTeamHistoryInPlace(p, toTeam, tradeSeason, `${fromTeam}→${toTeam} 트레이드`, {
       transferDate: tradeDateIso,
       moveType: '트레이드',
       fromTeamId: fromTeam,
@@ -2699,7 +2711,6 @@ export function executeTradeProposal(
       next.competitiveBalance.clubs[fromTeam].exceptionPlayerId = null;
     }
 
-    const oldNum = p.uniformNumber;
     const assignedNum = reassignNonConflictingUniformNumber(next, p, toTeam);
     if (oldNum !== undefined && assignedNum !== oldNum) {
       uniformChangeLogs.push(`${p.name} #${oldNum}→#${assignedNum}`);
@@ -2763,7 +2774,7 @@ export function executeTradeProposal(
       next,
       {
         dedupeKey: `trade-${tradeBatchTag}-${pid}-${targetTeamId}`,
-        season: next.season,
+        season: tradeSeason,
         date: today,
         category: '트레이드',
         playerId: pid,
@@ -2784,7 +2795,7 @@ export function executeTradeProposal(
       next,
       {
         dedupeKey: `trade-${tradeBatchTag}-${pid}-${myTeam}`,
-        season: next.season,
+        season: tradeSeason,
         date: today,
         category: '트레이드',
         playerId: pid,
@@ -6231,6 +6242,7 @@ export function advanceToNextSeason(
     p.injury = null;
     p.rehabGamesLeft = 0;
     p.postedThisYear = false;
+    p.postingRequested = false;
     p.postingBlockedUntilNextNov = false;
     p.tradeRequested = false;
     p.contract.incentivePaid = false;
@@ -7614,6 +7626,25 @@ function buildFaListing(career: CareerSave, p: Player): ExternalFaListing | null
     (p.rosterTier === 'FA' ? 'C' : null);
   if (!grade) return null;
   const val = evaluateFaGradeAndComp(career, p);
+  const faCycleSeason = getFaMarketCycleSeason(career);
+  const faRule = getKboFaCompensationRuleForSeason(faCycleSeason, grade);
+  const minSal = getKboMinSalaryBillion(faCycleSeason);
+  const prevSalBasis = Math.max(
+    minSal,
+    p.contract.currency === 'KRW' && (p.contract.annualSalary ?? 0) > 0
+      ? p.contract.annualSalary
+      : (p.previousAnnualSalary ?? 0) > 0
+      ? p.previousAnnualSalary!
+      : 1.0
+  );
+  const syncedCashCompBillion = p.releasedAfter2026
+    ? 0
+    : Number(
+        (
+          prevSalBasis *
+          (grade === 'C' ? faRule.cashOnlyRatio : faRule.cashWithPlayerRatio)
+        ).toFixed(2)
+      );
   const protectionLimit: 20 | 25 | null = p.releasedAfter2026
     ? null
     : grade === 'A'
@@ -7621,14 +7652,23 @@ function buildFaListing(career: CareerSave, p: Player): ExternalFaListing | null
     : grade === 'B'
     ? 25
     : null;
+  const compensationRule = p.releasedAfter2026
+    ? '방출 자유계약 (보상금·보상선수 없음)'
+    : q.grade === grade && q.compensationRule
+    ? q.compensationRule
+    : grade === 'A'
+    ? 'A등급: 보호선수 20인 외 보상선수 1명 + 직전 연봉 200% (또는 연봉 300%)'
+    : grade === 'B'
+    ? 'B등급: 보호선수 25인 외 보상선수 1명 + 직전 연봉 100% (또는 연봉 200%)'
+    : 'C등급: 보상선수 없음 · 직전 연봉 150% 금전 보상';
   return {
     player: p,
     grade,
-    compensationRule: p.releasedAfter2026 ? '방출 자유계약 (보상금·보상선수 없음)' : q.compensationRule,
+    compensationRule,
     fairYears: val.fairYears,
     maxRealisticYears: val.maxRealisticYears,
     fairTotalBillion: val.fairTotalBillion,
-    cashCompBillion: p.releasedAfter2026 ? 0 : val.cashCompBillion,
+    cashCompBillion: syncedCashCompBillion,
     protectionLimit,
     tierLabel: val.tierLabel,
     isMegaFranchise: val.isMegaFranchise,
@@ -7735,6 +7775,9 @@ export function releaseExpiredFaPlayersToMarket(
     if (!faQual.isFaEligible || !faQual.grade) continue;
 
     const prevTeam = p.teamId;
+    if (p.contract.currency === 'KRW' && (p.contract.annualSalary ?? 0) > 0) {
+      p.previousAnnualSalary = p.contract.annualSalary;
+    }
     p.formerTeamId = prevTeam;
     p.rosterTier = 'FA';
     p.gameDayActive = false;
@@ -7946,7 +7989,14 @@ export function signExternalFaPlayer(
           offerTotalBillion >= pendingUserBid!.totalBillion - 0.05));
 
     const originTeam = pendingNeg?.formerTeamId ?? p.formerTeamId ?? p.teamId;
-    const isOwnFormerFa = p.rosterTier === 'FA' && originTeam === next.playerTeamId;
+    const isOwnOffseasonExpiringFa =
+      p.teamId === next.playerTeamId &&
+      next.phase === 'OFFSEASON' &&
+      (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+      (p.contract.yearsRemaining ?? 0) <= 0 &&
+      Boolean(p.contract.isFAEligible);
+    const isOwnFormerFa =
+      (p.rosterTier === 'FA' && originTeam === next.playerTeamId) || isOwnOffseasonExpiringFa;
     const isReleasedFreeAgent = Boolean(p.releasedAfter2026);
     const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, originTeam);
     const isExternalLifetimeAnchor =
@@ -7972,7 +8022,7 @@ export function signExternalFaPlayer(
       (isOwnFormerFa
         ? getMyDepartedFaPlayers(next).find((x) => x.player.id === playerId)
         : getExternalFaMarket(next).find((x) => x.player.id === playerId)) ??
-      (p.rosterTier === 'FA' || isPendingGmApproval ? buildFaListing(next, p) : null);
+      (p.rosterTier === 'FA' || isOwnFormerFa || isPendingGmApproval ? buildFaListing(next, p) : null);
     if (!listing) {
       throw new Error('현재 FA 자격을 충족하지 않은 선수입니다.');
     }
@@ -8050,7 +8100,15 @@ export function signExternalFaPlayer(
       }
     }
 
-    const prevAnnualSalBeforeSign = Math.max(0.33, p.previousAnnualSalary ?? p.contract.annualSalary ?? 1.0);
+    const minFaSal = getKboMinSalaryBillion(faCycleSeason);
+    const prevAnnualSalBeforeSign = Math.max(
+      minFaSal,
+      p.contract.currency === 'KRW' && (p.contract.annualSalary ?? 0) > 0
+        ? p.contract.annualSalary
+        : (p.previousAnnualSalary ?? 0) > 0
+        ? p.previousAnnualSalary!
+        : 1.0
+    );
     p.previousAnnualSalary = prevAnnualSalBeforeSign;
     const signDateIso = getCurrentCareerDate(next).isoDate || `${next.season}-11-24`;
     p.teamId = next.playerTeamId;
@@ -8062,10 +8120,12 @@ export function signExternalFaPlayer(
         p,
         next.playerTeamId,
         faCycleSeason,
-        `${faCycleSeason} FA 이적 (${listing.grade}등급)`,
+        isReleasedFreeAgent
+          ? `${faCycleSeason} 방출 자유계약 영입`
+          : `${faCycleSeason} FA 이적 (${listing.grade}등급)`,
         {
           transferDate: signDateIso,
-          moveType: 'FA 이적',
+          moveType: isReleasedFreeAgent ? '자유계약 영입' : 'FA 이적',
           fromTeamId: fromTeam,
         }
       );
@@ -8085,10 +8145,15 @@ export function signExternalFaPlayer(
         );
       }
     }
+    p.releasedAfter2026 = undefined;
+    p.releaseDate = undefined;
+    p.releaseNote = undefined;
     p.rosterTier = '1군';
     p.gameDayActive = true;
     p.signedAsFaSeason = faCycleSeason;
-    p.faQualificationCount = getPriorFaQualificationCount(p, faCycleSeason) + 1;
+    if (!isReleasedFreeAgent) {
+      p.faQualificationCount = getPriorFaQualificationCount(p, faCycleSeason) + 1;
+    }
     p.morale = '만족';
     p.contract = {
       status: '확정',
@@ -8128,8 +8193,16 @@ export function signExternalFaPlayer(
     } else {
       next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + upFrontCash).toFixed(2));
     }
+    if (cComp > 0) {
+      next.finances.compensationPaidBillion = Number(
+        ((next.finances.compensationPaidBillion ?? 0) + cComp).toFixed(2)
+      );
+    }
 
     const today = getCurrentCareerDate(next).isoDate || `${next.season}-11-24`;
+    if (isReleasedFreeAgent) {
+      markReleasedPlayerSignedInPlace(next, p.id, next.playerTeamId, today);
+    }
     const faSeasonRule = getKboFaCompensationRuleForSeason(faCycleSeason, listing.grade);
     let needsProtectionList = false;
     if (
@@ -8161,9 +8234,13 @@ export function signExternalFaPlayer(
       teamId: next.playerTeamId,
       summary: isOwnFormerFa
         ? `원소속 FA 재계약: ${p.name} (${offerYears}년 총액 ${offerTotalBillion.toFixed(1)}억 · 보상 없음)`
+        : isReleasedFreeAgent
+        ? `방출 자유계약 영입: ${p.name} (${offerYears}년 총액 ${offerTotalBillion.toFixed(1)}억 · 보상 없음)`
         : `외부 FA 영입(${listing.grade}등급): ${p.name} (${offerYears}년 총액 ${offerTotalBillion.toFixed(1)}억 · 원소속 ${fromTeam})`,
       detail: isOwnFormerFa
         ? 'FA 이탈 선수 원소속 구단 잔류 계약 완료'
+        : isReleasedFreeAgent
+        ? '방출 자유계약 선수 영입 완료 (보상금·보상선수 없음)'
         : needsProtectionList
         ? `보호선수 ${listing.protectionLimit}인 명단 제출 및 보상금 ${listing.cashCompBillion}억 원 정산 필요`
         : `C등급 보상금 ${listing.cashCompBillion}억 원 정산 완료 (보상선수 없음)`,
@@ -8219,6 +8296,8 @@ export function signExternalFaPlayer(
       accepted: true,
       message: isOwnFormerFa
         ? `${p.name} 원소속팀 FA 잔류 재계약 완료 (${offerYears}년 ${offerTotalBillion.toFixed(1)}억 · 보상 없음)!`
+        : isReleasedFreeAgent
+        ? `${p.name} 방출 자유계약 영입 완료 (${offerYears}년 ${offerTotalBillion.toFixed(1)}억 · 보상 없음)!`
         : needsProtectionList
         ? `${p.name} FA 영입 확정! ${fromTeam} 구단에 제출할 보호선수 ${listing.protectionLimit}인 명단을 선택해 주세요.`
         : `${p.name} (C등급) FA 영입 완료 · 금전 보상 ${listing.cashCompBillion}억 원 정산됨.`,

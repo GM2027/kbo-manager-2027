@@ -120,10 +120,13 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
   const currentSeasonNews = useMemo(() => {
     const all = career.newsFeed ?? [];
     if (career.phase === 'OFFSEASON') {
+      if (career.offseasonRolledOverSeason === career.season) {
+        return all.filter((n) => n.season === career.season || n.season === career.season - 1);
+      }
       return all.filter((n) => n.season === career.season || n.season === career.season + 1);
     }
     return all.filter((n) => n.season === career.season);
-  }, [career.newsFeed, career.season, career.phase]);
+  }, [career.newsFeed, career.season, career.phase, career.offseasonRolledOverSeason]);
 
   const newsList = useMemo(() => {
     if (newsCategory === 'ALL') return currentSeasonNews;
@@ -830,7 +833,10 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
               </p>
             ) : (
               <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                {(career.clubEvents ?? []).slice(0, 12).map((ev) => (
+                {[...(career.clubEvents ?? [])]
+                  .sort((a, b) => Number(Boolean(a.resolved)) - Number(Boolean(b.resolved)))
+                  .slice(0, 12)
+                  .map((ev) => (
                   <div key={ev.id} className="py-3 first:pt-0 last:pb-0 space-y-2">
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
                       <span className="font-semibold team-accent-text">
@@ -966,7 +972,20 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
               </p>
             ) : (
               <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                {visibleComplaints.slice(0, 12).map((cmp) => (
+                {[...visibleComplaints]
+                  .sort((a, b) => Number(Boolean(a.resolved)) - Number(Boolean(b.resolved)))
+                  .slice(0, 12)
+                  .map((cmp) => {
+                    const cmpPlayer = career.players[cmp.playerId];
+                    const canSupportPosting =
+                      cmp.reason === '포스팅희망' ||
+                      Boolean(
+                        cmpPlayer &&
+                          cmpPlayer.category === '국내' &&
+                          (cmpPlayer.serviceYears ?? 0) >= 7 &&
+                          !cmpPlayer.postedThisYear
+                      );
+                    return (
                   <div key={cmp.id} className="py-3 first:pt-0 last:pb-0 space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-slate-900 dark:text-white">
@@ -1005,12 +1024,14 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
                         >
                           연봉 인상 보전
                         </button>
-                        <button
-                          onClick={() => handleComplaint(cmp.id, '포스팅지원')}
-                          className="px-2.5 py-1 rounded text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700"
-                        >
-                          MLB 포스팅 지원
-                        </button>
+                        {canSupportPosting && (
+                          <button
+                            onClick={() => handleComplaint(cmp.id, '포스팅지원')}
+                            className="px-2.5 py-1 rounded text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700"
+                          >
+                            MLB 포스팅 지원
+                          </button>
+                        )}
                         <button
                           onClick={() => handleComplaint(cmp.id, '역할설명')}
                           className="px-2.5 py-1 rounded text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -1026,7 +1047,8 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
                       </div>
                     )}
                   </div>
-                ))}
+                    );
+                  })}
               </div>
             )}
           </div>

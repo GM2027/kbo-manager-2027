@@ -874,6 +874,35 @@ export function ensureDraftPickProvenanceInPlace(career: CareerSave): void {
 }
 
 /**
+ * 구단이 차기 드래프트 해당 라운드 지명권을 현재 보유하고 있는지 확인
+ * - 원소속 지명권을 이미 타 구단에 트레이드했고 타 구단으로부터 획득한 동일 라운드 지명권도 없으면 false
+ */
+export function doesTeamOwnUpcomingDraftPick(
+  career: CareerSave,
+  teamId: TeamId,
+  round: number
+): boolean {
+  const targetDraftSeason = career.draftState
+    ? career.draftState.completed
+      ? career.draftState.season + 1
+      : career.draftState.season
+    : career.draftClassYear ?? career.season + 1;
+
+  const relevant = (career.tradedDraftPicks ?? []).filter(
+    (p) =>
+      p.round === round &&
+      (p.targetDraftSeason === undefined || p.targetDraftSeason === targetDraftSeason)
+  );
+  if (relevant.some((p) => p.ownerTeamId === teamId)) {
+    return true;
+  }
+  if (relevant.some((p) => p.originalTeamId === teamId && p.ownerTeamId !== teamId)) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * 지명권 트레이드 기록 (#13)
  */
 export function recordDraftPickTradeInPlace(
@@ -883,6 +912,10 @@ export function recordDraftPickTradeInPlace(
   toTeamId: TeamId,
   date: string
 ): void {
+  if (fromTeamId === toTeamId) return;
+  if (!doesTeamOwnUpcomingDraftPick(career, fromTeamId, round)) {
+    throw new Error(`${KBO_TEAMS[fromTeamId].shortName}은(는) 차기 드래프트 ${round}라운드 지명권을 보유하고 있지 않습니다.`);
+  }
   if (!career.tradedDraftPicks) career.tradedDraftPicks = [];
   const targetDraftSeason = career.draftState
     ? career.draftState.completed

@@ -131,7 +131,15 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
         if (schoolFilter === '고교' && p.schoolType !== '고교') return false;
         if (schoolFilter === '대학' && p.schoolType !== '대학') return false;
         if (schoolFilter === '관심' && !p.watchlisted) return false;
-        if (schoolFilter === '드래프트예상' && p.draftEligibleSeason > career.season) return false;
+        if (
+          schoolFilter === '드래프트예상' &&
+          ((p.draftEligibleSeason > career.season && !p.isEarlyDraftEligible) ||
+            p.overseasStatus === '계약확정' ||
+            p.careerPath === '해외프로계약' ||
+            Boolean(p.draftedToTeamId))
+        ) {
+          return false;
+        }
         if (roleFilter !== '전체' && p.role !== roleFilter) return false;
         return p.careerPath !== '은퇴';
       })
@@ -256,7 +264,12 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
   }
 
   const watchlistCount = prospects.filter((p) => p.watchlisted).length;
-  const overseasDraftApplicants = overseasPlayers.filter((o) => o.draftApplication?.approved);
+  const overseasDraftApplicants = overseasPlayers.filter(
+    (o) =>
+      o.draftApplication?.approved &&
+      o.status !== 'KBO복귀완료' &&
+      o.status !== '은퇴'
+  );
   const article107RestrictedCount = returnAudits.filter((r) => r.audit.blockedByArticle107).length;
 
   return (

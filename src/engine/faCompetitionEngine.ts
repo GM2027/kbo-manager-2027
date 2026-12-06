@@ -28,7 +28,8 @@ import {
 } from './franchiseStarEngine';
 import { getBreakoutSalaryDemandBoostPct } from './unexpectedStarEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
-import { appendPlayerTeamHistoryInPlace } from './leagueLifeEngine';
+import { appendPlayerTeamHistoryInPlace, syncActingCaptainInPlace } from './leagueLifeEngine';
+import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { resolveRecordOps } from './ratingEvaluationEngine';
 import { SeededRng } from './rng';
 import { getAnnualKboCapBillion, getCurrentCareerDate } from './salaryCapEngine';
@@ -401,8 +402,11 @@ export function evaluateFaGradeAndComp(
   const minSal = faCycleSeason >= 2027 ? 0.33 : 0.3;
   const prevSal = Math.max(
     minSal,
-    p.previousAnnualSalary ?? 0,
-    p.contract.currency === 'KRW' ? p.contract.annualSalary ?? 0 : 0
+    p.contract.currency === 'KRW' && (p.contract.annualSalary ?? 0) > 0
+      ? p.contract.annualSalary
+      : (p.previousAnnualSalary ?? 0) > 0
+      ? p.previousAnnualSalary!
+      : 1.0
   );
   const protectionLimit = grade === 'A' ? 20 : grade === 'B' ? 25 : 0;
   const cashCompBillion = Number(
@@ -2065,7 +2069,15 @@ function finalizeAiClubFaSigningInPlace(
   const annualSalary = exactBreakdown.annualSalaryBillion;
   const optionTotal = exactBreakdown.optionTotalBillion;
 
-  const prevAnnualSalBeforeAiSign = Math.max(0.33, p.previousAnnualSalary ?? p.contract.annualSalary ?? 1.0);
+  const minAiFaSal = faCycleSeason >= 2027 ? 0.33 : 0.3;
+  const prevAnnualSalBeforeAiSign = Math.max(
+    minAiFaSal,
+    p.contract.currency === 'KRW' && (p.contract.annualSalary ?? 0) > 0
+      ? p.contract.annualSalary
+      : (p.previousAnnualSalary ?? 0) > 0
+      ? p.previousAnnualSalary!
+      : 1.0
+  );
   p.previousAnnualSalary = prevAnnualSalBeforeAiSign;
   p.teamId = newTeamId;
   p.formerTeamId = undefined;
@@ -2193,6 +2205,7 @@ function finalizeAiClubFaSigningInPlace(
         const compPlayer = compRes.chosenPlayer;
         if (compPlayer) {
           if (career.teams[newTeamId]) {
+            const wasInLineup = career.teams[newTeamId].lineupOrder.includes(compPlayer.id);
             career.teams[newTeamId].lineupOrder = career.teams[newTeamId].lineupOrder.filter((id) => id !== compPlayer.id);
             career.teams[newTeamId].benchOrder = career.teams[newTeamId].benchOrder.filter((id) => id !== compPlayer.id);
             career.teams[newTeamId].rotationOrder = career.teams[newTeamId].rotationOrder.filter((id) => id !== compPlayer.id);
@@ -2200,6 +2213,18 @@ function finalizeAiClubFaSigningInPlace(
             if (career.teams[newTeamId].lineupPositions) {
               delete career.teams[newTeamId].lineupPositions[compPlayer.id];
             }
+            if (wasInLineup) {
+              reconcileTeamLineupPositionsInPlace(career, newTeamId);
+            }
+          }
+          if (career.competitiveBalance?.clubs?.[newTeamId]?.exceptionPlayerId === compPlayer.id) {
+            career.competitiveBalance.clubs[newTeamId].exceptionPlayerId = null;
+          }
+          if (career.teams[newTeamId]?.leadership?.captainPlayerId === compPlayer.id) {
+            career.teams[newTeamId].leadership!.captainPlayerId = null;
+          }
+          if (career.teams[newTeamId]?.leadership?.actingCaptainPlayerId === compPlayer.id) {
+            career.teams[newTeamId].leadership!.actingCaptainPlayerId = null;
           }
           compPlayer.teamId = fromTeamId;
           compPlayer.rosterTier = compPlayer.ability >= 71 ? '1군' : '2군';
@@ -2207,6 +2232,7 @@ function finalizeAiClubFaSigningInPlace(
           ensurePlayerUniformNumberUniqueInPlace(career.players, compPlayer);
           compPlayer.clubTenureSeasons = 1;
           compPlayer.faCompensationTransferredSeason = faCycleSeason;
+          syncActingCaptainInPlace(career, newTeamId);
           const destTeamState = career.teams[fromTeamId];
           if (destTeamState && compPlayer.rosterTier === '1군') {
             if (compPlayer.role === '투수') {
@@ -2245,10 +2271,12 @@ function finalizeAiClubFaSigningInPlace(
         const cRule = getKboFaCompensationRuleForSeason(faCycleSeason, 'C');
         const cCash = Number((prevAnnualSal * cRule.cashOnlyRatio).toFixed(2));
         compSummary = `C등급 보상금 ${cCash.toFixed(1)}억 정산 (보상선수 없음)`;
-        if (fromTeamId === career.playerTeamId && career.finances.cashBalanceBillion !== null) {
-          career.finances.cashBalanceBillion = Number(
-            (career.finances.cashBalanceBillion + cCash).toFixed(2)
-          );
+        if (fromTeamId === career.playerTeamId) {
+          if (career.finances.cashBalanceBillion !== null) {
+            career.finances.cashBalanceBillion = Number(
+              (career.finances.cashBalanceBillion + cCash).toFixed(2)
+            );
+          }
           career.finances.seasonRevenueBillion = Number(
             (career.finances.seasonRevenueBillion + cCash).toFixed(2)
           );

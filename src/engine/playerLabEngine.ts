@@ -301,7 +301,22 @@ export function runPlayerLabProgram(
     next.finances.cashBalanceBillion = Number(
       (next.finances.cashBalanceBillion - prog.costBillion).toFixed(2)
     );
+  } else if (prog.costBillion > 0) {
+    next.finances.krwUnpaidBillion = Number(
+      (next.finances.krwUnpaidBillion + prog.costBillion).toFixed(2)
+    );
+    if (!next.finances.obligations) next.finances.obligations = [];
+    next.finances.obligations.unshift({
+      id: `obl-lab-${Date.now()}-${playerId}`,
+      label: `1:1 피칭/히팅랩 특훈 (${p.name} · ${prog.label})`,
+      currency: 'KRW',
+      amount: prog.costBillion,
+      paidAmount: 0,
+    });
   }
+  next.finances.seasonExpenseBillion = Number(
+    ((next.finances.seasonExpenseBillion ?? 0) + prog.costBillion).toFixed(2)
+  );
   next.finances.operatingExpenseBillion = Number(
     ((next.finances.operatingExpenseBillion ?? 0) + prog.costBillion).toFixed(2)
   );
