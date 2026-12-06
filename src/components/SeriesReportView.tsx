@@ -418,6 +418,9 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                   {g.isDraw
                     ? '무승부'
                     : `${KBO_TEAMS[g.winner as TeamId].shortName} 승`}
+                  {g.isCalledGame && g.calledGameInning
+                    ? ` · ${g.calledGameInning}회 ${g.calledGameReason ?? '강우콜드'}`
+                    : ''}
                   {g.extraInnings ? ` · 연장 ${g.extraInnings}회` : ''}
                   {g.isRivalryGame
                     ? ` · ${g.rivalryName ?? '라이벌전'}${g.rivalryIntensity ? ` (열기 ${g.rivalryIntensity})` : ''}`
@@ -899,6 +902,16 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                   )}
                 </div>
               )}
+              {selectedGame.isCalledGame && selectedGame.calledGameInning && (
+                <div className="px-3 py-1.5 rounded border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-bold flex items-center justify-between gap-2">
+                  <span>
+                    {selectedGame.calledGameInning}회 {selectedGame.calledGameReason ?? '강우콜드'}게임 (KBO 정식경기 성립 후 우천 중단 종료)
+                  </span>
+                  <span className="font-mono-stats text-[11px]">
+                    {selectedGame.awayTeam} {selectedGame.awayRuns}:{selectedGame.homeRuns} {selectedGame.homeTeam}
+                  </span>
+                </div>
+              )}
               {selectedGame.innings && (
                 <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded">
                   <table className="w-full text-center font-mono-stats">
@@ -951,6 +964,9 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                 <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-[11px] space-y-1">
                   <div className="font-bold text-slate-700 dark:text-slate-200">
                     경기 후반 작전 · 교체 노트
+                    {selectedGame.isCalledGame && selectedGame.calledGameInning
+                      ? ` (${selectedGame.calledGameInning}회 ${selectedGame.calledGameReason ?? '강우콜드'})`
+                      : ''}
                     {selectedGame.extraInnings ? ` (연장 ${selectedGame.extraInnings}회)` : ''}
                     {selectedGame.isRainoutRescheduled ? ' · 우천 순연 후 더블헤더/재편성' : ''}
                   </div>

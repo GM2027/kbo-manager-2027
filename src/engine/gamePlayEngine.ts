@@ -715,6 +715,7 @@ export interface RealisticGameSimInput {
     hrRhb: number;
   };
   weather: GameWeather;
+  isDome?: boolean;
   envRunMult: number;
   envHrMult?: number;
   ruleMods: { runEnvMultiplier: number; extraInningCap: number; hasTiebreaker: boolean };
@@ -741,6 +742,9 @@ export interface RealisticGameSimResult {
   homeInGameInjuredIds: string[];
   substitutionNotes: string[];
   isWalkOff: boolean;
+  isCalledGame: boolean;
+  calledGameInning?: number;
+  calledGameReason?: string;
 }
 
 /**
@@ -766,6 +770,7 @@ export function simulateRealisticBaseballGame(
     parkFactor,
     stadiumParkFactors,
     weather,
+    isDome = false,
     envRunMult,
     envHrMult = 1.0,
     ruleMods,
@@ -782,6 +787,9 @@ export function simulateRealisticBaseballGame(
   let awayRuns = 0;
   let homeRuns = 0;
   let isWalkOff = false;
+  let isCalledGame = false;
+  let calledGameInning: number | undefined;
+  let calledGameReason: string | undefined;
 
   // 경기 중 리드 변화 추적 (승리·패전 투수 정확한 판정용)
   let prevLeadSide: 'AWAY' | 'HOME' | 'TIE' = 'TIE';
@@ -1647,10 +1655,38 @@ export function simulateRealisticBaseballGame(
     return inningRuns;
   };
 
+  // KBO 야구규칙 7.01 강우콜드게임 판정 (정규시즌 야외구장 5~8회 정식경기 성립 이후 기상 악화 시 종료, 포스트시즌·돔구장 제외)
+  // 주 투타 시뮬레이션 PRNG 스트림을 교란하지 않도록 별도 파생 PRNG 사용
+  const calledRng = new SeededRng((rng.getState() ^ 0x9e3779b9) >>> 0);
+  const canCallForRain = !isPostseason && !isDome && weather?.condition !== '돔구장';
+  const rainCallProbPerInning =
+    !canCallForRain
+      ? 0
+      : weather?.condition === '소나기'
+        ? 0.06
+        : weather?.condition === '흐림'
+          ? 0.0025
+          : 0;
+
   // 1~9회 정규 이닝 진행
   for (let inn = 1; inn <= 9; inn++) {
     const ar = simulateHalfInning(inn, false, false);
     awayInnings.push(ar);
+
+    // 5~8회초 종료 시 홈팀이 리드 중인 상태에서 폭우 악화 시 말 공격 없이 강우콜드 종료 (KBO 정식경기 성립)
+    if (
+      inn >= 5 &&
+      inn <= 8 &&
+      homeRuns > awayRuns &&
+      rainCallProbPerInning > 0 &&
+      calledRng.next() < rainCallProbPerInning * 0.55
+    ) {
+      homeInnings.push(null);
+      isCalledGame = true;
+      calledGameInning = inn;
+      calledGameReason = '강우콜드';
+      break;
+    }
 
     if (inn === 9 && homeRuns > awayRuns) {
       homeInnings.push(null); // 홈팀 9회말 공격 생략 (X)
@@ -1658,12 +1694,25 @@ export function simulateRealisticBaseballGame(
       const hr = simulateHalfInning(inn, true, false);
       homeInnings.push(hr);
     }
+
+    // 5~8회말 종료 시 폭우 악화로 경기 속행 불가 시 강우콜드게임 선언 (리드팀 승리 또는 강우콜드 무승부)
+    if (
+      inn >= 5 &&
+      inn <= 8 &&
+      rainCallProbPerInning > 0 &&
+      calledRng.next() < rainCallProbPerInning
+    ) {
+      isCalledGame = true;
+      calledGameInning = inn;
+      calledGameReason = '강우콜드';
+      break;
+    }
   }
 
-  // 연장전 진행 (정규시즌 규정 상한 / 포스트시즌 최대 15회)
+  // 연장전 진행 (콜드게임 종료 시 연장 없음 · 정규시즌 규정 상한 / 포스트시즌 최대 15회)
   const maxInnings = isPostseason ? 15 : clamp(num(ruleMods.extraInningCap, 11), 11, 15);
   let extraInn = 10;
-  while (awayRuns === homeRuns && extraInn <= maxInnings) {
+  while (!isCalledGame && awayRuns === homeRuns && extraInn <= maxInnings) {
     const tiebreaker = !isPostseason && ruleMods.hasTiebreaker && extraInn >= 10;
     const ar = simulateHalfInning(extraInn, false, tiebreaker);
     awayInnings.push(ar);
@@ -1724,11 +1773,13 @@ export function simulateRealisticBaseballGame(
 
     if (starter.outs >= 18 && starter.ER <= 3) starter.QS = 1;
     if (starter.outs >= 21 && starter.ER <= 3) starter.QSP = 1;
-    if (isCompleteGame && starter.outs >= 24) {
+    // 완투(CG)/완봉(SHO): 정규 8~9이닝 완투 또는 강우콜드게임 5이닝(15아웃) 이상 완투 인정
+    // 노히트노런(NH)/퍼펙트게임(PG): KBO 공식 규칙상 9이닝(27아웃) 이상 완봉 시에만 인정
+    if (isCompleteGame && (starter.outs >= 24 || (isCalledGame && starter.outs >= 15))) {
       starter.CG = 1;
-      if (oppRuns === 0 && starter.outs >= 27) {
+      if (oppRuns === 0 && (starter.outs >= 27 || (isCalledGame && starter.outs >= 15))) {
         starter.SHO = 1;
-        if (oppHits === 0) {
+        if (starter.outs >= 27 && oppHits === 0) {
           starter.NH = 1;
           if (starter.BB === 0 && oppHbp === 0 && side.errors === 0) {
             starter.PG = 1;
@@ -1842,5 +1893,8 @@ export function simulateRealisticBaseballGame(
     homeInGameInjuredIds: home.inGameInjuredIds,
     substitutionNotes: [...away.substitutionNotes, ...home.substitutionNotes],
     isWalkOff,
+    isCalledGame,
+    calledGameInning,
+    calledGameReason,
   };
 }

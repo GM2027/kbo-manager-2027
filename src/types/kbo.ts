@@ -1581,6 +1581,12 @@ export interface GameRecord {
   validationNote?: string;
   keyPerformers: KeyPerformer[];
   extraInnings?: number;
+  /** 강우 등 기상 악화로 인한 콜드게임 여부 (정규시즌 5~8회 정식경기 성립 후 종료) */
+  isCalledGame?: boolean;
+  /** 콜드게임 종료 이닝 (5..8) */
+  calledGameInning?: number;
+  /** 콜드게임 사유 (예: '강우콜드') */
+  calledGameReason?: string;
   isRainoutRescheduled?: boolean;
   isDoubleheader?: boolean;
   doubleheaderGameNo?: 1 | 2;

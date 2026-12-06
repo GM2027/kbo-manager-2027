@@ -426,6 +426,7 @@ import {
 } from '../foreignLifecycleEngine';
 import { applyDevelopmentalConversionInPlace } from '../developmentalEngine';
 import { reconcileTeamLineupPositionsInPlace } from '../lineupValidationEngine';
+import { simulateRealisticBaseballGame } from '../gamePlayEngine';
 import { BatterStats, PitcherStats } from '../../types/kbo';
 
 function runAllTests() {
@@ -8151,6 +8152,162 @@ function runAllTests() {
       Number((10 - annualPay).toFixed(2)),
       'Annual stadium loan repayment must deduct from cashBalanceBillion'
     );
+  }
+
+  // (#93) KBO rain-called games (강우콜드): 5~8 inning outdoor regular-season only, 0% in domes & postseason, 100% boxscore integrity
+  {
+    const cgCareer = createNewCareer({ teamId: 'LG', gmName: '콜드검증', seed: 93001 });
+    const awayPitchPlan = buildRealisticPitchingPlan(cgCareer, '한화', 10, '2027-07-05', {
+      isPostseason: false,
+      isOnNationalDuty: () => false,
+    });
+    const homePitchPlan = buildRealisticPitchingPlan(cgCareer, 'LG', 10, '2027-07-05', {
+      isPostseason: false,
+      isOnNationalDuty: () => false,
+    });
+    const awayBatPlan = buildRealisticGameLineupAndBench(
+      cgCareer,
+      '한화',
+      'LG',
+      homePitchPlan.starter,
+      10,
+      {
+        isPostseason: false,
+        ownStarter: awayPitchPlan.starter,
+        isOnNationalDuty: () => false,
+        getPerfDelta: () => 0,
+        rng: new SeededRng(93002),
+      }
+    );
+    const homeBatPlan = buildRealisticGameLineupAndBench(
+      cgCareer,
+      'LG',
+      '한화',
+      awayPitchPlan.starter,
+      10,
+      {
+        isPostseason: false,
+        ownStarter: homePitchPlan.starter,
+        isOnNationalDuty: () => false,
+        getPerfDelta: () => 0,
+        rng: new SeededRng(93003),
+      }
+    );
+    const rainyWeather = {
+      condition: '소나기' as const,
+      tempC: 26,
+      windDir: '횡풍' as const,
+      windKmh: 12,
+      hrMult: 0.96,
+      xbhMult: 0.98,
+      pitchControlDelta: -1.2,
+      summary: '장마 소나기 테스트',
+    };
+    const baseInput = {
+      career: cgCareer,
+      awayTeam: '한화' as const,
+      homeTeam: 'LG' as const,
+      awayBatPlan,
+      homeBatPlan,
+      awayPitchPlan,
+      homePitchPlan,
+      awayCoachEdge: { battingEdge: 0, pitchingEdge: 0 },
+      homeCoachEdge: { battingEdge: 0, pitchingEdge: 0 },
+      parkFactor: 1.0,
+      weather: rainyWeather,
+      envRunMult: 1.0,
+      ruleMods: { runEnvMultiplier: 1.0, extraInningCap: 11, hasTiebreaker: false },
+      round: 10,
+      getPerfDelta: () => 0,
+    };
+
+    let calledCount = 0;
+    for (let i = 0; i < 80; i++) {
+      const res = simulateRealisticBaseballGame({
+        ...baseInput,
+        isDome: false,
+        isPostseason: false,
+        rng: new SeededRng(93100 + i),
+      });
+      if (res.isCalledGame) {
+        calledCount++;
+        assert.ok(
+          res.calledGameInning !== undefined && res.calledGameInning >= 5 && res.calledGameInning <= 8,
+          `Called game must end in innings 5..8 (got ${res.calledGameInning})`
+        );
+        assert.equal(res.awayInnings.length, res.calledGameInning);
+        assert.equal(res.homeInnings.length, res.calledGameInning);
+        assert.equal(res.calledGameReason, '강우콜드');
+        if (res.homeInnings[res.calledGameInning! - 1] === null) {
+          assert.ok(
+            res.homeRuns > res.awayRuns,
+            'Skipped bottom half on rain-called game is only legal when home team leads'
+          );
+        }
+        for (const pl of [...res.awayPitchers, ...res.homePitchers]) {
+          assert.ok(!pl.NH && !pl.PG, 'Shortened called game (<9 innings) must NEVER award NH or PG');
+        }
+        const syntheticGame: GameRecord = {
+          id: `cg-check-${i}`,
+          round: 10,
+          date: '2027-07-05',
+          awayTeam: '한화',
+          homeTeam: 'LG',
+          awayRuns: res.awayRuns,
+          homeRuns: res.homeRuns,
+          awayHits: res.awayHits,
+          homeHits: res.homeHits,
+          awayErrors: res.awayErrors,
+          homeErrors: res.homeErrors,
+          innings: { away: res.awayInnings, home: res.homeInnings },
+          winner: res.awayRuns === res.homeRuns ? '무승부' : res.awayRuns > res.homeRuns ? '한화' : 'LG',
+          loser: res.awayRuns === res.homeRuns ? '무승부' : res.awayRuns > res.homeRuns ? 'LG' : '한화',
+          isDraw: res.awayRuns === res.homeRuns,
+          isPostseason: false,
+          isCalledGame: true,
+          calledGameInning: res.calledGameInning,
+          calledGameReason: res.calledGameReason,
+          source: '테스트',
+          isSynthetic: true,
+          keyPerformers: [],
+          boxscore: {
+            awayBatters: res.awayBatters,
+            homeBatters: res.homeBatters,
+            awayPitchers: res.awayPitchers,
+            homePitchers: res.homePitchers,
+          },
+        };
+        const check = verifyGameBoxscoreIntegrity(syntheticGame);
+        assert.equal(
+          check.valid,
+          true,
+          `Called game boxscore must be 100% mathematically valid: ${check.issues.join(' / ')}`
+        );
+      }
+    }
+    assert.ok(
+      calledCount >= 3,
+      `Outdoor rainy regular-season games must trigger rain-called games realistically (got ${calledCount}/80)`
+    );
+
+    // Dome stadiums & Postseason must NEVER have rain-called games (0/40 each)
+    for (let i = 0; i < 40; i++) {
+      const domeRes = simulateRealisticBaseballGame({
+        ...baseInput,
+        isDome: true,
+        isPostseason: false,
+        rng: new SeededRng(93500 + i),
+      });
+      assert.equal(domeRes.isCalledGame, false, 'Dome stadium must NEVER have a rain-called game');
+
+      const psRes = simulateRealisticBaseballGame({
+        ...baseInput,
+        isDome: false,
+        isPostseason: true,
+        rng: new SeededRng(93600 + i),
+      });
+      assert.equal(psRes.isCalledGame, false, 'Postseason must NEVER have a rain-called game');
+    }
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

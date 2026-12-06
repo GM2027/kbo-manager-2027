@@ -803,6 +803,11 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
                           DH {g.doubleheaderGameNo ?? 1}차전
                         </span>
                       )}
+                      {g.isCalledGame && g.calledGameInning && (
+                        <span className="ml-1.5 px-1 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 font-bold text-[10px]">
+                          {g.calledGameInning}회 {g.calledGameReason ?? '강우콜드'}
+                        </span>
+                      )}
                       {((g.extraInnings ?? g.innings?.away?.length ?? 9) > 9) && (
                         <span className="ml-1.5 text-amber-600 dark:text-amber-400 font-semibold">
                           연장 {g.extraInnings ?? g.innings?.away?.length ?? 10}회

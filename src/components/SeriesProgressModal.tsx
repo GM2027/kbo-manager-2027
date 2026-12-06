@@ -39,6 +39,9 @@ function classifyGameHighlights(g: GameRecord, playerTeamId: TeamId): string[] {
   const oppRuns = isHome ? g.awayRuns : g.homeRuns;
   const won = myRuns > oppRuns;
 
+  if (g.isCalledGame && g.calledGameInning) {
+    badges.push(`${g.calledGameInning}회 ${g.calledGameReason ?? '강우콜드'}`);
+  }
   if (g.extraInnings && g.extraInnings > 9) {
     badges.push(`연장 ${g.extraInnings}회`);
   }

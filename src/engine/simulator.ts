@@ -1741,6 +1741,7 @@ function simulateSingleGame(
     parkFactor,
     stadiumParkFactors: homeStadiumParkFactors,
     weather,
+    isDome: effectiveHomeStadium.isDome,
     envRunMult,
     envHrMult: leagueEnv?.hrMultiplier ?? 1.0,
     ruleMods: {
@@ -1800,6 +1801,16 @@ function simulateSingleGame(
   const homePitchLines = gamePlay.homePitchers;
   if (gamePlay.isWalkOff) {
     homeBatBox.subNotes.unshift(`9회말+ 끝내기 승리 (${homeTeam} ${homeRuns}:${awayRuns} ${awayTeam})`);
+  }
+  if (gamePlay.isCalledGame && gamePlay.calledGameInning) {
+    const calledBottomSkipped = homeInnings[homeInnings.length - 1] === null;
+    const halfLabel = calledBottomSkipped ? `${gamePlay.calledGameInning}회초 종료` : `${gamePlay.calledGameInning}회말 종료`;
+    const resultText = isDraw
+      ? `무승부 (${awayTeam} ${awayRuns}:${homeRuns} ${homeTeam})`
+      : `${winner} 강우콜드 승 (${awayTeam} ${awayRuns}:${homeRuns} ${homeTeam})`;
+    homeBatBox.subNotes.unshift(
+      `[${gamePlay.calledGameReason ?? '강우콜드'}게임] ${halfLabel} 후 폭우로 경기 중단 · ${resultText}`
+    );
   }
 
   // Accumulate stats into career players (투타겸업 선수는 주 역할 stats와 보조 역할 twoWayAltStats에 양면 동시 누적!)
@@ -2169,7 +2180,10 @@ function simulateSingleGame(
     );
   }
   const isDome = effectiveHomeStadium.isDome;
-  const isRainoutRescheduled = !isPostseason && !isDome && rng.next() < 0.04;
+  const isCalledGame = gamePlay.isCalledGame;
+  const calledGameInning = gamePlay.calledGameInning;
+  const calledGameReason = gamePlay.calledGameReason;
+  const isRainoutRescheduled = !isPostseason && !isDome && !isCalledGame && rng.next() < 0.04;
   if (isRainoutRescheduled) {
     // Rainout gives both clubs extra bullpen/starter rest recovery before makeup
     for (const pl of participants) {
@@ -2222,6 +2236,9 @@ function simulateSingleGame(
     isSynthetic: true,
     keyPerformers,
     extraInnings,
+    isCalledGame: isCalledGame || undefined,
+    calledGameInning,
+    calledGameReason,
     isRainoutRescheduled,
     substitutionNotes: subNotes.length > 0 ? subNotes : undefined,
     isRivalryGame,
@@ -2261,10 +2278,25 @@ function simulateSingleGame(
     }
   }
 
+  if (isCalledGame && calledGameInning && (awayTeam === career.playerTeamId || homeTeam === career.playerTeamId)) {
+    if (!career.newsFeed) career.newsFeed = [];
+    const calledScoreStr = `${KBO_TEAMS[awayTeam].shortName} ${awayRuns}:${homeRuns} ${KBO_TEAMS[homeTeam].shortName}`;
+    career.newsFeed.unshift({
+      id: `news-called-game-${career.season}-r${round}-${awayTeam}-${homeTeam}`,
+      date,
+      season: career.season,
+      category: '경기·시리즈',
+      headline: `[${calledGameInning}회 강우콜드] ${calledScoreStr} — 폭우 속 ${isDraw ? '강우콜드 무승부' : `${KBO_TEAMS[winner as TeamId].shortName} 콜드승`}`,
+      body: `${effectiveHomeStadium.stadiumName}에서 열린 ${KBO_TEAMS[awayTeam].name}와 ${KBO_TEAMS[homeTeam].name}의 경기가 ${calledGameInning}회 정식경기 성립 이후 급격한 우천 악화로 ${calledGameReason ?? '강우콜드'}게임 선언되었습니다. (${calledScoreStr})`,
+      teamId: homeTeam === career.playerTeamId ? homeTeam : awayTeam,
+      isHighlight: true,
+    });
+  }
+
   const integrity = verifyGameBoxscoreIntegrity(game);
   game.verified = integrity.valid;
   game.validationNote = integrity.valid
-    ? `박스스코어 자동 검증 완료 (${effectiveHomeStadium.stadiumName.split(' ')[0]} · 구장계수 ${parkFactor.toFixed(2)} · ${weather.condition} ${weather.tempC}°C${extraInnings ? ` · 연장 ${extraInnings}회` : ''})`
+    ? `박스스코어 자동 검증 완료 (${effectiveHomeStadium.stadiumName.split(' ')[0]} · 구장계수 ${parkFactor.toFixed(2)} · ${weather.condition} ${weather.tempC}°C${isCalledGame && calledGameInning ? ` · ${calledGameInning}회 ${calledGameReason ?? '강우콜드'}` : extraInnings ? ` · 연장 ${extraInnings}회` : ''})`
     : integrity.issues.join(' / ');
 
   return { game, newInjuries };
