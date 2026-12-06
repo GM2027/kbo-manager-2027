@@ -106,7 +106,7 @@ import {
   REAL_MILITARY_EXEMPT_PLAYERS,
 } from '../data/playerMetadata';
 import { optimizeBattingLineup } from './lineupOptimizer';
-import { ensureClubFinancesInPlace } from './clubFinancesEngine';
+import { ensureClubFinancesInPlace, transferPlayerClubFinancesInPlace } from './clubFinancesEngine';
 import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { ALL_HITTER_LINEUP_POSITIONS, getPositionProficiency } from './positionEngine';
@@ -3684,7 +3684,7 @@ export function applyToNewTeamAsGm(
   ensureFranchiseState(next);
 
   const oldTeam = next.playerTeamId;
-  next.playerTeamId = newTeamId;
+  transferPlayerClubFinancesInPlace(next, oldTeam, newTeamId);
   next.label = `${KBO_TEAMS[newTeamId].name} ${next.season} GM`;
   next.ownerEval = buildInitialOwnerEval(newTeamId, next.season);
   next.complaints = [];
@@ -4093,7 +4093,13 @@ export function getOverseasTrainingQuotaStatus(career: CareerSave): {
 
   for (const rec of career.overseasTrainings ?? []) {
     playerCareerCounts[rec.playerId] = (playerCareerCounts[rec.playerId] ?? 0) + 1;
-    const recSeason = rec.season ?? career.season;
+    // 구 세이브(rec.season 미기록)의 이미 복귀 완료된 기록은 과거 시즌 이력으로 간주해 이후 모든 시즌 한도를 영구 잠그지 않음
+    const recSeason =
+      typeof rec.season === 'number'
+        ? rec.season
+        : rec.status === '연수중'
+        ? seasonKey
+        : seasonKey - 1;
     if (recSeason === seasonKey) {
       playerSeasonCounts[rec.playerId] = (playerSeasonCounts[rec.playerId] ?? 0) + 1;
       if (rec.teamId === career.playerTeamId) {
@@ -4150,6 +4156,9 @@ export function sendPlayerToOverseasTraining(
   playerId: string,
   programId: OverseasTrainingRecord['programId']
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
+  if (career.phase === 'POSTSEASON') {
+    throw new Error('포스트시즌 진행 중에는 해외연수를 파견할 수 없습니다. 시즌 종료 후 오프시즌에 파견하세요.');
+  }
   const prog = OVERSEAS_TRAINING_PROGRAMS.find((x) => x.id === programId);
   if (!prog) throw new Error('유효하지 않은 해외연수 프로그램입니다.');
   const pCur = career.players[playerId];
@@ -4200,7 +4209,7 @@ export function sendPlayerToOverseasTraining(
   }
 
   const dateStr = getCareerCurrentIsoDate(next);
-  const isImmediate = next.phase !== 'REGULAR_SEASON';
+  const isImmediate = next.phase !== 'REGULAR_SEASON' && next.phase !== 'POSTSEASON';
   const rec: OverseasTrainingRecord = {
     id: `ost-${Date.now()}-${p.id}`,
     season: quota.seasonKey,

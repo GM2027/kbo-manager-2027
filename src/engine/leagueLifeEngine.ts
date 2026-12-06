@@ -2506,7 +2506,12 @@ export function getPlayerContractExpiryAlert(
   const yearsRem = p.contract.yearsRemaining ?? Math.max(0, endSeason - career.season + 1);
   // 이미 차기 시즌으로 연도가 전환된 오프시즌(예: 2029 오프시즌)에서는
   // 2029시즌까지 확정 계약이 남아 있는 선수(예: 2028~2029 2년 FA의 2년차)는 이번 오프시즌 만료/FA 대상이 아님
-  const isExpiring = isRolledOverOffseason
+  // 또한 연도 전환 전 오프시즌에 이미 차기 시즌(career.season + 1) 확정 재계약을 마친 선수도 만료 경고 제외
+  const alreadySignedForNextSeason =
+    !isRolledOverOffseason && p.contract.status === '확정' && rawEndSeason > career.season;
+  const isExpiring = alreadySignedForNextSeason
+    ? false
+    : isRolledOverOffseason
     ? p.contract.status === '만료' || yearsRem <= 0 || endSeason < career.season
     : p.contract.status === '만료' || yearsRem <= 1 || endSeason <= career.season;
 

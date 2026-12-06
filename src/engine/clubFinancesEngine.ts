@@ -37,6 +37,8 @@ export interface ClubFinancialStatusRow {
   teamId: TeamId;
   isPlayerTeam: boolean;
   cashBalanceBillion: number;
+  /** 사용자 구단 초기 자금 미편성(null) 여부 */
+  cashUnallocated?: boolean;
   ownerBudgetCapBillion: number;
   seasonRevenueBillion: number;
   seasonExpenseBillion: number;
@@ -193,13 +195,16 @@ export function ensureClubFinancesInPlace(career: CareerSave): void {
 
     // 기존 중반 세이브 첫 로드 시 당해 시즌 진행률에 비례한 현실적 추정치로 시드
     const stadiumCap = getEffectiveTeamStadium(career, tid).capacity;
+    const estHomeSpectatorsPerGame = stadiumCap * (0.58 + (winPct - 0.5) * 0.28) * demand;
     const estFullTicket =
-      (stadiumCap * (0.58 + (winPct - 0.5) * 0.28) * demand * teamInfo.ticketPriceAvg * 72 * 0.72) /
-      100_000_000;
+      (estHomeSpectatorsPerGame * teamInfo.ticketPriceAvg * 72 * 0.56 * 0.72) / 100_000_000 +
+      (estHomeSpectatorsPerGame * 0.85 * 18000 * 72 * 0.56 * 0.28) / 100_000_000 +
+      (estHomeSpectatorsPerGame * 4500 * 72) / 100_000_000;
     const estFullUniform =
       ((130 + pop * 2.0) * demand * 0.94 * 144 * 135000) / 100_000_000 +
       computeClubFranchiseMerchandise(career, tid).perSeriesBillion * 0.52 * 48;
     const estFullSponsor =
+      sponsor.signingBonusBillion / Math.max(1, sponsor.contractYears || 2) +
       sponsor.perSeriesBonusBillion * 48 +
       Math.round(winPct * 144) * sponsor.winBonusBillion +
       (sponsor.attendanceBonusBillion ?? 0) * (winPct >= 0.52 ? 22 : 10);
@@ -255,6 +260,8 @@ export function updateClubFinancesForSeriesInPlace(
 
   if (seriesGames.length === 0 || seriesFraction <= 0) return;
 
+  const totalScheduleSeries = Math.max(48, career.schedule?.length || 48);
+  const payrollInstallmentsPerSeason = Math.max(8, Math.floor(totalScheduleSeries / 6));
   const isPayrollMonth = completedWholeSeries && career.currentSeriesIndex % 6 === 0;
 
   for (const tid of TEAM_IDS) {
@@ -291,8 +298,9 @@ export function updateClubFinancesForSeriesInPlace(
       if (isHome) {
         homeGames += 1;
         homeSpectators += spectators;
-        // 홈 구단 72% 배분 (사용자 구단과 동일 비율)
+        // 홈 구단 티켓 72% 배분 + 구장 부대수익(F&B·주차·광고, 객당 ~4,500원)
         ticketRev += (spectators * (hostInfo.ticketPriceAvg ?? 18000) * 0.56 * 0.72) / 100_000_000;
+        ticketRev += (spectators * 4500) / 100_000_000;
       } else {
         awayGames += 1;
         // 원정 구단 28% 배분
@@ -315,8 +323,12 @@ export function updateClubFinancesForSeriesInPlace(
         ? homeSpectators / (teamCapacity * homeGames)
         : 0;
     const attBonus = avgHomeOcc >= 0.75 ? (sponsor.attendanceBonusBillion ?? 0) * seriesFraction : 0;
+    const annualizedSigningBonus =
+      (sponsor.signingBonusBillion / Math.max(1, sponsor.contractYears || 2)) *
+      (seriesFraction / 48);
     const sponsorRev = round3(
-      sponsor.perSeriesBonusBillion * seriesFraction +
+      annualizedSigningBonus +
+        sponsor.perSeriesBonusBillion * seriesFraction +
         wins * sponsor.winBonusBillion +
         attBonus
     );
@@ -342,7 +354,7 @@ export function updateClubFinancesForSeriesInPlace(
     let payrollCost = 0;
     if (isPayrollMonth) {
       const annualTotal = resolveClubAnnualPayrollBreakdown(career, tid).totalAnnualPayrollBillion;
-      payrollCost = round3(Math.max(3.2, annualTotal / 8.0));
+      payrollCost = round3(Math.max(2.8, annualTotal / payrollInstallmentsPerSeason));
     }
 
     const totalExp = round3(opAndCogsTotal + payrollCost);
@@ -428,6 +440,90 @@ function classifyClubFinancialHealth(
 }
 
 /**
+ * 단장 구단 이직 시 이전 구단 재정을 clubFinances에 보존하고 새 구단 재정을 career.finances로 정확히 스왑
+ */
+export function transferPlayerClubFinancesInPlace(
+  career: CareerSave,
+  oldTeamId: TeamId,
+  newTeamId: TeamId,
+  ownerBudgetCapOverride?: number
+): void {
+  ensureClubFinancesInPlace(career);
+  if (oldTeamId === newTeamId) return;
+
+  // 1) 이전 구단의 최신 재정 및 스폰서를 AI 구단 장부로 보존
+  career.clubFinances![oldTeamId] = buildUserClubMirrorSnapshot(career);
+  if (!career.otherClubSponsors) career.otherClubSponsors = {};
+  if (career.finances.sponsor?.name) {
+    career.otherClubSponsors[oldTeamId] = career.finances.sponsor.name;
+  }
+
+  // 2) 새 구단의 보유 현금·수지·스폰서를 career.finances로 이전
+  const targetSnap = career.clubFinances![newTeamId] ?? {
+    teamId: newTeamId,
+    cashBalanceBillion: TEAM_STARTING_CASH_BILLION[newTeamId] ?? 150,
+    ownerBudgetCapBillion: OWNER_BUDGET_CAP_BY_TEAM[newTeamId] ?? 135,
+    seasonRevenueBillion: 0,
+    seasonExpenseBillion: 0,
+    seasonNetBillion: 0,
+    ticketRevenueBillion: 0,
+    uniformRevenueBillion: 0,
+    sponsorRevenueBillion: 0,
+    payrollExpenseBillion: 0,
+    operatingExpenseBillion: 0,
+    lastUpdatedSeason: career.season,
+  };
+  const nextSponsor = resolveAiClubSponsorContract(career, newTeamId);
+  const nextBudget =
+    ownerBudgetCapOverride !== undefined
+      ? round2(ownerBudgetCapOverride)
+      : targetSnap.ownerBudgetCapBillion;
+
+  career.playerTeamId = newTeamId;
+  career.finances = {
+    ...career.finances,
+    cashBalanceBillion: round2(targetSnap.cashBalanceBillion),
+    startingCashBillion: TEAM_STARTING_CASH_BILLION[newTeamId] ?? 150,
+    ownerBudgetCapBillion: nextBudget,
+    seasonRevenueBillion: round2(targetSnap.seasonRevenueBillion),
+    seasonExpenseBillion: round2(targetSnap.seasonExpenseBillion),
+    ticketRevenueBillion: round2(targetSnap.ticketRevenueBillion),
+    uniformRevenueBillion: round2(targetSnap.uniformRevenueBillion),
+    sponsorRevenueBillion: round2(targetSnap.sponsorRevenueBillion),
+    payrollPaidBillion: round2(targetSnap.payrollExpenseBillion),
+    operatingExpenseBillion: round2(targetSnap.operatingExpenseBillion),
+    merchCogsBillion: 0,
+    travelExpenseBillion: 0,
+    incentivePaidBillion: 0,
+    signingBonusPaidBillion: 0,
+    optionBonusPaidBillion: 0,
+    compensationPaidBillion: 0,
+    compensationReceivedBillion: 0,
+    deadMoneyPaidBillion: 0,
+    postingRevenueBillion: 0,
+    luxuryTaxPaidBillion: 0,
+    krwUnpaidBillion: 0,
+    usdUnpaid: 0,
+    obligations: [],
+    deadMoneyEntries: (career.finances.deadMoneyEntries ?? []).filter(
+      (d) => d.teamId === newTeamId
+    ),
+    spendingFrozenReason:
+      targetSnap.cashBalanceBillion < 0
+        ? `구단 운영 적자(${targetSnap.cashBalanceBillion.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한`
+        : null,
+    cumulativeDeficitBillion:
+      targetSnap.cashBalanceBillion < 0 ? round2(Math.abs(targetSnap.cashBalanceBillion)) : 0,
+    sponsor: {
+      ...nextSponsor,
+      status: '계약중',
+      yearsRemaining: Math.max(1, nextSponsor.contractYears || 2),
+    },
+  };
+  career.clubFinances![newTeamId] = buildUserClubMirrorSnapshot(career);
+}
+
+/**
  * KBO 10개 구단 전체의 실시간 재정 현황 집계 (재정 화면 · 리그 비교용)
  */
 export function computeAllClubsFinancialStatus(career: CareerSave): ClubFinancialStatusRow[] {
@@ -436,6 +532,7 @@ export function computeAllClubsFinancialStatus(career: CareerSave): ClubFinancia
 
   const rows: ClubFinancialStatusRow[] = TEAM_IDS.map((tid) => {
     const isPlayerTeam = tid === career.playerTeamId;
+    const cashUnallocated = isPlayerTeam && career.finances.cashBalanceBillion === null;
     const snap = isPlayerTeam
       ? buildUserClubMirrorSnapshot(career)
       : career.clubFinances?.[tid] ?? {
@@ -472,6 +569,7 @@ export function computeAllClubsFinancialStatus(career: CareerSave): ClubFinancia
       teamId: tid,
       isPlayerTeam,
       cashBalanceBillion: snap.cashBalanceBillion,
+      cashUnallocated,
       ownerBudgetCapBillion: snap.ownerBudgetCapBillion,
       seasonRevenueBillion: snap.seasonRevenueBillion,
       seasonExpenseBillion: snap.seasonExpenseBillion,

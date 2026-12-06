@@ -3016,7 +3016,7 @@ export function buildAll10TeamsFromV18Dataset(): {
       careerTeamHistory,
       previousLeagueClub: raw.previous_league_club ?? undefined,
       isOneClubMan,
-      uniformNumber: jerseyNum,
+      uniformNumber: initialRosterTier === '제외후보' ? undefined : jerseyNum,
       nationality: resolveRealForeignNationality(raw.name, category, fm?.nationality),
       kboAdaptation:
         category === '외국인'

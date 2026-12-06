@@ -4670,7 +4670,14 @@ export function reassignVerifiedUniformNumbersInPlace(
 
   for (const tid of TEAM_IDS) {
     const teamPlayers = Object.values(players)
-      .filter((p) => p.teamId === tid && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적')
+      .filter(
+        (p) =>
+          p.teamId === tid &&
+          p.rosterTier !== '은퇴' &&
+          p.rosterTier !== '해외이적' &&
+          p.rosterTier !== 'FA' &&
+          p.rosterTier !== '제외후보'
+      )
       .sort((a, b) => {
         const aEdit = editorTouched?.has(a.id) ? 0 : 1;
         const bEdit = editorTouched?.has(b.id) ? 0 : 1;

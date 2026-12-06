@@ -1089,14 +1089,16 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                           </td>
                           <td
                             className={`py-2 px-2 text-right font-mono-stats font-extrabold whitespace-nowrap ${
-                              row.cashBalanceBillion < 50
+                              row.cashUnallocated
+                                ? 'text-slate-400'
+                                : row.cashBalanceBillion < 50
                                 ? 'text-rose-600 dark:text-rose-400'
                                 : row.cashBalanceBillion >= 200
                                 ? 'text-emerald-700 dark:text-emerald-400'
                                 : 'text-slate-900 dark:text-white'
                             }`}
                           >
-                            {row.cashBalanceBillion.toFixed(1)}억
+                            {row.cashUnallocated ? '미편성' : `${row.cashBalanceBillion.toFixed(1)}억`}
                           </td>
                           <td className="py-2 px-2 text-right font-mono-stats text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
                             +{row.seasonRevenueBillion.toFixed(1)} / -{row.seasonExpenseBillion.toFixed(1)}억

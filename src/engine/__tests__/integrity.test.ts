@@ -93,6 +93,7 @@ import {
   getTwoWayLiveCareerStats,
   REAL_KBO_HISTORICAL_LEGENDS,
   REAL_KBO_RETIRED_NUMBERS,
+  reassignVerifiedUniformNumbersInPlace,
   sanitizePlayerAgeAndServiceYearsInPlace,
 } from '../../data/playerMetadata';
 import { generate150DraftCandidates } from '../../data/draftPool';
@@ -174,6 +175,7 @@ import {
   getAwardTradeValueMultiplier,
   getClubTitleCount,
   getContractExpiryAlerts,
+  getPlayerContractExpiryAlert,
   getMilitaryEnlistmentQueue,
   getOffseason8StepReadiness,
   getRetirementCandidateAlerts,
@@ -9036,6 +9038,178 @@ function runAllTests() {
       isEligibleForNonFaMultiYearContract(signedRes.nextCareer, signedPlayer),
       false,
       'Player who just signed a 3-year non-FA multi-year deal must immediately leave eligible list'
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 104. Comprehensive bug-audit regression suite:
+  //      - Legacy overseas training records without `season` must not lock future seasons
+  //      - Overseas training blocked during POSTSEASON
+  //      - Postseason non-FA contract starts next season + updates signingBonusPaidBillion
+  //      - Pre-rollover offseason next-season 1-yr renewal clears expiry alert
+  //      - GM club transfer swaps clubFinances without overwriting target club cash
+  //      - Virtual homonym ('오지환') does NOT become trade-locked legend
+  //      - High-school draft rookies all share draftSeason - 19 birthYear
+  //      - reassignVerifiedUniformNumbersInPlace ignores 제외후보
+  // ---------------------------------------------------------------------------
+  {
+    const c104 = createNewCareer({ teamId: 'LG', gmName: '버그일괄검증', seed: 104010 });
+    c104.finances.cashBalanceBillion = 220;
+
+    // (a) Legacy overseas training records (no `season`, status '복귀완료') must not lock future seasons
+    c104.overseasTrainings = [
+      {
+        id: 'legacy-1',
+        playerId: 'legacy-p1',
+        playerName: '구세이브1',
+        teamId: 'LG',
+        programId: 'US_DRIVELINE',
+        location: '미국 애리조나',
+        costBillion: 5.5,
+        startRound: 10,
+        returnRound: 25,
+        status: '복귀완료',
+      },
+      {
+        id: 'legacy-2',
+        playerId: 'legacy-p2',
+        playerName: '구세이브2',
+        teamId: 'LG',
+        programId: 'JP_MIYAZAKI',
+        location: '일본 미야자키',
+        costBillion: 3.5,
+        startRound: 20,
+        returnRound: 32,
+        status: '복귀완료',
+      },
+    ];
+    assert.equal(
+      getOverseasTrainingQuotaStatus(c104).clubRemainingThisSeason,
+      2,
+      'Legacy completed overseasTrainings without season must not permanently lock future seasons'
+    );
+
+    // (b) Overseas training during POSTSEASON must throw
+    const psCareer = structuredClone(c104);
+    psCareer.phase = 'POSTSEASON';
+    const anyLgDomestic = Object.values(psCareer.players).find(
+      (p) =>
+        p.teamId === 'LG' &&
+        p.category === '국내' &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+        p.militaryStatus !== '복무 중' &&
+        p.militaryStatus !== '상무복무' &&
+        isEligibleForNonFaMultiYearContract(psCareer, p)
+    )!;
+    assert.ok(anyLgDomestic);
+    assert.throws(
+      () => sendPlayerToOverseasTraining(psCareer, anyLgDomestic.id, 'US_DRIVELINE'),
+      /포스트시즌/,
+      'Overseas training must be blocked during POSTSEASON'
+    );
+
+    // (c) Postseason non-FA contract starts in season + 1 & records signingBonusPaidBillion
+    const psQuote = quoteNonFaMultiYearContract(psCareer, anyLgDomestic, 3);
+    const afterPsSign = proposeNonFaMultiYearContract(
+      psCareer,
+      anyLgDomestic.id,
+      3,
+      psQuote.suggestedAnnualBillion,
+      Math.max(1, psQuote.suggestedBonusBillion)
+    ).nextCareer;
+    assert.equal(
+      afterPsSign.players[anyLgDomestic.id].contract.startSeason,
+      psCareer.season + 1,
+      'Postseason non-FA contract must start in next season (season + 1)'
+    );
+    assert.ok(
+      (afterPsSign.finances.signingBonusPaidBillion ?? 0) >= Math.max(1, psQuote.suggestedBonusBillion),
+      'proposeNonFaMultiYearContract must record signingBonusPaidBillion'
+    );
+
+    // (d) Pre-rollover offseason next-season 1-year renewal clears expiry alert
+    const offCareer = structuredClone(c104);
+    offCareer.phase = 'OFFSEASON';
+    offCareer.offseasonRolledOverSeason = undefined;
+    const pAlert = offCareer.players[anyLgDomestic.id];
+    pAlert.contract = {
+      ...pAlert.contract,
+      status: '확정',
+      years: 1,
+      yearsRemaining: 1,
+      startSeason: offCareer.season + 1,
+      endSeason: offCareer.season + 1,
+    };
+    assert.equal(
+      getPlayerContractExpiryAlert(offCareer, pAlert),
+      null,
+      'Player already renewed for next season (endSeason > season) must not show expiry alert in pre-rollover offseason'
+    );
+
+    // (e) GM club transfer swaps clubFinances cleanly (old LG cash preserved, target 키움 cash adopted)
+    ensureClubFinancesInPlace(c104);
+    const kwCashBefore = c104.clubFinances!['키움']!.cashBalanceBillion;
+    const lgCashBefore = c104.finances.cashBalanceBillion!;
+    const afterMove = applyToNewTeamAsGm(c104, '키움').nextCareer;
+    assert.equal(afterMove.playerTeamId, '키움');
+    assert.equal(
+      afterMove.finances.cashBalanceBillion,
+      kwCashBefore,
+      'GM transfer must load target club actual cash instead of carrying over old club cash'
+    );
+    assert.equal(
+      afterMove.clubFinances!['LG']!.cashBalanceBillion,
+      lgCashBefore,
+      'GM transfer must preserve old club cash in clubFinances'
+    );
+
+    // (f) Virtual rookie homonym ('오지환') must NOT inherit protected legend score
+    const virtHomonym = {
+      ...structuredClone(anyLgDomestic),
+      id: 'virt-homonym-ojh',
+      name: '오지환',
+      originType: 'virtual' as const,
+      teamId: 'LG' as const,
+      age: 19,
+      ability: 58,
+      potential: 74,
+      serviceYears: 0,
+      clubTenureSeasons: 1,
+      careerSeasons: 0,
+      careerStats: undefined,
+      rookieInfo: {
+        draftId: 99,
+        round: 4,
+        pickInRound: 5,
+        pickNotation: '4R 5순위',
+        school: '테스트고',
+        originType: '고졸' as const,
+        signingBonusBillion: 0.8,
+        amateurSummary: '테스트',
+      },
+    };
+    const homonymEval = evaluateFranchiseStar(c104, virtHomonym);
+    assert.equal(homonymEval.isHardTradeLocked, false, 'Virtual drafted homonym must not be hard trade-locked');
+    assert.notEqual(homonymEval.tier, '레전드', 'Virtual 19yo rookie homonym must not be classified as 레전드');
+
+    // (g) High-school draft rookies for 2028 class all share birthYear === 2009 (2028 - 19)
+    const cands2028 = generate150DraftCandidates(104999, false, 2028);
+    const hs2028 = cands2028.filter((c) => c.originType === '고졸');
+    assert.ok(hs2028.length > 0);
+    for (const h of hs2028) {
+      assert.equal(h.birthYear, 2009, `2028 HS draftee ${h.name} must have birthYear 2009 (got ${h.birthYear})`);
+    }
+
+    // (h) reassignVerifiedUniformNumbersInPlace must skip 제외후보
+    const excludedFor = Object.values(c104.players).find(
+      (p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier !== '제외후보'
+    )!;
+    const afterRel104 = releaseForeignPlayer(c104, excludedFor.id).nextCareer;
+    reassignVerifiedUniformNumbersInPlace(afterRel104.players);
+    assert.equal(
+      afterRel104.players[excludedFor.id].uniformNumber,
+      undefined,
+      'reassignVerifiedUniformNumbersInPlace must not re-assign a jersey number to a 제외후보 player'
     );
   }
 

@@ -3037,7 +3037,7 @@ function simulateRegularGames(
     for (const matchup of series.matchups) {
       const mKey = `${matchup.away}-${matchup.home}`;
       const isOutdoor = !getEffectiveTeamStadium(next, matchup.home).isDome;
-      if (offset === 1 && isOutdoor && rng.next() < 0.045) {
+      if (seriesLength >= 3 && offset === 1 && isOutdoor && rng.next() < 0.045) {
         doubleheaderMatchupKeys.add(mKey);
         series.doubleheaderMatchupKeys = Array.from(doubleheaderMatchupKeys);
       }
@@ -3320,9 +3320,12 @@ function simulateRegularGames(
     const annualDeadMoney = (next.finances.deadMoneyEntries ?? [])
       .filter((d) => d.teamId === next.playerTeamId && d.remainingSeasons > 0)
       .reduce((s, d) => s + d.annualObligationBillion, 0);
-    // 8 monthly installments across season (연봉은 월 분할 1회만 지급, 계약금은 체결 시 1회만 지급)
-    payrollCostBillion = Number(Math.max(3.2, (activePlayersAnnualKrw + coachAnnualKrw) / 8.0).toFixed(3));
-    deadMoneyInstallmentBillion = Number((annualDeadMoney / 8.0).toFixed(3));
+    // 연간 급여 분할 지급: 일정 시리즈 수(48시리즈=8회, 54시리즈=9회)에 맞춰 정확히 100% 분할 정산 (연봉 이중지급 차단)
+    const payrollInstallmentsPerSeason = Math.max(8, Math.floor((next.schedule?.length || 48) / 6));
+    payrollCostBillion = Number(
+      Math.max(2.8, (activePlayersAnnualKrw + coachAnnualKrw) / payrollInstallmentsPerSeason).toFixed(3)
+    );
+    deadMoneyInstallmentBillion = Number((annualDeadMoney / payrollInstallmentsPerSeason).toFixed(3));
   }
 
   // #4: Degrade stadium / academy / medical / marketing facility condition over time

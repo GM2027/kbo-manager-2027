@@ -157,8 +157,11 @@ export function evaluateFranchiseStar(
 
   let score = Math.max(0, Math.min(100, Math.round(tenurePoints + careerPoints + contributionPoints)));
 
-  // KBO 대표 프랜차이즈 아이콘(류현진·구자욱·김광현·최정·양현종 등) 구단 일치 시 프랜차이즈 지수 보장
-  const iconRule = PROTECTED_FRANCHISE_ICONS[player.name];
+  // KBO 대표 프랜차이즈 아이콘(류현진·구자욱·김광현·최정·양현종 등) 구단 일치 시 프랜차이즈 지수 보장 (가상 드래프트 동명이인 제외)
+  const iconRule =
+    player.originType !== 'virtual' && !player.rookieInfo?.draftId
+      ? PROTECTED_FRANCHISE_ICONS[player.name]
+      : undefined;
   if (iconRule && iconRule.teamId === player.teamId) {
     score = Math.max(score, iconRule.minScore);
   }
@@ -473,10 +476,16 @@ export function isEligibleForFranchiseSpecialResign(
   if (yearsRem >= 2 && player.contract?.status !== '만료') {
     return false;
   }
+  const nextTargetSeason =
+    (career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season) ||
+    career.phase === 'POSTSEASON'
+      ? career.season + 1
+      : career.season;
   if (
     player.franchiseLongTermSigned &&
     player.contract?.status === '확정' &&
-    (player.contract?.startSeason ?? 0) >= career.season
+    (player.contract?.startSeason ?? 0) >= nextTargetSeason &&
+    (player.contract?.endSeason ?? 0) >= nextTargetSeason
   ) {
     return false;
   }
@@ -510,13 +519,19 @@ export function proposeFranchiseLongTermContract(
       `${target.name} 선수는 이미 다년·장기계약(잔여 ${target.contract.yearsRemaining}년)이 체결되어 있어 다년 연장 대상이 아닙니다.`
     );
   }
+  const nextTargetSeason =
+    (career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season) ||
+    career.phase === 'POSTSEASON'
+      ? career.season + 1
+      : career.season;
   if (
     target.franchiseLongTermSigned &&
     target.contract?.status === '확정' &&
-    (target.contract?.startSeason ?? 0) >= career.season
+    (target.contract?.startSeason ?? 0) >= nextTargetSeason &&
+    (target.contract?.endSeason ?? 0) >= nextTargetSeason
   ) {
     throw new Error(
-      `${target.name} 선수는 이미 ${career.season}시즌 다년·특별 재계약을 완료했습니다.`
+      `${target.name} 선수는 이미 ${nextTargetSeason}시즌 다년·특별 재계약을 완료했습니다.`
     );
   }
   const assessment = evaluateFranchiseStar(career, target);
@@ -553,26 +568,46 @@ export function proposeFranchiseLongTermContract(
     const team = draft.teams[draft.playerTeamId];
     const isoDate = getCurrentCareerDate(draft).isoDate;
 
-    if (
-      draft.finances.cashBalanceBillion !== null &&
-      signingBonusBillion > 0
-    ) {
-      if (draft.finances.cashBalanceBillion < signingBonusBillion) {
-        throw new Error(
-          `계약금(${signingBonusBillion.toFixed(1)}억) 지급에 필요한 보유 자금(${draft.finances.cashBalanceBillion.toFixed(1)}억)이 부족합니다.`
+    if (signingBonusBillion > 0) {
+      const roundedBonus = Number(signingBonusBillion.toFixed(2));
+      if (draft.finances.cashBalanceBillion !== null) {
+        if (draft.finances.cashBalanceBillion < roundedBonus) {
+          throw new Error(
+            `계약금(${roundedBonus.toFixed(1)}억) 지급에 필요한 보유 자금(${draft.finances.cashBalanceBillion.toFixed(1)}억)이 부족합니다.`
+          );
+        }
+        draft.finances.cashBalanceBillion = Number(
+          (draft.finances.cashBalanceBillion - roundedBonus).toFixed(2)
         );
+        draft.finances.seasonExpenseBillion = Number(
+          (draft.finances.seasonExpenseBillion + roundedBonus).toFixed(2)
+        );
+        draft.finances.signingBonusPaidBillion = Number(
+          ((draft.finances.signingBonusPaidBillion ?? 0) + roundedBonus).toFixed(2)
+        );
+        draft.finances.krwCashPaidBillion = Number(
+          ((draft.finances.krwCashPaidBillion ?? 0) + roundedBonus).toFixed(2)
+        );
+      } else {
+        draft.finances.krwUnpaidBillion = Number(
+          ((draft.finances.krwUnpaidBillion ?? 0) + roundedBonus).toFixed(2)
+        );
+        draft.finances.obligations = draft.finances.obligations ?? [];
+        draft.finances.obligations.push({
+          id: `ob-nonfa-bonus-${Date.now()}-${p.id}`,
+          label: `${p.name} ${contractKindLabel} 계약금 (${years}년)`,
+          currency: 'KRW',
+          amount: roundedBonus,
+          paidAmount: 0,
+        });
       }
-      draft.finances.cashBalanceBillion = Number(
-        (draft.finances.cashBalanceBillion - signingBonusBillion).toFixed(2)
-      );
-      draft.finances.seasonExpenseBillion = Number(
-        (draft.finances.seasonExpenseBillion + signingBonusBillion).toFixed(2)
-      );
     }
 
-    // 오프시즌 롤오버 전이면 다음 시즌부터 계약 효력 시작 (시즌 전환 시 즉시 만료 방지)
+    // 포스트시즌·연도 전환 전 오프시즌 체결 계약 및 정규시즌 중 1년 베테랑 연장 계약은 차기 시즌부터 효력 시작
     const contractStartSeason =
-      draft.phase === 'OFFSEASON' && draft.offseasonRolledOverSeason !== draft.season
+      (draft.phase === 'OFFSEASON' && draft.offseasonRolledOverSeason !== draft.season) ||
+      draft.phase === 'POSTSEASON' ||
+      (years === 1 && draft.phase === 'REGULAR_SEASON')
         ? draft.season + 1
         : draft.season;
     // 기존 성적/기록 보존, 계약 갱신 (샐러리캡 예외 선수 지정과는 독립 유지)
@@ -626,7 +661,7 @@ export function proposeFranchiseLongTermContract(
       draft.newsFeed = [
         {
           id: `news-fran-ext-${Date.now()}`,
-          season: draft.season,
+          season: contractStartSeason,
           date: isoDate,
           category: '이적·계약' as const,
           headline: isFranchiseStar

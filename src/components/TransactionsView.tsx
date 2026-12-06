@@ -561,6 +561,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     setSubTab(initialSubTab);
   }, [initialSubTab]);
 
+  useEffect(() => {
+    setFranYearsMap({});
+    setFranAnnualMap({});
+    setFranBonusMap({});
+  }, [career.season, career.playerTeamId]);
+
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [domesticFilter, setDomesticFilter] = useState<'pending' | 'all'>('pending');
   const [nonFaScope, setNonFaScope] = useState<'all' | 'franchise' | 'regular'>('all');
@@ -2535,6 +2541,21 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                         safeBonus
                                       );
                                       onUpdateCareer(res.nextCareer, res.backupSnapshot);
+                                      setFranYearsMap((prev) => {
+                                        const nextMap = { ...prev };
+                                        delete nextMap[p.id];
+                                        return nextMap;
+                                      });
+                                      setFranAnnualMap((prev) => {
+                                        const nextMap = { ...prev };
+                                        delete nextMap[p.id];
+                                        return nextMap;
+                                      });
+                                      setFranBonusMap((prev) => {
+                                        const nextMap = { ...prev };
+                                        delete nextMap[p.id];
+                                        return nextMap;
+                                      });
                                       setNotice({ type: 'ok', text: res.message });
                                     } catch (err) {
                                       setNotice({

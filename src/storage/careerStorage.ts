@@ -5,6 +5,7 @@ import { ensureVirtualForeignPortraitsInPlace } from '../data/virtualForeignPort
 import { ensureVirtualDraftedRookiePortraitsInPlace } from '../data/virtualRookiePortraits';
 import { ensureBenchCoachesInPlace } from '../data/coachesData';
 import { ensureAmateurAndOverseasStateInPlace } from '../engine/amateurOverseasEngine';
+import { ensureClubFinancesInPlace } from '../engine/clubFinancesEngine';
 import { sanitizeDepartedPlayersInPlace } from '../engine/departedPlayerCleanup';
 import { reconcileNationalTeamMilitaryExemptionsInPlace } from '../engine/franchiseSystems';
 import { ensureLeagueAcquisitionsInPlace } from '../engine/leagueAcquisitionsEngine';
@@ -1195,6 +1196,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
     ensureVirtualForeignPortraitsInPlace(migrated);
     ensureVirtualDraftedRookiePortraitsInPlace(migrated);
     sanitizeDepartedPlayersInPlace(migrated);
+    ensureClubFinancesInPlace(migrated);
     return migrated;
   }
 
@@ -1220,6 +1222,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
   ensureVirtualForeignPortraitsInPlace(migrated);
   ensureVirtualDraftedRookiePortraitsInPlace(migrated);
   sanitizeDepartedPlayersInPlace(migrated);
+  ensureClubFinancesInPlace(migrated);
   return migrated;
 }
 
@@ -1817,6 +1820,7 @@ export function importCareerJson(rawJson: string): CareerSave {
   ensureVirtualForeignPortraitsInPlace(imported);
   ensureVirtualDraftedRookiePortraitsInPlace(imported);
   sanitizeDepartedPlayersInPlace(imported);
+  ensureClubFinancesInPlace(imported);
   saveCareer(imported, undefined, { mode: 'manual', skipAutoBackup: true });
   return imported;
 }

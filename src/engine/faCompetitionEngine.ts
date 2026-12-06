@@ -760,6 +760,7 @@ function buildFaMarketPassContext(
       p.rosterTier === '은퇴' ||
       p.rosterTier === '해외이적' ||
       p.rosterTier === 'FA' ||
+      p.rosterTier === '제외후보' ||
       isMilitaryServing(p.militaryStatus)
     ) {
       continue;
