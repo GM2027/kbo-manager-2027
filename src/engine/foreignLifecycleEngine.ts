@@ -892,6 +892,7 @@ export function processForeignPlayersMlbExportInPlace(
 
     p.formerTeamId = originTeamId;
     p.rosterTier = '해외이적';
+    p.uniformNumber = undefined;
     p.contract = {
       ...p.contract,
       status: '만료',
@@ -904,6 +905,7 @@ export function processForeignPlayersMlbExportInPlace(
     const t = career.teams[originTeamId];
     const wasInLineup = Boolean(t?.lineupOrder.includes(p.id));
     detachDepartedPlayerFromClubInPlace(career, p, originTeamId);
+    resetPlayerDissatisfactionOnTransferInPlace(career, p, '방출');
     if (t && wasInLineup && t.lineupOrder.length < 9) {
       reconcileTeamLineupPositionsInPlace(career, originTeamId);
     }
@@ -1301,6 +1303,22 @@ export function renewForeignPlayerContract(
       next.finances.seasonExpenseBillion = Number(
         (next.finances.seasonExpenseBillion + quote.upfrontKrwBillion).toFixed(2)
       );
+      next.finances.signingBonusPaidBillion = Number(
+        ((next.finances.signingBonusPaidBillion ?? 0) + quote.upfrontKrwBillion).toFixed(2)
+      );
+      next.finances.krwCashPaidBillion = Number(
+        ((next.finances.krwCashPaidBillion ?? 0) + quote.upfrontKrwBillion).toFixed(2)
+      );
+    } else if (quote.suggestedSigningBonusUsd > 0) {
+      next.finances.usdUnpaid = Math.round((next.finances.usdUnpaid ?? 0) + quote.suggestedSigningBonusUsd);
+      next.finances.obligations = next.finances.obligations ?? [];
+      next.finances.obligations.push({
+        id: `ob-for-renew-${Date.now()}-${p.id}`,
+        label: `${p.name} ${quote.targetSeason} 외국인 재계약 계약금`,
+        currency: 'USD',
+        amount: quote.suggestedSigningBonusUsd,
+        paidAmount: 0,
+      });
     }
 
     const dateStr = getCurrentCareerDate(next).isoDate;
@@ -1318,9 +1336,32 @@ export function renewForeignPlayerContract(
       note: `${quote.targetSeason} ${p.category} 계약 유지 (${quote.adjustmentLabel} · $${quote.suggestedTotalUsd.toLocaleString()})`,
     };
     if (p.rosterTier === 'FA') {
-      // 만료 FA 상태의 소속 외국인을 재계약한 경우 1군 현역 복귀 보장 (개막 시 제외후보 삭제 방지)
+      // 만료 FA 상태의 소속 외국인을 재계약한 경우 1군 현역·등번호·로스터 편성 복귀 보장
       p.rosterTier = '1군';
       p.gameDayActive = !p.injury;
+      if (p.uniformNumber === undefined) {
+        const extraRetired = (next.leagueHistory?.retiredNumbers ?? [])
+          .filter((r) => r.teamId === next.playerTeamId)
+          .map((r) => r.number);
+        p.uniformNumber = allocateTeamUniformNumber(
+          next.players,
+          next.playerTeamId,
+          false,
+          undefined,
+          extraRetired
+        );
+      }
+      const clubTeam = next.teams[next.playerTeamId];
+      if (clubTeam) {
+        if (p.role === '투수') {
+          if (!clubTeam.rotationOrder.includes(p.id) && !clubTeam.bullpenOrder.includes(p.id)) {
+            if (clubTeam.rotationOrder.length < 5) clubTeam.rotationOrder.push(p.id);
+            else clubTeam.bullpenOrder.push(p.id);
+          }
+        } else if (!clubTeam.lineupOrder.includes(p.id) && !clubTeam.benchOrder.includes(p.id)) {
+          clubTeam.benchOrder.push(p.id);
+        }
+      }
     }
     p.morale = '만족';
     p.kboAdaptation = Math.min(100, (p.kboAdaptation ?? 78) + 5);

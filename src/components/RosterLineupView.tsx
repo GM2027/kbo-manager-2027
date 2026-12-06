@@ -212,6 +212,10 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   const [confirmReleaseDevId, setConfirmReleaseDevId] = useState<string | null>(null);
 
   useEffect(() => {
+    setUniformDraft('');
+  }, [selectedPlayer?.id]);
+
+  useEffect(() => {
     if (!selectedPlayer) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSelectedPlayer(null);
@@ -771,7 +775,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
         <div className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-950/70 p-1 text-xs self-start">
           {[
             { id: 'lineup', label: '고정 타순 · 투수진' },
-            { id: 'roster', label: `1군·2군·육성 (${futuresCount + devCount})` },
+            { id: 'roster', label: `1군·2군·육성 (${firstTeamCount + futuresCount + devCount})` },
             { id: 'growth', label: `성장·훈련 (${career.growthLogs.filter((g) => g.teamId === teamId).length})` },
             { id: 'injuries', label: `부상자 (${injuredPlayers.length})` },
           ].map((t) => (
@@ -2115,7 +2119,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
           {(() => {
             const quota = getClubRosterQuotaSummary(career, teamId);
             const firstLimits = getKboFirstTeamRosterLimits(career);
-            const targetFirstCap = firstLimits.maxRegistered;
+            const targetFirstCap = firstLimits.targetStandardCap;
             const needsRebalance =
               quota.officialCount > quota.officialLimit ||
               quota.firstTeamCount !== targetFirstCap;

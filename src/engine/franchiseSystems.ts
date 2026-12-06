@@ -2466,13 +2466,15 @@ export function enlistPlayerToSangmuInternal(
   const totalReturnGames = next.season * 144 + next.gamesPlayed + serviceGames;
   const returnSeason = Math.floor(totalReturnGames / 144);
   const returnRound = totalReturnGames % 144;
-  const nowDate = dateStr ?? `${next.season}-12-07`;
+  const nowDate = dateStr ?? getCareerCurrentIsoDate(next);
+  const dischargeDate = returnRound === 0 ? `${returnSeason}-03-15` : `${returnSeason}-06-15`;
+  const dischargeMonthLabel = returnRound === 0 ? '3월' : '6월';
 
   p.militaryStatus = '복무 중';
   p.militaryChangedInGame = true;
   p.militaryEnlistDate = nowDate;
-  p.militaryDischargeDate = `${returnSeason}-06-15`;
-  p.militaryNote = `상무 피닉스 복무 중 (${nowDate} 입대 · ${returnSeason}년 6월 전역 예정)`;
+  p.militaryDischargeDate = dischargeDate;
+  p.militaryNote = `상무 피닉스 복무 중 (${nowDate} 입대 · ${returnSeason}년 ${dischargeMonthLabel} 전역 예정)`;
   p.militaryEnlistedSeason = next.season;
   p.militaryEnlistedRound = next.gamesPlayed;
   p.militaryReturnSeason = returnSeason;
@@ -2481,10 +2483,22 @@ export function enlistPlayerToSangmuInternal(
   p.gameDayActive = false;
 
   if (t) {
+    const wasInLineup = t.lineupOrder.includes(p.id);
     t.lineupOrder = t.lineupOrder.filter((id) => id !== p.id);
     t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
     t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
     t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
+    if (t.lineupPositions) delete t.lineupPositions[p.id];
+    if (t.leadership) {
+      if (t.leadership.captainPlayerId === p.id) t.leadership.captainPlayerId = null;
+      if (t.leadership.actingCaptainPlayerId === p.id) t.leadership.actingCaptainPlayerId = null;
+    }
+    if (wasInLineup && t.lineupOrder.length < 9) {
+      reconcileTeamLineupPositionsInPlace(next, p.teamId);
+    }
+  }
+  if (next.tradeBlock?.playerIds?.includes(p.id)) {
+    next.tradeBlock.playerIds = next.tradeBlock.playerIds.filter((id) => id !== p.id);
   }
   // 입대 즉시 군보류 자동 제외 대상이 되므로 진행 중인 FA 보호명단 선택 목록에서도 자동 제거 (정원 낭비 방지)
   if (next.pendingFaProtection && next.pendingFaProtection.protectedIds.includes(p.id)) {
@@ -2613,7 +2627,31 @@ export function processSangmuDischarges(
       p.militaryReturnSeason = undefined;
       p.militaryReturnRound = undefined;
       p.rosterTier = '2군';
-      ensurePlayerUniformNumberUniqueInPlace(next.players, p, getTeamRetiredNumbers(next, p.teamId));
+      // 전역 복귀 시 만료·0년 상태 계약 복구 (군 복무 중 동결/만료된 시즌 중 전역자 정상 등록 보장)
+      if (!p.contract || p.contract.status === '만료' || (p.contract.yearsRemaining ?? 0) <= 0) {
+        const minSal = next.season >= 2027 ? 0.33 : 0.3;
+        const restoredSal = Number(Math.max(minSal, p.contract?.annualSalary || minSal).toFixed(2));
+        p.contract = {
+          ...(p.contract ?? { currency: 'KRW' as const }),
+          status: '확정',
+          currency: 'KRW',
+          years: 1,
+          yearsRemaining: 1,
+          startSeason: next.season,
+          endSeason: next.season,
+          annualSalary: restoredSal,
+          signingBonus: 0,
+          totalValue: restoredSal,
+          note: `${next.season} 상무 전역 복귀 계약 확정`,
+        };
+      }
+      // 육성 입대자(100번대) 또는 미배정 전역자에게 정식 2자리 등번호(0~99) 배정 보장
+      const retiredNums = getTeamRetiredNumbers(next, p.teamId);
+      if (p.uniformNumber === undefined || p.uniformNumber >= 100) {
+        p.uniformNumber = allocateTeamUniformNumber(next.players, p.teamId, false, undefined, retiredNums);
+      } else {
+        ensurePlayerUniformNumberUniqueInPlace(next.players, p, retiredNums);
+      }
       if (ovrDelta > 0 || potDelta > 0) {
         evolvePlayerOotpSubRatingsInPlace({
           player: p,

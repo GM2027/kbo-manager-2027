@@ -105,6 +105,7 @@ import {
   getNewsArticleSeason,
   getTeamRetiredNumbers,
   processMandatorySangmuEnlistments,
+  processSangmuDischarges,
   prunePreviousSeasonNewsInPlace,
   reconcileNationalTeamMilitaryExemptionsInPlace,
   recordMlbExportPlayer,
@@ -848,12 +849,17 @@ function runAllTests() {
     Number((preSignCash - aiQuote.signingBonusBillion).toFixed(2))
   );
 
-  // Exceeding cash balance must throw
+  // Exceeding cash balance (upfront signing bonus > cash) must throw
   const brokeCareer = createNewCareer({ teamId: '키움', seed: 111 });
   brokeCareer.finances.cashBalanceBillion = 0.1;
   const kwTarget = Object.values(brokeCareer.players).find(
-    (p) => p.teamId === '키움' && p.category === '국내' && p.rosterTier === '1군'
+    (p) =>
+      p.teamId === '키움' &&
+      p.category === '국내' &&
+      p.rosterTier === '1군' &&
+      generateAiDomesticContract(p).signingBonusBillion > 0.1
   )!;
+  assert.ok(kwTarget, 'Kiwoom must have a 1군 domestic player whose multi-year quote requires signing bonus > 0.1억');
   assert.throws(() => signDomesticContractOneClick(brokeCareer, kwTarget.id));
 
   // 16. Virtual Foreign Market + Release + Sign with Cash Cap
@@ -9211,6 +9217,103 @@ function runAllTests() {
       undefined,
       'reassignVerifiedUniformNumbersInPlace must not re-assign a jersey number to a 제외후보 player'
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 105. Second-pass 25-bug audit regression suite:
+  //      - Winter domestic 1-yr renewal succeeds with 0 upfront cash even if cash < annualSalary
+  //      - decideMedicalReturn('full') resets rehabGamesLeft = 0
+  //      - playExhibitionGames 25+ games produces valid calendar ISO dates (no YYYY-03-32)
+  //      - waiveDomesticPlayerInPlace blocks military-serving players & reconciles lineup
+  //      - signUnclaimedFreeAgent blocks stealing active players & avoids upfront salary double-charge
+  //      - processSangmuDischarges restores expired contract & 2-digit uniform number for 육성
+  //      - ensureStadiumSystemInPlace initializes maxSingleGameAttendance = 0
+  // ---------------------------------------------------------------------------
+  {
+    // (a) Winter 1-year domestic salary renewal (signingBonus = 0) works even when cash < annualSalary
+    const c105 = createNewCareer({ teamId: 'LG', gmName: '2차감사검증', seed: 105010 });
+    c105.phase = 'OFFSEASON';
+    c105.offseasonRolledOverSeason = c105.season;
+    c105.finances.cashBalanceBillion = 0.5; // lower than high-salary player's annual salary
+    const highSalDom = Object.values(c105.players).find(
+      (p) =>
+        p.teamId === 'LG' &&
+        p.category === '국내' &&
+        p.rosterTier === '1군' &&
+        (p.contract.annualSalary ?? 0) >= 2.0
+    )!;
+    assert.ok(highSalDom);
+    highSalDom.contract = { ...highSalDom.contract, status: '만료', years: 1, yearsRemaining: 0, endSeason: c105.season - 1 };
+    const renewed105 = renewWinterDomesticSingleYearSalary(c105, highSalDom.id).nextCareer;
+    assert.equal(renewed105.players[highSalDom.id].contract.status, '확정');
+    assert.equal(renewed105.finances.cashBalanceBillion, 0.5, '0-bonus 1-yr renewal must not deduct upfront cash');
+
+    // (b) decideMedicalReturn('full') resets rehabGamesLeft to 0
+    const medCareer = createNewCareer({ teamId: 'LG', gmName: '재활검증', seed: 105020 });
+    const medTarget = Object.values(medCareer.players).find(
+      (p) => p.teamId === 'LG' && p.rosterTier === '1군' && p.category === '국내'
+    )!;
+    medTarget.injury = {
+      id: 'inj-105',
+      playerId: medTarget.id,
+      playerName: medTarget.name,
+      teamId: 'LG',
+      description: '햄스트링 염좌',
+      severity: '보통',
+      daysRemaining: 2,
+      daysTotal: 14,
+      occurredRound: 10,
+      occurredDate: '2027-04-15',
+    };
+    medTarget.rehabGamesLeft = 3;
+    const afterFullMed = decideMedicalReturn(medCareer, medTarget.id, 'full').nextCareer;
+    assert.equal(afterFullMed.players[medTarget.id].injury, null);
+    assert.equal(
+      afterFullMed.players[medTarget.id].rehabGamesLeft,
+      0,
+      'Full medical clearance must clear rehabGamesLeft so 1군 players do not carry permanent rehab penalty'
+    );
+
+    // (c) playExhibitionGames beyond 22 games rolls March into April with valid ISO dates
+    let exhCareer = createNewCareer({ teamId: 'LG', gmName: '시범경기날짜', seed: 105030 });
+    for (let k = 0; k < 7; k++) {
+      exhCareer = playExhibitionGames(exhCareer, 4).nextCareer;
+    }
+    const exhGames = exhCareer.springCamp?.exhibitionGames ?? [];
+    assert.ok(exhGames.length >= 25);
+    for (const g of exhGames) {
+      const [y, m, d] = g.date.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      assert.equal(dt.toISOString().slice(0, 10), g.date, `Invalid exhibition date generated: ${g.date}`);
+    }
+
+    // (d) Sangmu discharge restores expired contract & converts 3-digit 육성 uniform number to 2-digit
+    const milCareer = createNewCareer({ teamId: 'LG', gmName: '상무제대검증', seed: 105040 });
+    const devMil = Object.values(milCareer.players).find(
+      (p) => p.teamId === 'LG' && p.rosterTier === '육성' && (p.uniformNumber ?? 0) >= 100
+    )!;
+    assert.ok(devMil);
+    devMil.militaryStatus = '복무 중';
+    devMil.militaryReturnSeason = milCareer.season;
+    devMil.militaryReturnRound = 0;
+    devMil.rosterTier = '대기';
+    devMil.contract = { ...devMil.contract, status: '만료', yearsRemaining: 0 };
+    processSangmuDischarges(milCareer, new SeededRng(105041), `${milCareer.season}-06-15`);
+    assert.equal(devMil.militaryStatus, '군필');
+    assert.equal(devMil.rosterTier, '2군');
+    assert.equal(devMil.contract.status, '확정', 'Discharged Sangmu player must have active confirmed contract');
+    assert.ok(
+      typeof devMil.uniformNumber === 'number' && devMil.uniformNumber <= 99,
+      `Discharged 2군 player must receive 2-digit uniform number (got ${devMil.uniformNumber})`
+    );
+
+    // (e) Initial stadium history maxSingleGameAttendance starts at 0 (not st.maxCapacity)
+    const stCareer = createNewCareer({ teamId: 'LG', gmName: '구장관중검증', seed: 105050 });
+    const stHist = stCareer.stadiumSystem?.histories;
+    assert.ok(stHist);
+    for (const h of Object.values(stHist!)) {
+      assert.equal(h.maxSingleGameAttendance, 0, `${h.stadiumId} initial maxSingleGameAttendance must start at 0`);
+    }
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

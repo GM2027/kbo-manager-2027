@@ -913,13 +913,20 @@ export function simulateRealisticBaseballGame(
     else awayRuns += 1;
 
     // 블론세이브 판정: 세이브 상황에 등판한 불펜 투수가 동점 또는 역전을 허용한 경우
+    // (앞 투수가 남긴 책임주자가 홈인해 동점·역전이 된 경우에도 앞 투수의 거짓 홀드를 차단)
     const curP = defSide.currentPitcher;
-    if (curP.wasSaveSituation && !curP.blownSaveRecorded && curP.line.GS === 0) {
-      const defNow = isHomeBatting ? awayRuns : homeRuns;
-      const offNow = isHomeBatting ? homeRuns : awayRuns;
-      if (defNow <= offNow) {
+    const defNow = isHomeBatting ? awayRuns : homeRuns;
+    const offNow = isHomeBatting ? homeRuns : awayRuns;
+    if (defNow <= offNow) {
+      if (curP.wasSaveSituation && !curP.blownSaveRecorded && curP.line.GS === 0) {
         curP.line.BS = (curP.line.BS ?? 0) + 1;
         curP.blownSaveRecorded = true;
+      }
+      if (runner.responsiblePitcherId !== curP.player.id) {
+        const respRt = defSide.pitchers.find((p) => p.player.id === runner.responsiblePitcherId);
+        if (respRt && respRt.wasSaveSituation && !respRt.blownSaveRecorded && respRt.line.GS === 0) {
+          respRt.blownSaveRecorded = true;
+        }
       }
     }
 
@@ -1773,11 +1780,13 @@ export function simulateRealisticBaseballGame(
 
     if (starter.outs >= 18 && starter.ER <= 3) starter.QS = 1;
     if (starter.outs >= 21 && starter.ER <= 3) starter.QSP = 1;
-    // 완투(CG)/완봉(SHO): 정규 8~9이닝 완투 또는 강우콜드게임 5이닝(15아웃) 이상 완투 인정
-    // 노히트노런(NH)/퍼펙트게임(PG): KBO 공식 규칙상 9이닝(27아웃) 이상 완봉 시에만 인정
-    if (isCompleteGame && (starter.outs >= 24 || (isCalledGame && starter.outs >= 15))) {
+    // 완투(CG)/완봉(SHO): 정규 8~9이닝 완투 또는 강우콜드게임 완투 인정 (5회 콜드는 KBO 공식규칙상 4이닝/12아웃 이상)
+    // 완봉승(SHO)·노히트노런(NH)·퍼펙트게임(PG)은 승리 경기(won === true)에서만 인정 (0-0 무승부 제외)
+    const minCompleteGameOuts = isCalledGame ? (calledGameInning === 5 ? 12 : 15) : 24;
+    const minStarterWinOuts = isCalledGame && calledGameInning === 5 ? 12 : 15;
+    if (isCompleteGame && starter.outs >= minCompleteGameOuts) {
       starter.CG = 1;
-      if (oppRuns === 0 && (starter.outs >= 27 || (isCalledGame && starter.outs >= 15))) {
+      if (won && oppRuns === 0 && (starter.outs >= 27 || (isCalledGame && starter.outs >= 15))) {
         starter.SHO = 1;
         if (starter.outs >= 27 && oppHits === 0) {
           starter.NH = 1;
@@ -1788,19 +1797,21 @@ export function simulateRealisticBaseballGame(
       }
     }
 
+    let winRt: ActivePitcherRuntime | undefined;
+    let lossRt: ActivePitcherRuntime | undefined;
+
     if (won) {
-      let winRt: ActivePitcherRuntime | undefined;
       if (goAheadPitcherId) {
         const cand = side.pitchers.find((p) => p.player.id === goAheadPitcherId);
-        if (cand && (cand.line.GS === 0 || cand.line.outs >= 15)) {
+        if (cand && (cand.line.GS === 0 || cand.line.outs >= minStarterWinOuts)) {
           winRt = cand;
         }
       }
       if (!winRt) {
-        if (starter.outs >= 15) {
+        if (starter.outs >= minStarterWinOuts) {
           winRt = starterRt;
         } else {
-          // 선발 5이닝 미만 승리 시 가장 효과적인 불펜 투수에게 승리 부여
+          // 선발 승리 요건 미만 시 가장 효과적인 불펜 투수에게 승리 부여
           winRt =
             side.pitchers
               .slice(1)
@@ -1826,25 +1837,27 @@ export function simulateRealisticBaseballGame(
       ) {
         finalRt.line.SV = 1;
       }
-
-      for (let i = 1; i < side.pitchers.length - 1; i++) {
-        const midRt = side.pitchers[i];
-        if (
-          midRt !== winRt &&
-          midRt.wasSaveSituation &&
-          !midRt.blownSaveRecorded &&
-          midRt.line.outs >= 1
-        ) {
-          midRt.line.HLD = 1;
-        }
-      }
     } else if (lost) {
-      const lossRt =
+      lossRt =
         (losingPitcherId
           ? side.pitchers.find((p) => p.player.id === losingPitcherId)
           : undefined) ??
         side.pitchers[side.pitchers.length - 1];
       lossRt.line.L = 1;
+    }
+
+    // 홀드(HLD): 팀 승패·무승부와 무관하게 세이브 상황에 등판해 1아웃 이상 잡고 리드를 지켜낸 중간계투에게 부여
+    for (let i = 1; i < side.pitchers.length - 1; i++) {
+      const midRt = side.pitchers[i];
+      if (
+        midRt !== winRt &&
+        midRt !== lossRt &&
+        midRt.wasSaveSituation &&
+        !midRt.blownSaveRecorded &&
+        midRt.line.outs >= 1
+      ) {
+        midRt.line.HLD = 1;
+      }
     }
   };
 

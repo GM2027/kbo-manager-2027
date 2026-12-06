@@ -205,6 +205,7 @@ import {
 } from './kboAwardsEngine';
 import {
   evaluateForeignPlayerSeasonOutcome,
+  processAiClubsOffseasonForeignDecisionsInPlace,
   processForeignPlayersMlbExportInPlace,
   quoteForeignPlayerRenewal,
   reconcileAiForeignSlotsInPlace,
@@ -858,17 +859,17 @@ export function approveBatchContracts(
     throw new Error('체결할 유효한 소속 선수가 없습니다.');
   }
 
-  const totalRequiredKrw = Number(
+  const totalUpfrontKrw = Number(
     validItems
-      .reduce((sum, item) => sum + item.years * item.annualSalaryBillion + item.signingBonusBillion, 0)
+      .reduce((sum, item) => sum + Math.max(0, item.signingBonusBillion || 0), 0)
       .toFixed(2)
   );
 
-  // 보유자금이 편성된 상태에서는 보유자금을 초과하는 계약 체결을 별도 재정 조건으로 차단 (#5)
-  // 단, 샐러리캡 상한 초과만을 이유로는 자동 취소하지 않음 (단장 승인 후 체결 허용)
-  if (career.finances.cashBalanceBillion !== null && totalRequiredKrw > career.finances.cashBalanceBillion) {
+  // 보유자금이 편성된 상태에서는 즉시 지급되는 계약금 총액 기준으로 보유자금 충족 여부 검사 (#5)
+  // (연봉은 정규시즌 중 월별 분할 지급되며, 샐러리캡 상한 초과만을 이유로는 자동 취소하지 않음)
+  if (career.finances.cashBalanceBillion !== null && totalUpfrontKrw > career.finances.cashBalanceBillion) {
     throw new Error(
-      `보유 자금(${career.finances.cashBalanceBillion.toFixed(2)}억 원)이 부족하여 계약을 체결할 수 없습니다. (필요 계약 총액: ${totalRequiredKrw.toFixed(2)}억 원)`
+      `보유 자금(${career.finances.cashBalanceBillion.toFixed(2)}억 원)이 부족하여 계약을 체결할 수 없습니다. (즉시 필요 계약금: ${totalUpfrontKrw.toFixed(2)}억 원)`
     );
   }
 
@@ -3118,7 +3119,7 @@ function addDraftedCandidateToCareer(
     }
     if (cand.isTwoWay || teamId === next.playerTeamId || pickInRound === 1) {
       pushNews(next, {
-        date: `${ds.season}-09-15`,
+        date: `${next.season}-09-15`,
         category: '이적·계약',
         headline: cand.isTwoWay
           ? `[역대급 투타겸업 지명] ${KBO_TEAMS[teamId].shortName}, ${notation} 초희귀 이도류 ${cand.school} ${cand.name}(${cand.position}/${cand.twoWaySecondaryPosition ?? 'RF'}) 지명!`
@@ -3141,7 +3142,7 @@ function addDraftedCandidateToCareer(
       amount: cand.signingBonusBillion,
       paidAmount: 0,
     });
-    autoSettleUnpaidObligationsInPlace(next, { dateIso: `${ds.season}-09-15`, logSummary: false });
+    autoSettleUnpaidObligationsInPlace(next, { dateIso: `${next.season}-09-15`, logSummary: false });
   }
 }
 
@@ -5545,7 +5546,11 @@ export function openRolledOverRegularSeason(career: CareerSave): {
     forceSign: true,
   });
 
-  // 2) AI 구단 새 시즌 개막 외국인(3명)·아시아쿼터(1명) 정원 정합성 보정
+  // 2) AI 구단 새 시즌 개막 외국인(3명)·아시아쿼터(1명) 평가·교체 및 정원 정합성 보정
+  processAiClubsOffseasonForeignDecisionsInPlace(next, rng, {
+    nextSeasonNum: seasonNum,
+    dateStr: `${seasonNum}-03-12`,
+  });
   reconcileAiForeignSlotsInPlace(next, rng, seasonNum, `${seasonNum}-03-15`);
 
   // 3) 잔여 미계약 FA 선수(원클럽맨 레전드는 원소속팀 잔류) 및 만료 국내 선수 개막 전 계약 확정
@@ -5899,7 +5904,12 @@ export function advanceToNextSeason(
   next.coachSwapReports = [];
   ensureBenchCoachesInPlace(next);
   ensureLeagueAcquisitionsInPlace(next);
-  processStadiumOffseasonRolloverInPlace(next, finishedSeasonNum, nextSeasonNum);
+  const stadiumRollover = processStadiumOffseasonRolloverInPlace(next, finishedSeasonNum, nextSeasonNum);
+  if (preservedSettlement && stadiumRollover.playerLoanRepaymentBillion > 0) {
+    preservedSettlement.seasonExpenseBillion = Number(
+      (preservedSettlement.seasonExpenseBillion + stadiumRollover.playerLoanRepaymentBillion).toFixed(1)
+    );
+  }
   next.schedule = generateRegularSeasonSchedule(next.seed + next.season, `${next.season}-03-28`);
 
   // Complete any in-progress overseas trainings & national team duties before opening day
@@ -6560,6 +6570,13 @@ export function advanceToNextSeason(
       continue;
     }
 
+    if (isMilitaryServing(p.militaryStatus)) {
+      // 군 복무 중 선수의 계약은 복무 기간 동안 동결 (제대 시 만료 상태 방치 방지)
+      p.lastDemotedRound = undefined;
+      p.pendingMeetingFollowUp = undefined;
+      continue;
+    }
+
     const contractYears = Math.max(1, p.contract.years ?? 1);
     const effectiveEndSeason = Math.max(
       p.contract.endSeason ?? 0,
@@ -6580,10 +6597,10 @@ export function advanceToNextSeason(
         p.salaryNegotiationStatus = '협상완료';
       }
     } else if (p.contract.status === '확정') {
-      if (p.teamId !== next.playerTeamId) {
+      if (p.teamId !== next.playerTeamId && p.category === '국내') {
         p.previousAnnualSalary = p.contract.annualSalary;
         // AI 구단 국내 선수 1년 연봉 재계약 시 OVR·연차 기반 현실적 연봉 조정 (다시즌 샐러리캡 하한 붕괴 방지)
-        if (p.category === '국내' && p.contract.currency === 'KRW') {
+        if (p.contract.currency === 'KRW') {
           const minSal = getKboMinSalaryBillion(nextSeasonNum);
           const prevSal = Math.max(minSal, p.contract.annualSalary || minSal);
           const sy = Math.max(0, p.serviceYears);
@@ -6822,9 +6839,13 @@ export function advanceToNextSeason(
     });
   }
 
-  // AI 9개 구단 새 시즌 개막 외국인(정확히 3명)·아시아쿼터(정확히 1명) 정원 정합성 보정
+  // AI 9개 구단 새 시즌 개막 외국인(정확히 3명)·아시아쿼터(정확히 1명) 평가·교체 및 정원 정합성 보정
   // (enterOffseasonFirst 모드에서는 오프시즌 단장실 종료 후 개막 승인 시점에 실행)
   if (!enterOffseasonFirst) {
+    processAiClubsOffseasonForeignDecisionsInPlace(next, rng, {
+      nextSeasonNum,
+      dateStr: `${nextSeasonNum}-01-25`,
+    });
     reconcileAiForeignSlotsInPlace(next, rng, nextSeasonNum, `${nextSeasonNum}-03-10`);
   }
 

@@ -829,9 +829,11 @@ export function applyPlayerEditToCareer(
     }
   }
 
+  const nextCurrency: 'KRW' | 'USD' = draft.category === '국내' ? 'KRW' : 'USD';
   const totalVal = Number((draft.annualSalary * draft.years + draft.signingBonus).toFixed(2));
   p.contract = {
     ...p.contract,
+    currency: nextCurrency,
     annualSalary: Number(draft.annualSalary.toFixed(2)),
     signingBonus: Number(draft.signingBonus.toFixed(2)),
     years: Math.round(draft.years),
@@ -1152,7 +1154,8 @@ export function applyOverseasEditToCareer(
     Math.round(orig.contractYearsRemaining ?? 0),
     Math.max(0, Math.round(draft.contractYearsRemaining))
   );
-  push('militaryStatus', '병역 상태', orig.militaryStatus ?? '미확인', draft.militaryStatus);
+  const normMil = (s?: string) => (s === '복무중' ? '복무 중' : s ?? '미확인');
+  push('militaryStatus', '병역 상태', normMil(orig.militaryStatus), normMil(draft.militaryStatus));
   push(
     'returnRestrictionActive',
     '제107조 2년 제한',

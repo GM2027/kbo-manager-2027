@@ -331,7 +331,14 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 {canEditUniformNumber && player.category === '국내' && player.rosterTier !== '육성' && (() => {
                   const blockIds = (career.tradeBlock?.playerIds ?? []).filter((id) => {
                     const pl = career.players[id];
-                    return Boolean(pl && pl.teamId === career.playerTeamId);
+                    return Boolean(
+                      pl &&
+                        pl.teamId === career.playerTeamId &&
+                        pl.rosterTier !== '은퇴' &&
+                        pl.rosterTier !== '해외이적' &&
+                        pl.rosterTier !== 'FA' &&
+                        pl.rosterTier !== '제외후보'
+                    );
                   });
                   const isOnBlock = blockIds.includes(player.id);
                   const ineligible = isOnBlock ? null : getTradeBlockIneligibilityReason(career, player);

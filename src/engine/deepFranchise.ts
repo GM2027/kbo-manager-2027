@@ -1547,6 +1547,7 @@ export function decideMedicalReturn(
   }
 
   p.injury = null;
+  p.rehabGamesLeft = 0;
   p.fatigue = Math.max(0, p.fatigue - 10);
   p.morale = '만족';
   const msg = `${p.name} 의료진 완전 회복 최종 승인 — 안전하게 1군 복귀가 가능합니다.`;
@@ -3165,6 +3166,8 @@ export function playExhibitionGames(
     if (hotBat && result === '승') hotBat.form = Math.min(4, hotBat.form + 1);
     if (sp && oppRuns <= 2) sp.form = Math.min(4, sp.form + 1);
 
+    const exhDateObj = new Date(Date.UTC(next.season, 2, 10 + existing.length + i));
+    const exhDateIso = exhDateObj.toISOString().slice(0, 10);
     added.push({
       id: `exh-${next.season}-${existing.length + i + 1}`,
       gameNo: existing.length + i + 1,
@@ -3174,7 +3177,7 @@ export function playExhibitionGames(
       oppRuns,
       result,
       standoutNote: `선발 ${sp?.name ?? '투수진'} 점검 · ${hotBat?.name ?? '타선'} 실전 감각 점검`,
-      date: `${next.season}-03-${String(10 + existing.length + i).padStart(2, '0')}`,
+      date: exhDateIso,
     });
   }
 

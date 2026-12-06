@@ -53,6 +53,7 @@ import {
 import { calcAVG, calcERA, computeStandings, formatIP } from '../engine/stats';
 import {
   approveAndStartNextSeasonFromOffseason,
+  getMyDepartedFaPlayers,
   quoteForeignPlayerRenewal,
   releaseForeignPlayer,
   renewForeignPlayerContract,
@@ -110,10 +111,22 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     () => getContractExpiryAlerts(career, career.playerTeamId),
     [career]
   );
-  const faExpiryAlerts = useMemo(
-    () => expiryAlerts.filter((e) => e.kind === 'FA 자격 만료'),
-    [expiryAlerts]
-  );
+  const faExpiryAlerts = useMemo(() => {
+    const base = expiryAlerts.filter((e) => e.kind === 'FA 자격 만료');
+    const seenIds = new Set(base.map((e) => e.player.id));
+    const departed = getMyDepartedFaPlayers(career)
+      .filter((item) => !seenIds.has(item.player.id))
+      .map((item) => ({
+        player: item.player,
+        kind: 'FA 자격 만료' as const,
+        faGrade: item.grade,
+        endSeason: career.season,
+        yearsRemaining: 0,
+        annualSalaryLabel: `${(item.player.contract.annualSalary ?? 0).toFixed(2)}억 원`,
+        note: `원소속 FA 자격 취득 (${item.grade}등급)`,
+      }));
+    return [...base, ...departed];
+  }, [expiryAlerts, career]);
   const foreignExpiryAlerts = useMemo(
     () => expiryAlerts.filter((e) => e.kind === '외국인 계약 만료'),
     [expiryAlerts]
@@ -323,7 +336,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
           years: 1,
           annualSalaryBillion: amt,
           signingBonusBillion: 0,
-          cashRequiredNowBillion: Math.max(0, Number((amt - target.contract.annualSalary).toFixed(2))),
+          cashRequiredNowBillion: 0,
         },
       ],
     });

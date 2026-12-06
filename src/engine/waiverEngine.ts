@@ -14,7 +14,11 @@ import {
   WaiverPlayerItem,
 } from '../types/kbo';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
-import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
+import {
+  detachDepartedPlayerFromClubInPlace,
+  isDepartedOrNonClubTier,
+} from './departedPlayerCleanup';
+import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import {
   appendPlayerTeamHistoryInPlace,
@@ -150,6 +154,12 @@ export function waiveDomesticPlayerInPlace(
   if (p.category !== '국내') {
     throw new Error('외국인 선수는 외국인 계약 탭에서 해지하세요.');
   }
+  if (isDepartedOrNonClubTier(p.rosterTier)) {
+    throw new Error('이미 방출·은퇴·이탈 처리된 선수입니다.');
+  }
+  if (isMilitaryServing(p.militaryStatus)) {
+    throw new Error('상무·군 복무 중인 선수는 웨이버 공시할 수 없습니다.');
+  }
 
   const dateIso = options?.dateIso ?? getCurrentCareerDate(career).isoDate;
   const reWaiverCheck = getReWaiverRestrictionStatus(p, dateIso);
@@ -208,7 +218,11 @@ export function waiveDomesticPlayerInPlace(
     options?.reason ?? `${KBO_TEAMS[teamId].shortName} 웨이버 공시(방출)`
   );
 
+  const wasInLineup = Boolean(t?.lineupOrder.includes(p.id));
   detachDepartedPlayerFromClubInPlace(career, p, teamId);
+  if (wasInLineup && t && t.lineupOrder.length < 9) {
+    reconcileTeamLineupPositionsInPlace(career, teamId);
+  }
   resetPlayerDissatisfactionOnTransferInPlace(career, p, '방출');
 
   if (p.ability >= 76 && teamId === career.playerTeamId) {
@@ -845,15 +859,22 @@ export function signUnclaimedFreeAgentInPlace(
   }
 
   const salaryBillion = Number(Math.max(0.35, Math.min(2.5, (fa.player.ability - 62) * 0.08 + 0.35)).toFixed(2));
-  if (
-    signingTeamId === career.playerTeamId &&
-    career.finances.cashBalanceBillion !== null &&
-    career.finances.cashBalanceBillion < salaryBillion
-  ) {
-    throw new Error(`보유 자금이 부족합니다 (필요 연봉 ${salaryBillion}억 원).`);
-  }
 
   const existingOrig = career.players[fa.player.id];
+  if (existingOrig && !isDepartedOrNonClubTier(existingOrig.rosterTier)) {
+    // 이미 FA 시장 등을 통해 타 구단 현역으로 복귀한 선수를 중복 탈취하지 않도록 차단
+    fa.status = '재계약완료';
+    fa.signedTeamId = existingOrig.teamId;
+    fa.statusUpdatedDate = dateIso;
+    throw new Error(
+      `${existingOrig.name} 선수는 이미 ${KBO_TEAMS[existingOrig.teamId].name} 소속 현역으로 계약을 마쳤습니다.`
+    );
+  }
+  if (existingOrig && existingOrig.rosterTier === '은퇴') {
+    fa.status = '은퇴';
+    fa.statusUpdatedDate = dateIso;
+    throw new Error(`${existingOrig.name} 선수는 이미 은퇴했습니다.`);
+  }
   const targetId = existingOrig ? fa.player.id : `${signingTeamId}-UFA-${fa.player.id}-${Date.now()}`;
   const signed: Player = existingOrig
     ? existingOrig
@@ -868,9 +889,13 @@ export function signUnclaimedFreeAgentInPlace(
     if (fa.player.v18Ratings) signed.v18Ratings = structuredClone(fa.player.v18Ratings);
   }
 
+  detachDepartedPlayerFromClubInPlace(career, signed, signed.teamId);
   signed.id = targetId;
   signed.teamId = signingTeamId;
   signed.formerTeamId = undefined;
+  signed.releaseDate = undefined;
+  signed.releaseNote = undefined;
+  signed.releasedAfter2026 = undefined;
   signed.clubTenureSeasons = 1;
   signed.rosterTier = '2군';
   signed.gameDayActive = false;
@@ -896,7 +921,7 @@ export function signUnclaimedFreeAgentInPlace(
     totalValue: salaryBillion,
     startSeason: career.season,
     endSeason: career.season,
-    note: `${career.season} 자유계약선수 재영입 (연 ${salaryBillion}억 원)`,
+    note: `${career.season} 자유계약선수 재영입 (연 ${salaryBillion}억 원 · 월 분할 지급)`,
   };
   appendPlayerTeamHistoryInPlace(
     signed,
@@ -916,14 +941,7 @@ export function signUnclaimedFreeAgentInPlace(
   fa.statusUpdatedDate = dateIso;
   fa.statusNote = `${KBO_TEAMS[signingTeamId].name}과 1년 ${salaryBillion}억 원 계약 체결`;
 
-  if (signingTeamId === career.playerTeamId && career.finances.cashBalanceBillion !== null) {
-    career.finances.cashBalanceBillion = Number(
-      (career.finances.cashBalanceBillion - salaryBillion).toFixed(2)
-    );
-    career.finances.seasonExpenseBillion = Number(
-      (career.finances.seasonExpenseBillion + salaryBillion).toFixed(2)
-    );
-  }
+  // 계약금 0원 · 연봉은 정규시즌 월 분할 급여(payrollPaidBillion)로 1회만 지급 (이중 차감 방지)
 
   markReleasedPlayerSignedInPlace(
     career,

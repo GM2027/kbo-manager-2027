@@ -212,7 +212,7 @@ export function ensureStadiumSystemInPlace(career: CareerSave): StadiumSystemSta
         teamId: tid,
         fromSeason: Math.max(1982, st.openedYear),
       })),
-      maxSingleGameAttendance: st.maxCapacity,
+      maxSingleGameAttendance: 0,
       totalCumulativeAttendance: 0,
       totalSellouts: 0,
       koreanSeriesHosted: [],
@@ -1934,6 +1934,10 @@ function completeNewStadiumOpeningInPlace(
   ops.currentStadiumId = newStadiumId;
   ops.pendingOpeningGameStadiumId = newStadiumId;
   ops.lastNewStadiumSeason = career.season;
+  // 신구장 개장 시 은퇴하는 구 구장에 남아 있던 미완료 공사는 자동 종료 처리 (구 구장 정보 덮어쓰기 방지)
+  ops.activeWorks = ops.activeWorks.filter(
+    (w) => w.stadiumId === newStadiumId || w.status !== '진행중'
+  );
 
   // 프리미엄 좌석 비율 반영
   const premShare = clamp(project.spec.premiumSeatRatioPct / 100, 0.08, 0.28);
@@ -2106,23 +2110,25 @@ export function advanceStadiumSystemOnDateInPlace(
             }
             recomputeStadiumCompositeScoresInPlace(targetSt);
 
-            // 기존 customStadiums와도 수용 인원/파크팩터 동기화 (공동 사용 구장 포함 전 구단 동기화)
-            if (!career.customStadiums) career.customStadiums = {};
-            const syncTeams = targetSt.homeTeams.length > 0 ? targetSt.homeTeams : [tid];
-            for (const stTid of syncTeams) {
-              career.customStadiums[stTid] = {
-                stadiumName: targetSt.name,
-                isDome: targetSt.stadiumType === '돔구장' || targetSt.stadiumType === '개폐식돔',
-                capacity: targetSt.maxCapacity,
-                fenceProfile:
-                  targetSt.parkFactors.runs >= 106
-                    ? '타자친화'
-                    : targetSt.parkFactors.runs <= 95
-                      ? '투수친화'
-                      : '표준',
-                parkFactor: Number((targetSt.parkFactors.runs / 100).toFixed(2)),
-                lastRemodeledSeason: career.season,
-              };
+            // 기존 customStadiums와도 수용 인원/파크팩터 동기화 (단, 은퇴/폐쇄된 구 구장은 절대 덮어쓰지 않음)
+            if (!targetSt.isRetired && targetSt.homeTeams.length > 0) {
+              if (!career.customStadiums) career.customStadiums = {};
+              for (const stTid of targetSt.homeTeams) {
+                if (sys.teamOps[stTid]?.currentStadiumId !== targetSt.stadiumId) continue;
+                career.customStadiums[stTid] = {
+                  stadiumName: targetSt.name,
+                  isDome: targetSt.stadiumType === '돔구장' || targetSt.stadiumType === '개폐식돔',
+                  capacity: targetSt.maxCapacity,
+                  fenceProfile:
+                    targetSt.parkFactors.runs >= 106
+                      ? '타자친화'
+                      : targetSt.parkFactors.runs <= 95
+                        ? '투수친화'
+                        : '표준',
+                  parkFactor: Number((targetSt.parkFactors.runs / 100).toFixed(2)),
+                  lastRemodeledSeason: career.season,
+                };
+              }
             }
 
             sys.histories[targetSt.stadiumId]?.remodelHistory.unshift({
@@ -2320,8 +2326,9 @@ export function processStadiumOffseasonRolloverInPlace(
   career: CareerSave,
   finishedSeason: number,
   nextSeason: number
-): void {
+): { playerLoanRepaymentBillion: number } {
   const sys = ensureStadiumSystemInPlace(career);
+  let playerLoanRepaymentBillion = 0;
 
   // 한국시리즈 우승 구장 기록 (실제 우승 확정 경기 개최 구장에 이미 기록되지 않은 경우에만 폴백 등록 → 원정 우승 중복 기록 방지)
   const champ = career.postseason?.champion;
@@ -2391,7 +2398,16 @@ export function processStadiumOffseasonRolloverInPlace(
         ops.seasonFinance.expense.loanRepaymentBillion + totalLoanPay
       );
       if (tid === career.playerTeamId) {
+        playerLoanRepaymentBillion = round2(playerLoanRepaymentBillion + totalLoanPay);
         spendClubCashForStadiumInPlace(career, totalLoanPay, { allowDeficit: true });
+        career.transactionLogs.unshift({
+          id: `tx-stadium-loan-${nextSeason}-${tid}-${Date.now()}`,
+          date: career.currentDate || `${nextSeason}-01-05`,
+          type: '재정',
+          teamId: tid,
+          summary: `[신구장 건설 대출 상환] ${finishedSeason}시즌 연간 원리금 -${totalLoanPay.toFixed(2)}억 원 차감`,
+          detail: `구단 보유 현금에서 건설 대출 원리금이 정산되었습니다 (잔여 대출 ${ops.loans.reduce((s, l) => s + l.remainingBillion, 0).toFixed(1)}억).`,
+        });
       }
     }
 
@@ -2409,6 +2425,7 @@ export function processStadiumOffseasonRolloverInPlace(
   // 현재 실제 게임 날짜(career.currentDate)까지만 스타디움 공정 진행 반영 (미래 개막일 선행 점프 방지!)
   const rolloverDate = career.currentDate || `${nextSeason}-01-05`;
   advanceStadiumSystemOnDateInPlace(career, rolloverDate, new SeededRng((career.seed + nextSeason * 919) >>> 0));
+  return { playerLoanRepaymentBillion };
 }
 
 export function acknowledgeNewStadiumOpeningEvent(

@@ -87,12 +87,36 @@ export function computeSecondaryDraftOrder(career: CareerSave): TeamId[] {
 /**
  * 오프시즌 2차 드래프트 상태 초기화 (이미 해당 시즌 상태가 있으면 그대로 반환)
  */
+function pruneUserProtectedIds(career: CareerSave, tid: TeamId, ids: string[]): string[] {
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    const p = career.players[id];
+    if (!p || p.teamId !== tid || !isSecondaryDraftProtectEligible(p)) continue;
+    seen.add(id);
+    cleaned.push(id);
+  }
+  return cleaned;
+}
+
 export function initSecondaryDraftState(career: CareerSave): CareerSave {
   const refSeason = getSecondaryDraftReferenceSeason(career);
   if (!isSecondaryDraftSeason(refSeason)) {
     throw new Error(`${refSeason} 시즌 종료 후에는 2차 드래프트가 열리지 않습니다 (격년제).`);
   }
   if (career.secondaryDraft && career.secondaryDraft.season === career.season) {
+    if (career.secondaryDraft.stage === 'PROTECT') {
+      const tid = career.playerTeamId;
+      const curUserProt = career.secondaryDraft.protectedByTeam[tid] ?? [];
+      const prunedUserProt = pruneUserProtectedIds(career, tid, curUserProt);
+      if (prunedUserProt.length !== curUserProt.length) {
+        const next = structuredClone(career);
+        next.secondaryDraft!.protectedByTeam[tid] = prunedUserProt;
+        next.updatedAt = new Date().toISOString();
+        return next;
+      }
+    }
     return career;
   }
 
@@ -126,12 +150,13 @@ export function toggleSecondaryDraftProtection(
     throw new Error('보호명단 지정 단계에서만 선수를 변경할 수 있습니다.');
   }
   const tid = career.playerTeamId;
+  const rawCur = sd.protectedByTeam[tid] ?? [];
+  const cur = pruneUserProtectedIds(career, tid, rawCur);
   const p = career.players[playerId];
   if (!p || p.teamId !== tid || !isSecondaryDraftProtectEligible(p)) {
     throw new Error('보호명단 지정 대상 선수가 아닙니다.');
   }
 
-  const cur = sd.protectedByTeam[tid] ?? [];
   const exists = cur.includes(playerId);
   if (!exists && cur.length >= SECONDARY_DRAFT_PROTECT_LIMIT) {
     throw new Error(`보호선수는 최대 ${SECONDARY_DRAFT_PROTECT_LIMIT}명까지만 지정할 수 있습니다.`);
@@ -223,7 +248,7 @@ function executeSingleSecondaryPickInPlace(
   p.clubTenureSeasons = 1;
   p.acquiredSeason = draftSeasonForHistory;
   p.rosterTier = '1군';
-  p.gameDayActive = true;
+  p.gameDayActive = !p.injury;
   reassignNonConflictingUniformNumber(career, p, pickingTeamId);
   resetPlayerDissatisfactionOnTransferInPlace(career, p, '트레이드');
   appendPlayerTeamHistoryInPlace(
@@ -238,7 +263,7 @@ function executeSingleSecondaryPickInPlace(
     }
   );
 
-  // Remove from old club's lineup/rotation/bullpen & reconcile if a starter was drafted
+  // Remove from old club's lineup/rotation/bullpen/leadership/tradeBlock & reconcile if a starter was drafted
   const oldTeam = career.teams[fromTeamId];
   if (oldTeam) {
     const wasInLineup = oldTeam.lineupOrder.includes(p.id);
@@ -247,9 +272,16 @@ function executeSingleSecondaryPickInPlace(
     oldTeam.rotationOrder = oldTeam.rotationOrder.filter((id) => id !== p.id);
     oldTeam.bullpenOrder = oldTeam.bullpenOrder.filter((id) => id !== p.id);
     delete oldTeam.lineupPositions[p.id];
+    if (oldTeam.leadership) {
+      if (oldTeam.leadership.captainPlayerId === p.id) oldTeam.leadership.captainPlayerId = null;
+      if (oldTeam.leadership.actingCaptainPlayerId === p.id) oldTeam.leadership.actingCaptainPlayerId = null;
+    }
     if (wasInLineup) {
       reconcileTeamLineupPositionsInPlace(career, fromTeamId);
     }
+  }
+  if (career.tradeBlock?.playerIds?.includes(p.id)) {
+    career.tradeBlock.playerIds = career.tradeBlock.playerIds.filter((id) => id !== p.id);
   }
 
   // Register drafted 1군 player into destination club's roster arrays
@@ -268,16 +300,31 @@ function executeSingleSecondaryPickInPlace(
   }
 
   // Settlement of KBO transfer fee (4억 / 3억 / 2억) if user team involved
-  if (pickingTeamId === career.playerTeamId && career.finances.cashBalanceBillion !== null) {
-    career.finances.cashBalanceBillion = Number(
-      Math.max(0, career.finances.cashBalanceBillion - fee).toFixed(2)
-    );
-    career.finances.operatingExpenseBillion = Number(
-      ((career.finances.operatingExpenseBillion ?? 0) + fee).toFixed(2)
-    );
-    career.finances.seasonExpenseBillion = Number(
-      (career.finances.seasonExpenseBillion + fee).toFixed(2)
-    );
+  if (pickingTeamId === career.playerTeamId) {
+    if (career.finances.cashBalanceBillion !== null) {
+      career.finances.cashBalanceBillion = Number(
+        Math.max(0, career.finances.cashBalanceBillion - fee).toFixed(2)
+      );
+      career.finances.operatingExpenseBillion = Number(
+        ((career.finances.operatingExpenseBillion ?? 0) + fee).toFixed(2)
+      );
+      career.finances.seasonExpenseBillion = Number(
+        (career.finances.seasonExpenseBillion + fee).toFixed(2)
+      );
+      career.finances.krwCashPaidBillion = Number(
+        ((career.finances.krwCashPaidBillion ?? 0) + fee).toFixed(2)
+      );
+    } else if (fee > 0) {
+      career.finances.krwUnpaidBillion = Number(((career.finances.krwUnpaidBillion ?? 0) + fee).toFixed(2));
+      career.finances.obligations = career.finances.obligations ?? [];
+      career.finances.obligations.push({
+        id: `ob-2nd-draft-${Date.now()}-${p.id}`,
+        label: `2차 드래프트 ${round}R 양도금 (${p.name})`,
+        currency: 'KRW',
+        amount: fee,
+        paidAmount: 0,
+      });
+    }
   } else if (fromTeamId === career.playerTeamId && career.finances.cashBalanceBillion !== null) {
     career.finances.cashBalanceBillion = Number(
       (career.finances.cashBalanceBillion + fee).toFixed(2)
@@ -404,6 +451,17 @@ export function startSecondaryDraft(career: CareerSave): {
   }
   const backupSnapshot = career;
   const next = structuredClone(career);
+  // 드래프트 개시 직전: 사용자 보호명단 유령 ID 정리 + AI 9개 구단 최신 로스터(FA 신규 영입 포함) 기준 35인 보호명단 갱신
+  const myTid = next.playerTeamId;
+  next.secondaryDraft!.protectedByTeam[myTid] = pruneUserProtectedIds(
+    next,
+    myTid,
+    next.secondaryDraft!.protectedByTeam[myTid] ?? []
+  );
+  for (const tid of TEAM_IDS) {
+    if (tid === myTid) continue;
+    next.secondaryDraft!.protectedByTeam[tid] = buildRecommendedProtectionIds(next, tid);
+  }
   next.secondaryDraft!.stage = 'DRAFTING';
   next.secondaryDraft!.currentRound = 1;
   next.secondaryDraft!.currentPickIdx = 0;

@@ -293,7 +293,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
         setOverseasDraft({
           permanentId: ov.permanentId,
           name: ov.name,
-          birthDate: ov.birthDate ?? `${ov.birthYear}-01-01`,
+          birthDate: ov.birthDate ?? '',
           age: ov.age,
           role: ov.role,
           position: ov.position,
@@ -326,7 +326,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
     setOverseasDraft({
       permanentId: ov.permanentId,
       name: ov.name,
-      birthDate: ov.birthDate ?? `${ov.birthYear}-01-01`,
+      birthDate: ov.birthDate ?? '',
       age: ov.age,
       role: ov.role,
       position: ov.position,
@@ -1171,14 +1171,29 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                       <span className="font-bold text-slate-600 dark:text-slate-300">신분 구분</span>
                       <select
                         value={playerDraft.category}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const nextCategory = e.target.value as Player['category'];
+                          const wasForeign = playerDraft.category !== '국내';
+                          const isNextForeign = nextCategory !== '국내';
+                          let nextAnnual = playerDraft.annualSalary;
+                          let nextBonus = playerDraft.signingBonus;
+                          if (!wasForeign && isNextForeign) {
+                            // 억 원 -> USD 변환 (1억 ≈ $74,000)
+                            nextAnnual = Math.max(50_000, Math.round((playerDraft.annualSalary * 100_000_000) / 1350));
+                            nextBonus = Math.max(0, Math.round((playerDraft.signingBonus * 100_000_000) / 1350));
+                          } else if (wasForeign && !isNextForeign) {
+                            // USD -> 억 원 변환
+                            nextAnnual = Number(Math.max(0.3, (playerDraft.annualSalary * 1350) / 100_000_000).toFixed(2));
+                            nextBonus = Number(Math.max(0, (playerDraft.signingBonus * 1350) / 100_000_000).toFixed(2));
+                          }
                           setPlayerDraft({
                             ...playerDraft,
-                            category: e.target.value as Player['category'],
-                            militaryStatus:
-                              e.target.value !== '국내' ? '해당 없음' : playerDraft.militaryStatus,
-                          })
-                        }
+                            category: nextCategory,
+                            annualSalary: nextAnnual,
+                            signingBonus: nextBonus,
+                            militaryStatus: isNextForeign ? '해당 없음' : playerDraft.militaryStatus,
+                          });
+                        }}
                         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                       >
                         <option value="국내">국내</option>
@@ -2095,8 +2110,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                       )}
 
                       {(() => {
-                        const isUsdContract =
-                          activeCareer.players[playerDraft.id]?.contract.currency === 'USD';
+                        const isUsdContract = playerDraft.category !== '국내';
                         return (
                           <>
                             <label className="space-y-1">

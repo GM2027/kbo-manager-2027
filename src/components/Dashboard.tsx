@@ -68,6 +68,7 @@ import {
 import { computeStandings } from '../engine/stats';
 import {
   acknowledgeChampionEvent,
+  approveAndStartNextSeasonFromOffseason,
   convertDevelopmentalPlayer,
   enterNextSeasonOffseason,
   syncUpcomingSeasonDraftState,
@@ -120,7 +121,6 @@ const AmateurAndOverseasView = lazy(() => import('./AmateurAndOverseasView').the
 const LeagueLifeHubSection = lazy(() => import('./LeagueLifeHubSection').then((m) => ({ default: m.LeagueLifeHubSection })));
 const PlayerComparisonModal = lazy(() => import('./PlayerComparisonModal').then((m) => ({ default: m.PlayerComparisonModal })));
 import {
-  completeAndAdvanceOffseason8Step,
   getClubTitleCount,
   getContractExpiryAlerts,
   getOffseason8StepReadiness,
@@ -1207,20 +1207,25 @@ export const Dashboard: React.FC<DashboardProps> = ({
       );
       return;
     }
-    try {
-      setActionError(null);
-      const { nextCareer, backupSnapshot } = completeAndAdvanceOffseason8Step(
-        career,
-        'NEXT_SEASON_START'
-      );
-      applyCareerUpdate(nextCareer, backupSnapshot);
+    if (!offseasonReadiness.canApproveNextSeason) {
       setActiveTab('offseason');
       handleNotify(
-        `오프시즌 단장실 8단계 [다음 시즌 시작]으로 이동했습니다. 필수 업무 완료 후 단장 개막 승인 버튼을 눌러 ${targetOpeningSeason}시즌을 시작하세요.`,
+        `필수 오프시즌 업무(${offseasonReadiness.requiredCompletedCount}/${offseasonReadiness.requiredTotalCount})를 먼저 완료해야 ${targetOpeningSeason}시즌 개막 승인이 가능합니다.`,
         'info'
       );
+      return;
+    }
+    try {
+      setActionError(null);
+      const { nextCareer, backupSnapshot } = approveAndStartNextSeasonFromOffseason(career);
+      applyCareerUpdate(nextCareer, backupSnapshot);
+      setActiveTab('home');
+      handleNotify(
+        `${nextCareer.season} KBO 정규시즌 개막을 승인했습니다!`,
+        'success'
+      );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '오프시즌 단계 이동 오류';
+      const msg = err instanceof Error ? err.message : '다음 시즌 개막 승인 오류';
       setActionError(msg);
       handleNotify(msg, 'error');
     }
