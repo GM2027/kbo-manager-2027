@@ -244,9 +244,11 @@ import {
   negotiateCorporateSponsor,
   payUnpaidObligation,
   pickDraftCandidateForUser,
+  quoteWinterDomesticSalaryRenewal,
   refreshVirtualForeignMarket,
   releaseDevelopmentalPlayer,
   releaseForeignPlayer,
+  renewWinterDomesticSingleYearSalary,
   reorderBullpen,
   reorderStartingRotation,
   resolveMlbPosting,
@@ -8645,6 +8647,53 @@ function runAllTests() {
     assert.equal(getPlayerFaCountdownInfo(lg97, yooYc)?.seasonsUntilFa, 2);
     assert.equal(getPlayerFaCountdownInfo(lg97, limCg)?.label, 'FA까지 2년 (~2028)');
     assert.equal(getPlayerFaCountdownInfo(lg97, yooYc)?.label, 'FA까지 2년');
+  }
+
+  // =========================================================================
+  // 98. Offseason Winter Domestic 1-Year Reserve Salary Renewal (No Multi-Year Overwrite / No Duplicate Re-Sign)
+  // =========================================================================
+  {
+    const w98 = createNewCareer({ teamId: 'LG', gmName: '겨울재계약검증', seed: 98001 });
+    w98.phase = 'OFFSEASON';
+    w98.season = 2028;
+    w98.offseasonRolledOverSeason = 2028;
+
+    // Pick a strong non-FA domestic 1-year reserve player whose 2027 contract expired
+    const reserveStar = Object.values(w98.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군' && p.contract.years === 1
+    )!;
+    reserveStar.ability = 83; // Would normally trigger 3-year + signing bonus in generateAiDomesticContract!
+    reserveStar.contract.status = '만료';
+    reserveStar.contract.years = 1;
+    reserveStar.contract.yearsRemaining = 0;
+    reserveStar.contract.startSeason = 2027;
+    reserveStar.contract.endSeason = 2027;
+
+    const winterQuote = quoteWinterDomesticSalaryRenewal(w98, reserveStar);
+    assert.equal(winterQuote.years, 1, 'Winter reserve domestic renewal must be strictly 1-year, not multi-year');
+    assert.equal(winterQuote.signingBonusBillion, 0, 'Winter reserve domestic renewal must have 0 signing bonus');
+
+    const preCash98 = w98.finances.cashBalanceBillion!;
+    const afterRenew = renewWinterDomesticSingleYearSalary(w98, reserveStar.id).nextCareer;
+    const renewedP = afterRenew.players[reserveStar.id];
+    assert.equal(renewedP.contract.status, '확정');
+    assert.equal(renewedP.contract.years, 1, 'Renewed winter reserve player must remain 1-year contract');
+    assert.equal(renewedP.contract.signingBonus, 0);
+    assert.equal(renewedP.contract.endSeason, 2028);
+    assert.equal(renewedP.salaryNegotiationStatus, '협상완료');
+    assert.equal(afterRenew.finances.cashBalanceBillion, preCash98, '1-year reserve renewal must not deduct signing bonus cash');
+
+    // Duplicate re-signing for 2028 (via either renewWinterDomesticSingleYearSalary or signDomesticContractOneClick) must be blocked!
+    assert.throws(
+      () => renewWinterDomesticSingleYearSalary(afterRenew, reserveStar.id),
+      /확정/,
+      'Already-renewed 1-year domestic player must not be re-signed again for the same season'
+    );
+    assert.throws(
+      () => signDomesticContractOneClick(afterRenew, reserveStar.id),
+      /확정/,
+      'signDomesticContractOneClick in OFFSEASON must also block duplicate re-signing of already-confirmed 1-year players'
+    );
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

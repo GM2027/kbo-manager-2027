@@ -145,6 +145,7 @@ import {
   buildLeagueEnvironment,
   buildRetirementCeremony,
   computeFaQualification,
+  computePlayerSalaryDemand,
   computePlayerTradeValue,
   computeSalaryCapSummary,
   DIFFICULTY_CONFIG,
@@ -978,8 +979,117 @@ export function approveBatchContracts(
   return { nextCareer, backupSnapshot };
 }
 
+function resolveDomesticTargetSeason(career: CareerSave): number {
+  if (career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season) {
+    return career.season;
+  }
+  if (career.phase === 'OFFSEASON' || career.phase === 'POSTSEASON') {
+    return career.season + 1;
+  }
+  return career.season;
+}
+
+function resolveDomesticEffectiveEndSeason(p: Player): number {
+  const contractYrs = Math.max(1, p.contract.years ?? 1);
+  return Math.max(
+    p.contract.endSeason ?? 0,
+    typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
+      ? p.contract.startSeason + contractYrs - 1
+      : 0,
+    typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason > 0
+      ? p.signedAsFaSeason + contractYrs - 1
+      : 0
+  );
+}
+
+/**
+ * 오프시즌(겨울) 보류선수 단년 연봉 재계약 견적 산출 (1년 · 계약금 0원 · FA 다년계약과 명확히 분리)
+ */
+export function quoteWinterDomesticSalaryRenewal(
+  career: CareerSave,
+  p: Player
+): AiDomesticContractQuote {
+  const targetSeason = resolveDomesticTargetSeason(career);
+  const minSal = getKboMinSalaryBillion(targetSeason);
+  const rawDemand = p.demandedSalaryBillion ?? computePlayerSalaryDemand(p);
+  const annual = Number(Math.max(minSal, rawDemand).toFixed(2));
+  return {
+    playerId: p.id,
+    years: 1,
+    annualSalaryBillion: annual,
+    signingBonusBillion: 0,
+    totalBillion: annual,
+    optionType: '없음',
+    optionYearSalary: undefined,
+    incentiveTarget: undefined,
+    incentiveBonusBillion: 0,
+    rationale: `${targetSeason}시즌 보류선수 단년 연봉 재계약 (계약금 없음)`,
+  };
+}
+
+/**
+ * 오프시즌(겨울) 단년 연봉 재계약 대상 국내 선수 1명 재계약 체결 (이미 확정된 단년/다년 선수 중복 체결 차단)
+ */
+export function renewWinterDomesticSingleYearSalary(
+  career: CareerSave,
+  playerId: string
+): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
+  const p = career.players[playerId];
+  if (!p || p.teamId !== career.playerTeamId) {
+    throw new Error('연봉 재계약할 소속 선수를 찾을 수 없습니다.');
+  }
+  if (p.category !== '국내') {
+    throw new Error('외국인·아시아쿼터 선수는 외국인 계약 탭에서 진행하세요.');
+  }
+  if (p.rosterTier === 'FA' || p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') {
+    throw new Error(`${p.name} 선수는 현재 ${p.rosterTier} 상태라 보류선수 단년 재계약 대상이 아닙니다.`);
+  }
+  const targetSeason = resolveDomesticTargetSeason(career);
+  const effEnd = resolveDomesticEffectiveEndSeason(p);
+  if (p.contract.status === '확정' && effEnd >= targetSeason) {
+    throw new Error(`${p.name} 선수는 이미 ${effEnd}시즌까지 계약이 확정되어 있습니다.`);
+  }
+  const quote = quoteWinterDomesticSalaryRenewal(career, p);
+  return approveBatchContracts(career, [quote]);
+}
+
+/**
+ * 오프시즌(겨울) 미타결 국내 단년 연봉 재계약 대상자를 1년 단년 연봉(계약금 없음)으로 일괄 재계약합니다.
+ */
+export function autoRenewWinterPendingDomesticSalaries(
+  career: CareerSave
+): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
+  const targetSeason = resolveDomesticTargetSeason(career);
+  const pending = Object.values(career.players)
+    .filter((p) => {
+      if (
+        p.teamId !== career.playerTeamId ||
+        p.category !== '국내' ||
+        p.rosterTier === 'FA' ||
+        p.rosterTier === '은퇴' ||
+        p.rosterTier === '해외이적' ||
+        p.rosterTier === '제외후보'
+      ) {
+        return false;
+      }
+      const effEnd = resolveDomesticEffectiveEndSeason(p);
+      if (p.contract.status === '확정' && effEnd >= targetSeason) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => b.ability - a.ability);
+
+  if (pending.length === 0) {
+    throw new Error(`${targetSeason}시즌 단년 연봉 재계약이 필요한 국내 선수가 없습니다.`);
+  }
+  const quotes = pending.map((p) => quoteWinterDomesticSalaryRenewal(career, p));
+  return approveBatchContracts(career, quotes);
+}
+
 /**
  * AI가 산정한 계약 조건으로 국내 선수 1명을 원클릭 계약 체결합니다.
+ * - 오프시즌(겨울) 보류선수 단년 재계약은 자동으로 단년 연봉 재계약(계약금 없음) 경로를 사용합니다.
  */
 export function signDomesticContractOneClick(
   career: CareerSave,
@@ -992,16 +1102,23 @@ export function signDomesticContractOneClick(
   if (p.category !== '국내') {
     throw new Error('외국인·아시아쿼터 선수는 외국인 계약 탭에서 진행하세요.');
   }
+  if (career.phase === 'OFFSEASON') {
+    return renewWinterDomesticSingleYearSalary(career, playerId);
+  }
   const quote = generateAiDomesticContract(p);
   return approveBatchContracts(career, [quote]);
 }
 
 /**
  * 보유 자금 한도 내에서 미확정/만료 국내 선수를 AI 우선순위(능력치 순)로 일괄 체결합니다.
+ * - 오프시즌(겨울)에는 단년 연봉 재계약 대상자를 1년 단년 연봉으로 일괄 재계약합니다.
  */
 export function autoSignAiPendingDomesticContracts(
   career: CareerSave
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
+  if (career.phase === 'OFFSEASON') {
+    return autoRenewWinterPendingDomesticSalaries(career);
+  }
   const pending = Object.values(career.players)
     .filter(
       (p) =>

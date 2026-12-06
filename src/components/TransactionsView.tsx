@@ -33,7 +33,6 @@ import {
   KBO_WAIVER_FEE_MANWON,
 } from '../engine/waiverEngine';
 import {
-  getRecommendedDomesticContractIds,
   getRecommendedForeignCandidateId,
   getRecommendedReleaseCandidates,
 } from '../engine/recommendations';
@@ -48,10 +47,12 @@ import {
   getForeignSlotCounts,
   getMyDepartedFaPlayers,
   quoteForeignPlayerRenewal,
+  quoteWinterDomesticSalaryRenewal,
   refreshVirtualForeignMarket,
   releaseDevelopmentalPlayer,
   releaseForeignPlayer,
   renewForeignPlayerContract,
+  renewWinterDomesticSingleYearSalary,
   signDomesticContractOneClick,
   signExternalFaPlayer,
   signForeignCandidate,
@@ -696,17 +697,39 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     [career.players, career.playerTeamId]
   );
 
+  const isWinterOffseason = career.phase === 'OFFSEASON';
+  const targetSeasonForDomestic =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season
+      ? career.season
+      : career.phase === 'OFFSEASON' || career.phase === 'POSTSEASON'
+      ? career.season + 1
+      : career.season;
+  const getEffEndSeason = (p: Player) => {
+    const yrs = Math.max(1, p.contract.years ?? 1);
+    return Math.max(
+      p.contract.endSeason ?? 0,
+      typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
+        ? p.contract.startSeason + yrs - 1
+        : 0,
+      typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason > 0
+        ? p.signedAsFaSeason + yrs - 1
+        : 0
+    );
+  };
+
   const myDomestic = useMemo(() => myPlayers.filter((p) => p.category === '국내'), [myPlayers]);
   const pendingDomestic = useMemo(
-    () => myDomestic.filter((p) => p.contract.status === '미확인' || p.contract.status === '만료'),
-    [myDomestic]
+    () =>
+      myDomestic.filter((p) => {
+        const effEnd = getEffEndSeason(p);
+        if (isWinterOffseason) {
+          return !(p.contract.status === '확정' && effEnd >= targetSeasonForDomestic);
+        }
+        return p.contract.status === '미확인' || p.contract.status === '만료';
+      }),
+    [myDomestic, isWinterOffseason, targetSeasonForDomestic]
   );
   const visibleDomestic = domesticFilter === 'pending' ? pendingDomestic : myDomestic;
-
-  const recommendedDomesticIds = useMemo(
-    () => new Set(getRecommendedDomesticContractIds(career)),
-    [career]
-  );
 
   const targetDomestic = useMemo(
     () =>
@@ -740,9 +763,14 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const handleOneClickDomesticSign = (playerId: string) => {
     const target = career.players[playerId];
     if (!target) return;
-    const quote = generateAiDomesticContract(target);
+    const isWinterRenewal = career.phase === 'OFFSEASON';
+    const quote = isWinterRenewal
+      ? quoteWinterDomesticSalaryRenewal(career, target)
+      : generateAiDomesticContract(target);
     const preview = previewContractSalaryCapImpact(career, {
-      title: `${target.name} 국내 계약 승인 (${quote.years}년 총액 ${formatKrwBillionKorean(quote.totalBillion)})`,
+      title: isWinterRenewal
+        ? `${target.name} ${targetSeasonForDomestic}시즌 단년 연봉 재계약 승인 (연봉 ${formatKrwBillionKorean(quote.annualSalaryBillion)})`
+        : `${target.name} 국내 계약 승인 (${quote.years}년 총액 ${formatKrwBillionKorean(quote.totalBillion)})`,
       items: [
         {
           existingPlayerId: target.id,
@@ -757,11 +785,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     });
     setPendingContract({
       preview,
-      confirmLabel: '단장 승인 · 계약 확정',
+      confirmLabel: isWinterRenewal ? '단장 승인 · 단년 연봉 재계약 확정' : '단장 승인 · 계약 확정',
       execute: () => {
         try {
           setNotice(null);
-          const { nextCareer, backupSnapshot } = signDomesticContractOneClick(career, playerId);
+          const { nextCareer, backupSnapshot } = isWinterRenewal
+            ? renewWinterDomesticSingleYearSalary(career, playerId)
+            : signDomesticContractOneClick(career, playerId);
           onUpdateCareer(nextCareer, backupSnapshot);
           const p = nextCareer.players[playerId];
           const summaryText = formatKrwContractSummary({
@@ -773,7 +803,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           });
           setNotice({
             type: 'ok',
-            text: `${p.name} 계약 체결 완료 — ${summaryText}`,
+            text: isWinterRenewal
+              ? `${p.name} ${targetSeasonForDomestic}시즌 단년 연봉 재계약 완료 — 연봉 ${formatKrwBillionKorean(p.contract.annualSalary)}`
+              : `${p.name} 계약 체결 완료 — ${summaryText}`,
           });
         } catch (err) {
           setNotice({ type: 'err', text: err instanceof Error ? err.message : '계약 체결 오류' });
@@ -785,10 +817,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const handleAutoSignAllPending = () => {
     const sorted = [...pendingDomestic].sort((a, b) => b.ability - a.ability);
     if (sorted.length === 0) return;
+    const isWinterRenewal = career.phase === 'OFFSEASON';
     let remainingCash = cashBalance ?? Number.POSITIVE_INFINITY;
     const batchItems: Parameters<typeof previewContractSalaryCapImpact>[1]['items'] = [];
     for (const p of sorted) {
-      const q = generateAiDomesticContract(p);
+      const q = isWinterRenewal
+        ? quoteWinterDomesticSalaryRenewal(career, p)
+        : generateAiDomesticContract(p);
       if (q.signingBonusBillion <= remainingCash) {
         batchItems.push({
           existingPlayerId: p.id,
@@ -807,12 +842,16 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       return;
     }
     const preview = previewContractSalaryCapImpact(career, {
-      title: `미계약 국내 선수 ${batchItems.length}명 일괄 계약 승인`,
+      title: isWinterRenewal
+        ? `${targetSeasonForDomestic}시즌 미타결 국내 보류선수 ${batchItems.length}명 단년 연봉 일괄 재계약`
+        : `미계약 국내 선수 ${batchItems.length}명 일괄 계약 승인`,
       items: batchItems,
     });
     setPendingContract({
       preview,
-      confirmLabel: `단장 승인 · ${batchItems.length}명 일괄 확정`,
+      confirmLabel: isWinterRenewal
+        ? `단장 승인 · ${batchItems.length}명 단년 연봉 일괄 재계약`
+        : `단장 승인 · ${batchItems.length}명 일괄 확정`,
       execute: () => {
         try {
           setNotice(null);
@@ -820,7 +859,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           onUpdateCareer(nextCareer, backupSnapshot);
           setNotice({
             type: 'ok',
-            text: '보유 자금 한도 내에서 우선순위로 미계약 국내 선수 계약을 일괄 체결했습니다.',
+            text: isWinterRenewal
+              ? `${targetSeasonForDomestic}시즌 미타결 국내 보류선수 ${batchItems.length}명의 단년 연봉 재계약을 일괄 완료했습니다.`
+              : '보유 자금 한도 내에서 우선순위로 미계약 국내 선수 계약을 일괄 체결했습니다.',
           });
         } catch (err) {
           setNotice({ type: 'err', text: err instanceof Error ? err.message : '일괄 체결 오류' });
@@ -2500,13 +2541,17 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               className="px-3 py-1.5 rounded team-accent-btn disabled:opacity-40 text-xs font-bold flex items-center gap-1.5"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>보유자금 한도 내 일괄 체결</span>
+              <span>
+                {isWinterOffseason ? '미타결 단년 연봉 일괄 재계약' : '보유자금 한도 내 일괄 체결'}
+              </span>
             </button>
           </div>
 
           {visibleDomestic.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500 border border-dashed border-slate-300 dark:border-slate-700 rounded">
-              현재 미계약·만료 상태인 국내 선수가 없습니다. 상단에서 [국내 전체]를 선택해 연장 계약을 진행할 수 있습니다.
+              {isWinterOffseason
+                ? `${targetSeasonForDomestic}시즌 연봉 재계약이 필요한 국내 선수가 없습니다. 다년 연장 계약은 상단 [프랜차이즈 · 비FA 장기계약]에서 진행할 수 있습니다.`
+                : '현재 미계약·만료 상태인 국내 선수가 없습니다. 상단에서 [국내 전체]를 선택해 계약 현황을 확인할 수 있습니다.'}
             </div>
           ) : filteredDomestic.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500 border border-dashed border-slate-300 dark:border-slate-700 rounded">
@@ -2521,35 +2566,33 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     <th className="py-2 px-2">소속/포지션</th>
                     <th className="py-2 px-2 text-right">능력/잠재</th>
                     <th className="py-2 px-2">현재 상태</th>
-                    <th className="py-2 px-2">산정 계약 조건</th>
+                    <th className="py-2 px-2">
+                      {isWinterOffseason ? '단년 연봉 재계약 조건' : '산정 계약 조건'}
+                    </th>
                     <th className="py-2 px-2 text-right">총액</th>
-                    <th className="py-2 px-3 text-right">계약 체결</th>
+                    <th className="py-2 px-3 text-right">
+                      {isWinterOffseason ? '연봉 재계약' : '계약 체결'}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredDomestic.map((p) => {
-                    const quote = generateAiDomesticContract(p);
-                    const exceedsCash = cashBalance !== null && quote.totalBillion > cashBalance;
-                    const isRec = recommendedDomesticIds.has(p.id);
+                    const quote = isWinterOffseason
+                      ? quoteWinterDomesticSalaryRenewal(career, p)
+                      : generateAiDomesticContract(p);
+                    const exceedsCash =
+                      !isWinterOffseason &&
+                      cashBalance !== null &&
+                      quote.signingBonusBillion > cashBalance;
                     const contractYrs = Math.max(1, p.contract.years ?? 1);
-                    const effEndSeason = Math.max(
-                      p.contract.endSeason ?? 0,
-                      typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
-                        ? p.contract.startSeason + contractYrs - 1
-                        : 0,
-                      typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason > 0
-                        ? p.signedAsFaSeason + contractYrs - 1
-                        : 0
-                    );
-                    const targetSeasonForDomestic =
-                      career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season
-                        ? career.season
-                        : career.phase === 'OFFSEASON' || career.phase === 'POSTSEASON'
-                        ? career.season + 1
-                        : career.season;
+                    const effEndSeason = getEffEndSeason(p);
                     const isLockedMultiYear =
                       p.contract.status === '확정' &&
                       (contractYrs >= 2 || typeof p.signedAsFaSeason === 'number') &&
+                      effEndSeason >= targetSeasonForDomestic;
+                    const isAlreadyConfirmedForTarget =
+                      !isLockedMultiYear &&
+                      p.contract.status === '확정' &&
                       effEndSeason >= targetSeasonForDomestic;
                     return (
                       <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
@@ -2646,18 +2689,33 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               >
                                 FA·다년 계약중 (~{effEndSeason})
                               </span>
+                            ) : isAlreadyConfirmedForTarget ? (
+                              <span
+                                className="px-2.5 py-1 rounded text-[11px] font-bold bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap"
+                                title={`${targetSeasonForDomestic}시즌 단년 연봉 계약이 이미 확정되었습니다 (중복 계약 불가)`}
+                              >
+                                {isWinterOffseason
+                                  ? `${targetSeasonForDomestic} 재계약 완료`
+                                  : `${targetSeasonForDomestic} 단년 확정`}
+                              </span>
                             ) : (
                               <button
                                 type="button"
                                 disabled={exceedsCash}
                                 onClick={() => handleOneClickDomesticSign(p.id)}
-                                className={`px-3 py-1 rounded text-xs font-bold ${
+                                className={`px-3 py-1 rounded text-xs font-bold whitespace-nowrap ${
                                   exceedsCash
                                     ? 'border border-red-400/50 text-red-500 opacity-70 cursor-not-allowed'
+                                    : isWinterOffseason
+                                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
                                     : 'bg-orange-600 hover:bg-orange-700 text-white'
                                 }`}
                               >
-                                {exceedsCash ? '자금 부족' : '계약 체결'}
+                                {exceedsCash
+                                  ? '자금 부족'
+                                  : isWinterOffseason
+                                  ? '연봉 재계약'
+                                  : '계약 체결'}
                               </button>
                             )}
                           </div>
