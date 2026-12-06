@@ -68,6 +68,9 @@ export function getTradeBlockIneligibilityReason(career: CareerSave, p: Player):
   if (isMilitaryServing(p.militaryStatus)) {
     return `${p.name} 선수는 상무 피닉스 군 복무 중이라 트레이드 불가 대상입니다.`;
   }
+  if (p.overseasTrainingLocation) {
+    return `${p.name} 선수는 현재 ${p.overseasTrainingLocation} 해외연수 중이라 트레이드 블록에 등록할 수 없습니다.`;
+  }
   if (p.nationalTeamDuty && career.gamesPlayed <= p.nationalTeamDuty.endRound) {
     return `${p.name} 선수는 국가대표 소집 중이라 트레이드 블록에 등록할 수 없습니다.`;
   }

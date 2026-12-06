@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  ArrowLeftRight,
   Award,
   Briefcase,
   CalendarDays,
@@ -30,7 +31,12 @@ import {
   evaluateFranchiseStar,
   evaluatePlayerTradeValuationDetailed,
 } from '../engine/franchiseStarEngine';
-import { togglePlayerTradeBlocked } from '../engine/incomingTradeEngine';
+import {
+  getTradeBlockIneligibilityReason,
+  MAX_TRADE_BLOCK_PLAYERS,
+  togglePlayerOnTradeBlock,
+  togglePlayerTradeBlocked,
+} from '../engine/incomingTradeEngine';
 import { formatOverseasLeagueLabel } from '../engine/overseasProgressionEngine';
 import { getBreakoutStatusBadge } from '../engine/unexpectedStarEngine';
 import { evaluateOpeningDayRookieEligibility } from '../engine/kboAwardsEngine';
@@ -322,6 +328,62 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       : '외국인 계약 만료 예정'}
                   </span>
                 )}
+                {canEditUniformNumber && player.category === '국내' && player.rosterTier !== '육성' && (() => {
+                  const blockIds = (career.tradeBlock?.playerIds ?? []).filter((id) => {
+                    const pl = career.players[id];
+                    return Boolean(pl && pl.teamId === career.playerTeamId);
+                  });
+                  const isOnBlock = blockIds.includes(player.id);
+                  const ineligible = isOnBlock ? null : getTradeBlockIneligibilityReason(career, player);
+                  const isFull = !isOnBlock && blockIds.length >= MAX_TRADE_BLOCK_PLAYERS;
+                  const disabled = !isOnBlock && (Boolean(ineligible) || isFull);
+                  return (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => {
+                        if (!onUpdateCareer) return;
+                        try {
+                          const { nextCareer, added } = togglePlayerOnTradeBlock(career, player.id);
+                          onUpdateCareer(nextCareer);
+                          setScoutNotice({
+                            type: 'ok',
+                            text: added
+                              ? `${player.name} 선수를 트레이드 블록(${(nextCareer.tradeBlock?.playerIds ?? []).length}/${MAX_TRADE_BLOCK_PLAYERS}명)에 등록했습니다.`
+                              : `${player.name} 선수를 트레이드 블록에서 제외했습니다.`,
+                          });
+                        } catch (err) {
+                          setScoutNotice({
+                            type: 'err',
+                            text: err instanceof Error ? err.message : '트레이드 블록 설정 오류',
+                          });
+                        }
+                      }}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-flex items-center gap-1 ${
+                        isOnBlock
+                          ? 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700 cursor-pointer'
+                          : disabled
+                          ? 'border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
+                          : 'border-indigo-500/50 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-800 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 cursor-pointer'
+                      }`}
+                      title={
+                        isOnBlock
+                          ? '트레이드 블록 등록 중 — 클릭하여 제외'
+                          : ineligible ??
+                            (isFull
+                              ? `트레이드 블록 정원(${MAX_TRADE_BLOCK_PLAYERS}명) 초과`
+                              : '트레이드 블록에 바로 등록하여 타 구단 오퍼를 받습니다.')
+                      }
+                    >
+                      <ArrowLeftRight className="w-2.5 h-2.5" />
+                      <span>
+                        {isOnBlock
+                          ? '트레이드 블록 ✓'
+                          : `트레이드 블록 (${blockIds.length}/${MAX_TRADE_BLOCK_PLAYERS})`}
+                      </span>
+                    </button>
+                  );
+                })()}
                 {canEditUniformNumber && player.category === '국내' && (
                   <button
                     type="button"

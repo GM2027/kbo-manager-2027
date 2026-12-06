@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ExternalLink, GripVertical, Lock, MessageSquare, Plane, ShieldAlert, Sparkles, TrendingUp, UserMinus, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, ExternalLink, GripVertical, Lock, MessageSquare, Plane, ShieldAlert, Sparkles, TrendingUp, UserMinus, Users, X } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { getLiveCareerStats, getNationalityDisplay, getTwoWayLiveCareerStats } from '../data/playerMetadata';
 import {
@@ -57,7 +57,12 @@ import {
   getClubRosterQuotaSummary,
 } from '../engine/developmentalEngine';
 import { evaluateFranchiseStar } from '../engine/franchiseStarEngine';
-import { togglePlayerTradeBlocked } from '../engine/incomingTradeEngine';
+import {
+  getTradeBlockIneligibilityReason,
+  MAX_TRADE_BLOCK_PLAYERS,
+  togglePlayerOnTradeBlock,
+  togglePlayerTradeBlocked,
+} from '../engine/incomingTradeEngine';
 import {
   computeYoYSalaryChange,
   executeMarkedOffseasonReleases,
@@ -554,6 +559,43 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   const completedOverseas = (career.overseasTrainings ?? []).filter(
     (r) => r.teamId === teamId && r.status === '복귀완료'
   );
+
+  const tradeBlockIds = useMemo(
+    () =>
+      (career.tradeBlock?.playerIds ?? []).filter((id) => {
+        const pl = career.players[id];
+        return Boolean(
+          pl &&
+            pl.teamId === teamId &&
+            pl.rosterTier !== '은퇴' &&
+            pl.rosterTier !== '해외이적' &&
+            pl.rosterTier !== 'FA' &&
+            pl.rosterTier !== '제외후보'
+        );
+      }),
+    [career.tradeBlock?.playerIds, career.players, teamId]
+  );
+  const tradeBlockIdSet = useMemo(() => new Set(tradeBlockIds), [tradeBlockIds]);
+
+  const handleToggleTradeBlock = (playerId: string) => {
+    try {
+      setNotice(null);
+      const { nextCareer, added } = togglePlayerOnTradeBlock(career, playerId);
+      onUpdateCareer(nextCareer);
+      if (selectedPlayer?.id === playerId) {
+        setSelectedPlayer(nextCareer.players[playerId]);
+      }
+      const targetName = nextCareer.players[playerId]?.name ?? '선수';
+      const countNow = (nextCareer.tradeBlock?.playerIds ?? []).length;
+      setNotice(
+        added
+          ? `${targetName} 선수를 트레이드 블록(매물 공개 · ${countNow}/${MAX_TRADE_BLOCK_PLAYERS}명)에 등록했습니다.`
+          : `${targetName} 선수를 트레이드 블록에서 제외했습니다.`
+      );
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : '트레이드 블록 설정 오류');
+    }
+  };
 
   const handleToggleTradeLock = (playerId: string) => {
     try {
@@ -2780,6 +2822,15 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               트불
                             </span>
                           )}
+                          {tradeBlockIdSet.has(p.id) && (
+                            <span
+                              title="트레이드 블록(매물 공개) 등록 중"
+                              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/40 text-[9px] font-extrabold"
+                            >
+                              <ArrowLeftRight className="w-2.5 h-2.5" />
+                              블록
+                            </span>
+                          )}
                           <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                           <PlayerForeignFlag player={p} />
                           <PlayerCompactTag career={career} player={p} />
@@ -3012,6 +3063,38 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               1군 콜업↑
                             </button>
                           )}
+                          {p.category === '국내' && p.rosterTier !== '육성' && (() => {
+                            const isOnBlock = tradeBlockIdSet.has(p.id);
+                            const blockIneligible = isOnBlock ? null : getTradeBlockIneligibilityReason(career, p);
+                            const isBlockFull = !isOnBlock && tradeBlockIds.length >= MAX_TRADE_BLOCK_PLAYERS;
+                            const isDisabled = !isOnBlock && (Boolean(blockIneligible) || isBlockFull);
+                            return (
+                              <button
+                                type="button"
+                                disabled={isDisabled}
+                                onClick={() => handleToggleTradeBlock(p.id)}
+                                title={
+                                  isOnBlock
+                                    ? '트레이드 블록 등록 중 — 클릭하여 매물 해제'
+                                    : blockIneligible
+                                    ? blockIneligible
+                                    : isBlockFull
+                                    ? `트레이드 블록 정원(${MAX_TRADE_BLOCK_PLAYERS}명)이 가득 찼습니다.`
+                                    : `트레이드 블록에 바로 등록 (현재 ${tradeBlockIds.length}/${MAX_TRADE_BLOCK_PLAYERS}명 · 타 구단 경쟁 오퍼 수신)`
+                                }
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-flex items-center gap-0.5 whitespace-nowrap ${
+                                  isOnBlock
+                                    ? 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700 cursor-pointer'
+                                    : isDisabled
+                                    ? 'border-slate-200 dark:border-slate-800 text-slate-300 dark:text-slate-600 cursor-not-allowed'
+                                    : 'border-slate-300 dark:border-slate-700 text-slate-500 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer'
+                                }`}
+                              >
+                                <ArrowLeftRight className="w-2.5 h-2.5" />
+                                <span>{isOnBlock ? '블록✓' : '블록'}</span>
+                              </button>
+                            );
+                          })()}
                           {p.category === '국내' && (
                             <button
                               type="button"
@@ -3876,13 +3959,20 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                       const rAlert = getPlayerRetirementAlert(selectedPlayer);
                       const eAlert = getPlayerContractExpiryAlert(career, selectedPlayer);
                       const showExpiry = eAlert && eAlert.kind !== '연봉 재계약 예정';
-                      if (!rAlert && !showExpiry && !selectedPlayer.markedForOffseasonRelease && !selectedPlayer.userTradeBlocked) return null;
+                      const isOnBlockSel = tradeBlockIdSet.has(selectedPlayer.id);
+                      if (!rAlert && !showExpiry && !selectedPlayer.markedForOffseasonRelease && !selectedPlayer.userTradeBlocked && !isOnBlockSel) return null;
                       return (
                         <div className="flex flex-wrap gap-1.5 text-[10px] font-bold pt-0.5">
                           {selectedPlayer.userTradeBlocked && (
                             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/40">
                               <Lock className="w-2.5 h-2.5" />
                               트레이드 불가 설정
+                            </span>
+                          )}
+                          {isOnBlockSel && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border border-indigo-500/40">
+                              <ArrowLeftRight className="w-2.5 h-2.5" />
+                              트레이드 블록 등록중
                             </span>
                           )}
                           {showExpiry && (
@@ -3985,6 +4075,41 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   </div>
                 </div>
                 <div className="space-y-2">
+                  {selectedPlayer.teamId === teamId && selectedPlayer.category === '국내' && selectedPlayer.rosterTier !== '육성' && (() => {
+                    const isOnBlockSel = tradeBlockIdSet.has(selectedPlayer.id);
+                    const blockIneligible = isOnBlockSel ? null : getTradeBlockIneligibilityReason(career, selectedPlayer);
+                    const isBlockFull = !isOnBlockSel && tradeBlockIds.length >= MAX_TRADE_BLOCK_PLAYERS;
+                    const isDisabled = !isOnBlockSel && (Boolean(blockIneligible) || isBlockFull);
+                    return (
+                      <button
+                        type="button"
+                        disabled={isDisabled}
+                        onClick={() => handleToggleTradeBlock(selectedPlayer.id)}
+                        title={
+                          isOnBlockSel
+                            ? '클릭하여 트레이드 블록에서 제외'
+                            : blockIneligible ??
+                              (isBlockFull
+                                ? `트레이드 블록 정원(${MAX_TRADE_BLOCK_PLAYERS}명) 초과`
+                                : '트레이드 블록에 등록하여 타 구단 오퍼를 받습니다.')
+                        }
+                        className={`w-full px-2.5 py-1.5 rounded border text-xs font-bold inline-flex items-center justify-center gap-1.5 ${
+                          isOnBlockSel
+                            ? 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700 cursor-pointer'
+                            : isDisabled
+                            ? 'border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 text-slate-400 dark:text-slate-600 cursor-not-allowed'
+                            : 'border-indigo-500/50 bg-indigo-50/60 dark:bg-indigo-950/25 text-indigo-800 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 cursor-pointer'
+                        }`}
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                        <span>
+                          {isOnBlockSel
+                            ? `트레이드 블록 등록됨 (${tradeBlockIds.length}/${MAX_TRADE_BLOCK_PLAYERS} · 클릭 해제)`
+                            : `트레이드 블록에 올리기 (${tradeBlockIds.length}/${MAX_TRADE_BLOCK_PLAYERS})`}
+                        </span>
+                      </button>
+                    );
+                  })()}
                   {selectedPlayer.teamId === teamId && selectedPlayer.category === '국내' && (
                     <button
                       type="button"
