@@ -337,18 +337,21 @@ export function evaluateUnifiedRookieDraftRatings(params: {
     ability = Math.round(clamp(37 + params.tierScore * 11 + collegeBoost, 38, 50));
   }
 
+  // 현실적인 KBO 신인 포텐셜 분포: 150명 중 90+ 초특급은 0~1명, 80+ 고포텐은 전체 4~8명 수준으로 희소화
   let potential: number;
   if (params.isSuperRareElite) {
-    potential = Math.round(clamp(89 + params.jitter * 4, 89, 93));
+    potential = Math.round(clamp(88 + params.jitter * 3, 88, 91));
+  } else if (params.rankIndex <= 5) {
+    potential = Math.round(clamp(79 + params.jitter * 7, 79, 86));
   } else if (params.rankIndex <= 12) {
-    potential = Math.round(clamp(81 + params.jitter * 7, 81, 88));
+    potential = Math.round(clamp(74 + params.jitter * 7, 74, 81));
   } else if (params.rankIndex <= 35) {
-    potential = Math.round(clamp(74 + params.jitter * 8, 74, 82));
+    potential = Math.round(clamp(67 + params.jitter * 8, 67, 75));
   } else {
-    const baseGap = params.originType === '고졸' ? 20 : params.originType === '대학' ? 14 : 11;
-    potential = Math.round(clamp(ability + baseGap + params.jitter * 8, Math.max(63, ability + 8), 76));
+    const baseGap = params.originType === '고졸' ? 16 : params.originType === '대학' ? 11 : 9;
+    potential = Math.round(clamp(ability + baseGap + params.jitter * 6, Math.max(58, ability + 6), 70));
   }
-  potential = Math.max(ability + 8, Math.min(93, potential));
+  potential = Math.max(ability + 6, Math.min(91, potential));
 
   return {
     ability,

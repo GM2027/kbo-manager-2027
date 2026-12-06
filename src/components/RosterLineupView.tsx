@@ -11,7 +11,11 @@ import {
   getCoachDevelopmentalRecommendations,
   getCoachFormLineupRecommendations,
   getManagerPreGameRecommendation,
+  getOverseasTrainingQuotaStatus,
   isPlayerOnNationalTeamDuty,
+  MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON,
+  MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER,
+  MAX_OVERSEAS_TRAINING_PER_PLAYER_SEASON,
   OVERSEAS_TRAINING_PROGRAMS,
   recruitDevelopmentalCandidate,
   releaseDomesticPlayerToWaiver,
@@ -3347,6 +3351,9 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
           })()}
 
           {/* Overseas Training Program Panel (#7) */}
+          {(() => {
+            const overseasQuota = getOverseasTrainingQuotaStatus(career);
+            return (
           <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -3355,12 +3362,23 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   <span>부진·유망주 해외연수 파견 (미국 · 일본 · 호주/대만)</span>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  슬럼프에 빠진 선수나 젊은 유망주를 해외 전문 캠프에 파견해 슬럼프 해소, 피로 초기화 및 능력치·잠재력 향상을 도모합니다.
+                  구단당 시즌 최대 {MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON}명 · 선수당 시즌 {MAX_OVERSEAS_TRAINING_PER_PLAYER_SEASON}회 / 커리어 최대 {MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER}회까지 파견할 수 있습니다.
                 </p>
               </div>
-              <span className="text-xs font-mono-stats text-slate-500">
-                현재 연수중 {activeOverseas.length}명 · 수료 {completedOverseas.length}명
-              </span>
+              <div className="flex items-center gap-2 text-xs font-mono-stats">
+                <span
+                  className={`px-2 py-0.5 rounded font-bold border ${
+                    overseasQuota.clubRemainingThisSeason > 0
+                      ? 'border-sky-300 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300'
+                      : 'border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
+                  }`}
+                >
+                  {overseasQuota.seasonKey} 잔여 {overseasQuota.clubRemainingThisSeason}/{overseasQuota.clubLimitPerSeason}명
+                </span>
+                <span className="text-slate-500">
+                  연수중 {activeOverseas.length}명 · 수료 {completedOverseas.length}명
+                </span>
+              </div>
             </div>
 
             {/* 3 Overseas Programs Legend */}
@@ -3472,30 +3490,52 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         </span>
                       </td>
                       <td className="py-2 px-3 text-right">
-                        <div className="inline-flex flex-wrap justify-end gap-1">
-                          {OVERSEAS_TRAINING_PROGRAMS.map((prog) => {
-                            const shortLabel =
-                              prog.id === 'US_DRIVELINE'
-                                ? '미국(3.5억)'
-                                : prog.id === 'JP_MIYAZAKI'
-                                ? '일본(2.2억)'
-                                : '호주(1.5억)';
-                            const cantAfford =
-                              career.finances.cashBalanceBillion !== null &&
-                              career.finances.cashBalanceBillion < prog.costBillion;
+                        {(() => {
+                          const pSeasonUsed = overseasQuota.playerSeasonCounts[p.id] ?? 0;
+                          const pCareerUsed = overseasQuota.playerCareerCounts[p.id] ?? 0;
+                          const playerBlockedReason =
+                            overseasQuota.clubRemainingThisSeason <= 0
+                              ? `이번 시즌 구단 파견 한도(${MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON}명) 소진`
+                              : pSeasonUsed >= MAX_OVERSEAS_TRAINING_PER_PLAYER_SEASON
+                              ? '이번 시즌 연수 완료'
+                              : pCareerUsed >= MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER
+                              ? `통산 ${MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER}회 한도 도달`
+                              : null;
+                          if (playerBlockedReason) {
                             return (
-                              <button
-                                key={prog.id}
-                                type="button"
-                                disabled={cantAfford}
-                                onClick={() => handleDispatchOverseasTraining(p.id, prog.id)}
-                                className="px-2 py-1 rounded team-accent-outline disabled:opacity-40 text-[11px] font-semibold"
-                              >
-                                {shortLabel}
-                              </button>
+                              <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                                {playerBlockedReason}
+                              </span>
                             );
-                          })}
-                        </div>
+                          }
+                          return (
+                            <div className="inline-flex flex-wrap justify-end gap-1">
+                              {OVERSEAS_TRAINING_PROGRAMS.map((prog) => {
+                                const regionLabel =
+                                  prog.id === 'US_DRIVELINE'
+                                    ? '미국'
+                                    : prog.id === 'JP_MIYAZAKI'
+                                    ? '일본'
+                                    : '호주';
+                                const shortLabel = `${regionLabel}(${prog.costBillion}억)`;
+                                const cantAfford =
+                                  career.finances.cashBalanceBillion !== null &&
+                                  career.finances.cashBalanceBillion < prog.costBillion;
+                                return (
+                                  <button
+                                    key={prog.id}
+                                    type="button"
+                                    disabled={cantAfford}
+                                    onClick={() => handleDispatchOverseasTraining(p.id, prog.id)}
+                                    className="px-2 py-1 rounded team-accent-outline disabled:opacity-40 text-[11px] font-semibold"
+                                  >
+                                    {shortLabel}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
                       </td>
                     </tr>
                   ))}
@@ -3503,6 +3543,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
               </table>
             </div>
           </div>
+            );
+          })()}
 
           <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

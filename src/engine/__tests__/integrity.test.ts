@@ -374,8 +374,12 @@ import {
   getFinancialInvestmentRecommendations,
   getManagerPreGameRecommendation,
   getManagerRecommendedCoaches,
+  getOverseasTrainingQuotaStatus,
   getScheduledNationalTournamentsForSeason,
   isPlayerOnNationalTeamDuty,
+  MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON,
+  MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER,
+  OVERSEAS_TRAINING_PROGRAMS,
   recruitDevelopmentalCandidate,
   releaseDomesticPlayerToWaiver,
   resolveClubEventChoice,
@@ -8737,6 +8741,86 @@ function runAllTests() {
     ensureFranchiseState(kw99);
     assert.equal(kw99.players['v15-0614'].rosterTier, '제외후보', 'ensureFranchiseState must clean legacy foreign FA back to 제외후보');
     assert.equal(getMyDepartedFaPlayers(kw99).length, 0);
+  }
+
+  // =========================================================================
+  // 100. Draft High-Potential Scarcity & Overseas Training Anti-Spam Limits
+  // =========================================================================
+  {
+    // (a) Rookie draft high-potential scarcity across 10 classes
+    let totalPot80 = 0;
+    let totalPot90 = 0;
+    for (let i = 0; i < 10; i++) {
+      const cands = generate150DraftCandidates(100001 + i * 137, false, 2028 + i);
+      const p80 = cands.filter((c) => c.potential >= 80).length;
+      const p90 = cands.filter((c) => c.potential >= 90).length;
+      assert.ok(
+        p80 >= 2 && p80 <= 10,
+        `Draft class ${2028 + i} must have scarce realistic 80+ POT count (expected 2~10, got ${p80})`
+      );
+      assert.ok(
+        p90 <= 2,
+        `Draft class ${2028 + i} must have at most 2 generational 90+ POT rookies (got ${p90})`
+      );
+      totalPot80 += p80;
+      totalPot90 += p90;
+    }
+    assert.ok(totalPot80 / 10 <= 8.0, `Average 80+ POT rookies per draft must be <= 8.0 (got ${(totalPot80 / 10).toFixed(1)})`);
+    assert.ok(totalPot90 / 10 <= 1.0, `Average 90+ POT rookies per draft must be <= 1.0 (got ${(totalPot90 / 10).toFixed(1)})`);
+
+    // (b) Overseas training seasonal club cap (2/season), player seasonal cap (1/season), and career cap (2/career)
+    assert.equal(MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON, 2);
+    assert.equal(MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER, 2);
+    assert.ok(OVERSEAS_TRAINING_PROGRAMS[0].costBillion >= 5.0, 'US Driveline cost must be meaningfully priced (>= 5억)');
+
+    let otCareer = createNewCareer({ teamId: 'LG', gmName: '연수제한검증', seed: 100010 });
+    otCareer.phase = 'OFFSEASON';
+    otCareer.season = 2027;
+    otCareer.finances.cashBalanceBillion = 200;
+
+    const lg2nd = Object.values(otCareer.players).filter(
+      (p) =>
+        p.teamId === 'LG' &&
+        p.category === '국내' &&
+        p.rosterTier === '2군' &&
+        p.militaryStatus !== '복무 중' &&
+        p.militaryStatus !== '상무복무'
+    );
+    assert.ok(lg2nd.length >= 3);
+
+    // 1st player dispatch succeeds
+    otCareer = sendPlayerToOverseasTraining(otCareer, lg2nd[0].id, 'US_DRIVELINE').nextCareer;
+    assert.equal(getOverseasTrainingQuotaStatus(otCareer).clubRemainingThisSeason, 1);
+
+    // Same player CANNOT be dispatched again in the same offseason/season!
+    assert.throws(
+      () => sendPlayerToOverseasTraining(otCareer, lg2nd[0].id, 'JP_MIYAZAKI'),
+      /시즌 1회 제한/,
+      'Same player must NOT be allowed infinite offseason overseas training in the same season'
+    );
+
+    // 2nd player dispatch succeeds and exhausts the 2-player club season cap
+    otCareer = sendPlayerToOverseasTraining(otCareer, lg2nd[1].id, 'JP_MIYAZAKI').nextCareer;
+    assert.equal(getOverseasTrainingQuotaStatus(otCareer).clubRemainingThisSeason, 0);
+
+    // 3rd player dispatch in the same season MUST throw!
+    assert.throws(
+      () => sendPlayerToOverseasTraining(otCareer, lg2nd[2].id, 'AUS_WINTER'),
+      /시즌 최대 2명/,
+      'Club must NOT exceed MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON (2) in a single season'
+    );
+
+    // Next season (2029): lg2nd[0] can go a 2nd time, then hits career limit (2) in 2030!
+    otCareer.season = 2029;
+    otCareer.offseasonRolledOverSeason = 2029;
+    otCareer = sendPlayerToOverseasTraining(otCareer, lg2nd[0].id, 'AUS_WINTER').nextCareer;
+    otCareer.season = 2030;
+    otCareer.offseasonRolledOverSeason = 2030;
+    assert.throws(
+      () => sendPlayerToOverseasTraining(otCareer, lg2nd[0].id, 'AUS_WINTER'),
+      /커리어 2회/,
+      'Player must NOT exceed MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER (2) across career'
+    );
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

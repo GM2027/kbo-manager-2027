@@ -2360,6 +2360,7 @@ export interface FuturesStandingRow {
 
 export interface OverseasTrainingRecord {
   id: string;
+  season?: number;
   playerId: string;
   playerName: string;
   teamId: TeamId;

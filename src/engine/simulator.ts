@@ -3164,7 +3164,7 @@ function simulateRegularGames(
         const demandMult = teamInfo.ticketDemandMultiplier ?? 1.0;
         const rivalryMerchMult = gameRivalryProfile ? gameRivalryProfile.merchMult : 1.0;
         const baseUnits =
-          (260 + pop * 4.2) * demandMult * (isHome ? 1.4 : 0.62) * (0.85 + rng.next() * 0.3);
+          (130 + pop * 2.0) * demandMult * (isHome ? 1.32 : 0.56) * (0.85 + rng.next() * 0.3);
         const unitsSold = Math.round(
           baseUnits * marketingMult * sponsorMerchMult * starBoost * rivalryMerchMult * mktCondMult * diffRevMult
         );
@@ -3273,14 +3273,16 @@ function simulateRegularGames(
       ? myFirstTeamPlayers.reduce((s, p) => s + p.ability, 0) / myFirstTeamPlayers.length
       : 74;
   const facilityMaintCost =
-    ((inv.stadiumLevel - 1) + (inv.marketingLevel - 1) + (inv.academyLevel - 1) + (inv.medicalLevel - 1)) * 0.09;
-  const rosterPayrollFactor = Math.max(-0.15, (avgFirstAbility - 74) * 0.06);
+    ((inv.stadiumLevel - 1) + (inv.marketingLevel - 1) + (inv.academyLevel - 1) + (inv.medicalLevel - 1)) * 0.14;
+  const rosterPayrollFactor = Math.max(-0.1, (avgFirstAbility - 74) * 0.08);
   const fullSeriesOperatingCost = Math.max(
-    1.15,
-    myTeamInfo.operatingCostPerSeriesBillion * 0.92 + rosterPayrollFactor + facilityMaintCost
+    1.35,
+    myTeamInfo.operatingCostPerSeriesBillion * 1.12 + rosterPayrollFactor + facilityMaintCost
   );
   const seriesOperatingCost = Number((fullSeriesOperatingCost * seriesFraction).toFixed(3));
-  const merchCogsBillion = Number((roundedUniform * 0.52).toFixed(3));
+  const franchiseMerchInfo = computeClubFranchiseMerchandise(next, next.playerTeamId);
+  const franchiseMerchDelta = Number((franchiseMerchInfo.perSeriesBillion * 0.52 * seriesFraction).toFixed(3));
+  const merchCogsBillion = Number(((roundedUniform + franchiseMerchDelta) * 0.56).toFixed(3));
   const awayGamesCount = playerTeamGames.filter((g) => g.awayTeam === next.playerTeamId).length;
   const myAwayHost = playerTeamGames.find((g) => g.awayTeam === next.playerTeamId)?.homeTeam;
   const actualTravelKm = myAwayHost ? computeTravelDistanceKm(next.playerTeamId, myAwayHost) : 0;
@@ -3318,8 +3320,8 @@ function simulateRegularGames(
       .filter((d) => d.teamId === next.playerTeamId && d.remainingSeasons > 0)
       .reduce((s, d) => s + d.annualObligationBillion, 0);
     // 8 monthly installments across season (연봉은 월 분할 1회만 지급, 계약금은 체결 시 1회만 지급)
-    payrollCostBillion = Number(Math.max(3.0, (activePlayersAnnualKrw + coachAnnualKrw) / 8.5).toFixed(3));
-    deadMoneyInstallmentBillion = Number((annualDeadMoney / 8.5).toFixed(3));
+    payrollCostBillion = Number(Math.max(3.2, (activePlayersAnnualKrw + coachAnnualKrw) / 8.0).toFixed(3));
+    deadMoneyInstallmentBillion = Number((annualDeadMoney / 8.0).toFixed(3));
   }
 
   // #4: Degrade stadium / academy / medical / marketing facility condition over time
@@ -3345,9 +3347,7 @@ function simulateRegularGames(
     }
   }
 
-  // 프랜차이즈 스타 기념상품 매출 정산 (인기도 · 팬 수요 연동)
-  const franchiseMerchInfo = computeClubFranchiseMerchandise(next, next.playerTeamId);
-  const franchiseMerchDelta = Number((franchiseMerchInfo.perSeriesBillion * seriesFraction).toFixed(3));
+  // 프랜차이즈 스타 기념상품 매출 정산 (인기도 · 팬 수요 연동 · 상단에서 원가 포함 산출)
   const totalSeriesRevWithFranchise = Number((seriesTotalBillion + franchiseMerchDelta).toFixed(3));
   const totalSeriesExpense = Number(
     (

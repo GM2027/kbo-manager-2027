@@ -4062,36 +4062,80 @@ export interface OverseasTrainingProgramDef {
   effectSummary: string;
 }
 
+export const MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON = 2;
+export const MAX_OVERSEAS_TRAINING_PER_PLAYER_SEASON = 1;
+export const MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER = 2;
+
+export function resolveOverseasTrainingSeasonKey(career: CareerSave): number {
+  return career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+    ? career.season + 1
+    : career.season;
+}
+
+export function getOverseasTrainingQuotaStatus(career: CareerSave): {
+  seasonKey: number;
+  clubUsedThisSeason: number;
+  clubLimitPerSeason: number;
+  clubRemainingThisSeason: number;
+  playerSeasonCounts: Record<string, number>;
+  playerCareerCounts: Record<string, number>;
+} {
+  const seasonKey = resolveOverseasTrainingSeasonKey(career);
+  const playerSeasonCounts: Record<string, number> = {};
+  const playerCareerCounts: Record<string, number> = {};
+  let clubUsedThisSeason = 0;
+
+  for (const rec of career.overseasTrainings ?? []) {
+    playerCareerCounts[rec.playerId] = (playerCareerCounts[rec.playerId] ?? 0) + 1;
+    const recSeason = rec.season ?? career.season;
+    if (recSeason === seasonKey) {
+      playerSeasonCounts[rec.playerId] = (playerSeasonCounts[rec.playerId] ?? 0) + 1;
+      if (rec.teamId === career.playerTeamId) {
+        clubUsedThisSeason += 1;
+      }
+    }
+  }
+
+  return {
+    seasonKey,
+    clubUsedThisSeason,
+    clubLimitPerSeason: MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON,
+    clubRemainingThisSeason: Math.max(0, MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON - clubUsedThisSeason),
+    playerSeasonCounts,
+    playerCareerCounts,
+  };
+}
+
 export const OVERSEAS_TRAINING_PROGRAMS: OverseasTrainingProgramDef[] = [
   {
     id: 'US_DRIVELINE',
     name: '미국 드라이브라인·애리조나 특훈',
     location: '미국 애리조나',
-    costBillion: 3.5,
-    durationRounds: 12,
-    minAbilityGain: 2,
-    maxAbilityGain: 3,
-    effectSummary: '구속·타구속도 바이오메카닉 교정 · 능력치 +2~3 · 잠재력 +1 가능 · 슬럼프 완전 해소',
+    costBillion: 5.5,
+    durationRounds: 15,
+    minAbilityGain: 1,
+    maxAbilityGain: 2,
+    effectSummary: '구속·타구속도 바이오메카닉 교정 · 능력치 +1~2 · 유망주 잠재력 +1(저확률) · 슬럼프 완전 해소',
   },
   {
     id: 'JP_MIYAZAKI',
     name: '일본 미야자키 교육리그 연수',
     location: '일본 미야자키',
-    costBillion: 2.2,
-    durationRounds: 9,
+    costBillion: 3.5,
+    durationRounds: 12,
     minAbilityGain: 1,
     maxAbilityGain: 2,
-    effectSummary: '제구·컨택 정밀 클리닉 · 능력치 +1~2 · 컨디션 대폭 상승 · 피로 완전 회복',
+    effectSummary: '제구·컨택 정밀 클리닉 · 능력치 +1(유망주 최대 +2) · 컨디션 대폭 상승 · 피로 완전 회복',
   },
   {
     id: 'AUS_WINTER',
     name: '호주 ABL·대만 윈터리그 파견',
     location: '호주·대만',
-    costBillion: 1.5,
-    durationRounds: 6,
+    costBillion: 2.5,
+    durationRounds: 9,
     minAbilityGain: 1,
-    maxAbilityGain: 2,
-    effectSummary: '실전 감각 집중 회복 · 능력치 +1~2 · 슬럼프 탈출 · 빠른 6경기 복귀',
+    maxAbilityGain: 1,
+    effectSummary: '실전 감각 집중 회복 · 능력치 +1 · 슬럼프 탈출 · 빠른 9경기 복귀',
   },
 ];
 
@@ -4115,6 +4159,22 @@ export function sendPlayerToOverseasTraining(
   if (pCur.overseasTrainingLocation) {
     throw new Error(`${pCur.name} 선수는 이미 ${pCur.overseasTrainingLocation} 연수 중입니다.`);
   }
+  const quota = getOverseasTrainingQuotaStatus(career);
+  if (quota.clubRemainingThisSeason <= 0) {
+    throw new Error(
+      `${quota.seasonKey}시즌 구단 해외연수 파견 한도(시즌 최대 ${MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON}명)를 모두 사용했습니다.`
+    );
+  }
+  if ((quota.playerSeasonCounts[playerId] ?? 0) >= MAX_OVERSEAS_TRAINING_PER_PLAYER_SEASON) {
+    throw new Error(
+      `${pCur.name} 선수는 ${quota.seasonKey}시즌 해외연수를 이미 다녀왔습니다 (선수당 시즌 1회 제한).`
+    );
+  }
+  if ((quota.playerCareerCounts[playerId] ?? 0) >= MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER) {
+    throw new Error(
+      `${pCur.name} 선수는 통산 해외연수 최대 한도(커리어 ${MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER}회)에 도달했습니다.`
+    );
+  }
   if (career.finances.cashBalanceBillion !== null && career.finances.cashBalanceBillion < prog.costBillion) {
     throw new Error(
       `보유 자금(${career.finances.cashBalanceBillion.toFixed(2)}억)이 부족합니다 (필요: ${prog.costBillion}억 원).`
@@ -4137,6 +4197,7 @@ export function sendPlayerToOverseasTraining(
   const isImmediate = next.phase !== 'REGULAR_SEASON';
   const rec: OverseasTrainingRecord = {
     id: `ost-${Date.now()}-${p.id}`,
+    season: quota.seasonKey,
     playerId: p.id,
     playerName: p.name,
     teamId: next.playerTeamId,
@@ -4223,13 +4284,28 @@ export function processOverseasTrainingReturns(
 
     if (p && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적') {
       const o = ensurePlayerOotpRatingsInPlace(p);
-      const gain = rng.int(prog.minAbilityGain, prog.maxAbilityGain);
-      const rawPotGain = p.age <= 27 && rng.next() < (prog.id === 'US_DRIVELINE' ? 0.55 : 0.35) ? 1 : 0;
+      const completedTripsBefore = (next.overseasTrainings ?? []).filter(
+        (r) => r.playerId === p.id && r.id !== rec.id && r.status === '복귀완료'
+      ).length;
+      const isSecondTrip = completedTripsBefore >= 1;
+      const effectiveMaxGain = isSecondTrip
+        ? 1
+        : prog.id === 'JP_MIYAZAKI' && (p.age > 23 || p.ability >= 72)
+          ? 1
+          : prog.maxAbilityGain;
+      const gain = rng.int(prog.minAbilityGain, Math.max(prog.minAbilityGain, effectiveMaxGain));
+      // 잠재력 무한 펌핑 방지: 커리어 첫 연수 + 젊은 유망주 + 잠재력 상한 미만일 때만 저확률 +1
+      const canPotBump =
+        !isSecondTrip &&
+        ((prog.id === 'US_DRIVELINE' && p.age <= 24 && p.potential < 84) ||
+          (prog.id === 'JP_MIYAZAKI' && p.age <= 23 && p.potential < 80));
+      const potChance = prog.id === 'US_DRIVELINE' ? 0.18 : 0.1;
+      const rawPotGain = canPotBump && rng.next() < potChance ? 1 : 0;
       const prevOvr = p.ability;
       const prevPot = p.potential;
-      const nextPotTarget = Math.min(99, prevPot + rawPotGain);
+      const nextPotTarget = Math.min(95, prevPot + rawPotGain);
       const potDelta = Math.max(0, nextPotTarget - prevPot);
-      const nextOvrTarget = Math.min(99, Math.min(nextPotTarget, prevOvr + gain));
+      const nextOvrTarget = Math.min(95, Math.min(nextPotTarget, prevOvr + gain));
       const ovrDelta = Math.max(0, nextOvrTarget - prevOvr);
 
       // 프로그램 특성에 맞는 임시 훈련 집중도 반영 후 세부능력치(현재·잠재) + 레거시 지표 일괄 성장

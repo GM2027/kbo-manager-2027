@@ -329,7 +329,7 @@ export function generate150DraftCandidates(
     const rawRoll = rng.next();
     const tierScore = id <= 12 ? 0.68 + rawRoll * 0.32 : id <= 35 ? 0.35 + rawRoll * 0.45 : rawRoll * 0.68;
     const isSuperRareElite =
-      id <= 6 && elite90PotCount < 2 && (id === 1 || rng.next() < 0.28);
+      id <= 3 && elite90PotCount < 1 && rng.next() < 0.16;
     if (isSuperRareElite) elite90PotCount += 1;
     const unifiedRookie = evaluateUnifiedRookieDraftRatings({
       originType,
@@ -343,15 +343,15 @@ export function generate150DraftCandidates(
 
     const composite = potential * 0.68 + ability * 0.32;
     const scoutGrade: DraftCandidate['scoutGrade'] =
-      composite >= 74.5
+      composite >= 72.5
         ? 'S'
-        : composite >= 70.5
+        : composite >= 68
         ? 'A+'
-        : composite >= 66.5
+        : composite >= 64
         ? 'A'
-        : composite >= 62.5
+        : composite >= 60
         ? 'B+'
-        : composite >= 58
+        : composite >= 56
         ? 'B'
         : 'C';
 
