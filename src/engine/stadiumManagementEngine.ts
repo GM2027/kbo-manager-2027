@@ -1059,6 +1059,40 @@ export function recordStadiumChampionshipWonInPlace(
 }
 
 /**
+ * 스타디움 지출(유지보수 · 시설 개선 · 증축 · 신구장 착공 · 대출 상환)을 구단 보유 현금과 재정 원장에 일괄 반영합니다.
+ */
+function spendClubCashForStadiumInPlace(
+  career: CareerSave,
+  amountBillion: number,
+  options?: { allowDeficit?: boolean }
+): void {
+  if (amountBillion <= 0) return;
+  if (career.finances.cashBalanceBillion === null) {
+    if (options?.allowDeficit) return;
+    throw new Error('먼저 재정 탭에서 구단 기본 운영자금을 편성하세요. (스타디움 비용은 보유 현금에서 차감됩니다.)');
+  }
+  if (!options?.allowDeficit && career.finances.cashBalanceBillion < amountBillion) {
+    throw new Error(
+      `보유 현금이 부족합니다. (필요 ${amountBillion.toFixed(1)}억 원 / 현재 보유 현금 ${career.finances.cashBalanceBillion.toFixed(1)}억 원)`
+    );
+  }
+  career.finances.cashBalanceBillion = round2(career.finances.cashBalanceBillion - amountBillion);
+  career.finances.seasonExpenseBillion = round2(
+    (career.finances.seasonExpenseBillion ?? 0) + amountBillion
+  );
+  career.finances.operatingExpenseBillion = round2(
+    (career.finances.operatingExpenseBillion ?? 0) + amountBillion
+  );
+  career.finances.krwCashPaidBillion = round2(
+    (career.finances.krwCashPaidBillion ?? 0) + amountBillion
+  );
+  if (career.finances.cashBalanceBillion < 0) {
+    career.finances.cumulativeDeficitBillion = round2(Math.abs(career.finances.cashBalanceBillion));
+    career.finances.spendingFrozenReason = `구단 운영 적자(${career.finances.cashBalanceBillion.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한`;
+  }
+}
+
+/**
  * 시설 유지보수/업그레이드 비용 및 공사 기간 단일 계산 함수 (UI·엔진 공통 사용)
  */
 export function getFacilityActionQuote(
@@ -1107,16 +1141,8 @@ export function startStadiumFacilityAction(
 
   const { costBillion, durationDays } = getFacilityActionQuote(meta, curFac, mode);
 
-  if (next.finances.cashBalanceBillion !== null && next.finances.cashBalanceBillion < costBillion) {
-    throw new Error(
-      `보유 현금이 부족합니다. (필요 ${costBillion.toFixed(1)}억 원 / 현재 ${next.finances.cashBalanceBillion.toFixed(1)}억 원)`
-    );
-  }
-
   const dateIso = getCareerCurrentIsoDate(next);
-  if (next.finances.cashBalanceBillion !== null) {
-    next.finances.cashBalanceBillion = round2(next.finances.cashBalanceBillion - costBillion);
-  }
+  spendClubCashForStadiumInPlace(next, costBillion);
   if (mode === 'MAINTAIN') {
     ops.seasonFinance.expense.maintenanceBillion = round2(
       ops.seasonFinance.expense.maintenanceBillion + costBillion
@@ -1157,7 +1183,7 @@ export function startStadiumFacilityAction(
   return {
     nextCareer: next,
     backupSnapshot,
-    message: `${st.name} '${meta.label}' ${mode === 'MAINTAIN' ? '유지보수' : '업그레이드'}에 착수했습니다 (${costBillion.toFixed(1)}억 원 · ${durationDays}일 소요).`,
+    message: `${st.name} '${meta.label}' ${mode === 'MAINTAIN' ? '유지보수' : '업그레이드'}에 착수했습니다 (보유 현금 -${costBillion.toFixed(1)}억 원 · 잔액 ${(next.finances.cashBalanceBillion ?? 0).toFixed(1)}억 원 · ${durationDays}일 소요).`,
   };
 }
 
@@ -1228,15 +1254,6 @@ export function startStadiumExpansionProject(
   const avail = getExpansionProjectAvailability(career, career.playerTeamId, projectId);
   if (!avail.allowed) throw new Error(avail.reason);
 
-  if (
-    career.finances.cashBalanceBillion !== null &&
-    career.finances.cashBalanceBillion < meta.costBillion
-  ) {
-    throw new Error(
-      `보유 현금이 부족합니다. (필요 ${meta.costBillion.toFixed(1)}억 원 / 현재 ${career.finances.cashBalanceBillion.toFixed(1)}억 원)`
-    );
-  }
-
   const backupSnapshot = career;
   const next = structuredClone(career);
   const sys = ensureStadiumSystemInPlace(next);
@@ -1245,9 +1262,7 @@ export function startStadiumExpansionProject(
   const st = sys.stadiums[ops.currentStadiumId];
   const dateIso = getCareerCurrentIsoDate(next);
 
-  if (next.finances.cashBalanceBillion !== null) {
-    next.finances.cashBalanceBillion = round2(next.finances.cashBalanceBillion - meta.costBillion);
-  }
+  spendClubCashForStadiumInPlace(next, meta.costBillion);
   ops.seasonFinance.expense.expansionRemodelBillion = round2(
     ops.seasonFinance.expense.expansionRemodelBillion + meta.costBillion
   );
@@ -1322,7 +1337,7 @@ export function startStadiumExpansionProject(
   return {
     nextCareer: next,
     backupSnapshot,
-    message: `${st.name} '${meta.label}' 공사를 착공했습니다 (${meta.costBillion.toFixed(1)}억 원 · ${meta.durationDays}일).`,
+    message: `${st.name} '${meta.label}' 공사를 착공했습니다 (보유 현금 -${meta.costBillion.toFixed(1)}억 원 · 잔액 ${(next.finances.cashBalanceBillion ?? 0).toFixed(1)}억 원 · ${meta.durationDays}일).`,
   };
 }
 
@@ -1438,12 +1453,12 @@ export function buildDefaultFundingPlan(
   availableClubCashBillion: number
 ): NewStadiumFundingPlan {
   const grant = round2(clamp(municipalityGrantBillion, 0, totalCostBillion * 0.4));
-  const ownerInv = round2(totalCostBillion * 0.34);
-  const sponsorInv = round2(totalCostBillion * 0.11);
-  // 선수 영입 예산을 고갈시키지 않도록 구단 자체 현금 투입 상한을 가용 현금의 25% 또는 총사업비 12%로 제한
-  const maxSafeClubCash = Math.max(0, Math.min(availableClubCashBillion * 0.25, totalCostBillion * 0.12));
-  const clubCash = round2(Math.min(maxSafeClubCash, Math.max(0, totalCostBillion - grant - ownerInv - sponsorInv)));
-  const loanAmount = round2(Math.max(0, totalCostBillion - grant - ownerInv - sponsorInv - clubCash));
+  // 지자체 보조금을 제외한 신구장 건설비는 구단 보유 현금에서 우선 직접 차감하고, 부족한 잔액만 장기 대출로 조달
+  const ownerInv = 0;
+  const sponsorInv = 0;
+  const clubRequired = round2(Math.max(0, totalCostBillion - grant));
+  const clubCash = round2(Math.min(Math.max(0, availableClubCashBillion), clubRequired));
+  const loanAmount = round2(Math.max(0, clubRequired - clubCash));
   const loanYears = 15;
   const rate = 3.8;
   const r = rate / 100;
@@ -1670,14 +1685,12 @@ export function updateNewStadiumFundingPlan(
   const draft = ops.draftNewStadiumProject;
   if (!draft) throw new Error('신구장 제안서가 없습니다.');
 
-  const availCash = next.finances.cashBalanceBillion ?? 40;
-  const maxSafeClubCash = Math.max(0, Math.min(availCash * 0.35, draft.totalCostBillion * 0.2));
-  const safeClubCash = round2(clamp(clubCashBillion, 0, maxSafeClubCash));
+  const availCash = Math.max(0, next.finances.cashBalanceBillion ?? 0);
   const fp = draft.fundingPlan;
-  const remaining = Math.max(
-    0,
-    draft.totalCostBillion - fp.ownerInvestmentBillion - fp.municipalityGrantBillion - fp.sponsorInvestmentBillion - safeClubCash
-  );
+  const clubRequired = round2(Math.max(0, draft.totalCostBillion - fp.municipalityGrantBillion));
+  const maxClubCashAllowed = round2(Math.min(availCash, clubRequired));
+  const safeClubCash = round2(clamp(clubCashBillion, 0, maxClubCashAllowed));
+  const remaining = round2(Math.max(0, clubRequired - safeClubCash));
   const yrs = Math.round(clamp(loanYears, 8, 25));
   const rate = 3.8;
   const r = rate / 100;
@@ -1688,8 +1701,10 @@ export function updateNewStadiumFundingPlan(
 
   draft.fundingPlan = {
     ...fp,
+    ownerInvestmentBillion: 0,
+    sponsorInvestmentBillion: 0,
     clubCashBillion: safeClubCash,
-    loanAmountBillion: round2(remaining),
+    loanAmountBillion: remaining,
     loanYears: yrs,
     loanInterestRatePct: rate,
     annualLoanPaymentBillion: annualLoan,
@@ -1719,17 +1734,13 @@ export function confirmAndStartNewStadiumConstruction(
     throw new Error('이미 신구장 공사가 진행 중입니다.');
   }
 
-  const clubCashNeed = draft.fundingPlan.clubCashBillion;
-  if (next.finances.cashBalanceBillion !== null && next.finances.cashBalanceBillion < clubCashNeed) {
-    throw new Error(
-      `구단 자체 부담 현금이 부족합니다. (필요 ${clubCashNeed.toFixed(1)}억 원 / 현재 ${next.finances.cashBalanceBillion.toFixed(1)}억 원)`
-    );
+  if (next.finances.cashBalanceBillion === null) {
+    throw new Error('먼저 재정 탭에서 구단 기본 운영자금을 편성하세요. (신구장 건설 자금은 보유 현금에서 차감됩니다.)');
   }
 
+  const clubCashNeed = draft.fundingPlan.clubCashBillion;
   const dateIso = getCareerCurrentIsoDate(next);
-  if (next.finances.cashBalanceBillion !== null && clubCashNeed > 0) {
-    next.finances.cashBalanceBillion = round2(next.finances.cashBalanceBillion - clubCashNeed);
-  }
+  spendClubCashForStadiumInPlace(next, clubCashNeed);
   ops.seasonFinance.expense.newStadiumBuildBillion = round2(
     ops.seasonFinance.expense.newStadiumBuildBillion + clubCashNeed
   );
@@ -1771,7 +1782,7 @@ export function confirmAndStartNewStadiumConstruction(
     date: dateIso,
     category: '구단사건',
     headline: `[신구장 착공] ${KBO_TEAMS[tid].name}, '${activeProject.spec.stadiumName}' 역사적 첫 삽!`,
-    body: `${KBO_TEAMS[tid].name}가 총사업비 ${activeProject.totalCostBillion}억 원 규모의 ${activeProject.spec.stadiumType} 신구장 '${activeProject.spec.stadiumName}'(${activeProject.spec.maxCapacity.toLocaleString()}석) 착공식을 개최했습니다. (구단주 ${activeProject.fundingPlan.ownerInvestmentBillion}억 · 지자체 ${activeProject.fundingPlan.municipalityGrantBillion}억 · 스폰서 ${activeProject.fundingPlan.sponsorInvestmentBillion}억 · 구단 ${clubCashNeed}억 · 대출 ${activeProject.fundingPlan.loanAmountBillion}억 / 완공 예정 ${activeProject.expectedCompletionDate})`,
+    body: `${KBO_TEAMS[tid].name}가 총사업비 ${activeProject.totalCostBillion}억 원 규모의 ${activeProject.spec.stadiumType} 신구장 '${activeProject.spec.stadiumName}'(${activeProject.spec.maxCapacity.toLocaleString()}석) 착공식을 개최했습니다. (지자체 보조금 ${activeProject.fundingPlan.municipalityGrantBillion}억 · 구단 보유 현금 -${clubCashNeed}억 · 장기 대출 ${activeProject.fundingPlan.loanAmountBillion}억 / 완공 예정 ${activeProject.expectedCompletionDate})`,
     teamId: tid,
     isHighlight: true,
   });
@@ -1780,7 +1791,7 @@ export function confirmAndStartNewStadiumConstruction(
   return {
     nextCareer: next,
     backupSnapshot,
-    message: `'${activeProject.spec.stadiumName}' 신구장이 정식 착공되었습니다! 완공 예정일: ${activeProject.expectedCompletionDate}`,
+    message: `'${activeProject.spec.stadiumName}' 신구장이 정식 착공되었습니다! (보유 현금 -${clubCashNeed.toFixed(1)}억 원 · 잔액 ${(next.finances.cashBalanceBillion ?? 0).toFixed(1)}억 원 · 완공 예정일: ${activeProject.expectedCompletionDate})`,
   };
 }
 
@@ -2379,8 +2390,8 @@ export function processStadiumOffseasonRolloverInPlace(
       ops.seasonFinance.expense.loanRepaymentBillion = round2(
         ops.seasonFinance.expense.loanRepaymentBillion + totalLoanPay
       );
-      if (tid === career.playerTeamId && career.finances.cashBalanceBillion !== null) {
-        career.finances.cashBalanceBillion = round2(career.finances.cashBalanceBillion - totalLoanPay);
+      if (tid === career.playerTeamId) {
+        spendClubCashForStadiumInPlace(career, totalLoanPay, { allowDeficit: true });
       }
     }
 

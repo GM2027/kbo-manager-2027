@@ -395,6 +395,16 @@ import {
   remodelHomeStadiumFence,
 } from '../stadiumCustomEngine';
 import {
+  confirmAndStartNewStadiumConstruction,
+  processStadiumOffseasonRolloverInPlace,
+  requestNewStadiumMunicipalReview,
+  requestNewStadiumOwnerApproval,
+  saveNewStadiumDraft,
+  startStadiumExpansionProject,
+  startStadiumFacilityAction,
+  updateNewStadiumFundingPlan,
+} from '../stadiumManagementEngine';
+import {
   applyPlayerEditToCareer,
   diffClubFinancesDraft,
   playerToEditorDraft,
@@ -8029,6 +8039,117 @@ function runAllTests() {
     assert.ok(
       !nextSeasonRotCareer.teams['LG'].rotationOrder.includes(lgCloser.id),
       'Offseason rotation refill must NOT shove a high-OVR CL into rotationOrder when natural SPs exist'
+    );
+  }
+
+  // (#92) All stadium spending (maintenance, upgrades, expansion, new stadium, loan repayment) must deduct from cashBalanceBillion and sync finance ledger
+  {
+    let sc = createNewCareer({ teamId: '두산', gmName: '구장현금검증', seed: 92001 });
+
+    // 1) Uninitialized cashBalanceBillion === null must block free stadium spending
+    const nullCashCareer = structuredClone(sc);
+    nullCashCareer.finances.cashBalanceBillion = null;
+    assert.throws(
+      () => startStadiumFacilityAction(nullCashCareer, 'seating', 'UPGRADE'),
+      /운영자금을 편성/,
+      'Stadium upgrade must require initialized cashBalanceBillion'
+    );
+    assert.throws(
+      () => startStadiumExpansionProject(nullCashCareer, 'scoreboard_replace'),
+      /운영자금을 편성/,
+      'Stadium expansion must require initialized cashBalanceBillion'
+    );
+
+    // 2) Maintenance, upgrade, and expansion deduct directly from cashBalanceBillion and update seasonExpenseBillion
+    sc.finances.cashBalanceBillion = 500;
+    sc.finances.seasonExpenseBillion = 0;
+    sc.finances.operatingExpenseBillion = 0;
+    sc.finances.krwCashPaidBillion = 0;
+    const opsInit = sc.stadiumSystem!.teamOps['두산'];
+    const stInit = sc.stadiumSystem!.stadiums[opsInit.currentStadiumId];
+    stInit.facilities.seating.condition = 70;
+    stInit.facilities.scoreboard.grade = 70;
+
+    const afterMaint = startStadiumFacilityAction(sc, 'seating', 'MAINTAIN').nextCareer;
+    const maintSpent = Number((500 - afterMaint.finances.cashBalanceBillion!).toFixed(2));
+    assert.ok(maintSpent > 0, 'Facility maintenance must deduct from cashBalanceBillion');
+    assert.equal(afterMaint.finances.seasonExpenseBillion, maintSpent, 'Maintenance must sync seasonExpenseBillion');
+    assert.equal(afterMaint.finances.krwCashPaidBillion, maintSpent, 'Maintenance must sync krwCashPaidBillion');
+
+    const cashBeforeUpg = afterMaint.finances.cashBalanceBillion!;
+    const afterUpg = startStadiumFacilityAction(afterMaint, 'scoreboard', 'UPGRADE').nextCareer;
+    const upgSpent = Number((cashBeforeUpg - afterUpg.finances.cashBalanceBillion!).toFixed(2));
+    assert.ok(upgSpent > 0, 'Facility upgrade must deduct from cashBalanceBillion');
+    assert.equal(
+      afterUpg.finances.seasonExpenseBillion,
+      Number((maintSpent + upgSpent).toFixed(2)),
+      'Upgrade must accumulate into seasonExpenseBillion'
+    );
+
+    const cashBeforeExp = afterUpg.finances.cashBalanceBillion!;
+    const afterExp = startStadiumExpansionProject(afterUpg, 'facade_remodel').nextCareer;
+    const expSpent = Number((cashBeforeExp - afterExp.finances.cashBalanceBillion!).toFixed(2));
+    assert.ok(expSpent > 0, 'Stadium expansion must deduct from cashBalanceBillion');
+    assert.equal(
+      afterExp.finances.seasonExpenseBillion,
+      Number((maintSpent + upgSpent + expSpent).toFixed(2)),
+      'Expansion must accumulate into seasonExpenseBillion'
+    );
+
+    // 3) New stadium construction: with abundant cash, 100% of (totalCost - grant) comes directly from cashBalanceBillion (0 free owner/sponsor subsidy, 0 loan)
+    let nsCareer = createNewCareer({ teamId: '두산', gmName: '신구장현금', seed: 92002 });
+    nsCareer.finances.cashBalanceBillion = 500;
+    nsCareer.finances.seasonExpenseBillion = 0;
+    nsCareer.teams['두산'].popularity = 95;
+    nsCareer = saveNewStadiumDraft(nsCareer, { stadiumName: '잠실 현금 파크', maxCapacity: 24000, stadiumType: '개방형' }, 'OWNER_APPROVAL').nextCareer;
+    const ownRes = requestNewStadiumOwnerApproval(nsCareer);
+    assert.equal(ownRes.approved, true, 'Owner approval must pass for aging Jamsil with strong cash & popularity');
+    nsCareer = ownRes.nextCareer;
+    nsCareer = requestNewStadiumMunicipalReview(nsCareer).nextCareer;
+    const draftAfterMuni = nsCareer.stadiumSystem!.teamOps['두산'].draftNewStadiumProject!;
+    assert.equal(draftAfterMuni.fundingPlan.ownerInvestmentBillion, 0, 'No free ownerInvestment subsidy');
+    assert.equal(draftAfterMuni.fundingPlan.sponsorInvestmentBillion, 0, 'No free sponsorInvestment subsidy');
+    const expectedCashNeed = Number(
+      (draftAfterMuni.totalCostBillion - draftAfterMuni.fundingPlan.municipalityGrantBillion).toFixed(2)
+    );
+    assert.equal(
+      draftAfterMuni.fundingPlan.clubCashBillion,
+      expectedCashNeed,
+      'With sufficient cash, full club-share of new stadium cost must come from cashBalanceBillion'
+    );
+    assert.equal(draftAfterMuni.fundingPlan.loanAmountBillion, 0, 'Loan must be 0 when cash covers full cost');
+    nsCareer = updateNewStadiumFundingPlan(nsCareer, expectedCashNeed, 15).nextCareer;
+    const startedNs = confirmAndStartNewStadiumConstruction(nsCareer).nextCareer;
+    assert.equal(
+      startedNs.finances.cashBalanceBillion,
+      Number((500 - expectedCashNeed).toFixed(2)),
+      'New stadium groundbreaking must deduct full clubCashBillion from cashBalanceBillion'
+    );
+    assert.equal(
+      startedNs.finances.seasonExpenseBillion,
+      expectedCashNeed,
+      'New stadium cash spend must be recorded in seasonExpenseBillion'
+    );
+
+    // 4) Partial cash new stadium: uses available cash + remaining loan repaid from cashBalanceBillion on season rollover
+    let loanNs = createNewCareer({ teamId: '두산', gmName: '신구장대출', seed: 92003 });
+    loanNs.finances.cashBalanceBillion = 40;
+    loanNs.finances.seasonExpenseBillion = 0;
+    loanNs.teams['두산'].popularity = 95;
+    loanNs = saveNewStadiumDraft(loanNs, { stadiumName: '잠실 대출 파크', maxCapacity: 24000, stadiumType: '개방형' }, 'OWNER_APPROVAL').nextCareer;
+    loanNs = requestNewStadiumOwnerApproval(loanNs).nextCareer;
+    loanNs = requestNewStadiumMunicipalReview(loanNs).nextCareer;
+    loanNs = updateNewStadiumFundingPlan(loanNs, 30, 15).nextCareer;
+    loanNs = confirmAndStartNewStadiumConstruction(loanNs).nextCareer;
+    assert.equal(loanNs.finances.cashBalanceBillion, 10, 'Partial cash (30억) must be deducted immediately (40 -> 10)');
+    const loanBeforeRoll = loanNs.stadiumSystem!.teamOps['두산'].loans[0];
+    assert.ok(loanBeforeRoll && loanBeforeRoll.annualPaymentBillion > 0, 'Remaining balance must create loan');
+    const annualPay = loanBeforeRoll.annualPaymentBillion;
+    processStadiumOffseasonRolloverInPlace(loanNs, 2027, 2028);
+    assert.equal(
+      loanNs.finances.cashBalanceBillion,
+      Number((10 - annualPay).toFixed(2)),
+      'Annual stadium loan repayment must deduct from cashBalanceBillion'
     );
   }
 

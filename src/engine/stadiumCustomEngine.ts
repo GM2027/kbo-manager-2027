@@ -134,10 +134,10 @@ export function remodelHomeStadiumFence(
   if (cur.fenceProfile === profile) {
     throw new Error(`이미 '${preset.profile}' 규격으로 운영 중인 구장입니다.`);
   }
-  if (
-    career.finances.cashBalanceBillion !== null &&
-    career.finances.cashBalanceBillion < preset.costBillion
-  ) {
+  if (career.finances.cashBalanceBillion === null) {
+    throw new Error('먼저 재정 탭에서 구단 기본 운영자금을 편성하세요. (구장 리모델링 비용은 보유 현금에서 차감됩니다.)');
+  }
+  if (career.finances.cashBalanceBillion < preset.costBillion) {
     throw new Error(
       `보유 현금이 부족합니다. (필요 ${preset.costBillion}억 원 / 현재 ${career.finances.cashBalanceBillion.toFixed(1)}억 원)`
     );
@@ -147,13 +147,17 @@ export function remodelHomeStadiumFence(
   const next = structuredClone(career);
   const dateStr = getCareerCurrentIsoDate(next);
 
-  if (next.finances.cashBalanceBillion !== null) {
-    next.finances.cashBalanceBillion = Number(
-      (next.finances.cashBalanceBillion - preset.costBillion).toFixed(2)
-    );
-  }
+  next.finances.cashBalanceBillion = Number(
+    ((next.finances.cashBalanceBillion ?? 0) - preset.costBillion).toFixed(2)
+  );
   next.finances.operatingExpenseBillion = Number(
     ((next.finances.operatingExpenseBillion ?? 0) + preset.costBillion).toFixed(2)
+  );
+  next.finances.seasonExpenseBillion = Number(
+    ((next.finances.seasonExpenseBillion ?? 0) + preset.costBillion).toFixed(2)
+  );
+  next.finances.krwCashPaidBillion = Number(
+    ((next.finances.krwCashPaidBillion ?? 0) + preset.costBillion).toFixed(2)
   );
 
   if (!next.customStadiums) next.customStadiums = {};
@@ -236,10 +240,10 @@ export function buildNewDomeStadium(
   if (cur.isDome) {
     throw new Error(`${cur.stadiumName}은(는) 이미 돔구장입니다.`);
   }
-  if (
-    career.finances.cashBalanceBillion !== null &&
-    career.finances.cashBalanceBillion < DOME_STADIUM_BUILD_COST_BILLION
-  ) {
+  if (career.finances.cashBalanceBillion === null) {
+    throw new Error('먼저 재정 탭에서 구단 기본 운영자금을 편성하세요. (돔구장 신축 비용은 보유 현금에서 차감됩니다.)');
+  }
+  if (career.finances.cashBalanceBillion < DOME_STADIUM_BUILD_COST_BILLION) {
     throw new Error(
       `돔구장 신축 자금이 부족합니다. (필요 ${DOME_STADIUM_BUILD_COST_BILLION}억 원 / 현재 ${career.finances.cashBalanceBillion.toFixed(1)}억 원)`
     );
@@ -257,13 +261,17 @@ export function buildNewDomeStadium(
   const finalName = customStadiumName?.trim() ? customStadiumName.trim() : defaultDomeName;
   const newCapacity = Math.max(25500, Math.min(34000, cur.capacity + 5500));
 
-  if (next.finances.cashBalanceBillion !== null) {
-    next.finances.cashBalanceBillion = Number(
-      (next.finances.cashBalanceBillion - DOME_STADIUM_BUILD_COST_BILLION).toFixed(2)
-    );
-  }
+  next.finances.cashBalanceBillion = Number(
+    ((next.finances.cashBalanceBillion ?? 0) - DOME_STADIUM_BUILD_COST_BILLION).toFixed(2)
+  );
   next.finances.operatingExpenseBillion = Number(
     ((next.finances.operatingExpenseBillion ?? 0) + DOME_STADIUM_BUILD_COST_BILLION).toFixed(2)
+  );
+  next.finances.seasonExpenseBillion = Number(
+    ((next.finances.seasonExpenseBillion ?? 0) + DOME_STADIUM_BUILD_COST_BILLION).toFixed(2)
+  );
+  next.finances.krwCashPaidBillion = Number(
+    ((next.finances.krwCashPaidBillion ?? 0) + DOME_STADIUM_BUILD_COST_BILLION).toFixed(2)
   );
 
   // 시설 레벨 +1 (최대 5) & 홈구장 컨디션 100% + 구단 인기도 상승

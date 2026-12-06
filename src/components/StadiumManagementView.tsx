@@ -312,15 +312,12 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
 
   const maxSliderCash = useMemo(() => {
     if (!draftNewProj) return 0;
-    return Number(
-      Math.max(
-        0,
-        Math.min(
-          Math.max(0, career.finances.cashBalanceBillion ?? 40) * 0.35,
-          draftNewProj.totalCostBillion * 0.2
-        )
-      ).toFixed(2)
+    const availCash = Math.max(0, career.finances.cashBalanceBillion ?? 0);
+    const clubRequired = Math.max(
+      0,
+      draftNewProj.totalCostBillion - draftNewProj.fundingPlan.municipalityGrantBillion
     );
+    return Number(Math.min(availCash, clubRequired).toFixed(2));
   }, [draftNewProj, career.finances.cashBalanceBillion]);
 
   const effectiveClubCashInput = Math.min(clubCashInput, maxSliderCash);
@@ -532,7 +529,23 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 shrink-0">
+            <div className="rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 px-3 py-2 text-center">
+              <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">보유 현금</div>
+              <div
+                className={`text-base font-black font-mono-stats ${
+                  career.finances.cashBalanceBillion === null
+                    ? 'text-slate-500'
+                    : career.finances.cashBalanceBillion < 0
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {career.finances.cashBalanceBillion !== null
+                  ? fmtB(career.finances.cashBalanceBillion)
+                  : '미편성'}
+              </div>
+            </div>
             <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 px-3 py-2 text-center">
               <div className="text-[10px] font-bold text-slate-500">시설 등급</div>
               <div className="text-base font-black font-mono-stats text-slate-900 dark:text-white">
@@ -1388,23 +1401,36 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 pt-1">
-                    <button
-                      type="button"
-                      disabled={inProgress || fac.condition >= 96}
-                      onClick={() => handleFacilityAction(meta.key, 'MAINTAIN')}
-                      className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 cursor-pointer"
-                    >
-                      유지보수 ({maintCost}억 · {maintQuote.durationDays}일)
-                    </button>
-                    <button
-                      type="button"
-                      disabled={inProgress || fac.grade >= 98}
-                      onClick={() => handleFacilityAction(meta.key, 'UPGRADE')}
-                      className="px-2 py-1.5 rounded-lg text-white text-[11px] font-bold disabled:opacity-45 cursor-pointer"
-                      style={{ backgroundColor: playerTeam.primaryColor }}
-                    >
-                      개선 +7 ({upgradeCost}억 · {upgradeQuote.durationDays}일)
-                    </button>
+                    {(() => {
+                      const cash = career.finances.cashBalanceBillion;
+                      const maintShort = cash === null || cash < maintQuote.costBillion;
+                      const upgradeShort = cash === null || cash < upgradeQuote.costBillion;
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            disabled={inProgress || fac.condition >= 96 || maintShort}
+                            onClick={() => handleFacilityAction(meta.key, 'MAINTAIN')}
+                            className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 cursor-pointer"
+                          >
+                            {maintShort
+                              ? `현금 부족 (${maintCost}억)`
+                              : `유지보수 (${maintCost}억 · ${maintQuote.durationDays}일)`}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={inProgress || fac.grade >= 98 || upgradeShort}
+                            onClick={() => handleFacilityAction(meta.key, 'UPGRADE')}
+                            className="px-2 py-1.5 rounded-lg text-white text-[11px] font-bold disabled:opacity-45 cursor-pointer"
+                            style={{ backgroundColor: playerTeam.primaryColor }}
+                          >
+                            {upgradeShort
+                              ? `현금 부족 (${upgradeCost}억)`
+                              : `개선 +7 (${upgradeCost}억 · ${upgradeQuote.durationDays}일)`}
+                          </button>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               );
@@ -1429,7 +1455,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
               </span>
             </div>
             <span className="font-mono-stats font-bold text-emerald-600 dark:text-emerald-400">
-              가용 현금: {career.finances.cashBalanceBillion !== null ? fmtB(career.finances.cashBalanceBillion) : '무제한(마스터)'}
+              보유 현금: {career.finances.cashBalanceBillion !== null ? fmtB(career.finances.cashBalanceBillion) : '미편성 (재정 탭에서 편성 필요)'}
             </span>
           </div>
 
@@ -1527,15 +1553,23 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={!avail.allowed}
-                    onClick={() => handleStartExpansion(proj.id)}
-                    className="w-full py-2 rounded-lg text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
-                    style={{ backgroundColor: playerTeam.primaryColor }}
-                  >
-                    {proj.label} 착공 ({fmtB(proj.costBillion)})
-                  </button>
+                  {(() => {
+                    const cash = career.finances.cashBalanceBillion;
+                    const cashShort = cash === null || cash < proj.costBillion;
+                    return (
+                      <button
+                        type="button"
+                        disabled={!avail.allowed || cashShort}
+                        onClick={() => handleStartExpansion(proj.id)}
+                        className="w-full py-2 rounded-lg text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                        style={{ backgroundColor: playerTeam.primaryColor }}
+                      >
+                        {cashShort
+                          ? `보유 현금 부족 (${fmtB(proj.costBillion)} 필요)`
+                          : `${proj.label} 착공 (보유 현금 -${fmtB(proj.costBillion)})`}
+                      </button>
+                    );
+                  })()}
                 </div>
               );
             })}
@@ -2053,61 +2087,75 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
 
                   {/* 7. Funding Plan */}
                   <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3 space-y-2 text-xs">
-                    <div className="font-bold">7단계. 5원천 자금 조달 계획 (선수 영입 예산 보호)</div>
+                    <div className="font-bold">7단계. 자금 조달 계획 (보유 현금 직접 차감 + 부족분 장기 대출)</div>
                     {draftNewProj && (
                       <div className="space-y-1 text-[11px] font-mono-stats">
                         <div className="flex justify-between">
-                          <span className="text-slate-500">구단주 출자</span>
-                          <span className="font-bold">{fmtB(draftNewProj.fundingPlan.ownerInvestmentBillion)}</span>
+                          <span className="text-slate-500">총 신구장 사업비</span>
+                          <span className="font-bold">{fmtB(draftNewProj.totalCostBillion)}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-500">지자체 보조금</span>
-                          <span className="font-bold">{fmtB(draftNewProj.fundingPlan.municipalityGrantBillion)}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">스폰서 투자</span>
-                          <span className="font-bold">{fmtB(draftNewProj.fundingPlan.sponsorInvestmentBillion)}</span>
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                            -{fmtB(draftNewProj.fundingPlan.municipalityGrantBillion)}
+                          </span>
                         </div>
                         {(() => {
                           const effectiveCash = effectiveClubCashInput;
-                          const liveLoanAmt = Number(
+                          const clubRequired = Number(
                             Math.max(
                               0,
                               draftNewProj.totalCostBillion -
-                                draftNewProj.fundingPlan.ownerInvestmentBillion -
-                                draftNewProj.fundingPlan.municipalityGrantBillion -
-                                draftNewProj.fundingPlan.sponsorInvestmentBillion -
-                                effectiveCash
+                                draftNewProj.fundingPlan.municipalityGrantBillion
                             ).toFixed(2)
                           );
+                          const liveLoanAmt = Number(
+                            Math.max(0, clubRequired - effectiveCash).toFixed(2)
+                          );
+                          const rate = 0.038;
+                          const yrs = Math.max(1, loanYearsInput);
                           const liveAnnualLoan =
                             liveLoanAmt > 0
                               ? Number(
                                   (
-                                    (liveLoanAmt * (1 + (3.8 / 100) * (loanYearsInput * 0.52))) /
-                                    Math.max(1, loanYearsInput)
+                                    (liveLoanAmt * rate * Math.pow(1 + rate, yrs)) /
+                                    (Math.pow(1 + rate, yrs) - 1)
                                   ).toFixed(2)
                                 )
                               : 0;
                           return (
                             <>
-                              <div className="flex justify-between items-center pt-1">
+                              <div className="flex justify-between">
+                                <span className="text-slate-500">구단 부담 필요액</span>
+                                <span className="font-bold">{fmtB(clubRequired)}</span>
+                              </div>
+                              <div className="flex justify-between items-center pt-1 gap-2">
                                 <span className="text-slate-500">
-                                  구단 자체 현금 ({effectiveCash}억 / 한도 {maxSliderCash}억)
+                                  보유 현금 차감 ({fmtB(effectiveCash)} / 최대 {fmtB(maxSliderCash)})
                                 </span>
-                                <input
-                                  type="range"
-                                  min={0}
-                                  max={maxSliderCash}
-                                  step={1}
-                                  value={effectiveCash}
-                                  disabled={maxSliderCash === 0}
-                                  onChange={(e) => setClubCashInput(Number(e.target.value))}
-                                  className="w-28 accent-sky-600"
-                                />
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="range"
+                                    min={0}
+                                    max={maxSliderCash}
+                                    step={0.5}
+                                    value={effectiveCash}
+                                    disabled={maxSliderCash === 0}
+                                    onChange={(e) => setClubCashInput(Number(e.target.value))}
+                                    className="w-24 accent-sky-600"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={maxSliderCash === 0}
+                                    onClick={() => setClubCashInput(maxSliderCash)}
+                                    className="px-1.5 py-0.5 rounded border border-sky-400/60 text-[10px] font-bold text-sky-700 dark:text-sky-300 hover:bg-sky-500/10 disabled:opacity-40 cursor-pointer"
+                                  >
+                                    최대
+                                  </button>
+                                </div>
                               </div>
                               <div className="flex justify-between items-center">
-                                <span className="text-slate-500">장기 대출 ({loanYearsInput}년)</span>
+                                <span className="text-slate-500">부족분 장기 대출 ({loanYearsInput}년 · 연 3.8%)</span>
                                 <input
                                   type="range"
                                   min={8}
@@ -2119,7 +2167,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                                 />
                               </div>
                               <div className="flex justify-between text-rose-600 dark:text-rose-400">
-                                <span>예상 대출금 / 연 상환금</span>
+                                <span>예상 대출금 / 연 상환금 (매년 보유 현금 차감)</span>
                                 <span className="font-bold">
                                   {fmtB(liveLoanAmt)} / 연 {fmtB(liveAnnualLoan)}
                                 </span>
