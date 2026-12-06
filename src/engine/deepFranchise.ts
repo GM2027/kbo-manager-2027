@@ -1,5 +1,6 @@
 import { isMilitaryServing } from './militaryEngine';
 import { transferPlayerClubFinancesInPlace } from './clubFinancesEngine';
+import { reconcileSecondaryDraftOnTeamChangeInPlace } from './secondaryDraftEngine';
 import { buildCoachSubRatings } from '../data/coachesData';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { REAL_KBO_BATTER_PROFILES, REAL_KBO_PITCHER_PROFILES } from '../data/kboRealMetrics';
@@ -3279,6 +3280,7 @@ export function acceptGmJobOffer(
 
   const oldTeam = next.playerTeamId;
   transferPlayerClubFinancesInPlace(next, oldTeam, offer.teamId, offer.budgetBillion);
+  reconcileSecondaryDraftOnTeamChangeInPlace(next);
   next.label = `${KBO_TEAMS[offer.teamId].name} ${next.season} · 이직 커리어`;
   next.ownerEval = {
     season: next.season,

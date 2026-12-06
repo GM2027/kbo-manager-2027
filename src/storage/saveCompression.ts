@@ -201,7 +201,7 @@ function decompressChunk(body: string): string | null {
   result.push(c);
 
   while (true) {
-    if (index > length) return '';
+    if (index > length) return null;
     let cc = readBits(numBits);
     if (cc === 0) {
       dictionary[dictSize++] = String.fromCharCode(readBits(8));

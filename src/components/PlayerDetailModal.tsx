@@ -1840,7 +1840,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     <div className="text-[10px] font-mono-stats text-indigo-700 dark:text-indigo-300">
                       국대 보상 이력:{' '}
                       {player.nationalTeamBonusLog
-                        .slice(-3)
+                        .slice(0, 3)
                         .map((b) => `${b.tournamentName}(${b.resultTitle}) +${b.daysAwarded}일`)
                         .join(' · ')}
                     </div>

@@ -53,9 +53,18 @@ export interface StartingLineupValidationReport {
   summary: string;
 }
 
+function isTwoWayHitterEligible(p: Player): boolean {
+  return p.role === '타자' || (Boolean(p.isTwoWay) && p.twoWayMode !== 'MANUAL');
+}
+
+function getEffectiveHitterPrimaryPosition(p: Player): Position {
+  if (p.role === '타자') return p.position;
+  return p.twoWaySecondaryPosition ?? 'RF';
+}
+
 function isLineupEligibleBatter(career: CareerSave, p: Player | undefined, teamId: TeamId): p is Player {
   if (!p) return false;
-  if (p.teamId !== teamId || p.role !== '타자') return false;
+  if (p.teamId !== teamId || !isTwoWayHitterEligible(p)) return false;
   if (p.rosterTier !== '1군') return false;
   if (p.injury) return false;
   if (isMilitaryServing(p.militaryStatus)) return false;
@@ -105,10 +114,14 @@ export function validateStartingLineup(
       invalidPlayerIssues.push({ playerId: pid, playerName: p.name, reason: '타 구단 소속 선수' });
       continue;
     }
-    if (p.role !== '타자') {
+    if (!isTwoWayHitterEligible(p)) {
       invalidPlayerIssues.push({ playerId: pid, playerName: p.name, reason: '투수는 야수 타순에 배치 불가' });
       continue;
     }
+    const onNtDuty =
+      p.nationalTeamDuty != null &&
+      career.gamesPlayed >= p.nationalTeamDuty.startRound &&
+      career.gamesPlayed < p.nationalTeamDuty.endRound;
     if (p.rosterTier !== '1군') {
       invalidPlayerIssues.push({
         playerId: pid,
@@ -117,9 +130,15 @@ export function validateStartingLineup(
       });
     } else if (isMilitaryServing(p.militaryStatus)) {
       invalidPlayerIssues.push({ playerId: pid, playerName: p.name, reason: '군 복무 중 출전 불가' });
+    } else if (p.injury) {
+      invalidPlayerIssues.push({ playerId: pid, playerName: p.name, reason: `부상 이탈 중 (${p.injury.description})` });
+    } else if (p.overseasTrainingLocation) {
+      invalidPlayerIssues.push({ playerId: pid, playerName: p.name, reason: `해외연수 파견 중 (${p.overseasTrainingLocation})` });
+    } else if (onNtDuty) {
+      invalidPlayerIssues.push({ playerId: pid, playerName: p.name, reason: '국가대표 차출 중' });
     }
 
-    const assignedPos = (posMap[pid] ?? p.position) as Position;
+    const assignedPos = (posMap[pid] ?? getEffectiveHitterPrimaryPosition(p)) as Position;
     if (!ALL_HITTER_LINEUP_POSITIONS.includes(assignedPos)) {
       invalidPlayerIssues.push({
         playerId: pid,
@@ -429,7 +448,7 @@ export function reconcileTeamLineupPositionsInPlace(
   if (validStarters.length < 9) {
     const backupFirst = Object.values(career.players)
       .filter((p) => {
-        if (p.teamId !== teamId || p.role !== '타자' || p.rosterTier !== '1군') return false;
+        if (p.teamId !== teamId || !isTwoWayHitterEligible(p) || p.rosterTier !== '1군') return false;
         if (isMilitaryServing(p.militaryStatus) || p.overseasTrainingLocation || seen.has(p.id)) return false;
         const onNt =
           p.nationalTeamDuty != null &&
@@ -458,7 +477,7 @@ export function reconcileTeamLineupPositionsInPlace(
   // Keep benchOrder synced cleanly with 1군 non-starter hitters
   const starterSet = new Set(ts.lineupOrder);
   const allFirstHitters = Object.values(career.players)
-    .filter((p) => p.teamId === teamId && p.role === '타자' && p.rosterTier === '1군')
+    .filter((p) => p.teamId === teamId && isTwoWayHitterEligible(p) && p.rosterTier === '1군')
     .map((p) => p.id);
   ts.benchOrder = allFirstHitters.filter((id) => !starterSet.has(id));
 

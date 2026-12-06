@@ -133,10 +133,11 @@ export function dispatchScoutForPlayer(
   if (!target) {
     throw new Error('해당 선수를 찾을 수 없습니다.');
   }
+  if (target.rosterTier === '은퇴' || target.rosterTier === '해외이적') {
+    throw new Error(`${target.name} 선수는 이미 공개 기록이 확인된 은퇴/해외이적 선수로 스카우트 파견 대상이 아닙니다.`);
+  }
   const isActiveOwnClub =
     target.teamId === career.playerTeamId &&
-    target.rosterTier !== '은퇴' &&
-    target.rosterTier !== '해외이적' &&
     target.rosterTier !== 'FA' &&
     target.rosterTier !== '제외후보';
   if (isActiveOwnClub) {
@@ -162,7 +163,22 @@ export function dispatchScoutForPlayer(
     next.finances.cashBalanceBillion = Number(
       (next.finances.cashBalanceBillion - SCOUT_DISPATCH_COST_BILLION).toFixed(2)
     );
+  } else {
+    next.finances.krwUnpaidBillion = Number(
+      ((next.finances.krwUnpaidBillion ?? 0) + SCOUT_DISPATCH_COST_BILLION).toFixed(2)
+    );
+    if (!next.finances.obligations) next.finances.obligations = [];
+    next.finances.obligations.unshift({
+      id: `obl-scout-${Date.now()}-${playerId}`,
+      label: `정밀 스카우트 파견 (${target.name})`,
+      currency: 'KRW',
+      amount: SCOUT_DISPATCH_COST_BILLION,
+      paidAmount: 0,
+    });
   }
+  next.finances.seasonExpenseBillion = Number(
+    ((next.finances.seasonExpenseBillion ?? 0) + SCOUT_DISPATCH_COST_BILLION).toFixed(2)
+  );
   next.finances.operatingExpenseBillion = Number(
     ((next.finances.operatingExpenseBillion ?? 0) + SCOUT_DISPATCH_COST_BILLION).toFixed(2)
   );

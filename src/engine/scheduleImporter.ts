@@ -76,6 +76,14 @@ function normalizeIsoDate(raw: string): string | null {
   const mo = Number(m[2]);
   const d = Number(m[3]);
   if (y < 2020 || y > 2040 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const check = new Date(Date.UTC(y, mo - 1, d));
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() !== mo - 1 ||
+    check.getUTCDate() !== d
+  ) {
+    return null;
+  }
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
@@ -190,10 +198,13 @@ export async function parseOfficialScheduleXlsx(buffer: ArrayBuffer): Promise<Im
 
   async function inflateRaw(compressed: Uint8Array): Promise<Uint8Array> {
     const ds = new DecompressionStream('deflate-raw');
+    const readPromise = new Response(ds.readable).arrayBuffer();
     const writer = ds.writable.getWriter();
-    await writer.write(new Uint8Array(compressed));
-    await writer.close();
-    const out = await new Response(ds.readable).arrayBuffer();
+    const writePromise = (async () => {
+      await writer.write(new Uint8Array(compressed));
+      await writer.close();
+    })();
+    const [out] = await Promise.all([readPromise, writePromise]);
     return new Uint8Array(out);
   }
 
@@ -243,14 +254,20 @@ export async function parseOfficialScheduleXlsx(buffer: ArrayBuffer): Promise<Im
   for (const rowNode of rowNodes) {
     const rowVals: string[] = [];
     const cellNodes = Array.from(rowNode.getElementsByTagName('c'));
+    let nextAutoCol = 0;
     for (const c of cellNodes) {
       const ref = c.getAttribute('r') ?? '';
       const colLetters = ref.replace(/\d+/g, '');
       let colIdx = 0;
-      for (let k = 0; k < colLetters.length; k++) {
-        colIdx = colIdx * 26 + (colLetters.charCodeAt(k) - 64);
+      if (colLetters.length === 0) {
+        colIdx = nextAutoCol;
+      } else {
+        for (let k = 0; k < colLetters.length; k++) {
+          colIdx = colIdx * 26 + (colLetters.charCodeAt(k) - 64);
+        }
+        colIdx = Math.max(0, colIdx - 1);
       }
-      colIdx = Math.max(0, colIdx - 1);
+      nextAutoCol = colIdx + 1;
       const cellType = c.getAttribute('t');
       const vNode = c.getElementsByTagName('v')[0];
       const isNode = c.getElementsByTagName('is')[0];
@@ -295,13 +312,23 @@ export function applyImportedOfficialSchedule(
       ? playedRegularGames.reduce((max, g) => (g.date > max ? g.date : max), '')
       : '';
 
-  // 이미 완료된 시리즈 보존
+  // 이미 완료된 시리즈 + 일부 진행된 시리즈의 기진행분 보존 (라운드 겹침 방지)
   const preservedSeries: ScheduledSeries[] = [];
-  let maxCompletedRound = 0;
+  let maxCompletedRound = next.gamesPlayed ?? 0;
   for (const s of next.schedule) {
     if (s.completedRounds >= s.dates.length) {
       preservedSeries.push({ ...s });
       maxCompletedRound = Math.max(maxCompletedRound, s.endRound);
+    } else if (s.completedRounds > 0) {
+      const playedDates = s.dates.slice(0, s.completedRounds);
+      const trimmedEndRound = s.startRound + playedDates.length - 1;
+      preservedSeries.push({
+        ...s,
+        dates: playedDates,
+        endRound: trimmedEndRound,
+        completedRounds: playedDates.length,
+      });
+      maxCompletedRound = Math.max(maxCompletedRound, trimmedEndRound);
     }
   }
 

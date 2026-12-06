@@ -2807,9 +2807,9 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                 }
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
               >
-                <option value="인하">인하</option>
+                <option value="저가">저가</option>
                 <option value="표준">표준</option>
-                <option value="인상">인상</option>
+                <option value="프리미엄">프리미엄</option>
               </select>
             </label>
             <label className="space-y-1">

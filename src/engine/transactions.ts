@@ -391,6 +391,7 @@ export function terminateCoachContract(
     teamId: 'FA',
     confirmed: false,
     isIncumbent: false,
+    isActingManager: false,
     careerNote: `FA · 전 ${KBO_TEAMS[teamId].shortName} ${target.role}`,
   });
   next.faCoaches = faPool;
@@ -446,6 +447,7 @@ export function hireFaCoach(
       teamId: 'FA',
       confirmed: false,
       isIncumbent: false,
+      isActingManager: false,
       careerNote: `FA · 전 ${KBO_TEAMS[teamId].shortName} ${currentRoleCoach.role}`,
     });
   }
@@ -464,6 +466,7 @@ export function hireFaCoach(
     totalBillion,
     confirmed: true,
     isIncumbent: false,
+    isActingManager: false,
     careerNote: `${KBO_TEAMS[teamId].shortName} ${target.role} 계약`,
   };
 
@@ -3570,7 +3573,12 @@ export function callUpPlayer(career: CareerSave, playerId: string): CareerSave {
   if (pCur.rosterTier === '육성') {
     throw new Error(`${pCur.name} 선수는 육성선수(등번호 #${pCur.uniformNumber ?? '100+'})입니다. 먼저 '정식선수 전환'을 완료해야 1군 콜업이 가능합니다.`);
   }
-  if (pCur.rosterTier === '은퇴' || pCur.rosterTier === '해외이적' || pCur.rosterTier === '제외후보') {
+  if (
+    pCur.rosterTier === '은퇴' ||
+    pCur.rosterTier === '해외이적' ||
+    pCur.rosterTier === '제외후보' ||
+    pCur.rosterTier === 'FA'
+  ) {
     throw new Error(`${pCur.name} 선수는 현재 1군 콜업 대상이 아닙니다.`);
   }
 

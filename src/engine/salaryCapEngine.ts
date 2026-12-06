@@ -840,7 +840,11 @@ export function computeSalaryCapSummary(
   career: CareerSave,
   teamId: TeamId = career.playerTeamId
 ): SalaryCapSummary {
-  const season = career.season;
+  const preRolloverSettledOffseason =
+    career.phase === 'OFFSEASON' &&
+    career.offseasonRolledOverSeason !== career.season &&
+    Boolean(career.competitiveBalance?.settledSeasons?.includes(career.season));
+  const season = preRolloverSettledOffseason ? career.season + 1 : career.season;
   const capManwon = getAnnualKboCapManwon(season);
   const capBillion = Number((capManwon / 10000).toFixed(4));
   const floorManwon = getAnnualKboFloorManwon(season);
@@ -1246,12 +1250,12 @@ export function previewContractSalaryCapImpact(
   const advisoryWarnings: string[] = [];
   if (after.overCapBillion > 0) {
     advisoryWarnings.push(
-      `계약 후 상위 40인 연봉이 ${career.season}년 상한액(${formatManwonKorean(after.capManwon)})을 ${formatBillionExactKorean(after.overCapBillion)} 초과합니다. 시즌 종료 기준 ${after.exceedCount}회 연속 초과(${after.luxuryTaxRatePct}%) 적용 시 예상 제재금은 ${formatBillionExactKorean(after.luxuryTaxBillion)}입니다. (상한 초과만으로 계약이 취소되지 않으며 단장 승인 시 체결됩니다.)`
+      `계약 후 상위 40인 연봉이 ${after.season}년 상한액(${formatManwonKorean(after.capManwon)})을 ${formatBillionExactKorean(after.overCapBillion)} 초과합니다. 시즌 종료 기준 ${after.exceedCount}회 연속 초과(${after.luxuryTaxRatePct}%) 적용 시 예상 제재금은 ${formatBillionExactKorean(after.luxuryTaxBillion)}입니다. (상한 초과만으로 계약이 취소되지 않으며 단장 승인 시 체결됩니다.)`
     );
   }
   if (after.draftPenaltyWarning) {
     advisoryWarnings.push(
-      `3년 연속 상한 초과 경고: 시즌 종료 시 초과 확정되면 ${career.season + 1}년 신인 드래프트 1라운드 지명순위가 9단계 하락합니다.`
+      `3년 연속 상한 초과 경고: 시즌 종료 시 초과 확정되면 ${after.season + 1}년 신인 드래프트 1라운드 지명순위가 9단계 하락합니다.`
     );
   }
   if (after.floorEnabled && after.underFloorBillion > 0 && after.floorManwon !== null) {
@@ -1397,6 +1401,24 @@ export function settleSeasonCompetitiveBalance(
             (career.finances.cashBalanceBillion - roundedPenalty).toFixed(2)
           );
           deductedFromCash = true;
+          if (career.finances.cashBalanceBillion < 0) {
+            career.finances.cumulativeDeficitBillion = Number(
+              Math.abs(career.finances.cashBalanceBillion).toFixed(2)
+            );
+            career.finances.spendingFrozenReason = `구단 운영 적자(${career.finances.cashBalanceBillion.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한`;
+          }
+        } else {
+          career.finances.krwUnpaidBillion = Number(
+            ((career.finances.krwUnpaidBillion ?? 0) + roundedPenalty).toFixed(2)
+          );
+          if (!career.finances.obligations) career.finances.obligations = [];
+          career.finances.obligations.unshift({
+            id: `obl-cb-${targetSeason}-${tid}`,
+            label: `${targetSeason} 경쟁균형세 제재금`,
+            currency: 'KRW',
+            amount: roundedPenalty,
+            paidAmount: 0,
+          });
         }
         career.finances.luxuryTaxPaidBillion = Number(
           ((career.finances.luxuryTaxPaidBillion ?? 0) + roundedPenalty).toFixed(2)

@@ -531,28 +531,33 @@ export function getRecommendedDraftCandidates(
     Math.max(1, active1st.filter((p) => p.position === 'SS' || p.position === '2B').length);
 
   const scored = available.map((c) => {
-    const bpa = c.potential * 0.65 + c.ability * 0.45 - Math.max(0, c.age - 21) * 0.6;
+    const isExact = c.scoutAccuracy === '정밀';
+    const evalAb = isExact ? c.ability : (c.scoutedAbility ?? c.ability);
+    const evalPot = isExact ? c.potential : (c.scoutedPotential ?? c.potential);
+    const abLabel = isExact ? `${evalAb}` : `${evalAb}±`;
+    const potLabel = isExact ? `${evalPot}` : `${evalPot}±`;
+    const bpa = evalPot * 0.65 + evalAb * 0.45 - Math.max(0, c.age - 21) * 0.6;
     let needBonus = 0;
-    let reason = `최상위 종합 가치 (${c.scoutGrade ?? 'A'}급 · 잠재 ${c.potential})`;
+    let reason = `최상위 종합 가치 (${c.scoutGrade ?? 'A'}급 · 잠재 ${potLabel})`;
 
     if (c.isTwoWay) {
       needBonus += 9.5;
-      reason = `극희귀 투타겸업(이도류) 특급 유망주 · SP/${c.twoWaySecondaryPosition ?? 'RF'} (잠재 ${c.potential})`;
+      reason = `극희귀 투타겸업(이도류) 특급 유망주 · SP/${c.twoWaySecondaryPosition ?? 'RF'} (잠재 ${potLabel})`;
     } else if (c.position === 'SP' && spCount < 3) {
       needBonus += 4.2;
-      reason = `젊은 선발진 보강 추천 · ${c.originType} ${c.age}세 (잠재 ${c.potential})`;
+      reason = `젊은 선발진 보강 추천 · ${c.originType} ${c.age}세 (잠재 ${potLabel})`;
     } else if (c.position === 'C' && catcherAvg < 76) {
       needBonus += 3.8;
-      reason = `안방 포수 유망주 보강 추천 · ${c.school} (${c.ability}/${c.potential})`;
+      reason = `안방 포수 유망주 보강 추천 · ${c.school} (${abLabel}/${potLabel})`;
     } else if ((c.position === 'SS' || c.position === '2B') && ssAvg < 76) {
       needBonus += 3.2;
       reason = `센터라인 내야 보강 추천 · ${c.scoutTag ?? c.originType}`;
-    } else if (c.ability >= 56 && c.originType !== '고졸') {
+    } else if (evalAb >= 56 && c.originType !== '고졸') {
       needBonus += 2.0;
-      reason = `1군 즉시전력감 (${c.originType} ${c.age}세 · 능력 ${c.ability})`;
-    } else if (c.potential >= 90) {
+      reason = `1군 즉시전력감 (${c.originType} ${c.age}세 · 능력 ${abLabel})`;
+    } else if (evalPot >= 90) {
       needBonus += 2.5;
-      reason = `초특급 프랜차이즈 잠재력 (${c.potential}) · ${c.school}`;
+      reason = `초특급 프랜차이즈 잠재력 (${potLabel}) · ${c.school}`;
     }
 
     return {
@@ -566,7 +571,7 @@ export function getRecommendedDraftCandidates(
 }
 
 export function createCompletedHanwhaDraftState(): DraftState {
-  const candidates = generate150DraftCandidates(46001, true);
+  const candidates = generate150DraftCandidates(46001, true, 2026);
   const picks = CONFIRMED_HANWHA_ROOKIES.map((r) => ({
     round: r.round,
     pickInRound: r.pickInRound,

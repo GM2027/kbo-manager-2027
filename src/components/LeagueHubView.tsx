@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -120,6 +120,10 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
     return keys.length > 0 ? keys : [career.season];
   }, [career.rookieBonusRankingsBySeason, career.season]);
   const [selectedRookieSeason, setSelectedRookieSeason] = useState<number>(rookieSeasons[0]);
+  const latestRookieSeason = rookieSeasons[0];
+  useEffect(() => {
+    setSelectedRookieSeason(latestRookieSeason);
+  }, [latestRookieSeason]);
   const activeRookieList =
     career.rookieBonusRankingsBySeason?.[selectedRookieSeason] ??
     career.rookieBonusRankingsBySeason?.[rookieSeasons[0]] ??
@@ -1507,6 +1511,8 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                     p.category === '국내' &&
                     p.rosterTier !== '은퇴' &&
                     p.rosterTier !== '해외이적' &&
+                    p.rosterTier !== '제외후보' &&
+                    p.rosterTier !== 'FA' &&
                     (p.nationalTeamBonusDays ?? 0) > 0
                 )
                 .map((p) => ({

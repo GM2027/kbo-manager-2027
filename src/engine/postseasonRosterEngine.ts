@@ -167,9 +167,11 @@ export function summarizePostseasonRoster(
   let pinchRunners = 0;
   let bigGameCount = 0;
 
+  let validTotal = 0;
   for (const id of playerIds) {
     const p = career.players[id];
-    if (!p) continue;
+    if (!p || !isEligibleForPostseasonRoster(career, p)) continue;
+    validTotal += 1;
     if (p.hiddenTrait === '큰경기강세') bigGameCount += 1;
     if (p.role === '투수') {
       pitchers += 1;
@@ -185,7 +187,7 @@ export function summarizePostseasonRoster(
   }
 
   return {
-    total: playerIds.length,
+    total: validTotal,
     pitchers,
     starters,
     relievers,
@@ -219,6 +221,10 @@ export function submitPostseasonRoster(
   starterRotationIds: string[]
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; submission: PostseasonRosterSubmission } {
   const tid = career.playerTeamId;
+  const activeSeries = career.postseason?.currentSeries;
+  if (activeSeries && activeSeries.round === round && (activeSeries.games?.length ?? 0) > 0) {
+    throw new Error('시리즈가 이미 개시되어 포스트시즌 30인 출장자 명단을 변경할 수 없습니다. (KBO 규정: 시리즈별 엔트리 고정)');
+  }
   const uniqueIds = [...new Set(playerIds)].filter((id) => {
     const p = career.players[id];
     return p && p.teamId === tid && isEligibleForPostseasonRoster(career, p);

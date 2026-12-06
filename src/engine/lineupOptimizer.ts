@@ -128,10 +128,12 @@ function isHitterAvailableForLineup(career: CareerSave, p: Player, teamId: TeamI
     p.nationalTeamDuty != null &&
     career.gamesPlayed >= p.nationalTeamDuty.startRound &&
     career.gamesPlayed < p.nationalTeamDuty.endRound;
+  const canBatInLineup =
+    p.role === '타자' || (Boolean(p.isTwoWay) && p.twoWayMode !== 'MANUAL');
 
   return (
     p.teamId === teamId &&
-    p.role === '타자' &&
+    canBatInLineup &&
     p.rosterTier === '1군' &&
     !p.injury &&
     !onNationalDuty &&
@@ -796,6 +798,18 @@ export function optimizeBattingLineup(
   // Step 1: Multi-position optimal 9-man selection (8 unique fielding positions + 1 DH)
   const starters: { player: Player; assignedPos: Position }[] = [];
   const topCandidates = pool.slice(0, Math.min(14, pool.length));
+  // 9월 확대엔트리(>14타자)에서도 주전/백업 포수가 공격 순위에 밀려 후보군에서 전원 탈락하지 않도록 최소 2명 보장
+  const topIdSet = new Set(topCandidates.map((p) => p.id));
+  const topCatcherCount = topCandidates.filter(
+    (p) => p.position === 'C' || getPositionProficiency(p, 'C') >= 60
+  ).length;
+  if (topCatcherCount < 2 && pool.length > topCandidates.length) {
+    const extraCatchers = pool
+      .slice(topCandidates.length)
+      .filter((p) => !topIdSet.has(p.id) && (p.position === 'C' || getPositionProficiency(p, 'C') >= 60))
+      .slice(0, 2 - topCatcherCount);
+    topCandidates.push(...extraCatchers);
+  }
   const allSlots: Position[] = [...UNIQUE_FIELD_POSITIONS, 'DH'];
 
   const defEmphasis =
@@ -965,7 +979,12 @@ export function applyOptimizedBattingLineup(
   }
 
   const allFirstHitters = Object.values(next.players)
-    .filter((p) => p.teamId === teamId && p.role === '타자' && p.rosterTier === '1군')
+    .filter(
+      (p) =>
+        p.teamId === teamId &&
+        (p.role === '타자' || (Boolean(p.isTwoWay) && p.twoWayMode !== 'MANUAL')) &&
+        p.rosterTier === '1군'
+    )
     .map((p) => p.id);
   tState.benchOrder = allFirstHitters.filter((id) => !result.lineupOrder.includes(id));
 

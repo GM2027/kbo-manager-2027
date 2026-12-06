@@ -584,7 +584,12 @@ export function evaluateCompletedOverseasSeason(
   const primaryLevel = primaryLine ? normalizeOverseasLeagueLevel(primaryLine.league) : activeNorm;
   const playedMlb = Boolean(hasMlbSample);
 
-  if (!primaryLine || (primaryLine.g ?? 0) < 8) {
+  const sufficientSample =
+    Boolean(primaryLine) &&
+    (ov.role === '투수'
+      ? (primaryLine!.ip ?? 0) >= 14 || (primaryLine!.g ?? 0) >= 8
+      : (primaryLine!.g ?? 0) >= 8);
+  if (!sufficientSample) {
     return {
       grade: '표본부족',
       playedMlb,
@@ -1140,6 +1145,10 @@ export function processBiweeklyOverseasProgressionInPlace(
   const state = career.amateurAndOverseas;
   if (!state || !state.overseasPlayers || state.overseasPlayers.length === 0) return;
 
+  const monthNum = Number(isoDate.slice(5, 7)) || 4;
+  // 정규 해외 야구 시즌 (4~9월) 위주 시뮬레이션 — 비시즌 날짜 호출 시 lastBiweeklyProcessedDate 선점 방지
+  if (!forceRun && (monthNum < 4 || monthNum > 9)) return;
+
   if (
     !forceRun &&
     state.lastBiweeklyProcessedDate &&
@@ -1148,9 +1157,6 @@ export function processBiweeklyOverseasProgressionInPlace(
     return;
   }
   state.lastBiweeklyProcessedDate = isoDate;
-
-  const monthNum = Number(isoDate.slice(5, 7)) || 4;
-  // 정규 해외 야구 시즌 (4~9월) 위주 시뮬레이션
   if (monthNum < 4 || monthNum > 9) return;
 
   for (const ov of state.overseasPlayers) {
@@ -1170,8 +1176,13 @@ export function processBiweeklyOverseasProgressionInPlace(
       if (!committedToKboDraft && ov.ability >= 71 && ov.age <= 34 && rng.next() < 0.14) {
         const newClub = rng.pick(MLB_30_CLUBS_SEED).clubName;
         const newSalK = ov.ability >= 80 ? 3500 : 800;
+        const treatAsProFreeAgent =
+          ov.originCategory !== '아마추어직행' ||
+          Boolean(ov.mlbDebutSeason) ||
+          ov.age >= 23 ||
+          newSalK >= 800;
         const init = determineInitialOverseasLeague({
-          originCategory: ov.originCategory,
+          originCategory: treatAsProFreeAgent ? 'KBO출신(포스팅·FA)' : ov.originCategory,
           age: ov.age,
           ability: ov.ability,
           potential: ov.potential,

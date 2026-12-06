@@ -267,6 +267,15 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     [career.players, career.playerTeamId]
   );
 
+  const myProspectIdSet = useMemo(() => new Set(myProspects.map((p) => p.id)), [myProspects]);
+  const validSelectedProspects = useMemo(
+    () => selectedProspects.filter((id) => myProspectIdSet.has(id)),
+    [selectedProspects, myProspectIdSet]
+  );
+  const MAX_EXHIBITION_GAMES = 16;
+  const exhibitionGamesPlayed = career.springCamp?.exhibitionGames.length ?? 0;
+  const exhibitionCompleted = exhibitionGamesPlayed >= MAX_EXHIBITION_GAMES;
+
   const ceremonies = (career.retirementCeremonies ?? []).filter((c) => c.teamId === career.playerTeamId);
   const returnPool = (career.overseasReturnPool ?? []).filter((r) => !r.signed);
 
@@ -305,7 +314,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
 
   const handleRunCamp = () => {
     try {
-      const { nextCareer, backupSnapshot } = runSpringCamp(career, campLocation, campIntensity, selectedProspects);
+      const { nextCareer, backupSnapshot } = runSpringCamp(career, campLocation, campIntensity, validSelectedProspects);
       onUpdateCareer(nextCareer, backupSnapshot);
       markAutoSaved(nextCareer.springCamp?.summaryNote ?? '스프링캠프를 완료했습니다.');
     } catch (e) {
@@ -314,9 +323,12 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
   };
 
   const handleExhibition = () => {
-    const { nextCareer, backupSnapshot } = playExhibitionGames(career, 4);
+    const remaining = Math.max(0, MAX_EXHIBITION_GAMES - exhibitionGamesPlayed);
+    if (remaining <= 0) return;
+    const batch = Math.min(4, remaining);
+    const { nextCareer, backupSnapshot } = playExhibitionGames(career, batch);
     onUpdateCareer(nextCareer, backupSnapshot);
-    markAutoSaved('시범경기 4경기를 완료했습니다. 공식 144경기 기록에는 합산되지 않습니다.');
+    markAutoSaved(`시범경기 ${batch}경기를 완료했습니다. 공식 144경기 기록에는 합산되지 않습니다.`);
   };
 
   const handleSalaryOffer = (playerId: string, fallbackDemand: number) => {
@@ -1461,10 +1473,13 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                 </button>
                 <button
                   type="button"
+                  disabled={exhibitionCompleted}
                   onClick={handleExhibition}
-                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
                 >
-                  시범경기 4경기 ({career.springCamp?.exhibitionGames.length ?? 0}G)
+                  {exhibitionCompleted
+                    ? `시범경기 완료 (${exhibitionGamesPlayed}/${MAX_EXHIBITION_GAMES}G)`
+                    : `시범경기 4경기 (${exhibitionGamesPlayed}/${MAX_EXHIBITION_GAMES}G)`}
                 </button>
               </div>
             </div>
@@ -1472,19 +1487,24 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
             {myProspects.length > 0 && !career.springCamp?.campCompleted && (
               <div>
                 <div className="text-[11px] font-bold text-slate-500 mb-1.5">
-                  1군 캠프 초청 유망주 선택 ({selectedProspects.length}/4):
+                  1군 캠프 초청 유망주 선택 ({validSelectedProspects.length}/4):
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {myProspects.map((pr) => {
-                    const active = selectedProspects.includes(pr.id);
+                    const active = validSelectedProspects.includes(pr.id);
                     return (
                       <button
                         key={pr.id}
                         type="button"
                         onClick={() =>
-                          setSelectedProspects((prev) =>
-                            active ? prev.filter((id) => id !== pr.id) : prev.length < 4 ? [...prev, pr.id] : prev
-                          )
+                          setSelectedProspects((prev) => {
+                            const pruned = prev.filter((id) => myProspectIdSet.has(id));
+                            return active
+                              ? pruned.filter((id) => id !== pr.id)
+                              : pruned.length < 4
+                              ? [...pruned, pr.id]
+                              : pruned;
+                          })
                         }
                         className={`px-2.5 py-1 rounded border text-[11px] cursor-pointer ${
                           active

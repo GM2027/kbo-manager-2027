@@ -115,10 +115,13 @@ export function getActivePeriodInfo(isoDate: string, season: number): {
         : '공식 KBO 2027 개정 규정: 비활동기간 중 구단 공식 합동훈련 및 캠프 소집 제한',
     };
   }
+  const active2026 = isoDate.slice(5, 10) >= '02-01' && isoDate.slice(5, 10) <= '11-30';
   return {
-    isActive: isoDate.slice(5, 10) >= '02-01' && isoDate.slice(5, 10) <= '11-30',
-    label: '2026 KBO 활동기간 (2/1~11/30)',
-    ruleNote: '2026 기존 KBO 참가활동기간 규정 적용',
+    isActive: active2026,
+    label: active2026 ? '2026 KBO 활동기간 (2/1~11/30)' : '2026 KBO 비활동기간 (12/1~1/31)',
+    ruleNote: active2026
+      ? '2026 기존 KBO 참가활동기간 규정 적용'
+      : '2026 기존 KBO 비활동기간 규정 적용',
   };
 }
 
@@ -304,15 +307,18 @@ export function advanceGameDateByDays(
   let next: CareerSave = structuredClone(career);
   const startInfo = getCurrentCareerDate(next);
   const startIso = startInfo.isoDate;
-  const endIso = addDaysIso(startIso, safeDays);
+  const yearEndIso = `${next.season}-12-31`;
+  const rawEndIso = addDaysIso(startIso, safeDays);
+  const endIso = startIso <= yearEndIso && rawEndIso > yearEndIso ? yearEndIso : rawEndIso;
+  const effectiveDays = Math.max(0, diffIsoDays(startIso, endIso));
   const eventsTriggered: string[] = [];
 
   next.currentDate = endIso;
 
   // 1) 부상 선수 재활 일수 진행
   for (const p of Object.values(next.players)) {
-    if (p.injury && p.injury.daysRemaining > 0) {
-      p.injury.daysRemaining = Math.max(0, p.injury.daysRemaining - safeDays);
+    if (p.injury && p.injury.daysRemaining > 0 && effectiveDays > 0) {
+      p.injury.daysRemaining = Math.max(0, p.injury.daysRemaining - effectiveDays);
       if (p.injury.daysRemaining === 0) {
         p.injury = null;
         if (p.teamId === next.playerTeamId) {
@@ -352,29 +358,29 @@ export function advanceGameDateByDays(
     (p) => p.rosterTier === 'FA' || p.contract.status === 'FA'
   );
 
-  if (isFaWindow && hasFreeAgents && next.lastAutoFaDate !== endIso) {
-    // 1~3일 경과당 FA 1라운드 자동 진행 (사용자 구단 계약은 최종 승인 대기 상태 유지)
-    const roundsToRun = Math.max(1, Math.min(3, Math.ceil(safeDays / 3)));
-    syncFaCompetitionMarketInPlace(next, endIso);
-    for (let r = 0; r < roundsToRun; r++) {
-      const stillActive =
-        next.faCompetition &&
-        Object.values(next.faCompetition.negotiations).some(
-          (n) => n.status === '입찰중'
-        );
-      if (!stillActive) break;
-      const faRes = advanceFaCompetitionRound(next);
-      next = faRes.nextCareer;
-      next.currentDate = endIso;
-      if (faRes.signedSummaries.length > 0) {
-        eventsTriggered.push(`FA 자동 계약 체결: ${faRes.signedSummaries.join(', ')}`);
-      }
-      if (faRes.pendingUserApprovals.length > 0) {
-        eventsTriggered.push(`사용자 구단 FA 최종 승인 대기: ${faRes.pendingUserApprovals.join(', ')}`);
+  if (isFaWindow && next.lastAutoFaDate !== endIso) {
+    if (hasFreeAgents) {
+      // 1~3일 경과당 FA 1라운드 자동 진행 (사용자 구단 계약은 최종 승인 대기 상태 유지)
+      const roundsToRun = Math.max(1, Math.min(3, Math.ceil(safeDays / 3)));
+      syncFaCompetitionMarketInPlace(next, endIso);
+      for (let r = 0; r < roundsToRun; r++) {
+        const stillActive =
+          next.faCompetition &&
+          Object.values(next.faCompetition.negotiations).some(
+            (n) => n.status === '입찰중'
+          );
+        if (!stillActive) break;
+        const faRes = advanceFaCompetitionRound(next);
+        next = faRes.nextCareer;
+        next.currentDate = endIso;
+        if (faRes.signedSummaries.length > 0) {
+          eventsTriggered.push(`FA 자동 계약 체결: ${faRes.signedSummaries.join(', ')}`);
+        }
+        if (faRes.pendingUserApprovals.length > 0) {
+          eventsTriggered.push(`사용자 구단 FA 최종 승인 대기: ${faRes.pendingUserApprovals.join(', ')}`);
+        }
       }
     }
-    next.lastAutoFaDate = endIso;
-  } else if (isFaWindow && next.lastAutoFaDate !== endIso) {
     const hasUnsignedOverseas = (next.overseasReturnPool ?? []).some((c) => !c.signed);
     const dayOfMonth = Number(endIso.slice(8, 10)) || 1;
     if (hasUnsignedOverseas && (safeDays >= 7 || dayOfMonth % 7 === 0)) {
@@ -386,6 +392,8 @@ export function advanceGameDateByDays(
       if (ovRes.signedSummaries.length > 0) {
         eventsTriggered.push(`타 구단 해외 복귀 영입: ${ovRes.signedSummaries.join(', ')}`);
       }
+    }
+    if (hasFreeAgents || hasUnsignedOverseas) {
       next.lastAutoFaDate = endIso;
     }
   }

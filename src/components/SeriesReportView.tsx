@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -56,6 +56,10 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
   const [teamFilter, setTeamFilter] = useState<TeamId | 'ALL'>(career.playerTeamId);
   const [showDetailed, setShowDetailed] = useState(showDetailedByDefault);
   const [selectedGame, setSelectedGame] = useState<GameRecord | null>(null);
+
+  useEffect(() => {
+    setSwapNotice(null);
+  }, [report?.id, career.gamesPlayed]);
 
   const standings = computeStandings(career.gamesLedger);
 

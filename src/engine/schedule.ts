@@ -158,6 +158,19 @@ export function generateRegularSeasonSchedule(
       const flipHome = (r + i) % 2 === 1;
       pairings.push(flipHome ? { away: b, home: a } : { away: a, home: b });
     }
+    // 잠실 공동 홈구장(LG·두산) 동시 홈경기 충돌 원천 차단:
+    // 맞대결이 아닌 라운드에서 LG와 두산 중 정확히 1팀만 홈이 되도록 보정하면
+    // 정방향/역방향 순환 모두 잠실 동시 홈 충돌 0건 + 상대별 8H/8A(72H/72A) 완벽 균형 유지
+    const lgIdx = pairings.findIndex((p) => p.home === 'LG' || p.away === 'LG');
+    const dsIdx = pairings.findIndex((p) => p.home === '두산' || p.away === '두산');
+    if (lgIdx >= 0 && dsIdx >= 0 && lgIdx !== dsIdx) {
+      const lgHome = pairings[lgIdx].home === 'LG';
+      const dsHome = pairings[dsIdx].home === '두산';
+      if (lgHome === dsHome) {
+        const swapIdx = r % 2 === 0 ? dsIdx : lgIdx;
+        pairings[swapIdx] = { away: pairings[swapIdx].home, home: pairings[swapIdx].away };
+      }
+    }
     cycleRounds.push(pairings);
     const last = rotating.pop()!;
     rotating.unshift(last);
@@ -193,10 +206,11 @@ export function generateRegularSeasonSchedule(
     }
   }
 
-  // 개막전 2연전 1개 -> 정규 3연전 36개 (화~목 / 금~일) -> 후반기 2연전 17개 (잔여/2연전 편성)
+  // 개막전 2연전(r0) -> 정규 3연전 36개(r1 시작해 개막 5연전 동일 상대 방지) -> 후반기 2연전 17개
   const orderedBlueprints: SeriesBlueprint[] = [
     twoGameSeries[0],
-    ...threeGameSeries,
+    ...threeGameSeries.slice(1),
+    threeGameSeries[0],
     ...twoGameSeries.slice(1),
   ];
 
@@ -396,6 +410,19 @@ function generateLegacyLockedSchedule(
       const b = arr[9 - i];
       const flipHome = (r + i) % 2 === 1;
       pairings.push(flipHome ? { away: b, home: a } : { away: a, home: b });
+    }
+    // 잠실 공동 홈구장(LG·두산) 동시 홈경기 충돌 원천 차단:
+    // 맞대결이 아닌 라운드에서 LG와 두산 중 정확히 1팀만 홈이 되도록 보정하면
+    // 정방향/역방향 순환 모두 잠실 동시 홈 충돌 0건 + 상대별 8H/8A(72H/72A) 완벽 균형 유지
+    const lgIdx = pairings.findIndex((p) => p.home === 'LG' || p.away === 'LG');
+    const dsIdx = pairings.findIndex((p) => p.home === '두산' || p.away === '두산');
+    if (lgIdx >= 0 && dsIdx >= 0 && lgIdx !== dsIdx) {
+      const lgHome = pairings[lgIdx].home === 'LG';
+      const dsHome = pairings[dsIdx].home === '두산';
+      if (lgHome === dsHome) {
+        const swapIdx = r % 2 === 0 ? dsIdx : lgIdx;
+        pairings[swapIdx] = { away: pairings[swapIdx].home, home: pairings[swapIdx].away };
+      }
     }
     cycleRounds.push(pairings);
     const last = rotating.pop()!;

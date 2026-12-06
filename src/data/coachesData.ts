@@ -1799,6 +1799,8 @@ export function ensureBenchCoachesInPlace(career: CareerSave): void {
 
     const seed = REAL_2026_TEAM_COACHES[tid]?.find((s) => s.role === '수석코치');
     if (!seed) continue;
+    // 이미 해당 구단 감독대행 승격 등으로 현역 코칭스태프에 동일 인물이 등록되어 있으면 분신 복제 차단
+    if (activeNames.has(seed.name)) continue;
 
     // 이미 FA 풀에 동일 이름 수석코치가 있으면 재사용하고 FA에서 제외
     const faIdx = (career.faCoaches ?? []).findIndex((c) => c.name === seed.name);

@@ -132,9 +132,13 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
       }
     }
 
+    const standingSeasonLabel =
+      career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season
+        ? career.season - 1
+        : career.season;
     const orderSourceLabel =
       career.nextSeasonDraftOrder && career.nextSeasonDraftOrder.length === 10
-        ? `${career.season}시즌 최종 순위 역순 확정`
+        ? `${standingSeasonLabel}시즌 최종 순위 역순 확정`
         : career.gamesLedger.length > 0
         ? `현재 ${career.season} 정규시즌 순위 역순 기준 (실시간 변동)`
         : '전년도 기본 순번 기준';

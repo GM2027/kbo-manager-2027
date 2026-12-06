@@ -507,6 +507,18 @@ export function makeUserSecondaryDraftPick(
 }
 
 /**
+ * 2차 드래프트 진행 중 단장이 타 구단으로 이직했을 때 이전 구단 차례에서 멈추지 않도록
+ * AI 지명을 새 소속 구단 차례(또는 드래프트 완료)까지 즉시 동기화합니다.
+ */
+export function reconcileSecondaryDraftOnTeamChangeInPlace(career: CareerSave): void {
+  const sd = career.secondaryDraft;
+  if (!sd || sd.season !== career.season) return;
+  if (sd.stage === 'DRAFTING') {
+    advanceAiPicksUntilUserOrDoneInPlace(career, false);
+  }
+}
+
+/**
  * 남은 2차 드래프트 라운드를 AI 추천 기준으로 일괄 완료합니다.
  */
 export function autoCompleteSecondaryDraft(career: CareerSave): {

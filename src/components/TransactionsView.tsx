@@ -1617,7 +1617,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           {career.pendingFaProtection && (() => {
             const pending = career.pendingFaProtection!;
             const faPool = buildTeamFaProtectionPool(career, career.playerTeamId, {
-              faSeason: career.season,
+              faSeason: faCycleSeason,
               signedPlayerId: pending.signedPlayerId,
               grade: pending.faGrade,
             });

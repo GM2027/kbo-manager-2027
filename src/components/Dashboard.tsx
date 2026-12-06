@@ -642,7 +642,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           });
           const prevPickCount = (prev.tradedDraftPicks ?? []).length;
           const newFirstRoundPick = (next.tradedDraftPicks ?? [])
-            .slice(0, Math.max(0, (next.tradedDraftPicks ?? []).length - prevPickCount))
+            .slice(prevPickCount)
             .some((pk) => pk.round === 1);
           if ((hasStar || newFirstRoundPick) && movedPlayers.length >= 1) {
             const firstMoved = movedPlayers[0];
@@ -2774,7 +2774,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                                 <span>{KBO_TEAMS[defendingBaselineChampion.championTeamId].name}</span>
                               </div>
                               <span className="font-mono-stats text-[11px] text-slate-500">
-                                vs 한화 {defendingBaselineChampion.seriesScore}
+                                vs{' '}
+                                {defendingBaselineChampion.runnerUpTeamId
+                                  ? KBO_TEAMS[defendingBaselineChampion.runnerUpTeamId].shortName
+                                  : '준우승'}{' '}
+                                {defendingBaselineChampion.seriesScore}
                               </span>
                             </div>
                           </div>

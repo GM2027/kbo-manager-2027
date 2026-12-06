@@ -452,7 +452,10 @@ import {
   processForeignPlayersMlbExportInPlace,
 } from '../foreignLifecycleEngine';
 import { applyDevelopmentalConversionInPlace } from '../developmentalEngine';
-import { reconcileTeamLineupPositionsInPlace } from '../lineupValidationEngine';
+import { reconcileTeamLineupPositionsInPlace, validateStartingLineup } from '../lineupValidationEngine';
+import { parseOfficialScheduleCsv } from '../scheduleImporter';
+import { advanceGameDateByDays } from '../calendarEngine';
+import { compressSavePayload, decompressSavePayload } from '../../storage/saveCompression';
 import { simulateRealisticBaseballGame } from '../gamePlayEngine';
 import { BatterStats, PitcherStats } from '../../types/kbo';
 
@@ -9524,6 +9527,172 @@ function runAllTests() {
         delete (globalThis as unknown as { localStorage?: Storage }).localStorage;
       }
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 107. Fourth-pass 36-bug audit regression suite:
+  //      - Zero Jamsil (LG/두산) simultaneous home conflicts + no 5-game same-opponent opener
+  //      - Invalid calendar dates rejected in official schedule CSV importer
+  //      - advanceGameDateByDays caps at YYYY-12-31 (no silent year crossing)
+  //      - Foreign USD annualSalary converted properly in evaluatePlayerTradeValuationDetailed
+  //      - callUpPlayer rejects FA rosterTier players
+  //      - ensureBenchCoachesInPlace never clones a bench coach already promoted to acting manager
+  //      - dispatchScoutForPlayer updates seasonExpenseBillion & rejects retired/overseas players
+  //      - validateStartingLineup flags injured starters so reconcile replaces them
+  //      - 1-year veteran franchise quote accepted by proposeFranchiseLongTermContract
+  //      - Truncated LZ16C chunk returns null on decompressSavePayload
+  //      - Injected Ulsan draft candidates carry permanentId
+  // ---------------------------------------------------------------------------
+  {
+    const c107 = createNewCareer({ teamId: 'LG', gmName: '4차감사검증', seed: 107010 });
+
+    // (a) Schedule: 0 Jamsil home conflicts & opening 2G + 3G have different matchups
+    let jamsilConflicts = 0;
+    for (const s of c107.schedule) {
+      const lgHome = s.matchups.some((m) => m.home === 'LG');
+      const dsHome = s.matchups.some((m) => m.home === '두산');
+      if (lgHome && dsHome) jamsilConflicts += 1;
+    }
+    assert.equal(jamsilConflicts, 0, 'LG and 두산 must NEVER both host at Jamsil on the same series');
+    const s0Sig = c107.schedule[0].matchups.map((m) => `${m.away}@${m.home}`).sort().join('|');
+    const s1Sig = c107.schedule[1].matchups.map((m) => `${m.away}@${m.home}`).sort().join('|');
+    assert.notEqual(s0Sig, s1Sig, 'Opening 2-game and 3-game series must not repeat identical matchups');
+
+    // (b) Schedule importer rejects impossible calendar dates
+    const badCsv = 'date,away,home\n2027-02-29,LG,두산\n2027-04-31,삼성,롯데\n2027-04-10,LG,두산';
+    const parsedRows = parseOfficialScheduleCsv(badCsv);
+    assert.equal(parsedRows.length, 1, 'Impossible dates 2027-02-29 and 2027-04-31 must be rejected');
+    assert.equal(parsedRows[0].date, '2027-04-10');
+
+    // (c) advanceGameDateByDays caps at Dec 31 without crossing year
+    const decCareer = structuredClone(c107);
+    decCareer.phase = 'OFFSEASON';
+    decCareer.currentDate = `${decCareer.season}-12-25`;
+    const advRes = advanceGameDateByDays(decCareer, 14);
+    assert.equal(
+      advRes.nextCareer.currentDate,
+      `${decCareer.season}-12-31`,
+      'advanceGameDateByDays must cap at YYYY-12-31 instead of rolling into next year'
+    );
+
+    // (d) Foreign USD salary properly converted in trade valuation (no -1,000,000 penalty)
+    const foreignStar = Object.values(c107.players).find(
+      (p) => p.category === '외국인' && p.contract.currency === 'USD' && p.rosterTier === '1군'
+    )!;
+    assert.ok(foreignStar);
+    const foreignVal = evaluatePlayerTradeValuationDetailed(c107, foreignStar);
+    assert.ok(
+      foreignVal.salaryAdjustment >= -40,
+      `Foreign USD salaryAdjustment must be realistic (got ${foreignVal.salaryAdjustment})`
+    );
+    assert.ok(
+      !foreignVal.lowValueReasons.some((r) => r.includes('00000')),
+      'Foreign trade valuation reasons must never display raw USD dollars as 억 KRW'
+    );
+
+    // (e) callUpPlayer rejects FA players
+    const faCallCareer = structuredClone(c107);
+    const faVictim = Object.values(faCallCareer.players).find(
+      (p) => p.teamId === 'LG' && p.rosterTier === '2군' && p.category === '국내'
+    )!;
+    faVictim.rosterTier = 'FA';
+    assert.throws(
+      () => callUpPlayer(faCallCareer, faVictim.id),
+      /1군 콜업 대상이 아닙니다/,
+      'callUpPlayer must reject FA players so departed FAs cannot be recalled for free'
+    );
+
+    // (f) ensureBenchCoachesInPlace does not clone an already-promoted acting manager
+    const coachCareer = structuredClone(c107);
+    const lgBench = (coachCareer.coaches['LG'] ?? []).find((c) => c.role === '수석코치')!;
+    assert.ok(lgBench);
+    coachCareer.coaches['LG'] = (coachCareer.coaches['LG'] ?? []).filter((c) => c.role !== '감독');
+    lgBench.role = '감독';
+    lgBench.isActingManager = true;
+    ensureBenchCoachesInPlace(coachCareer);
+    const sameNameCount = (coachCareer.coaches['LG'] ?? []).filter((c) => c.name === lgBench.name).length;
+    assert.equal(sameNameCount, 1, 'Promoted acting manager must not be duplicated back as 수석코치');
+
+    // (g) dispatchScoutForPlayer updates seasonExpenseBillion & blocks retired players
+    const scCareer = structuredClone(c107);
+    scCareer.finances.cashBalanceBillion = 50;
+    const prevScExp = scCareer.finances.seasonExpenseBillion;
+    const rivalTarget = Object.values(scCareer.players).find(
+      (p) => p.teamId === '두산' && p.rosterTier === '1군'
+    )!;
+    const scAfter = dispatchScoutForPlayer(scCareer, rivalTarget.id).nextCareer;
+    assert.ok(
+      scAfter.finances.seasonExpenseBillion > prevScExp,
+      'dispatchScoutForPlayer must update seasonExpenseBillion'
+    );
+    rivalTarget.rosterTier = '은퇴';
+    assert.throws(
+      () => dispatchScoutForPlayer(scCareer, rivalTarget.id),
+      /스카우트 파견 대상이 아닙니다/,
+      'dispatchScoutForPlayer must reject already-unfogged retired players'
+    );
+
+    // (h) validateStartingLineup flags injured starters & reconcile replaces them
+    const injLineupCareer = structuredClone(c107);
+    const starterId = injLineupCareer.teams['LG'].lineupOrder[0];
+    injLineupCareer.players[starterId].injury = {
+      id: 'inj-107',
+      playerId: starterId,
+      playerName: injLineupCareer.players[starterId].name,
+      teamId: 'LG',
+      description: '손목 타박상',
+      severity: '보통',
+      daysRemaining: 7,
+      daysTotal: 10,
+      occurredRound: 1,
+      occurredDate: `${injLineupCareer.season}-04-01`,
+    };
+    const repBefore = validateStartingLineup(injLineupCareer, 'LG');
+    assert.equal(repBefore.isValid, false, 'Injured starter must invalidate starting lineup');
+    const recInj = reconcileTeamLineupPositionsInPlace(injLineupCareer, 'LG');
+    assert.equal(recInj.changed, true);
+    assert.equal(
+      injLineupCareer.teams['LG'].lineupOrder.includes(starterId),
+      false,
+      'Reconcile must replace injured starter with a healthy 1군 batter'
+    );
+
+    // (i) 1-year veteran franchise quote must be accepted when submitted as quoted
+    const vetCareer = structuredClone(c107);
+    vetCareer.phase = 'OFFSEASON';
+    vetCareer.offseasonRolledOverSeason = vetCareer.season;
+    vetCareer.finances.cashBalanceBillion = 100;
+    const vetStar = Object.values(vetCareer.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군'
+    )!;
+    vetStar.age = 36;
+    vetStar.ability = 82;
+    vetStar.clubTenureSeasons = 10;
+    vetStar.serviceYears = 12;
+    vetStar.franchiseLongTermSigned = false;
+    const vetQuote = quoteNonFaMultiYearContract(vetCareer, vetStar, 1);
+    assert.ok(
+      vetQuote.suggestedTotalBillion >= vetQuote.minAcceptedTotalBillion,
+      `1-year veteran quote (${vetQuote.suggestedTotalBillion}) must meet minAccepted (${vetQuote.minAcceptedTotalBillion})`
+    );
+    const vetSign = proposeFranchiseLongTermContract(
+      vetCareer,
+      vetStar.id,
+      1,
+      vetQuote.suggestedAnnualBillion,
+      vetQuote.suggestedBonusBillion
+    );
+    assert.equal(vetSign.nextCareer.players[vetStar.id].contract.status, '확정');
+
+    // (j) Truncated LZ16C chunk returns null
+    const validComp = compressSavePayload('{"ok":true,"n":123}');
+    assert.equal(decompressSavePayload(`${validComp}\u0001abc`), null, 'Truncated LZ16C chunk must return null');
+
+    // (k) All draft candidates (including injected Ulsan Whales players) have permanentId
+    assert.ok(
+      c107.draftState.candidates.every((cand) => Boolean(cand.permanentId)),
+      'All draft candidates including Ulsan Whales must have permanentId assigned'
+    );
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

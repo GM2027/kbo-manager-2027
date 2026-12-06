@@ -2,6 +2,7 @@ import { KBO_TEAMS } from '../data/kboTeams';
 import { CareerSave, MoraleMediaActionRecord } from '../types/kbo';
 import { getCareerCurrentIsoDate } from './ageEngine';
 import { buildInitialOwnerEval, pushNews } from './franchiseSystems';
+import { isMilitaryServing } from './militaryEngine';
 
 export type LockerRoomMeetingId = 'ENCOURAGE' | 'DISCIPLINE' | 'REST_DAY';
 export type PressConferenceId = 'TITLE_PLEDGE' | 'BACK_MANAGER' | 'REBUILD_VISION';
@@ -133,6 +134,7 @@ export function holdLockerRoomTeamMeeting(
   const activePlayers = Object.values(next.players).filter(
     (p) =>
       p.teamId === tid &&
+      !isMilitaryServing(p.militaryStatus) &&
       (p.rosterTier === '1군' || p.rosterTier === '2군' || p.rosterTier === '육성')
   );
 
@@ -241,7 +243,11 @@ export function holdGmPressConference(
   } else if (actionId === 'BACK_MANAGER') {
     next.ownerEval.ownerTrust = Math.min(100, next.ownerEval.ownerTrust + 3);
     for (const p of Object.values(next.players)) {
-      if (p.teamId === tid && (p.rosterTier === '1군' || p.rosterTier === '2군')) {
+      if (
+        p.teamId === tid &&
+        !isMilitaryServing(p.militaryStatus) &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군')
+      ) {
         p.dissatisfaction = Math.max(0, Math.round((p.dissatisfaction ?? 15) - 5));
       }
     }
@@ -255,6 +261,7 @@ export function holdGmPressConference(
     for (const p of Object.values(next.players)) {
       if (
         p.teamId === tid &&
+        !isMilitaryServing(p.militaryStatus) &&
         p.age <= 25 &&
         (p.rosterTier === '1군' || p.rosterTier === '2군' || p.rosterTier === '육성')
       ) {

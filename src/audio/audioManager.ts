@@ -663,6 +663,21 @@ export class AudioManager {
       env.connect(targetBus);
 
       const voiceId = `${eventId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      let disconnected = false;
+      const disconnectNodes = () => {
+        if (disconnected) return;
+        disconnected = true;
+        try {
+          src.disconnect();
+        } catch {
+          // ignore
+        }
+        try {
+          env.disconnect();
+        } catch {
+          // ignore
+        }
+      };
       const stop = () => {
         try {
           const t = ctx.currentTime;
@@ -672,15 +687,19 @@ export class AudioManager {
         } catch {
           // ignore
         }
+        setTimeout(disconnectNodes, 110);
       };
       const cleanupTimer = setTimeout(() => {
         this.activeVoices.delete(voiceId);
+        disconnectNodes();
       }, Math.ceil(buffer.duration * 1000) + 150);
 
       this.activeVoices.set(voiceId, { id: voiceId, eventId, stop, cleanupTimer });
       src.onended = () => {
         if (this.activeVoices.has(voiceId)) {
           this.disposeVoice(voiceId);
+        } else {
+          disconnectNodes();
         }
       };
       src.start();
@@ -1111,6 +1130,18 @@ export class AudioManager {
     }
 
     const voiceId = `${eventId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    let disconnected = false;
+    const disconnectAll = () => {
+      if (disconnected) return;
+      disconnected = true;
+      for (const n of nodes) {
+        try {
+          n.disconnect();
+        } catch {
+          // ignore
+        }
+      }
+    };
     const stop = () => {
       try {
         const t = ctx.currentTime;
@@ -1130,17 +1161,12 @@ export class AudioManager {
       } catch {
         // ignore stop errors
       }
+      setTimeout(disconnectAll, 110);
     };
 
     const cleanupTimer = setTimeout(() => {
       this.activeVoices.delete(voiceId);
-      for (const n of nodes) {
-        try {
-          n.disconnect();
-        } catch {
-          // ignore
-        }
-      }
+      disconnectAll();
     }, totalDurationMs + 180);
 
     this.activeVoices.set(voiceId, { id: voiceId, eventId, stop, cleanupTimer });

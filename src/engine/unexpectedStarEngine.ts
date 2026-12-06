@@ -451,6 +451,7 @@ function advanceActiveBreakoutsInPlace(
       st.completed = true;
       continue;
     }
+    if (isMilitaryServing(p.militaryStatus)) continue;
     if (round - st.lastStepRound < STAGE_STEP_INTERVAL_ROUNDS) continue;
 
     if (st.track === '장기각성') {
@@ -746,7 +747,8 @@ export function rolloverUnexpectedBreakoutsForNewSeasonInPlace(
         p.rosterTier === '은퇴' ||
         p.rosterTier === '해외이적' ||
         p.rosterTier === 'FA' ||
-        p.rosterTier === '제외후보';
+        p.rosterTier === '제외후보' ||
+        isMilitaryServing(p.militaryStatus);
       if (st.track === '장기각성' && !isInactive) {
         // 시즌 막판 각성 시작 선수는 오프시즌 전환 시 남은 단계 1회 마무리 정산
         st.stage = st.maxStages;

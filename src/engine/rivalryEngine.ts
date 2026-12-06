@@ -1,4 +1,5 @@
 import { KBO_TEAMS } from '../data/kboTeams';
+import { getCareerCurrentIsoDate } from './ageEngine';
 import {
   CareerSave,
   GameRecord,
@@ -362,6 +363,30 @@ export function computePlayerRivalrySpiritBonus(
   return Number(bonus.toFixed(2));
 }
 
+function backfillRivalryFromSeasonLedgerInPlace(
+  career: CareerSave,
+  rivalry: RivalryRecord,
+  excludeGameId?: string
+): void {
+  for (const g of career.gamesLedger ?? []) {
+    if (excludeGameId && g.id === excludeGameId) continue;
+    const isPair =
+      (g.homeTeam === rivalry.teamA && g.awayTeam === rivalry.teamB) ||
+      (g.homeTeam === rivalry.teamB && g.awayTeam === rivalry.teamA);
+    if (!isPair) continue;
+    if (g.isDraw) {
+      rivalry.seasonDraws += 1;
+      rivalry.allTimeDraws += 1;
+    } else if (g.winner === rivalry.teamA) {
+      rivalry.seasonWinsA += 1;
+      rivalry.allTimeWinsA += 1;
+    } else if (g.winner === rivalry.teamB) {
+      rivalry.seasonWinsB += 1;
+      rivalry.allTimeWinsB += 1;
+    }
+  }
+}
+
 /**
  * 경기 종료 후 라이벌 상대전적 누적 및 동적 열기(Intensity) 상승,
  * 포스트시즌 맞대결 시 신규 라이벌 관계 자동 생성 처리
@@ -403,6 +428,7 @@ export function recordGameRivalryOutcome(
       allTimeWinsB: 0,
       allTimeDraws: 0,
     };
+    backfillRivalryFromSeasonLedgerInPlace(career, rivalry, game.id);
     list.push(rivalry);
     newlyCreated = true;
   }
@@ -532,6 +558,7 @@ export function toggleUserFocusRivalry(
       allTimeWinsB: 0,
       allTimeDraws: 0,
     };
+    backfillRivalryFromSeasonLedgerInPlace(next, hit);
     list.push(hit);
   } else {
     // getRivalryEffectProfile이 userFocused 시 동적 +6 보너스를 적용하므로 기본 intensity 영구 누적(토글 파밍) 방지
@@ -541,10 +568,7 @@ export function toggleUserFocusRivalry(
   if (!next.newsFeed) next.newsFeed = [];
   next.newsFeed.unshift({
     id: `news-rivalry-focus-${Date.now()}`,
-    date:
-      next.phase === 'OFFSEASON'
-        ? `${next.season}-11-15`
-        : next.schedule[next.currentSeriesIndex]?.dates?.[0] ?? `${next.season}-04-01`,
+    date: getCareerCurrentIsoDate(next),
     season: next.season,
     category: '구단사건',
     headline: `[라이벌 선포] ${KBO_TEAMS[myTeam].shortName}, ${KBO_TEAMS[targetTeamId].shortName}을 시즌 중점 숙적 라이벌로 지목`,

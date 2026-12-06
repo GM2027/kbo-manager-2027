@@ -227,7 +227,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   const openPlayerCard = (playerId: string) => {
     const target = career.players[playerId];
     if (!target) return;
-    if (target.teamId === career.playerTeamId) {
+    const isActiveOwnClubPlayer =
+      target.teamId === career.playerTeamId &&
+      target.rosterTier !== 'FA' &&
+      target.rosterTier !== '은퇴' &&
+      target.rosterTier !== '해외이적' &&
+      target.rosterTier !== '제외후보';
+    if (isActiveOwnClubPlayer) {
       setSelectedPlayer(target);
     } else if (onSelectPlayer) {
       onSelectPlayer(playerId);

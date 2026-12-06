@@ -44,30 +44,59 @@ export const PostseasonRosterPanel: React.FC<PostseasonRosterPanelProps> = ({
     return buildRecommendedPostseason30(career, myTeam);
   }, [career, myTeam, submitted]);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(initialDraft.playerIds);
-  const [starterIds, setStarterIds] = useState<string[]>(initialDraft.starterRotationIds);
-
-  // Sync draft when round changes or submission changes
-  useEffect(() => {
-    setSelectedIds(initialDraft.playerIds);
-    setStarterIds(initialDraft.starterRotationIds);
-    setNotice(null);
-    if (!submitted && liveSeries.games.length === 0) {
-      setExpanded(true);
-    }
-  }, [liveSeries.round, submitted?.submittedAt]);
-
   const eligiblePlayers = useMemo(
     () => getTeamPostseasonEligiblePlayers(career, myTeam),
     [career, myTeam]
   );
+  const eligibleIdSet = useMemo(
+    () => new Set(eligiblePlayers.map((p) => p.id)),
+    [eligiblePlayers]
+  );
 
-  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const starterSet = useMemo(() => new Set(starterIds), [starterIds]);
+  const isRosterLocked = liveSeries.games.length > 0;
+  const submittedSig = submitted
+    ? `${submitted.submittedAt}|${submitted.playerIds.join(',')}|${submitted.starterRotationIds.join(',')}`
+    : 'NONE';
+
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    initialDraft.playerIds.filter((id) => eligibleIdSet.has(id))
+  );
+  const [starterIds, setStarterIds] = useState<string[]>(() =>
+    initialDraft.starterRotationIds.filter((id) => eligibleIdSet.has(id))
+  );
+  const [lastSyncedRound, setLastSyncedRound] = useState<string>(liveSeries.round);
+
+  // Sync draft when round, submission contents, or eligibility changes (keep ok toast on same-round submit)
+  useEffect(() => {
+    const cleanPlayers = initialDraft.playerIds.filter((id) => eligibleIdSet.has(id));
+    const cleanStarters = initialDraft.starterRotationIds.filter((id) => eligibleIdSet.has(id));
+    setSelectedIds(cleanPlayers);
+    setStarterIds(cleanStarters);
+    if (lastSyncedRound !== liveSeries.round) {
+      setNotice(null);
+      setLastSyncedRound(liveSeries.round);
+    }
+    if (!submitted && liveSeries.games.length === 0) {
+      setExpanded(true);
+    }
+  }, [liveSeries.round, submittedSig, eligibleIdSet]);
+
+  // Prune any newly injured/ineligible player from draft selection so slots never get trapped
+  const activeSelectedIds = useMemo(
+    () => selectedIds.filter((id) => eligibleIdSet.has(id)),
+    [selectedIds, eligibleIdSet]
+  );
+  const activeStarterIds = useMemo(
+    () => starterIds.filter((id) => eligibleIdSet.has(id)),
+    [starterIds, eligibleIdSet]
+  );
+
+  const selectedSet = useMemo(() => new Set(activeSelectedIds), [activeSelectedIds]);
+  const starterSet = useMemo(() => new Set(activeStarterIds), [activeStarterIds]);
 
   const summary = useMemo(
-    () => summarizePostseasonRoster(career, selectedIds, starterIds),
-    [career, selectedIds, starterIds]
+    () => summarizePostseasonRoster(career, activeSelectedIds, activeStarterIds),
+    [career, activeSelectedIds, activeStarterIds]
   );
 
   const filteredPlayers = useMemo(() => {
@@ -89,37 +118,40 @@ export const PostseasonRosterPanel: React.FC<PostseasonRosterPanelProps> = ({
   if (!isMyTeamPlaying) return null;
 
   const togglePlayer = (playerId: string) => {
+    if (isRosterLocked) return;
     setNotice(null);
     if (selectedSet.has(playerId)) {
-      setSelectedIds((prev) => prev.filter((id) => id !== playerId));
-      setStarterIds((prev) => prev.filter((id) => id !== playerId));
+      setSelectedIds((prev) => prev.filter((id) => id !== playerId && eligibleIdSet.has(id)));
+      setStarterIds((prev) => prev.filter((id) => id !== playerId && eligibleIdSet.has(id)));
     } else {
-      if (selectedIds.length >= POSTSEASON_ROSTER_LIMIT) {
+      if (activeSelectedIds.length >= POSTSEASON_ROSTER_LIMIT) {
         setNotice({
           type: 'err',
           text: `포스트시즌 출장자 명단은 최대 ${POSTSEASON_ROSTER_LIMIT}명까지만 선택할 수 있습니다.`,
         });
         return;
       }
-      setSelectedIds((prev) => [...prev, playerId]);
+      setSelectedIds((prev) => [...prev.filter((id) => eligibleIdSet.has(id)), playerId]);
     }
   };
 
   const toggleStarter = (playerId: string) => {
+    if (isRosterLocked) return;
     setNotice(null);
     if (!selectedSet.has(playerId)) return;
     if (starterSet.has(playerId)) {
-      setStarterIds((prev) => prev.filter((id) => id !== playerId));
+      setStarterIds((prev) => prev.filter((id) => id !== playerId && eligibleIdSet.has(id)));
     } else {
-      if (starterIds.length >= 5) {
+      if (activeStarterIds.length >= 5) {
         setNotice({ type: 'err', text: '포스트시즌 선발 로테이션은 최대 5명(권장 4선발)까지 지정할 수 있습니다.' });
         return;
       }
-      setStarterIds((prev) => [...prev, playerId]);
+      setStarterIds((prev) => [...prev.filter((id) => eligibleIdSet.has(id)), playerId]);
     }
   };
 
   const handleAutoRecommend = () => {
+    if (isRosterLocked) return;
     const rec = buildRecommendedPostseason30(career, myTeam);
     setSelectedIds(rec.playerIds);
     setStarterIds(rec.starterRotationIds);
@@ -130,19 +162,24 @@ export const PostseasonRosterPanel: React.FC<PostseasonRosterPanelProps> = ({
   };
 
   const handleSubmit = () => {
-    if (!onUpdateCareer) return;
+    if (!onUpdateCareer || isRosterLocked) return;
     try {
       setNotice(null);
-      const { nextCareer, backupSnapshot } = submitPostseasonRoster(
+      const { nextCareer, backupSnapshot, submission } = submitPostseasonRoster(
         career,
         liveSeries.round,
-        selectedIds,
-        starterIds
+        activeSelectedIds,
+        activeStarterIds
+      );
+      const finalSummary = summarizePostseasonRoster(
+        nextCareer,
+        submission.playerIds,
+        submission.starterRotationIds
       );
       onUpdateCareer(nextCareer, backupSnapshot);
       setNotice({
         type: 'ok',
-        text: `${liveSeries.label} 30인 출장자 명단(투수 ${summary.pitchers} · ${summary.starters}선발 / 야수 ${summary.batters})을 KBO에 공식 제출했습니다!`,
+        text: `${liveSeries.label} ${finalSummary.total}인 출장자 명단(투수 ${finalSummary.pitchers} · ${finalSummary.starters}선발 / 야수 ${finalSummary.batters})을 KBO에 공식 제출했습니다!`,
       });
     } catch (err) {
       setNotice({ type: 'err', text: err instanceof Error ? err.message : '엔트리 제출 오류' });
@@ -247,23 +284,31 @@ export const PostseasonRosterPanel: React.FC<PostseasonRosterPanelProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleAutoRecommend}
-                className="px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>AI 단기전 30인 추천 (4선발)</span>
-              </button>
-              {onUpdateCareer && (
-                <button
-                  type="button"
-                  onClick={handleSubmit}
-                  className="px-4 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-black inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{liveSeries.label} 30인 엔트리 공식 제출</span>
-                </button>
+              {isRosterLocked ? (
+                <span className="px-3 py-1.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">
+                  시리즈 개시 완료 · 30인 명단 고정 (변경 불가)
+                </span>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleAutoRecommend}
+                    className="px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    <span>AI 단기전 30인 추천 (4선발)</span>
+                  </button>
+                  {onUpdateCareer && (
+                    <button
+                      type="button"
+                      onClick={handleSubmit}
+                      className="px-4 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-black inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{liveSeries.label} 30인 엔트리 공식 제출</span>
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -272,12 +317,12 @@ export const PostseasonRosterPanel: React.FC<PostseasonRosterPanelProps> = ({
           <div className="p-2.5 rounded bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200 dark:border-sky-900/60 flex flex-wrap items-center gap-2 text-[11px]">
             <span className="font-extrabold text-sky-800 dark:text-sky-300 inline-flex items-center gap-1">
               <Users className="w-3.5 h-3.5" />
-              가을야구 선발 로테이션 ({starterIds.length}선발):
+              가을야구 선발 로테이션 ({activeStarterIds.length}선발):
             </span>
-            {starterIds.length === 0 ? (
+            {activeStarterIds.length === 0 ? (
               <span className="text-slate-400">아래 선택된 투수에서 ★선발 버튼을 눌러 지정하세요.</span>
             ) : (
-              starterIds.map((id, idx) => {
+              activeStarterIds.map((id, idx) => {
                 const sp = career.players[id];
                 if (!sp) return null;
                 return (

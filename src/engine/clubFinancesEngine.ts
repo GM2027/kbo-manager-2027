@@ -1,5 +1,7 @@
 import {
   CORPORATE_SPONSORS,
+  DEFAULT_ACTIVE_SPEND_IDS,
+  DEFAULT_INVESTMENTS,
   getTeamSponsorChoices,
   TEAM_STARTING_CASH_BILLION,
 } from '../data/financesData';
@@ -479,6 +481,7 @@ export function transferPlayerClubFinancesInPlace(
       ? round2(ownerBudgetCapOverride)
       : targetSnap.ownerBudgetCapBillion;
 
+  const newTeamCbExceedStreak = career.competitiveBalance?.clubs?.[newTeamId]?.exceedStreak ?? 0;
   career.playerTeamId = newTeamId;
   career.finances = {
     ...career.finances,
@@ -489,9 +492,11 @@ export function transferPlayerClubFinancesInPlace(
     seasonExpenseBillion: round2(targetSnap.seasonExpenseBillion),
     ticketRevenueBillion: round2(targetSnap.ticketRevenueBillion),
     uniformRevenueBillion: round2(targetSnap.uniformRevenueBillion),
+    franchiseMerchRevenueBillion: 0,
     sponsorRevenueBillion: round2(targetSnap.sponsorRevenueBillion),
     payrollPaidBillion: round2(targetSnap.payrollExpenseBillion),
     operatingExpenseBillion: round2(targetSnap.operatingExpenseBillion),
+    maintenanceExpenseBillion: 0,
     merchCogsBillion: 0,
     travelExpenseBillion: 0,
     incentivePaidBillion: 0,
@@ -502,9 +507,17 @@ export function transferPlayerClubFinancesInPlace(
     deadMoneyPaidBillion: 0,
     postingRevenueBillion: 0,
     luxuryTaxPaidBillion: 0,
+    salaryCapExceedStreak: newTeamCbExceedStreak,
+    consecutiveDeficitSeasons: 0,
     krwUnpaidBillion: 0,
     usdUnpaid: 0,
+    krwCashPaidBillion: 0,
+    usdCashPaid: 0,
     obligations: [],
+    investments: { ...DEFAULT_INVESTMENTS },
+    facilityCondition: undefined,
+    activeSpendOfferIds: [...DEFAULT_ACTIVE_SPEND_IDS],
+    usedSpendOfferIds: [],
     deadMoneyEntries: (career.finances.deadMoneyEntries ?? []).filter(
       (d) => d.teamId === newTeamId
     ),

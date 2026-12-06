@@ -898,6 +898,7 @@ export function simulateInningByInningPitchingBox(params: {
     totalHrAllowed,
     teamWon,
     teamLost,
+    isHomeSide,
     round,
     date,
     isPostseason,
@@ -907,7 +908,11 @@ export function simulateInningByInningPitchingBox(params: {
     rng,
   } = params;
 
-  const totalHalfInnings = Math.max(1, Math.ceil(totalOutsNeeded / 3));
+  const totalHalfInnings = Math.max(
+    1,
+    Math.ceil(totalOutsNeeded / 3),
+    oppInningRuns.length
+  );
   const hookProfile = getManagerPitchingHookProfile(career, teamId);
 
   // Pre-distribute opponent hits across innings consistent with oppInningRuns
@@ -1038,8 +1043,14 @@ export function simulateInningByInningPitchingBox(params: {
     const inningNo = innIdx + 1;
     const innRuns = oppInningRuns[innIdx] ?? 0;
     const innHits = inningHits[innIdx] ?? 0;
-    const leadAtInningStart = teamCumBefore(innIdx) - oppCumBefore(innIdx);
-    const leadAtInningEnd = teamCumBefore(innIdx + 1) - oppCumBefore(innIdx + 1);
+    const outsThisInning =
+      innIdx === totalHalfInnings - 1
+        ? Math.max(0, Math.min(3, totalOutsNeeded - (totalHalfInnings - 1) * 3))
+        : 3;
+    // 홈팀은 이닝 초 수비(자팀 말 공격 전), 원정팀은 이닝 말 수비(자팀 초 공격 후)
+    const teamRunsAtDefense = isHomeSide ? teamCumBefore(innIdx) : teamCumBefore(innIdx + 1);
+    const leadAtInningStart = teamRunsAtDefense - oppCumBefore(innIdx);
+    const leadAtInningEnd = teamRunsAtDefense - oppCumBefore(innIdx + 1);
 
     // Decide BEFORE starting this inning whether to change pitchers
     if (!starterPulled) {
@@ -1223,9 +1234,9 @@ export function simulateInningByInningPitchingBox(params: {
           (activeSegment.pitches >= 106 && innHits >= 1))) ||
         (starterPulled && innRuns >= 3 && activeSegment.pitches >= 16));
 
-    if (canMidInningHook) {
-      const outsBeforeHook = rng.int(1, 2);
-      const outsAfterHook = 3 - outsBeforeHook;
+    if (canMidInningHook && outsThisInning >= 2) {
+      const outsBeforeHook = outsThisInning === 2 ? 1 : rng.int(1, 2);
+      const outsAfterHook = outsThisInning - outsBeforeHook;
       const runsBefore =
         innRuns > 0 ? Math.max(1, Math.min(innRuns, Math.ceil(innRuns * 0.72))) : 0;
       const runsAfter = innRuns - runsBefore;
@@ -1300,9 +1311,15 @@ export function simulateInningByInningPitchingBox(params: {
         activeSegment.blewSave = true;
       }
     } else {
-      // Full inning pitched by activeSegment
-      const m = calcSliceMetrics(activeSegment.player, 3, innHits, innRuns, activeSegment.pitches);
-      activeSegment.outs += 3;
+      // Full (or partial walk-off) inning pitched by activeSegment
+      const m = calcSliceMetrics(
+        activeSegment.player,
+        outsThisInning,
+        innHits,
+        innRuns,
+        activeSegment.pitches
+      );
+      activeSegment.outs += outsThisInning;
       activeSegment.runs += innRuns;
       activeSegment.hits += innHits;
       activeSegment.bb += m.bb;
@@ -1350,9 +1367,15 @@ export function simulateInningByInningPitchingBox(params: {
   }));
 
   // Reconcile exact totalOutsNeeded safety check
-  const outDiff = totalOutsNeeded - lines.reduce((s, l) => s + l.outs, 0);
-  if (outDiff !== 0 && lines.length > 0) {
-    lines[lines.length - 1].outs = Math.max(0, lines[lines.length - 1].outs + outDiff);
+  let outDiff = totalOutsNeeded - lines.reduce((s, l) => s + l.outs, 0);
+  if (outDiff > 0 && lines.length > 0) {
+    lines[lines.length - 1].outs += outDiff;
+  } else if (outDiff < 0 && lines.length > 0) {
+    for (let i = lines.length - 1; i >= 0 && outDiff < 0; i--) {
+      const cut = Math.min(lines[i].outs, -outDiff);
+      lines[i].outs -= cut;
+      outDiff += cut;
+    }
   }
 
   // Distribute HRs strictly to pitchers who allowed runs & hits
@@ -1406,8 +1429,10 @@ export function simulateInningByInningPitchingBox(params: {
     const stSeg = segments[0];
     let leadLostAfterStarter = false;
     const stLastInn = stSeg.pitchedInnings[stSeg.pitchedInnings.length - 1] ?? 0;
-    for (let i = stLastInn; i < totalHalfInnings; i++) {
-      if (teamCumBefore(i + 1) - oppCumBefore(i + 1) <= 0) {
+    const startCheckIdx = Math.max(0, stLastInn - 1);
+    for (let i = startCheckIdx; i < totalHalfInnings; i++) {
+      const teamRunsAtCheck = isHomeSide ? teamCumBefore(i + 1) : teamCumBefore(i + 1);
+      if (teamRunsAtCheck - oppCumBefore(i + 1) <= 0) {
         leadLostAfterStarter = true;
         break;
       }

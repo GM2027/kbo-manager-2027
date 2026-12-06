@@ -145,13 +145,13 @@ export function getMajorSecondaryPositions(p: Player, maxCount = 2): Position[] 
   if (!effectiveBatPos) return [];
   const candidates = new Set<Position>();
   for (const sp of p.secondaryPositions ?? []) {
-    if (sp !== p.position && ALL_FIELD_POSITIONS.includes(sp)) {
+    if (sp !== effectiveBatPos && ALL_FIELD_POSITIONS.includes(sp)) {
       candidates.add(sp);
     }
   }
   if (p.positionProficiency) {
     for (const pos of ALL_FIELD_POSITIONS) {
-      if (pos !== p.position && (p.positionProficiency[pos] ?? 0) >= 60) {
+      if (pos !== effectiveBatPos && (p.positionProficiency[pos] ?? 0) >= 60) {
         candidates.add(pos);
       }
     }
@@ -352,9 +352,10 @@ export function recordPositionAppearanceAndGrowProficiencyInPlace(
   }
 
   // 주 포지션은 매우 완만하게, 비주전·훈련 대상 포지션은 반복 출전으로 뚜렷하게 상승
+  const effectivePrimaryPos = resolveBatterPrimaryPosition(p) ?? p.position;
   const gamesAtPos = p.positionGamesPlayed[playedPos] ?? 1;
   let gain = 0;
-  if (playedPos === p.position) {
+  if (playedPos === effectivePrimaryPos) {
     if (isStarter && gamesAtPos % 15 === 0 && current < 96) {
       gain = 1;
     }
@@ -383,7 +384,7 @@ export function recordPositionAppearanceAndGrowProficiencyInPlace(
   map[playedPos] = nextProf;
 
   let unlockedSecondary = false;
-  if (playedPos !== p.position && nextProf >= 60) {
+  if (playedPos !== effectivePrimaryPos && nextProf >= 60) {
     if (!p.secondaryPositions) p.secondaryPositions = [];
     if (!p.secondaryPositions.includes(playedPos)) {
       p.secondaryPositions.push(playedPos);
@@ -425,7 +426,8 @@ export function applyPositionTrainingProgressInPlace(
     if (p.injury) continue;
 
     const targetPos = p.positionTrainingTarget;
-    if (!targetPos || targetPos === p.position || !ALL_FIELD_POSITIONS.includes(targetPos)) continue;
+    const primaryBatPos = resolveBatterPrimaryPosition(p) ?? p.position;
+    if (!targetPos || targetPos === primaryBatPos || !ALL_FIELD_POSITIONS.includes(targetPos)) continue;
 
     const map = ensurePlayerPositionProficiencyInPlace(p)!;
     const prev = map[targetPos] ?? getPositionProficiency(p, targetPos);

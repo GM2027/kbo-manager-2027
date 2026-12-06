@@ -50,9 +50,15 @@ export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
       .sort((a, b) => b.ability - a.ability || b.potential - a.potential);
   }, [career.players, career.playerTeamId]);
 
+  const myEligibleIdSet = useMemo(
+    () => new Set(myEligiblePlayers.map((p) => p.id)),
+    [myEligiblePlayers]
+  );
+
   const myProtectedSet = useMemo(() => {
-    return new Set(sd?.protectedByTeam[career.playerTeamId] ?? []);
-  }, [sd, career.playerTeamId]);
+    const raw = sd?.protectedByTeam[career.playerTeamId] ?? [];
+    return new Set(raw.filter((id) => myEligibleIdSet.has(id)));
+  }, [sd, career.playerTeamId, myEligibleIdSet]);
 
   const unprotectedPool = useMemo(() => {
     if (!sd || sd.stage !== 'DRAFTING') return [];

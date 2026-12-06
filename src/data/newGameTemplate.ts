@@ -153,9 +153,9 @@ export function createNewCareer(params: {
   ensureFranchiseState(created);
   ensureDeepFranchiseState(created);
   ensureSpecialFuturesRosters(created);
-  ensureGlobalPlayerRegistryInPlace(created);
   ensureAmateurAndOverseasStateInPlace(created);
   injectUndraftedUlsanPlayersIntoDraft(created, created.draftState);
+  ensureGlobalPlayerRegistryInPlace(created);
   ensureLeagueLifeStateInPlace(created);
   ensureStadiumSystemInPlace(created);
   sanitizePlayerAgeAndServiceYearsInPlace(created.players, 2027);
@@ -163,8 +163,19 @@ export function createNewCareer(params: {
   syncSeasonRookieEligibilityInPlace(created);
 
   // 프리게임 에디터 수정 사항은 새 게임 초기 데이터에만 적용 (기존 세이브 불변)
+  const editorTouchedTeams = new Set<TeamId>();
   if (!skipPreGameEditor) {
     const pgStore = preGameEditorStoreOverride ?? loadPreGameEditorStore();
+    for (const ov of Object.values(pgStore.playerPatches ?? {})) {
+      if (ov.teamId) editorTouchedTeams.add(ov.teamId);
+    }
+    for (const pid of Object.keys(pgStore.playerPatches ?? {})) {
+      const orig = created.players[pid];
+      if (orig) editorTouchedTeams.add(orig.teamId);
+    }
+    for (const cp of pgStore.createdPlayers ?? []) {
+      if (cp.teamId) editorTouchedTeams.add(cp.teamId);
+    }
     const appliedPreGameEdits = applyPreGameEditorStoreToNewCareerInPlace(created, pgStore);
     if (appliedPreGameEdits > 0) {
       created.transactionLogs.unshift({
@@ -194,7 +205,10 @@ export function createNewCareer(params: {
         .map((p) => p.id);
     }
   }
-  applyRealisticOpeningLineupsInPlace(created);
+  const untouchedTeams = TEAM_IDS.filter((tid) => !editorTouchedTeams.has(tid));
+  if (untouchedTeams.length > 0) {
+    applyRealisticOpeningLineupsInPlace(created, untouchedTeams);
+  }
   reconcileAllTeamsLineupPositionsInPlace(created);
   return created;
 }

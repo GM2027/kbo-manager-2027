@@ -438,10 +438,10 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
       ];
     }
 
-    // Tally wins across core + rating rows
+    // Tally wins across visible core (+ rating rows only when neither player is fogged)
     let leftWins = 0;
     let rightWins = 0;
-    for (const r of [...coreRows, ...ratingRows]) {
+    for (const r of anyFogged ? coreRows : [...coreRows, ...ratingRows]) {
       const w = getCompareWinner(r.leftVal, r.rightVal, r.lowerIsBetter);
       if (w === 'left') leftWins++;
       else if (w === 'right') rightWins++;
@@ -707,16 +707,19 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
               <span className="font-bold text-slate-500 dark:text-slate-400 mr-1">
                 빠른 비교 추천 (선수 B):
               </span>
-              {suggestedPeers.map((sp) => (
+              {suggestedPeers.map((sp) => {
+                const spScout = getScoutedRatingDisplay(career, sp, fogOfWarScouting);
+                return (
                 <button
                   key={sp.id}
                   type="button"
                   onClick={() => setRightId(sp.id)}
                   className="px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-amber-500 hover:text-amber-700 dark:hover:text-amber-300 font-semibold transition cursor-pointer"
                 >
-                  {sp.name} ({KBO_TEAMS[sp.teamId]?.shortName} · {sp.ability})
+                  {sp.name} ({KBO_TEAMS[sp.teamId]?.shortName} · {spScout.ovrText})
                 </button>
-              ))}
+                );
+              })}
             </div>
           )}
 

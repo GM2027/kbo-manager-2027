@@ -404,7 +404,11 @@ export function quoteNonFaMultiYearContract(
     const loyaltyDiscount =
       assessment.tier === '레전드' ? 0.86 : assessment.tier === '핵심 프랜차이즈' ? 0.9 : 0.93;
     minAcceptedTotalBillion = Number((marketAnnual * years * loyaltyDiscount).toFixed(1));
-    suggestedAnnualBillion = Math.max(3, Number(((player.ability - 65) * 0.58).toFixed(1)));
+    const baseSuggestedAnnual = Math.max(3, Number(((player.ability - 65) * 0.58).toFixed(1)));
+    suggestedAnnualBillion =
+      years === 1
+        ? Number(Math.max(baseSuggestedAnnual, minAcceptedTotalBillion + 0.1).toFixed(1))
+        : baseSuggestedAnnual;
     suggestedBonusBillion =
       years === 1
         ? 0
@@ -658,10 +662,14 @@ export function proposeFranchiseLongTermContract(
     });
 
     if (isFranchiseStar || offeredTotal >= 15 || p.ability >= 75) {
+      const newsSeason =
+        draft.phase === 'OFFSEASON' && draft.offseasonRolledOverSeason !== draft.season
+          ? draft.season + 1
+          : draft.season;
       draft.newsFeed = [
         {
           id: `news-fran-ext-${Date.now()}`,
-          season: contractStartSeason,
+          season: newsSeason,
           date: isoDate,
           category: '이적·계약' as const,
           headline: isFranchiseStar
@@ -1390,10 +1398,14 @@ export function applyFranchiseStarTransferConsequencesInPlace(
   }
 
   if (fromTeamId === career.playerTeamId || toTeamId === career.playerTeamId || wasRivalTransfer) {
+    const moveNewsSeason =
+      career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+        ? career.season + 1
+        : career.season;
     career.newsFeed = [
       {
         id: `news-fran-move-${Date.now()}-${player.id}`,
-        season: career.phase === 'OFFSEASON' ? career.season + 1 : career.season,
+        season: moveNewsSeason,
         date: isoDate,
         category: '이적·계약' as const,
         headline: wasRivalTransfer
@@ -1529,9 +1541,11 @@ export function evaluatePlayerTradeValuationDetailed(
   else if (player.age <= 36) ageAdjustment = player.ability >= 82 ? -15 : player.ability >= 76 ? -18 : -22;
   else ageAdjustment = player.ability >= 80 ? -20 : -28;
 
-  // (3) 연봉·잔여 총액 부담에 따른 가치 하락 (기량 대비 실질 과다 연봉에만 패널티 적용 — 10~25억 슈퍼스타 정상 연봉은 감점 없음)
+  // (3) 연봉·잔여 총액 부담에 따른 가치 하락 (외국인·아시아쿼터 USD 연봉은 원화 억 단위로 정확 환산)
   const yrsRem = Math.max(1, player.contract.yearsRemaining || 1);
-  const annSal = player.contract.annualSalary || 0;
+  const rawAnnSal = player.contract.annualSalary || 0;
+  const isUsdContract = player.contract.currency === 'USD';
+  const annSal = isUsdContract ? Number(((rawAnnSal * 1350) / 100_000_000).toFixed(2)) : rawAnnSal;
   const fairAnnualForAbility =
     player.ability >= 70 ? Math.pow(player.ability - 68, 1.38) * 0.34 : 0.6;
   const excessAnnual = Math.max(0, annSal - fairAnnualForAbility);
@@ -1628,8 +1642,11 @@ export function evaluatePlayerTradeValuationDetailed(
     lowValueReasons.push(`30대 진입(${player.age}세) 잔여 전성기 단축 (${ageAdjustment})`);
   }
   if (salaryAdjustment <= -5) {
+    const salLabel = isUsdContract
+      ? `$${Math.round(rawAnnSal / 1000).toLocaleString()}K(약 ${annSal.toFixed(1)}억)`
+      : `${annSal.toFixed(1)}억`;
     lowValueReasons.push(
-      `고액 연봉 부담(연 ${annSal.toFixed(1)}억 · 잔여 ${yrsRem}년 · ${salaryAdjustment})`
+      `고액 연봉 부담(연 ${salLabel} · 잔여 ${yrsRem}년 · ${salaryAdjustment})`
     );
   }
   if (contractTermAdjustment <= -6) {

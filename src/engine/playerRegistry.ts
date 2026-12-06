@@ -85,6 +85,9 @@ export function ensureGlobalPlayerRegistryInPlace(career: CareerSave): void {
   for (const pr of career.amateurAndOverseas?.prospects ?? []) {
     if (pr.permanentId) trackSeq(pr.permanentId);
   }
+  for (const c of career.draftState?.candidates ?? []) {
+    if (c.permanentId) trackSeq(c.permanentId);
+  }
 
   for (const p of Object.values(career.players)) {
     if (!p.birthYear) {
@@ -374,6 +377,7 @@ export function searchAllLeaguePlayers(
     if (filter.tierFilter === '전체' || filter.tierFilter === '해외파') {
       for (const ov of career.amateurAndOverseas?.overseasPlayers ?? []) {
         if (ov.status === 'KBO복귀완료') continue;
+        if (ov.sourceKboPlayerId && career.players[ov.sourceKboPlayerId]) continue;
         if (ov.status === '은퇴' && !q) continue;
         if (filter.roleFilter !== '전체' && ov.role !== filter.roleFilter) continue;
         if (filter.positionFilter !== '전체' && ov.position !== filter.positionFilter) continue;
