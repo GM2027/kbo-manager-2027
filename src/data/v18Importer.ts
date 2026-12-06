@@ -226,12 +226,16 @@ const V18_TEAM_MAP: Record<string, TeamId> = {
   WO: '키움',
 };
 
-function parseIpToOuts(ipStr?: string): number {
+export function parseIpToOuts(ipStr?: string): number {
   if (!ipStr) return 0;
   const trimmed = ipStr.trim();
   const fracMatch = trimmed.match(/^(\d+)\s+(\d)\/3$/);
   if (fracMatch) {
     return Number(fracMatch[1]) * 3 + Number(fracMatch[2]);
+  }
+  const fracOnly = trimmed.match(/^(\d)\/3$/);
+  if (fracOnly) {
+    return Number(fracOnly[1]);
   }
   const num = Number(trimmed);
   if (!Number.isFinite(num)) return 0;
@@ -3123,6 +3127,13 @@ export function buildAll10TeamsFromV18Dataset(): {
               : '표준',
     };
 
+    const traitSpec = lookupRealKboPlayerTrait(player);
+    if (traitSpec) {
+      player.hiddenTrait = traitSpec.hiddenTrait;
+      if (traitSpec.growthCurveProfile) {
+        player.growthCurveProfile = traitSpec.growthCurveProfile;
+      }
+    }
     if (role === '타자' || player.isTwoWay) {
       ensurePlayerPositionProficiencyInPlace(player);
     }

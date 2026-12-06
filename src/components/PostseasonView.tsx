@@ -572,6 +572,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
                   { teamId: activeSeries.lowerSeedTeam, pitcher: lowStarter },
                 ].map(({ teamId, pitcher }) => {
                   const rep = pitcher.pitchRepertoire ?? buildPitchRepertoire(pitcher);
+                  const sv = getScoutedRatingDisplay(career, pitcher, fogOfWarScouting);
                   return (
                     <div
                       key={pitcher.id}
@@ -584,17 +585,20 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
                           <div className="text-xs font-black text-slate-900 dark:text-white">
                             {pitcher.name}{' '}
                             <span className="font-mono-stats text-indigo-600 dark:text-indigo-400">
-                              OVR {getScoutedRatingDisplay(career, pitcher, fogOfWarScouting).ovrText}
+                              OVR {sv.ovrText}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            {rep.throws} · 평균 {rep.avgVelocityKmh}km/h (최고 {rep.maxVelocityKmh}) ·{' '}
-                            {pitcher.hiddenTrait ?? '꾸준함'}
+                            {sv.isFogged
+                              ? `${rep.throws} · 스카우팅 미확인 (구속·특성 비공개)`
+                              : `${rep.throws} · 평균 ${rep.avgVelocityKmh}km/h (최고 ${rep.maxVelocityKmh}) · ${pitcher.hiddenTrait ?? '꾸준함'}`}
                           </div>
                         </div>
                       </div>
                       <div className="mt-2.5 text-[11px] text-slate-600 dark:text-slate-300 font-mono-stats">
-                        {rep.pitches.map((pt) => `${pt.name} ${pt.grade}`).join(' · ')}
+                        {sv.isFogged
+                          ? '정찰 리포트 필요 · 세부 구종 등급 비공개'
+                          : rep.pitches.map((pt) => `${pt.name} ${pt.grade}`).join(' · ')}
                       </div>
                     </div>
                   );
@@ -695,7 +699,9 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
                     </div>
                   </div>
                   <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 shrink-0">
-                    {item.player.hiddenTrait}
+                    {getScoutedRatingDisplay(career, item.player, fogOfWarScouting).isFogged
+                      ? '미정찰'
+                      : item.player.hiddenTrait}
                   </span>
                 </div>
               ))}

@@ -155,19 +155,21 @@ export default function App() {
     }
   };
 
-  const handleSaveAsNewSlot = (customLabel: string) => {
-    if (!activeCareer) return;
+  const handleSaveAsNewSlot = (customLabel: string): boolean => {
+    if (!activeCareer) return false;
     try {
       const cloned = saveCareerAsNewSlot(activeCareer, customLabel);
       setGlobalError(null);
       setActiveCareer(cloned);
       setRefreshTick((t) => t + 1);
+      return true;
     } catch (err) {
       setGlobalError(
         err instanceof Error
           ? err.message
           : '새 슬롯 저장에 실패했습니다. 기존 세이브 데이터는 안전하게 보호되었습니다.'
       );
+      return false;
     }
   };
 

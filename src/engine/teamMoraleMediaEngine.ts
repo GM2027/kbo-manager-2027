@@ -1,6 +1,7 @@
 import { KBO_TEAMS } from '../data/kboTeams';
 import { CareerSave, MoraleMediaActionRecord } from '../types/kbo';
 import { getCareerCurrentIsoDate } from './ageEngine';
+import { syncPlayerMoraleFromDissatisfaction } from './dissatisfactionEngine';
 import { buildInitialOwnerEval, pushNews } from './franchiseSystems';
 import { isMilitaryServing } from './militaryEngine';
 
@@ -77,12 +78,24 @@ function parseCooldownKey(key?: string): { season: number; phase: string; round:
   return { season, phase, round };
 }
 
+function getPhaseGameCounter(career: CareerSave): number {
+  if (career.phase === 'POSTSEASON') {
+    const ps = career.postseason;
+    if (!ps) return 0;
+    const histGames = (ps.seriesHistory ?? []).reduce((sum, s) => sum + (s.games?.length ?? 0), 0);
+    const curGames = ps.currentSeries?.games?.length ?? 0;
+    return histGames + curGames;
+  }
+  return career.gamesPlayed;
+}
+
 export function getMoraleMediaCooldownStatus(career: CareerSave): {
   canHoldMeeting: boolean;
   meetingRemainingGames: number;
   canHoldPress: boolean;
   pressRemainingGames: number;
 } {
+  const currentCounter = getPhaseGameCounter(career);
   const check = (key: string | undefined, cdGames: number) => {
     const parsed = parseCooldownKey(key);
     if (!parsed || parsed.season !== career.season) {
@@ -96,7 +109,7 @@ export function getMoraleMediaCooldownStatus(career: CareerSave): {
     if (parsed.phase !== career.phase) {
       return { can: true, remaining: 0 };
     }
-    const diff = career.gamesPlayed - parsed.round;
+    const diff = currentCounter - parsed.round;
     if (diff >= cdGames) return { can: true, remaining: 0 };
     return { can: false, remaining: Math.max(1, cdGames - diff) };
   };
@@ -142,6 +155,7 @@ export function holdLockerRoomTeamMeeting(
   for (const p of activePlayers) {
     if (actionId === 'ENCOURAGE') {
       p.dissatisfaction = Math.max(0, Math.round((p.dissatisfaction ?? 15) - 7));
+      syncPlayerMoraleFromDissatisfaction(p);
       if (p.form < 1) {
         p.form = Math.min(4, p.form + 1);
         affected += 1;
@@ -150,12 +164,14 @@ export function holdLockerRoomTeamMeeting(
       if (p.rosterTier === '1군') {
         p.form = Math.min(4, p.form + 1);
         p.dissatisfaction = Math.min(100, Math.round((p.dissatisfaction ?? 15) + 3));
+        syncPlayerMoraleFromDissatisfaction(p);
         affected += 1;
       }
     } else if (actionId === 'REST_DAY') {
       if (p.rosterTier === '1군') {
         p.fatigue = Math.max(0, Math.round(p.fatigue - 14));
         p.dissatisfaction = Math.max(0, Math.round((p.dissatisfaction ?? 15) - 4));
+        syncPlayerMoraleFromDissatisfaction(p);
         affected += 1;
       }
     }
@@ -187,7 +203,7 @@ export function holdLockerRoomTeamMeeting(
     effectSummary,
   };
 
-  next.lastLockerRoomMeetingKey = `${next.season}:${next.phase}:${next.gamesPlayed}`;
+  next.lastLockerRoomMeetingKey = `${next.season}:${next.phase}:${getPhaseGameCounter(next)}`;
   next.moraleMediaLog = [record, ...(next.moraleMediaLog ?? [])].slice(0, 30);
 
   pushNews(next, {
@@ -249,6 +265,7 @@ export function holdGmPressConference(
         (p.rosterTier === '1군' || p.rosterTier === '2군')
       ) {
         p.dissatisfaction = Math.max(0, Math.round((p.dissatisfaction ?? 15) - 5));
+        syncPlayerMoraleFromDissatisfaction(p);
       }
     }
     effectSummary = '구단주 신뢰 +3 · 선수단 불만도 -5 · 코칭스태프 안정화';
@@ -266,6 +283,7 @@ export function holdGmPressConference(
         (p.rosterTier === '1군' || p.rosterTier === '2군' || p.rosterTier === '육성')
       ) {
         p.dissatisfaction = Math.max(0, Math.round((p.dissatisfaction ?? 15) - 10));
+        syncPlayerMoraleFromDissatisfaction(p);
         p.form = Math.min(4, p.form + 1);
         youthCount += 1;
       }
@@ -284,7 +302,7 @@ export function holdGmPressConference(
     effectSummary,
   };
 
-  next.lastPressConferenceKey = `${next.season}:${next.phase}:${next.gamesPlayed}`;
+  next.lastPressConferenceKey = `${next.season}:${next.phase}:${getPhaseGameCounter(next)}`;
   next.moraleMediaLog = [record, ...(next.moraleMediaLog ?? [])].slice(0, 30);
 
   // fanSentiment/ownerTrust 변동은 위에서 이미 직접 반영했으므로 pushNews 이중 반영 방지

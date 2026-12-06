@@ -1,4 +1,5 @@
 import { isMilitaryServing } from './militaryEngine';
+import { syncPlayerMoraleFromDissatisfaction } from './dissatisfactionEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import {
   BoxscorePitcherLine,
@@ -345,7 +346,12 @@ export function buildRealisticPitchingPlan(
     .map((id) => career.players[id])
     .filter(
       (p): p is Player =>
-        Boolean(p && p.rosterTier === '1군' && isPitcherEligibleForGame(career, p, isPostseason, isOnNationalDuty))
+        Boolean(
+          p &&
+            p.teamId === teamId &&
+            p.rosterTier === '1군' &&
+            isPitcherEligibleForGame(career, p, isPostseason, isOnNationalDuty)
+        )
     );
 
   // 오타니식 자동 동시 투타겸업(AUTO_DUAL) 1군 선발 가능 선수 자동 로테이션 포함 (타자 롤로 등록돼 있어도 선발 등판)
@@ -607,6 +613,7 @@ export function buildRealisticPitchingPlan(
       (p): p is Player =>
         Boolean(
           p &&
+            p.teamId === teamId &&
             p.id !== starter!.id &&
             !effectiveRotIds.has(p.id) &&
             !(isTwoWayAutoDual(p) && (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP')) &&
@@ -631,6 +638,7 @@ export function buildRealisticPitchingPlan(
       const sp = career.players[sid];
       if (
         sp &&
+        sp.teamId === teamId &&
         sp.rosterTier === '1군' &&
         isPitcherEligibleForGame(career, sp, true, isOnNationalDuty) &&
         !bullpenPool.some((b) => b.id === sp.id) &&
@@ -1431,8 +1439,11 @@ export function simulateInningByInningPitchingBox(params: {
     const stLastInn = stSeg.pitchedInnings[stSeg.pitchedInnings.length - 1] ?? 0;
     const startCheckIdx = Math.max(0, stLastInn - 1);
     for (let i = startCheckIdx; i < totalHalfInnings; i++) {
-      const teamRunsAtCheck = isHomeSide ? teamCumBefore(i + 1) : teamCumBefore(i + 1);
-      if (teamRunsAtCheck - oppCumBefore(i + 1) <= 0) {
+      if (isHomeSide && i > startCheckIdx && teamCumBefore(i) - oppCumBefore(i + 1) <= 0) {
+        leadLostAfterStarter = true;
+        break;
+      }
+      if (teamCumBefore(i + 1) - oppCumBefore(i + 1) <= 0) {
         leadLostAfterStarter = true;
         break;
       }
@@ -1615,6 +1626,14 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
 ): void {
   if (career.phase !== 'REGULAR_SEASON' || career.gamesPlayed < 18) return;
 
+  const ntDutyIdsGlobal = new Set(
+    career.activeNationalTeamDuty &&
+      career.gamesPlayed >= career.activeNationalTeamDuty.startRound &&
+      career.gamesPlayed < career.activeNationalTeamDuty.endRound
+      ? career.activeNationalTeamDuty.playerIds
+      : []
+  );
+
   for (const tid of TEAM_IDS) {
     const team = career.teams[tid];
     if (!team) continue;
@@ -1623,15 +1642,28 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
     // 1) Bullpen role promotion/demotion based on ERA & Blown Saves
     const bullpen = team.bullpenOrder
       .map((id) => career.players[id])
-      .filter((p): p is Player => Boolean(p && p.rosterTier === '1군' && !p.injury));
+      .filter(
+        (p): p is Player =>
+          Boolean(
+            p &&
+              p.teamId === tid &&
+              p.rosterTier === '1군' &&
+              !p.injury &&
+              !isMilitaryServing(p.militaryStatus) &&
+              !p.overseasTrainingLocation &&
+              !ntDutyIdsGlobal.has(p.id)
+          )
+      );
 
     // Check long-idle relievers (>= 12 team games without pitching -> mild dissatisfaction)
     for (const bp of bullpen) {
       const idleRounds = career.gamesPlayed - bp.lastPitchedRound;
       if (idleRounds >= 12 && bp.ability >= 68 && !bp.injury) {
         bp.dissatisfaction = Math.min(100, (bp.dissatisfaction ?? 15) + 4);
+        syncPlayerMoraleFromDissatisfaction(bp);
       } else if (idleRounds <= 4 && (bp.dissatisfaction ?? 15) > 15) {
         bp.dissatisfaction = Math.max(0, (bp.dissatisfaction ?? 15) - 2);
+        syncPlayerMoraleFromDissatisfaction(bp);
       }
     }
 
@@ -1661,8 +1693,10 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
           }
           closer.pitchRole = '필승조';
           closer.dissatisfaction = Math.min(100, (closer.dissatisfaction ?? 20) + 12);
+          syncPlayerMoraleFromDissatisfaction(closer);
           setup.pitchRole = '마무리';
           setup.dissatisfaction = Math.max(0, (setup.dissatisfaction ?? 20) - 8);
+          syncPlayerMoraleFromDissatisfaction(setup);
           if (!career.newsFeed) career.newsFeed = [];
           career.newsFeed.unshift({
             id: `news-closer-swap-${tid}-${career.gamesPlayed}`,
@@ -1681,7 +1715,18 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
     // 순수 불펜(RP/CL)은 롱릴리프라는 이유만으로 정규 선발 로테이션을 영구 탈취하지 않도록 자연 SP만 승격 대상 허용
     const rotPitchers = team.rotationOrder
       .map((id) => career.players[id])
-      .filter((p): p is Player => Boolean(p && p.rosterTier === '1군' && !p.injury));
+      .filter(
+        (p): p is Player =>
+          Boolean(
+            p &&
+              p.teamId === tid &&
+              p.rosterTier === '1군' &&
+              !p.injury &&
+              !isMilitaryServing(p.militaryStatus) &&
+              !p.overseasTrainingLocation &&
+              !ntDutyIdsGlobal.has(p.id)
+          )
+      );
     if (!isUser && rotPitchers.length >= 5) {
       const weakestSp = rotPitchers
         .filter((p) => {
@@ -1698,11 +1743,7 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
       const foreignPitchFirstCount = activeFirstTeam.filter(
         (p) => p.category === '외국인' && p.role === '투수'
       ).length;
-      const ntDutyIds = new Set(
-        career.activeNationalTeamDuty && career.gamesPlayed < career.activeNationalTeamDuty.endRound
-          ? career.activeNationalTeamDuty.playerIds
-          : []
-      );
+      const ntDutyIds = ntDutyIdsGlobal;
       const challenger = Object.values(career.players)
         .filter(
           (p) =>
@@ -1736,6 +1777,7 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
 
           weakestSp.pitchRole = '롱릴리프';
           weakestSp.dissatisfaction = Math.min(100, (weakestSp.dissatisfaction ?? 20) + 14);
+          syncPlayerMoraleFromDissatisfaction(weakestSp);
           if (was2nd && activeFirstTeam.length >= 28) {
             // 1군 정원 초과 방지: 2군 선발 콜업 시 부진 선발(또는 최약체 불펜)을 2군으로 조정
             const demoteTarget =
@@ -1796,6 +1838,7 @@ export function setTeamBullpenPitcherRole(
       if (other && other.id !== p.id && other.pitchRole === '마무리') {
         other.pitchRole = '셋업맨';
         other.dissatisfaction = Math.min(100, (other.dissatisfaction ?? 20) + 10);
+        syncPlayerMoraleFromDissatisfaction(other);
       }
     }
   }
@@ -1806,8 +1849,10 @@ export function setTeamBullpenPitcherRole(
   const delta = rankMap[newRole] - rankMap[prevRole];
   if (delta <= -2) {
     p.dissatisfaction = Math.min(100, (p.dissatisfaction ?? 20) + 10);
+    syncPlayerMoraleFromDissatisfaction(p);
   } else if (delta >= 2) {
     p.dissatisfaction = Math.max(0, (p.dissatisfaction ?? 20) - 6);
+    syncPlayerMoraleFromDissatisfaction(p);
   }
 
   next.updatedAt = new Date().toISOString();

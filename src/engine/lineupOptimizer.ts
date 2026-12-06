@@ -131,6 +131,10 @@ function isHitterAvailableForLineup(career: CareerSave, p: Player, teamId: TeamI
   const canBatInLineup =
     p.role === '타자' || (Boolean(p.isTwoWay) && p.twoWayMode !== 'MANUAL');
 
+  if (career.phase === 'POSTSEASON' && p.postseasonIneligibleSeason === career.season) {
+    return false;
+  }
+
   return (
     p.teamId === teamId &&
     canBatInLineup &&

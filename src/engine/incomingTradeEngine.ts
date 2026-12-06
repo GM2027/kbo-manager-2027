@@ -25,7 +25,7 @@ import {
 } from './leagueLifeEngine';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
-import { getCurrentCareerDate } from './salaryCapEngine';
+import { autoSettleUnpaidObligationsInPlace, getCurrentCareerDate } from './salaryCapEngine';
 
 function getClubStance(career: CareerSave, teamId: TeamId): '우승도전' | '리빌딩' | '균형운영' {
   const standings = computeStandings(career.gamesLedger);
@@ -768,6 +768,10 @@ export function acceptIncomingTradeOffer(
     if (next.competitiveBalance?.clubs?.[myTeamId]?.exceptionPlayerId === pid) {
       next.competitiveBalance.clubs[myTeamId].exceptionPlayerId = null;
     }
+    if (next.pendingFaProtection?.protectedIds?.includes(pid)) {
+      next.pendingFaProtection.protectedIds = next.pendingFaProtection.protectedIds.filter((id) => id !== pid);
+    }
+    p.userTradeBlocked = undefined;
     next.teams[myTeamId].lineupOrder = next.teams[myTeamId].lineupOrder.filter((id) => id !== pid);
     next.teams[myTeamId].benchOrder = next.teams[myTeamId].benchOrder.filter((id) => id !== pid);
     next.teams[myTeamId].rotationOrder = next.teams[myTeamId].rotationOrder.filter((id) => id !== pid);
@@ -835,6 +839,10 @@ export function acceptIncomingTradeOffer(
     if (next.competitiveBalance?.clubs?.[fromTeamId]?.exceptionPlayerId === pid) {
       next.competitiveBalance.clubs[fromTeamId].exceptionPlayerId = null;
     }
+    if (next.pendingFaProtection?.protectedIds?.includes(pid)) {
+      next.pendingFaProtection.protectedIds = next.pendingFaProtection.protectedIds.filter((id) => id !== pid);
+    }
+    p.userTradeBlocked = undefined;
     next.teams[fromTeamId].lineupOrder = next.teams[fromTeamId].lineupOrder.filter((id) => id !== pid);
     next.teams[fromTeamId].benchOrder = next.teams[fromTeamId].benchOrder.filter((id) => id !== pid);
     next.teams[fromTeamId].rotationOrder = next.teams[fromTeamId].rotationOrder.filter((id) => id !== pid);
@@ -898,6 +906,14 @@ export function acceptIncomingTradeOffer(
       next.finances.cashBalanceBillion = Number(
         (next.finances.cashBalanceBillion + offer.offerCashBillion).toFixed(2)
       );
+      if (next.finances.cashBalanceBillion >= 0) {
+        next.finances.spendingFrozenReason = null;
+        next.finances.cumulativeDeficitBillion = 0;
+      }
+      autoSettleUnpaidObligationsInPlace(next, {
+        dateIso: getCurrentCareerDate(next).isoDate,
+        logSummary: false,
+      });
     }
     next.finances.seasonRevenueBillion = Number(
       (next.finances.seasonRevenueBillion + offer.offerCashBillion).toFixed(2)

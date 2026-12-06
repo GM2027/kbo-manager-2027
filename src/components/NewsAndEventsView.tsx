@@ -12,6 +12,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { REAL_2026_STANDINGS } from '../data/real2026SeasonArchive';
 import { PlayerPortrait } from './PlayerPortrait';
 import {
   applyCoachSwapRecommendation,
@@ -1314,7 +1315,13 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
                           {tInfo.shortName}
                         </div>
                         <div className="text-[11px] font-mono-stats text-slate-500">
-                          {row && row.games > 0 ? `${row.rank}위 (${row.wins}승 ${row.losses}패)` : `2025 ${tInfo.prevRank2025}위`}
+                          {row && row.games > 0
+                            ? `${row.rank}위 (${row.wins}승 ${row.losses}패)`
+                            : career.season === 2027
+                              ? `2026 ${REAL_2026_STANDINGS.find((r) => r.teamId === tid)?.finalRank ?? tInfo.prevRank2025}위`
+                              : career.season <= 2026
+                                ? `2025 ${tInfo.prevRank2025}위`
+                                : '개막 대기'}
                         </div>
                       </div>
                     </div>

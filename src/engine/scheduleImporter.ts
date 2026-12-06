@@ -1,5 +1,6 @@
 import { computeTravelDistanceKm, TEAM_IDS } from '../data/kboTeams';
 import { CareerSave, ScheduledSeries, TeamId } from '../types/kbo';
+import { getScheduleTradeDeadlineRound } from './deepFranchise';
 import { addDaysIso, getDayOfWeekUtc } from './schedule';
 
 export interface ImportedOfficialGameRow {
@@ -370,6 +371,14 @@ export function applyImportedOfficialSchedule(
       .join('|');
 
   let i = 0;
+  let prevSeriesLastDate: string | null =
+    preservedSeries.length > 0
+      ? preservedSeries[preservedSeries.length - 1].dates[
+          preservedSeries[preservedSeries.length - 1].dates.length - 1
+        ] ?? null
+      : null;
+  let allStarBreakMarked = preservedSeries.some((s) => s.isAllStarBreakBefore);
+
   while (i < sortedDates.length) {
     const startDt = sortedDates[i];
     const startMatchups = byDate.get(startDt)!;
@@ -391,6 +400,19 @@ export function applyImportedOfficialSchedule(
         Math.max(1, startMatchups.length)
     );
     const seasonYear = startDt.slice(0, 4);
+    let isAllStarBreakBefore = false;
+    if (!allStarBreakMarked && prevSeriesLastDate) {
+      const gapDays = Math.round(
+        (Date.parse(`${startDt}T00:00:00Z`) - Date.parse(`${prevSeriesLastDate}T00:00:00Z`)) /
+          86_400_000
+      );
+      const startMonth = Number(startDt.slice(5, 7));
+      const prevMonth = Number(prevSeriesLastDate.slice(5, 7));
+      if (gapDays >= 4 && (startMonth === 7 || prevMonth === 7)) {
+        isAllStarBreakBefore = true;
+        allStarBreakMarked = true;
+      }
+    }
 
     newSeries.push({
       seriesIndex: seriesIdx,
@@ -400,11 +422,13 @@ export function applyImportedOfficialSchedule(
       matchups: startMatchups,
       completedRounds: 0,
       hasMondayRestBefore: getDayOfWeekUtc(addDaysIso(startDt, -1)) === 1,
+      isAllStarBreakBefore: isAllStarBreakBefore || undefined,
       isChildrenDaySeries: groupDates.includes(`${seasonYear}-05-05`),
       travelDistanceKm: avgTravelKm,
       scheduleSource: 'OFFICIAL',
     });
 
+    prevSeriesLastDate = groupDates[groupDates.length - 1];
     seriesIdx += 1;
     roundCursor += groupDates.length;
     i += 1;
@@ -412,6 +436,7 @@ export function applyImportedOfficialSchedule(
 
   next.schedule = [...preservedSeries, ...newSeries];
   next.currentSeriesIndex = preservedSeries.length;
+  next.tradeDeadlineRound = getScheduleTradeDeadlineRound(next);
   next.scheduleSource = 'OFFICIAL';
   next.officialScheduleMeta = {
     importedAt: next.currentDate ?? `${next.season}-01-01`,
@@ -430,6 +455,7 @@ export function applyImportedOfficialSchedule(
     detail: `파일: ${meta.fileName}`,
   });
 
+  next.updatedAt = new Date().toISOString();
   return {
     nextCareer: next,
     importedGames: validImportedCount,

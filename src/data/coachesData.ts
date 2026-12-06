@@ -1691,14 +1691,14 @@ const VIRTUAL_COACH_TEMPLATES: {
 export function generateFreshVirtualCoaches(
   seedNum: number,
   existingNames: Set<string>,
-  count = 5
+  count = COACH_ROLES.length
 ): Coach[] {
   const results: Coach[] = [];
   let cursor = Math.abs(seedNum) + 17;
   const roles = COACH_ROLES;
 
   for (let i = 0; i < count; i++) {
-    const role = roles[i % roles.length];
+    const role = roles[(cursor + i) % roles.length];
     const tpl = VIRTUAL_COACH_TEMPLATES[(cursor + i) % VIRTUAL_COACH_TEMPLATES.length];
     let pickedName = tpl.names[(cursor + i * 3) % tpl.names.length];
     let tries = 0;
@@ -1777,6 +1777,11 @@ export function ensureBenchCoachesInPlace(career: CareerSave): void {
   const activeNames = new Set<string>(
     TEAM_IDS.flatMap((tid) => (career.coaches[tid] ?? []).map((c) => c.name))
   );
+  // 구 5보직 세이브(10구단 모두 수석코치 미보유) 마이그레이션에만 원본 시드 보충 —
+  // 이미 수석코치 시스템이 활성화된 세이브에서 해임·교체로 비워진 슬롯에 2026 시드를 강제 부활시키지 않음
+  const isLegacyPreBenchSave = TEAM_IDS.every(
+    (tid) => !(career.coaches[tid] ?? []).some((c) => c.role === '수석코치')
+  );
 
   for (const tid of TEAM_IDS) {
     const list = career.coaches[tid] ?? [];
@@ -1796,6 +1801,8 @@ export function ensureBenchCoachesInPlace(career: CareerSave): void {
       }
       continue;
     }
+
+    if (!isLegacyPreBenchSave) continue;
 
     const seed = REAL_2026_TEAM_COACHES[tid]?.find((s) => s.role === '수석코치');
     if (!seed) continue;

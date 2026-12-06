@@ -602,7 +602,7 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/45 text-[11px] font-extrabold tracking-wide text-amber-200">
                 <Trophy className="w-3.5 h-3.5" />
-                <span>KBO OFFICIAL AWARDS GALA · 2026 공식 시상 규정</span>
+                <span>KBO OFFICIAL AWARDS GALA · {activeAwards?.season ?? career.season} 공식 시상 규정</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
                 {activeAwards ? `${activeAwards.season} KBO 리그 공식 시상식` : `${career.season} KBO 공식 시상식`}
@@ -1082,7 +1082,7 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
                 {career.season} 정규시즌 진행 중 ({career.gamesPlayed}/{career.totalRegularGames}경기) — 공식 시상식 실시간 예상 판세
               </div>
               <p className="text-slate-600 dark:text-slate-400 mt-0.5">
-                한국시리즈 우승팀이 확정되면 공식 2026 KBO 시상식이 자동으로 개막되며, 모든 수상 결과는 선수 프로필과 역대 수상 기록에 영구 저장됩니다.
+                한국시리즈 우승팀이 확정되면 공식 {career.season} KBO 시상식이 자동으로 개막되며, 모든 수상 결과는 선수 프로필과 역대 수상 기록에 영구 저장됩니다.
               </p>
             </div>
           </div>

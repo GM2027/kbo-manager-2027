@@ -1,5 +1,6 @@
 import { CareerSave, Player, Position, TeamId } from '../types/kbo';
 import { getFacilityEffectivenessMult } from './deepFranchise';
+import { isMilitaryServing } from './militaryEngine';
 
 export const ALL_FIELD_POSITIONS: Position[] = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
 export const ALL_HITTER_LINEUP_POSITIONS: Position[] = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'];
@@ -422,8 +423,16 @@ export function applyPositionTrainingProgressInPlace(
 
   for (const p of Object.values(career.players)) {
     if (p.teamId !== teamId || (p.role !== '타자' && !p.isTwoWay)) continue;
-    if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === 'FA') continue;
-    if (p.injury) continue;
+    if (
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === 'FA' ||
+      p.rosterTier === '제외후보' ||
+      p.rosterTier === '대기'
+    ) {
+      continue;
+    }
+    if (p.injury || isMilitaryServing(p.militaryStatus) || p.overseasTrainingLocation) continue;
 
     const targetPos = p.positionTrainingTarget;
     const primaryBatPos = resolveBatterPrimaryPosition(p) ?? p.position;

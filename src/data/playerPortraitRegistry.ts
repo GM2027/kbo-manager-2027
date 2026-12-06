@@ -351,9 +351,12 @@ export function resolveLicensedRealPlayerPhoto(player: Player): LicensedRealPort
     }
   }
 
-  // 기존 세이브에서 동적 permanentId로 영입된 해외 복귀/직행 선수도 이름 매핑으로 사진 보장
+  // 기존 세이브에서 동적 permanentId로 영입된 해외 복귀/직행 선수도 이름 매핑으로 사진 보장 (가상·커스텀 선수 오매칭 차단)
   const trimmedName = player.name?.trim() ?? '';
-  const overseasPid = VERIFIED_OVERSEAS_NAME_TO_PORTRAIT_PID[trimmedName];
+  const nameFallbackAllowed = !isNonRealOrRookieNameFallbackBlocked(player);
+  const overseasPid = nameFallbackAllowed
+    ? VERIFIED_OVERSEAS_NAME_TO_PORTRAIT_PID[trimmedName]
+    : undefined;
   if (overseasPid && LICENSED_REAL_PLAYER_PORTRAITS[overseasPid]) {
     const entry = LICENSED_REAL_PLAYER_PORTRAITS[overseasPid];
     return {
@@ -363,7 +366,7 @@ export function resolveLicensedRealPlayerPhoto(player: Player): LicensedRealPort
   }
 
   // 한화 보존 마스터 세이브 및 ID 매핑 누락 실존 선수 보조 매칭 (가상·신인 동명이인 오매칭 차단)
-  if (trimmedName && !isNonRealOrRookieNameFallbackBlocked(player)) {
+  if (trimmedName && nameFallbackAllowed) {
     const idx = getPortraitNameIndex();
     const candidateTeamIds = [player.teamId, player.formerTeamId].filter(
       (tid): tid is TeamId => Boolean(tid && TEAM_ID_TO_PORTRAIT_FOLDER[tid])

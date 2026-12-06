@@ -42,6 +42,8 @@ import {
   processForeignPlayersMlbExportInPlace,
 } from './foreignLifecycleEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
+import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
+import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { advanceStadiumSystemOnDateInPlace } from './stadiumManagementEngine';
 import { SeededRng } from './rng';
@@ -974,7 +976,13 @@ export function recordDraftPickTradeInPlace(
  */
 export function computeLiveAwardRaces(career: CareerSave): LiveAwardRaces {
   const allPlayers = Object.values(career.players).filter(
-    (p) => p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적' && p.rosterTier !== 'FA'
+    (p) =>
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== 'FA' &&
+      p.rosterTier !== '제외후보' &&
+      p.rosterTier !== '대기' &&
+      !isMilitaryServing(p.militaryStatus)
   );
 
   const scoreBatter = (p: Player): { score: number; statSummary: string; qualified: boolean } => {
@@ -1315,7 +1323,11 @@ export function togglePlayerOffseasonReleaseMark(
   if (p.teamId !== next.playerTeamId) {
     return { nextCareer: career, marked: false, error: '우리 구단 소속 선수만 정리 예정 표시할 수 있습니다.' };
   }
+  if (isMilitaryServing(p.militaryStatus)) {
+    return { nextCareer: career, marked: false, error: '군 복무(상무) 중인 선수는 정리 예정으로 지정할 수 없습니다.' };
+  }
   p.markedForOffseasonRelease = !p.markedForOffseasonRelease;
+  next.updatedAt = new Date().toISOString();
   return { nextCareer: next, marked: p.markedForOffseasonRelease };
 }
 
@@ -1330,6 +1342,7 @@ export function executeMarkedOffseasonReleases(
     (p) =>
       p.teamId === next.playerTeamId &&
       p.markedForOffseasonRelease &&
+      !isMilitaryServing(p.militaryStatus) &&
       p.rosterTier !== 'FA' &&
       p.rosterTier !== '은퇴' &&
       p.rosterTier !== '해외이적' &&
@@ -1340,28 +1353,30 @@ export function executeMarkedOffseasonReleases(
   }
   const today = getCurrentCareerDate(next).isoDate;
   const releasedNames: string[] = [];
-  const team = next.teams[next.playerTeamId];
 
   for (const p of markedPlayers) {
     p.formerTeamId = p.teamId;
     p.rosterTier = p.category === '국내' ? 'FA' : '제외후보';
+    if (p.category === '국내') {
+      p.releasedAfter2026 = true;
+    }
     p.gameDayActive = false;
     p.uniformNumber = undefined;
     p.markedForOffseasonRelease = false;
     p.releaseDate = today;
     p.releaseNote = '시즌 종료 정리 예정 명단 일괄 방출 (자유계약)';
-    p.contract.status = p.category === '국내' ? 'FA' : '만료';
+    p.contract.status = '만료';
+    p.contract.annualSalary = 0;
+    p.contract.totalValue = 0;
     p.contract.yearsRemaining = 0;
     p.contract.isFAEligible = false;
-    if (team) {
-      team.lineupOrder = team.lineupOrder.filter((id) => id !== p.id);
-      team.rotationOrder = team.rotationOrder.filter((id) => id !== p.id);
-      team.bullpenOrder = team.bullpenOrder.filter((id) => id !== p.id);
-      team.benchOrder = team.benchOrder.filter((id) => id !== p.id);
-    }
+    detachDepartedPlayerFromClubInPlace(next, p, next.playerTeamId);
+    recordPlayerReleaseHistoryInPlace(p, next.playerTeamId, next.season, today, '시즌 종료 정리 예정 명단 일괄 방출');
+    resetPlayerDissatisfactionOnTransferInPlace(next, p, '방출');
     recordReleasedPlayerInPlace(next, p, next.playerTeamId, '시즌 종료 정리 예정 명단 일괄 방출');
     releasedNames.push(p.name);
   }
+  syncActingCaptainInPlace(next, next.playerTeamId);
 
   next.transactionLogs.unshift({
     id: `tx-batch-rel-${Date.now()}`,
@@ -1371,6 +1386,7 @@ export function executeMarkedOffseasonReleases(
     summary: `선수단 정리 예정 ${releasedNames.length}명 일괄 방출 (${releasedNames.slice(0, 5).join(', ')}${releasedNames.length > 5 ? ' 외' : ''})`,
   });
 
+  next.updatedAt = new Date().toISOString();
   return { nextCareer: next, releasedNames };
 }
 
@@ -2085,11 +2101,7 @@ export function applyKoreanSeriesChampionshipRewardsInPlace(
       (career.finances.seasonRevenueBillion + playerReward.parentCompanyBonusBillion).toFixed(2)
     );
     if (playerReward.teamId === championTeamId) {
-      if (career.finances.ownerBudgetCapBillion) {
-        career.finances.ownerBudgetCapBillion = Number(
-          (career.finances.ownerBudgetCapBillion * 1.1).toFixed(1)
-        );
-      }
+      // 차기 시즌 구단주 예산 증액(+10%)은 시즌 전환(advanceToNextSeason) 시 championshipBudgetBoostPct를 통해 1회만 적용 (이중 증액 방지)
       if (career.ownerEval) {
         career.ownerEval.ownerTrust = Math.min(100, (career.ownerEval.ownerTrust ?? 70) + 18);
       }
@@ -2892,6 +2904,7 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
   // 2. AI 구단 계약 만료 국내 핵심 선수 재계약 + 외국인 MLB 역수출/재계약/계약해지·교체 처리
   for (const p of Object.values(career.players)) {
     if (p.teamId === career.playerTeamId) continue;
+    if (isMilitaryServing(p.militaryStatus)) continue;
     if (
       p.rosterTier === '은퇴' ||
       p.rosterTier === 'FA' ||
@@ -2910,10 +2923,15 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
     ) {
       if (p.ability >= 74 && p.age <= 36) {
         const renewYears = p.ability >= 82 ? 3 : 2;
+        const minSal = getKboMinSalaryBillion(targetSeasonForAi);
+        const annual = Number(Math.max(minSal, p.contract.annualSalary || minSal).toFixed(2));
         p.contract.years = renewYears;
         p.contract.yearsRemaining = renewYears;
         p.contract.startSeason = targetSeasonForAi;
         p.contract.endSeason = targetSeasonForAi + renewYears - 1;
+        p.contract.annualSalary = annual;
+        p.contract.signingBonus = 0;
+        p.contract.totalValue = Number((annual * renewYears).toFixed(2));
         p.contract.status = '확정';
         aiRenewals++;
       }

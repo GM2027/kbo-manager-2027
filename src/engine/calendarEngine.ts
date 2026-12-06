@@ -1,6 +1,9 @@
 import { CareerSave } from '../types/kbo';
+import { syncAllAgesToDateInPlace } from './ageEngine';
 import { getCareerAllStarScheduleInfo } from './allStarEngine';
 import { addDaysIso } from './schedule';
+import { SeededRng } from './rng';
+import { advanceStadiumSystemOnDateInPlace } from './stadiumManagementEngine';
 import { getCurrentCareerDate } from './salaryCapEngine';
 import { advanceFaCompetitionRound, syncFaCompetitionMarketInPlace } from './faCompetitionEngine';
 import {
@@ -314,6 +317,12 @@ export function advanceGameDateByDays(
   const eventsTriggered: string[] = [];
 
   next.currentDate = endIso;
+  if (effectiveDays > 0) {
+    syncAllAgesToDateInPlace(next, endIso);
+    const calRng = new SeededRng((next.rngState + effectiveDays * 17 + next.season * 13) >>> 0);
+    advanceStadiumSystemOnDateInPlace(next, endIso, calRng);
+    next.rngState = calRng.getState();
+  }
 
   // 1) 부상 선수 재활 일수 진행
   for (const p of Object.values(next.players)) {
@@ -330,13 +339,17 @@ export function advanceGameDateByDays(
 
   // 2) 주요 KBO 일정/규정 날짜 통과 알림
   const milestones = getAnnualKboCalendarEvents(next);
+  const newsSeason =
+    next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason !== next.season
+      ? next.season + 1
+      : next.season;
   for (const ev of milestones) {
     if (ev.date > startIso && ev.date <= endIso) {
       eventsTriggered.push(`[${ev.date}] ${ev.title}`);
       next.newsFeed = next.newsFeed ?? [];
       next.newsFeed.unshift({
         id: `news-cal-${ev.id}-${Date.now()}`,
-        season: next.season,
+        season: newsSeason,
         date: ev.date,
         category: '규정·웨이버',
         headline: `[KBO 공식 캘린더] ${ev.title}`,
@@ -373,6 +386,12 @@ export function advanceGameDateByDays(
         const faRes = advanceFaCompetitionRound(next);
         next = faRes.nextCareer;
         next.currentDate = endIso;
+  if (effectiveDays > 0) {
+    syncAllAgesToDateInPlace(next, endIso);
+    const calRng = new SeededRng((next.rngState + effectiveDays * 17 + next.season * 13) >>> 0);
+    advanceStadiumSystemOnDateInPlace(next, endIso, calRng);
+    next.rngState = calRng.getState();
+  }
         if (faRes.signedSummaries.length > 0) {
           eventsTriggered.push(`FA 자동 계약 체결: ${faRes.signedSummaries.join(', ')}`);
         }
@@ -404,5 +423,6 @@ export function advanceGameDateByDays(
     eventsTriggered.push(`FA 보상 기한 자동 처리: ${note}`);
   }
 
+  next.updatedAt = new Date().toISOString();
   return { nextCareer: next, eventsTriggered };
 }

@@ -190,15 +190,13 @@ export const REAL_2026_STANDINGS: Real2026StandingRow[] = [
  * 2026 KBO 팀간 상대전적 (공식 확인된 대진만 수록 · 미확인 대진은 null로 표기하며 임의 생성하지 않음)
  */
 const VERIFIED_H2H_PAIRS: [TeamId, TeamId, number, number, number][] = [
-  // [teamA, teamB, winsA, draws, lossesA] (총 16경기 대칭 반영)
+  // [teamA, teamB, winsA, draws, lossesA] (총 16경기 대칭 반영 · 순위표 총승패와 불일치하는 미확인 대진은 null 처리)
   ['두산', '키움', 11, 1, 4],
   ['두산', 'SSG', 8, 0, 8],
   ['두산', 'LG', 4, 1, 11],
   ['두산', 'NC', 12, 0, 4],
   ['두산', 'KT', 4, 1, 11],
-  ['두산', 'KIA', 7, 0, 9],
   ['두산', '삼성', 7, 1, 8],
-  ['두산', '한화', 6, 0, 10],
   ['두산', '롯데', 8, 1, 7],
   ['KT', '키움', 11, 1, 4],
   ['KT', 'SSG', 8, 1, 7],

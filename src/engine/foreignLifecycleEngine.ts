@@ -18,7 +18,7 @@ import {
   Position,
   TeamId,
 } from '../types/kbo';
-import { recordMlbExportPlayer } from './franchiseSystems';
+import { getActiveKboRuleModifiers, recordMlbExportPlayer } from './franchiseSystems';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
@@ -34,7 +34,7 @@ import {
   emptyPitcherStats,
 } from './stats';
 
-const USD_TO_KRW_BILLION_RATE = 0.000014; // $1,000,000 = 14억 원
+const USD_TO_KRW_BILLION_RATE = 1350 / 100_000_000; // $1,000,000 = 13.5억 원 (엔진 공통 환율 통일)
 
 function toKrwBillionFromUsd(usd: number): number {
   return Number((Math.max(0, usd) * USD_TO_KRW_BILLION_RATE).toFixed(2));
@@ -1259,7 +1259,7 @@ export function renewForeignPlayerContract(
     const p = next.players[playerId];
     if (!p) throw new Error('대상 선수를 찾을 수 없습니다.');
 
-    // 외국인 3명 합계 총액 $4,000,000 + 재계약 연차 보너스 상한 확인 (일반 외국인)
+    // 외국인 3명 합계 총액 $4,000,000 + 재계약 연차 보너스 상한 및 슬롯/포지션(최대 투수 2·타자 2) 한도 확인
     if (p.category === '외국인') {
       const otherRegulars = Object.values(next.players).filter(
         (x) =>
@@ -1271,19 +1271,46 @@ export function renewForeignPlayerContract(
           x.rosterTier !== '은퇴' &&
           x.rosterTier !== '해외이적'
       );
-      // KBO 규정: 기존 구단 재계약 2년차부터 연차당 +$10만 증액 (금번 재계약 대상 p는 +1년, 타 외국인은 현재 연차-1)
+      if (otherRegulars.length >= 3) {
+        throw new Error('일반 외국인 선수 보유 한도(최대 3명)가 이미 가득 찼습니다.');
+      }
+      const sameRoleCount = otherRegulars.filter((x) => x.role === p.role).length;
+      if (sameRoleCount >= 2) {
+        throw new Error(`일반 외국인 ${p.role} 한도(최대 2명)를 초과하여 재계약할 수 없습니다.`);
+      }
+      // KBO 규정: 기존 구단 재계약 2년차부터 연차당 +$10만 증액 (롤오버 완료 오프시즌은 이미 연차 +1 반영 상태이므로 중복 가산 방지)
+      const isAlreadyRolledOver = next.offseasonRolledOverSeason === next.season;
+      const pEffectiveTenure = Math.max(
+        1,
+        getPlayerClubTenureSeasons(p) - (isAlreadyRolledOver ? 1 : 0)
+      );
       const reSignBonusCap =
         otherRegulars.reduce(
           (acc, x) => acc + Math.max(0, getPlayerClubTenureSeasons(x) - 1) * 100_000,
           0
         ) +
-        Math.max(1, getPlayerClubTenureSeasons(p)) * 100_000;
+        pEffectiveTenure * 100_000;
       const clubForeignCapUsd = 4_000_000 + reSignBonusCap;
       const otherSumUsd = otherRegulars.reduce((sum, x) => sum + (x.contract.totalValue || 0), 0);
       if (otherSumUsd + quote.suggestedTotalUsd > clubForeignCapUsd) {
         throw new Error(
           `구단 외국인 3명 총액 상한($${clubForeignCapUsd.toLocaleString()})을 초과합니다.`
         );
+      }
+    } else if (p.category === '아시아쿼터') {
+      const asiaLimit = getActiveKboRuleModifiers(next).asiaQuotaLimit;
+      const otherAsians = Object.values(next.players).filter(
+        (x) =>
+          x.id !== p.id &&
+          x.teamId === next.playerTeamId &&
+          x.category === '아시아쿼터' &&
+          x.rosterTier !== '제외후보' &&
+          x.rosterTier !== 'FA' &&
+          x.rosterTier !== '은퇴' &&
+          x.rosterTier !== '해외이적'
+      );
+      if (otherAsians.length >= asiaLimit) {
+        throw new Error(`아시아쿼터 보유 한도(최대 ${asiaLimit}명)가 이미 가득 찼습니다.`);
       }
     }
 
@@ -1306,8 +1333,8 @@ export function renewForeignPlayerContract(
       next.finances.signingBonusPaidBillion = Number(
         ((next.finances.signingBonusPaidBillion ?? 0) + quote.upfrontKrwBillion).toFixed(2)
       );
-      next.finances.krwCashPaidBillion = Number(
-        ((next.finances.krwCashPaidBillion ?? 0) + quote.upfrontKrwBillion).toFixed(2)
+      next.finances.usdCashPaid = Math.round(
+        (next.finances.usdCashPaid ?? 0) + quote.suggestedSigningBonusUsd
       );
     } else if (quote.suggestedSigningBonusUsd > 0) {
       next.finances.usdUnpaid = Math.round((next.finances.usdUnpaid ?? 0) + quote.suggestedSigningBonusUsd);

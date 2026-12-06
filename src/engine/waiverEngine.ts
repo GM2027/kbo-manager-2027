@@ -336,6 +336,7 @@ export function awardWaiverPlayerToTeamInPlace(
   basePlayer.contract = inheritedContract;
   basePlayer.waiverClaimedDate = resolveDateIso;
   basePlayer.reWaiverBlockedUntilDate = reWaiverUntil;
+  basePlayer.userTradeBlocked = undefined;
   if (postAug1) {
     basePlayer.postseasonIneligibleSeason = career.season;
   }
@@ -368,13 +369,29 @@ export function awardWaiverPlayerToTeamInPlace(
   );
 
   // Deduct 300만원 (0.003억) from user club if user won
-  if (winningTeamId === career.playerTeamId && career.finances.cashBalanceBillion !== null) {
-    career.finances.cashBalanceBillion = Number(
-      (career.finances.cashBalanceBillion - KBO_WAIVER_FEE_BILLION).toFixed(4)
-    );
-    career.finances.seasonExpenseBillion = Number(
-      (career.finances.seasonExpenseBillion + KBO_WAIVER_FEE_BILLION).toFixed(4)
-    );
+  if (winningTeamId === career.playerTeamId) {
+    if (career.finances.cashBalanceBillion !== null) {
+      career.finances.cashBalanceBillion = Number(
+        (career.finances.cashBalanceBillion - KBO_WAIVER_FEE_BILLION).toFixed(4)
+      );
+      career.finances.krwCashPaidBillion = Number(
+        (career.finances.krwCashPaidBillion + KBO_WAIVER_FEE_BILLION).toFixed(4)
+      );
+      career.finances.seasonExpenseBillion = Number(
+        (career.finances.seasonExpenseBillion + KBO_WAIVER_FEE_BILLION).toFixed(4)
+      );
+    } else {
+      career.finances.krwUnpaidBillion = Number(
+        (career.finances.krwUnpaidBillion + KBO_WAIVER_FEE_BILLION).toFixed(4)
+      );
+      career.finances.obligations.push({
+        id: `ob-waiver-fee-${item.player.id}-${Date.now()}`,
+        label: `${basePlayer.name} 웨이버 영입 이적료 (300만 원)`,
+        currency: 'KRW',
+        amount: KBO_WAIVER_FEE_BILLION,
+        paidAmount: 0,
+      });
+    }
   } else if (item.fromTeamId === career.playerTeamId && career.finances.cashBalanceBillion !== null) {
     // Receiving club pays 300만원 transfer fee to waiving club
     career.finances.cashBalanceBillion = Number(
@@ -459,6 +476,9 @@ export function moveUnclaimedWaiverToFreeAgentInPlace(
   if (career.players[item.player.id]) {
     const masterP = career.players[item.player.id];
     masterP.rosterTier = masterP.category === '국내' ? 'FA' : '제외후보';
+    if (masterP.category === '국내') {
+      masterP.releasedAfter2026 = true;
+    }
     masterP.gameDayActive = false;
     masterP.uniformNumber = undefined;
     masterP.releaseDate = resolveDateIso;
@@ -686,6 +706,13 @@ export function processWaiverLifecycleInPlace(
       fa.statusUpdatedDate = currentDateIso;
       continue;
     }
+    if (livePlayer && (livePlayer.rosterTier === '은퇴' || livePlayer.rosterTier === '해외이적')) {
+      if (livePlayer.rosterTier === '은퇴') {
+        fa.status = '은퇴';
+        fa.statusUpdatedDate = currentDateIso;
+      }
+      continue;
+    }
 
     // AI 구단 계약 가능 자유계약선수(또는 독립리그 활약 선수) 영입 시도
     if ((fa.status === '계약가능' || fa.status === '독립리그') && career.season >= fa.eligibleSeason) {
@@ -875,6 +902,9 @@ export function signUnclaimedFreeAgentInPlace(
     fa.statusUpdatedDate = dateIso;
     throw new Error(`${existingOrig.name} 선수는 이미 은퇴했습니다.`);
   }
+  if (existingOrig && existingOrig.rosterTier === '해외이적') {
+    throw new Error(`${existingOrig.name} 선수는 이미 해외 진출 상태입니다.`);
+  }
   const targetId = existingOrig ? fa.player.id : `${signingTeamId}-UFA-${fa.player.id}-${Date.now()}`;
   const signed: Player = existingOrig
     ? existingOrig
@@ -896,6 +926,7 @@ export function signUnclaimedFreeAgentInPlace(
   signed.releaseDate = undefined;
   signed.releaseNote = undefined;
   signed.releasedAfter2026 = undefined;
+  signed.userTradeBlocked = undefined;
   signed.clubTenureSeasons = 1;
   signed.rosterTier = '2군';
   signed.gameDayActive = false;
@@ -911,6 +942,10 @@ export function signUnclaimedFreeAgentInPlace(
   } else {
     ensurePlayerUniformNumberUniqueInPlace(career.players, signed, extraRetiredNumbers);
   }
+  const targetSeason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+      ? career.season + 1
+      : career.season;
   signed.contract = {
     status: '확정',
     currency: 'KRW',
@@ -919,14 +954,14 @@ export function signUnclaimedFreeAgentInPlace(
     annualSalary: salaryBillion,
     signingBonus: 0,
     totalValue: salaryBillion,
-    startSeason: career.season,
-    endSeason: career.season,
-    note: `${career.season} 자유계약선수 재영입 (연 ${salaryBillion}억 원 · 월 분할 지급)`,
+    startSeason: targetSeason,
+    endSeason: targetSeason,
+    note: `${targetSeason} 자유계약선수 재영입 (연 ${salaryBillion}억 원 · 월 분할 지급)`,
   };
   appendPlayerTeamHistoryInPlace(
     signed,
     signingTeamId,
-    career.season,
+    targetSeason,
     fa.independentClubName ? `${fa.independentClubName} → KBO 복귀` : '자유계약선수 영입',
     {
       transferDate: dateIso,

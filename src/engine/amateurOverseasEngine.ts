@@ -834,9 +834,12 @@ export function applyOverseasPlayerForDraft(
   } else if (!audit.canApplyRookieDraft) {
     approved = false;
     reviewReason = audit.reason;
-  } else if (compareIsoDate(currentIso, applicationDeadlineDate) > 0 && !next.draftState.completed && next.draftState.picks.length > 0) {
+  } else if (
+    compareIsoDate(currentIso, applicationDeadlineDate) > 0 ||
+    (!next.draftState.completed && next.draftState.picks.length > 0 && next.draftState.season === targetSeason)
+  ) {
     approved = false;
-    reviewReason = `${targetSeason} 신인 드래프트 참가 신청 마감일(${applicationDeadlineDate})이 경과했습니다. 차기 연도 드래프트로 신청하세요.`;
+    reviewReason = `${targetSeason} 신인 드래프트 참가 신청 마감일(${applicationDeadlineDate})이 경과했거나 이미 드래프트 지명이 진행 중입니다. 차기 연도 드래프트로 신청하세요.`;
   }
 
   ov.draftApplication = {
@@ -1000,6 +1003,7 @@ export function completeOverseasReturnToKboInPlace(
       resetPlayerSeasonStatsInPlace(existing);
     }
     existing.teamId = teamId;
+    existing.formerTeamId = undefined;
     existing.rosterTier = '1군';
     existing.gameDayActive = true;
     existing.isReserveListed = true;
@@ -1045,8 +1049,8 @@ export function completeOverseasReturnToKboInPlace(
         'MLB/마이너 활약'
       );
     }
-    syncOverseasClubsIntoCareerHistoryInPlace(existing.careerTeamHistory, ov, career.season);
-    appendPlayerTeamHistoryInPlace(existing, teamId, career.season, '해외파 KBO 원소속 복귀');
+    syncOverseasClubsIntoCareerHistoryInPlace(existing.careerTeamHistory, ov, contractStartSeason);
+    appendPlayerTeamHistoryInPlace(existing, teamId, contractStartSeason, '해외파 KBO 원소속 복귀');
     player = existing;
   } else {
     const pid = `${teamId}-RET-${ov.permanentId}`;
@@ -1075,16 +1079,16 @@ export function completeOverseasReturnToKboInPlace(
           },
         ];
     // 시뮬레이션 중 거친 MLB/마이너 타 구단 이적 경력 모두 병합
-    syncOverseasClubsIntoCareerHistoryInPlace(baseHistory, ov, career.season);
+    syncOverseasClubsIntoCareerHistoryInPlace(baseHistory, ov, contractStartSeason);
     const lastHist = baseHistory[baseHistory.length - 1];
     if (lastHist && !lastHist.toSeason) {
-      lastHist.toSeason = Math.max(lastHist.fromSeason, career.season - 1);
+      lastHist.toSeason = Math.max(lastHist.fromSeason, contractStartSeason - 1);
     }
     baseHistory.push({
       teamLabel: KBO_TEAMS[teamId].name,
       teamId,
       league: 'KBO',
-      fromSeason: career.season,
+      fromSeason: contractStartSeason,
       transferDate: refIso,
       moveType: '해외파 복귀',
       note: '해외파 KBO 원소속 복귀',
@@ -1166,7 +1170,7 @@ export function completeOverseasReturnToKboInPlace(
       ts.benchOrder.includes(player.id);
     if (!alreadyInTeam) {
       if (player.role === '투수') {
-        if (player.position === 'SP') {
+        if (player.position === 'SP' && ts.rotationOrder.length < 5) {
           ts.rotationOrder.push(player.id);
         } else {
           ts.bullpenOrder.unshift(player.id);
@@ -1202,7 +1206,7 @@ export function completeOverseasReturnToKboInPlace(
     if (matchedCand) {
       matchedCand.signed = true;
       matchedCand.signedTeamId = teamId;
-      matchedCand.signedSeason = career.season;
+      matchedCand.signedSeason = contractStartSeason;
       matchedCand.signedDate = refIso;
       matchedCand.signedTotalBillion = totalBillion;
       matchedCand.signedYears = years;
@@ -1212,8 +1216,8 @@ export function completeOverseasReturnToKboInPlace(
   recordLeagueAcquisitionInPlace(
     career,
     {
-      dedupeKey: `overseas-return-${career.season}-${ov.permanentId}-${teamId}`,
-      season: career.season,
+      dedupeKey: `overseas-return-${contractStartSeason}-${ov.permanentId}-${teamId}`,
+      season: contractStartSeason,
       date: refIso,
       category: 'FA',
       playerId: player.id,
@@ -1276,6 +1280,12 @@ export function signEligibleKboAlumniReturnee(
     next.finances.cashBalanceBillion = Number(
       (next.finances.cashBalanceBillion - signingBonusBillion).toFixed(2)
     );
+    next.finances.krwCashPaidBillion = Number(
+      ((next.finances.krwCashPaidBillion ?? 0) + signingBonusBillion).toFixed(2)
+    );
+    next.finances.signingBonusPaidBillion = Number(
+      ((next.finances.signingBonusPaidBillion ?? 0) + signingBonusBillion).toFixed(2)
+    );
     next.finances.seasonExpenseBillion = Number(
       (next.finances.seasonExpenseBillion + signingBonusBillion).toFixed(2)
     );
@@ -1283,6 +1293,16 @@ export function signEligibleKboAlumniReturnee(
     next.finances.krwUnpaidBillion = Number(
       (next.finances.krwUnpaidBillion + signingBonusBillion).toFixed(2)
     );
+    if (signingBonusBillion > 0) {
+      next.finances.obligations = next.finances.obligations ?? [];
+      next.finances.obligations.push({
+        id: `ob-contract-bonus-returnee-${ov.permanentId}-${Date.now()}`,
+        label: `${ov.name} 해외파 원소속 복귀 계약금 (${years}년)`,
+        currency: 'KRW',
+        amount: signingBonusBillion,
+        paidAmount: 0,
+      });
+    }
   }
 
   const { totalBillion } = completeOverseasReturnToKboInPlace(next, ov, teamId, {

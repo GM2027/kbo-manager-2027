@@ -435,7 +435,7 @@ export function ensureCompetitiveBalanceState(career: CareerSave): CompetitiveBa
       const exPlayer = career.players[club.exceptionPlayerId];
       if (
         !exPlayer ||
-        !isEligibleForTop40CompetitiveBalance(exPlayer, tid) ||
+        !isEligibleForTop40CompetitiveBalance(exPlayer, tid, career.season) ||
         getPlayerClubTenureSeasons(exPlayer) < 7
       ) {
         club.exceptionPlayerId = null;
@@ -617,18 +617,21 @@ export function autoSettleUnpaidObligationsInPlace(
   let usdSettled = 0;
   const settledLabels: string[] = [];
 
-  const isPlayerSalaryLedgerId = (id: string) =>
-    id.startsWith('ob-contract-') || id.startsWith('ob-foreign-');
-  // 비선수급여(드래프트·코치·트레이드현금 등) 실제 미지급 잔액 추적 → 구 선수계약 항목의 잔액 잠식·부활·이중차감 원천 차단
+  const isPlayerSalaryLedgerObligation = (ob: { id: string; label?: string }) => {
+    if (ob.id.startsWith('ob-contract-bonus-') || ob.id.startsWith('ob-foreign-bonus-')) return false;
+    if (ob.label && ob.label.includes('계약금')) return false;
+    return ob.id.startsWith('ob-contract-') || ob.id.startsWith('ob-foreign-');
+  };
+  // 비선수급여(계약금·드래프트·코치·트레이드현금 등) 실제 미지급 잔액 추적 → 구 연봉 원장 항목의 잔액 잠식·부활·이중차감 원천 차단
   let nonSalaryUnpaidKrwRemaining = Number(
     career.finances.obligations
-      .filter((o) => !isPlayerSalaryLedgerId(o.id) && o.currency === 'KRW')
+      .filter((o) => !isPlayerSalaryLedgerObligation(o) && o.currency === 'KRW')
       .reduce((s, o) => s + Math.max(0, o.amount - o.paidAmount), 0)
       .toFixed(2)
   );
   let nonSalaryUnpaidUsdRemaining = Math.round(
     career.finances.obligations
-      .filter((o) => !isPlayerSalaryLedgerId(o.id) && o.currency === 'USD')
+      .filter((o) => !isPlayerSalaryLedgerObligation(o) && o.currency === 'USD')
       .reduce((s, o) => s + Math.max(0, o.amount - o.paidAmount), 0)
   );
 
@@ -638,8 +641,8 @@ export function autoSettleUnpaidObligationsInPlace(
     );
     if (remaining <= 0) continue;
 
-    // 구 세이브 호환: 선수 계약(ob-contract-/ob-foreign-)의 연봉 잔액은 시즌 월별 분할 급여로 이미 지급되므로 이중 차감 없이 정리
-    if (isPlayerSalaryLedgerId(ob.id)) {
+    // 구 세이브 호환: 선수 계약(ob-contract-/ob-foreign-)의 연봉 잔액은 시즌 월별 분할 급여로 이미 지급되므로 이중 차감 없이 정리 (계약금은 실제 현금 결제)
+    if (isPlayerSalaryLedgerObligation(ob)) {
       ob.paidAmount = ob.amount;
       if (ob.currency === 'KRW') {
         const curUnpaid = career.finances.krwUnpaidBillion ?? 0;
@@ -1016,7 +1019,7 @@ export function designateFranchiseExceptionPlayer(
     }
 
     const p = draft.players[playerId];
-    if (!p || !isEligibleForTop40CompetitiveBalance(p, teamId)) {
+    if (!p || !isEligibleForTop40CompetitiveBalance(p, teamId, draft.season)) {
       throw new Error('현 소속 구단의 경쟁균형세 산정 대상 국내 선수만 예외 선수로 지정할 수 있습니다.');
     }
     const tenure = getPlayerClubTenureSeasons(p);
@@ -1400,6 +1403,12 @@ export function settleSeasonCompetitiveBalance(
           career.finances.cashBalanceBillion = Number(
             (career.finances.cashBalanceBillion - roundedPenalty).toFixed(2)
           );
+          career.finances.luxuryTaxPaidBillion = Number(
+            ((career.finances.luxuryTaxPaidBillion ?? 0) + roundedPenalty).toFixed(2)
+          );
+          career.finances.seasonExpenseBillion = Number(
+            ((career.finances.seasonExpenseBillion ?? 0) + roundedPenalty).toFixed(2)
+          );
           deductedFromCash = true;
           if (career.finances.cashBalanceBillion < 0) {
             career.finances.cumulativeDeficitBillion = Number(
@@ -1420,12 +1429,6 @@ export function settleSeasonCompetitiveBalance(
             paidAmount: 0,
           });
         }
-        career.finances.luxuryTaxPaidBillion = Number(
-          ((career.finances.luxuryTaxPaidBillion ?? 0) + roundedPenalty).toFixed(2)
-        );
-        career.finances.seasonExpenseBillion = Number(
-          ((career.finances.seasonExpenseBillion ?? 0) + roundedPenalty).toFixed(2)
-        );
         career.transactionLogs.unshift({
           id: `tx-cb-settle-${targetSeason}-${tid}`,
           date: settledAtDate,

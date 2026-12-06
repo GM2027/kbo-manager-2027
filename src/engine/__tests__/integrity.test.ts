@@ -15,7 +15,7 @@ import {
 import { SeededRng } from '../rng';
 import { createPreservedHanwhaCareer } from '../../data/masterImport';
 import { createNewCareer } from '../../data/newGameTemplate';
-import { sanitizeCareerOvrPotInPlace } from '../../data/v18Importer';
+import { parseIpToOuts, sanitizeCareerOvrPotInPlace } from '../../data/v18Importer';
 import {
   adjustAiLineupsAndRotationByFormInPlace,
   computePlayerGameDayPerformanceDelta,
@@ -62,6 +62,7 @@ import {
   advanceFaCompetitionRound,
   declinePendingUserFaApproval,
   evaluateOverseasFaMlbOffer,
+  getTeamExternalFaSigningCount,
   isOverseasFaEligible,
   MAX_EXTERNAL_FA_PER_CLUB,
   submitUserClubFaBid,
@@ -232,6 +233,7 @@ import {
   advanceToNextSeason,
   applyRecommendedTrainingBatch,
   approveAndStartNextSeasonFromOffseason,
+  approveBatchContracts,
   autoCompleteRemainingDraft,
   enterNextSeasonOffseason,
   calculateMlbPostingFeeUsd,
@@ -445,6 +447,7 @@ import { detachDepartedPlayerFromClubInPlace } from '../departedPlayerCleanup';
 import { parseInningsFloat } from '../ratingEvaluationEngine';
 import {
   __resetStorageMemoryCacheForTests,
+  getManualSlotId,
   listContinueOptions,
   renameSavedCareer,
   saveCareer,
@@ -458,7 +461,9 @@ import {
   evaluateForeignPlayerSeasonOutcome,
   processAiClubsOffseasonForeignDecisionsInPlace,
   processForeignPlayersMlbExportInPlace,
+  renewForeignPlayerContract,
 } from '../foreignLifecycleEngine';
+import { generateRegularSeasonSchedule, validateScheduleIntegrity } from '../schedule';
 import { applyDevelopmentalConversionInPlace } from '../developmentalEngine';
 import { reconcileTeamLineupPositionsInPlace, validateStartingLineup } from '../lineupValidationEngine';
 import { parseOfficialScheduleCsv } from '../scheduleImporter';
@@ -9030,9 +9035,16 @@ function runAllTests() {
     assert.equal(quote.yearRange.minYears, 2);
     assert.ok(quote.minAcceptedTotalBillion > 0);
 
-    // Lowball offer below minAcceptedTotalBillion must be rejected
+    // Below-minimum-salary offer must be rejected by KBO minimum salary guard
     assert.throws(
       () => proposeNonFaMultiYearContract(nonFaCareer, regularTarget!.id, 3, 0.2, 0),
+      /최저 연봉/,
+      'Below-minimum-salary non-FA multi-year offer must be rejected'
+    );
+
+    // Lowball offer (legal minimum salary >= 0.33억, below minAcceptedTotalBillion) must be rejected
+    assert.throws(
+      () => proposeNonFaMultiYearContract(nonFaCareer, regularTarget!.id, 3, 0.35, 0),
       /비FA 다년계약 조건/,
       'Lowball non-FA multi-year offer to general player must be rejected'
     );
@@ -9937,6 +9949,226 @@ function runAllTests() {
     assert.equal(trainRecs.some((r) => r.playerId === trainTargets[1].id), false, 'Training recs must exclude overseas training players');
     const foreignRecFull = getRecommendedForeignCandidateId(recCareer, recCareer.virtualForeignMarket ?? []);
     assert.equal(foreignRecFull, null, 'Foreign candidate recommendation must return null when all regular+asia slots are full');
+  }
+
+  // ---------------------------------------------------------------------------
+  // 109. 6th-pass deep audit regression guards:
+  //      - Signing bonus obligations (`ob-contract-bonus-*`) are NOT forgiven at 0 KRW
+  //      - payUnpaidObligation blocks non-master careers with null cashBalanceBillion
+  //      - enterOffseasonFirst does NOT poach FAs via faFallback & 1-yr AI renewal sets years = 1
+  //      - Waiver-banned players are blocked from getExternalFaMarket & signExternalFaPlayer
+  //      - Released free agents do NOT consume the 3-player external FA quota
+  //      - MLB posting stores raw USD contract values with signingBonus = 0
+  //      - Foreign renewal enforces 3-slot & 2-pitcher/2-batter role cap
+  //      - KS champion ownerBudgetCapBillion boost (+10%) is not double-applied
+  //      - parseIpToOuts handles bare "1/3" and "2/3"
+  //      - New 2027 career applies verified hiddenTrait / growthCurveProfile
+  //      - ensureBenchCoachesInPlace does not resurrect a single team's fired bench coach
+  //      - validateScheduleIntegrity accepts Children's Day Monday (2031-05-05)
+  //      - getManualSlotId preserves existing `career_slot_*` IDs without duplicating
+  // ---------------------------------------------------------------------------
+  {
+    const c109 = createNewCareer({ teamId: 'LG', gmName: '6차감사검증', seed: 109001 });
+
+    // (a) Signing bonus obligations (`ob-contract-bonus-*`) are paid from cash, NOT forgiven at 0 KRW
+    const bonusObCareer = structuredClone(c109);
+    bonusObCareer.finances.cashBalanceBillion = null;
+    const domTarget = Object.values(bonusObCareer.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군'
+    )!;
+    const afterBatch = approveBatchContracts(bonusObCareer, [
+      {
+        playerId: domTarget.id,
+        years: 2,
+        annualSalaryBillion: 2.0,
+        signingBonusBillion: 5.0,
+      },
+    ]).nextCareer;
+    const bonusOb = afterBatch.finances.obligations.find((o) =>
+      o.id.startsWith(`ob-contract-bonus-${domTarget.id}`)
+    );
+    assert.ok(bonusOb, 'approveBatchContracts must tag signing-bonus obligation as ob-contract-bonus-*');
+    afterBatch.finances.cashBalanceBillion = 20.0;
+    autoSettleUnpaidObligationsInPlace(afterBatch, { dateIso: '2027-03-02', logSummary: false });
+    assert.equal(
+      afterBatch.finances.cashBalanceBillion,
+      15.0,
+      'Signing bonus obligation must deduct 5.0억 from cash rather than being forgiven at 0 KRW'
+    );
+
+    // (b) payUnpaidObligation rejects non-master careers when cashBalanceBillion === null
+    const nullCashCareer = structuredClone(c109);
+    nullCashCareer.isPreservedMaster = false;
+    nullCashCareer.finances.cashBalanceBillion = null;
+    nullCashCareer.finances.obligations.push({
+      id: 'ob-test-nullcash',
+      label: '테스트 미지급 항목',
+      currency: 'KRW',
+      amount: 1.5,
+      paidAmount: 0,
+    });
+    assert.throws(
+      () => payUnpaidObligation(nullCashCareer, 'ob-test-nullcash'),
+      /운영자금/,
+      'payUnpaidObligation must reject non-master careers with null cashBalanceBillion'
+    );
+
+    // (c) Waiver-banned player is excluded from getExternalFaMarket and rejected by signExternalFaPlayer
+    const waivBanCareer = structuredClone(c109);
+    const rivalPlayer = Object.values(waivBanCareer.players).find(
+      (p) => p.teamId === '두산' && p.category === '국내' && p.rosterTier === '1군'
+    )!;
+    rivalPlayer.rosterTier = 'FA';
+    rivalPlayer.formerTeamId = '두산';
+    rivalPlayer.releasedAfter2026 = true;
+    waivBanCareer.unclaimedFreeAgents = [
+      {
+        id: 'ufa-ban-test',
+        player: structuredClone(rivalPlayer),
+        formerTeamId: '두산',
+        waivedDate: '2027-05-01',
+        enteredFreeAgentDate: '2027-05-08',
+        waivedSeason: waivBanCareer.season,
+        eligibleSeason: waivBanCareer.season + 1,
+        status: '당해시즌계약금지',
+        statusUpdatedDate: '2027-05-08',
+        statusNote: '당해시즌 계약 금지',
+      },
+    ];
+    assert.equal(
+      getExternalFaMarket(waivBanCareer).some((x) => x.player.id === rivalPlayer.id),
+      false,
+      'Waiver-banned player must not appear in getExternalFaMarket'
+    );
+    assert.throws(
+      () => signExternalFaPlayer(waivBanCareer, rivalPlayer.id, 1, 1.0),
+      /시즌부터/,
+      'signExternalFaPlayer must reject waiver-banned player during same season'
+    );
+
+    // (d) Released free agent signed via signExternalFaPlayer does NOT burn the 3-player external FA quota
+    const relFaCareer = structuredClone(c109);
+    relFaCareer.finances.cashBalanceBillion = 100;
+    const relFaPlayer = Object.values(relFaCareer.players).find(
+      (p) => p.teamId === '키움' && p.category === '국내' && p.rosterTier === '1군'
+    )!;
+    relFaPlayer.rosterTier = 'FA';
+    relFaPlayer.formerTeamId = '키움';
+    relFaPlayer.releasedAfter2026 = true;
+    relFaPlayer.ability = 72;
+    const beforeQuota = getTeamExternalFaSigningCount(relFaCareer, 'LG');
+    const relFaSignRes = signExternalFaPlayer(relFaCareer, relFaPlayer.id, 1, 20.0);
+    assert.equal(relFaSignRes.accepted, true, 'Released FA signing with generous offer must succeed');
+    assert.equal(
+      getTeamExternalFaSigningCount(relFaSignRes.nextCareer, 'LG'),
+      beforeQuota,
+      'Signing a released free agent must NOT increment official external FA quota'
+    );
+
+    // (e) MLB posting stores raw USD contract values with signingBonus = 0
+    const postCareer = structuredClone(c109);
+    const postStar = Object.values(postCareer.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군'
+    )!;
+    postCareer.postingRecords = [
+      {
+        id: 'post-test-109',
+        cycleSeason: postCareer.season,
+        playerId: postStar.id,
+        playerName: postStar.name,
+        teamId: 'LG',
+        status: '협상중',
+        requestedDate: '2027-11-05',
+        announcedDate: '2027-11-06 08:00 EST',
+        deadlineDate: '2027-12-06 17:00 EST',
+        feePaidUsd: 0,
+        offers: [
+          {
+            mlbTeam: 'Los Angeles Dodgers',
+            years: 4,
+            guaranteedUsdMillions: 40,
+            postingFeeUsd: 7_375_000,
+          },
+        ],
+      },
+    ];
+    const postRes = resolveMlbPosting(postCareer, 'post-test-109', 0);
+    const postedP = postRes.nextCareer.players[postStar.id];
+    assert.equal(postedP.contract.currency, 'USD');
+    assert.equal(postedP.contract.totalValue, 40_000_000, 'MLB posting totalValue must be raw USD (40,000,000)');
+    assert.equal(postedP.contract.annualSalary, 10_000_000, 'MLB posting annualSalary must be raw USD (10,000,000)');
+    assert.equal(postedP.contract.signingBonus, 0, 'MLB posting signingBonus must be reset to 0');
+
+    // (f) Foreign renewal enforces 3-slot & 2-same-role cap
+    const fCapCareer = structuredClone(c109);
+    fCapCareer.finances.cashBalanceBillion = 100;
+    const lgForeignPitchers = Object.values(fCapCareer.players).filter(
+      (p) => p.teamId === 'LG' && p.category === '외국인' && p.role === '투수' && p.rosterTier === '1군'
+    );
+    assert.ok(lgForeignPitchers.length >= 2, 'LG must start with at least 2 foreign pitchers');
+    const extraForeignP = structuredClone(lgForeignPitchers[0]);
+    extraForeignP.id = 'lg-extra-foreign-p-109';
+    extraForeignP.name = '엑스트라외인투수';
+    extraForeignP.rosterTier = '2군';
+    extraForeignP.contract.status = '만료';
+    extraForeignP.contract.endSeason = fCapCareer.season - 1;
+    extraForeignP.contract.yearsRemaining = 0;
+    fCapCareer.players[extraForeignP.id] = extraForeignP;
+    assert.throws(
+      () => renewForeignPlayerContract(fCapCareer, extraForeignP.id),
+      /한도/,
+      'renewForeignPlayerContract must reject renewing a 3rd foreign pitcher / 4th regular foreign slot'
+    );
+
+    // (g) KS champion ownerBudgetCapBillion boost (+10%) is NOT double-applied (applied only once on rollover)
+    const ksCareer = structuredClone(c109);
+    ksCareer.finances.ownerBudgetCapBillion = 200;
+    applyKoreanSeriesChampionshipRewardsInPlace(ksCareer, 'LG', '두산', '2027-11-01');
+    assert.equal(
+      ksCareer.finances.ownerBudgetCapBillion,
+      200,
+      'applyKoreanSeriesChampionshipRewardsInPlace must not multiply ownerBudgetCapBillion immediately before season rollover'
+    );
+
+    // (h) parseIpToOuts parses bare "1/3" and "2/3"
+    assert.equal(parseIpToOuts('1/3'), 1, 'parseIpToOuts("1/3") must return 1 out');
+    assert.equal(parseIpToOuts('2/3'), 2, 'parseIpToOuts("2/3") must return 2 outs');
+    assert.equal(parseIpToOuts('150 2/3'), 452, 'parseIpToOuts("150 2/3") must return 452 outs');
+
+    // (i) New 2027 career applies real KBO hiddenTrait / growthCurveProfile
+    const hasGrowthCurve = Object.values(c109.players).some((p) => Boolean(p.growthCurveProfile));
+    assert.equal(hasGrowthCurve, true, 'New 2027 career must populate real player growthCurveProfile traits');
+
+    // (j) ensureBenchCoachesInPlace does NOT resurrect a single club's fired bench coach
+    const benchCareer = structuredClone(c109);
+    benchCareer.coaches['LG'] = (benchCareer.coaches['LG'] ?? []).filter((c) => c.role !== '수석코치');
+    ensureBenchCoachesInPlace(benchCareer);
+    assert.equal(
+      (benchCareer.coaches['LG'] ?? []).some((c) => c.role === '수석코치'),
+      false,
+      'ensureBenchCoachesInPlace must not resurrect a single team fired bench coach'
+    );
+
+    // (k) validateScheduleIntegrity accepts Children's Day on a Monday (2031-05-05 is Monday)
+    const sched2031 = generateRegularSeasonSchedule(10931, '2031-03-29');
+    const val2031 = validateScheduleIntegrity(sched2031);
+    assert.equal(
+      val2031.mondayGamesCount,
+      0,
+      `2031 schedule with Monday May 5 Children's Day must report 0 illegal Monday games (got ${val2031.mondayGamesCount})`
+    );
+
+    // (l) getManualSlotId preserves existing `career_slot_*` IDs without duplicating
+    assert.equal(
+      getManualSlotId('career_slot_12345_abc'),
+      'career_slot_12345_abc',
+      'getManualSlotId must not prepend manual_ to an existing career_slot_* ID'
+    );
+    assert.equal(
+      getManualSlotId('career_auto_1'),
+      'manual_slot__career_auto_1',
+      'getManualSlotId must still prefix non-slot career IDs with manual_slot__'
+    );
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

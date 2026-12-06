@@ -685,7 +685,9 @@ export const AnalyticsCenterView: React.FC<AnalyticsCenterViewProps> = ({
                       </div>
                       <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
                         <span className="font-mono-stats text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                          시장지수 {item.tradeValue}
+                          {getScoutedRatingDisplay(career, item.player, fogOfWarScouting).isFogged
+                            ? '시장지수 미정찰'
+                            : `시장지수 ${item.tradeValue}`}
                         </span>
                         {onNavigateTab && (
                           <button

@@ -1458,8 +1458,13 @@ export function findRealPlayerClubProfile(
     entry.name === playerName || Boolean(entry.aliases?.includes(playerName));
   const isAgeCompatible = (entry: RealPlayerClubProfile) => {
     if (!playerHint || typeof playerHint.age !== 'number') return true;
-    // 베테랑(예: 19년차 김선빈) 이력이 19세 동명이인 신인에게 오매칭되는 것을 원천 차단
-    if (entry.clubTenure2026 >= 4 && playerHint.age - entry.clubTenure2026 < 17) {
+    // 최근 이적한 베테랑(clubTenure2026=1~3이지만 통산 경력 10~20년, 예: 김현수)의 이력이 젊은 동명이인에 오매칭되는 것을 원천 차단
+    const firstSeason =
+      entry.history.length > 0
+        ? Math.min(...entry.history.map((h) => h.fromSeason))
+        : 2026 - Math.max(0, entry.clubTenure2026 - 1);
+    const careerSpan = Math.max(entry.clubTenure2026, 2026 - firstSeason + 1);
+    if (careerSpan >= 4 && playerHint.age - careerSpan < 17) {
       return false;
     }
     return true;

@@ -78,7 +78,7 @@ interface FinancesSavesViewProps {
   savedCareers?: CareerSummaryItem[];
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onImportJson: (raw: string) => void;
-  onSaveAsNewSlot?: (customLabel: string) => void;
+  onSaveAsNewSlot?: (customLabel: string) => boolean | void;
   onSwitchCareer?: (careerId: string) => void;
   onRenameCareer?: (careerId: string, newLabel: string) => void;
   onDeleteCareer?: (careerId: string) => void;
@@ -1929,11 +1929,20 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    onSaveAsNewSlot(newSlotName);
-                    setNotice({
-                      type: 'ok',
-                      text: `새 세이브 슬롯 [${newSlotName.trim() || career.label}]에 복제 저장했습니다.`,
-                    });
+                    const ok = onSaveAsNewSlot(newSlotName);
+                    if (ok !== false) {
+                      setNotice({
+                        type: 'ok',
+                        text: `새 세이브 슬롯 [${newSlotName.trim() || career.label}]에 복제 저장했습니다.`,
+                      });
+                    } else {
+                      setNotice({
+                        type: 'err',
+                        text:
+                          getLastSaveError() ??
+                          '새 슬롯 저장에 실패했습니다. 기존 세이브 데이터는 안전하게 보호되었습니다.',
+                      });
+                    }
                   }}
                   className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
                 >

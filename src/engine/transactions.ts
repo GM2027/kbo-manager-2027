@@ -335,6 +335,7 @@ export function applyStaffSelection(
     confirmed: true,
   }));
 
+  const staffDateIso = getCareerCurrentIsoDate(next);
   const totalCost = selectedCoaches.reduce((s, c) => s + c.totalBillion, 0);
   const existingCoachOb = next.finances.obligations.find((o) => o.id === `ob-staff-${next.season}`);
   let staffAutoSettled = false;
@@ -348,7 +349,7 @@ export function applyStaffSelection(
     });
     next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + totalCost).toFixed(2));
     const autoRes = autoSettleUnpaidObligationsInPlace(next, {
-      dateIso: '2026-03-02',
+      dateIso: staffDateIso,
       logSummary: false,
     });
     staffAutoSettled = autoRes.settledCount > 0;
@@ -356,7 +357,7 @@ export function applyStaffSelection(
 
   next.transactionLogs.unshift({
     id: `tx-staff-${Date.now()}`,
-    date: '2026-03-02',
+    date: staffDateIso,
     type: '계약',
     teamId,
     summary: `코칭스태프 선임 확정: ${selectedCoaches.map((c) => `${c.role} ${c.name}`).join(', ')}`,
@@ -686,10 +687,24 @@ export function recruitOtherClubCoach(
       next.finances.cashBalanceBillion = Number(
         (next.finances.cashBalanceBillion - buyoutBillion).toFixed(2)
       );
+      next.finances.krwCashPaidBillion = Number(
+        (next.finances.krwCashPaidBillion + buyoutBillion).toFixed(2)
+      );
+      next.finances.seasonExpenseBillion = Number(
+        (next.finances.seasonExpenseBillion + buyoutBillion).toFixed(2)
+      );
+    } else {
+      next.finances.krwUnpaidBillion = Number(
+        (next.finances.krwUnpaidBillion + buyoutBillion).toFixed(2)
+      );
+      next.finances.obligations.push({
+        id: `ob-coach-buyout-${recruitedCoach.id}-${Date.now()}`,
+        label: `타 구단 코치 영입 이적료 · ${recruitedCoach.role} ${recruitedCoach.name}`,
+        currency: 'KRW',
+        amount: Number(buyoutBillion.toFixed(2)),
+        paidAmount: 0,
+      });
     }
-    next.finances.seasonExpenseBillion = Number(
-      (next.finances.seasonExpenseBillion + buyoutBillion).toFixed(2)
-    );
   }
   next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + totalBillion).toFixed(2));
   next.finances.obligations.push({
@@ -858,7 +873,15 @@ export function approveBatchContracts(
 
   const validItems = items.filter((item) => {
     const p = career.players[item.playerId];
-    return Boolean(p && p.teamId === career.playerTeamId);
+    return Boolean(
+      p &&
+        p.teamId === career.playerTeamId &&
+        p.rosterTier !== '은퇴' &&
+        p.rosterTier !== '해외이적' &&
+        p.rosterTier !== 'FA' &&
+        p.rosterTier !== '제외후보' &&
+        !isMilitaryServing(p.militaryStatus)
+    );
   });
   if (validItems.length === 0) {
     throw new Error('체결할 유효한 소속 선수가 없습니다.');
@@ -889,12 +912,19 @@ export function approveBatchContracts(
     for (const item of validItems) {
       const p = next.players[item.playerId];
       if (!p || p.teamId !== next.playerTeamId) continue;
-      if (!Number.isFinite(item.annualSalaryBillion) || item.annualSalaryBillion < 0.3) {
-        throw new Error(`${p.name} 계약 연봉은 KBO 최저 연봉(0.3억 원) 이상이어야 합니다.`);
+      const startSeason = getFaMarketCycleSeason(next);
+      const minSal = getKboMinSalaryBillion(startSeason);
+      if (!Number.isFinite(item.years) || !Number.isInteger(item.years) || item.years < 1 || item.years > 15) {
+        throw new Error(`${p.name} 계약 기간은 1~15년 사이의 정수여야 합니다.`);
+      }
+      if (!Number.isFinite(item.annualSalaryBillion) || item.annualSalaryBillion < minSal) {
+        throw new Error(`${p.name} 계약 연봉은 KBO 최저 연봉(${minSal.toFixed(2)}억 원) 이상이어야 합니다.`);
+      }
+      if (!Number.isFinite(item.signingBonusBillion) || item.signingBonusBillion < 0) {
+        throw new Error(`${p.name} 계약금은 0억 원 이상이어야 합니다.`);
       }
 
       const total = Number((item.years * item.annualSalaryBillion + item.signingBonusBillion).toFixed(2));
-      const startSeason = getFaMarketCycleSeason(next);
       const endSeason = startSeason + item.years - 1;
       const spanLabel = startSeason === endSeason ? `${startSeason}` : `${startSeason}~${endSeason}`;
       p.contract = {
@@ -926,7 +956,7 @@ export function approveBatchContracts(
 
       if (signingBonusNow > 0) {
         next.finances.obligations.push({
-          id: `ob-contract-${p.id}-${Date.now()}`,
+          id: `ob-contract-bonus-${p.id}-${Date.now()}`,
           label: `${p.name} ${spanLabel} 계약금 (${item.years}년 총 ${total.toFixed(2)}억 · 연봉 월별 자동정산)`,
           currency: 'KRW',
           amount: signingBonusNow,
@@ -1133,6 +1163,9 @@ export function autoSignAiPendingDomesticContracts(
         p.category === '국내' &&
         p.rosterTier !== '은퇴' &&
         p.rosterTier !== '해외이적' &&
+        p.rosterTier !== 'FA' &&
+        p.rosterTier !== '제외후보' &&
+        !isMilitaryServing(p.militaryStatus) &&
         (p.contract.status === '미확인' || p.contract.status === '만료')
     )
     .sort((a, b) => b.ability - a.ability);
@@ -1141,15 +1174,21 @@ export function autoSignAiPendingDomesticContracts(
     throw new Error('계약이 필요한 미확정·만료 국내 선수가 없습니다.');
   }
 
+  const minSal = getKboMinSalaryBillion(getFaMarketCycleSeason(career));
   let budgetLeft = career.finances.cashBalanceBillion;
   const chosen: ContractDraftItem[] = [];
 
   for (const p of pending) {
     const q = generateAiDomesticContract(p);
+    if (q.annualSalaryBillion < minSal) {
+      q.annualSalaryBillion = minSal;
+      q.totalBillion = Number((q.years * q.annualSalaryBillion + q.signingBonusBillion).toFixed(2));
+    }
+    const upfrontBonus = Number(Math.max(0, q.signingBonusBillion || 0).toFixed(2));
     if (budgetLeft !== null) {
-      if (q.totalBillion <= budgetLeft) {
+      if (upfrontBonus <= budgetLeft) {
         chosen.push(q);
-        budgetLeft = Number((budgetLeft - q.totalBillion).toFixed(2));
+        budgetLeft = Number((budgetLeft - upfrontBonus).toFixed(2));
       }
     } else {
       chosen.push(q);
@@ -1411,6 +1450,11 @@ export function signForeignCandidate(
     if (replacePlayerId) {
       const oldP = next.players[replacePlayerId];
       if (oldP && oldP.teamId === teamId) {
+        if (oldP.category !== candidate.category) {
+          throw new Error(
+            `교체 대상(${oldP.name} · ${oldP.category})과 영입 후보(${candidate.name} · ${candidate.category})의 외국인 구분이 일치하지 않습니다.`
+          );
+        }
         const isSixWeekInjuryReplacement = Boolean(oldP.injury && oldP.injury.daysRemaining >= 42);
         if (
           !isOffseasonPhase &&
@@ -1532,7 +1576,13 @@ export function signForeignCandidate(
           : 'MLB / AAA 마이너리그',
       role: candidate.role,
       position: candidate.position,
-      pitchRole: isP ? '선발' : undefined,
+      pitchRole: isP
+        ? candidate.position === 'CL'
+          ? '마무리'
+          : candidate.position === 'RP'
+          ? '중간계투'
+          : '선발'
+        : undefined,
       age: candidate.age,
       ability: candidate.ability,
       potential: candidate.potential,
@@ -1645,7 +1695,7 @@ export function signForeignCandidate(
 
     if (candidate.suggestedSigningBonusUsd > 0) {
       next.finances.obligations.push({
-        id: `ob-foreign-${newId}`,
+        id: `ob-foreign-bonus-${newId}`,
         label: `${candidate.name} [${candidate.category}] 계약금 ($${candidate.suggestedSigningBonusUsd.toLocaleString()} · 연봉 월별 자동정산)`,
         currency: 'USD',
         amount: candidate.suggestedSigningBonusUsd,
@@ -1671,8 +1721,8 @@ export function signForeignCandidate(
     recordLeagueAcquisitionInPlace(
       next,
       {
-        dedupeKey: `foreign-${next.season}-${teamId}-${candidate.id}-${newId}`,
-        season: next.season,
+        dedupeKey: `foreign-${contractSeason}-${teamId}-${candidate.id}-${newId}`,
+        season: contractSeason,
         date: foreignDate,
         category: '외국인·아시아쿼터',
         playerId: newId,
@@ -2408,7 +2458,9 @@ export function evaluateTradeProposal(
                 !givePlayerIds.includes(p.id) &&
                 !p.injury &&
                 !isMilitaryServing(p.militaryStatus) &&
-                p.signedAsFaSeason !== career.season &&
+                !p.overseasTrainingLocation &&
+                (p.signedAsFaSeason ?? 0) < career.season &&
+                !evaluateLegendTradeAvailability(career, p).isLegend &&
                 !(p.nationalTeamDuty && career.gamesPlayed <= p.nationalTeamDuty.endRound) &&
                 !(
                   p.rookieInfo &&
@@ -2714,6 +2766,10 @@ export function executeTradeProposal(
     if (next.competitiveBalance?.clubs?.[fromTeam]?.exceptionPlayerId === pid) {
       next.competitiveBalance.clubs[fromTeam].exceptionPlayerId = null;
     }
+    if (next.pendingFaProtection?.protectedIds?.includes(pid)) {
+      next.pendingFaProtection.protectedIds = next.pendingFaProtection.protectedIds.filter((id) => id !== pid);
+    }
+    p.userTradeBlocked = undefined;
 
     const assignedNum = reassignNonConflictingUniformNumber(next, p, toTeam);
     if (oldNum !== undefined && assignedNum !== oldNum) {
@@ -3002,9 +3058,9 @@ function addDraftedCandidateToCareer(
       yearsRemaining: 1,
       startSeason: ds.season,
       endSeason: ds.season,
-      annualSalary: 0.3,
+      annualSalary: getKboMinSalaryBillion(ds.season),
       signingBonus: cand.signingBonusBillion,
-      totalValue: cand.signingBonusBillion,
+      totalValue: Number((getKboMinSalaryBillion(ds.season) + cand.signingBonusBillion).toFixed(2)),
       note: `${ds.season} ${notation} · ${cand.school} (계약금 ${cand.signingBonusBillion}억)`,
     },
     injury: null,
@@ -3347,6 +3403,9 @@ export function autoCompleteRemainingDraft(career: CareerSave): {
   nextCareer: CareerSave;
   backupSnapshot: CareerSave;
 } {
+  if (career.draftState.completed || career.draftState.currentRound > 11) {
+    return { nextCareer: career, backupSnapshot: career };
+  }
   assertRookieDraftDateOpen(career);
   const backupSnapshot = cloneCareer(career);
   const next = cloneCareer(career);
@@ -3758,6 +3817,9 @@ export function releaseDevelopmentalPlayer(
 
   p.rosterTier = p.category === '국내' ? 'FA' : '제외후보';
   p.formerTeamId = teamId;
+  if (p.category === '국내') {
+    p.releasedAfter2026 = true;
+  }
   p.gameDayActive = false;
   p.uniformNumber = undefined;
   p.releaseDate = isoDate;
@@ -3766,16 +3828,13 @@ export function releaseDevelopmentalPlayer(
     ...p.contract,
     status: '만료',
     annualSalary: 0,
+    totalValue: 0,
     yearsRemaining: 0,
     isFAEligible: false,
     note: `${isoDate} 단장 결정 육성선수 자유 방출`,
   };
-  const t = next.teams[teamId];
-  t.lineupOrder = t.lineupOrder.filter((id) => id !== playerId);
-  t.benchOrder = t.benchOrder.filter((id) => id !== playerId);
-  t.rotationOrder = t.rotationOrder.filter((id) => id !== playerId);
-  t.bullpenOrder = t.bullpenOrder.filter((id) => id !== playerId);
-  delete t.lineupPositions[playerId];
+  detachDepartedPlayerFromClubInPlace(next, p, teamId);
+  resetPlayerDissatisfactionOnTransferInPlace(next, p, '방출');
 
   next.releasedPlayersTracker = [
     {
@@ -4787,14 +4846,16 @@ export function resolveMlbPosting(
       p.formerTeamId = fromTeamId;
       p.rosterTier = '해외이적';
       p.signedAsFaSeason = faCycleSeason;
+      const guaranteedUsdRaw = Math.round(offer.guaranteedUsdMillions * 1_000_000);
       p.contract = {
         ...p.contract,
         status: '확정',
         currency: 'USD',
         years: offer.years,
         yearsRemaining: offer.years,
-        annualSalary: Number((offer.guaranteedUsdMillions / Math.max(1, offer.years)).toFixed(2)),
-        totalValue: offer.guaranteedUsdMillions,
+        annualSalary: Math.round(guaranteedUsdRaw / Math.max(1, offer.years)),
+        signingBonus: 0,
+        totalValue: guaranteedUsdRaw,
         startSeason: contractStartSeason,
         endSeason: contractStartSeason + Math.max(1, offer.years) - 1,
         isFAEligible: false,
@@ -4926,7 +4987,13 @@ export function initializeStartingFunds(career: CareerSave): {
   const next = cloneCareer(career);
   ensureFinanceSubfields(next);
   const baseCash = TEAM_STARTING_CASH_BILLION[next.playerTeamId] ?? 150;
-  next.finances.cashBalanceBillion = baseCash;
+  const priorCashSpent = Number(
+    (
+      Math.max(0, next.finances.krwCashPaidBillion || 0) +
+      usdToKrwBillion(Math.max(0, next.finances.usdCashPaid || 0))
+    ).toFixed(2)
+  );
+  next.finances.cashBalanceBillion = Number(Math.max(0, baseCash - priorCashSpent).toFixed(2));
   next.finances.startingCashBillion = baseCash;
 
   const initDate = getCareerCurrentIsoDate(next);
@@ -5248,7 +5315,17 @@ export function scoutDraftCandidate(
   }
   if (next.finances.cashBalanceBillion !== null) {
     next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - cost).toFixed(2));
+    next.finances.krwCashPaidBillion = Number((next.finances.krwCashPaidBillion + cost).toFixed(2));
     next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + cost).toFixed(2));
+  } else {
+    next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + cost).toFixed(2));
+    next.finances.obligations.push({
+      id: `ob-scout-draft-${candidateId}-${Date.now()}`,
+      label: `드래프트 유망주 정밀 스카우팅 (${c?.name ?? candidateId})`,
+      currency: 'KRW',
+      amount: cost,
+      paidAmount: 0,
+    });
   }
   next.updatedAt = new Date().toISOString();
   return { nextCareer: next, backupSnapshot };
@@ -5435,6 +5512,10 @@ export function payUnpaidObligation(
     ob.currency === 'KRW'
       ? remaining
       : Number(((remaining * 1350) / 100_000_000).toFixed(2));
+
+  if (next.finances.cashBalanceBillion === null && !next.isPreservedMaster) {
+    throw new Error('먼저 구단 기본 운영자금을 편성하세요.');
+  }
 
   if (next.finances.cashBalanceBillion !== null) {
     if (next.finances.cashBalanceBillion < krwCostBillion) {
@@ -6641,6 +6722,7 @@ export function advanceToNextSeason(
           p.contract.signingBonus = 0;
           p.contract.totalValue = nextSal;
         }
+        p.contract.years = 1;
         p.contract.yearsRemaining = 1;
         p.contract.startSeason = nextSeasonNum;
         p.contract.endSeason = nextSeasonNum;
@@ -6986,15 +7068,23 @@ export function advanceToNextSeason(
 
       const faFallback =
         devFallback ??
-        Object.values(next.players)
-          .filter(
-            (p) =>
-              p.role === '타자' &&
-              p.rosterTier === 'FA' &&
-              p.category === '국내' &&
-              !t.lineupOrder.includes(p.id)
-          )
-          .sort((a, b) => b.ability - a.ability)[0];
+        (enterOffseasonFirst
+          ? undefined
+          : Object.values(next.players)
+              .filter(
+                (p) =>
+                  p.role === '타자' &&
+                  p.rosterTier === 'FA' &&
+                  p.category === '국내' &&
+                  !t.lineupOrder.includes(p.id) &&
+                  !(next.unclaimedFreeAgents ?? []).some(
+                    (u) =>
+                      u.player.id === p.id &&
+                      (u.status === '당해시즌계약금지' || nextSeasonNum < u.eligibleSeason)
+                  ) &&
+                  !isLifetimeOneClubFaRetentionPlayer(next, p, p.formerTeamId ?? p.teamId).isLifetimeAnchor
+              )
+              .sort((a, b) => b.ability - a.ability)[0]);
 
       let candidate = faFallback;
       if (!candidate) {
@@ -7054,6 +7144,7 @@ export function advanceToNextSeason(
       }
       const prevCandTeam = candidate.teamId;
       candidate.teamId = tid;
+      candidate.formerTeamId = undefined;
       if (prevCandTeam !== tid) {
         candidate.clubTenureSeasons = 1;
         candidate.acquiredSeason = nextSeasonNum;
@@ -7072,6 +7163,7 @@ export function advanceToNextSeason(
       candidate.rosterTier = '1군';
       candidate.gameDayActive = true;
       if (candidate.contract.yearsRemaining <= 0) {
+        candidate.contract.years = 1;
         candidate.contract.yearsRemaining = 1;
         candidate.contract.startSeason = nextSeasonNum;
         candidate.contract.endSeason = nextSeasonNum;
@@ -7149,16 +7241,24 @@ export function advanceToNextSeason(
       const faFallback =
         devFallback && isNaturalSpForSeason(devFallback)
           ? devFallback
-          : Object.values(next.players)
-              .filter(
-                (p) =>
-                  p.role === '투수' &&
-                  p.rosterTier === 'FA' &&
-                  p.category === '국내' &&
-                  isNaturalSpForSeason(p) &&
-                  !t.rotationOrder.includes(p.id)
-              )
-              .sort((a, b) => b.ability - a.ability)[0] ?? devFallback;
+          : (enterOffseasonFirst
+              ? undefined
+              : Object.values(next.players)
+                  .filter(
+                    (p) =>
+                      p.role === '투수' &&
+                      p.rosterTier === 'FA' &&
+                      p.category === '국내' &&
+                      isNaturalSpForSeason(p) &&
+                      !t.rotationOrder.includes(p.id) &&
+                      !(next.unclaimedFreeAgents ?? []).some(
+                        (u) =>
+                          u.player.id === p.id &&
+                          (u.status === '당해시즌계약금지' || nextSeasonNum < u.eligibleSeason)
+                      ) &&
+                      !isLifetimeOneClubFaRetentionPlayer(next, p, p.formerTeamId ?? p.teamId).isLifetimeAnchor
+                  )
+                  .sort((a, b) => b.ability - a.ability)[0]) ?? devFallback;
 
       let candidate = faFallback;
       if (!candidate) {
@@ -7216,6 +7316,7 @@ export function advanceToNextSeason(
       }
       const prevCandTeam = candidate.teamId;
       candidate.teamId = tid;
+      candidate.formerTeamId = undefined;
       if (prevCandTeam !== tid) {
         candidate.clubTenureSeasons = 1;
         candidate.acquiredSeason = nextSeasonNum;
@@ -7235,6 +7336,7 @@ export function advanceToNextSeason(
       candidate.gameDayActive = true;
       candidate.pitchRole = '선발';
       if (candidate.contract.yearsRemaining <= 0) {
+        candidate.contract.years = 1;
         candidate.contract.yearsRemaining = 1;
         candidate.contract.startSeason = nextSeasonNum;
         candidate.contract.endSeason = nextSeasonNum;
@@ -7802,7 +7904,8 @@ export function releaseExpiredFaPlayersToMarket(
       p.rosterTier === 'FA' ||
       p.rosterTier === '은퇴' ||
       p.rosterTier === '해외이적' ||
-      p.rosterTier === '육성'
+      p.rosterTier === '육성' ||
+      p.rosterTier === '제외후보'
     ) {
       continue;
     }
@@ -7847,13 +7950,8 @@ export function releaseExpiredFaPlayersToMarket(
     p.contract.isFAEligible = true;
     p.contract.faGrade = faQual.grade;
 
-    const ts = career.teams[prevTeam];
-    if (ts) {
-      ts.lineupOrder = ts.lineupOrder.filter((id) => id !== p.id);
-      ts.benchOrder = ts.benchOrder.filter((id) => id !== p.id);
-      ts.rotationOrder = ts.rotationOrder.filter((id) => id !== p.id);
-      ts.bullpenOrder = ts.bullpenOrder.filter((id) => id !== p.id);
-    }
+    detachDepartedPlayerFromClubInPlace(career, p, prevTeam);
+    syncActingCaptainInPlace(career, prevTeam);
 
     departedAll.push(p);
     if (prevTeam === career.playerTeamId) {
@@ -7974,10 +8072,16 @@ export function getExternalFaMarket(career: CareerSave): ExternalFaListing[] {
       .filter((r) => r.status === '계약성사')
       .map((r) => r.playerId)
   );
+  const waiverBannedIds = new Set(
+    (career.unclaimedFreeAgents ?? [])
+      .filter((u) => u.status === '당해시즌계약금지' || career.season < u.eligibleSeason)
+      .map((u) => u.player.id)
+  );
   const pool = Object.values(career.players).filter((p) => {
     if (p.category !== '국내') return false;
     if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') return false;
     if (postedDoneIds.has(p.id)) return false;
+    if (waiverBannedIds.has(p.id)) return false;
     if (isMilitaryServing(p.militaryStatus)) return false;
     if (isPlayerClosedInFaMarket(career, p, faCycleSeason)) return false;
     const originTeam = p.formerTeamId ?? p.teamId;
@@ -8032,6 +8136,14 @@ export function signExternalFaPlayer(
     if (!p) throw new Error('대상 FA 선수를 찾을 수 없습니다.');
     if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') {
       throw new Error('이미 해외 진출 또는 은퇴 처리되어 FA 계약 대상이 아닌 선수입니다.');
+    }
+    const bannedWaiverFa = (next.unclaimedFreeAgents ?? []).find(
+      (u) => u.player.id === p.id && (u.status === '당해시즌계약금지' || next.season < u.eligibleSeason)
+    );
+    if (bannedWaiverFa) {
+      throw new Error(
+        `${p.name} 선수는 ${bannedWaiverFa.waivedSeason}시즌 웨이버 미영입 자유계약선수로, ${bannedWaiverFa.eligibleSeason}시즌부터 KBO 구단과 계약할 수 있습니다.`
+      );
     }
 
     const faCycleSeason = getFaMarketCycleSeason(next);
@@ -8147,19 +8259,28 @@ export function signExternalFaPlayer(
     }
 
     const fromTeam = originTeam;
+    if (!isOwnFormerFa && !isReleasedFreeAgent) {
+      applyFranchiseStarTransferConsequencesInPlace(next, p, fromTeam, next.playerTeamId, 'FA');
+    }
     if (next.teams[fromTeam]) {
       const wasInLineup = next.teams[fromTeam].lineupOrder.includes(p.id);
-      next.teams[fromTeam].lineupOrder = next.teams[fromTeam].lineupOrder.filter((id) => id !== p.id);
-      next.teams[fromTeam].benchOrder = next.teams[fromTeam].benchOrder.filter((id) => id !== p.id);
-      next.teams[fromTeam].rotationOrder = next.teams[fromTeam].rotationOrder.filter((id) => id !== p.id);
-      next.teams[fromTeam].bullpenOrder = next.teams[fromTeam].bullpenOrder.filter((id) => id !== p.id);
-      if (next.teams[fromTeam].lineupPositions) {
-        delete next.teams[fromTeam].lineupPositions[p.id];
+      if (!isOwnFormerFa) {
+        detachDepartedPlayerFromClubInPlace(next, p, fromTeam);
+        syncActingCaptainInPlace(next, fromTeam);
+      } else {
+        next.teams[fromTeam].lineupOrder = next.teams[fromTeam].lineupOrder.filter((id) => id !== p.id);
+        next.teams[fromTeam].benchOrder = next.teams[fromTeam].benchOrder.filter((id) => id !== p.id);
+        next.teams[fromTeam].rotationOrder = next.teams[fromTeam].rotationOrder.filter((id) => id !== p.id);
+        next.teams[fromTeam].bullpenOrder = next.teams[fromTeam].bullpenOrder.filter((id) => id !== p.id);
+        if (next.teams[fromTeam].lineupPositions) {
+          delete next.teams[fromTeam].lineupPositions[p.id];
+        }
       }
       if (wasInLineup) {
         reconcileTeamLineupPositionsInPlace(next, fromTeam);
       }
     }
+    p.userTradeBlocked = undefined;
 
     const minFaSal = getKboMinSalaryBillion(faCycleSeason);
     const prevAnnualSalBeforeSign = Math.max(
@@ -8237,22 +8358,40 @@ export function signExternalFaPlayer(
     p.demandedSalaryBillion = undefined;
     reassignNonConflictingUniformNumber(next, p, next.playerTeamId);
 
+    const myTeamState = next.teams[next.playerTeamId];
     if (p.role === '투수') {
-      if (p.pitchRole === '선발' && next.teams[next.playerTeamId].rotationOrder.length < 5) {
-        next.teams[next.playerTeamId].rotationOrder.push(p.id);
-      } else {
-        next.teams[next.playerTeamId].bullpenOrder.push(p.id);
+      if (p.pitchRole === '선발' && myTeamState.rotationOrder.length < 5) {
+        if (!myTeamState.rotationOrder.includes(p.id)) {
+          myTeamState.rotationOrder.push(p.id);
+        }
+      } else if (!myTeamState.rotationOrder.includes(p.id) && !myTeamState.bullpenOrder.includes(p.id)) {
+        myTeamState.bullpenOrder.push(p.id);
       }
-    } else {
-      next.teams[next.playerTeamId].benchOrder.push(p.id);
+    } else if (!myTeamState.lineupOrder.includes(p.id) && !myTeamState.benchOrder.includes(p.id)) {
+      myTeamState.benchOrder.push(p.id);
     }
 
     // Deduct signing bonus (+ C-grade cash compensation for external FA only)
     if (next.finances.cashBalanceBillion !== null) {
       next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - upFrontCash).toFixed(2));
+      next.finances.krwCashPaidBillion = Number((next.finances.krwCashPaidBillion + upFrontCash).toFixed(2));
+      if (signingBonus > 0) {
+        next.finances.signingBonusPaidBillion = Number(
+          ((next.finances.signingBonusPaidBillion ?? 0) + signingBonus).toFixed(2)
+        );
+      }
       next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + upFrontCash).toFixed(2));
     } else {
       next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + upFrontCash).toFixed(2));
+      if (upFrontCash > 0) {
+        next.finances.obligations.push({
+          id: `ob-contract-bonus-fa-${p.id}-${Date.now()}`,
+          label: `${p.name} FA 계약금${cComp > 0 ? '·C등급 보상금' : ''} (${exactBreakdown.years}년 총액 ${exactBreakdown.totalBillion.toFixed(1)}억)`,
+          currency: 'KRW',
+          amount: upFrontCash,
+          paidAmount: 0,
+        });
+      }
     }
     if (cComp > 0) {
       next.finances.compensationPaidBillion = Number(
@@ -8294,10 +8433,10 @@ export function signExternalFaPlayer(
       type: '계약',
       teamId: next.playerTeamId,
       summary: isOwnFormerFa
-        ? `원소속 FA 재계약: ${p.name} (${offerYears}년 총액 ${offerTotalBillion.toFixed(1)}억 · 보상 없음)`
+        ? `원소속 FA 재계약: ${p.name} (${exactBreakdown.years}년 총액 ${exactBreakdown.totalBillion.toFixed(1)}억 · 보상 없음)`
         : isReleasedFreeAgent
-        ? `방출 자유계약 영입: ${p.name} (${offerYears}년 총액 ${offerTotalBillion.toFixed(1)}억 · 보상 없음)`
-        : `외부 FA 영입(${listing.grade}등급): ${p.name} (${offerYears}년 총액 ${offerTotalBillion.toFixed(1)}억 · 원소속 ${fromTeam})`,
+        ? `방출 자유계약 영입: ${p.name} (${exactBreakdown.years}년 총액 ${exactBreakdown.totalBillion.toFixed(1)}억 · 보상 없음)`
+        : `외부 FA 영입(${listing.grade}등급): ${p.name} (${exactBreakdown.years}년 총액 ${exactBreakdown.totalBillion.toFixed(1)}억 · 원소속 ${fromTeam})`,
       detail: isOwnFormerFa
         ? 'FA 이탈 선수 원소속 구단 잔류 계약 완료'
         : isReleasedFreeAgent
@@ -8310,8 +8449,8 @@ export function signExternalFaPlayer(
       date: today,
       category: '이적·계약',
       headline: isOwnFormerFa
-        ? `[FA 재계약] ${KBO_TEAMS[next.playerTeamId].shortName}, ${p.name}과 ${offerYears}년 ${offerTotalBillion.toFixed(1)}억 잔류 합의`
-        : `[외부 FA 계약] ${KBO_TEAMS[next.playerTeamId].shortName}, ${listing.grade}등급 ${p.name} ${offerYears}년 ${offerTotalBillion.toFixed(1)}억 영입`,
+        ? `[FA 재계약] ${KBO_TEAMS[next.playerTeamId].shortName}, ${p.name}과 ${exactBreakdown.years}년 ${exactBreakdown.totalBillion.toFixed(1)}억 잔류 합의`
+        : `[외부 FA 계약] ${KBO_TEAMS[next.playerTeamId].shortName}, ${listing.grade}등급 ${p.name} ${exactBreakdown.years}년 ${exactBreakdown.totalBillion.toFixed(1)}억 영입`,
       body: isOwnFormerFa
         ? `FA 시장에 나왔던 ${p.name} 선수가 원소속팀 ${KBO_TEAMS[next.playerTeamId].name}와 잔류 계약을 체결했습니다.`
         : `${evalRes.reason} ${listing.compensationRule}`,
@@ -8324,10 +8463,11 @@ export function signExternalFaPlayer(
       next,
       p.id,
       next.playerTeamId,
-      offerYears,
-      offerTotalBillion,
+      exactBreakdown.years,
+      exactBreakdown.totalBillion,
       isOwnFormerFa,
-      today
+      today,
+      isReleasedFreeAgent
     );
     recordLeagueAcquisitionInPlace(
       next,
@@ -8343,7 +8483,7 @@ export function signExternalFaPlayer(
           ? `${KBO_TEAMS[fromTeam].shortName} (원소속 재계약)`
           : KBO_TEAMS[fromTeam].shortName,
         acquiringTeamId: next.playerTeamId,
-        contractAmountLabel: `${offerYears}년 ${offerTotalBillion.toFixed(1)}억`,
+        contractAmountLabel: `${exactBreakdown.years}년 ${exactBreakdown.totalBillion.toFixed(1)}억`,
         note: isOwnFormerFa
           ? '원소속 FA 잔류 계약'
           : `${listing.grade}등급 외부 FA 영입`,
@@ -8356,9 +8496,9 @@ export function signExternalFaPlayer(
     return {
       accepted: true,
       message: isOwnFormerFa
-        ? `${p.name} 원소속팀 FA 잔류 재계약 완료 (${offerYears}년 ${offerTotalBillion.toFixed(1)}억 · 보상 없음)!`
+        ? `${p.name} 원소속팀 FA 잔류 재계약 완료 (${exactBreakdown.years}년 ${exactBreakdown.totalBillion.toFixed(1)}억 · 보상 없음)!`
         : isReleasedFreeAgent
-        ? `${p.name} 방출 자유계약 영입 완료 (${offerYears}년 ${offerTotalBillion.toFixed(1)}억 · 보상 없음)!`
+        ? `${p.name} 방출 자유계약 영입 완료 (${exactBreakdown.years}년 ${exactBreakdown.totalBillion.toFixed(1)}억 · 보상 없음)!`
         : needsProtectionList
         ? `${p.name} FA 영입 확정! ${fromTeam} 구단에 제출할 보호선수 ${listing.protectionLimit}인 명단을 선택해 주세요.`
         : `${p.name} (C등급) FA 영입 완료 · 금전 보상 ${listing.cashCompBillion}억 원 정산됨.`,

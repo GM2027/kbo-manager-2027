@@ -144,8 +144,10 @@ function buildCareerCompressionSignature(c: CareerSave): string {
   return `${c.careerId}|${c.version}|${c.updatedAt ?? ''}|${c.season}|${c.phase}|${c.gamesPlayed}|${c.gamesLedger?.length ?? 0}`;
 }
 
+let idbOpenFailed = false;
+
 function isBrowserAsyncIdbMode(): boolean {
-  return typeof window !== 'undefined' && hasIndexedDb();
+  return typeof window !== 'undefined' && hasIndexedDb() && !idbOpenFailed;
 }
 
 async function gzipTextAsync(text: string): Promise<Uint8Array | null> {
@@ -153,9 +155,12 @@ async function gzipTextAsync(text: string): Promise<Uint8Array | null> {
   try {
     const cs = new CompressionStream('gzip');
     const writer = cs.writable.getWriter();
-    void writer.write(new TextEncoder().encode(text));
-    void writer.close();
-    const buf = await new Response(cs.readable).arrayBuffer();
+    const writePromise = writer
+      .write(new TextEncoder().encode(text))
+      .then(() => writer.close())
+      .catch(() => {});
+    const readPromise = new Response(cs.readable).arrayBuffer();
+    const [, buf] = await Promise.all([writePromise, readPromise]);
     return new Uint8Array(buf);
   } catch {
     return null;
@@ -169,9 +174,13 @@ async function gunzipBytesAsync(bytes: Uint8Array): Promise<string | null> {
     const writer = ds.writable.getWriter();
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
-    void writer.write(copy);
-    void writer.close();
-    return await new Response(ds.readable).text();
+    const writePromise = writer
+      .write(copy)
+      .then(() => writer.close())
+      .catch(() => {});
+    const readPromise = new Response(ds.readable).text();
+    const [, text] = await Promise.all([writePromise, readPromise]);
+    return text;
   } catch {
     return null;
   }
@@ -246,6 +255,28 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
       syncAutoBackupsToIdb(cid, nextList);
     }
 
+    // Fallback to localStorage if IndexedDB write failed so progress is never silently lost
+    if (!idbWritten) {
+      let fallbackOk = false;
+      if (hasLocalStorage()) {
+        try {
+          const packedFallback = serializeAndCompressCareerChecked(task.career);
+          fallbackOk = writeCompressedPayloadToLocalStorageSafe(
+            `${SLOT_V2_PREFIX}${cid}`,
+            packedFallback.compressed,
+            cid
+          );
+        } catch {
+          fallbackOk = false;
+        }
+      }
+      if (!fallbackOk) {
+        lastSaveErrorMessage =
+          'IndexedDB 및 브라우저 저장공간 쓰기에 실패했습니다. JSON 내보내기로 백업해 주세요.';
+      }
+      return;
+    }
+
     // Keep localStorage clean ONLY after IndexedDB write actually committed (prevents losing fallback slots on IDB failure)
     if (idbWritten && hasLocalStorage()) {
       removeAllBackupKeysFromLocalStorage();
@@ -261,7 +292,27 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
       }
     }
   } catch {
-    // Keep in-memory state intact; never throw from background flush
+    // Attempt synchronous localStorage fallback before giving up
+    if (hasLocalStorage()) {
+      try {
+        const cid = task.career.careerId;
+        if (slotMutationEpoch.get(cid) === task.epoch) {
+          const packedFallback = serializeAndCompressCareerChecked(task.career);
+          const ok = writeCompressedPayloadToLocalStorageSafe(
+            `${SLOT_V2_PREFIX}${cid}`,
+            packedFallback.compressed,
+            cid
+          );
+          if (!ok) {
+            lastSaveErrorMessage =
+              '브라우저 저장 중 오류가 발생했습니다. JSON 내보내기로 백업해 주세요.';
+          }
+        }
+      } catch {
+        lastSaveErrorMessage =
+          '브라우저 저장 중 오류가 발생했습니다. JSON 내보내기로 백업해 주세요.';
+      }
+    }
   }
 }
 
@@ -353,7 +404,11 @@ export function getBaseCareerId(careerId: string): string {
 }
 
 export function getManualSlotId(careerId: string): string {
-  return `${MANUAL_SLOT_PREFIX}${getBaseCareerId(careerId)}`;
+  const base = getBaseCareerId(careerId);
+  if (base.startsWith('career_slot_')) {
+    return base;
+  }
+  return `${MANUAL_SLOT_PREFIX}${base}`;
 }
 
 export function getAutoSlotId(careerId: string): string {
@@ -610,12 +665,17 @@ function openCareerIdb(): Promise<IDBDatabase | null> {
           store.createIndex('by_careerId', 'careerId', { unique: false });
         }
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        idbOpenFailed = false;
+        resolve(req.result);
+      };
       req.onerror = () => {
+        idbOpenFailed = true;
         cachedCareerIdbPromise = null;
         resolve(null);
       };
     } catch {
+      idbOpenFailed = true;
       cachedCareerIdbPromise = null;
       resolve(null);
     }
@@ -713,9 +773,18 @@ export function hydrateCareersFromIndexedDb(): Promise<number> {
       req.onsuccess = () => {
         const rows = (req.result ?? []) as unknown[];
         void (async () => {
-          const idxMap = readIndexV2();
-          let added = 0;
-          const lastId = getLastPlayedCareerId();
+          const epochSnapshot = new Map<string, number>();
+          for (const row of rows) {
+            const metaObj = row as Partial<IdbCompressedCareerRecord>;
+            if (typeof metaObj.careerId === 'string') {
+              epochSnapshot.set(metaObj.careerId, slotMutationEpoch.get(metaObj.careerId) ?? 0);
+            }
+          }
+          const decodedEntries: Array<{
+            career: CareerSave;
+            slotKind: SaveSlotKind;
+            compBytes?: number;
+          }> = [];
           for (const row of rows) {
             const c = await decodeStoredCareerPayloadAsync(row);
             if (!c || !c.careerId) continue;
@@ -729,10 +798,21 @@ export function hydrateCareersFromIndexedDb(): Promise<number> {
                   : metaObj.payload instanceof Uint8Array
                     ? metaObj.payload.byteLength
                     : undefined;
+            decodedEntries.push({ career: c, slotKind, compBytes });
+          }
+
+          // Re-read index synchronously at commit time and skip any slot mutated during async decode
+          const idxMap = readIndexV2();
+          let added = 0;
+          const lastId = getLastPlayedCareerId();
+          for (const { career: c, slotKind, compBytes } of decodedEntries) {
+            const beforeEpoch = epochSnapshot.get(c.careerId) ?? 0;
+            const currentEpoch = slotMutationEpoch.get(c.careerId) ?? 0;
+            if (currentEpoch !== beforeEpoch) continue;
+
             if (compBytes !== undefined) {
               memorySlotBytes.set(c.careerId, compBytes);
             }
-
             const existingMem = memoryCareersCache.get(c.careerId);
             if (!existingMem || (c.updatedAt ?? '') > (existingMem.updatedAt ?? '')) {
               memoryCareersCache.set(c.careerId, c);

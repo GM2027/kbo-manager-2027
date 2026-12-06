@@ -301,10 +301,10 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
       },
       {
         label: '트레이드 가치',
-        leftVal: leftTradeVal.index,
-        rightVal: rightTradeVal.index,
-        leftText: `${leftTradeVal.index}점 (${leftTradeVal.tierLabel})`,
-        rightText: `${rightTradeVal.index}점 (${rightTradeVal.tierLabel})`,
+        leftVal: leftScout.isFogged ? null : leftTradeVal.index,
+        rightVal: rightScout.isFogged ? null : rightTradeVal.index,
+        leftText: leftScout.isFogged ? '미정찰' : `${leftTradeVal.index}점 (${leftTradeVal.tierLabel})`,
+        rightText: rightScout.isFogged ? '미정찰' : `${rightTradeVal.index}점 (${rightTradeVal.tierLabel})`,
       },
       {
         label: '시즌 추정 WAR',

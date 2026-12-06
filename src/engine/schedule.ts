@@ -66,7 +66,7 @@ export function validateScheduleIntegrity(schedule: ScheduledSeries[]): Schedule
 
   for (const s of schedule) {
     for (const dt of s.dates) {
-      if (getDayOfWeekUtc(dt) === 1 && !s.isMakeupWindow) {
+      if (getDayOfWeekUtc(dt) === 1 && !s.isMakeupWindow && !dt.endsWith('-05-05')) {
         mondayGamesCount += 1;
       }
       for (const m of s.matchups) {

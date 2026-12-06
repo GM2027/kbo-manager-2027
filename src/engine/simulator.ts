@@ -1070,8 +1070,18 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
       return emergScore(b) - emergScore(a);
     });
 
-  for (const cand of [...naturalSpCandidates, ...emergencyRelieverCandidates]) {
+  for (const cand of naturalSpCandidates) {
     if (t.rotationOrder.length >= 5) break;
+    cand.rosterTier = '1군';
+    cand.gameDayActive = true;
+    cand.pitchRole = '선발';
+    t.bullpenOrder = t.bullpenOrder.filter((id) => id !== cand.id);
+    t.rotationOrder.push(cand.id);
+    rotSet.add(cand.id);
+  }
+  // 자연 선발(SP)이 4인 이상 건재하면 일시적 5선발 부상 시에도 순수 불펜(RP/CL)을 로테이션에 강제 편입하지 않고 4선발로 순환
+  for (const cand of emergencyRelieverCandidates) {
+    if (t.rotationOrder.length >= 4) break;
     cand.rosterTier = '1군';
     cand.gameDayActive = true;
     cand.pitchRole = '선발';
@@ -3025,15 +3035,20 @@ function simulateRegularGames(
               !isPlayerOnNationalTeamDuty(c, next.gamesPlayed)
           )
           .sort((a, b) => {
-            const aSpBonus = needsSp && a.position === 'SP' ? 14 : 0;
-            const bSpBonus = needsSp && b.position === 'SP' ? 14 : 0;
+            const aNaturalSp = a.position === 'SP' || (Boolean(a.isTwoWay) && a.twoWaySecondaryPosition === 'SP');
+            const bNaturalSp = b.position === 'SP' || (Boolean(b.isTwoWay) && b.twoWaySecondaryPosition === 'SP');
+            const aSpBonus = needsSp && aNaturalSp ? 1000 : 0;
+            const bSpBonus = needsSp && bNaturalSp ? 1000 : 0;
             return b.ability + bSpBonus - (a.ability + aSpBonus);
           })[0];
         if (replacement) {
           replacement.rosterTier = '1군';
           replacement.gameDayActive = true;
           if (replacement.role === '투수') {
-            if (t.rotationOrder.length < 5) {
+            const isReplacementNaturalSp =
+              replacement.position === 'SP' ||
+              (Boolean(replacement.isTwoWay) && replacement.twoWaySecondaryPosition === 'SP');
+            if (isReplacementNaturalSp && t.rotationOrder.length < 5) {
               replacement.pitchRole = '선발';
               t.rotationOrder.push(replacement.id);
             } else {

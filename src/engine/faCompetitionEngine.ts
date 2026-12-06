@@ -23,6 +23,7 @@ import {
   resolveKboFaGradeWithExceptions,
 } from './faCompensationEngine';
 import {
+  applyFranchiseStarTransferConsequencesInPlace,
   evaluateFranchiseStar,
   isLifetimeOneClubFaRetentionPlayer,
 } from './franchiseStarEngine';
@@ -32,7 +33,11 @@ import { appendPlayerTeamHistoryInPlace, syncActingCaptainInPlace } from './leag
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { resolveRecordOps } from './ratingEvaluationEngine';
 import { SeededRng } from './rng';
-import { getAnnualKboCapBillion, getCurrentCareerDate } from './salaryCapEngine';
+import {
+  computeSalaryCapSummary,
+  getAnnualKboCapBillion,
+  getCurrentCareerDate,
+} from './salaryCapEngine';
 import { runAiClubsOverseasReturneeMarketInPlace } from './deepFranchise';
 import { calcAVG, calcERA, calcOPS, computeStandings } from './stats';
 
@@ -753,10 +758,8 @@ function buildFaMarketPassContext(
   rankByTeam: Map<TeamId, number>
 ): FaMarketPassContext {
   const activeRosterByTeam = new Map<TeamId, Player[]>();
-  const payrollSalariesByTeam = new Map<TeamId, number[]>();
   for (const tid of TEAM_IDS) {
     activeRosterByTeam.set(tid, []);
-    payrollSalariesByTeam.set(tid, []);
   }
 
   for (const p of Object.values(career.players)) {
@@ -769,17 +772,6 @@ function buildFaMarketPassContext(
     ) {
       continue;
     }
-    const teamSalaries = payrollSalariesByTeam.get(p.teamId);
-    if (teamSalaries) {
-      const sal =
-        p.contract.currency === 'USD'
-          ? ((p.contract.annualSalary + (p.contract.signingBonus ?? 0)) * 1350) / 100_000_000
-          : (p.contract.annualSalary || 0) +
-            ((p.contract.years ?? 1) > 1
-              ? (p.contract.signingBonus ?? 0) / Math.max(1, p.contract.years)
-              : p.contract.signingBonus ?? 0);
-      teamSalaries.push(sal);
-    }
     if (p.rosterTier === '1군' || p.rosterTier === '2군') {
       activeRosterByTeam.get(p.teamId)?.push(p);
     }
@@ -789,7 +781,7 @@ function buildFaMarketPassContext(
   for (const tid of TEAM_IDS) {
     clubProfileByTeam.set(
       tid,
-      getClubMarketProfile(career, tid, rankByTeam, payrollSalariesByTeam.get(tid))
+      getClubMarketProfile(career, tid, rankByTeam)
     );
   }
 
@@ -864,33 +856,13 @@ function computeClubPositionalNeed(
 function getClubMarketProfile(
   career: CareerSave,
   teamId: TeamId,
-  rankByTeam: Map<TeamId, number>,
-  precomputedTeamSalaries?: number[]
+  rankByTeam: Map<TeamId, number>
 ): ClubMarketProfileResult {
   const rank = rankByTeam.get(teamId) ?? 5;
   const teamMeta = KBO_TEAMS[teamId];
-  // KBO 경쟁균형세 기준 상위 40인 보수 총액(억 원) 산출
-  const salaries = precomputedTeamSalaries
-    ? [...precomputedTeamSalaries]
-    : Object.values(career.players)
-        .filter(
-          (p) =>
-            p.teamId === teamId &&
-            p.rosterTier !== '은퇴' &&
-            p.rosterTier !== '해외이적' &&
-            p.rosterTier !== 'FA' &&
-            !isMilitaryServing(p.militaryStatus)
-        )
-        .map((p) =>
-          p.contract.currency === 'USD'
-            ? ((p.contract.annualSalary + (p.contract.signingBonus ?? 0)) * 1350) / 100_000_000
-            : (p.contract.annualSalary || 0) +
-              ((p.contract.years ?? 1) > 1
-                ? (p.contract.signingBonus ?? 0) / Math.max(1, p.contract.years)
-                : p.contract.signingBonus ?? 0)
-        );
-  const top40Salaries = salaries.sort((a, b) => b - a).slice(0, 40);
-  const payrollBillion = top40Salaries.reduce((s, v) => s + v, 0);
+  // KBO 공식 경쟁균형세 기준 국내 상위 40인 보수 총액(외국인·육성·1년차 신인 제외, 프랜차이즈 예외 50% 반영)
+  const capSummary = computeSalaryCapSummary(career, teamId);
+  const payrollBillion = capSummary.teamTop40PayrollBillion;
 
   const softCap = getAnnualKboCapBillion(getFaMarketCycleSeason(career));
   const capHeadroomBillion = Number((softCap - payrollBillion).toFixed(2));
@@ -1288,14 +1260,17 @@ function finalizeOverseasFaMlbSigningInPlace(
   p.rosterTier = '해외이적';
   p.signedAsFaSeason = faCycleSeason;
   detachDepartedPlayerFromClubInPlace(career, p, fromTeamId);
+  const guaranteedUsd = Math.round(offer.guaranteedUsdMillions * 1_000_000);
+  const annualUsd = Math.round(guaranteedUsd / Math.max(1, offer.years));
   p.contract = {
     ...p.contract,
     status: '확정',
     currency: 'USD',
     years: offer.years,
     yearsRemaining: offer.years,
-    annualSalary: Number((offer.guaranteedUsdMillions / Math.max(1, offer.years)).toFixed(2)),
-    totalValue: offer.guaranteedUsdMillions,
+    annualSalary: annualUsd,
+    signingBonus: 0,
+    totalValue: guaranteedUsd,
     startSeason: faCycleSeason,
     endSeason: faCycleSeason + offer.years - 1,
     isFAEligible: false,
@@ -2052,13 +2027,18 @@ function finalizeAiClubFaSigningInPlace(
   const isOriginalClub = newTeamId === fromTeamId;
   const comp = evaluateFaGradeAndComp(career, p);
 
-  // 이전 소속팀 라인업/로테이션 정리
-  if (career.teams[fromTeamId]) {
-    career.teams[fromTeamId].lineupOrder = career.teams[fromTeamId].lineupOrder.filter((id) => id !== p.id);
-    career.teams[fromTeamId].benchOrder = career.teams[fromTeamId].benchOrder.filter((id) => id !== p.id);
-    career.teams[fromTeamId].rotationOrder = career.teams[fromTeamId].rotationOrder.filter((id) => id !== p.id);
-    career.teams[fromTeamId].bullpenOrder = career.teams[fromTeamId].bullpenOrder.filter((id) => id !== p.id);
+  const isReleasedFreeAgent = Boolean(p.releasedAfter2026);
+  const signDateIso = getCurrentCareerDate(career).isoDate;
+  if (!isOriginalClub && !isReleasedFreeAgent) {
+    applyFranchiseStarTransferConsequencesInPlace(career, p, fromTeamId, newTeamId, 'FA');
   }
+  // 이전 소속팀 잔류 참조(라인업·포지션·주장·예외선수·보호명단·트레이드블록 등) 일괄 정리
+  detachDepartedPlayerFromClubInPlace(career, p, fromTeamId);
+  if (career.teams[fromTeamId]) {
+    reconcileTeamLineupPositionsInPlace(career, fromTeamId);
+    syncActingCaptainInPlace(career, fromTeamId, false);
+  }
+  p.userTradeBlocked = undefined;
 
   const exactBreakdown = calculateExactFaContractBreakdown(winningBid.totalBillion, winningBid.years, {
     age: p.age,
@@ -2087,8 +2067,6 @@ function finalizeAiClubFaSigningInPlace(
   p.signedAsFaSeason = faCycleSeason;
   p.morale = '만족';
   p.dissatisfaction = Math.min(p.dissatisfaction ?? 15, 18);
-  const isReleasedFreeAgent = Boolean(p.releasedAfter2026);
-  const signDateIso = getCurrentCareerDate(career).isoDate;
   if (!isOriginalClub) {
     p.clubTenureSeasons = 1;
     appendPlayerTeamHistoryInPlace(
@@ -2132,12 +2110,22 @@ function finalizeAiClubFaSigningInPlace(
 
   if (career.teams[newTeamId]) {
     if (p.role === '투수') {
-      if (p.pitchRole === '선발' && career.teams[newTeamId].rotationOrder.length < 5) {
+      if (
+        p.pitchRole === '선발' &&
+        career.teams[newTeamId].rotationOrder.length < 5 &&
+        !career.teams[newTeamId].rotationOrder.includes(p.id)
+      ) {
         career.teams[newTeamId].rotationOrder.push(p.id);
-      } else {
+      } else if (
+        !career.teams[newTeamId].rotationOrder.includes(p.id) &&
+        !career.teams[newTeamId].bullpenOrder.includes(p.id)
+      ) {
         career.teams[newTeamId].bullpenOrder.push(p.id);
       }
-    } else {
+    } else if (
+      !career.teams[newTeamId].lineupOrder.includes(p.id) &&
+      !career.teams[newTeamId].benchOrder.includes(p.id)
+    ) {
       career.teams[newTeamId].benchOrder.push(p.id);
     }
   }
@@ -2704,7 +2692,8 @@ export function markFaNegotiationSignedInPlace(
   years: number,
   totalBillion: number,
   isOriginalClub: boolean,
-  dateStr: string
+  dateStr: string,
+  isReleasedFreeAgentOverride?: boolean
 ): void {
   const faCycleSeason = getFaMarketCycleSeason(career);
   if (!career.faCompetition || career.faCompetition.season !== faCycleSeason) {
@@ -2717,7 +2706,8 @@ export function markFaNegotiationSignedInPlace(
   }
   const state = career.faCompetition;
   const p = career.players[playerId];
-  if (!isOriginalClub && !p?.releasedAfter2026) {
+  const isReleasedFreeAgent = isReleasedFreeAgentOverride ?? Boolean(p?.releasedAfter2026);
+  if (!isOriginalClub && !isReleasedFreeAgent) {
     state.externalSigningsByTeam[signedTeamId] = (state.externalSigningsByTeam[signedTeamId] ?? 0) + 1;
   }
   const existing = state.negotiations[playerId];

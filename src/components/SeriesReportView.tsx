@@ -28,6 +28,7 @@ import {
   getPlayerSeasonBatterStats,
   getPlayerSeasonPitcherStats,
 } from '../engine/stats';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { BatterStats, CareerSave, GameRecord, PitcherStats, Player, TeamId } from '../types/kbo';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
 import { PlayerPortrait } from './PlayerPortrait';
@@ -36,6 +37,7 @@ import { TeamLogo } from './TeamLogo';
 interface SeriesReportViewProps {
   career: CareerSave;
   showDetailedByDefault: boolean;
+  fogOfWarScouting?: boolean;
   onUpdateCareer?: (next: CareerSave, backup?: CareerSave) => void;
   onSimulateNextSeries?: () => void;
   onSimulatePostseasonGame?: () => void;
@@ -45,6 +47,7 @@ interface SeriesReportViewProps {
 export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
   career,
   showDetailedByDefault,
+  fogOfWarScouting = false,
   onUpdateCareer,
   onSimulateNextSeries,
   onSimulatePostseasonGame,
@@ -591,22 +594,38 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                     부상: {inj.teamId} {inj.playerName} ({inj.severity} · {inj.description} · {inj.days}일)
                   </div>
                 ))}
-                {report.newGrowths.slice(0, 6).map((gr) => (
-                  <div
-                    key={gr.id}
-                    className={`p-2 rounded space-y-0.5 ${
-                      gr.delta > 0
-                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                    }`}
-                  >
-                    <div className="font-semibold">
-                      평가({gr.teamId}): {gr.playerName} {gr.prevAbility}→{gr.nextAbility} (
-                      {gr.delta > 0 ? `+${gr.delta}` : gr.delta}) · {gr.sampleText}
+                {report.newGrowths.slice(0, 6).map((gr) => {
+                  const targetPlayer = career.players[gr.playerId];
+                  const isRivalFogged =
+                    fogOfWarScouting &&
+                    gr.teamId !== career.playerTeamId &&
+                    (!targetPlayer ||
+                      getScoutedRatingDisplay(career, targetPlayer, fogOfWarScouting).isFogged);
+                  return (
+                    <div
+                      key={gr.id}
+                      className={`p-2 rounded space-y-0.5 ${
+                        gr.delta > 0
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      <div className="font-semibold">
+                        {isRivalFogged ? (
+                          <>
+                            평가({gr.teamId}): {gr.playerName} {gr.delta > 0 ? '상승 추세' : '하락 추세'} · {gr.sampleText}
+                          </>
+                        ) : (
+                          <>
+                            평가({gr.teamId}): {gr.playerName} {gr.prevAbility}→{gr.nextAbility} (
+                            {gr.delta > 0 ? `+${gr.delta}` : gr.delta}) · {gr.sampleText}
+                          </>
+                        )}
+                      </div>
+                      <div className="text-[11px] opacity-90">{gr.reason}</div>
                     </div>
-                    <div className="text-[11px] opacity-90">{gr.reason}</div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

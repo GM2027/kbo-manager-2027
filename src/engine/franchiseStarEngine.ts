@@ -23,11 +23,14 @@ import {
   TradePlayerValuationBreakdown,
 } from '../types/kbo';
 import { findRealPlayerClubProfile } from '../data/realKboHistories';
+import { buildCoachSubRatings } from '../data/coachesData';
+import { getKboMinSalaryBillion } from '../data/v18Importer';
 import { getAwardTradeValueMultiplier } from './leagueLifeEngine';
 import { getBreakoutPopularityBonus } from './unexpectedStarEngine';
 import { findRivalryBetween } from './rivalryEngine';
 import { SeededRng } from './rng';
 import {
+  autoSettleUnpaidObligationsInPlace,
   ensureCompetitiveBalanceState,
   executeAtomicCareerMutation,
   getCurrentCareerDate,
@@ -540,6 +543,22 @@ export function proposeFranchiseLongTermContract(
   }
   const assessment = evaluateFranchiseStar(career, target);
   const isFranchiseStar = assessment.tier !== '일반';
+  if (!Number.isFinite(years) || !Number.isInteger(years)) {
+    throw new Error('계약 기간은 정수 연수로 입력해야 합니다.');
+  }
+  const previewStartSeason =
+    (career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season) ||
+    career.phase === 'POSTSEASON' ||
+    (years === 1 && career.phase === 'REGULAR_SEASON')
+      ? career.season + 1
+      : career.season;
+  const minSalBillion = getKboMinSalaryBillion(previewStartSeason);
+  if (!Number.isFinite(annualSalaryBillion) || annualSalaryBillion < minSalBillion) {
+    throw new Error(`연봉은 KBO 최저 연봉(${minSalBillion.toFixed(2)}억 원) 이상이어야 합니다.`);
+  }
+  if (!Number.isFinite(signingBonusBillion) || signingBonusBillion < 0) {
+    throw new Error('계약금은 0억 원 이상이어야 합니다.');
+  }
   const quote = quoteNonFaMultiYearContract(career, target, years);
   const yearRange = quote.yearRange;
   if (years < yearRange.minYears || years > yearRange.maxYears) {
@@ -628,6 +647,12 @@ export function proposeFranchiseLongTermContract(
       endSeason: contractStartSeason + years - 1,
       isFAEligible: false,
       faGrade: null,
+      optionType: '없음',
+      optionYearSalary: undefined,
+      incentiveTarget: undefined,
+      incentiveBonusBillion: undefined,
+      incentivePaid: false,
+      optionBonusPaidBillion: 0,
       note: isFranchiseStar
         ? `${contractStartSeason} 프랜차이즈 스타 ${contractKindLabel}(${years}년 ${offeredTotal}억 · ${assessment.tier})`
         : `${contractStartSeason} 비FA 다년계약(${years}년 ${offeredTotal}억)`,
@@ -635,6 +660,8 @@ export function proposeFranchiseLongTermContract(
     p.franchiseLongTermSigned = true;
     p.morale = '만족';
     p.tradeRequested = false;
+    p.salaryNegotiationStatus = '협상완료';
+    p.demandedSalaryBillion = undefined;
 
     if (isFranchiseStar) {
       // 팬 지지율 및 구단 평판 상승
@@ -1188,8 +1215,24 @@ export function signRetiredLegendAsStaff(
       team.clubReputation = Math.min(100, (team.clubReputation ?? 70) + 3);
       team.fanSentiment = Math.min(100, (team.fanSentiment ?? 65) + 3);
     } else {
-      // 감독 또는 파트 코치로 정식 합류 (기존 동일 보직 교체)
+      // 감독 또는 파트 코치로 정식 합류 (기존 동일 보직 교체 → 교체된 코치는 FA 코치 풀로 이동)
       const staffList = draft.coaches[teamId] ?? [];
+      const displaced = staffList.filter((c) => c.role === role);
+      if (displaced.length > 0) {
+        const nextFa = [...(draft.faCoaches ?? [])];
+        for (const oldCoach of displaced) {
+          if (!nextFa.some((c) => c.id === oldCoach.id)) {
+            nextFa.push({
+              ...oldCoach,
+              teamId: 'FA',
+              confirmed: false,
+              isIncumbent: false,
+              isActingManager: false,
+            });
+          }
+        }
+        draft.faCoaches = nextFa;
+      }
       const coachAbility = Math.max(
         76,
         Math.min(89, Math.round(72 + (retired.ability - 62) * 0.45 + (assessment.tier === '레전드' ? 4 : 2)))
@@ -1214,8 +1257,21 @@ export function signRetiredLegendAsStaff(
         devSpecialty: retired.role === '투수' ? '제구·변화구' : '컨택·선구안',
         tacticalRating: Math.min(92, coachAbility + 2),
         developmentRating: Math.min(94, coachAbility + 4),
+        subRatings: buildCoachSubRatings(role, coachAbility, retired.name),
       };
       draft.coaches[teamId] = [...staffList.filter((c) => c.role !== role), newCoach];
+      draft.finances.krwUnpaidBillion = Number(
+        ((draft.finances.krwUnpaidBillion ?? 0) + newCoach.totalBillion).toFixed(2)
+      );
+      draft.finances.obligations = draft.finances.obligations ?? [];
+      draft.finances.obligations.push({
+        id: `ob-legend-staff-${newCoach.id}-${Date.now()}`,
+        label: `레전드 지도자 선임 · ${newCoach.role} ${newCoach.name} ${newCoach.contractYears}년 (총 ${newCoach.totalBillion.toFixed(1)}억)`,
+        currency: 'KRW',
+        amount: newCoach.totalBillion,
+        paidAmount: 0,
+      });
+      autoSettleUnpaidObligationsInPlace(draft, { dateIso: isoDate, logSummary: false });
       team.clubReputation = Math.min(100, (team.clubReputation ?? 70) + 4);
       team.fanSentiment = Math.min(100, (team.fanSentiment ?? 65) + 4);
     }

@@ -2089,7 +2089,7 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
               </div>
               {ruleHistory.length === 0 ? (
                 <div className="text-xs text-slate-500 py-2">
-                  2026시즌 기본 규정이 적용 중입니다. 차기 시즌(2027~)으로 진입하면 KBO 실행위원회 규정 개정 내역이 매년 자동 누적됩니다.
+                  {career.season}시즌 기본 규정이 적용 중입니다. 차기 시즌({career.season + 1}~)으로 진입하면 KBO 실행위원회 규정 개정 내역이 매년 자동 누적됩니다.
                 </div>
               ) : (
                 <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">

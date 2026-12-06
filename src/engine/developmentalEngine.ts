@@ -1,4 +1,7 @@
 import { isMilitaryServing } from './militaryEngine';
+import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
+import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
+import { recordPlayerReleaseHistoryInPlace } from './leagueLifeEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { allocateTeamUniformNumber } from '../data/playerMetadata';
 import { CareerSave, Player, TeamId } from '../types/kbo';
@@ -424,6 +427,7 @@ export function processCoachDevelopmentalDecisionsInPlace(
             p.teamId === tid &&
             p.rosterTier === '육성' &&
             !isMilitaryServing(p.militaryStatus) &&
+            !p.overseasTrainingLocation &&
             ((p.age >= 26 && p.ability <= 60 && p.potential <= 65) ||
               (p.age >= 28 && p.ability <= 62) ||
               (p.age >= 24 && p.ability <= 55 && p.potential <= 62))
@@ -433,17 +437,31 @@ export function processCoachDevelopmentalDecisionsInPlace(
       if (stagnantDev) {
         stagnantDev.rosterTier = stagnantDev.category === '국내' ? 'FA' : '제외후보';
         stagnantDev.formerTeamId = tid;
+        if (stagnantDev.category === '국내') {
+          stagnantDev.releasedAfter2026 = true;
+        }
         stagnantDev.gameDayActive = false;
         stagnantDev.uniformNumber = undefined;
+        stagnantDev.releaseDate = win.isoDate;
         stagnantDev.releaseNote = `${next.season} 코칭스태프 판단 육성선수 자동 방출`;
         stagnantDev.contract = {
           ...stagnantDev.contract,
           status: '만료',
           annualSalary: 0,
+          totalValue: 0,
           yearsRemaining: 0,
           isFAEligible: false,
           note: `${next.season} 코칭스태프 판단 육성선수 자동 방출(위약금 없음)`,
         };
+        detachDepartedPlayerFromClubInPlace(next, stagnantDev, tid);
+        recordPlayerReleaseHistoryInPlace(
+          stagnantDev,
+          tid,
+          next.season,
+          win.isoDate,
+          `${next.season} 코칭스태프 판단 육성선수 자동 방출`
+        );
+        resetPlayerDissatisfactionOnTransferInPlace(next, stagnantDev, '방출');
         released.push({
           teamId: tid,
           playerId: stagnantDev.id,

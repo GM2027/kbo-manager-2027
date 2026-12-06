@@ -1934,10 +1934,23 @@ function completeNewStadiumOpeningInPlace(
   ops.currentStadiumId = newStadiumId;
   ops.pendingOpeningGameStadiumId = newStadiumId;
   ops.lastNewStadiumSeason = career.season;
-  // 신구장 개장 시 은퇴하는 구 구장에 남아 있던 미완료 공사는 자동 종료 처리 (구 구장 정보 덮어쓰기 방지)
+  // 신구장 개장 시 구 구장에 남아 있던 미완료 공사는 자동 종료 처리 (공유 구장인 경우 타 구단 진행 중 공사 기준으로 좌석 감축·임시구장 재계산)
+  const previousStadiumId = oldStadium?.stadiumId;
   ops.activeWorks = ops.activeWorks.filter(
     (w) => w.stadiumId === newStadiumId || w.status !== '진행중'
   );
+  if (oldStadium && !oldStadium.isRetired && previousStadiumId) {
+    const remainingSharedWorks = TEAM_IDS.flatMap((tid) => sys.teamOps[tid]?.activeWorks ?? []).filter(
+      (w) => w.stadiumId === previousStadiumId && w.status === '진행중'
+    );
+    oldStadium.constructionSeatReduction = remainingSharedWorks.reduce(
+      (sum, w) => sum + (w.seatReductionDuringWork ?? 0),
+      0
+    );
+    if (!remainingSharedWorks.some((w) => w.useTemporaryVenue)) {
+      oldStadium.temporaryVenueName = null;
+    }
+  }
 
   // 프리미엄 좌석 비율 반영
   const premShare = clamp(project.spec.premiumSeatRatioPct / 100, 0.08, 0.28);

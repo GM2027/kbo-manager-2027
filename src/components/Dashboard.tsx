@@ -173,7 +173,7 @@ interface DashboardProps {
   onUpdateCareer: (next: CareerSave, backup?: CareerSave) => void;
   onUpdateSettings: (next: AppSettings) => void;
   onImportJson: (raw: string) => void;
-  onSaveAsNewSlot?: (customLabel: string) => void;
+  onSaveAsNewSlot?: (customLabel: string) => boolean | void;
   onSwitchCareer?: (careerId: string) => void;
   onRenameCareer?: (careerId: string, newLabel: string) => void;
   onDeleteCareer?: (careerId: string) => void;
@@ -651,12 +651,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
             const tradeKey = `blockbuster-trade-${newTradeTx.id}`;
             if (!played.has(tradeKey)) {
               played.add(tradeKey);
+              const fogEnabled = Boolean(settings.fogOfWarScouting);
               const teamAOut = movedPlayers
                 .filter((p) => prev.players[p.id]?.teamId === teamA)
-                .map((p) => `${p.name} (${p.position} · OVR ${p.ability})`);
+                .map((p) => `${p.name} (${p.position} · OVR ${getScoutedRatingDisplay(next, p, fogEnabled).ovrText})`);
               const teamBOut = movedPlayers
                 .filter((p) => prev.players[p.id]?.teamId === teamB)
-                .map((p) => `${p.name} (${p.position} · OVR ${p.ability})`);
+                .map((p) => `${p.name} (${p.position} · OVR ${getScoutedRatingDisplay(next, p, fogEnabled).ovrText})`);
               queued.push({
                 id: tradeKey,
                 type: 'BLOCKBUSTER_TRADE',
@@ -904,7 +905,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         enqueueEventAnimations(queued);
       }
     },
-    [career, onUpdateCareer, enqueueEventAnimations]
+    [career, onUpdateCareer, enqueueEventAnimations, settings.fogOfWarScouting]
   );
 
   const [amateurFocus, setAmateurFocus] = useState<{
@@ -3163,6 +3164,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <SeriesReportView
               career={career}
               showDetailedByDefault={settings.showDetailedColumnsByDefault}
+              fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onUpdateCareer={applyCareerUpdate}
               onSimulateNextSeries={handleSimulateNextSeries}
               onSimulatePostseasonGame={handleSimulatePostseason}
