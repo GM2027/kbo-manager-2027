@@ -421,6 +421,7 @@ import { classifyPlayerFaCompensationStatus } from '../faCompensationEngine';
 import { archiveOverseasSeasonByLevelInPlace } from '../overseasProgressionEngine';
 import { dispatchScoutForPlayer, getScoutedRatingDisplay } from '../scoutingFogEngine';
 import {
+  evaluateForeignPlayerSeasonOutcome,
   processAiClubsOffseasonForeignDecisionsInPlace,
   processForeignPlayersMlbExportInPlace,
 } from '../foreignLifecycleEngine';
@@ -8308,6 +8309,152 @@ function runAllTests() {
       });
       assert.equal(psRes.isCalledGame, false, 'Postseason must NEVER have a rain-called game');
     }
+  }
+
+  // =========================================================================
+  // 94. Foreign Player MLB Export Realism, Rolled-Over Historical Stats Fallback & seasonExported Alignment
+  // =========================================================================
+  {
+    const c94 = createNewCareer({ teamId: 'LG', gmName: '외국인MLB테스터', seed: 94001 });
+    c94.phase = 'OFFSEASON';
+    c94.season = 2027;
+
+    const foreignPitchers = Object.values(c94.players).filter(
+      (p) => p.category === '외국인' && p.role === '투수' && p.rosterTier === '1군'
+    );
+    const foreignBatters = Object.values(c94.players).filter(
+      (p) => p.category === '외국인' && p.role === '타자' && p.rosterTier === '1군'
+    );
+    assert.ok(foreignPitchers.length >= 4 && foreignBatters.length >= 3, 'Must have enough foreign players for test #94');
+
+    // (a) Age-32 KBO ace pitcher (180 IP, 2.55 ERA, 15W, 165K) -> Major MLB contract candidate
+    const acePitcher = foreignPitchers[0];
+    acePitcher.age = 32;
+    acePitcher.ability = 86;
+    acePitcher.stats = {
+      G: 30, GS: 30, W: 15, L: 5, SV: 0, HLD: 0, outs: 540, H: 148, HR: 12,
+      BB: 44, SO: 165, R: 54, ER: 51, PC: 2800,
+    };
+    const evAce = evaluateForeignPlayerSeasonOutcome(acePitcher);
+    assert.equal(evAce.tier, 'MLB자동진출', 'Age-32 180IP 2.55 ERA ace must qualify for MLB Major export');
+    assert.equal(evAce.qualifiedForMlbMajor, true);
+
+    // (b) Age-34 ultra-dominant pitcher (180 IP, 2.05 ERA, 1.02 WHIP) -> Major MLB contract candidate
+    const vetAce = foreignPitchers[1];
+    vetAce.age = 34;
+    vetAce.ability = 87;
+    vetAce.stats = {
+      G: 30, GS: 30, W: 16, L: 4, SV: 0, HLD: 0, outs: 540, H: 144, HR: 10,
+      BB: 40, SO: 160, R: 43, ER: 41, PC: 2780,
+    };
+    assert.equal(
+      evaluateForeignPlayerSeasonOutcome(vetAce).qualifiedForMlbMajor,
+      true,
+      'Age-34 ultra-dominant 2.05 ERA ace must qualify for MLB Major export'
+    );
+
+    // (c) Strong KBO slugger (age 31, .322 AVG, 31 HR, .980 OPS) -> Major MLB contract candidate
+    const starBatter = foreignBatters[0];
+    starBatter.age = 31;
+    starBatter.ability = 87;
+    starBatter.stats = {
+      G: 136, PA: 590, AB: 515, H: 166, B2: 32, B3: 2, HR: 31, TB: 295,
+      RBI: 108, R: 95, BB: 65, HBP: 6, SO: 105, SF: 4, SB: 8,
+    };
+    const evBat = evaluateForeignPlayerSeasonOutcome(starBatter);
+    assert.equal(evBat.tier, 'MLB자동진출', 'Age-31 .322 / 31 HR / .980 OPS foreign batter must qualify for MLB Major export');
+
+    // (d) Strong starter (age 29, 175 IP, 3.05 ERA, 145K) -> Minor MLB contract candidate
+    const minorPitcher = foreignPitchers[2];
+    minorPitcher.age = 29;
+    minorPitcher.ability = 82;
+    minorPitcher.stats = {
+      G: 29, GS: 29, W: 13, L: 8, SV: 0, HLD: 0, outs: 525, H: 158, HR: 15,
+      BB: 48, SO: 145, R: 63, ER: 59, PC: 2700,
+    };
+    const evMinP = evaluateForeignPlayerSeasonOutcome(minorPitcher);
+    assert.equal(evMinP.tier, '마이너계약유력', 'Age-29 175IP 3.05 ERA starter must qualify for MLB Minor contract');
+
+    // (e) Solid ordinary KBO foreign starter (160 IP, 3.71 ERA) -> stays in KBO (재계약추천)
+    const solidPitcher = foreignPitchers[3];
+    solidPitcher.age = 30;
+    solidPitcher.ability = 78;
+    solidPitcher.stats = {
+      G: 28, GS: 28, W: 11, L: 9, SV: 0, HLD: 0, outs: 480, H: 162, HR: 16,
+      BB: 54, SO: 120, R: 70, ER: 66, PC: 2550,
+    };
+    const evSolid = evaluateForeignPlayerSeasonOutcome(solidPitcher);
+    assert.equal(evSolid.tier, '재계약추천', 'Ordinary 3.71 ERA starter must remain 재계약추천, not MLB export');
+    assert.equal(evSolid.qualifiedForMlb, false);
+
+    // Run export for 2028 season (nextSeasonNum = 2028 while career.season = 2027)
+    const exportRes = processForeignPlayersMlbExportInPlace(c94, new SeededRng(94001), {
+      dateStr: '2027-11-12',
+      nextSeasonNum: 2028,
+    });
+    assert.ok(
+      exportRes.exportedSummaries.length >= 3 && exportRes.exportedSummaries.length <= 4,
+      `Realistic offseason foreign MLB exports must export 3~4 qualified stars (got ${exportRes.exportedSummaries.length})`
+    );
+    assert.equal(c94.players[acePitcher.id].rosterTier, '해외이적', 'Qualified ace pitcher must move to 해외이적');
+    assert.equal(c94.players[starBatter.id].rosterTier, '해외이적', 'Qualified star batter must move to 해외이적');
+    assert.notEqual(c94.players[solidPitcher.id].rosterTier, '해외이적', 'Ordinary solid starter must NOT be exported');
+
+    const aceMlbRec = (c94.mlbExports ?? []).find((m) => m.playerName === acePitcher.name);
+    assert.ok(aceMlbRec, 'Exported ace pitcher must appear in career.mlbExports');
+    assert.equal(
+      aceMlbRec?.seasonExported,
+      2028,
+      `Foreign MLB export recorded before year rollover must store nextSeasonNum (2028) as seasonExported (got ${aceMlbRec?.seasonExported})`
+    );
+
+    // (f) Rolled-over offseason stats fallback: even after p.stats is wiped to 0, historicalSeasons for finishedSeason (2027) must be used!
+    const cRolled = createNewCareer({ teamId: 'LG', gmName: '롤오버검증', seed: 94002 });
+    cRolled.phase = 'OFFSEASON';
+    cRolled.season = 2028;
+    cRolled.offseasonRolledOverSeason = 2028;
+    const rolledPitcher = Object.values(cRolled.players).find(
+      (p) => p.teamId === 'LG' && p.category === '외국인' && p.role === '투수'
+    )!;
+    rolledPitcher.age = 30;
+    rolledPitcher.ability = 85;
+    rolledPitcher.contract.endSeason = 2027;
+    rolledPitcher.stats = {
+      G: 0, GS: 0, W: 0, L: 0, SV: 0, HLD: 0, outs: 0, H: 0, HR: 0,
+      BB: 0, SO: 0, R: 0, ER: 0, PC: 0,
+    };
+    rolledPitcher.historicalSeasons = [
+      {
+        season: 2027,
+        team: 'LG',
+        G: 30,
+        W: 16,
+        L: 4,
+        SV: 0,
+        HLD: 0,
+        IP: '186.2',
+        ER: 46,
+        ERA: 2.22,
+        WHIP: 1.01,
+        SO: 178,
+      },
+    ];
+    const rolledQuote = quoteForeignPlayerRenewal(cRolled, rolledPitcher);
+    assert.equal(
+      rolledQuote.evaluation.tier,
+      'MLB자동진출',
+      `Rolled-over offseason quote must evaluate finished 2027 historical stats instead of empty 2028 stats (got ${rolledQuote.evaluation.tier} / ${rolledQuote.evaluation.statSummary})`
+    );
+    assert.ok(
+      rolledQuote.evaluation.statSummary.includes('16승') && rolledQuote.evaluation.statSummary.includes('ERA 2.22'),
+      `Rolled-over offseason summary must reflect finished 2027 stats (got "${rolledQuote.evaluation.statSummary}")`
+    );
+    const rolledExport = processForeignPlayersMlbExportInPlace(cRolled, new SeededRng(94002));
+    assert.ok(
+      rolledExport.exportedUserNames.some((s) => s.includes(rolledPitcher.name)),
+      'Rolled-over offseason MLB export must still export qualified player via finishedSeason historical fallback'
+    );
+    assert.equal(cRolled.players[rolledPitcher.id].rosterTier, '해외이적');
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

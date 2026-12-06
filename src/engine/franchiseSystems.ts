@@ -5480,8 +5480,10 @@ export function recordMlbExportPlayer(
   guaranteedUsdMillions: number,
   dateStr: string,
   exportRoute: '포스팅' | '해외FA' | '외국인역수출' = '포스팅',
-  contractTier: '메이저계약' | '마이너계약' = '메이저계약'
+  contractTier: '메이저계약' | '마이너계약' = '메이저계약',
+  exportSeasonOverride?: number
 ): void {
+  const exportSeason = exportSeasonOverride ?? next.season;
   const fromTeamId = player.formerTeamId ?? player.teamId;
   const isMinor = contractTier === '마이너계약';
   const routeLabel =
@@ -5500,16 +5502,16 @@ export function recordMlbExportPlayer(
     ? '메이저리그 주전'
     : '메이저리그 로스터';
   const latestStatLine = isMinor
-    ? `${next.season}시즌 ${mlbTeam} 마이너리그 계약 입단 (스프링캠프 초청 · AAA 시작)`
-    : `${next.season}시즌 ${mlbTeam} ${routeLabel} 입단 확정 (${years}년 $${guaranteedUsdMillions}M)`;
+    ? `${exportSeason}시즌 ${mlbTeam} 마이너리그 계약 입단 (스프링캠프 초청 · AAA 시작)`
+    : `${exportSeason}시즌 ${mlbTeam} ${routeLabel} 입단 확정 (${years}년 $${guaranteedUsdMillions}M)`;
   const rec: MlbExportPlayerRecord = {
-    id: `mlb-${next.season}-${player.id}`,
+    id: `mlb-${exportSeason}-${player.id}`,
     playerName: player.name,
     fromKboTeamId: fromTeamId,
     position: player.position,
     role: player.role,
     mlbTeam,
-    seasonExported: next.season,
+    seasonExported: exportSeason,
     contractYears: years,
     guaranteedUsdMillions,
     status: initialStatus,
@@ -5521,15 +5523,15 @@ export function recordMlbExportPlayer(
   };
   next.mlbExports = [rec, ...(next.mlbExports ?? []).filter((m) => m.playerName !== player.name)];
   ensureFranchiseState(next);
-  const endSeason = next.season + Math.max(0, years - 1);
+  const endSeason = exportSeason + Math.max(0, years - 1);
   appendPlayerMlbHistoryInPlace(
     player,
     mlbTeam,
-    next.season,
+    exportSeason,
     endSeason,
     isMinor
-      ? `${next.season} ${mlbTeam} 마이너리그 계약 (스프링캠프 초청 · 승격 시 $${guaranteedUsdMillions}M)`
-      : `${next.season} MLB ${routeLabel} 진출 (${years}년 $${guaranteedUsdMillions}M)`
+      ? `${exportSeason} ${mlbTeam} 마이너리그 계약 (스프링캠프 초청 · 승격 시 $${guaranteedUsdMillions}M)`
+      : `${exportSeason} MLB ${routeLabel} 진출 (${years}년 $${guaranteedUsdMillions}M)`
   );
 
   // 기존 해외파 추적 시스템(amateurAndOverseas.overseasPlayers)에도 즉시 소속팀·계약 반영

@@ -40,7 +40,6 @@ import {
 import {
   autoSignAiPendingDomesticContracts,
   computeSuggestedTradeCashAdjustment,
-  evaluateForeignPlayerSeasonOutcome,
   evaluateTradeProposal,
   executeTradeProposal,
   generateAiDomesticContract,
@@ -2694,8 +2693,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 </div>
               ) : (
                 [...foreignSlots.regularPlayers, ...foreignSlots.asianPlayers].map((fp) => {
-                  const ev = evaluateForeignPlayerSeasonOutcome(fp);
                   const quote = quoteForeignPlayerRenewal(career, fp);
+                  const ev = quote.evaluation;
                   const totalUsdLabel = `$${(quote.suggestedTotalUsd / 1_000_000).toFixed(2)}M`;
                   return (
                   <div

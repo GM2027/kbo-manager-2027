@@ -68,43 +68,190 @@ export interface ForeignRenewalQuote {
   evaluation: ForeignSeasonEvaluation;
 }
 
+function parseBaseballIpToOuts(ipStr?: string): number {
+  if (!ipStr) return 0;
+  const trimmed = ipStr.trim();
+  if (!trimmed) return 0;
+  const parts = trimmed.split('.');
+  const whole = Number.parseInt(parts[0] ?? '0', 10);
+  if (!Number.isFinite(whole) || whole < 0) return 0;
+  const frac = parts[1] ? Number.parseInt(parts[1][0] ?? '0', 10) : 0;
+  const extraOuts = frac === 1 || frac === 2 ? frac : 0;
+  return whole * 3 + extraOuts;
+}
+
+interface ResolvedPitcherEvalMetrics {
+  outs: number;
+  ip: number;
+  era: number | null;
+  whip: number | null;
+  wins: number;
+  losses: number;
+  saves: number;
+  holds: number;
+  so: number;
+}
+
+interface ResolvedBatterEvalMetrics {
+  pa: number;
+  ops: number | null;
+  avg: number | null;
+  hr: number;
+  rbi: number;
+}
+
+function resolveForeignPitcherMetrics(
+  player: Player,
+  finishedSeason?: number
+): ResolvedPitcherEvalMetrics {
+  const cur = player.stats as PitcherStats | undefined;
+  const curOuts = cur?.outs ?? 0;
+  if (curOuts > 0) {
+    return {
+      outs: curOuts,
+      ip: curOuts / 3,
+      era: calcERA(cur!.ER ?? 0, curOuts),
+      whip: calcWHIP(cur!.H ?? 0, cur!.BB ?? 0, curOuts),
+      wins: cur!.W ?? 0,
+      losses: cur!.L ?? 0,
+      saves: cur!.SV ?? 0,
+      holds: cur!.HLD ?? 0,
+      so: cur!.SO ?? 0,
+    };
+  }
+  if (typeof finishedSeason === 'number' && player.historicalSeasons?.length) {
+    const rows = player.historicalSeasons.filter(
+      (h) => h.season === finishedSeason && parseBaseballIpToOuts(h.IP) > 0
+    );
+    if (rows.length > 0) {
+      let outs = 0;
+      let er = 0;
+      let hasExplicitEr = false;
+      let weightedEraSum = 0;
+      let weightedWhipSum = 0;
+      let whipOuts = 0;
+      let wins = 0;
+      let losses = 0;
+      let saves = 0;
+      let holds = 0;
+      let so = 0;
+      for (const r of rows) {
+        const rOuts = parseBaseballIpToOuts(r.IP);
+        outs += rOuts;
+        if (typeof r.ER === 'number') {
+          er += r.ER;
+          hasExplicitEr = true;
+        } else if (typeof r.ERA === 'number') {
+          weightedEraSum += r.ERA * rOuts;
+        }
+        if (typeof r.WHIP === 'number') {
+          weightedWhipSum += r.WHIP * rOuts;
+          whipOuts += rOuts;
+        }
+        wins += r.W ?? 0;
+        losses += r.L ?? 0;
+        saves += r.SV ?? 0;
+        holds += r.HLD ?? 0;
+        so += r.SO ?? 0;
+      }
+      const era = hasExplicitEr
+        ? calcERA(er, outs)
+        : outs > 0
+          ? Number((weightedEraSum / outs).toFixed(2))
+          : null;
+      const whip = whipOuts > 0 ? Number((weightedWhipSum / whipOuts).toFixed(2)) : null;
+      return { outs, ip: outs / 3, era, whip, wins, losses, saves, holds, so };
+    }
+  }
+  return { outs: 0, ip: 0, era: null, whip: null, wins: 0, losses: 0, saves: 0, holds: 0, so: 0 };
+}
+
+function resolveForeignBatterMetrics(
+  player: Player,
+  finishedSeason?: number
+): ResolvedBatterEvalMetrics {
+  const cur = player.stats as BatterStats | undefined;
+  const curPa = cur?.PA ?? 0;
+  if (curPa > 0) {
+    return {
+      pa: curPa,
+      ops: calcOPS(cur!),
+      avg: calcAVG(cur!.H ?? 0, cur!.AB ?? 0),
+      hr: cur!.HR ?? 0,
+      rbi: cur!.RBI ?? 0,
+    };
+  }
+  if (typeof finishedSeason === 'number' && player.historicalSeasons?.length) {
+    const rows = player.historicalSeasons.filter(
+      (h) => h.season === finishedSeason && (h.PA ?? 0) > 0
+    );
+    if (rows.length > 0) {
+      let pa = 0;
+      let ab = 0;
+      let hits = 0;
+      let hr = 0;
+      let rbi = 0;
+      let weightedOpsSum = 0;
+      let opsPa = 0;
+      for (const r of rows) {
+        const rPa = r.PA ?? 0;
+        pa += rPa;
+        ab += r.AB ?? 0;
+        hits += r.H ?? 0;
+        hr += r.HR ?? 0;
+        rbi += r.RBI ?? 0;
+        if (typeof r.OPS === 'number') {
+          weightedOpsSum += r.OPS * rPa;
+          opsPa += rPa;
+        }
+      }
+      const avg = ab > 0 ? hits / ab : (rows[rows.length - 1]?.AVG ?? null);
+      const ops = opsPa > 0 ? weightedOpsSum / opsPa : null;
+      return { pa, ops, avg, hr, rbi };
+    }
+  }
+  return { pa: 0, ops: null, avg: null, hr: 0, rbi: 0 };
+}
+
 /**
  * 외국인·아시아쿼터 선수의 KBO 시즌 활약도 판정
- * - 최정상급 성적(선발 155IP+ & ERA<=2.40 또는 135IP+ & ERA<=2.10, 마무리 55IP+ & 35SV+ & ERA<=1.95,
- *   타자 450PA+ & OPS>=1.030/34HR+ 또는 40HR+ 등 · 만 31~32세 이하) -> 시즌 종료 시 MLB 메이저 보장 계약 역수출 후보
- * - 최상위 우수 성적(선발 135IP+ & ERA<=2.95 또는 110IP+ & ERA<=2.65, 불펜 50IP+ & ERA<=2.40,
- *   타자 400PA+ & OPS>=0.945/26HR+ 등 · 만 32세 이하) -> 시즌 종료 시 MLB 마이너리그 계약(스프링캠프 초청) 도전 후보
+ * - 최정상급 성적(선발 145IP+ & ERA<=2.75 또는 125IP+ & ERA<=2.40, 만 34세 150IP+ & ERA<=2.35, 마무리 50IP+ & 30SV+ & ERA<=2.25,
+ *   타자 420PA+ & OPS>=0.965/28HR+ 또는 34HR+ 또는 OPS>=1.010 등 · 만 33세 이하 / 만 34세 역대급) -> 시즌 종료 시 MLB 메이저 보장 계약 역수출 후보
+ * - 상위권 우수 성적(선발 130IP+ & ERA<=3.25 또는 100IP+ & ERA<=2.90, 불펜 45IP+ & ERA<=2.70,
+ *   타자 360PA+ & OPS>=0.895/20HR+ 등 · 만 34세 이하) -> 시즌 종료 시 MLB 마이너리그 계약(스프링캠프 초청) 도전 후보
  * - 안정적 성적 -> 계약 유지(재계약) 추천
  * - 부진한 성적 -> 계약 해지(교체) 또는 할인 재계약(계약 유지) 선택 가능
  */
-export function evaluateForeignPlayerSeasonOutcome(player: Player): ForeignSeasonEvaluation {
+export function evaluateForeignPlayerSeasonOutcome(
+  player: Player,
+  options?: { finishedSeason?: number }
+): ForeignSeasonEvaluation {
   if (player.role === '투수') {
-    const ps = player.stats as PitcherStats;
-    const outs = ps?.outs ?? 0;
-    const ip = outs / 3;
-    const era = calcERA(ps?.ER ?? 0, outs);
-    const whip = calcWHIP(ps?.H ?? 0, ps?.BB ?? 0, outs);
-    const wins = ps?.W ?? 0;
-    const losses = ps?.L ?? 0;
-    const saves = ps?.SV ?? 0;
-    const holds = ps?.HLD ?? 0;
-    const so = ps?.SO ?? 0;
+    const pm = resolveForeignPitcherMetrics(player, options?.finishedSeason);
+    const { ip, era, whip, wins, losses, saves, holds, so } = pm;
 
     const hasSample = ip >= 25;
     const statSummary = hasSample
       ? `${wins}승 ${losses}패${saves > 0 ? ` ${saves}세이브` : ''}${holds > 0 && saves === 0 ? ` ${holds}홀드` : ''} · ${ip.toFixed(1)}이닝 · ERA ${era?.toFixed(2) ?? '-'} · ${so}K`
       : '시즌 실전 기록 대기';
 
-    // 1) MLB 메이저리그 보장 계약 역수출 기준 (페디·폰세·플렉센급 KBO 역대급 리그 지배 시즌)
-    const pitcherMajorAgeOk = player.age <= 31 || (player.age === 32 && era !== null && era <= 2.15);
+    // 1) MLB 메이저리그 보장 계약 역수출 기준 (페디·린드블럼·하트·폰세·루친스키급 KBO 최상위 에이스 시즌)
+    const isDominantAge34Pitcher =
+      player.age === 34 &&
+      ip >= 150 &&
+      era !== null &&
+      era <= 2.35 &&
+      (whip !== null && whip <= 1.12);
+    const pitcherMajorAgeOk = player.age <= 33;
     const qualifiedForMlbMajor =
-      pitcherMajorAgeOk &&
-      ((ip >= 155 &&
-        era !== null &&
-        era <= 2.4 &&
-        (so >= 170 || wins >= 15 || (whip !== null && whip <= 1.05))) ||
-        (ip >= 135 && era !== null && era <= 2.1 && whip !== null && whip <= 1.0) ||
-        (ip >= 55 && saves >= 35 && era !== null && era <= 1.95));
+      isDominantAge34Pitcher ||
+      (pitcherMajorAgeOk &&
+        ((ip >= 145 &&
+          era !== null &&
+          era <= 2.75 &&
+          (so >= 145 || wins >= 13 || (whip !== null && whip <= 1.12))) ||
+          (ip >= 125 && era !== null && era <= 2.4 && whip !== null && whip <= 1.08) ||
+          (ip >= 50 && saves >= 30 && era !== null && era <= 2.25)));
 
     if (qualifiedForMlbMajor) {
       return {
@@ -116,24 +263,27 @@ export function evaluateForeignPlayerSeasonOutcome(player: Player): ForeignSeaso
         mlbLikelihood: '확정권',
         statSummary,
         hasMeaningfulSample: true,
-        reason: `KBO 압도적 리그 지배 투구(${statSummary}) — 시즌 종료 시 MLB 메이저리그 보장 계약 역수출 후보`,
+        reason: `KBO 압도적 에이스 투구(${statSummary}) — 시즌 종료 시 MLB 메이저리그 보장 계약 역수출 유력`,
         recommendedAction: 'MLB자동진출',
       };
     }
 
-    // 2) MLB 마이너리그 계약(스프링캠프 초청선수·스플릿) 도전 기준 (젊은 나이 + 리그 최상위권 호투)
-    const pitcherMinorAgeOk = player.age <= 32;
+    // 2) MLB 마이너리그 계약(스프링캠프 초청선수·스플릿) 도전 기준 (리그 상위권 호투)
+    const isEliteAge35Pitcher =
+      player.age === 35 && ip >= 120 && era !== null && era <= 2.5;
+    const pitcherMinorAgeOk = player.age <= 34;
     const qualifiedForMlbMinor =
-      pitcherMinorAgeOk &&
-      ((ip >= 135 &&
-        era !== null &&
-        era <= 2.95 &&
-        (so >= 140 || wins >= 13 || (whip !== null && whip <= 1.13))) ||
-        (ip >= 110 && era !== null && era <= 2.65 && whip !== null && whip <= 1.08) ||
-        (ip >= 50 &&
+      isEliteAge35Pitcher ||
+      (pitcherMinorAgeOk &&
+        ((ip >= 130 &&
           era !== null &&
-          era <= 2.4 &&
-          (saves >= 25 || holds >= 22 || so / Math.max(1, ip) >= 1.1)));
+          era <= 3.25 &&
+          (so >= 120 || wins >= 11 || (whip !== null && whip <= 1.2))) ||
+          (ip >= 100 && era !== null && era <= 2.9 && whip !== null && whip <= 1.15) ||
+          (ip >= 45 &&
+            era !== null &&
+            era <= 2.7 &&
+            (saves >= 18 || holds >= 18 || so / Math.max(1, ip) >= 1.0))));
 
     if (qualifiedForMlbMinor) {
       return {
@@ -152,8 +302,8 @@ export function evaluateForeignPlayerSeasonOutcome(player: Player): ForeignSeaso
 
     // 시즌 중 MLB/마이너 진출 주목 페이스 판별
     const hotMlbPace =
-      (ip >= 50 && era !== null && era <= 3.15 && so / Math.max(1, ip) >= 0.9) ||
-      (ip >= 28 && saves >= 14 && era !== null && era <= 2.6);
+      (ip >= 50 && era !== null && era <= 3.3 && so / Math.max(1, ip) >= 0.85) ||
+      (ip >= 28 && saves >= 14 && era !== null && era <= 2.75);
 
     const lowAbilityThreshold = player.category === '아시아쿼터' ? 68 : 72;
     const isPoor =
@@ -210,28 +360,27 @@ export function evaluateForeignPlayerSeasonOutcome(player: Player): ForeignSeaso
   }
 
   // 타자 판정
-  const bs = player.stats as BatterStats;
-  const pa = bs?.PA ?? 0;
-  const ops = calcOPS(bs ?? emptyBatterStats(false));
-  const avg = calcAVG(bs?.H ?? 0, bs?.AB ?? 0);
-  const hr = bs?.HR ?? 0;
-  const rbi = bs?.RBI ?? 0;
+  const bm = resolveForeignBatterMetrics(player, options?.finishedSeason);
+  const { pa, ops, avg, hr, rbi } = bm;
   const hasSample = pa >= 80;
   const statSummary = hasSample
     ? `타율 ${avg?.toFixed(3) ?? '-'} · ${hr}홈런 ${rbi}타점 · OPS ${ops?.toFixed(3) ?? '-'}`
     : '시즌 실전 기록 대기';
 
-  // 1) MLB 메이저리그 보장 계약 역수출 기준 (에릭 테임즈급 KBO 리그 지배 타자)
+  // 1) MLB 메이저리그 보장 계약 역수출 기준 (테임즈·러프·로하스급 KBO 최상위 강타자)
   const isHistoricAge34 =
-    player.age <= 34 && pa >= 460 && hr >= 37 && ops !== null && ops >= 1.035;
-  const batterMajorAgeOk = player.age <= 31;
+    player.age === 34 &&
+    pa >= 440 &&
+    ((ops !== null && ops >= 1.02 && hr >= 32) || (hr >= 38 && ops !== null && ops >= 0.98));
+  const batterMajorAgeOk = player.age <= 33;
   const qualifiedForMlbMajor =
     isHistoricAge34 ||
     (batterMajorAgeOk &&
-      pa >= 450 &&
-      ((ops !== null && ops >= 1.03 && hr >= 34) ||
-        (hr >= 40 && ops !== null && ops >= 0.99) ||
-        (avg !== null && avg >= 0.35 && ops !== null && ops >= 1.02)));
+      pa >= 420 &&
+      ((ops !== null && ops >= 0.965 && hr >= 28) ||
+        (hr >= 34 && ops !== null && ops >= 0.935) ||
+        (avg !== null && avg >= 0.335 && ops !== null && ops >= 0.975) ||
+        (ops !== null && ops >= 1.01)));
 
   if (qualifiedForMlbMajor) {
     return {
@@ -243,20 +392,23 @@ export function evaluateForeignPlayerSeasonOutcome(player: Player): ForeignSeaso
       mlbLikelihood: '확정권',
       statSummary,
       hasMeaningfulSample: true,
-      reason: `KBO 역대급 리그 지배 타격(${statSummary}) — 시즌 종료 시 MLB 메이저리그 보장 계약 역수출 후보`,
+      reason: `KBO 최상위 리그 지배 타격(${statSummary}) — 시즌 종료 시 MLB 메이저리그 보장 계약 역수출 유력`,
       recommendedAction: 'MLB자동진출',
     };
   }
 
-  // 2) MLB 마이너리그 계약(스프링캠프 초청선수·스플릿) 도전 기준 (젊은 나이 + 리그 최상위 강타자)
-  const batterMinorAgeOk = player.age <= 32;
+  // 2) MLB 마이너리그 계약(스프링캠프 초청선수·스플릿) 도전 기준 (리그 상위권 강타자)
+  const isEliteAge35Batter =
+    player.age === 35 && pa >= 450 && ops !== null && ops >= 1.0 && hr >= 30;
+  const batterMinorAgeOk = player.age <= 34;
   const qualifiedForMlbMinor =
-    batterMinorAgeOk &&
-    pa >= 400 &&
-    ((ops !== null && ops >= 0.945 && hr >= 26) ||
-      (ops !== null && ops >= 0.975) ||
-      (avg !== null && avg >= 0.33 && ops !== null && ops >= 0.935) ||
-      (hr >= 33 && ops !== null && ops >= 0.92));
+    isEliteAge35Batter ||
+    (batterMinorAgeOk &&
+      pa >= 360 &&
+      ((ops !== null && ops >= 0.895 && hr >= 20) ||
+        (ops !== null && ops >= 0.925) ||
+        (avg !== null && avg >= 0.315 && ops !== null && ops >= 0.885) ||
+        (hr >= 28 && ops !== null && ops >= 0.865)));
 
   if (qualifiedForMlbMinor) {
     return {
@@ -335,15 +487,21 @@ export function quoteForeignPlayerRenewal(
   career: CareerSave,
   player: Player
 ): ForeignRenewalQuote {
-  const evaluation = evaluateForeignPlayerSeasonOutcome(player);
+  const isRolledOverOffseason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
+  const finishedSeason =
+    career.phase === 'OFFSEASON'
+      ? isRolledOverOffseason
+        ? career.season - 1
+        : career.season
+      : undefined;
+  const evaluation = evaluateForeignPlayerSeasonOutcome(player, { finishedSeason });
   const isAsian = player.category === '아시아쿼터';
   const curEnd = player.contract.endSeason ?? career.season;
   const isExpiredNow =
     player.contract.status === '만료' || (player.contract.yearsRemaining ?? 0) <= 0;
   // 다음 시즌으로 연도가 넘어온 오프시즌(offseasonRolledOverSeason === career.season)은
   // 다가오는 당해 시즌(career.season) 계약이 목표이며, 연도 전환 전 오프시즌은 career.season + 1이 목표입니다.
-  const isRolledOverOffseason =
-    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
   const targetSeason =
     career.phase === 'OFFSEASON'
       ? isRolledOverOffseason
@@ -575,27 +733,25 @@ function spawnAiReplacementForeignPlayerInPlace(
   return repPlayer;
 }
 
-function scoreForeignExportCandidate(p: Player): number {
+function scoreForeignExportCandidate(p: Player, finishedSeason?: number): number {
   let perfBonus = 0;
   if (p.role === '투수') {
-    const ps = p.stats as PitcherStats;
-    const outs = ps?.outs ?? 0;
-    const ip = outs / 3;
-    const era = calcERA(ps?.ER ?? 0, outs) ?? 4.5;
+    const pm = resolveForeignPitcherMetrics(p, finishedSeason);
+    const era = pm.era ?? 4.5;
     perfBonus =
       Math.max(0, 4.2 - era) * 14 +
-      Math.min(180, ip) * 0.08 +
-      (ps?.SO ?? 0) * 0.05 +
-      (ps?.SV ?? 0) * 0.35;
+      Math.min(180, pm.ip) * 0.08 +
+      pm.so * 0.05 +
+      pm.saves * 0.35;
   } else {
-    const bs = p.stats as BatterStats;
-    const ops = calcOPS(bs ?? emptyBatterStats(false)) ?? 0.72;
-    perfBonus = Math.max(0, ops - 0.72) * 85 + (bs?.HR ?? 0) * 0.45;
+    const bm = resolveForeignBatterMetrics(p, finishedSeason);
+    const ops = bm.ops ?? 0.72;
+    perfBonus = Math.max(0, ops - 0.72) * 85 + bm.hr * 0.45;
   }
   return (
     p.ability * 1.2 +
     perfBonus +
-    Math.max(0, 34 - p.age) * 2.5 +
+    Math.max(0, 35 - p.age) * 2.5 +
     (p.category === '외국인' ? 4 : 0)
   );
 }
@@ -631,10 +787,11 @@ export function processForeignPlayersMlbExportInPlace(
   }
   career.foreignMlbExportProcessedSeason = nextSeasonNum;
 
-  // 현실적인 KBO 외국인 MLB·마이너 역수출 상한: 리그 전체 합계 연간 최대 2명 (마이너 최대 1명 · 평균 0~1명)
-  const MAX_LEAGUE_FOREIGN_MAJOR_EXPORTS = 2;
-  const MAX_LEAGUE_FOREIGN_MINOR_EXPORTS = 1;
-  const MAX_LEAGUE_FOREIGN_TOTAL_EXPORTS = 2;
+  // 현실적인 KBO 외국인 MLB·마이너 역수출 상한: 리그 전체 합계 연간 최대 4명 (메이저 최대 3명 · 마이너 최대 2명 · 평균 2~4명)
+  const MAX_LEAGUE_FOREIGN_MAJOR_EXPORTS = 3;
+  const MAX_LEAGUE_FOREIGN_MINOR_EXPORTS = 2;
+  const MAX_LEAGUE_FOREIGN_TOTAL_EXPORTS = 4;
+  const finishedSeasonNum = nextSeasonNum - 1;
 
   // 같은 오프시즌(기존 세이브 포함)에 이미 MLB·마이너 역수출된 외국인 인원을 합산해 상한 준수
   const alreadyExportedCount = (career.newsFeed ?? []).filter(
@@ -663,12 +820,12 @@ export function processForeignPlayersMlbExportInPlace(
       if (p.contract.status === '확정' && (p.contract.endSeason ?? 0) >= nextSeasonNum) {
         return false;
       }
-      return evaluateForeignPlayerSeasonOutcome(p).qualifiedForMlb;
+      return evaluateForeignPlayerSeasonOutcome(p, { finishedSeason: finishedSeasonNum }).qualifiedForMlb;
     })
     .map((p) => ({
       player: p,
-      ev: evaluateForeignPlayerSeasonOutcome(p),
-      score: scoreForeignExportCandidate(p),
+      ev: evaluateForeignPlayerSeasonOutcome(p, { finishedSeason: finishedSeasonNum }),
+      score: scoreForeignExportCandidate(p, finishedSeasonNum),
     }))
     .sort((a, b) => b.score - a.score);
 
@@ -682,22 +839,28 @@ export function processForeignPlayersMlbExportInPlace(
   }> = [];
 
   let majorAdded = 0;
+  const overflowMajorToMinor: typeof majorPool = [];
   for (const c of majorPool) {
-    if (remainingTotalSlots <= 0 || majorAdded >= MAX_LEAGUE_FOREIGN_MAJOR_EXPORTS) break;
-    // 역대급 MVP 성적(투수 ERA<=2.40+155IP / 타자 OPS>=1.03+34HR)으로 메이저 보장 기준을 통과한 극소수 선수만 역수출
-    selectedExports.push({ player: c.player, ev: c.ev, contractTier: '메이저계약' });
-    majorAdded++;
-    remainingTotalSlots--;
+    if (remainingTotalSlots <= 0) break;
+    if (majorAdded < MAX_LEAGUE_FOREIGN_MAJOR_EXPORTS) {
+      // KBO 최상위 에이스·강타자로 메이저 보장 기준을 통과한 선수 역수출
+      selectedExports.push({ player: c.player, ev: c.ev, contractTier: '메이저계약' });
+      majorAdded++;
+      remainingTotalSlots--;
+    } else {
+      overflowMajorToMinor.push(c);
+    }
   }
 
   let minorAdded = 0;
-  for (const c of minorPool) {
+  for (const c of [...overflowMajorToMinor, ...minorPool]) {
     if (remainingTotalSlots <= 0 || minorAdded >= MAX_LEAGUE_FOREIGN_MINOR_EXPORTS) break;
     const p = c.player;
-    const baseProb = p.category === '외국인' ? 0.24 : 0.12;
-    const ageAdj = p.age <= 28 ? 0.1 : p.age <= 30 ? 0.04 : p.age >= 32 ? -0.08 : 0;
-    const abilAdj = p.ability >= 83 ? 0.05 : p.ability <= 76 ? -0.05 : 0;
-    const acceptProb = Math.max(0.1, Math.min(0.38, baseProb + ageAdj + abilAdj));
+    const isOverflowMajor = c.ev.qualifiedForMlbMajor;
+    const baseProb = isOverflowMajor ? 0.72 : p.category === '외국인' ? 0.52 : 0.32;
+    const ageAdj = p.age <= 29 ? 0.14 : p.age <= 31 ? 0.06 : p.age >= 34 ? -0.1 : 0;
+    const abilAdj = p.ability >= 84 ? 0.1 : p.ability >= 80 ? 0.05 : p.ability <= 75 ? -0.05 : 0;
+    const acceptProb = Math.max(0.25, Math.min(0.82, baseProb + ageAdj + abilAdj));
     if (rng.next() <= acceptProb) {
       selectedExports.push({ player: p, ev: c.ev, contractTier: '마이너계약' });
       minorAdded++;
@@ -753,7 +916,8 @@ export function processForeignPlayersMlbExportInPlace(
       mlbUsdMillions,
       dateStr,
       '외국인역수출',
-      contractTier
+      contractTier,
+      nextSeasonNum
     );
     exportedSummaries.push(
       isMajor
@@ -860,7 +1024,7 @@ export function processAiClubsOffseasonForeignDecisionsInPlace(
       continue; // 이미 차기 시즌 계약 확정됨 (신규 대체 선수 포함)
     }
 
-    const ev = evaluateForeignPlayerSeasonOutcome(p);
+    const ev = evaluateForeignPlayerSeasonOutcome(p, { finishedSeason: nextSeasonNum - 1 });
     const quote = quoteForeignPlayerRenewal(career, p);
     const shouldReplace =
       ev.tier === '부진_교체검토'
