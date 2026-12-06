@@ -262,8 +262,8 @@ export function searchAllLeaguePlayers(
       ) {
         continue;
       }
-    } else if (p.rosterTier === '은퇴' && !q) {
-      // Hide retired players unless explicitly searched or filtered
+    } else if ((p.rosterTier === '은퇴' || p.rosterTier === '제외후보') && !q) {
+      // Hide retired / released-excluded players unless explicitly searched or filtered
       continue;
     }
 
@@ -313,6 +313,8 @@ export function searchAllLeaguePlayers(
         ? `상무 (원소속 ${KBO_TEAMS[p.teamId].shortName})`
         : isOverseasExported
         ? `해외이적 (전 ${KBO_TEAMS[p.formerTeamId ?? p.teamId]?.shortName ?? p.teamId})`
+        : p.rosterTier === '제외후보'
+        ? `방출/제외 (전 ${KBO_TEAMS[p.formerTeamId ?? p.teamId]?.shortName ?? p.teamId})`
         : KBO_TEAMS[p.teamId]?.shortName ?? p.teamId,
       role: p.role,
       position: p.position,

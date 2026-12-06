@@ -1305,8 +1305,10 @@ export function releaseForeignPlayer(
     });
   }
 
+  p.formerTeamId = teamId;
   p.rosterTier = '제외후보';
   p.gameDayActive = false;
+  p.uniformNumber = undefined;
   p.contract = {
     ...p.contract,
     status: '만료',
@@ -1315,11 +1317,7 @@ export function releaseForeignPlayer(
       ? `${next.season} 시즌 종료 계약 해지 (재계약 포기 · 데드머니 없음)`
       : `${next.season} 시즌 계약 해지 (웨이버 공시 · 잔여 보장 데드머니 ${remainingKrw.toFixed(2)}억 유지)`,
   };
-  t.rotationOrder = t.rotationOrder.filter((id) => id !== playerId);
-  t.bullpenOrder = t.bullpenOrder.filter((id) => id !== playerId);
-  t.lineupOrder = t.lineupOrder.filter((id) => id !== playerId);
-  t.benchOrder = t.benchOrder.filter((id) => id !== playerId);
-  if (t.lineupPositions) delete t.lineupPositions[playerId];
+  detachDepartedPlayerFromClubInPlace(next, p, teamId);
   resetPlayerDissatisfactionOnTransferInPlace(next, p, '방출');
 
   if (wasInLineup && t.lineupOrder.length < 9) {
@@ -1437,15 +1435,13 @@ export function signForeignCandidate(
             reason: `외국인 교체 방출 잔여 보장 연봉`,
           });
         }
+        oldP.formerTeamId = teamId;
         oldP.rosterTier = '제외후보';
         oldP.gameDayActive = false;
+        oldP.uniformNumber = undefined;
         oldP.contract.status = '만료';
         oldP.contract.yearsRemaining = 0;
-        next.teams[teamId].rotationOrder = next.teams[teamId].rotationOrder.filter((id) => id !== oldP.id);
-        next.teams[teamId].bullpenOrder = next.teams[teamId].bullpenOrder.filter((id) => id !== oldP.id);
-        next.teams[teamId].lineupOrder = next.teams[teamId].lineupOrder.filter((id) => id !== oldP.id);
-        next.teams[teamId].benchOrder = next.teams[teamId].benchOrder.filter((id) => id !== oldP.id);
-        if (next.teams[teamId].lineupPositions) delete next.teams[teamId].lineupPositions[oldP.id];
+        detachDepartedPlayerFromClubInPlace(next, oldP, teamId);
         resetPlayerDissatisfactionOnTransferInPlace(next, oldP, '방출');
       }
     }

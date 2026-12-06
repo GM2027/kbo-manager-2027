@@ -81,6 +81,7 @@ import {
   DEVELOPMENTAL_PLAYERS_SEED,
   allocateTeamUniformNumber,
   commitSeasonStatsToCareer,
+  deduplicateAllTeamsUniformNumbersInPlace,
   ensurePlayerRichMetadata,
   getLiveCareerStats,
   getNationalityDisplay,
@@ -330,6 +331,7 @@ import {
   DIFFICULTY_CONFIG,
   generateGameWeather,
   generateGmJobOffers,
+  getAvailableUniformNumbers,
   getTradeWindowStatus,
   negotiateDomesticSalary,
   notifyTradeMarketReopenedAfterKoreanSeriesInPlace,
@@ -1160,7 +1162,12 @@ function runAllTests() {
   // (c) Uniform numbers across all 10 clubs (unique per club, avoiding retired numbers, 101+ for 육성)
   for (const tid of TEAM_IDS) {
     const teamPlayers = Object.values(freshLG.players).filter(
-      (p) => p.teamId === tid && p.rosterTier !== '은퇴'
+      (p) =>
+        p.teamId === tid &&
+        p.rosterTier !== '은퇴' &&
+        p.rosterTier !== '해외이적' &&
+        p.rosterTier !== 'FA' &&
+        p.rosterTier !== '제외후보'
     );
     const seen = new Set<number>();
     const retiredSet = new Set(REAL_KBO_RETIRED_NUMBERS[tid] ?? []);
@@ -8820,6 +8827,105 @@ function runAllTests() {
       () => sendPlayerToOverseasTraining(otCareer, lg2nd[0].id, 'AUS_WINTER'),
       /커리어 2회/,
       'Player must NOT exceed MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER (2) across career'
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 101. Replaced / released foreign players (제외후보) must vacate jersey numbers
+  //      and never block active players from taking their old numbers
+  // ---------------------------------------------------------------------------
+  {
+    const fNumCareer = createNewCareer({ teamId: 'LG', gmName: '외인등번호검증', seed: 101010 });
+    const oldForeign = Object.values(fNumCareer.players).find(
+      (p) =>
+        p.teamId === 'LG' &&
+        p.category === '외국인' &&
+        p.rosterTier !== '제외후보' &&
+        p.rosterTier !== '은퇴' &&
+        typeof p.uniformNumber === 'number'
+    );
+    assert.ok(oldForeign, 'LG must have an active foreign player with a uniform number');
+    const vacatedNum = oldForeign!.uniformNumber!;
+
+    // (a) Direct replacement via signForeignCandidate clears old foreign player's jersey number
+    const market = getForeignScoutMarket(fNumCareer);
+    const sameRoleCand = market.find(
+      (c) => c.category === '외국인' && c.role === oldForeign!.role
+    );
+    assert.ok(sameRoleCand, 'Foreign scout market must provide a same-role replacement candidate');
+    const afterRep = signForeignCandidate(fNumCareer, sameRoleCand!, oldForeign!.id).nextCareer;
+    assert.equal(afterRep.players[oldForeign!.id].rosterTier, '제외후보');
+    assert.equal(
+      afterRep.players[oldForeign!.id].uniformNumber,
+      undefined,
+      'Replaced foreign player (제외후보) must immediately vacate their jersey number'
+    );
+
+    // If the newly signed replacement didn't already receive vacatedNum, an existing player must be able to claim it
+    const activeTakingNum = Object.values(afterRep.players).find(
+      (p) =>
+        p.teamId === 'LG' &&
+        p.rosterTier === '1군' &&
+        p.uniformNumber === vacatedNum
+    );
+    const teammate = Object.values(afterRep.players).find(
+      (p) =>
+        p.teamId === 'LG' &&
+        p.rosterTier === '1군' &&
+        p.id !== oldForeign!.id &&
+        p.uniformNumber !== vacatedNum
+    );
+    assert.ok(teammate);
+    if (!activeTakingNum) {
+      const avail = getAvailableUniformNumbers(afterRep, teammate!.id);
+      assert.ok(
+        avail.includes(vacatedNum),
+        `Vacated number #${vacatedNum} from replaced foreign player must appear in getAvailableUniformNumbers`
+      );
+      const changed = changePlayerUniformNumber(afterRep, teammate!.id, vacatedNum).nextCareer;
+      assert.equal(changed.players[teammate!.id].uniformNumber, vacatedNum);
+    }
+
+    // (b) releaseForeignPlayer must also immediately vacate jersey number
+    const secondForeign = Object.values(afterRep.players).find(
+      (p) =>
+        p.teamId === 'LG' &&
+        p.category === '외국인' &&
+        p.rosterTier !== '제외후보' &&
+        p.rosterTier !== '은퇴' &&
+        typeof p.uniformNumber === 'number'
+    );
+    assert.ok(secondForeign);
+    const releasedNum = secondForeign!.uniformNumber!;
+    const afterRel = releaseForeignPlayer(afterRep, secondForeign!.id).nextCareer;
+    assert.equal(afterRel.players[secondForeign!.id].rosterTier, '제외후보');
+    assert.equal(afterRel.players[secondForeign!.id].uniformNumber, undefined);
+    assert.ok(
+      getAvailableUniformNumbers(afterRel, teammate!.id).includes(releasedNum),
+      `Released foreign player's number #${releasedNum} must be immediately available`
+    );
+
+    // (c) Legacy save protection: even if a pre-patch 제외후보 player still carries a stale uniformNumber,
+    //     uniform helpers ignore it AND ensureFranchiseState strips it cleanly
+    const legacySave = structuredClone(afterRel);
+    legacySave.players[secondForeign!.id].uniformNumber = releasedNum;
+    assert.ok(
+      getAvailableUniformNumbers(legacySave, teammate!.id).includes(releasedNum),
+      'getAvailableUniformNumbers must ignore stale uniformNumber on 제외후보 player'
+    );
+    const afterLegacyChange = changePlayerUniformNumber(legacySave, teammate!.id, releasedNum).nextCareer;
+    assert.equal(afterLegacyChange.players[teammate!.id].uniformNumber, releasedNum);
+    deduplicateAllTeamsUniformNumbersInPlace(afterLegacyChange.players);
+    assert.equal(
+      afterLegacyChange.players[teammate!.id].uniformNumber,
+      releasedNum,
+      'deduplicateAllTeamsUniformNumbersInPlace must not displace an active player for a 제외후보 player'
+    );
+    ensureFranchiseState(legacySave);
+    assert.equal(
+      legacySave.players[secondForeign!.id].uniformNumber,
+      undefined,
+      'ensureFranchiseState must clear lingering uniformNumber on legacy 제외후보 players'
     );
   }
 

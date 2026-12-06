@@ -1313,6 +1313,7 @@ export function executeMarkedOffseasonReleases(
     p.formerTeamId = p.teamId;
     p.rosterTier = p.category === '국내' ? 'FA' : '제외후보';
     p.gameDayActive = false;
+    p.uniformNumber = undefined;
     p.markedForOffseasonRelease = false;
     p.releaseDate = today;
     p.releaseNote = '시즌 종료 정리 예정 명단 일괄 방출 (자유계약)';

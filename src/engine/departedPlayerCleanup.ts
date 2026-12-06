@@ -191,6 +191,10 @@ export function detachDepartedPlayerFromClubInPlace(
   }
 
   if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') {
+    if (p.rosterTier === '제외후보' && p.uniformNumber !== undefined) {
+      p.uniformNumber = undefined;
+      changed = true;
+    }
     if (p.contract?.status === 'FA') {
       p.contract.status = p.rosterTier === '해외이적' ? '확정' : '만료';
       changed = true;

@@ -1063,6 +1063,7 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
           p.formerTeamId = verifiedTeamId;
           p.rosterTier = p.category === '국내' ? 'FA' : '제외후보';
           p.gameDayActive = false;
+          p.uniformNumber = undefined;
           p.releasedAfter2026 = true;
           p.releaseDate = src.release_date;
           p.releaseNote = src.release_note;
@@ -2081,6 +2082,7 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       ) {
         brooks.rosterTier = '제외후보';
         brooks.gameDayActive = false;
+        brooks.uniformNumber = undefined;
         brooks.formerTeamId = '키움';
         brooks.releasedAfter2026 = true;
         brooks.releaseDate = '2026-11-30';

@@ -395,17 +395,21 @@ export function ensureFranchiseState(career: CareerSave): void {
     reconcileNationalTeamMilitaryExemptionsInPlace(career);
   }
 
-  // 기존 세이브 보정: 외국인·아시아쿼터 선수(예: 키움 재계약 불가 브룩스)가 국내 FA 명단('FA')에 남아 있는 오류를 '제외후보'로 일괄 정리
+  // 기존 세이브 보정: 외국인·아시아쿼터 선수(예: 키움 재계약 불가 브룩스)가 국내 FA 명단('FA')에 남아 있는 오류를 '제외후보'로 일괄 정리하고,
+  // 교체/방출된 '제외후보' 선수가 구단 등번호를 점유하지 않도록 등번호를 해제
   for (const p of Object.values(career.players)) {
     if (p.category !== '국내' && p.rosterTier === 'FA') {
       p.rosterTier = '제외후보';
       p.gameDayActive = false;
+      p.uniformNumber = undefined;
       p.contract.status = '만료';
       p.contract.yearsRemaining = 0;
       p.contract.isFAEligible = false;
       if (career.faCompetition?.negotiations?.[p.id]) {
         delete career.faCompetition.negotiations[p.id];
       }
+    } else if (p.rosterTier === '제외후보' && p.uniformNumber !== undefined) {
+      p.uniformNumber = undefined;
     }
   }
 
@@ -4628,15 +4632,13 @@ export function processLeagueManagerFiringsAndOtherClubGms(
         const replacement = pool.find((c) => c.category === badForeign.category && c.role === badForeign.role);
         if (replacement) {
           const t = next.teams[tid];
+          badForeign.formerTeamId = tid;
           badForeign.rosterTier = '제외후보';
           badForeign.gameDayActive = false;
+          badForeign.uniformNumber = undefined;
           badForeign.contract.status = '만료';
           badForeign.contract.yearsRemaining = 0;
-          t.rotationOrder = t.rotationOrder.filter((id) => id !== badForeign.id);
-          t.bullpenOrder = t.bullpenOrder.filter((id) => id !== badForeign.id);
-          t.lineupOrder = t.lineupOrder.filter((id) => id !== badForeign.id);
-          t.benchOrder = t.benchOrder.filter((id) => id !== badForeign.id);
-          if (t.lineupPositions) delete t.lineupPositions[badForeign.id];
+          detachDepartedPlayerFromClubInPlace(next, badForeign, tid);
           resetPlayerDissatisfactionOnTransferInPlace(next, badForeign, '방출');
 
           const newId = `${tid}-F-AUTO-${next.gamesPlayed}-${replacement.id}`;

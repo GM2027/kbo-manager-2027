@@ -194,8 +194,10 @@ export function waiveDomesticPlayerInPlace(
 
   // 공시 즉시 선수단에서 제외 및 통산 소속팀 이력에 방출 반영
   const t = career.teams[teamId];
+  const prevUniformNumber = p.uniformNumber;
   p.formerTeamId = teamId;
   p.rosterTier = '제외후보';
+  p.uniformNumber = undefined;
   p.contract.status = '만료';
   p.contract.yearsRemaining = 0;
   recordPlayerReleaseHistoryInPlace(
@@ -214,9 +216,11 @@ export function waiveDomesticPlayerInPlace(
   }
 
   const expiresDate = addCalendarDaysIso(dateIso, KBO_WAIVER_CLAIM_WINDOW_DAYS);
+  const waiverPlayerSnap = structuredClone(p);
+  waiverPlayerSnap.uniformNumber = prevUniformNumber;
   const waiverItem: WaiverPlayerItem = {
     id: `waiv-${teamId}-${Date.now()}-${p.id}`,
-    player: structuredClone(p),
+    player: waiverPlayerSnap,
     fromTeamId: teamId,
     waivedDate: dateIso,
     expiresDate,
@@ -430,6 +434,7 @@ export function moveUnclaimedWaiverToFreeAgentInPlace(
   const playerSnap = structuredClone(item.player);
   playerSnap.rosterTier = playerSnap.category === '국내' ? 'FA' : '제외후보';
   playerSnap.gameDayActive = false;
+  playerSnap.uniformNumber = undefined;
   playerSnap.releaseDate = resolveDateIso;
   playerSnap.releaseNote = '웨이버 미클레임 방출 (자유계약)';
   playerSnap.contract.status = playerSnap.category === '국내' ? 'FA' : '만료';
@@ -441,6 +446,7 @@ export function moveUnclaimedWaiverToFreeAgentInPlace(
     const masterP = career.players[item.player.id];
     masterP.rosterTier = masterP.category === '국내' ? 'FA' : '제외후보';
     masterP.gameDayActive = false;
+    masterP.uniformNumber = undefined;
     masterP.releaseDate = resolveDateIso;
     masterP.releaseNote = '웨이버 미클레임 방출 (자유계약)';
     masterP.contract.isFAEligible = false;

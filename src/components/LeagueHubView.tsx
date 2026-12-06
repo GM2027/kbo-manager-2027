@@ -128,7 +128,13 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
 
   const myTeam = career.playerTeamId;
   const myPlayers = useMemo(
-    () => Object.values(career.players).filter((p) => p.teamId === myTeam),
+    () =>
+      Object.values(career.players).filter(
+        (p) =>
+          p.teamId === myTeam &&
+          p.rosterTier !== '제외후보' &&
+          p.rosterTier !== 'FA'
+      ),
     [career.players, myTeam]
   );
 

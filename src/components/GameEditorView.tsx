@@ -243,6 +243,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
       .filter((p) => {
         if (teamFilter !== 'ALL' && p.teamId !== teamFilter) return false;
         if (roleFilter !== 'ALL' && p.role !== roleFilter) return false;
+        if (scopeFilter === 'ALL' && !q && p.rosterTier === '제외후보') return false;
         if (scopeFilter === '1군' && p.rosterTier !== '1군') return false;
         if (scopeFilter === '2군' && p.rosterTier !== '2군') return false;
         if (scopeFilter === '육성' && p.rosterTier !== '육성') return false;

@@ -2357,6 +2357,8 @@ export function reassignNonConflictingUniformNumber(
           x.id !== player.id &&
           x.rosterTier !== '은퇴' &&
           x.rosterTier !== '해외이적' &&
+          x.rosterTier !== 'FA' &&
+          x.rosterTier !== '제외후보' &&
           x.uniformNumber !== undefined
       )
       .map((x) => x.uniformNumber!)
@@ -2425,6 +2427,8 @@ export function changePlayerUniformNumber(
       x.id !== p.id &&
       x.rosterTier !== '은퇴' &&
       x.rosterTier !== '해외이적' &&
+      x.rosterTier !== 'FA' &&
+      x.rosterTier !== '제외후보' &&
       x.uniformNumber === newNumber
   );
   if (duplicate) {
@@ -2461,6 +2465,8 @@ export function getAvailableUniformNumbers(career: CareerSave, playerId: string)
       x.id !== p.id &&
       x.rosterTier !== '은퇴' &&
       x.rosterTier !== '해외이적' &&
+      x.rosterTier !== 'FA' &&
+      x.rosterTier !== '제외후보' &&
       x.uniformNumber !== undefined
     ) {
       blocked.add(x.uniformNumber);

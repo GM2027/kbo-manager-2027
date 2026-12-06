@@ -4266,7 +4266,8 @@ export function ensurePlayerUniformNumberUniqueInPlace(
   if (
     player.rosterTier === '은퇴' ||
     player.rosterTier === '해외이적' ||
-    player.rosterTier === 'FA'
+    player.rosterTier === 'FA' ||
+    player.rosterTier === '제외후보'
   ) {
     return false;
   }
@@ -4285,6 +4286,7 @@ export function ensurePlayerUniformNumberUniqueInPlace(
         other.rosterTier !== '은퇴' &&
         other.rosterTier !== '해외이적' &&
         other.rosterTier !== 'FA' &&
+        other.rosterTier !== '제외후보' &&
         other.uniformNumber === cur
     );
   if (!hasRetiredConflict && !hasTeammateConflict) return false;
@@ -4323,6 +4325,7 @@ export function deduplicateAllTeamsUniformNumbersInPlace(
           p.rosterTier !== '은퇴' &&
           p.rosterTier !== '해외이적' &&
           p.rosterTier !== 'FA' &&
+          p.rosterTier !== '제외후보' &&
           typeof p.uniformNumber === 'number'
       )
       .sort((a, b) => {
@@ -4376,6 +4379,8 @@ export function enforceNoRetiredUniformNumbers(
         p.teamId === tid &&
         p.rosterTier !== '은퇴' &&
         p.rosterTier !== '해외이적' &&
+        p.rosterTier !== 'FA' &&
+        p.rosterTier !== '제외후보' &&
         p.rosterTier !== '육성' &&
         p.uniformNumber !== undefined &&
         retired.has(p.uniformNumber)

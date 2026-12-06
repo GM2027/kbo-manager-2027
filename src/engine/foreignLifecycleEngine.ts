@@ -1035,22 +1035,17 @@ export function processAiClubsOffseasonForeignDecisionsInPlace(
 
     if (shouldReplace) {
       const originTeamId = p.teamId;
+      p.formerTeamId = originTeamId;
       p.rosterTier = '제외후보';
       p.gameDayActive = false;
+      p.uniformNumber = undefined;
       p.contract = {
         ...p.contract,
         status: '만료',
         yearsRemaining: 0,
         note: `${nextSeasonNum} 재계약 포기 (계약 해지 · ${ev.statSummary})`,
       };
-      const t = career.teams[originTeamId];
-      if (t) {
-        t.lineupOrder = t.lineupOrder.filter((id) => id !== p.id);
-        t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
-        t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
-        t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
-        if (t.lineupPositions) delete t.lineupPositions[p.id];
-      }
+      detachDepartedPlayerFromClubInPlace(career, p, originTeamId);
       resetPlayerDissatisfactionOnTransferInPlace(career, p, '방출');
       const rep = spawnAiReplacementForeignPlayerInPlace(
         career,
@@ -1172,14 +1167,12 @@ export function reconcileAiForeignSlotsInPlace(
 
     while (foreigns.length > 3) {
       const cut = foreigns.pop()!;
+      cut.formerTeamId = tid;
       cut.rosterTier = '제외후보';
       cut.gameDayActive = false;
+      cut.uniformNumber = undefined;
       cut.contract = { ...cut.contract, status: '만료', yearsRemaining: 0 };
-      t.lineupOrder = t.lineupOrder.filter((id) => id !== cut.id);
-      t.benchOrder = t.benchOrder.filter((id) => id !== cut.id);
-      t.rotationOrder = t.rotationOrder.filter((id) => id !== cut.id);
-      t.bullpenOrder = t.bullpenOrder.filter((id) => id !== cut.id);
-      if (t.lineupPositions) delete t.lineupPositions[cut.id];
+      detachDepartedPlayerFromClubInPlace(career, cut, tid);
       resetPlayerDissatisfactionOnTransferInPlace(career, cut, '방출');
     }
 
@@ -1208,14 +1201,12 @@ export function reconcileAiForeignSlotsInPlace(
 
     while (aqs.length > 1) {
       const cut = aqs.pop()!;
+      cut.formerTeamId = tid;
       cut.rosterTier = '제외후보';
       cut.gameDayActive = false;
+      cut.uniformNumber = undefined;
       cut.contract = { ...cut.contract, status: '만료', yearsRemaining: 0 };
-      t.lineupOrder = t.lineupOrder.filter((id) => id !== cut.id);
-      t.benchOrder = t.benchOrder.filter((id) => id !== cut.id);
-      t.rotationOrder = t.rotationOrder.filter((id) => id !== cut.id);
-      t.bullpenOrder = t.bullpenOrder.filter((id) => id !== cut.id);
-      if (t.lineupPositions) delete t.lineupPositions[cut.id];
+      detachDepartedPlayerFromClubInPlace(career, cut, tid);
       resetPlayerDissatisfactionOnTransferInPlace(career, cut, '방출');
     }
 
