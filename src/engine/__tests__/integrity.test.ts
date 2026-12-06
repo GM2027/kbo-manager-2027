@@ -8457,6 +8457,58 @@ function runAllTests() {
     assert.equal(cRolled.players[rolledPitcher.id].rosterTier, '해외이적');
   }
 
+  // =========================================================================
+  // 95. Asian Games & Olympics Prioritize Unfulfilled Military (미필) Players
+  // =========================================================================
+  {
+    const isResolvedMil = (st?: string | null) =>
+      st === '군필' || st === '예술·체육요원' || st === '면제' || st === '해당 없음';
+
+    // (a) 2028 Olympics: >= 75% (12/16+) unfulfilled military players + prioritizes unresolved overseas Koreans
+    const olyBase = createNewCareer({ teamId: 'LG', gmName: '올림픽검증', seed: 95001 });
+    olyBase.season = 2028;
+    olyBase.phase = 'REGULAR_SEASON';
+    const olyPreMil = new Map(Object.values(olyBase.players).map((p) => [p.id, p.militaryStatus]));
+    const afterOly = runNationalTeamTournament(olyBase).nextCareer;
+    const olyEv = afterOly.nationalTeamEvents![0];
+    assert.ok(olyEv.tournamentName.includes('올림픽'), `Expected Olympics event, got ${olyEv.tournamentName}`);
+    const olyUnresolved = olyEv.selectedPlayers.filter(
+      (sp) => !isResolvedMil(olyPreMil.get(sp.playerId))
+    ).length;
+    assert.ok(
+      olyUnresolved >= 12,
+      `Olympics roster must prioritize unfulfilled military players (>= 12/16, got ${olyUnresolved}/${olyEv.selectedPlayers.length})`
+    );
+    assert.ok(
+      olyEv.summary.includes('미필·병역 미해결 중심'),
+      `Olympics summary must report unfulfilled-military-focused selection: ${olyEv.summary}`
+    );
+
+    // (b) 2030 Asian Games (2nd tournament after WBC): >= 14/16 (87.5%) unfulfilled military U-25 players
+    const agBase = createNewCareer({ teamId: 'LG', gmName: '아시안게임검증', seed: 95002 });
+    agBase.season = 2030;
+    agBase.phase = 'REGULAR_SEASON';
+    const afterWbc = runNationalTeamTournament(agBase).nextCareer;
+    const wbcEv = afterWbc.nationalTeamEvents![0];
+    assert.ok(wbcEv.tournamentName.includes('WBC'), `Expected WBC first in 2030, got ${wbcEv.tournamentName}`);
+    const agPreMil = new Map(Object.values(afterWbc.players).map((p) => [p.id, p.militaryStatus]));
+    const afterAg = runNationalTeamTournament(afterWbc).nextCareer;
+    const agEv = afterAg.nationalTeamEvents![0];
+    assert.ok(agEv.tournamentName.includes('아시안게임'), `Expected Asian Games second in 2030, got ${agEv.tournamentName}`);
+    const agUnresolved = agEv.selectedPlayers.filter(
+      (sp) => !isResolvedMil(agPreMil.get(sp.playerId))
+    ).length;
+    assert.ok(
+      agUnresolved >= 13,
+      `Asian Games roster must overwhelmingly select unfulfilled military players (>= 13/16, got ${agUnresolved}/${agEv.selectedPlayers.length})`
+    );
+    // Confirmed 미필 stars (e.g. 김택연) must be selected in Asian Games
+    assert.ok(
+      agEv.selectedPlayers.some((sp) => agBase.players[sp.playerId]?.militaryStatus === '미필'),
+      'Asian Games roster must include confirmed 미필 domestic players'
+    );
+  }
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 

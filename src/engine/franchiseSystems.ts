@@ -2623,7 +2623,7 @@ export function getScheduledNationalTournamentsForSeason(season: number): Nation
         ageLimit: 25,
         grantsMilitaryExemptionOnGold: true,
         grantsMilitaryExemptionOnMedal: false,
-        description: '만 25세 이하 젊은 주축 자동 차출 · 금메달(우승) 시 병역 특례 부여',
+        description: '만 25세 이하 미필 위주 자동 차출 (소수 와일드카드 포함) · 금메달(우승) 시 병역 특례 부여',
       },
     ];
   }
@@ -2653,7 +2653,7 @@ export function getScheduledNationalTournamentsForSeason(season: number): Nation
         dateStr: `${season}-07-24`,
         grantsMilitaryExemptionOnGold: true,
         grantsMilitaryExemptionOnMedal: true,
-        description: '최정예 자동 차출 · 올스타 브레이크 연계 · 동메달 이상 입상(금·은·동메달) 시 병역 면제 특례',
+        description: '미필 핵심 위주 + 소수 에이스 와일드카드 자동 차출 · 동메달 이상 입상(금·은·동메달) 시 병역 면제 특례',
       },
     ];
   }
@@ -2673,6 +2673,85 @@ export function getScheduledNationalTournamentsForSeason(season: number): Nation
   ];
 }
 
+function isConfirmedUnfulfilledMilitary(player: Pick<Player, 'militaryStatus'>): boolean {
+  return player.militaryStatus === '미필' || player.militaryStatus === '입대 예정';
+}
+
+function isPriorityMilitaryExemptionCandidate(
+  player: Pick<Player, 'militaryStatus' | 'age'>
+): boolean {
+  if (isConfirmedUnfulfilledMilitary(player)) return true;
+  if (
+    !isMilitaryResolved(player.militaryStatus) &&
+    !isMilitaryServing(player.militaryStatus) &&
+    player.age <= 27
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function selectRolePlayersForTournament(
+  pool: Player[],
+  role: '타자' | '투수',
+  count: number,
+  options: {
+    prioritizeUnfulfilledMilitary: boolean;
+    maxResolvedWildcards: number;
+    minWildcardOvr: number;
+  }
+): Player[] {
+  const rolePool = pool.filter((p) => p.role === role);
+  if (!options.prioritizeUnfulfilledMilitary) {
+    return [...rolePool]
+      .sort((a, b) => b.ability + b.form - (a.ability + a.form))
+      .slice(0, count);
+  }
+
+  const unfulfilledScore = (p: Player): number => {
+    const confirmedBonus = isConfirmedUnfulfilledMilitary(p) ? 6 : 0;
+    const tierBonus = p.rosterTier === '1군' ? 4 : 0;
+    return p.ability + p.form + confirmedBonus + tierBonus;
+  };
+
+  const unfulfilledCandidates = rolePool
+    .filter((p) => isPriorityMilitaryExemptionCandidate(p))
+    .sort((a, b) => unfulfilledScore(b) - unfulfilledScore(a));
+
+  const resolvedCandidates = rolePool
+    .filter((p) => !isPriorityMilitaryExemptionCandidate(p) && p.rosterTier === '1군')
+    .sort((a, b) => b.ability + b.form - (a.ability + a.form));
+
+  // 병역특례 대회(아시안게임·올림픽): 소수 핵심 와일드카드(최대 maxResolvedWildcards명)만 허용하고
+  // 나머지 정원은 전부 미필(확정 미필 최우선 + 만 27세 이하 병역 미해결) 위주로 선발
+  const eliteWildcards = resolvedCandidates
+    .filter((p) => p.ability >= options.minWildcardOvr)
+    .slice(0, options.maxResolvedWildcards);
+
+  const targetUnfulfilledSlots = Math.max(0, count - eliteWildcards.length);
+  const pickedUnfulfilled = unfulfilledCandidates.slice(0, targetUnfulfilledSlots);
+  const pickedIds = new Set(pickedUnfulfilled.map((p) => p.id));
+
+  const picked: Player[] = [...pickedUnfulfilled];
+  for (const wc of eliteWildcards) {
+    if (picked.length >= count) break;
+    if (!pickedIds.has(wc.id)) {
+      picked.push(wc);
+      pickedIds.add(wc.id);
+    }
+  }
+  // 미필 후보가 충분해 자리가 남으면 추가 미필로 채우고, 그래도 부족하면 잔여 1군 선수로 보충
+  for (const extra of [...unfulfilledCandidates, ...resolvedCandidates, ...rolePool]) {
+    if (picked.length >= count) break;
+    if (!pickedIds.has(extra.id)) {
+      picked.push(extra);
+      pickedIds.add(extra.id);
+    }
+  }
+
+  return picked.sort((a, b) => b.ability + b.form - (a.ability + a.form));
+}
+
 function executeNationalTeamTournament(
   next: CareerSave,
   rng: SeededRng,
@@ -2680,7 +2759,12 @@ function executeNationalTeamTournament(
   isAutoCalledUp: boolean
 ): NationalTeamEvent {
   ensureFranchiseState(next);
-  const domesticPool = Object.values(next.players).filter(
+  const isMilitaryExemptionTournament =
+    spec.grantsMilitaryExemptionOnGold || spec.grantsMilitaryExemptionOnMedal;
+  const isAsianGames =
+    spec.grantsMilitaryExemptionOnGold && !spec.grantsMilitaryExemptionOnMedal;
+
+  const baseDomestic1st = Object.values(next.players).filter(
     (p) =>
       p.category === '국내' &&
       p.rosterTier === '1군' &&
@@ -2688,25 +2772,60 @@ function executeNationalTeamTournament(
       !isMilitaryServing(p.militaryStatus) &&
       (!spec.ageLimit || p.age <= spec.ageLimit)
   );
+  // 아시안게임·올림픽에서 1군 미필 자원이 부족할 경우, 기량이 우수한 2군 미필 유망주까지 차출 풀에 포함
+  const extraFuturesUnfulfilled = isMilitaryExemptionTournament
+    ? Object.values(next.players).filter(
+        (p) =>
+          p.category === '국내' &&
+          p.rosterTier === '2군' &&
+          !p.injury &&
+          !isMilitaryServing(p.militaryStatus) &&
+          isConfirmedUnfulfilledMilitary(p) &&
+          p.ability >= (isAsianGames ? 62 : 68) &&
+          (!spec.ageLimit || p.age <= spec.ageLimit)
+      )
+    : [];
+
+  const candidatePool = [...baseDomestic1st, ...extraFuturesUnfulfilled];
   const fallbackPool =
-    domesticPool.length >= 12
-      ? domesticPool
+    candidatePool.length >= 16
+      ? candidatePool
       : Object.values(next.players).filter(
-          (p) => p.category === '국내' && p.rosterTier === '1군' && !p.injury && !isMilitaryServing(p.militaryStatus)
+          (p) =>
+            p.category === '국내' &&
+            p.rosterTier === '1군' &&
+            !p.injury &&
+            !isMilitaryServing(p.militaryStatus)
         );
 
-  const topBatters = fallbackPool
-    .filter((p) => p.role === '타자')
-    .sort((a, b) => b.ability + b.form - (a.ability + a.form))
-    .slice(0, 9);
-  const topPitchers = fallbackPool
-    .filter((p) => p.role === '투수')
-    .sort((a, b) => b.ability + b.form - (a.ability + a.form))
-    .slice(0, 7);
+  const selectionOptions = isAsianGames
+    ? {
+        prioritizeUnfulfilledMilitary: true,
+        maxResolvedWildcards: 1, // 타자 최대 1명 + 투수 최대 1명 (총 와일드카드 최대 2명 · 14/16명 이상 미필 위주)
+        minWildcardOvr: 80,
+      }
+    : spec.grantsMilitaryExemptionOnMedal
+      ? {
+          prioritizeUnfulfilledMilitary: true,
+          maxResolvedWildcards: 2, // 타자 최대 2명 + 투수 최대 2명 (총 와일드카드 최대 4명 · 12/16명 이상 미필 위주)
+          minWildcardOvr: 82,
+        }
+      : {
+          prioritizeUnfulfilledMilitary: false,
+          maxResolvedWildcards: 99,
+          minWildcardOvr: 0,
+        };
+
+  const topBatters = selectRolePlayersForTournament(fallbackPool, '타자', 9, selectionOptions);
+  const topPitchers = selectRolePlayersForTournament(fallbackPool, '투수', 7, selectionOptions);
   const squad = [...topBatters, ...topPitchers];
+  const unfulfilledSelectedCount = squad.filter((p) =>
+    isPriorityMilitaryExemptionCandidate(p)
+  ).length;
 
   const avgOvr = squad.length > 0 ? squad.reduce((s, p) => s + p.ability, 0) / squad.length : 80;
-  const scoreRoll = rng.next() + (avgOvr - 80) * 0.04;
+  const baselineOvr = isAsianGames ? 74 : spec.grantsMilitaryExemptionOnMedal ? 76 : spec.ageLimit ? 75 : 80;
+  const scoreRoll = rng.next() + (avgOvr - baselineOvr) * 0.04;
   let resultTitle: NationalTeamEvent['resultTitle'] = '4강 진출';
   if (spec.grantsMilitaryExemptionOnMedal) {
     // 올림픽: 금메달(우승) / 은메달(준우승) / 동메달 / 4강(4위) / 조별리그 탈락
@@ -2806,7 +2925,14 @@ function executeNationalTeamTournament(
       (!spec.ageLimit || op.age <= spec.ageLimit)
   );
   const pickedOverseas = [...overseasPool]
-    .sort((a, b) => b.ability - a.ability)
+    .sort((a, b) => {
+      if (isMilitaryExemptionTournament) {
+        const aUnresolved = a.militaryStatus !== '군필' && a.militaryStatus !== '면제' ? 1 : 0;
+        const bUnresolved = b.militaryStatus !== '군필' && b.militaryStatus !== '면제' ? 1 : 0;
+        if (bUnresolved !== aUnresolved) return bUnresolved - aUnresolved;
+      }
+      return b.ability - a.ability;
+    })
     .slice(0, 3);
   for (const op of pickedOverseas) {
     overseasCallups.push(`${op.name}(${op.clubName})`);
@@ -2861,7 +2987,7 @@ function executeNationalTeamTournament(
     })),
     resultTitle,
     mvpName: mvp ? `${mvp.name} (${mvp.teamId})` : '대표팀 주장',
-    summary: `[${spec.monthLabel} ${isAutoCalledUp ? '자동 차출' : '차출 완료'}] 대한민국 대표팀이 ${spec.tournamentName}에서 [${resultTitle}] 성적을 거뒀습니다. 우리 구단 ${mySelected.length}명 차출 · 대표 전원 FA 포상 포인트 +${compInfo.days}pt(${compInfo.ruleLabel})${earlyFaUnlockedNames.length > 0 ? ` · 포상 포인트로 FA 조기 자격 달성: ${earlyFaUnlockedNames.join(', ')}` : ''}${overseasText}${dutyDurationGames > 0 ? ` · 소집 기간(${dutyDurationGames}경기, R${dutyEndRound}까지) 정규시즌 출장 제외 후 자동 복귀` : ''}${militaryExemptionGranted ? ' · 미필 대표 선수 병역 특례(면제) 획득!' : ''}`,
+    summary: `[${spec.monthLabel} ${isAutoCalledUp ? '자동 차출' : '차출 완료'}] 대한민국 대표팀이 ${spec.tournamentName}에서 [${resultTitle}] 성적을 거뒀습니다.${isMilitaryExemptionTournament ? ` (미필·병역 미해결 중심 ${unfulfilledSelectedCount}/${squad.length}명 선발)` : ''} 우리 구단 ${mySelected.length}명 차출 · 대표 전원 FA 포상 포인트 +${compInfo.days}pt(${compInfo.ruleLabel})${earlyFaUnlockedNames.length > 0 ? ` · 포상 포인트로 FA 조기 자격 달성: ${earlyFaUnlockedNames.join(', ')}` : ''}${overseasText}${dutyDurationGames > 0 ? ` · 소집 기간(${dutyDurationGames}경기, R${dutyEndRound}까지) 정규시즌 출장 제외 후 자동 복귀` : ''}${militaryExemptionGranted ? ' · 미필 대표 선수 병역 특례(면제) 획득!' : ''}`,
     militaryExemptionGranted,
     compensationDaysAwarded: compInfo.days,
     compensationRuleLabel: compInfo.ruleLabel,

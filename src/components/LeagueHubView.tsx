@@ -1365,7 +1365,7 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                   현실 국가대표 국제대회 일정 · 자동 차출 (WBC · 아시안게임 · 프리미어12 · 올림픽 · APBC)
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  실제 4년 주기 국제대회 일정에 도달하면 해당 시점에 국가대표가 자동 차출·진행됩니다. <strong>아시안게임 금메달</strong> 및 <strong>올림픽 동메달 이상(금·은·동)</strong> 획득 시 미필 선수 병역 면제가 자동 부여되어 상무에 입대하지 않아도 됩니다.
+                  실제 4년 주기 국제대회 일정에 도달하면 해당 시점에 국가대표가 자동 차출·진행됩니다. <strong>아시안게임(U-25)과 올림픽은 병역 미필 핵심 선수 위주</strong>로 선발되며, <strong>아시안게임 금메달</strong> 및 <strong>올림픽 동메달 이상(금·은·동)</strong> 획득 시 미필 선수 병역 면제가 자동 부여되어 상무에 입대하지 않아도 됩니다.
                 </p>
               </div>
               <button
