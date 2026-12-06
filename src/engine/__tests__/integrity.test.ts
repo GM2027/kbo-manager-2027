@@ -73,6 +73,11 @@ import {
   SOUND_EVENT_CATALOG,
 } from '../../audio/audioManager';
 import {
+  computeAllClubsFinancialStatus,
+  ensureClubFinancesInPlace,
+  resetClubFinancesForNewSeasonInPlace,
+} from '../clubFinancesEngine';
+import {
   ensureLeagueAcquisitionsInPlace,
   queryLeagueAcquisitions,
   recordLeagueAcquisitionInPlace,
@@ -8927,6 +8932,51 @@ function runAllTests() {
       undefined,
       'ensureFranchiseState must clear lingering uniformNumber on legacy 제외후보 players'
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 102. All 10 KBO clubs live financial status tracking & season rollover
+  // ---------------------------------------------------------------------------
+  {
+    let finCareer = createNewCareer({ teamId: 'LG', gmName: '전구단재정검증', seed: 102010 });
+    ensureClubFinancesInPlace(finCareer);
+    const initialRows = computeAllClubsFinancialStatus(finCareer);
+    assert.equal(initialRows.length, 10, 'Must compute financial status for all 10 KBO clubs');
+    const lgInit = initialRows.find((r) => r.teamId === 'LG')!;
+    const kwInit = initialRows.find((r) => r.teamId === '키움')!;
+    assert.ok(lgInit.isPlayerTeam);
+    assert.ok(!kwInit.isPlayerTeam);
+    assert.ok(
+      lgInit.cashBalanceBillion > kwInit.cashBalanceBillion,
+      'Starting cash must differentiate club market scale (LG > 키움)'
+    );
+
+    // Simulate 10 series (30 games) and confirm all 10 clubs update revenue, expense & cash cleanly
+    finCareer.phase = 'REGULAR_SEASON';
+    for (let i = 0; i < 10; i++) {
+      finCareer = simulateNextRegularSeries(finCareer).nextCareer;
+    }
+    const midRows = computeAllClubsFinancialStatus(finCareer);
+    for (const row of midRows) {
+      assert.ok(Number.isFinite(row.cashBalanceBillion), `${row.teamId} cash must be finite`);
+      assert.ok(row.seasonRevenueBillion > 0, `${row.teamId} must accrue positive season revenue`);
+      assert.ok(row.seasonExpenseBillion > 0, `${row.teamId} must accrue positive season expense`);
+      assert.ok(row.totalAnnualPayrollBillion > 20, `${row.teamId} must have realistic total annual payroll`);
+      assert.ok(
+        ['풍부', '안정', '주의', '긴축'].includes(row.healthGrade),
+        `${row.teamId} must have a valid financial health grade`
+      );
+      assert.ok(row.sponsorName.length > 0, `${row.teamId} must display sponsor name`);
+    }
+
+    // Season rollover resets season revenue/expense while preserving carried-over AI club cash
+    const samsungCashBeforeReset = midRows.find((r) => r.teamId === '삼성')!.cashBalanceBillion;
+    resetClubFinancesForNewSeasonInPlace(finCareer, finCareer.season + 1);
+    const afterResetRows = computeAllClubsFinancialStatus(finCareer);
+    const samsungAfter = afterResetRows.find((r) => r.teamId === '삼성')!;
+    assert.equal(samsungAfter.seasonRevenueBillion, 0);
+    assert.equal(samsungAfter.seasonExpenseBillion, 0);
+    assert.equal(samsungAfter.cashBalanceBillion, samsungCashBeforeReset);
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

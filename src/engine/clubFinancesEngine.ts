@@ -1,0 +1,499 @@
+import {
+  CORPORATE_SPONSORS,
+  getTeamSponsorChoices,
+  TEAM_STARTING_CASH_BILLION,
+} from '../data/financesData';
+import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import {
+  CareerSave,
+  ClubFinancialHealthGrade,
+  ClubFinancialSnapshot,
+  GameRecord,
+  SponsorContract,
+  TeamId,
+} from '../types/kbo';
+import { computeClubFranchiseMerchandise } from './franchiseStarEngine';
+import { isMilitaryServing } from './militaryEngine';
+import { computeSalaryCapSummary } from './salaryCapEngine';
+import { getEffectiveTeamStadium } from './stadiumCustomEngine';
+import { computeStandings } from './stats';
+
+type ClubSalaryCapSummary = ReturnType<typeof computeSalaryCapSummary>;
+
+const OWNER_BUDGET_CAP_BY_TEAM: Record<TeamId, number> = {
+  LG: 155,
+  삼성: 148,
+  SSG: 146,
+  KIA: 145,
+  한화: 144,
+  롯데: 142,
+  두산: 136,
+  KT: 132,
+  NC: 124,
+  키움: 105,
+};
+
+export interface ClubFinancialStatusRow {
+  teamId: TeamId;
+  isPlayerTeam: boolean;
+  cashBalanceBillion: number;
+  ownerBudgetCapBillion: number;
+  seasonRevenueBillion: number;
+  seasonExpenseBillion: number;
+  seasonNetBillion: number;
+  ticketRevenueBillion: number;
+  uniformRevenueBillion: number;
+  sponsorRevenueBillion: number;
+  payrollExpenseBillion: number;
+  operatingExpenseBillion: number;
+  domesticPayrollBillion: number;
+  foreignPayrollBillion: number;
+  coachPayrollBillion: number;
+  totalAnnualPayrollBillion: number;
+  salaryCap: ClubSalaryCapSummary;
+  sponsorName: string;
+  popularity: number;
+  winPct: number | null;
+  gamesPlayed: number;
+  healthGrade: ClubFinancialHealthGrade;
+  healthSummary: string;
+}
+
+function round2(n: number): number {
+  return Number(n.toFixed(2));
+}
+
+function round3(n: number): number {
+  return Number(n.toFixed(3));
+}
+
+export function resolveClubAnnualPayrollBreakdown(
+  career: CareerSave,
+  teamId: TeamId
+): {
+  domesticPayrollBillion: number;
+  foreignPayrollBillion: number;
+  coachPayrollBillion: number;
+  totalAnnualPayrollBillion: number;
+} {
+  let domestic = 0;
+  let foreign = 0;
+  for (const p of Object.values(career.players)) {
+    if (
+      p.teamId !== teamId ||
+      p.rosterTier === '은퇴' ||
+      p.rosterTier === '해외이적' ||
+      p.rosterTier === '제외후보' ||
+      p.rosterTier === 'FA' ||
+      isMilitaryServing(p.militaryStatus)
+    ) {
+      continue;
+    }
+    const annBillion =
+      p.contract.currency === 'USD'
+        ? ((p.contract.annualSalary || 0) * 1350) / 100_000_000
+        : p.contract.annualSalary || 0;
+    if (p.category === '국내') {
+      domestic += annBillion;
+    } else {
+      foreign += annBillion;
+    }
+  }
+  const coaches = (career.coaches[teamId] ?? []).reduce(
+    (sum, c) => sum + (c.annualSalaryBillion ?? 0),
+    0
+  );
+  return {
+    domesticPayrollBillion: round2(domestic),
+    foreignPayrollBillion: round2(foreign),
+    coachPayrollBillion: round2(coaches),
+    totalAnnualPayrollBillion: round2(domestic + foreign + coaches),
+  };
+}
+
+function resolveAiClubSponsorContract(career: CareerSave, teamId: TeamId): SponsorContract {
+  const name = career.otherClubSponsors?.[teamId];
+  if (name) {
+    const exact = CORPORATE_SPONSORS.find((s) => s.name === name);
+    if (exact) return exact;
+  }
+  const choices = getTeamSponsorChoices(teamId);
+  return choices[0] ?? CORPORATE_SPONSORS[0];
+}
+
+function buildUserClubMirrorSnapshot(career: CareerSave): ClubFinancialSnapshot {
+  const tid = career.playerTeamId;
+  const f = career.finances;
+  const cash = f.cashBalanceBillion ?? TEAM_STARTING_CASH_BILLION[tid] ?? 150;
+  const rev = f.seasonRevenueBillion ?? 0;
+  const exp = f.seasonExpenseBillion ?? 0;
+  const ticket = f.ticketRevenueBillion ?? 0;
+  const uniform = f.uniformRevenueBillion ?? 0;
+  const sponsor = f.sponsorRevenueBillion ?? 0;
+  const payroll = (f.payrollPaidBillion ?? 0) + (f.deadMoneyPaidBillion ?? 0) + (f.incentivePaidBillion ?? 0);
+  const operating =
+    (f.operatingExpenseBillion ?? 0) +
+    (f.travelExpenseBillion ?? 0) +
+    (f.merchCogsBillion ?? 0);
+  return {
+    teamId: tid,
+    cashBalanceBillion: round2(cash),
+    ownerBudgetCapBillion: round2(f.ownerBudgetCapBillion ?? OWNER_BUDGET_CAP_BY_TEAM[tid] ?? 135),
+    seasonRevenueBillion: round2(rev),
+    seasonExpenseBillion: round2(exp),
+    seasonNetBillion: round2(rev - exp),
+    ticketRevenueBillion: round2(ticket),
+    uniformRevenueBillion: round2(uniform),
+    sponsorRevenueBillion: round2(sponsor),
+    payrollExpenseBillion: round2(payroll),
+    operatingExpenseBillion: round2(operating),
+    lastUpdatedSeason: career.season,
+  };
+}
+
+/**
+ * 10개 구단 재정 상태 스냅샷 초기화 및 기존 세이브 보정
+ */
+export function ensureClubFinancesInPlace(career: CareerSave): void {
+  if (!career.clubFinances) {
+    career.clubFinances = {};
+  }
+
+  // 사용자 구단은 항상 career.finances와 정확히 동기화
+  career.clubFinances[career.playerTeamId] = buildUserClubMirrorSnapshot(career);
+
+  const standings = computeStandings(career.gamesLedger);
+  const standingsByTeam = new Map(standings.map((row) => [row.teamId, row]));
+
+  for (const tid of TEAM_IDS) {
+    if (tid === career.playerTeamId) continue;
+    const existing = career.clubFinances[tid];
+    if (existing) {
+      if (!Number.isFinite(existing.cashBalanceBillion)) {
+        existing.cashBalanceBillion = TEAM_STARTING_CASH_BILLION[tid] ?? 150;
+      }
+      if (!Number.isFinite(existing.ownerBudgetCapBillion)) {
+        existing.ownerBudgetCapBillion = OWNER_BUDGET_CAP_BY_TEAM[tid] ?? 135;
+      }
+      continue;
+    }
+
+    const teamInfo = KBO_TEAMS[tid];
+    const teamState = career.teams[tid];
+    const baseCash = TEAM_STARTING_CASH_BILLION[tid] ?? 150;
+    const ownerCap = OWNER_BUDGET_CAP_BY_TEAM[tid] ?? 135;
+    const standing = standingsByTeam.get(tid);
+    const played = standing?.games ?? Math.min(144, career.gamesPlayed ?? 0);
+    const progress = Math.min(1, Math.max(0, played / 144));
+    const winPct = standing && standing.games > 0 ? standing.pct : 0.5;
+    const pop = teamState?.popularity ?? 70;
+    const demand = teamInfo.ticketDemandMultiplier ?? 1.0;
+    const sponsor = resolveAiClubSponsorContract(career, tid);
+    const payroll = resolveClubAnnualPayrollBreakdown(career, tid).totalAnnualPayrollBillion;
+
+    // 기존 중반 세이브 첫 로드 시 당해 시즌 진행률에 비례한 현실적 추정치로 시드
+    const stadiumCap = getEffectiveTeamStadium(career, tid).capacity;
+    const estFullTicket =
+      (stadiumCap * (0.58 + (winPct - 0.5) * 0.28) * demand * teamInfo.ticketPriceAvg * 72 * 0.72) /
+      100_000_000;
+    const estFullUniform =
+      ((130 + pop * 2.0) * demand * 0.94 * 144 * 135000) / 100_000_000 +
+      computeClubFranchiseMerchandise(career, tid).perSeriesBillion * 0.52 * 48;
+    const estFullSponsor =
+      sponsor.perSeriesBonusBillion * 48 +
+      Math.round(winPct * 144) * sponsor.winBonusBillion +
+      (sponsor.attendanceBonusBillion ?? 0) * (winPct >= 0.52 ? 22 : 10);
+
+    const ticketRev = round2(estFullTicket * progress);
+    const uniformRev = round2(estFullUniform * progress);
+    const sponsorRev = round2(estFullSponsor * progress);
+    const seasonRev = round2(ticketRev + uniformRev + sponsorRev);
+
+    const estFullOp = Math.max(1.35, teamInfo.operatingCostPerSeriesBillion * 1.12) * 48 + 72 * 0.14;
+    const operatingExp = round2(estFullOp * progress + uniformRev * 0.56);
+    const payrollExp = round2(Math.max(25.6, payroll) * progress);
+    const seasonExp = round2(operatingExp + payrollExp);
+    const seasonNet = round2(seasonRev - seasonExp);
+
+    // 다년차 기존 세이브인 경우 소폭의 누적 흑자/적자 반영
+    const priorSeasons = Math.max(0, career.season - 2027);
+    const priorAnnualDrift = round2((estFullTicket + estFullUniform + estFullSponsor - estFullOp - estFullUniform * 0.56 - payroll) * 0.35);
+    const carriedCash = round2(
+      Math.max(25, Math.min(360, baseCash + priorSeasons * priorAnnualDrift + seasonNet))
+    );
+
+    career.clubFinances[tid] = {
+      teamId: tid,
+      cashBalanceBillion: carriedCash,
+      ownerBudgetCapBillion: ownerCap,
+      seasonRevenueBillion: seasonRev,
+      seasonExpenseBillion: seasonExp,
+      seasonNetBillion: seasonNet,
+      ticketRevenueBillion: ticketRev,
+      uniformRevenueBillion: uniformRev,
+      sponsorRevenueBillion: sponsorRev,
+      payrollExpenseBillion: payrollExp,
+      operatingExpenseBillion: operatingExp,
+      lastUpdatedSeason: career.season,
+    };
+  }
+}
+
+/**
+ * 매 시리즈/경기 시뮬레이션 직후 AI 9개 구단의 실시간 재정 정산 + 사용자 구단 미러 갱신
+ */
+export function updateClubFinancesForSeriesInPlace(
+  career: CareerSave,
+  seriesGames: GameRecord[],
+  seriesFraction: number,
+  completedWholeSeries: boolean
+): void {
+  ensureClubFinancesInPlace(career);
+
+  // 사용자 구단은 simulator에서 이미 career.finances에 반영 완료 → 미러만 갱신
+  career.clubFinances![career.playerTeamId] = buildUserClubMirrorSnapshot(career);
+
+  if (seriesGames.length === 0 || seriesFraction <= 0) return;
+
+  const isPayrollMonth = completedWholeSeries && career.currentSeriesIndex % 6 === 0;
+
+  for (const tid of TEAM_IDS) {
+    if (tid === career.playerTeamId) continue;
+    const snap = career.clubFinances![tid];
+    if (!snap) continue;
+
+    const teamInfo = KBO_TEAMS[tid];
+    const teamState = career.teams[tid];
+    const pop = teamState?.popularity ?? 70;
+    const demand = teamInfo.ticketDemandMultiplier ?? 1.0;
+    const sponsor = resolveAiClubSponsorContract(career, tid);
+
+    const clubGames = seriesGames.filter((g) => g.homeTeam === tid || g.awayTeam === tid);
+    if (clubGames.length === 0) continue;
+
+    let ticketRev = 0;
+    let uniformRev = 0;
+    let homeGames = 0;
+    let homeSpectators = 0;
+    let wins = 0;
+    let awayGames = 0;
+
+    for (const g of clubGames) {
+      const isHome = g.homeTeam === tid;
+      if (g.winner === tid) wins += 1;
+      const hostInfo = KBO_TEAMS[g.homeTeam];
+      const hostCapacity = getEffectiveTeamStadium(career, g.homeTeam).capacity;
+      const spectators =
+        typeof g.attendance === 'number' && g.attendance > 0
+          ? g.attendance
+          : Math.round(hostCapacity * Math.min(0.95, 0.56 * (hostInfo.ticketDemandMultiplier ?? 1.0)));
+
+      if (isHome) {
+        homeGames += 1;
+        homeSpectators += spectators;
+        // 홈 구단 72% 배분 (사용자 구단과 동일 비율)
+        ticketRev += (spectators * (hostInfo.ticketPriceAvg ?? 18000) * 0.56 * 0.72) / 100_000_000;
+      } else {
+        awayGames += 1;
+        // 원정 구단 28% 배분
+        ticketRev += (spectators * (hostInfo.ticketPriceAvg ?? 18000) * 0.56 * 0.28) / 100_000_000;
+      }
+
+      const sponsorMerchMult = 1 + (sponsor.merchBoostPct ?? 0) / 100;
+      const baseUnits = (130 + pop * 2.0) * demand * (isHome ? 1.32 : 0.56);
+      const unitsSold = Math.round(baseUnits * sponsorMerchMult);
+      uniformRev += (unitsSold * 135000) / 100_000_000;
+    }
+
+    const franchiseMerchDelta =
+      computeClubFranchiseMerchandise(career, tid).perSeriesBillion * 0.52 * seriesFraction;
+    const totalUniformRev = round3(uniformRev + franchiseMerchDelta);
+
+    const teamCapacity = getEffectiveTeamStadium(career, tid).capacity;
+    const avgHomeOcc =
+      homeGames > 0 && teamCapacity > 0
+        ? homeSpectators / (teamCapacity * homeGames)
+        : 0;
+    const attBonus = avgHomeOcc >= 0.75 ? (sponsor.attendanceBonusBillion ?? 0) * seriesFraction : 0;
+    const sponsorRev = round3(
+      sponsor.perSeriesBonusBillion * seriesFraction +
+        wins * sponsor.winBonusBillion +
+        attBonus
+    );
+
+    const roundedTicket = round3(ticketRev);
+    const totalRev = round3(roundedTicket + totalUniformRev + sponsorRev);
+
+    const firstTeam = Object.values(career.players).filter(
+      (p) => p.teamId === tid && p.rosterTier === '1군'
+    );
+    const avgFirstAbility =
+      firstTeam.length > 0
+        ? firstTeam.reduce((s, p) => s + p.ability, 0) / firstTeam.length
+        : 74;
+    const rosterPayrollFactor = Math.max(-0.1, (avgFirstAbility - 74) * 0.08);
+    const operatingCost = round3(
+      Math.max(1.35, teamInfo.operatingCostPerSeriesBillion * 1.12 + rosterPayrollFactor) * seriesFraction
+    );
+    const merchCogs = round3(totalUniformRev * 0.56);
+    const travelCost = round3(awayGames * 0.14);
+    const opAndCogsTotal = round3(operatingCost + merchCogs + travelCost);
+
+    let payrollCost = 0;
+    if (isPayrollMonth) {
+      const annualTotal = resolveClubAnnualPayrollBreakdown(career, tid).totalAnnualPayrollBillion;
+      payrollCost = round3(Math.max(3.2, annualTotal / 8.0));
+    }
+
+    const totalExp = round3(opAndCogsTotal + payrollCost);
+    const net = round3(totalRev - totalExp);
+
+    snap.ticketRevenueBillion = round2(snap.ticketRevenueBillion + roundedTicket);
+    snap.uniformRevenueBillion = round2(snap.uniformRevenueBillion + totalUniformRev);
+    snap.sponsorRevenueBillion = round2(snap.sponsorRevenueBillion + sponsorRev);
+    snap.operatingExpenseBillion = round2(snap.operatingExpenseBillion + opAndCogsTotal);
+    snap.payrollExpenseBillion = round2(snap.payrollExpenseBillion + payrollCost);
+    snap.seasonRevenueBillion = round2(snap.seasonRevenueBillion + totalRev);
+    snap.seasonExpenseBillion = round2(snap.seasonExpenseBillion + totalExp);
+    snap.seasonNetBillion = round2(snap.seasonRevenueBillion - snap.seasonExpenseBillion);
+    snap.cashBalanceBillion = round2(Math.max(-80, snap.cashBalanceBillion + net));
+    snap.lastUpdatedSeason = career.season;
+  }
+}
+
+/**
+ * 새 시즌 진입 시 10개 구단 시즌 누적 수익/지출 초기화 (보유 현금은 이월)
+ */
+export function resetClubFinancesForNewSeasonInPlace(
+  career: CareerSave,
+  nextSeasonNum: number
+): void {
+  ensureClubFinancesInPlace(career);
+  for (const tid of TEAM_IDS) {
+    if (tid === career.playerTeamId) {
+      career.clubFinances![tid] = buildUserClubMirrorSnapshot(career);
+      career.clubFinances![tid]!.lastUpdatedSeason = nextSeasonNum;
+      continue;
+    }
+    const snap = career.clubFinances![tid];
+    if (!snap) continue;
+    snap.seasonRevenueBillion = 0;
+    snap.seasonExpenseBillion = 0;
+    snap.seasonNetBillion = 0;
+    snap.ticketRevenueBillion = 0;
+    snap.uniformRevenueBillion = 0;
+    snap.sponsorRevenueBillion = 0;
+    snap.payrollExpenseBillion = 0;
+    snap.operatingExpenseBillion = 0;
+    snap.lastUpdatedSeason = nextSeasonNum;
+  }
+}
+
+function classifyClubFinancialHealth(
+  cashBillion: number,
+  seasonNetBillion: number,
+  cap: ClubSalaryCapSummary
+): { grade: ClubFinancialHealthGrade; summary: string } {
+  if (cashBillion < 50 || (cashBillion < 85 && seasonNetBillion <= -20)) {
+    return {
+      grade: '긴축',
+      summary:
+        cap.overCapBillion > 0
+          ? '현금 여력 부족 및 경쟁균형세 초과 부담 — 지출 축소 필요'
+          : '보유 현금 여력이 낮아 대형 FA·투자 집행에 제약이 큽니다.',
+    };
+  }
+  if (cashBillion < 120 || seasonNetBillion <= -15 || cap.overCapBillion >= 10) {
+    return {
+      grade: '주의',
+      summary:
+        cap.overCapBillion > 0
+          ? `샐러리캡 초과(+${cap.overCapBillion.toFixed(1)}억) 또는 시즌 적자 관리 필요`
+          : '시즌 운영 수지 관리와 보수 통제가 필요한 상태입니다.',
+    };
+  }
+  if (cashBillion >= 220 && seasonNetBillion >= 0 && cap.overCapBillion <= 0) {
+    return {
+      grade: '풍부',
+      summary: '현금 유동성과 샐러리캡 여유가 모두 넉넉해 공격적 전력 보강이 가능합니다.',
+    };
+  }
+  return {
+    grade: '안정',
+    summary:
+      cap.overCapBillion > 0
+        ? `현금은 안정적이나 샐러리캡(+${cap.overCapBillion.toFixed(1)}억) 모니터링 필요`
+        : '균형 잡힌 현금 흐름과 구단 운영 여력을 유지 중입니다.',
+  };
+}
+
+/**
+ * KBO 10개 구단 전체의 실시간 재정 현황 집계 (재정 화면 · 리그 비교용)
+ */
+export function computeAllClubsFinancialStatus(career: CareerSave): ClubFinancialStatusRow[] {
+  const standings = computeStandings(career.gamesLedger);
+  const standingMap = new Map(standings.map((r) => [r.teamId, r]));
+
+  const rows: ClubFinancialStatusRow[] = TEAM_IDS.map((tid) => {
+    const isPlayerTeam = tid === career.playerTeamId;
+    const snap = isPlayerTeam
+      ? buildUserClubMirrorSnapshot(career)
+      : career.clubFinances?.[tid] ?? {
+          teamId: tid,
+          cashBalanceBillion: TEAM_STARTING_CASH_BILLION[tid] ?? 150,
+          ownerBudgetCapBillion: OWNER_BUDGET_CAP_BY_TEAM[tid] ?? 135,
+          seasonRevenueBillion: 0,
+          seasonExpenseBillion: 0,
+          seasonNetBillion: 0,
+          ticketRevenueBillion: 0,
+          uniformRevenueBillion: 0,
+          sponsorRevenueBillion: 0,
+          payrollExpenseBillion: 0,
+          operatingExpenseBillion: 0,
+          lastUpdatedSeason: career.season,
+        };
+
+    const payroll = resolveClubAnnualPayrollBreakdown(career, tid);
+    const salaryCap = computeSalaryCapSummary(career, tid);
+    const standing = standingMap.get(tid);
+    const sponsorName = isPlayerTeam
+      ? career.finances.sponsor?.status === '만료'
+        ? `${career.finances.sponsor.name} (만료)`
+        : career.finances.sponsor?.name ?? '미체결'
+      : career.otherClubSponsors?.[tid] ?? resolveAiClubSponsorContract(career, tid).name;
+
+    const { grade, summary } = classifyClubFinancialHealth(
+      snap.cashBalanceBillion,
+      snap.seasonNetBillion,
+      salaryCap
+    );
+
+    return {
+      teamId: tid,
+      isPlayerTeam,
+      cashBalanceBillion: snap.cashBalanceBillion,
+      ownerBudgetCapBillion: snap.ownerBudgetCapBillion,
+      seasonRevenueBillion: snap.seasonRevenueBillion,
+      seasonExpenseBillion: snap.seasonExpenseBillion,
+      seasonNetBillion: snap.seasonNetBillion,
+      ticketRevenueBillion: snap.ticketRevenueBillion,
+      uniformRevenueBillion: snap.uniformRevenueBillion,
+      sponsorRevenueBillion: snap.sponsorRevenueBillion,
+      payrollExpenseBillion: snap.payrollExpenseBillion,
+      operatingExpenseBillion: snap.operatingExpenseBillion,
+      domesticPayrollBillion: payroll.domesticPayrollBillion,
+      foreignPayrollBillion: payroll.foreignPayrollBillion,
+      coachPayrollBillion: payroll.coachPayrollBillion,
+      totalAnnualPayrollBillion: payroll.totalAnnualPayrollBillion,
+      salaryCap,
+      sponsorName,
+      popularity: career.teams[tid]?.popularity ?? 70,
+      winPct: standing && standing.games > 0 ? standing.pct : null,
+      gamesPlayed: standing?.games ?? 0,
+      healthGrade: grade,
+      healthSummary: summary,
+    };
+  });
+
+  return rows.sort((a, b) => b.cashBalanceBillion - a.cashBalanceBillion);
+}

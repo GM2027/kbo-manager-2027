@@ -106,6 +106,7 @@ import {
   REAL_MILITARY_EXEMPT_PLAYERS,
 } from '../data/playerMetadata';
 import { optimizeBattingLineup } from './lineupOptimizer';
+import { ensureClubFinancesInPlace } from './clubFinancesEngine';
 import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { ALL_HITTER_LINEUP_POSITIONS, getPositionProficiency } from './positionEngine';
@@ -421,6 +422,7 @@ export function ensureFranchiseState(career: CareerSave): void {
     }
     career.otherClubSponsors = sponsorsMap;
   }
+  ensureClubFinancesInPlace(career);
 
   // Ensure all 10 clubs have all 5 coaching roles (감독/투수/타격/배터리/수비) + detailed subRatings
   const ensureCoachMetadata = (c: Coach) => {

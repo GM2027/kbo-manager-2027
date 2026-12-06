@@ -1,4 +1,5 @@
 import { syncAllAgesToDateInPlace } from './ageEngine';
+import { updateClubFinancesForSeriesInPlace } from './clubFinancesEngine';
 import { autoSettleUnpaidObligationsInPlace } from './salaryCapEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { DEFAULT_INVESTMENTS, TICKET_PRICE_CONFIG } from '../data/financesData';
@@ -3415,6 +3416,7 @@ function simulateRegularGames(
       autoSettleUnpaidObligationsInPlace(next, { dateIso: seriesDate });
     }
   }
+  updateClubFinancesForSeriesInPlace(next, allNewGames, seriesFraction, completedWholeSeries);
   if (seriesDate) {
     next.currentDate = seriesDate;
     syncAllAgesToDateInPlace(next, seriesDate);

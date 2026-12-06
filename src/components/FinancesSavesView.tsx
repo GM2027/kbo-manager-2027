@@ -29,6 +29,10 @@ import {
   formatKrwBillionKorean,
   getFinancialInvestmentRecommendations,
 } from '../engine/franchiseSystems';
+import {
+  ClubFinancialStatusRow,
+  computeAllClubsFinancialStatus,
+} from '../engine/clubFinancesEngine';
 import { computeSalaryCapSummary, repairFacility } from '../engine/deepFranchise';
 import {
   computeLeagueSalaryCapTable,
@@ -64,7 +68,7 @@ import {
   saveManualCareer,
   StorageUsageReport,
 } from '../storage/careerStorage';
-import { CareerSave, ClubInvestments, TicketPricePolicy } from '../types/kbo';
+import { CareerSave, ClubFinancialHealthGrade, ClubInvestments, TeamId, TicketPricePolicy } from '../types/kbo';
 import { AnimatedNumber } from './AnimatedNumber';
 import { SponsorLogo } from './SponsorLogo';
 import { TeamLogo } from './TeamLogo';
@@ -101,6 +105,8 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
   const [negFocus, setNegFocus] = useState<NonNullable<SponsorNegotiationOptions['focus']>>('균형');
   const [importText, setImportText] = useState('');
   const [capCenterTab, setCapCenterTab] = useState<'payroll' | 'league' | 'history'>('payroll');
+  const [leagueFinSort, setLeagueFinSort] = useState<'cash' | 'net' | 'payroll' | 'cap' | 'budget'>('cash');
+  const [expandedFinanceTeam, setExpandedFinanceTeam] = useState<TeamId | null>(null);
   const [newSlotName, setNewSlotName] = useState(
     `${KBO_TEAMS[career.playerTeamId].shortName} ${career.season}시즌 ${career.gamesPlayed}G 백업`
   );
@@ -946,6 +952,255 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* KBO 10개 구단 전체 재정 상태 현황 */}
+      {(() => {
+        const allClubRows = computeAllClubsFinancialStatus(career);
+        const sortedClubRows = [...allClubRows].sort((a, b) => {
+          switch (leagueFinSort) {
+            case 'net':
+              return b.seasonNetBillion - a.seasonNetBillion || b.cashBalanceBillion - a.cashBalanceBillion;
+            case 'payroll':
+              return b.totalAnnualPayrollBillion - a.totalAnnualPayrollBillion;
+            case 'cap':
+              return b.salaryCap.teamTop40PayrollBillion - a.salaryCap.teamTop40PayrollBillion;
+            case 'budget':
+              return b.ownerBudgetCapBillion - a.ownerBudgetCapBillion;
+            case 'cash':
+            default:
+              return b.cashBalanceBillion - a.cashBalanceBillion;
+          }
+        });
+        const avgCash =
+          allClubRows.reduce((s, r) => s + r.cashBalanceBillion, 0) / Math.max(1, allClubRows.length);
+        const avgPayroll =
+          allClubRows.reduce((s, r) => s + r.totalAnnualPayrollBillion, 0) / Math.max(1, allClubRows.length);
+        const healthyCount = allClubRows.filter((r) => r.healthGrade === '풍부' || r.healthGrade === '안정').length;
+        const tightCount = allClubRows.length - healthyCount;
+
+        const healthBadgeClass = (grade: ClubFinancialHealthGrade) => {
+          switch (grade) {
+            case '풍부':
+              return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
+            case '안정':
+              return 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30';
+            case '주의':
+              return 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30';
+            case '긴축':
+              return 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30';
+          }
+        };
+
+        return (
+          <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3.5 text-xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+              <div>
+                <div className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-orange-600" />
+                  <span>KBO 10개 구단 재정 상태 현황 ({career.season}시즌)</span>
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono-stats">
+                  리그 평균 보유현금 {avgCash.toFixed(1)}억 · 평균 총연봉 {avgPayroll.toFixed(1)}억 · 건전(풍부/안정) {healthyCount}구단 / 주의·긴축 {tightCount}구단 · 구단 클릭 시 수지 상세
+                </div>
+              </div>
+              <div className="flex flex-wrap rounded border border-slate-200 dark:border-slate-700 overflow-hidden self-start">
+                {(
+                  [
+                    { id: 'cash', label: '보유 현금' },
+                    { id: 'net', label: '시즌 순수지' },
+                    { id: 'payroll', label: '총 연봉' },
+                    { id: 'cap', label: '샐러리캡' },
+                    { id: 'budget', label: '예산 한도' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLeagueFinSort(opt.id)}
+                    className={`px-2 py-1 text-[11px] font-bold transition-colors ${
+                      leagueFinSort === opt.id
+                        ? 'bg-orange-600 text-white'
+                        : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500">
+                  <tr>
+                    <th className="py-2 px-3">구단</th>
+                    <th className="py-2 px-2 text-center">재정 상태</th>
+                    <th className="py-2 px-2 text-right">보유 현금</th>
+                    <th className="py-2 px-2 text-right">시즌 수익 / 지출</th>
+                    <th className="py-2 px-2 text-right">시즌 순수지</th>
+                    <th className="py-2 px-2 text-right">연간 총연봉</th>
+                    <th className="py-2 px-2 text-right">상위 40인 캡</th>
+                    <th className="py-2 px-3">예산 한도 · 스폰서</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {sortedClubRows.map((row: ClubFinancialStatusRow) => {
+                    const isExpanded = expandedFinanceTeam === row.teamId;
+                    const capHeadroom = row.salaryCap.capBillion - row.salaryCap.teamTop40PayrollBillion;
+                    return (
+                      <React.Fragment key={row.teamId}>
+                        <tr
+                          onClick={() =>
+                            setExpandedFinanceTeam((prev) => (prev === row.teamId ? null : row.teamId))
+                          }
+                          className={`cursor-pointer transition-colors ${
+                            row.isPlayerTeam
+                              ? 'bg-orange-500/8 hover:bg-orange-500/12 font-semibold'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                          }`}
+                        >
+                          <td className="py-2 px-3 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <TeamLogo teamId={row.teamId} size="xs" />
+                              <div>
+                                <div className="flex items-center gap-1.5 text-slate-900 dark:text-white font-bold">
+                                  <span>{KBO_TEAMS[row.teamId].shortName}</span>
+                                  {row.isPlayerTeam && (
+                                    <span className="px-1 py-px rounded text-[9px] font-extrabold bg-orange-600 text-white">
+                                      내 구단
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[10px] text-slate-400 font-mono-stats">
+                                  인기 {row.popularity}
+                                  {row.winPct !== null ? ` · 승률 ${row.winPct.toFixed(3).replace(/^0/, '')}` : ''}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-2 px-2 text-center whitespace-nowrap">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded border text-[10px] font-extrabold ${healthBadgeClass(
+                                row.healthGrade
+                              )}`}
+                            >
+                              {row.healthGrade}
+                            </span>
+                          </td>
+                          <td
+                            className={`py-2 px-2 text-right font-mono-stats font-extrabold whitespace-nowrap ${
+                              row.cashBalanceBillion < 50
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : row.cashBalanceBillion >= 200
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-slate-900 dark:text-white'
+                            }`}
+                          >
+                            {row.cashBalanceBillion.toFixed(1)}억
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono-stats text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            +{row.seasonRevenueBillion.toFixed(1)} / -{row.seasonExpenseBillion.toFixed(1)}억
+                          </td>
+                          <td
+                            className={`py-2 px-2 text-right font-mono-stats font-bold whitespace-nowrap ${
+                              row.seasonNetBillion > 0
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : row.seasonNetBillion < 0
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-slate-500'
+                            }`}
+                          >
+                            {row.seasonNetBillion > 0 ? '+' : ''}
+                            {row.seasonNetBillion.toFixed(1)}억
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono-stats font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                            {row.totalAnnualPayrollBillion.toFixed(1)}억
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono-stats whitespace-nowrap">
+                            <div className="font-bold text-slate-900 dark:text-white">
+                              {row.salaryCap.teamTop40PayrollBillion.toFixed(1)}억
+                            </div>
+                            <div
+                              className={`text-[10px] ${
+                                row.salaryCap.overCapBillion > 0
+                                  ? 'text-rose-600 dark:text-rose-400 font-bold'
+                                  : 'text-emerald-700 dark:text-emerald-400'
+                              }`}
+                            >
+                              {row.salaryCap.overCapBillion > 0
+                                ? `초과 +${row.salaryCap.overCapBillion.toFixed(1)}억`
+                                : `여유 ${capHeadroom.toFixed(1)}억`}
+                            </div>
+                          </td>
+                          <td className="py-2 px-3 whitespace-nowrap">
+                            <div className="font-mono-stats font-semibold text-slate-700 dark:text-slate-200">
+                              예산 {row.ownerBudgetCapBillion.toFixed(0)}억
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[150px]">
+                              {row.sponsorName}
+                            </div>
+                          </td>
+                        </tr>
+                        {isExpanded && (
+                          <tr className="bg-slate-50/90 dark:bg-slate-950/70">
+                            <td colSpan={8} className="px-4 py-3">
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px]">
+                                <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1">
+                                  <div className="font-bold text-slate-700 dark:text-slate-200">시즌 누적 수익 구성</div>
+                                  <div className="flex justify-between font-mono-stats">
+                                    <span className="text-slate-500">티켓 입장 수익</span>
+                                    <span className="font-semibold">+{row.ticketRevenueBillion.toFixed(1)}억</span>
+                                  </div>
+                                  <div className="flex justify-between font-mono-stats">
+                                    <span className="text-slate-500">유니폼 · 굿즈</span>
+                                    <span className="font-semibold">+{row.uniformRevenueBillion.toFixed(1)}억</span>
+                                  </div>
+                                  <div className="flex justify-between font-mono-stats">
+                                    <span className="text-slate-500">스폰서 후원금</span>
+                                    <span className="font-semibold">+{row.sponsorRevenueBillion.toFixed(1)}억</span>
+                                  </div>
+                                </div>
+                                <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1">
+                                  <div className="font-bold text-slate-700 dark:text-slate-200">연간 연봉 · 시즌 지출</div>
+                                  <div className="flex justify-between font-mono-stats">
+                                    <span className="text-slate-500">국내 선수 / 외인·아쿼</span>
+                                    <span className="font-semibold">
+                                      {row.domesticPayrollBillion.toFixed(1)}억 / {row.foreignPayrollBillion.toFixed(1)}억
+                                    </span>
+                                  </div>
+                                  <div className="flex justify-between font-mono-stats">
+                                    <span className="text-slate-500">코칭스태프 연간 보수</span>
+                                    <span className="font-semibold">{row.coachPayrollBillion.toFixed(1)}억</span>
+                                  </div>
+                                  <div className="flex justify-between font-mono-stats">
+                                    <span className="text-slate-500">누적 보수 / 운영·원가 지출</span>
+                                    <span className="font-semibold text-rose-600 dark:text-rose-400">
+                                      -{row.payrollExpenseBillion.toFixed(1)} / -{row.operatingExpenseBillion.toFixed(1)}억
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1">
+                                  <div className="font-bold text-slate-700 dark:text-slate-200">재정 건전성 진단</div>
+                                  <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                                    {row.healthSummary}
+                                  </div>
+                                  <div className="text-[10px] text-slate-400 font-mono-stats pt-0.5">
+                                    메인 스폰서: {row.sponsorName} · 예상 제재금 {row.salaryCap.totalProjectedPenaltyBillion.toFixed(2)}억
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* KBO Competitive Balance Tax (Salary Cap & Floor) Complete Management Center */}
       {(() => {

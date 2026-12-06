@@ -1418,6 +1418,13 @@ export function settleSeasonCompetitiveBalance(
               : `하한(${formatManwonKorean(summary.floorManwon ?? 0)}) 미달 ${formatBillionExactKorean(summary.underFloorBillion)} · ${nextUnderFloorStreak}년 연속(${floorPenaltyRatePct}%)`,
         });
       }
+    } else if (totalPenaltyBillion > 0 && career.clubFinances?.[tid]) {
+      const roundedPenalty = Number(totalPenaltyBillion.toFixed(2));
+      const aiFin = career.clubFinances[tid]!;
+      aiFin.cashBalanceBillion = Number(Math.max(-80, aiFin.cashBalanceBillion - roundedPenalty).toFixed(2));
+      aiFin.seasonExpenseBillion = Number((aiFin.seasonExpenseBillion + roundedPenalty).toFixed(2));
+      aiFin.seasonNetBillion = Number((aiFin.seasonRevenueBillion - aiFin.seasonExpenseBillion).toFixed(2));
+      deductedFromCash = true;
     }
 
     const record: ClubSalaryCapSeasonRecord = {

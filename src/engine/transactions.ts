@@ -58,6 +58,7 @@ import {
   sanitizeCareerPitcherStats,
 } from '../data/playerMetadata';
 import { getKboMinSalaryBillion, sanitizeCareerOvrPotInPlace } from '../data/v18Importer';
+import { resetClubFinancesForNewSeasonInPlace } from './clubFinancesEngine';
 import {
   detachDepartedPlayerFromClubInPlace,
   hasNonEmptySeasonStats,
@@ -7459,6 +7460,7 @@ export function advanceToNextSeason(
   next.finances.postingRevenueBillion = 0;
   next.finances.seasonRevenueBillion = 0;
   next.finances.seasonExpenseBillion = 0;
+  resetClubFinancesForNewSeasonInPlace(next, nextSeasonNum);
   autoSettleUnpaidObligationsInPlace(next, { dateIso: `${nextSeasonNum}-03-01` });
 
   // 2027+ 개정 최저연봉 3,300만 원(0.33억) 바닥 보정 및 전역 OVR <= POT 불변식 보장

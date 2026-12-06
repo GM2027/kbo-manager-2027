@@ -1742,6 +1742,23 @@ export interface ClubInvestments {
   medicalLevel: number; // 1..5
 }
 
+export type ClubFinancialHealthGrade = '풍부' | '안정' | '주의' | '긴축';
+
+export interface ClubFinancialSnapshot {
+  teamId: TeamId;
+  cashBalanceBillion: number;
+  ownerBudgetCapBillion: number;
+  seasonRevenueBillion: number;
+  seasonExpenseBillion: number;
+  seasonNetBillion: number;
+  ticketRevenueBillion: number;
+  uniformRevenueBillion: number;
+  sponsorRevenueBillion: number;
+  payrollExpenseBillion: number;
+  operatingExpenseBillion: number;
+  lastUpdatedSeason: number;
+}
+
 export interface SeriesFinancialSummary {
   ticketBillion: number;
   uniformBillion: number;
@@ -2965,6 +2982,8 @@ export interface CareerSave {
   overseasTrainings?: OverseasTrainingRecord[];
   managerFirings?: ManagerFiringRecord[];
   otherClubSponsors?: Partial<Record<TeamId, string>>;
+  /** KBO 10개 구단별 실시간 재정 상태 스냅샷 (보유 현금 · 시즌 수익/지출/순수지 · 예산 한도) */
+  clubFinances?: Partial<Record<TeamId, ClubFinancialSnapshot>>;
   firedManagerTeamsThisSeason?: TeamId[];
   seasonHistory?: SeasonHistorySummary[];
   newsAttendanceBoostPct?: number;
