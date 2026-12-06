@@ -2529,9 +2529,18 @@ export function getPlayerContractExpiryAlert(
     };
   }
 
+  const bonusDays = p.nationalTeamBonusDays ?? 0;
+  const regDays = Math.max(p.registrationDays ?? 0, (p.serviceYears ?? 0) * 145 + bonusDays);
+  const creditedSeasons = Math.floor(regDays / 145);
+  const requiredSeasons = p.rookieInfo?.originType === '대학' ? 7 : 8;
+  const willQualifyAfterThisSeason =
+    career.phase !== 'OFFSEASON' &&
+    p.rosterTier === '1군' &&
+    creditedSeasons + 1 >= requiredSeasons;
   const isFaQualified =
     p.contract.isFAEligible === true ||
-    (p.serviceYears ?? 0) >= 8 ||
+    creditedSeasons >= requiredSeasons ||
+    willQualifyAfterThisSeason ||
     (p.contract.faGrade !== undefined && p.contract.faGrade !== null);
 
   if (isFaQualified) {

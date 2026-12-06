@@ -275,36 +275,56 @@ export function getPlayerFaCountdownInfo(
 
   const isRolledOverOffseason =
     career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
-  const contractStart = player.contract.startSeason ?? career.season;
-  const contractEnd = Math.max(
+  const isPreRolloverOffseason = career.phase === 'OFFSEASON' && !isRolledOverOffseason;
+  const contractYears = Math.max(1, player.contract.years ?? 1);
+  const yearsRem = Math.max(0, player.contract.yearsRemaining ?? (player.contract.status === '만료' ? 0 : 1));
+  const explicitEndSeason = Math.max(
     player.contract.endSeason ?? 0,
-    contractStart + Math.max(0, (player.contract.years ?? 1) - 1)
+    typeof player.contract.startSeason === 'number' && player.contract.startSeason > 0
+      ? player.contract.startSeason + contractYears - 1
+      : 0,
+    typeof player.signedAsFaSeason === 'number' && player.signedAsFaSeason > 0
+      ? player.signedAsFaSeason + contractYears - 1
+      : 0
   );
-  const hasActiveContractLock =
-    player.contract.status === '확정' &&
-    (isRolledOverOffseason ? contractEnd >= career.season : contractEnd > career.season);
-  const contractSeasonsLeft = hasActiveContractLock
-    ? Math.max(
-        1,
-        contractEnd - career.season + (career.phase === 'OFFSEASON' && !isRolledOverOffseason ? 0 : 1)
-      )
-    : Math.max(0, player.contract.yearsRemaining ?? 0);
+  // 구 세이브/임포트 데이터에서 endSeason·startSeason이 비어 있는 다년계약(예: 잔여 3~6년 FA 다년)은
+  // 전체 계약기간(years)이 아닌 잔여 연수(yearsRemaining) 기준으로 종료 시즌을 정확히 역산합니다.
+  const contractEnd =
+    explicitEndSeason > 0
+      ? explicitEndSeason
+      : player.contract.status === '만료' || yearsRem <= 0
+      ? isPreRolloverOffseason
+        ? career.season
+        : career.season - 1
+      : isPreRolloverOffseason
+      ? career.season + yearsRem
+      : career.season + Math.max(0, yearsRem - 1);
 
-  // FA 자격 도달 연차와 현재 확정 계약 만료 시점 중 더 늦은 시점이 실제 FA 시점
-  const seasonsUntilFa = Math.max(qualSeasonsLeft, hasActiveContractLock ? contractSeasonsLeft : 0);
+  const isContractExpired =
+    player.contract.status === '만료' ||
+    (isRolledOverOffseason
+      ? contractEnd < career.season
+      : isPreRolloverOffseason
+      ? contractEnd <= career.season
+      : yearsRem <= 0 && contractEnd < career.season);
+
+  const contractSeasonsLeft = isContractExpired
+    ? 0
+    : isPreRolloverOffseason
+    ? Math.max(0, contractEnd - career.season)
+    : Math.max(1, contractEnd - career.season + 1);
+
+  const hasActiveContractLock =
+    !isContractExpired &&
+    (isRolledOverOffseason
+      ? contractEnd >= career.season && (contractYears >= 2 || yearsRem >= 2 || contractEnd > career.season)
+      : contractEnd > career.season);
+
+  // FA 자격 도달 연차와 현재 계약 만료 시점 중 더 늦은 시점이 실제 FA 시점
+  // (정규시즌 기준: 7년차 신규 FA 예정자 qualSeasonsLeft=1 와 FA 다년 마지막 해 contractSeasonsLeft=1 이 모두 1로 통일!)
+  const seasonsUntilFa = Math.max(qualSeasonsLeft, contractSeasonsLeft);
 
   if (seasonsUntilFa === 0) {
-    if (career.phase !== 'OFFSEASON' && (player.contract.yearsRemaining ?? 0) >= 1) {
-      return {
-        seasonsUntilFa: 1,
-        creditedSeasons,
-        requiredSeasons,
-        label: '올 시즌 후 FA',
-        shortLabel: 'FA D-1',
-        tone: 'urgent',
-        title: `FA 자격 충족(${creditedSeasons}/${requiredSeasons}시즌) · ${career.season}시즌 종료 후 FA 예정`,
-      };
-    }
     return {
       seasonsUntilFa: 0,
       creditedSeasons,
@@ -317,16 +337,27 @@ export function getPlayerFaCountdownInfo(
   }
 
   if (seasonsUntilFa === 1) {
+    const targetFaSeason = isPreRolloverOffseason ? career.season + 1 : career.season;
+    const isNewFaCandidate = qualSeasonsLeft === 1;
+    const isInSeason = career.phase !== 'OFFSEASON';
+    const baseLabel = isInSeason ? '올 시즌 후 FA' : `${targetFaSeason}시즌 후 FA`;
     return {
       seasonsUntilFa: 1,
       creditedSeasons,
       requiredSeasons,
-      label: hasActiveContractLock ? `FA까지 1년 (~${contractEnd})` : 'FA까지 1년',
-      shortLabel: 'FA D-1년',
+      label: baseLabel,
+      shortLabel: isInSeason ? '올시즌후 FA' : 'FA D-1년',
       tone: 'urgent',
-      title: `현재 1군 등록 ${creditedSeasons}/${requiredSeasons}시즌 · 1시즌 후 FA 예정`,
+      title: isNewFaCandidate
+        ? `현재 1군 등록 ${creditedSeasons}/${requiredSeasons}시즌${
+            bonusDays > 0 ? ` (국대 포상 +${bonusDays}일 포함)` : ''
+          } · ${targetFaSeason}시즌 1군 등록 충족 시 종료 후 신규 FA 취득 예정`
+        : `FA 자격 충족(${creditedSeasons}/${requiredSeasons}시즌) · ${targetFaSeason}시즌 종료 후 FA 예정`,
     };
   }
+
+  const expectedFaAfterSeason =
+    (isPreRolloverOffseason ? career.season : career.season - 1) + seasonsUntilFa;
 
   return {
     seasonsUntilFa,
@@ -343,7 +374,7 @@ export function getPlayerFaCountdownInfo(
     } · ${
       hasActiveContractLock && contractSeasonsLeft >= qualSeasonsLeft
         ? `${contractEnd}시즌 계약 종료 후 FA 예정`
-        : `${seasonsUntilFa}시즌 뒤 FA 취득 예상`
+        : `${expectedFaAfterSeason}시즌 종료 후 FA 취득 예상 (${seasonsUntilFa}시즌 남음)`
     }`,
   };
 }

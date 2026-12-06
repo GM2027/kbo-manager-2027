@@ -47,6 +47,7 @@ import {
   TEAM_IDS,
 } from '../../data/kboTeams';
 import { getMlbClubMeta, MLB_TEAM_META } from '../../components/MlbTeamLogo';
+import { getPlayerFaCountdownInfo } from '../../components/PlayerStatusCompact';
 import { COACH_ROLES, ensureBenchCoachesInPlace } from '../../data/coachesData';
 import {
   appointBenchCoachAsActingManagerForUser,
@@ -8609,6 +8610,41 @@ function runAllTests() {
       !(dispatched.complaints ?? []).some((c) => !c.resolved && c.playerId === target.id && c.reason === '출장기회'),
       'Weekly dissatisfaction evaluation must never reopen bench complaints for overseas trainees'
     );
+  }
+
+  // =========================================================================
+  // 97. Unified FA Countdown Labels for Multi-Year FA Contracts & New FA Candidates
+  // =========================================================================
+  {
+    // (a) Preserved Hanwha 2026 save: multi-year FA players with status='미확인' & missing endSeason must show remaining years, NOT '올 시즌 후 FA'
+    const hanwha97 = structuredClone(master);
+    hanwha97.phase = 'REGULAR_SEASON';
+    const kang = Object.values(hanwha97.players).find((p) => p.name === '강백호')!;
+    const eom = Object.values(hanwha97.players).find((p) => p.name === '엄상백')!;
+    const ryu = Object.values(hanwha97.players).find((p) => p.name === '류현진')!;
+    const roh = Object.values(hanwha97.players).find((p) => p.name === '노시환')!;
+    const choi = Object.values(hanwha97.players).find((p) => p.name === '최재훈')!;
+
+    assert.equal(getPlayerFaCountdownInfo(hanwha97, kang)?.label, 'FA까지 4년 (~2029)', 'Multi-year FA (rem 4) must not show 올 시즌 후 FA');
+    assert.equal(getPlayerFaCountdownInfo(hanwha97, eom)?.label, 'FA까지 3년 (~2028)', 'Multi-year FA (rem 3) must not show 올 시즌 후 FA');
+    assert.equal(getPlayerFaCountdownInfo(hanwha97, ryu)?.label, 'FA까지 6년 (~2031)', 'Missing endSeason must derive from yearsRemaining (6), not total years (8)');
+    assert.equal(getPlayerFaCountdownInfo(hanwha97, choi)?.label, '올 시즌 후 FA', 'Final-year FA multi-year contract must show 올 시즌 후 FA');
+    assert.equal(getPlayerFaCountdownInfo(hanwha97, roh)?.label, '올 시즌 후 FA', '7th-year new FA candidate finishing 8th season must unify to 올 시즌 후 FA');
+
+    // (b) New 2027 LG career: final-year FA multi-year (김진성) & 7th-year new FA (구본혁) both show '올 시즌 후 FA';
+    // 2-year multi-year (임찬규) & 6th-year new FA (유영찬) both show 'FA까지 2년'
+    const lg97 = createNewCareer({ teamId: 'LG', gmName: 'FA표기검증', seed: 97001 });
+    lg97.phase = 'REGULAR_SEASON';
+    const kimJs = Object.values(lg97.players).find((p) => p.name === '김진성')!;
+    const kooBh = Object.values(lg97.players).find((p) => p.name === '구본혁')!;
+    const limCg = Object.values(lg97.players).find((p) => p.name === '임찬규')!;
+    const yooYc = Object.values(lg97.players).find((p) => p.name === '유영찬')!;
+    assert.equal(getPlayerFaCountdownInfo(lg97, kimJs)?.label, '올 시즌 후 FA');
+    assert.equal(getPlayerFaCountdownInfo(lg97, kooBh)?.label, '올 시즌 후 FA');
+    assert.equal(getPlayerFaCountdownInfo(lg97, limCg)?.seasonsUntilFa, 2);
+    assert.equal(getPlayerFaCountdownInfo(lg97, yooYc)?.seasonsUntilFa, 2);
+    assert.equal(getPlayerFaCountdownInfo(lg97, limCg)?.label, 'FA까지 2년 (~2028)');
+    assert.equal(getPlayerFaCountdownInfo(lg97, yooYc)?.label, 'FA까지 2년');
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
