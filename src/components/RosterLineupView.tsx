@@ -256,11 +256,20 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
     const departed: Player[] = [];
     for (const p of Object.values(career.players)) {
       if (p.rosterTier === 'FA') {
-        if ((p.formerTeamId ?? p.teamId) === teamId) departed.push(p);
+        if (
+          p.category === '국내' &&
+          !p.releasedAfter2026 &&
+          !p.releaseNote &&
+          Boolean(p.contract.isFAEligible || p.faApproved2027Grade) &&
+          (p.formerTeamId ?? p.teamId) === teamId
+        ) {
+          departed.push(p);
+        }
       } else if (
         p.teamId === teamId &&
         p.rosterTier !== '은퇴' &&
-        p.rosterTier !== '해외이적'
+        p.rosterTier !== '해외이적' &&
+        p.rosterTier !== '제외후보'
       ) {
         mine.push(p);
       }

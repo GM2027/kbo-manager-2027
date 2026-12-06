@@ -431,15 +431,17 @@ export function processCoachDevelopmentalDecisionsInPlace(
         .sort((a, b) => a.ability + a.potential * 0.5 - (b.ability + b.potential * 0.5))[0];
 
       if (stagnantDev) {
-        stagnantDev.rosterTier = 'FA';
+        stagnantDev.rosterTier = stagnantDev.category === '국내' ? 'FA' : '제외후보';
         stagnantDev.formerTeamId = tid;
         stagnantDev.gameDayActive = false;
         stagnantDev.uniformNumber = undefined;
+        stagnantDev.releaseNote = `${next.season} 코칭스태프 판단 육성선수 자동 방출`;
         stagnantDev.contract = {
           ...stagnantDev.contract,
           status: '만료',
           annualSalary: 0,
           yearsRemaining: 0,
+          isFAEligible: false,
           note: `${next.season} 코칭스태프 판단 육성선수 자동 방출(위약금 없음)`,
         };
         released.push({

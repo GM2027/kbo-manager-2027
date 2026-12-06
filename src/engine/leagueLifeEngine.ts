@@ -1311,11 +1311,14 @@ export function executeMarkedOffseasonReleases(
 
   for (const p of markedPlayers) {
     p.formerTeamId = p.teamId;
-    p.rosterTier = 'FA';
+    p.rosterTier = p.category === '국내' ? 'FA' : '제외후보';
     p.gameDayActive = false;
     p.markedForOffseasonRelease = false;
-    p.contract.status = 'FA';
+    p.releaseDate = today;
+    p.releaseNote = '시즌 종료 정리 예정 명단 일괄 방출 (자유계약)';
+    p.contract.status = p.category === '국내' ? 'FA' : '만료';
     p.contract.yearsRemaining = 0;
+    p.contract.isFAEligible = false;
     if (team) {
       team.lineupOrder = team.lineupOrder.filter((id) => id !== p.id);
       team.rotationOrder = team.rotationOrder.filter((id) => id !== p.id);

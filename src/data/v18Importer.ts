@@ -1058,16 +1058,17 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
           prePatchChangedIds.add(p.id);
           p.rosterTier = '은퇴';
           p.gameDayActive = false;
-        } else if (src.released_after_2026 && p.rosterTier !== 'FA' && p.rosterTier !== '은퇴') {
+        } else if (src.released_after_2026 && p.rosterTier !== 'FA' && p.rosterTier !== '은퇴' && p.rosterTier !== '제외후보') {
           prePatchChangedIds.add(p.id);
           p.formerTeamId = verifiedTeamId;
-          p.rosterTier = 'FA';
+          p.rosterTier = p.category === '국내' ? 'FA' : '제외후보';
           p.gameDayActive = false;
           p.releasedAfter2026 = true;
           p.releaseDate = src.release_date;
           p.releaseNote = src.release_note;
           p.contract.status = '만료';
           p.contract.yearsRemaining = 0;
+          p.contract.isFAEligible = false;
           p.contract.note = src.release_note ?? '2026시즌 종료 후 재계약 불가 (방출 · 자유계약)';
         } else if (src.fa_signed_2027 && p.rosterTier === 'FA') {
           const fs = src.fa_signed_2027;
@@ -2065,7 +2066,8 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
           p.category === '외국인' &&
           p.rosterTier !== 'FA' &&
           p.rosterTier !== '은퇴' &&
-          p.rosterTier !== '해외이적'
+          p.rosterTier !== '해외이적' &&
+          p.rosterTier !== '제외후보'
       );
       const brooks = career.players['v15-0614'];
       if (
@@ -2074,14 +2076,18 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         brooks.teamId === '키움' &&
         brooks.rosterTier !== 'FA' &&
         brooks.rosterTier !== '은퇴' &&
-        brooks.rosterTier !== '해외이적'
+        brooks.rosterTier !== '해외이적' &&
+        brooks.rosterTier !== '제외후보'
       ) {
-        brooks.rosterTier = 'FA';
+        brooks.rosterTier = '제외후보';
         brooks.gameDayActive = false;
         brooks.formerTeamId = '키움';
         brooks.releasedAfter2026 = true;
         brooks.releaseDate = '2026-11-30';
         brooks.releaseNote = '2026시즌 종료 후 재계약 불가 (키움 외국인 3인 정원 확정)';
+        brooks.contract.status = '만료';
+        brooks.contract.yearsRemaining = 0;
+        brooks.contract.isFAEligible = false;
         const wt = career.teams['키움'];
         if (wt) {
           wt.lineupOrder = wt.lineupOrder.filter((id) => id !== brooks.id);
@@ -2922,7 +2928,9 @@ export function buildAll10TeamsFromV18Dataset(): {
     const initialRosterTier: Player['rosterTier'] = isRetired2026
       ? '은퇴'
       : isReleased2026
-        ? 'FA'
+        ? category === '국내'
+          ? 'FA'
+          : '제외후보'
         : isServingMilitary
           ? '대기'
           : raw.fa_approved_2027
@@ -3138,6 +3146,7 @@ export function buildAll10TeamsFromV18Dataset(): {
         p.rosterTier !== 'FA' &&
         p.rosterTier !== '은퇴' &&
         p.rosterTier !== '해외이적' &&
+        p.rosterTier !== '제외후보' &&
         !isMilitaryServing(p.militaryStatus)
     );
 

@@ -8696,6 +8696,49 @@ function runAllTests() {
     );
   }
 
+  // =========================================================================
+  // 99. Departed FA List Excludes Released Players & Foreigners (Kiwoom Brooks)
+  // =========================================================================
+  {
+    // (a) Kiwoom 2027 career: Brooks (foreign) must be '제외후보', NOT 'FA', and Kiwoom departed FA list must exclude released players & Brooks
+    const kw99 = createNewCareer({ teamId: '키움', gmName: '키움검증', seed: 99001 });
+    const brooks99 = kw99.players['v15-0614'];
+    assert.ok(brooks99, 'Expected Kiwoom v15-0614 Brooks record to exist in master DB');
+    assert.equal(brooks99.rosterTier, '제외후보', 'Released foreign player Brooks must be 제외후보, never FA');
+    const kwDeparted = getMyDepartedFaPlayers(kw99);
+    assert.equal(
+      kwDeparted.length,
+      0,
+      `Kiwoom must have 0 departed FA players (got: ${kwDeparted.map((x) => x.player.name).join(', ')})`
+    );
+
+    // (b) LG 2027 career: departed FA list must only contain true FA-qualified players (박동원, 홍창기), excluding released non-FA players
+    const lg99 = createNewCareer({ teamId: 'LG', gmName: 'LG검증', seed: 99002 });
+    const lgDeparted = getMyDepartedFaPlayers(lg99);
+    assert.ok(lgDeparted.length >= 1, 'LG must still show genuine departed FA players');
+    for (const item of lgDeparted) {
+      assert.equal(item.player.category, '국내', `Departed FA ${item.player.name} must be domestic`);
+      assert.ok(!item.player.releasedAfter2026, `Released player ${item.player.name} must not appear in departed FA list`);
+      assert.ok(!item.player.releaseNote, `Player ${item.player.name} with releaseNote must not appear in departed FA list`);
+    }
+
+    // (c) Developmental player release must NEVER enter getMyDepartedFaPlayers
+    const devTarget99 = Object.values(lg99.players).find(
+      (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '육성'
+    )!;
+    const afterDevRel99 = releaseDevelopmentalPlayer(lg99, devTarget99.id).nextCareer;
+    assert.ok(
+      !getMyDepartedFaPlayers(afterDevRel99).some((x) => x.player.id === devTarget99.id),
+      'Released developmental player must never appear in FA 자격 취득 · 구단 자동 이탈 선수'
+    );
+
+    // (d) Legacy save sanitizer: foreign player stuck in 'FA' (like legacy Kiwoom Brooks) must be auto-cleaned to '제외후보'
+    brooks99.rosterTier = 'FA';
+    ensureFranchiseState(kw99);
+    assert.equal(kw99.players['v15-0614'].rosterTier, '제외후보', 'ensureFranchiseState must clean legacy foreign FA back to 제외후보');
+    assert.equal(getMyDepartedFaPlayers(kw99).length, 0);
+  }
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 

@@ -395,6 +395,20 @@ export function ensureFranchiseState(career: CareerSave): void {
     reconcileNationalTeamMilitaryExemptionsInPlace(career);
   }
 
+  // 기존 세이브 보정: 외국인·아시아쿼터 선수(예: 키움 재계약 불가 브룩스)가 국내 FA 명단('FA')에 남아 있는 오류를 '제외후보'로 일괄 정리
+  for (const p of Object.values(career.players)) {
+    if (p.category !== '국내' && p.rosterTier === 'FA') {
+      p.rosterTier = '제외후보';
+      p.gameDayActive = false;
+      p.contract.status = '만료';
+      p.contract.yearsRemaining = 0;
+      p.contract.isFAEligible = false;
+      if (career.faCompetition?.negotiations?.[p.id]) {
+        delete career.faCompetition.negotiations[p.id];
+      }
+    }
+  }
+
   if (!career.otherClubSponsors) {
     const sponsorsMap: Partial<Record<TeamId, string>> = {};
     for (const tid of TEAM_IDS) {

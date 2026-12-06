@@ -428,15 +428,22 @@ export function moveUnclaimedWaiverToFreeAgentInPlace(
   ensureWaiverStateInPlace(career);
 
   const playerSnap = structuredClone(item.player);
-  playerSnap.rosterTier = 'FA';
+  playerSnap.rosterTier = playerSnap.category === '국내' ? 'FA' : '제외후보';
   playerSnap.gameDayActive = false;
-  playerSnap.contract.status = 'FA';
+  playerSnap.releaseDate = resolveDateIso;
+  playerSnap.releaseNote = '웨이버 미클레임 방출 (자유계약)';
+  playerSnap.contract.status = playerSnap.category === '국내' ? 'FA' : '만료';
   playerSnap.contract.yearsRemaining = 0;
+  playerSnap.contract.isFAEligible = false;
 
   // Keep player record updated in master table if present
   if (career.players[item.player.id]) {
-    career.players[item.player.id].rosterTier = 'FA';
-    career.players[item.player.id].gameDayActive = false;
+    const masterP = career.players[item.player.id];
+    masterP.rosterTier = masterP.category === '국내' ? 'FA' : '제외후보';
+    masterP.gameDayActive = false;
+    masterP.releaseDate = resolveDateIso;
+    masterP.releaseNote = '웨이버 미클레임 방출 (자유계약)';
+    masterP.contract.isFAEligible = false;
   }
 
   const faItem: UnclaimedFreeAgentItem = {

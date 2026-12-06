@@ -691,7 +691,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
             p.teamId === career.playerTeamId &&
             p.rosterTier !== 'FA' &&
             p.rosterTier !== '은퇴' &&
-            p.rosterTier !== '해외이적'
+            p.rosterTier !== '해외이적' &&
+            p.rosterTier !== '제외후보'
         )
         .sort((a, b) => b.ability - a.ability),
     [career.players, career.playerTeamId]
@@ -740,7 +741,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
             p.category === '국내' &&
             p.rosterTier !== 'FA' &&
             p.rosterTier !== '은퇴' &&
-            p.rosterTier !== '해외이적'
+            p.rosterTier !== '해외이적' &&
+            p.rosterTier !== '제외후보'
         )
         .sort((a, b) => b.ability - a.ability),
     [career.players, targetTeam]

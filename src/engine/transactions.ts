@@ -3738,15 +3738,18 @@ export function releaseDevelopmentalPlayer(
   const teamId = next.playerTeamId;
   const isoDate = getCurrentCareerDate(next).isoDate;
 
-  p.rosterTier = 'FA';
+  p.rosterTier = p.category === '국내' ? 'FA' : '제외후보';
   p.formerTeamId = teamId;
   p.gameDayActive = false;
   p.uniformNumber = undefined;
+  p.releaseDate = isoDate;
+  p.releaseNote = `${isoDate} 단장 결정 육성선수 자유 방출`;
   p.contract = {
     ...p.contract,
     status: '만료',
     annualSalary: 0,
     yearsRemaining: 0,
+    isFAEligible: false,
     note: `${isoDate} 단장 결정 육성선수 자유 방출`,
   };
   const t = next.teams[teamId];
@@ -7814,7 +7817,8 @@ function isPlayerClosedInFaMarket(career: CareerSave, p: Player, faCycleSeason: 
 }
 
 /**
- * 우리 구단 소속이었다가 FA 자격 취득으로 자동 이탈해 FA 시장에 나와 있는 선수 목록 (원소속 재계약 대상 · 보상 없음)
+ * 우리 구단 소속이었다가 공식 FA 자격을 취득해 자동 이탈한 국내 선수 목록 (원소속 재계약 대상 · 보상 없음)
+ * - 이미 구단에서 방출/재계약 불가로 떠난 선수(releasedAfter2026 · releaseNote)와 외국인/아시아쿼터(예: 키움 브룩스)는 엄격 제외
  */
 export function getMyDepartedFaPlayers(career: CareerSave): ExternalFaListing[] {
   const faCycleSeason = getFaMarketCycleSeason(career);
@@ -7826,7 +7830,11 @@ export function getMyDepartedFaPlayers(career: CareerSave): ExternalFaListing[] 
   return Object.values(career.players)
     .filter(
       (p) =>
+        p.category === '국내' &&
         p.rosterTier === 'FA' &&
+        !p.releasedAfter2026 &&
+        !p.releaseNote &&
+        Boolean(p.contract.isFAEligible || p.faApproved2027Grade) &&
         !postedDoneIds.has(p.id) &&
         (p.formerTeamId ?? p.teamId) === career.playerTeamId &&
         !isPlayerClosedInFaMarket(career, p, faCycleSeason)
