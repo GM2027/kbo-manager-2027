@@ -20,7 +20,7 @@ import {
 } from './batterUsageEngine';
 import { buildPitchRepertoire, getFacilityEffectivenessMult, updateMedicalRehabProgress } from './deepFranchise';
 import { canPlayerAppearInFirstTeam } from './developmentalEngine';
-import { isPlayerOnNationalTeamDuty } from './franchiseSystems';
+import { getActiveKboRuleModifiers, isPlayerOnNationalTeamDuty } from './franchiseSystems';
 import { isMilitaryServing } from './militaryEngine';
 import {
   getEffectiveHitterPrimaryPosition,
@@ -362,6 +362,26 @@ function projectPreGameSnapshot(
         t.rotationOrder = t.rotationOrder.filter((id) => id !== injP.id);
         t.bullpenOrder = t.bullpenOrder.filter((id) => id !== injP.id);
 
+        const asiaCap = getActiveKboRuleModifiers(snap).asiaQuotaLimit;
+        const canPromoteByForeignCap = (c: Player): boolean => {
+          if (c.category === '국내') return true;
+          const firstForeigns = teamPlayers.filter(
+            (x) => x.rosterTier === '1군' && x.category === '외국인'
+          );
+          if (c.category === '외국인') {
+            if (firstForeigns.length >= 3) return false;
+            const sameRoleCount = firstForeigns.filter((x) => x.role === c.role).length;
+            return sameRoleCount < (c.role === '투수' ? 2 : 1);
+          }
+          if (c.category === '아시아쿼터') {
+            const firstAsia = teamPlayers.filter(
+              (x) => x.rosterTier === '1군' && x.category === '아시아쿼터'
+            ).length;
+            return firstAsia < asiaCap;
+          }
+          return true;
+        };
+
         const replacement = teamPlayers
           .filter(
             (c) =>
@@ -370,7 +390,8 @@ function projectPreGameSnapshot(
               !c.injury &&
               !isMilitaryServing(c.militaryStatus) &&
               !c.overseasTrainingLocation &&
-              !isPlayerOnNationalTeamDuty(c, snap.gamesPlayed)
+              !isPlayerOnNationalTeamDuty(c, snap.gamesPlayed) &&
+              canPromoteByForeignCap(c)
           )
           .sort((a, b) => b.ability - a.ability)[0];
         if (replacement) {
@@ -476,9 +497,15 @@ function buildUserDeterministicLineup(
   });
 
   const ownStarterInLineup = Boolean(ownStarter && starters.some((s) => s.player.id === ownStarter.id));
+  const twoWayDhLocked =
+    ownStarterInLineup && ownStarter
+      ? ownStarter.id
+      : starters.find(
+          (s) => s.position === 'DH' && isTwoWayAutoDual(s.player) && s.rotationReason?.includes('투타 겸업')
+        )?.player.id;
   reconcileGameStarterPositionsInPlace(
     starters,
-    ownStarterInLineup && ownStarter ? { lockedPlayerId: ownStarter.id, lockedPosition: 'DH' } : undefined
+    twoWayDhLocked ? { lockedPlayerId: twoWayDhLocked, lockedPosition: 'DH' } : undefined
   );
   starters.forEach((s, idx) => {
     s.battingOrder = idx + 1;
@@ -628,7 +655,8 @@ function buildBullpenStatusList(
   starterId: string,
   date: string,
   round: number,
-  isPostseason: boolean
+  isPostseason: boolean,
+  fogOfWarScouting = false
 ): OpponentBullpenStatusRow[] {
   const tState = snap.teams[teamId];
   const isOnNtDuty = (p: Player) => !isPostseason && isPlayerOnNationalTeamDuty(p, snap.gamesPlayed);
@@ -699,7 +727,14 @@ function buildBullpenStatusList(
         availabilityReason,
       };
     })
-    .sort((a, b) => roleOrder[a.role] - roleOrder[b.role] || b.ability - a.ability);
+    .sort((a, b) => {
+      const roleDiff = roleOrder[a.role] - roleOrder[b.role];
+      if (roleDiff !== 0) return roleDiff;
+      const useFog = fogOfWarScouting && teamId !== snap.playerTeamId;
+      const aOvr = useFog ? getScoutedSortValues(snap, a.player, true).ovr : a.ability;
+      const bOvr = useFog ? getScoutedSortValues(snap, b.player, true).ovr : b.ability;
+      return bOvr - aOvr;
+    });
 
   return relievers;
 }
@@ -900,7 +935,7 @@ function buildOpponentSpotlights(
 
   const hotPlayers: OpponentSpotlightPlayer[] = scoredTrend
     .filter((x) => x.player.form >= 1 || x.perfScore >= 2.2)
-    .sort((a, b) => b.perfScore - a.perfScore || b.player.ability - a.player.ability)
+    .sort((a, b) => b.perfScore - a.perfScore || rankOppOvr(b.player) - rankOppOvr(a.player))
     .slice(0, 3)
     .map((x) => ({
       player: x.player,
@@ -915,7 +950,7 @@ function buildOpponentSpotlights(
 
   const coldPlayers: OpponentSpotlightPlayer[] = scoredTrend
     .filter((x) => x.player.form <= -1 || x.perfScore <= -2.0)
-    .sort((a, b) => a.perfScore - b.perfScore || b.player.ability - a.player.ability)
+    .sort((a, b) => a.perfScore - b.perfScore || rankOppOvr(b.player) - rankOppOvr(a.player))
     .slice(0, 3)
     .map((x) => ({
       player: x.player,
@@ -1390,8 +1425,8 @@ export function buildPreGameAnalysis(
   const myStarter = buildStarterComparison(myPitchPlan.starter, myPitchPlan.starterUsageType, date, round);
   const oppStarter = buildStarterComparison(oppPitchPlan.starter, oppPitchPlan.starterUsageType, date, round);
 
-  const myBullpen = buildBullpenStatusList(snap, myTeamId, myStarter.player.id, date, round, isPostseason);
-  const oppBullpen = buildBullpenStatusList(snap, oppTeamId, oppStarter.player.id, date, round, isPostseason);
+  const myBullpen = buildBullpenStatusList(snap, myTeamId, myStarter.player.id, date, round, isPostseason, false);
+  const oppBullpen = buildBullpenStatusList(snap, oppTeamId, oppStarter.player.id, date, round, isPostseason, fogOfWarScouting);
 
   const oppBullpenSummary = {
     total: oppBullpen.length,

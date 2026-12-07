@@ -3002,7 +3002,9 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
       !(p.contract.pendingExtension && p.contract.pendingExtension.endSeason >= targetSeasonForAi) &&
       (p.contract.status === '만료' ||
         p.contract.yearsRemaining <= 0 ||
-        (!isRolledOverOff && p.contract.yearsRemaining <= 1))
+        (!isRolledOverOff &&
+          p.contract.yearsRemaining <= 1 &&
+          (p.contract.endSeason ?? 0) < targetSeasonForAi))
     ) {
       // FA 자격을 충족한 선수는 FA 시장으로 진출해야 하므로 자동 연장 대상에서 제외
       const reqFaSeasons = p.rookieInfo?.originType === '대학' ? 7 : 8;
@@ -3024,6 +3026,14 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
         p.contract.signingBonus = 0;
         p.contract.totalValue = annual;
         p.contract.status = '확정';
+        p.contract.optionType = '없음';
+        p.contract.optionYearSalary = undefined;
+        p.contract.incentiveTarget = undefined;
+        p.contract.incentiveTotalBillion = undefined;
+        p.contract.incentiveBonusBillion = undefined;
+        p.contract.incentivePaid = false;
+        p.contract.optionBonusPaidBillion = 0;
+        p.contract.pendingExtension = undefined;
         aiRenewals++;
       }
     }

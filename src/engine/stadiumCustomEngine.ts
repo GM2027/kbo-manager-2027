@@ -16,7 +16,11 @@ import {
 } from '../types/kbo';
 import { getCareerCurrentIsoDate } from './ageEngine';
 import { pushNews } from './franchiseSystems';
-import { ensureStadiumSystemInPlace, getStadiumEffectiveCapacity } from './stadiumManagementEngine';
+import {
+  ensureStadiumSystemInPlace,
+  getStadiumEffectiveCapacity,
+  recomputeStadiumCompositeScoresInPlace,
+} from './stadiumManagementEngine';
 
 export interface StadiumFencePreset {
   profile: StadiumFenceProfile;
@@ -361,7 +365,9 @@ export function buildNewDomeStadium(
       constructionSeatReduction: 0,
       temporaryVenueName: null,
       isNewBuild: true,
+      ticketPricingFanShift: ops.ticketPricingFanShift ?? 0,
     };
+    recomputeStadiumCompositeScoresInPlace(newDome);
 
     if (oldSt) {
       oldSt.homeTeams = oldSt.homeTeams.filter((t) => t !== tid);
@@ -376,6 +382,7 @@ export function buildNewDomeStadium(
         if (remainingOps && typeof remainingOps.ticketPricingFanShift === 'number') {
           oldSt.ticketPricingFanShift = remainingOps.ticketPricingFanShift;
         }
+        recomputeStadiumCompositeScoresInPlace(oldSt);
       }
       const oldHist = sys.histories[oldSt.stadiumId];
       if (oldHist) {

@@ -881,8 +881,9 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         const verified = src.military_verified;
         const alreadyInGameServing =
           isMilitaryServing(p.militaryStatus) &&
-          typeof p.militaryEnlistedSeason === 'number' &&
-          p.militaryEnlistedSeason >= 2027;
+          ((typeof p.militaryEnlistedSeason === 'number' && p.militaryEnlistedSeason >= 2027) ||
+            (Boolean(p.militaryDischargeDate) &&
+              (verified.status === '미확인' || verified.status === '미필')));
         const alreadyInGameCompleted =
           (p.militaryStatus === '군필' ||
             p.militaryStatus === '예술·체육요원' ||

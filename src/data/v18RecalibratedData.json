@@ -53078,9 +53078,14 @@
       },
       "school": null,
       "military_verified": {
-        "status": "미확인",
-        "note": "병역 이행 여부 공식 미확인 (임의 입대 이벤트 제외)",
-        "source": "미확인 (임의 입력 방지)"
+        "status": "복무 중",
+        "note": "상무 피닉스 복무 중 (2026-12-07 입대 · 2028-06-06 전역 예정)",
+        "source": "상무 피닉스 공식 입대 명단",
+        "enlist_date": "2026-12-07",
+        "discharge_date": "2028-06-06",
+        "enlisted_season": 2026,
+        "return_season": 2028,
+        "return_round": 60
       },
       "verified_team_history": [
         {

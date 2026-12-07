@@ -15,6 +15,7 @@ import {
   ensurePlayerUniformNumberUniqueInPlace,
 } from '../data/playerMetadata';
 import { resetPlayerSeasonStatsInPlace } from './departedPlayerCleanup';
+import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
 import { getFoggedRatingBounds } from './scoutingFogEngine';
 import {
   AmateurAndOverseasState,
@@ -1250,9 +1251,9 @@ export function completeOverseasReturnToKboInPlace(
     ensurePlayerUniformNumberUniqueInPlace(career.players, player, extraRetiredNumbers);
   }
 
-  // 복귀 구단 1군 로스터(불펜/선발/벤치)에 자동 등록 (중복 추가 방지)
+  // 복귀 구단 1군 로스터(불펜/선발/벤치)에 자동 등록 (실제 1군 배정된 경우에만, 중복 추가 방지)
   const ts = career.teams[teamId];
-  if (ts) {
+  if (ts && player.rosterTier === '1군') {
     const alreadyInTeam =
       ts.rotationOrder.includes(player.id) ||
       ts.bullpenOrder.includes(player.id) ||
@@ -1325,7 +1326,7 @@ export function completeOverseasReturnToKboInPlace(
     date: refIso,
     category: '이적·계약',
     headline: `[국내 복귀 확정] ${KBO_TEAMS[teamId].shortName}, 해외파 ${ov.name}과 ${years}년 ${totalBillion}억 원 복귀 계약`,
-    body: `${prevClubLabel}(${prevLeagueLabel})에서 활약한 ${ov.name}(${ov.position}) 선수가 KBO 구단 ${KBO_TEAMS[teamId].name} 복귀 및 1군 합류를 확정했습니다.`,
+    body: `${prevClubLabel}(${prevLeagueLabel})에서 활약한 ${ov.name}(${ov.position}) 선수가 KBO 구단 ${KBO_TEAMS[teamId].name} 복귀 및 ${player.rosterTier === '1군' ? '1군 합류를 확정했습니다.' : '2군 등록 후 합류를 확정했습니다.'}`,
     teamId,
     isHighlight: true,
   });
@@ -2656,13 +2657,17 @@ export function advanceAmateurAndOverseasSeasonInPlace(
           const returnTeamId = ov.originalKboTeamId;
           const years = ov.age >= 34 ? 2 : 4;
           const annualBillion = Math.max(4, Math.min(28, Number(((ov.ability - 62) * 0.85).toFixed(1))));
+          const signingBonusBillion = Number((annualBillion * 0.4).toFixed(1));
           completeOverseasReturnToKboInPlace(career, ov, returnTeamId, {
             years,
             annualBillion,
-            signingBonusBillion: Number((annualBillion * 0.4).toFixed(1)),
+            signingBonusBillion,
             isoDate,
             notePrefix: '해외파 원소속 자동 복귀',
           });
+          if (signingBonusBillion > 0) {
+            adjustAiClubFinancesInPlace(career, returnTeamId, -signingBonusBillion);
+          }
         }
       }
     }

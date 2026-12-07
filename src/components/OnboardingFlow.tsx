@@ -7,6 +7,7 @@ import { getRecommendedReleaseCandidates } from '../engine/recommendations';
 import {
   applyStaffSelection,
   getAvailableFaCoaches,
+  releaseDevelopmentalPlayer,
   releaseForeignPlayer,
   selectCorporateSponsor,
   setCareerPhase,
@@ -80,12 +81,19 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       setNotice(null);
       const pl = career.players[playerId];
       if (!pl) return;
+      const isDev = pl.rosterTier === '육성';
       const res =
         pl.category === '외국인' || pl.category === '아시아쿼터'
           ? releaseForeignPlayer(career, playerId)
+          : isDev
+          ? releaseDevelopmentalPlayer(career, playerId)
           : releaseDomesticPlayerToWaiver(career, playerId);
       onUpdateCareer(res.nextCareer, res.backupSnapshot);
-      setNotice(`${pl.name} 선수를 시즌 개막 전 방출(웨이버 공시) 처리했습니다.`);
+      setNotice(
+        isDev
+          ? `${pl.name} 육성선수를 방출 처리했습니다.`
+          : `${pl.name} 선수를 시즌 개막 전 방출(웨이버 공시) 처리했습니다.`
+      );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : '방출 처리 오류');
     }

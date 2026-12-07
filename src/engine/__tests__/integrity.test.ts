@@ -364,13 +364,16 @@ import {
   OFFSEASON_12_STEPS,
   playExhibitionGames,
   processTradeWindowLifecycleInPlace,
+  reassignNonConflictingUniformNumber,
   repairFacility,
   runSpringCamp,
   setOffseasonStep12,
   setTeamCaptain,
   signOverseasReturnee,
+  updateOveruseAfterGame,
   validateTradeCompliance,
 } from '../deepFranchise';
+import { parseOfficialScheduleJson } from '../scheduleImporter';
 import {
   applyOptimizedBattingLineup,
   BATTING_SLOT_SPECS,
@@ -6547,10 +6550,11 @@ function runAllTests() {
       'Second MLB posting across same winter offseason rollover must still throw'
     );
 
-    // Next regular season: SAME player who already attempted posting once cannot re-post even after flags reset
+    // Next season offseason: SAME player who already attempted posting once cannot re-post even after flags reset
     const nextSeasonCareer = structuredClone(afterFirstPost);
     nextSeasonCareer.season = baseCareer.season + 1;
-    nextSeasonCareer.phase = 'REGULAR_SEASON';
+    nextSeasonCareer.phase = 'OFFSEASON';
+    nextSeasonCareer.offseasonRolledOverSeason = undefined;
     nextSeasonCareer.players[starA.id].rosterTier = '1군';
     nextSeasonCareer.players[starA.id].postedThisYear = false;
     nextSeasonCareer.players[starA.id].postingBlockedUntilNextNov = false;
@@ -10550,13 +10554,18 @@ function runAllTests() {
     const fp2 = Object.values(curF.players).find((p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군' && p.id !== signedF1.id)!;
     curF = releaseForeignPlayer(curF, fp2.id).nextCareer;
     curF = signForeignCandidate(curF, market111[1]).nextCareer;
-    // 3rd release + sign (must be blocked by 2-replacement cap!)
+    // 3rd healthy regular-season release or direct replacement must be blocked upfront by 2-replacement cap
     const fp3 = Object.values(curF.players).find((p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군')!;
-    curF = releaseForeignPlayer(curF, fp3.id).nextCareer;
+    const matchingCand3 = market111.find((m, idx) => idx >= 2 && m.role === fp3.role) ?? market111[2];
     assert.throws(
-      () => signForeignCandidate(curF, market111[2]),
+      () => releaseForeignPlayer(curF, fp3.id),
       /최대 2회/,
-      'releaseForeignPlayer + signForeignCandidate must enforce KBO 2-replacement regular-season limit'
+      'releaseForeignPlayer must block 3rd healthy regular-season foreigner release at 2-replacement cap'
+    );
+    assert.throws(
+      () => signForeignCandidate(curF, matchingCand3, fp3.id),
+      /최대 2회/,
+      'signForeignCandidate direct replacement must enforce KBO 2-replacement regular-season limit'
     );
 
     // (d) syncActingCaptainInPlace appoints a new captain even after detachDepartedPlayerFromClubInPlace sets captainPlayerId = null
@@ -10709,6 +10718,9 @@ function runAllTests() {
 
   // 121. 12th-Pass Deep Bug Audit Regression Tests (38 fixes across waivers, pendingExtension, regDays, editor, postseason, portraits)
   runTwelfthPassAuditFixTests();
+
+  // 122. 13th-Pass Deep Bug Audit Regression Tests (53 fixes across Sangmu, FA, waivers, DH, scouting, lab, schedule)
+  runThirteenthPassAuditFixTests();
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
@@ -11418,6 +11430,7 @@ function runEleventhPassAuditTests() {
 
   // (k) submitMlbPosting blocks waived/military players; pre-season onboarding releaseForeignPlayer skips regular quota
   const post114 = structuredClone(c114);
+  post114.phase = 'OFFSEASON';
   const waivPl = Object.values(post114.players).find((p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군')!;
   waivPl.serviceYears = 8;
   waivPl.rosterTier = '제외후보';
@@ -12275,6 +12288,231 @@ function runTwelfthPassAuditFixTests() {
   assert.doesNotThrow(
     () => submitPostseasonRoster(psTw, 'KOREAN_SERIES', rec30Tw.playerIds, rec30Tw.starterRotationIds),
     'buildRecommendedPostseason30 with a two-way batter SP must pass submitPostseasonRoster validation'
+  );
+}
+
+/**
+ * #122: 13차 전체 코드베이스 심층 감사 53건 버그 수정 회귀 검증
+ */
+function runThirteenthPassAuditFixTests() {
+  // (a) 삼성 이승현(좌) 상무 복무 상태가 createNewCareer 및 sanitizeCareerOvrPotInPlace 이후에도 보존됨
+  const c122 = createNewCareer({ teamId: '삼성', gmName: '13차검증', seed: 122001 });
+  const leeSH = c122.players['v15-0211'];
+  assert.ok(leeSH, 'Samsung lefty 이승현 (v15-0211) must exist');
+  assert.equal(leeSH.militaryStatus, '복무 중', 'Samsung lefty 이승현 must be military serving (Sangmu)');
+  assert.equal(leeSH.rosterTier, '대기', 'Serving Sangmu player must have rosterTier === 대기');
+  sanitizeCareerOvrPotInPlace(c122);
+  assert.equal(
+    c122.players['v15-0211'].militaryStatus,
+    '복무 중',
+    'sanitizeCareerOvrPotInPlace must NOT downgrade a serving Sangmu player with discharge date'
+  );
+
+  // (b) 미제출 pendingFaProtection 존재 시 추가 FA 영입 차단 + FA 인센티브 총액 저장
+  const faC = createNewCareer({ teamId: 'LG', gmName: 'FA검증', seed: 122002 });
+  faC.phase = 'OFFSEASON';
+  faC.finances.cashBalanceBillion = 500;
+  const rivalFa = Object.values(faC.players).find(
+    (p) => p.teamId !== 'LG' && p.category === '국내' && p.rosterTier === '1군' && p.ability >= 78 && p.age <= 30
+  )!;
+  rivalFa.formerTeamId = rivalFa.teamId;
+  rivalFa.rosterTier = 'FA';
+  rivalFa.contract.status = 'FA';
+  rivalFa.contract.isFAEligible = true;
+  rivalFa.contract.faGrade = 'A';
+  faC.pendingFaProtection = {
+    signedPlayerId: 'dummy-fa',
+    signedPlayerName: '기존FA',
+    fromTeamId: '두산',
+    faGrade: 'A',
+    protectionLimit: 20,
+    protectedIds: [],
+    cashCompBillion: 10,
+  };
+  assert.throws(
+    () => signExternalFaPlayer(faC, rivalFa.id, 4, 80.0),
+    /보호명단/,
+    'signExternalFaPlayer must reject signing another FA while pendingFaProtection is unresolved'
+  );
+  faC.pendingFaProtection = null;
+  const faOptRes = signExternalFaPlayer(faC, rivalFa.id, 4, 80.0);
+  if (faOptRes.accepted) {
+    const signedP = faOptRes.nextCareer.players[rivalFa.id];
+    assert.ok(
+      (signedP.contract.incentiveTotalBillion ?? 0) > 0,
+      'signExternalFaPlayer must persist FA optionTotalBillion into contract.incentiveTotalBillion'
+    );
+  }
+
+  // (c) 롤오버 전 OFFSEASON 웨이버는 종료된 현재 시즌을 제외해 pendingExtension 데드머니를 희석하지 않음 + 1~2월 겨울 웨이버 시즌 판정
+  const wPre = createNewCareer({ teamId: 'LG', gmName: '웨이버13', seed: 122003 });
+  wPre.phase = 'OFFSEASON';
+  wPre.gamesPlayed = 144;
+  wPre.offseasonRolledOverSeason = undefined;
+  wPre.finances.deadMoneyEntries = [];
+  const wTarget = Object.values(wPre.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '2군'
+  )!;
+  wTarget.contract.status = '확정';
+  wTarget.contract.years = 1;
+  wTarget.contract.yearsRemaining = 1;
+  wTarget.contract.startSeason = 2027;
+  wTarget.contract.endSeason = 2027;
+  wTarget.contract.annualSalary = 1.0;
+  wTarget.contract.pendingExtension = {
+    years: 4,
+    startSeason: 2028,
+    endSeason: 2031,
+    annualSalary: 5.0,
+    signingBonus: 0,
+    totalValue: 20.0,
+    signedSeason: 2027,
+    signedDate: '2027-06-01',
+    note: '2028~2031 연장',
+  };
+  waiveDomesticPlayerInPlace(wPre, 'LG', wTarget.id, { dateIso: '2027-11-15' });
+  const dmPre = (wPre.finances.deadMoneyEntries ?? []).find((d) => d.playerId === wTarget.id);
+  assert.ok(dmPre, 'Pre-rollover OFFSEASON waiver with pendingExtension must record dead money');
+  assert.equal(dmPre!.remainingSeasons, 4, 'Finished 2027 season must not dilute 4-year pendingExtension');
+  assert.equal(dmPre!.totalRemainingBillion, 20.0, 'Dead money total must equal 20.0 billion for 2028~2031');
+
+  const wWinter = createNewCareer({ teamId: 'LG', gmName: '겨울웨이버', seed: 122004 });
+  wWinter.phase = 'OFFSEASON';
+  wWinter.season = 2027;
+  wWinter.gamesPlayed = 0;
+  const wWinPl = Object.values(wWinter.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '2군'
+  )!;
+  const wWinItem = waiveDomesticPlayerInPlace(wWinter, 'LG', wWinPl.id, { dateIso: '2027-01-15' });
+  const ufaWin = moveUnclaimedWaiverToFreeAgentInPlace(wWinter, wWinItem, '2027-01-22');
+  assert.equal(ufaWin.waivedSeason, 2026, 'Jan/Feb pre-opening winter waiver must count as prior season (2026)');
+  assert.equal(ufaWin.eligibleSeason, 2027, 'Jan/Feb pre-opening winter waiver must be eligible in upcoming 2027 season');
+
+  // (d) submitMlbPosting은 REGULAR_SEASON · POSTSEASON 중 차단
+  const postPhaseC = createNewCareer({ teamId: 'LG', gmName: '포스팅가드', seed: 122005 });
+  const postCand = Object.values(postPhaseC.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군'
+  )!;
+  postCand.serviceYears = 7;
+  postCand.registrationDays = 7 * 145;
+  postCand.ability = 86;
+  postPhaseC.phase = 'REGULAR_SEASON';
+  assert.throws(
+    () => submitMlbPosting(postPhaseC, postCand.id),
+    /오프시즌/,
+    'submitMlbPosting must throw during REGULAR_SEASON'
+  );
+  postPhaseC.phase = 'POSTSEASON';
+  assert.throws(
+    () => submitMlbPosting(postPhaseC, postCand.id),
+    /오프시즌/,
+    'submitMlbPosting must throw during POSTSEASON'
+  );
+
+  // (e) reassignNonConflictingUniformNumber: 육성선수는 기존 2자리 번호를 유지하지 않고 100번대 배정
+  const numC = createNewCareer({ teamId: 'LG', gmName: '육성등번호', seed: 122006 });
+  const devPl = Object.values(numC.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '2군'
+  )!;
+  devPl.rosterTier = '육성';
+  devPl.uniformNumber = 42;
+  const assignedDevNum = reassignNonConflictingUniformNumber(numC, devPl, 'LG');
+  assert.ok(assignedDevNum >= 100, `Developmental player must receive 100+ uniform number (got ${assignedDevNum})`);
+
+  // (f) 더블헤더 2차전 updateOveruseAfterGame: 등록일수 중복 가산 금지 + 1차전 출전/등판 연속 기록 보존
+  const dhC = createNewCareer({ teamId: 'LG', gmName: '더블헤더', seed: 122007 });
+  const dhBat = Object.values(dhC.players).find(
+    (p) => p.teamId === 'LG' && p.role === '타자' && p.rosterTier === '1군' && !p.injury
+  )!;
+  const dhPit = Object.values(dhC.players).find(
+    (p) => p.teamId === 'LG' && p.role === '투수' && p.rosterTier === '1군' && !p.injury
+  )!;
+  const initBatReg = dhBat.registrationDays ?? 0;
+  dhBat.lastPlayedDate = '2027-06-10';
+  dhPit.lastPitchedDate = '2027-06-10';
+  updateOveruseAfterGame(dhC, 'LG', new Set([dhBat.id]), [{ playerId: dhPit.id, isStarter: false, pitchCount: 25 }], {
+    isDoubleheaderGame2: false,
+    date: '2027-06-10',
+  });
+  const afterG1Reg = dhBat.registrationDays ?? 0;
+  const afterG1BatStarts = dhBat.overuse!.consecutiveStarts;
+  const afterG1PitDays = dhPit.overuse!.consecutivePitchDays;
+  assert.equal(afterG1Reg, initBatReg + 1, 'DH Game 1 must increment registrationDays by 1');
+  updateOveruseAfterGame(dhC, 'LG', new Set(), [], {
+    isDoubleheaderGame2: true,
+    date: '2027-06-10',
+  });
+  assert.equal(dhBat.registrationDays, afterG1Reg, 'DH Game 2 must NOT double-increment registrationDays');
+  assert.equal(dhBat.overuse!.consecutiveStarts, afterG1BatStarts, 'DH Game 2 rest must NOT reset Game 1 consecutiveStarts');
+  assert.equal(dhPit.overuse!.consecutivePitchDays, afterG1PitDays, 'DH Game 2 rest must NOT reset Game 1 consecutivePitchDays');
+
+  // (g) 시즌 막판(142경기) 해외 스카우트 파견은 144경기로 클램핑 + 144경기 시 즉시 완료
+  const scoutC = createNewCareer({ teamId: 'LG', gmName: '스카우트', seed: 122008 });
+  scoutC.phase = 'REGULAR_SEASON';
+  scoutC.finances.cashBalanceBillion = 200;
+  scoutC.gamesPlayed = 142;
+  const afterScout142 = dispatchOverseasScout(scoutC, '미국 AAA').nextCareer;
+  assert.ok(
+    (afterScout142.scoutMissions?.[0]?.completedRound ?? 999) <= afterScout142.totalRegularGames,
+    'Late-season scout mission completedRound must be clamped to totalRegularGames (144)'
+  );
+  scoutC.gamesPlayed = 144;
+  const afterScout144 = dispatchOverseasScout(scoutC, '일본 NPB 2군').nextCareer;
+  assert.equal(
+    afterScout144.scoutMissions?.[0]?.status,
+    '완료',
+    'Scout mission dispatched at 144 games must complete immediately'
+  );
+
+  // (h) 일정 임포터 2045년 날짜 허용 (2040년 상한 해제)
+  const parsed2045 = parseOfficialScheduleJson(
+    JSON.stringify([{ date: '2045-04-02', away: 'LG', home: '두산' }])
+  );
+  assert.equal(parsed2045.length, 1, 'parseOfficialScheduleJson must accept 2045 dates');
+  assert.equal(parsed2045[0].date, '2045-04-02');
+
+  // (i) 1:1 피칭랩·히팅랩 부상·대기·국가대표 소집 선수 배정 차단
+  const labC = createNewCareer({ teamId: 'LG', gmName: '랩가드', seed: 122009 });
+  labC.finances.cashBalanceBillion = 200;
+  const labBat = Object.values(labC.players).find(
+    (p) => p.teamId === 'LG' && p.role === '타자' && p.rosterTier === '1군'
+  )!;
+  labBat.injury = {
+    id: 'inj-lab-122',
+    playerId: labBat.id,
+    playerName: labBat.name,
+    teamId: 'LG',
+    description: '햄스트링',
+    severity: '장기',
+    daysRemaining: 20,
+    daysTotal: 20,
+    occurredRound: 1,
+    occurredDate: '2027-04-10',
+  };
+  assert.throws(
+    () => runPlayerLabProgram(labC, labBat.id, 'CONTACT_MECHANICS'),
+    /부상/,
+    'runPlayerLabProgram must reject injured players'
+  );
+  labBat.injury = null;
+  labBat.nationalTeamDuty = { tournamentName: 'WBC', startRound: 0, endRound: 10, returnDate: '2027-04-15' };
+  labC.gamesPlayed = 3;
+  assert.throws(
+    () => runPlayerLabProgram(labC, labBat.id, 'CONTACT_MECHANICS'),
+    /국가대표/,
+    'runPlayerLabProgram must reject players on national team duty'
+  );
+
+  // (j) 미래 드래프트 연도(draftYear > currentSeason) 선수의 serviceYears는 0으로 고정
+  const futC = createNewCareer({ teamId: 'LG', gmName: '드래프트연차', seed: 122010 });
+  const futP = Object.values(futC.players).find((p) => p.teamId === 'LG' && p.category === '국내')!;
+  futP.draftYear = 2028;
+  futP.serviceYears = 5;
+  sanitizePlayerAgeAndServiceYearsInPlace(futC.players, 2027, { seasonCompleted: false });
+  assert.equal(
+    futP.serviceYears,
+    0,
+    'Player with draftYear > currentSeason must have serviceYears clamped to 0'
   );
 }
 

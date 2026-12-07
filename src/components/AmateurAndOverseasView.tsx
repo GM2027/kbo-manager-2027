@@ -911,7 +911,7 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                         <td className="py-2 px-3">
                           <div className="flex items-center gap-2">
                             {(() => {
-                              const ovPhoto = resolveLicensedPortraitByPermanentId(ov.permanentId);
+                              const ovPhoto = resolveLicensedPortraitByPermanentId(ov.permanentId, ov.name);
                               if (!ovPhoto) return null;
                               return (
                                 <img
@@ -1035,7 +1035,10 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                 <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
                   <div className="flex items-start gap-3 min-w-0">
                     {(() => {
-                      const ovPhoto = resolveLicensedPortraitByPermanentId(selectedOverseas.permanentId);
+                      const ovPhoto = resolveLicensedPortraitByPermanentId(
+                        selectedOverseas.permanentId,
+                        selectedOverseas.name
+                      );
                       if (!ovPhoto) return null;
                       return (
                         <div className="w-[74px] h-[92px] shrink-0 rounded-lg border border-slate-200/70 dark:border-slate-700/60 bg-transparent overflow-hidden select-none">

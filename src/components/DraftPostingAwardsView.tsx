@@ -350,7 +350,10 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
                     const blockedBySeasonLimit = Boolean(
                       clubSeasonPosting && clubSeasonPosting.playerId !== p.id
                     );
+                    const isPostingPeriodOpen =
+                      career.phase !== 'REGULAR_SEASON' && career.phase !== 'POSTSEASON';
                     const canSubmitNow =
+                      isPostingPeriodOpen &&
                       readiness.eligible &&
                       !p.postedThisYear &&
                       !attemptedEver &&
@@ -430,6 +433,8 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
                               ? '협상 진행중'
                               : isSignedThisSeason
                               ? '계약 완료'
+                              : !isPostingPeriodOpen
+                              ? '오프시즌 신청'
                               : !canSubmitNow
                               ? !qual.meetsSevenSeasonRule
                                 ? '7시즌 미만'

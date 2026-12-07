@@ -107,6 +107,7 @@ export function getClubGmRecommendations(career: CareerSave): GmRecommendationIt
         !p.injury &&
         !isMilitaryServing(p.militaryStatus) &&
         !p.overseasTrainingLocation &&
+        !isPlayerOnNationalTeamDuty(p, career.gamesPlayed) &&
         !(typeof p.lastDemotedRound === 'number' && career.gamesPlayed - p.lastDemotedRound < 10)
     )
     .map((p) => evaluateFuturesCallupCandidate(p))
@@ -233,7 +234,13 @@ export function getRecommendedRosterMoves(career: CareerSave): RosterMoveRecomme
 
   if (moves.length < 2) {
     const weakFirst = firstTeam
-      .filter((p) => !p.injury && p.category === '국내' && (p.ability <= 68 || p.form <= -3))
+      .filter(
+        (p) =>
+          !p.injury &&
+          !isPlayerOnNationalTeamDuty(p, career.gamesPlayed) &&
+          p.category === '국내' &&
+          (p.ability <= 68 || p.form <= -3)
+      )
       .sort((a, b) => a.ability + a.form * 2 - (b.ability + b.form * 2))[0];
     if (weakFirst) {
       moves.push({

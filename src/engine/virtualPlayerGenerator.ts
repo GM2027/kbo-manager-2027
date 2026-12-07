@@ -88,7 +88,7 @@ export function createVirtualFuturesDepthPlayer(params: {
     injury: null,
     morale: '만족',
     trainingFocus: isPitcher ? '제구' : '타격',
-    serviceYears: isDev ? 0 : 1,
+    serviceYears: 0,
     seasonRatingDelta: 0,
     lastEvaluatedAtTeamGames: 0,
     stats: isPitcher ? emptyPitcherStats() : emptyBatterStats(),

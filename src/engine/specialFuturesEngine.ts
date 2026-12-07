@@ -25,6 +25,7 @@ import { isMilitaryResolved, isMilitaryServing } from './militaryEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
+import { ensurePlayerOotpRatingsInPlace } from './ootpRatingsEngine';
 import { SeededRng } from './rng';
 import { emptyBatterStats, emptyPitcherStats } from './stats';
 import { createVirtualFuturesDepthPlayer } from './virtualPlayerGenerator';
@@ -163,6 +164,7 @@ function buildSangmuPlayerFromSeed(
   }
   player.hiddenTrait = buildHiddenTrait(player);
   player.agent = buildPlayerAgent(player);
+  ensurePlayerOotpRatingsInPlace(player);
   return player;
 }
 
@@ -568,7 +570,8 @@ function buildKboPlayerFromUlsan(
 
   const id = `kbo-from-ulsan-${up.id}-${career.season}`;
   const annualUsd = up.totalCapUsd ?? 90_000;
-  const annualKrw = Math.max(0.3, up.salaryKrwBillion);
+  const domesticMinSal = contractSeason >= 2027 ? 0.33 : 0.3;
+  const annualKrw = Math.max(domesticMinSal, up.salaryKrwBillion);
 
   const player: Player = {
     id,
@@ -651,6 +654,7 @@ function buildKboPlayerFromUlsan(
   }
   player.hiddenTrait = buildHiddenTrait(player);
   player.agent = buildPlayerAgent(player);
+  ensurePlayerOotpRatingsInPlace(player);
   return player;
 }
 
@@ -685,8 +689,8 @@ export function transferPlayerFromUlsanWhales(
       ? Number(offeredTransferFeeBillion.toFixed(2))
       : check.maxTransferFeeBillion;
 
-  if (fee < 0) {
-    throw new Error('이적료는 0억 원 이상이어야 합니다.');
+  if (!Number.isFinite(fee) || fee < 0) {
+    throw new Error('이적료는 0억 원 이상의 유효한 숫자여야 합니다.');
   }
   if (fee > check.maxTransferFeeBillion + 0.001) {
     throw new Error(
@@ -750,6 +754,27 @@ export function transferPlayerFromUlsanWhales(
     teamId: next.playerTeamId,
     summary: `울산 웨일즈 양도 영입: ${up.name} (${up.position}${up.isForeign ? ` · ${up.nationality}` : ''}) · 이적료 ${fee.toFixed(2)}억 원 (시즌 ${uw.seasonTransfersUsed}/${uw.maxTransfersPerSeason}명)`,
   });
+
+  recordLeagueAcquisitionInPlace(
+    next,
+    {
+      dedupeKey: `ulsan-transfer-${transferCycleSeason}-${up.id}-${next.playerTeamId}`,
+      season: transferCycleSeason,
+      date: dateStr,
+      category: newPlayer.category === '국내' ? '방출선수 영입' : '외국인·아시아쿼터',
+      playerId: newPlayer.id,
+      playerName: newPlayer.name,
+      position: newPlayer.position,
+      previousTeamLabel: '울산 웨일즈',
+      acquiringTeamId: next.playerTeamId,
+      contractAmountLabel:
+        newPlayer.category === '국내'
+          ? `이적료 ${fee.toFixed(2)}억 / 연봉 ${newPlayer.contract.annualSalary.toFixed(2)}억`
+          : `이적료 ${fee.toFixed(2)}억 / $${Math.round(newPlayer.contract.annualSalary).toLocaleString()}`,
+      note: '울산 웨일즈 양도 영입',
+    },
+    { pushNewsAlert: false }
+  );
 
   if (!next.newsFeed) next.newsFeed = [];
   next.newsFeed.unshift({

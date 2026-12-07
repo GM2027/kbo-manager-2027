@@ -52,6 +52,10 @@ export const PostseasonRosterPanel: React.FC<PostseasonRosterPanelProps> = ({
     () => new Set(eligiblePlayers.map((p) => p.id)),
     [eligiblePlayers]
   );
+  const eligibleIdsSig = useMemo(
+    () => eligiblePlayers.map((p) => p.id).join(','),
+    [eligiblePlayers]
+  );
 
   const isRosterLocked = liveSeries.games.length > 0;
   const submittedSig = submitted
@@ -79,7 +83,7 @@ export const PostseasonRosterPanel: React.FC<PostseasonRosterPanelProps> = ({
     if (!submitted && liveSeries.games.length === 0) {
       setExpanded(true);
     }
-  }, [liveSeries.round, submittedSig, eligibleIdSet]);
+  }, [liveSeries.round, submittedSig, eligibleIdsSig]);
 
   // Prune any newly injured/ineligible player from draft selection so slots never get trapped
   const activeSelectedIds = useMemo(

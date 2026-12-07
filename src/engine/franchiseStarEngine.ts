@@ -1427,6 +1427,20 @@ export function signRetiredLegendAsStaff(
       draft.analyticsStaffBonus = Math.min(10, (draft.analyticsStaffBonus ?? 3) + 2);
       team.clubReputation = Math.min(100, (team.clubReputation ?? 70) + 3);
       team.fanSentiment = Math.min(100, (team.fanSentiment ?? 65) + 3);
+      // 동일 레전드가 FA 코치 풀·은퇴 진로 추적기에 중복 잔류해 타 AI 구단에 이중 선임되지 않도록 동기화
+      if (Array.isArray(draft.faCoaches)) {
+        draft.faCoaches = draft.faCoaches.filter(
+          (c) => c.name !== retired.name && !c.id.includes(retired.id)
+        );
+      }
+      const retEntry = draft.retiredCareerTracker?.find(
+        (r) => r.playerId === retired.id || r.playerName === retired.name
+      );
+      if (retEntry) {
+        retEntry.careerPath = '스카우트';
+        retEntry.currentAffiliation = KBO_TEAMS[teamId].name;
+        retEntry.currentRoleLabel = '스카우트';
+      }
     } else {
       // 감독 또는 파트 코치로 정식 합류 (기존 동일 보직 교체 → 교체된 코치는 FA 코치 풀로 이동)
       const staffList = draft.coaches[teamId] ?? [];
@@ -1875,8 +1889,8 @@ export function evaluatePlayerTradeValuationDetailed(
     pendExt && extYrs > 0
       ? Number(
           (
-            (curAnnSal * Math.max(curYrsRem, 1) + pendExt.annualSalary * extYrs) /
-            (Math.max(curYrsRem, 1) + extYrs)
+            (curAnnSal * curYrsRem + pendExt.annualSalary * extYrs) /
+            (curYrsRem + extYrs)
           ).toFixed(2)
         )
       : curAnnSal;

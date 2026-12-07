@@ -1022,8 +1022,10 @@ export function hydrateCareersFromIndexedDb(): Promise<number> {
 }
 
 async function readSingleCareerFromIdbAsync(careerId: string): Promise<CareerSave | null> {
+  const startEpoch = slotMutationEpoch.get(careerId) ?? 0;
   const db = await openCareerIdb();
   if (!db) return null;
+  if ((slotMutationEpoch.get(careerId) ?? 0) !== startEpoch) return null;
   const row = await new Promise<unknown>((resolve) => {
     try {
       const tx = db.transaction(IDB_STORE_CAREERS, 'readonly');
@@ -1036,6 +1038,7 @@ async function readSingleCareerFromIdbAsync(careerId: string): Promise<CareerSav
   });
   if (!row) return null;
   const decoded = await decodeStoredCareerPayloadAsync(row);
+  if ((slotMutationEpoch.get(careerId) ?? 0) !== startEpoch) return null;
   if (decoded && decoded.careerId) {
     const existing = memoryCareersCache.get(decoded.careerId);
     if (!existing || (decoded.updatedAt ?? '') > (existing.updatedAt ?? '')) {
@@ -1868,56 +1871,7 @@ export function listBackupsForCareer(careerId: string): CareerSave[] {
   return results;
 }
 
-export async function listBackupsForCareerAsync(careerId: string): Promise<CareerSave[]> {
-  ensureLegacyCareersMigrated();
-  const inMemSnapshots = memoryAutoBackupSnapshotsCache.get(careerId);
-  const cached = memoryAutoBackupsCache.get(careerId);
-  if (
-    inMemSnapshots &&
-    inMemSnapshots.length > 0 &&
-    (!cached || inMemSnapshots.length >= Math.min(cached.length, MAX_AUTO_SAVE_BACKUPS))
-  ) {
-    return inMemSnapshots.slice(0, MAX_AUTO_SAVE_BACKUPS);
-  }
-  const records =
-    cached && cached.length > 0 ? cached : readLocalStorageBackupsAsRecords(careerId);
-  const decodedList: CareerSave[] = [];
-  for (const rec of records.slice(0, MAX_AUTO_SAVE_BACKUPS)) {
-    const decoded = await decodeStoredCareerPayloadAsync({
-      storageFormat: rec.storageFormat ?? 'compressed_v2',
-      payload: rec.payload,
-    });
-    if (decoded) decodedList.push(decoded);
-  }
-  if (decodedList.length > 0) {
-    memoryAutoBackupSnapshotsCache.set(careerId, decodedList);
-    return decodedList;
-  }
-  return inMemSnapshots ? inMemSnapshots.slice(0, MAX_AUTO_SAVE_BACKUPS) : [];
-}
-
-export async function restoreCareerFromBackupAsync(
-  careerId: string,
-  backupIndex: number
-): Promise<CareerSave | null> {
-  const list = await listBackupsForCareerAsync(careerId);
-  const chosen = list[backupIndex];
-  if (!chosen) return null;
-  const clonedRaw: CareerSave = {
-    ...structuredClone(chosen),
-    careerId,
-    updatedAt: new Date().toISOString(),
-  };
-  const { career: restored } = migrateAndValidateCareerSave(clonedRaw, { mutateInPlace: true });
-  ensureGlobalPlayerRegistryInPlace(restored);
-  ensureAmateurAndOverseasStateInPlace(restored);
-  return restored;
-}
-
-export function restoreCareerFromBackup(careerId: string, backupIndex: number): CareerSave | null {
-  const list = listBackupsForCareer(careerId);
-  const chosen = list[backupIndex];
-  if (!chosen) return null;
+function finalizeRestoredBackupCareer(careerId: string, chosen: CareerSave): CareerSave {
   const clonedRaw: CareerSave = {
     ...structuredClone(chosen),
     careerId,
@@ -1942,6 +1896,72 @@ export function restoreCareerFromBackup(careerId: string, backupIndex: number): 
   ensureClubFinancesInPlace(restored);
   saveCareer(restored, undefined, { mode: 'auto', skipAutoBackup: true });
   return restored;
+}
+
+export async function listBackupsForCareerAsync(careerId: string): Promise<CareerSave[]> {
+  ensureLegacyCareersMigrated();
+  const guardEpoch = slotMutationEpoch.get(careerId) ?? 0;
+  let cached = memoryAutoBackupsCache.get(careerId);
+  let inMemSnapshots = memoryAutoBackupSnapshotsCache.get(careerId);
+
+  // 콜드 스타트 시 IDB 하이드레이션 완료 전 빈 캐시라면 IDB에서 직접 자동 백업 레코드를 조회
+  if ((!cached || cached.length === 0) && (!inMemSnapshots || inMemSnapshots.length === 0)) {
+    try {
+      await hydrateCareersFromIndexedDb();
+    } catch {
+      // ignore hydration failure
+    }
+    if ((slotMutationEpoch.get(careerId) ?? 0) !== guardEpoch) {
+      return memoryAutoBackupSnapshotsCache.get(careerId)?.slice(0, MAX_AUTO_SAVE_BACKUPS) ?? [];
+    }
+    cached = memoryAutoBackupsCache.get(careerId);
+    inMemSnapshots = memoryAutoBackupSnapshotsCache.get(careerId);
+  }
+
+  if (
+    inMemSnapshots &&
+    inMemSnapshots.length > 0 &&
+    (!cached ||
+      (inMemSnapshots.length >= Math.min(cached.length, MAX_AUTO_SAVE_BACKUPS) &&
+        (!cached[0]?.updatedAt || inMemSnapshots[0]?.updatedAt === cached[0].updatedAt)))
+  ) {
+    return inMemSnapshots.slice(0, MAX_AUTO_SAVE_BACKUPS);
+  }
+  const records =
+    cached && cached.length > 0 ? cached : readLocalStorageBackupsAsRecords(careerId);
+  const decodedList: CareerSave[] = [];
+  for (const rec of records.slice(0, MAX_AUTO_SAVE_BACKUPS)) {
+    const decoded = await decodeStoredCareerPayloadAsync({
+      storageFormat: rec.storageFormat ?? 'compressed_v2',
+      payload: rec.payload,
+    });
+    if (decoded) decodedList.push(decoded);
+  }
+  if ((slotMutationEpoch.get(careerId) ?? 0) !== guardEpoch) {
+    return memoryAutoBackupSnapshotsCache.get(careerId)?.slice(0, MAX_AUTO_SAVE_BACKUPS) ?? [];
+  }
+  if (decodedList.length > 0) {
+    memoryAutoBackupSnapshotsCache.set(careerId, decodedList);
+    return decodedList;
+  }
+  return inMemSnapshots ? inMemSnapshots.slice(0, MAX_AUTO_SAVE_BACKUPS) : [];
+}
+
+export async function restoreCareerFromBackupAsync(
+  careerId: string,
+  backupIndex: number
+): Promise<CareerSave | null> {
+  const list = await listBackupsForCareerAsync(careerId);
+  const chosen = list[backupIndex];
+  if (!chosen) return null;
+  return finalizeRestoredBackupCareer(careerId, chosen);
+}
+
+export function restoreCareerFromBackup(careerId: string, backupIndex: number): CareerSave | null {
+  const list = listBackupsForCareer(careerId);
+  const chosen = list[backupIndex];
+  if (!chosen) return null;
+  return finalizeRestoredBackupCareer(careerId, chosen);
 }
 
 export function deleteSavedCareer(careerId: string): void {

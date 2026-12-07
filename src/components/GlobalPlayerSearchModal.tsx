@@ -292,7 +292,7 @@ export const GlobalPlayerSearchModal: React.FC<GlobalPlayerSearchModalProps> = (
                               showSourceTag={false}
                             />
                           ) : (() => {
-                            const ovPhoto = resolveLicensedPortraitByPermanentId(entry.permanentId);
+                            const ovPhoto = resolveLicensedPortraitByPermanentId(entry.permanentId, entry.name);
                             if (!ovPhoto) return null;
                             return (
                               <img

@@ -57,6 +57,9 @@ export function collectAllPermanentIds(career: CareerSave): Set<string> {
   for (const ov of career.amateurAndOverseas?.overseasPlayers ?? []) {
     if (ov.permanentId) set.add(ov.permanentId);
   }
+  for (const pr of career.pendingDraftedRookies ?? []) {
+    if (pr.player?.permanentId) set.add(pr.player.permanentId);
+  }
   return set;
 }
 
@@ -89,6 +92,9 @@ export function ensureGlobalPlayerRegistryInPlace(career: CareerSave): void {
   for (const c of career.draftState?.candidates ?? []) {
     if (c.permanentId) trackSeq(c.permanentId);
   }
+  for (const pr of career.pendingDraftedRookies ?? []) {
+    if (pr.player?.permanentId) trackSeq(pr.player.permanentId);
+  }
 
   for (const p of Object.values(career.players)) {
     if (!p.birthYear) {
@@ -114,6 +120,22 @@ export function ensureGlobalPlayerRegistryInPlace(career: CareerSave): void {
         pid = `KBO-AMA-${String(maxSeq++).padStart(6, '0')}`;
       }
       c.permanentId = pid;
+      used.add(pid);
+    }
+  }
+
+  for (const pr of career.pendingDraftedRookies ?? []) {
+    const rp = pr.player;
+    if (!rp) continue;
+    if (!rp.birthYear) {
+      rp.birthYear = (pr.draftedInSeason ?? career.season) - rp.age;
+    }
+    if (!rp.permanentId) {
+      let pid = `KBO-PL-${stableHashCode(`${rp.id}|${rp.name}|${rp.birthYear}`)}`;
+      while (used.has(pid)) {
+        pid = `KBO-PL-${String(maxSeq++).padStart(6, '0')}`;
+      }
+      rp.permanentId = pid;
       used.add(pid);
     }
   }
@@ -155,6 +177,26 @@ export function isDuplicatePlayerIdentity(
         pr.name === candidate.name &&
         pr.birthYear === candidate.birthYear &&
         pr.schoolName === candidate.school
+      ) {
+        return true;
+      }
+    }
+    for (const pending of career.pendingDraftedRookies ?? []) {
+      const rp = pending.player;
+      if (
+        rp &&
+        rp.name === candidate.name &&
+        rp.birthYear === candidate.birthYear &&
+        (rp.rookieInfo?.school ?? rp.school) === candidate.school
+      ) {
+        return true;
+      }
+    }
+    for (const c of career.draftState?.candidates ?? []) {
+      if (
+        c.name === candidate.name &&
+        c.birthYear === candidate.birthYear &&
+        c.school === candidate.school
       ) {
         return true;
       }

@@ -97,8 +97,8 @@ export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
           <Shield className="w-4 h-4 text-slate-400 shrink-0" />
           <span>
             <strong className="text-slate-800 dark:text-slate-200">KBO 공식 2차 드래프트 (격년제)</strong> —{' '}
-            {career.season} 오프시즌은 비개최 해입니다. 차기 2차 드래프트는{' '}
-            <strong className="font-mono-stats">{career.season + 1}</strong> 오프시즌에 개최됩니다.
+            {refSeason} 오프시즌은 비개최 해입니다. 차기 2차 드래프트는{' '}
+            <strong className="font-mono-stats">{refSeason + 1}</strong> 오프시즌에 개최됩니다.
           </span>
         </div>
       </div>
@@ -112,7 +112,7 @@ export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
           <div className="flex items-center gap-2 flex-wrap">
             <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
             <h2 className="text-sm font-black text-slate-900 dark:text-white">
-              {career.season} KBO 공식 2차 드래프트 (격년제 · 35인 보호선수 &amp; 1~3R)
+              {sd?.season ?? refSeason} KBO 공식 2차 드래프트 (격년제 · 35인 보호선수 &amp; 1~3R)
             </h2>
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-extrabold ${

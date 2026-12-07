@@ -263,12 +263,25 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
   };
 
   const handleRestoreBackup = async (idx: number) => {
-    const restored = await restoreCareerFromBackupAsync(career.careerId, idx);
-    if (restored) {
+    try {
+      const restored = await restoreCareerFromBackupAsync(career.careerId, idx);
+      if (!restored) {
+        setNotice({
+          type: 'err',
+          text: `롤링 백업 #${idx + 1} 데이터를 불러오지 못했습니다. 목록을 새로고침한 뒤 다시 시도해주세요.`,
+        });
+        return;
+      }
       onUpdateCareer(restored);
+      setSaveRefreshTick((t) => t + 1);
       setNotice({
         type: 'ok',
         text: `롤링 백업 #${idx + 1} (${restored.version}) 상태로 복원했습니다.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '롤링 백업 복원 중 오류가 발생했습니다.',
       });
     }
   };

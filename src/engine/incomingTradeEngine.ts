@@ -1064,7 +1064,26 @@ export function acceptIncomingTradeOffer(
         )
         .sort((a, b) => b.ability - a.ability);
       for (const fb of farmBatters) {
-        if (team.lineupOrder.length >= 9 || cur1stCount >= incLimits.maxRegistered) break;
+        if (team.lineupOrder.length >= 9) break;
+        if (cur1stCount >= incLimits.maxRegistered) {
+          // 1군 정원 포화 시 선발·로테이션 외 최하위 1군 자원을 2군으로 내려 타순 9인 공간 확보
+          const demoteForSlot = Object.values(next.players)
+            .filter(
+              (pl) =>
+                pl.teamId === tid &&
+                pl.rosterTier === '1군' &&
+                !team.lineupOrder.includes(pl.id) &&
+                !team.rotationOrder.includes(pl.id)
+            )
+            .sort((a, b) => a.ability - b.ability)[0];
+          if (!demoteForSlot) break;
+          demoteForSlot.rosterTier = '2군';
+          if (demoteForSlot.gameDayActive) curActiveCount = Math.max(0, curActiveCount - 1);
+          demoteForSlot.gameDayActive = false;
+          team.benchOrder = team.benchOrder.filter((id) => id !== demoteForSlot.id);
+          team.bullpenOrder = team.bullpenOrder.filter((id) => id !== demoteForSlot.id);
+          cur1stCount = Math.max(0, cur1stCount - 1);
+        }
         fb.rosterTier = '1군';
         fb.gameDayActive = curActiveCount < incLimits.maxGameDayActive;
         cur1stCount++;

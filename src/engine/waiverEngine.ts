@@ -187,11 +187,21 @@ export function waiveDomesticPlayerInPlace(
   // 기존 계약 정보 보존 (영입 구단 승계용 · 방출 구단 잔여 보장 계약 데드머니 유지)
   const minSal = career.season >= 2027 ? 0.33 : 0.3;
   const pendExt = p.contract.pendingExtension;
+  const isPreRolloverOffseason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season;
   const hasActiveGuaranteed =
     p.contract.status !== '만료' && (p.contract.yearsRemaining ?? 0) > 0;
-  const curGuaranteedYears = hasActiveGuaranteed
-    ? Math.max(0, Math.round(p.contract.yearsRemaining))
-    : 0;
+  // 롤오버 전 오프시즌에는 이미 종료된 당해 시즌(career.season)을 제외한 미래 잔여 시즌만 데드머니로 계상
+  const curGuaranteedYears = !hasActiveGuaranteed
+    ? 0
+    : isPreRolloverOffseason
+      ? Math.max(
+          0,
+          typeof p.contract.endSeason === 'number' && p.contract.endSeason > 0
+            ? p.contract.endSeason - career.season
+            : Math.round(p.contract.yearsRemaining) - 1
+        )
+      : Math.max(0, Math.round(p.contract.yearsRemaining));
   const curAnnual = Math.max(minSal, p.contract.annualSalary || minSal);
   const extGuaranteedYears = pendExt ? Math.max(1, Math.round(pendExt.years || 1)) : 0;
   const extGuaranteedTotal = pendExt
@@ -380,6 +390,34 @@ export function awardWaiverPlayerToTeamInPlace(
     basePlayer.postseasonIneligibleSeason = career.season;
   }
 
+  // KBO 정식 등록선수 68명 정원 준수: 영입 후 68명 초과 시 비영입 2군 최하위 국내 자원 육성 전환
+  const officialAfterWaiver = Object.values(career.players).filter(
+    (pl) =>
+      pl.teamId === winningTeamId &&
+      (pl.rosterTier === '1군' || pl.rosterTier === '2군') &&
+      !isMilitaryServing(pl.militaryStatus)
+  );
+  const effectiveCountAfter = officialAfterWaiver.some((pl) => pl.id === basePlayer.id)
+    ? officialAfterWaiver.length
+    : officialAfterWaiver.length + 1;
+  if (effectiveCountAfter > 68) {
+    const overflow = effectiveCountAfter - 68;
+    const trimCands = officialAfterWaiver
+      .filter((pl) => pl.rosterTier === '2군' && pl.category === '국내' && pl.id !== basePlayer.id)
+      .sort((a, b) => a.ability + a.potential * 0.4 - (b.ability + b.potential * 0.4));
+    for (const dp of trimCands.slice(0, overflow)) {
+      dp.rosterTier = '육성';
+      dp.gameDayActive = false;
+      dp.uniformNumber = allocateTeamUniformNumber(
+        career.players,
+        winningTeamId,
+        true,
+        undefined,
+        extraRetiredNumbers
+      );
+    }
+  }
+
   appendPlayerTeamHistoryInPlace(
     basePlayer,
     winningTeamId,
@@ -547,7 +585,13 @@ export function moveUnclaimedWaiverToFreeAgentInPlace(
     masterP.contract.optionBonusPaidBillion = 0;
   }
 
-  const waivedSeason = Number(item.waivedDate?.slice(0, 4)) || career.season;
+  const rawWaivedYear = Number(item.waivedDate?.slice(0, 4)) || career.season;
+  const rawWaivedMonth = Number(item.waivedDate?.slice(5, 7)) || 4;
+  // 개막 전 겨울 오프시즌(1~2월) 웨이버 미영입은 직전 시즌 오프시즌 정리로 간주해 다가오는 새 시즌 계약 허용
+  const isPreOpeningWinterWaiver =
+    rawWaivedMonth <= 2 &&
+    (career.phase === 'OFFSEASON' || career.gamesPlayed === 0);
+  const waivedSeason = isPreOpeningWinterWaiver ? rawWaivedYear - 1 : rawWaivedYear;
   const eligibleSeason = waivedSeason + 1;
   const isAlreadyEligible = career.season >= eligibleSeason;
 
@@ -633,7 +677,11 @@ export function processWaiverLifecycleInPlace(
   career: CareerSave,
   currentDateIso: string,
   rng: SeededRng,
-  options?: { extraRetiredByTeam?: (tid: TeamId) => number[]; allowAiNewReleases?: boolean }
+  options?: {
+    extraRetiredByTeam?: (tid: TeamId) => number[];
+    allowAiNewReleases?: boolean;
+    skipAiUnclaimedSignings?: boolean;
+  }
 ): { claimedCount: number; movedToFaCount: number; retiredOrIndyCount: number } {
   ensureWaiverStateInPlace(career);
   let claimedCount = 0;
@@ -768,6 +816,7 @@ export function processWaiverLifecycleInPlace(
       fa.statusUpdatedDate = currentDateIso;
       fa.statusNote = `${career.season}시즌 계약 제한 해제 (KBO 전 구단 영입 가능)`;
     }
+    if (options?.skipAiUnclaimedSignings) continue;
 
     const unemployedDays = Math.max(0, diffCalendarDaysIso(fa.enteredFreeAgentDate, currentDateIso));
     const p = fa.player;

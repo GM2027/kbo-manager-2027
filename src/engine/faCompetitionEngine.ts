@@ -2152,6 +2152,16 @@ function finalizeAiClubFaSigningInPlace(
   p.releaseDate = undefined;
   p.releaseNote = undefined;
 
+  const aiFaAnnualOption =
+    optionTotal > 0 ? Number((optionTotal / Math.max(1, winningBid.years)).toFixed(2)) : undefined;
+  const aiFaOptionTarget =
+    optionTotal > 0
+      ? p.role === '투수'
+        ? p.position === 'SP' || p.pitchRole === '선발'
+          ? '시즌 130이닝 이상 또는 10승 달성'
+          : '시즌 50경기 이상 또는 15홀드/세이브 달성'
+        : '시즌 400타석 이상 또는 OPS 0.800 달성'
+      : undefined;
   p.contract = {
     status: '확정',
     currency: 'KRW',
@@ -2164,11 +2174,36 @@ function finalizeAiClubFaSigningInPlace(
     endSeason: faCycleSeason + winningBid.years - 1,
     isFAEligible: false,
     faGrade: comp.grade,
+    incentiveTarget: aiFaOptionTarget,
+    incentiveTotalBillion: optionTotal > 0 ? optionTotal : undefined,
+    incentiveBonusBillion: aiFaAnnualOption,
+    incentivePaid: false,
     optionBonusPaidBillion: 0,
+    pendingExtension: undefined,
     note: isOriginalClub
       ? `${faCycleSeason} 원소속팀 FA 잔류 (${winningBid.years}년 총액 ${exactBreakdown.totalBillion.toFixed(1)}억 · 계약금 ${signingBonus.toFixed(2)}억/연봉 ${annualSalary.toFixed(2)}억/옵션 ${optionTotal.toFixed(2)}억)`
       : `${faCycleSeason} 외부 FA ${comp.grade}등급 계약 (${winningBid.years}년 총액 ${exactBreakdown.totalBillion.toFixed(1)}억 · 계약금 ${signingBonus.toFixed(2)}억/연봉 ${annualSalary.toFixed(2)}억/옵션 ${optionTotal.toFixed(2)}억)`,
   };
+  // AI 구단 68명 정식 정원 준수: 초과 시 비영입 2군 최하위 국내 자원 육성 전환
+  if (newTeamId !== career.playerTeamId) {
+    const aiOfficial = Object.values(career.players).filter(
+      (pl) =>
+        pl.teamId === newTeamId &&
+        (pl.rosterTier === '1군' || pl.rosterTier === '2군') &&
+        !isMilitaryServing(pl.militaryStatus)
+    );
+    if (aiOfficial.length > 68) {
+      const overflow = aiOfficial.length - 68;
+      const trimCands = aiOfficial
+        .filter((pl) => pl.rosterTier === '2군' && pl.category === '국내' && pl.id !== p.id)
+        .sort((a, b) => a.ability + a.potential * 0.4 - (b.ability + b.potential * 0.4));
+      for (const dp of trimCands.slice(0, overflow)) {
+        dp.rosterTier = '육성';
+        dp.gameDayActive = false;
+        ensurePlayerUniformNumberUniqueInPlace(career.players, dp, extraRetiredNewClub);
+      }
+    }
+  }
   p.salaryNegotiationStatus = '협상완료';
   p.demandedSalaryBillion = undefined;
 

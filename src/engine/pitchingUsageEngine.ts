@@ -828,7 +828,7 @@ function pickSituationalReliever(params: {
     const restDays = getPitcherRestDays(p, date, round);
     const consec = p.consecutivePitchDays ?? 0;
     const recent3d = getRecent3DayPitchCount(p, date);
-    const gPlayed = (p.stats as PitcherStats)?.G ?? 0;
+    const gPlayed = getPlayerSeasonPitcherStats(p)?.G ?? 0;
 
     let score = getRoleMatchBonus(p);
     score += (p.ability - 70) * 0.65 + p.form * 1.1;
@@ -1624,7 +1624,7 @@ export function updatePitcherWorkloadAfterGameInPlace(
       }
       const isStarter = p.pitchRole === '선발' || career.teams[teamId]?.rotationOrder.includes(p.id);
       const battedToday = Boolean(p.isTwoWay && p.lastPlayedRound === round && p.lastPlayedDate === date);
-      if (dayGap === null || dayGap >= 1 || options?.isRainout) {
+      if ((!options?.isDoubleheaderGame2 && (dayGap === null || dayGap >= 1)) || options?.isRainout) {
         if (battedToday && !options?.isRainout) {
           // 비등판일 타자/야수로 출전한 투타겸업 선수는 직전 등판의 고피로(>16)는 점진 회복하되 당일 야수 피로가 0으로 초기화되지 않도록 보존
           if (p.fatigue > 16) {
@@ -1788,14 +1788,19 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
           );
         })[0];
 
+      const ntDutyIds = ntDutyIdsGlobal;
       const activeFirstTeam = Object.values(career.players).filter(
-        (p) => p.teamId === tid && p.rosterTier === '1군'
+        (p) => p.teamId === tid && p.rosterTier === '1군' && !ntDutyIds.has(p.id)
       );
       const foreignFirstCount = activeFirstTeam.filter((p) => p.category === '외국인').length;
       const foreignPitchFirstCount = activeFirstTeam.filter(
         (p) => p.category === '외국인' && p.role === '투수'
       ).length;
-      const ntDutyIds = ntDutyIdsGlobal;
+      const asiaFirstCount = activeFirstTeam.filter((p) => p.category === '아시아쿼터').length;
+      const asiaQuotaCap = Math.max(
+        1,
+        ...(career.activeKboRules ?? []).map((r) => r.asiaQuotaLimit ?? 1)
+      );
       const challenger = Object.values(career.players)
         .filter(
           (p) =>
@@ -1812,6 +1817,7 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
               p.category === '외국인' &&
               (foreignFirstCount >= 3 || foreignPitchFirstCount >= 2)
             ) &&
+            !(p.rosterTier === '2군' && p.category === '아시아쿼터' && asiaFirstCount >= asiaQuotaCap) &&
             (p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP')) &&
             p.ability >= (weakestSp?.ability ?? 99) - 2
         )
@@ -1827,7 +1833,9 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
           team.bullpenOrder = team.bullpenOrder.filter((id) => id !== challenger.id);
           team.rotationOrder[idx] = challenger.id;
 
-          weakestSp.pitchRole = '롱릴리프';
+          if (weakestSp.role === '투수') {
+            weakestSp.pitchRole = '롱릴리프';
+          }
           weakestSp.dissatisfaction = Math.min(100, (weakestSp.dissatisfaction ?? 20) + 14);
           syncPlayerMoraleFromDissatisfaction(weakestSp);
           if (was2nd && activeFirstTeam.length >= 28) {
@@ -1840,17 +1848,28 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
                     x.role === '투수' &&
                     x.category === '국내' &&
                     !team.rotationOrder.includes(x.id) &&
+                    !ntDutyIds.has(x.id) &&
                     x.pitchRole !== '마무리' &&
                     x.pitchRole !== '셋업맨'
                 )
-                .sort((a, b) => a.ability - b.ability)[0] ?? weakestSp;
-            demoteTarget.rosterTier = '2군';
-            demoteTarget.gameDayActive = false;
-            team.bullpenOrder = team.bullpenOrder.filter((id) => id !== demoteTarget.id);
-            if (demoteTarget.id !== weakestSp.id && !team.bullpenOrder.includes(weakestSp.id)) {
+                .sort((a, b) => a.ability - b.ability)[0] ??
+              (weakestSp.role === '투수' && !ntDutyIds.has(weakestSp.id) ? weakestSp : undefined);
+            if (demoteTarget) {
+              demoteTarget.rosterTier = '2군';
+              demoteTarget.gameDayActive = false;
+              team.bullpenOrder = team.bullpenOrder.filter((id) => id !== demoteTarget.id);
+              team.lineupOrder = team.lineupOrder.filter((id) => id !== demoteTarget.id);
+              team.benchOrder = team.benchOrder.filter((id) => id !== demoteTarget.id);
+              if (team.lineupPositions) delete team.lineupPositions[demoteTarget.id];
+            }
+            if (
+              weakestSp.role === '투수' &&
+              demoteTarget?.id !== weakestSp.id &&
+              !team.bullpenOrder.includes(weakestSp.id)
+            ) {
               team.bullpenOrder.push(weakestSp.id);
             }
-          } else if (!team.bullpenOrder.includes(weakestSp.id)) {
+          } else if (weakestSp.role === '투수' && !team.bullpenOrder.includes(weakestSp.id)) {
             team.bullpenOrder.push(weakestSp.id);
           }
         }

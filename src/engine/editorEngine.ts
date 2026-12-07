@@ -778,56 +778,57 @@ export function applyPlayerEditToCareer(
 
   // OOTP 세부 능력치 반영 및 보직 적합도·레거시 v18Ratings/pitchRepertoire 즉시 동기화
   const editedOotp = cloneObj(draft.ootpRatings);
-  // 레거시 Proxy 슬라이더만 변경된 경우(세부 능력치 미직접 수정)에도 실제 세부 능력치에 반영
-  if (hasProxyDiff && !hasOotpDiff) {
+  // Proxy 슬라이더 변경 시 해당 세부 항목을 직접 수정하지 않은 항목만 Proxy 값 반영
+  if (hasProxyDiff) {
+    const hasDiffField = (field: string) => check.diffs.some((d) => d.field === field);
     if (draft.role === '타자' && editedOotp.batting) {
-      if (check.diffs.some((d) => d.field === 'contactProxy')) {
+      if (hasDiffField('contactProxy') && !hasDiffField('ootp.bat.babip') && !hasDiffField('ootp.bat.avoidK')) {
         const v = clamp(Math.round(draft.contactProxy), 1, 99);
         editedOotp.batting.babip.cur = v;
         editedOotp.batting.babip.pot = Math.max(editedOotp.batting.babip.pot, v);
         editedOotp.batting.avoidK.cur = v;
         editedOotp.batting.avoidK.pot = Math.max(editedOotp.batting.avoidK.pot, v);
       }
-      if (check.diffs.some((d) => d.field === 'powerProxy')) {
+      if (hasDiffField('powerProxy') && !hasDiffField('ootp.bat.hrPower') && !hasDiffField('ootp.bat.gapPower')) {
         const v = clamp(Math.round(draft.powerProxy), 1, 99);
         editedOotp.batting.hrPower.cur = v;
         editedOotp.batting.hrPower.pot = Math.max(editedOotp.batting.hrPower.pot, v);
         editedOotp.batting.gapPower.cur = v;
         editedOotp.batting.gapPower.pot = Math.max(editedOotp.batting.gapPower.pot, v);
       }
-      if (check.diffs.some((d) => d.field === 'eyeProxy')) {
+      if (hasDiffField('eyeProxy') && !hasDiffField('ootp.bat.eye')) {
         const v = clamp(Math.round(draft.eyeProxy), 1, 99);
         editedOotp.batting.eye.cur = v;
         editedOotp.batting.eye.pot = Math.max(editedOotp.batting.eye.pot, v);
       }
-      if (check.diffs.some((d) => d.field === 'speedProxy')) {
+      if (hasDiffField('speedProxy') && !hasDiffField('ootp.run.speed')) {
         const v = clamp(Math.round(draft.speedProxy), 1, 99);
         editedOotp.baserunning.speed = v;
       }
-      if (check.diffs.some((d) => d.field === 'defenseProxy')) {
+      if (hasDiffField('defenseProxy') && !hasDiffField('ootp.def.infieldRange') && !hasDiffField('ootp.def.outfieldRange')) {
         const v = clamp(Math.round(draft.defenseProxy), 1, 99);
         editedOotp.defense.infieldRange = v;
         editedOotp.defense.outfieldRange = v;
       }
     } else if (draft.role === '투수' && editedOotp.pitching) {
-      if (check.diffs.some((d) => d.field === 'stuffProxy')) {
+      if (hasDiffField('stuffProxy') && !hasDiffField('ootp.pit.stuff')) {
         const v = clamp(Math.round(draft.stuffProxy), 1, 99);
         editedOotp.pitching.stuff.cur = v;
         editedOotp.pitching.stuff.pot = Math.max(editedOotp.pitching.stuff.pot, v);
       }
-      if (check.diffs.some((d) => d.field === 'controlProxy')) {
+      if (hasDiffField('controlProxy') && !hasDiffField('ootp.pit.control')) {
         const v = clamp(Math.round(draft.controlProxy), 1, 99);
         editedOotp.pitching.control.cur = v;
         editedOotp.pitching.control.pot = Math.max(editedOotp.pitching.control.pot, v);
       }
-      if (check.diffs.some((d) => d.field === 'movementProxy')) {
+      if (hasDiffField('movementProxy') && !hasDiffField('ootp.pit.movement') && !hasDiffField('ootp.pit.hrPrevent')) {
         const v = clamp(Math.round(draft.movementProxy), 1, 99);
         editedOotp.pitching.movement.cur = v;
         editedOotp.pitching.movement.pot = Math.max(editedOotp.pitching.movement.pot, v);
         editedOotp.pitching.hrPrevent.cur = v;
         editedOotp.pitching.hrPrevent.pot = Math.max(editedOotp.pitching.hrPrevent.pot, v);
       }
-      if (check.diffs.some((d) => d.field === 'staminaProxy')) {
+      if (hasDiffField('staminaProxy') && !hasDiffField('ootp.pit.stamina')) {
         editedOotp.pitching.stamina = clamp(Math.round(draft.staminaProxy), 1, 99);
       }
     }
@@ -920,6 +921,7 @@ export function applyPlayerEditToCareer(
     }
     p.markedForOffseasonRelease = false;
     p.userTradeBlocked = undefined;
+    p.franchiseLongTermSigned = false;
     appendPlayerTeamHistoryInPlace(p, draft.teamId, next.season, '에디터 소속 변경', {
       transferDate: dateIso,
       moveType: '트레이드',
@@ -950,6 +952,7 @@ export function applyPlayerEditToCareer(
   } else {
     p.rosterTier = draft.rosterTier;
     p.militaryEnlistDate = undefined;
+    p.militaryDischargeDate = undefined;
     p.militaryEnlistedSeason = undefined;
     p.militaryEnlistedRound = undefined;
     p.militaryReturnSeason = undefined;
@@ -1711,6 +1714,9 @@ export function applyPreGameEditorStoreToNewCareerInPlace(
       cleanupEditorDepartedClubRefsInPlace(career, prevTeam, pid);
     }
     career.players[pid] = cloneObj(patched);
+    if (isDepartedOrNonClubTier(patched.rosterTier)) {
+      detachDepartedPlayerFromClubInPlace(career, career.players[pid], prevTeam);
+    }
     syncPlayerToTeamOrdersInPlace(career, career.players[pid], prevTeam);
     appliedCount += 1;
   }
@@ -1748,9 +1754,11 @@ export function applyPreGameEditorStoreToNewCareerInPlace(
 
   // 4) 선택한 구단의 초기 자금 · 예산 상한 · 시설 레벨 적용
   const tid = career.playerTeamId;
+  let cashOverridden = false;
   if (typeof store.clubCashOverrides?.[tid] === 'number') {
     career.finances.cashBalanceBillion = Number(store.clubCashOverrides[tid]!.toFixed(2));
     career.finances.startingCashBillion = career.finances.cashBalanceBillion;
+    cashOverridden = true;
     appliedCount += 1;
   }
   if (typeof store.clubBudgetCapOverrides?.[tid] === 'number') {
@@ -1771,6 +1779,19 @@ export function applyPreGameEditorStoreToNewCareerInPlace(
   if (typeof store.clubKrwUnpaidOverrides?.[tid] === 'number') {
     career.finances.krwUnpaidBillion = Number(Math.max(0, store.clubKrwUnpaidOverrides[tid]!).toFixed(2));
     appliedCount += 1;
+  }
+  if (cashOverridden) {
+    ensureClubFinancesInPlace(career);
+    const cb = career.finances.cashBalanceBillion;
+    if (cb !== null && cb >= 0) {
+      career.finances.spendingFrozenReason = undefined;
+      career.finances.cumulativeDeficitBillion = 0;
+    } else if (cb !== null && cb < 0) {
+      career.finances.cumulativeDeficitBillion = Math.abs(cb);
+    }
+    if (career.clubFinances?.[tid] && cb !== null) {
+      career.clubFinances[tid]!.cashBalanceBillion = cb;
+    }
   }
 
   if (appliedCount > 0) {

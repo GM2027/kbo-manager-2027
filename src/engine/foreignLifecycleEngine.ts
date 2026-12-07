@@ -650,6 +650,20 @@ function spawnAiReplacementForeignPlayerInPlace(
   const repBirthYear = nextSeasonNum - repAge;
   const repBirthMonth = String(rng.int(1, 12)).padStart(2, '0');
   const repBirthDay = String(rng.int(1, 28)).padStart(2, '0');
+  const cur1stAiFor = Object.values(career.players).filter(
+    (pl) => pl.teamId === teamId && pl.rosterTier === '1군'
+  );
+  const aiForMaxReg = career.phase === 'REGULAR_SEASON' && career.gamesPlayed >= 120 ? 33 : 30;
+  const aiForMaxAct =
+    career.phase === 'REGULAR_SEASON' && career.gamesPlayed >= 120
+      ? 33
+      : career.phase === 'POSTSEASON'
+        ? 30
+        : 28;
+  const aiForCan1st = cur1stAiFor.length < aiForMaxReg;
+  const aiForCanAct =
+    aiForCan1st && cur1stAiFor.filter((pl) => pl.gameDayActive).length < aiForMaxAct;
+
   const repPlayer: Player = {
     id: repId,
     originType: 'virtual',
@@ -672,8 +686,8 @@ function spawnAiReplacementForeignPlayerInPlace(
     fatigue: 0,
     lastPitchedRound: 0,
     consecutiveAppearances: 0,
-    rosterTier: '1군',
-    gameDayActive: true,
+    rosterTier: aiForCan1st ? '1군' : '2군',
+    gameDayActive: aiForCanAct,
     uniformNumber: allocateTeamUniformNumber(
       career.players,
       teamId,

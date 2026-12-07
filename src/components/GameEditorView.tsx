@@ -476,7 +476,11 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
             persistPreGameUpdate(nextCareer, nextStore);
           }
           setPendingConfirm(null);
-          setNewPlayerForm({ ...DEFAULT_NEW_PLAYER_FORM, teamId: newPlayerForm.teamId });
+          setNewPlayerForm({
+            ...DEFAULT_NEW_PLAYER_FORM,
+            birthDate: defaultNewBirthDate,
+            teamId: newPlayerForm.teamId,
+          });
           setSubTab('players');
           handleSelectKboPlayer(createdPlayer);
           notify(`신규 선수 ${createdPlayer.name}(${KBO_TEAMS[createdPlayer.teamId].shortName})이(가) 생성되었습니다.`, 'success');

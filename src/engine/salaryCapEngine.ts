@@ -405,12 +405,19 @@ export function isEligibleForTop40CompetitiveBalance(
 
 export function getEligibleFranchiseExceptionPlayers(
   career: CareerSave,
-  teamId: TeamId = career.playerTeamId
+  teamId: TeamId = career.playerTeamId,
+  targetSeason?: number
 ): (Player & { countedBillion: number; tenureSeasons: number })[] {
+  const preRolloverSettledOffseason =
+    career.phase === 'OFFSEASON' &&
+    career.offseasonRolledOverSeason !== career.season &&
+    Boolean(career.competitiveBalance?.settledSeasons?.includes(career.season));
+  const effSeason =
+    targetSeason ?? (preRolloverSettledOffseason ? career.season + 1 : career.season);
   return Object.values(career.players)
-    .filter((p) => isEligibleForTop40CompetitiveBalance(p, teamId, career.season))
+    .filter((p) => isEligibleForTop40CompetitiveBalance(p, teamId, effSeason))
     .map((p) => {
-      const calc = computeOfficialContractCountedBillion(p);
+      const calc = computeOfficialContractCountedBillion(p, effSeason);
       const tenureSeasons = getPlayerClubTenureSeasons(p);
       return Object.assign({}, p, { countedBillion: calc.countedBillion, tenureSeasons });
     })
@@ -929,7 +936,7 @@ export function computeSalaryCapSummary(
   }
   // AI clubs automatically pick their highest-paid eligible 7+ year player
   if (!exceptionPlayerId && teamId !== career.playerTeamId) {
-    const autoBest = getEligibleFranchiseExceptionPlayers(career, teamId)[0];
+    const autoBest = getEligibleFranchiseExceptionPlayers(career, teamId, season)[0];
     exceptionPlayerId = autoBest?.id ?? null;
   }
 
@@ -1069,8 +1076,13 @@ export function designateFranchiseExceptionPlayer(
       return;
     }
 
+    const preRolloverSettled =
+      draft.phase === 'OFFSEASON' &&
+      draft.offseasonRolledOverSeason !== draft.season &&
+      Boolean(draft.competitiveBalance?.settledSeasons?.includes(draft.season));
+    const effCapSeason = preRolloverSettled ? draft.season + 1 : draft.season;
     const p = draft.players[playerId];
-    if (!p || !isEligibleForTop40CompetitiveBalance(p, teamId, draft.season)) {
+    if (!p || !isEligibleForTop40CompetitiveBalance(p, teamId, effCapSeason)) {
       throw new Error('현 소속 구단의 경쟁균형세 산정 대상 국내 선수만 예외 선수로 지정할 수 있습니다.');
     }
     const tenure = getPlayerClubTenureSeasons(p);
@@ -1081,8 +1093,8 @@ export function designateFranchiseExceptionPlayer(
     }
 
     club.exceptionPlayerId = p.id;
-    club.exceptionSeason = draft.season;
-    const calc = computeOfficialContractCountedBillion(p);
+    club.exceptionSeason = effCapSeason;
+    const calc = computeOfficialContractCountedBillion(p, effCapSeason);
     const saved = Number((calc.countedBillion * 0.5).toFixed(2));
     draft.transactionLogs.unshift({
       id: `tx-cap-ex-set-${Date.now()}`,
@@ -1090,7 +1102,7 @@ export function designateFranchiseExceptionPlayer(
       type: '재정',
       teamId,
       summary: `프랜차이즈 예외 선수 지정: ${p.name} (소속 ${tenure}시즌 · 보수 50% 제외 → ${formatBillionExactKorean(saved)} 절감)`,
-      detail: `공식 산정 보수 ${formatBillionExactKorean(calc.countedBillion)} 중 50%를 ${draft.season}시즌 경쟁균형세 산정에서 제외`,
+      detail: `공식 산정 보수 ${formatBillionExactKorean(calc.countedBillion)} 중 50%를 ${effCapSeason}시즌 경쟁균형세 산정에서 제외`,
     });
     draft.updatedAt = new Date().toISOString();
   });
@@ -1235,8 +1247,9 @@ export function previewContractSalaryCapImpact(
     });
 
     if (!includedInDomesticCap) continue;
-    // 차기 시즌 발효 예약 연장계약은 당해 시즌 경쟁균형세 상위 40인 보수를 덮어쓰지 않음
-    if (it.startsNextSeason) continue;
+    // 차기 시즌 발효 예약 연장계약은 현재 산정 시즌(before.season)보다 미래에 시작할 때만 당해 캡 산정에서 제외
+    const previewStartSeason = it.effectiveStartSeason ?? career.season + 1;
+    if (it.startsNextSeason && previewStartSeason > before.season) continue;
 
     const existingOrig = it.existingPlayerId ? career.players[it.existingPlayerId] : undefined;
     if (it.existingPlayerId && existingOrig) {
@@ -1256,7 +1269,10 @@ export function previewContractSalaryCapImpact(
           annualSalary: it.annualSalaryBillion,
           signingBonus: it.signingBonusBillion,
           totalValue: totalBillion,
+          incentivePaid: false,
+          incentiveBonusBillion: optionExpected > 0 ? optionExpected : undefined,
           optionBonusPaidBillion: optionExpected,
+          pendingExtension: undefined,
         },
       };
     } else {

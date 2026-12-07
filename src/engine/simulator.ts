@@ -92,6 +92,7 @@ import {
   buildRealisticPitchingPlan,
   evaluatePitcherCompetitionAndRolesInPlace,
   getLastStartInfo,
+  isPitcherEligibleForGame,
   PitcherGamePlan,
   simulateInningByInningPitchingBox,
   updatePitcherWorkloadAfterGameInPlace,
@@ -706,9 +707,11 @@ export function adjustAiLineupsAndRotationByFormInPlace(
           bestAltSp.pitchRole = '선발';
           t.bullpenOrder = t.bullpenOrder.filter((id) => id !== bestAltSp.id);
           t.rotationOrder[rotIdx] = bestAltSp.id;
-          replaceTarget.pitchRole = '롱릴리프';
-          if (!t.bullpenOrder.includes(replaceTarget.id)) {
-            t.bullpenOrder.push(replaceTarget.id);
+          if (replaceTarget.role === '투수') {
+            replaceTarget.pitchRole = '롱릴리프';
+            if (!t.bullpenOrder.includes(replaceTarget.id)) {
+              t.bullpenOrder.push(replaceTarget.id);
+            }
           }
         }
       }
@@ -770,6 +773,26 @@ function reconcileAiFirstTeamRosterInPlace(
     return era !== null && era <= 2.95;
   };
 
+  const asiaQuotaLimit = getActiveKboRuleModifiers(career).asiaQuotaLimit;
+  const canCallupByForeignCap = (c: Player): boolean => {
+    if (c.category === '국내') return true;
+    const firstForeigns = allTeamPlayers.filter(
+      (x) => x.rosterTier === '1군' && x.category === '외국인'
+    );
+    if (c.category === '외국인') {
+      if (firstForeigns.length >= 3) return false;
+      const sameRoleCount = firstForeigns.filter((x) => x.role === c.role).length;
+      return sameRoleCount < (c.role === '투수' ? 2 : 1);
+    }
+    if (c.category === '아시아쿼터') {
+      const firstAsia = allTeamPlayers.filter(
+        (x) => x.rosterTier === '1군' && x.category === '아시아쿼터'
+      ).length;
+      return firstAsia < asiaQuotaLimit;
+    }
+    return true;
+  };
+
   const recallCandidates = allTeamPlayers
     .filter((p) => {
       if (
@@ -787,10 +810,14 @@ function reconcileAiFirstTeamRosterInPlace(
       return p.ability >= minSameRole + 4;
     })
     .sort((a, b) => b.ability - a.ability)
-    .slice(0, 2);
+    .slice(0, 4);
 
   let recalledBatter = false;
+  let recalledCount = 0;
   for (const rc of recallCandidates) {
+    if (recalledCount >= 2) break;
+    if (!canCallupByForeignCap(rc)) continue;
+    recalledCount++;
     rc.rosterTier = '1군';
     rc.gameDayActive = true;
     if (rc.role === '투수') {
@@ -906,6 +933,7 @@ function reconcileAiFirstTeamRosterInPlace(
       let added = 0;
       for (const sp of septPool) {
         if (added >= openSlots) break;
+        if (!canCallupByForeignCap(sp)) continue;
         if (sp.role === '투수' && curPit >= targetMaxPitchers) continue;
         if (sp.role === '타자' && curBat >= targetMaxBatters) continue;
         sp.rosterTier = '1군';
@@ -1447,22 +1475,46 @@ function applyLockedStarterOverride(
   // 잠금 선발 적용 시 nextStarterIdx가 잠금 선발 본인에게 멈춰 다음 경기에 2연속 선발되는 오류 방지
   const tState = career.teams[teamId];
   if (tState) {
+    const isOnNtDuty = (p: Player) => !isPostseason && isPlayerOnNationalTeamDuty(p, career.gamesPlayed);
     const rawRot = tState.rotationOrder
       .map((id) => career.players[id])
-      .filter((p): p is Player => Boolean(p && p.rosterTier === '1군' && !p.injury));
+      .filter(
+        (p): p is Player =>
+          Boolean(
+            p &&
+              p.teamId === teamId &&
+              p.rosterTier === '1군' &&
+              isPitcherEligibleForGame(career, p, isPostseason, isOnNtDuty)
+          )
+      );
     const rawRotIds = new Set(rawRot.map((p) => p.id));
-    for (const p of Object.values(career.players)) {
-      if (
+    const autoDualStarters = Object.values(career.players).filter(
+      (p) =>
         p.teamId === teamId &&
         p.rosterTier === '1군' &&
-        !p.injury &&
+        isPitcherEligibleForGame(career, p, isPostseason, isOnNtDuty) &&
         isTwoWayAutoDual(p) &&
         !rawRotIds.has(p.id) &&
         (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP' || p.pitchRole === '선발') &&
         (teamId === career.playerTeamId || p.ability >= 66)
-      ) {
-        rawRot.push(p);
-        rawRotIds.add(p.id);
+    );
+    for (const twp of autoDualStarters) {
+      if (rawRot.length >= 6) {
+        let weakestIdx = -1;
+        for (let i = rawRot.length - 1; i >= 0; i--) {
+          if (!isTwoWayAutoDual(rawRot[i])) {
+            if (weakestIdx < 0 || rawRot[i].ability < rawRot[weakestIdx].ability) {
+              weakestIdx = i;
+            }
+          }
+        }
+        if (weakestIdx >= 0) {
+          rawRot[weakestIdx] = twp;
+          rawRotIds.add(twp.id);
+        }
+      } else {
+        rawRot.push(twp);
+        rawRotIds.add(twp.id);
       }
     }
     const maxRegRot =
@@ -2273,13 +2325,15 @@ function simulateSingleGame(
     career,
     awayTeam,
     new Set(awayBatBox.lines.filter((l) => !l.isSubstitute).map((l) => l.playerId)),
-    awayPitchLines.map((pl) => ({ playerId: pl.playerId, isStarter: pl.GS > 0, pitchCount: pl.PC }))
+    awayPitchLines.map((pl) => ({ playerId: pl.playerId, isStarter: pl.GS > 0, pitchCount: pl.PC })),
+    { isDoubleheaderGame2, date }
   );
   updateOveruseAfterGame(
     career,
     homeTeam,
     new Set(homeBatBox.lines.filter((l) => !l.isSubstitute).map((l) => l.playerId)),
-    homePitchLines.map((pl) => ({ playerId: pl.playerId, isStarter: pl.GS > 0, pitchCount: pl.PC }))
+    homePitchLines.map((pl) => ({ playerId: pl.playerId, isStarter: pl.GS > 0, pitchCount: pl.PC })),
+    { isDoubleheaderGame2, date }
   );
 
   const game: GameRecord = {
@@ -3095,6 +3149,25 @@ function simulateRegularGames(
         if (t.lineupPositions) delete t.lineupPositions[injP.id];
 
         const needsSp = injP.role === '투수' && t.rotationOrder.length < 5;
+        const asiaCapForInj = getActiveKboRuleModifiers(next).asiaQuotaLimit;
+        const canCallupInjRep = (c: Player): boolean => {
+          if (c.category === '국내') return true;
+          const firstForeigns = teamPlayers.filter(
+            (x) => x.rosterTier === '1군' && x.category === '외국인'
+          );
+          if (c.category === '외국인') {
+            if (firstForeigns.length >= 3) return false;
+            const sameRoleCount = firstForeigns.filter((x) => x.role === c.role).length;
+            return sameRoleCount < (c.role === '투수' ? 2 : 1);
+          }
+          if (c.category === '아시아쿼터') {
+            const firstAsia = teamPlayers.filter(
+              (x) => x.rosterTier === '1군' && x.category === '아시아쿼터'
+            ).length;
+            return firstAsia < asiaCapForInj;
+          }
+          return true;
+        };
         const replacement = teamPlayers
           .filter(
             (c) =>
@@ -3103,7 +3176,8 @@ function simulateRegularGames(
               !c.injury &&
               !isMilitaryServing(c.militaryStatus) &&
               !c.overseasTrainingLocation &&
-              !isPlayerOnNationalTeamDuty(c, next.gamesPlayed)
+              !isPlayerOnNationalTeamDuty(c, next.gamesPlayed) &&
+              canCallupInjRep(c)
           )
           .sort((a, b) => {
             const aNaturalSp = a.position === 'SP' || (Boolean(a.isTwoWay) && a.twoWaySecondaryPosition === 'SP');
@@ -3311,7 +3385,12 @@ function simulateRegularGames(
   }
   const playerStandings = computeStandings(next.gamesLedger).find((r) => r.teamId === next.playerTeamId);
   next.gamesPlayed = playerStandings?.games ?? next.gamesPlayed;
-  const seriesDate = series.dates[Math.min(series.completedRounds - 1, series.dates.length - 1)] ?? `${next.season}-05-01`;
+  const scheduledSeriesDate =
+    series.dates[Math.min(series.completedRounds - 1, series.dates.length - 1)] ?? `${next.season}-05-01`;
+  const seriesDate = playerTeamGames.reduce(
+    (mx, g) => (g.date > mx ? g.date : mx),
+    scheduledSeriesDate
+  );
 
   // Release any national team players whose return round was reached on this game
   releaseReturnedNationalTeamPlayers(next, next.gamesPlayed, seriesDate);

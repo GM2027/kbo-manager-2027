@@ -849,9 +849,12 @@ export function sanitizePlayerAgeAndServiceYearsInPlace(
         : Math.max(0, p.age - 19 + completedOffset);
 
     const draftYear = p.draftYear ?? p.acquisitionInfo?.draftYear;
+    const isFutureDraftRookie = typeof draftYear === 'number' && draftYear > currentSeason;
     const hasValidDraftYear =
       typeof draftYear === 'number' && draftYear >= 1995 && draftYear <= currentSeason;
-    const maxByDraft = hasValidDraftYear
+    const maxByDraft = isFutureDraftRookie
+      ? 0
+      : hasValidDraftYear
       ? Math.max(0, currentSeason - draftYear + completedOffset)
       : maxByBirthStrict;
     const maxByAge = hasValidDraftYear ? maxByBirthLoose : maxByBirthStrict;
@@ -4527,6 +4530,7 @@ export function applyRealPlayerMetadataAndNumbers(
     preserveExistingContractsAndAges?: boolean;
     skipDevelopmentalBackfill?: boolean;
     season?: number;
+    seasonCompleted?: boolean;
   }
 ): void {
   const targetSeason = options.season ?? 2026;
@@ -4683,7 +4687,7 @@ export function applyRealPlayerMetadataAndNumbers(
       }
       // Always populate realistic contract start/end season years
       if (p.contract.years > 0 && p.contract.yearsRemaining > 0) {
-        const endSeason = 2026 + p.contract.yearsRemaining - 1;
+        const endSeason = targetSeason + p.contract.yearsRemaining - 1;
         const startSeason = endSeason - p.contract.years + 1;
         if (p.contract.startSeason === undefined) p.contract.startSeason = startSeason;
         if (p.contract.endSeason === undefined) p.contract.endSeason = endSeason;
@@ -4694,7 +4698,9 @@ export function applyRealPlayerMetadataAndNumbers(
 
   // 2.5) 전 구단 국내 선수 나이·입단연도·1군 등록일수(145일=1시즌) 정합성 최종 검증
   if (!options.preserveExistingContractsAndAges) {
-    sanitizePlayerAgeAndServiceYearsInPlace(players, targetSeason);
+    sanitizePlayerAgeAndServiceYearsInPlace(players, targetSeason, {
+      seasonCompleted: options.seasonCompleted,
+    });
   }
 
   // 3) Assign unique uniform numbers per team (preferring verified 2026 KBO official numbers, avoiding retired numbers)
@@ -4706,7 +4712,9 @@ export function applyRealPlayerMetadataAndNumbers(
   }
 
   // 5) 최종 일괄 정합성 보정 (나이·입단연도·연차·1군 등록일수 100% 일치 보장)
-  sanitizePlayerAgeAndServiceYearsInPlace(players, targetSeason);
+  sanitizePlayerAgeAndServiceYearsInPlace(players, targetSeason, {
+    seasonCompleted: options.seasonCompleted,
+  });
 }
 
 /**

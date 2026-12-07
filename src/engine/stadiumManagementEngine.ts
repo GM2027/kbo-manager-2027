@@ -144,7 +144,7 @@ export function sumStadiumExpense(e: StadiumExpenseBreakdown): number {
   );
 }
 
-function recomputeStadiumCompositeScoresInPlace(stadium: StadiumEntity): void {
+export function recomputeStadiumCompositeScoresInPlace(stadium: StadiumEntity): void {
   const vals = Object.values(stadium.facilities);
   if (vals.length === 0) return;
   const avgGrade = vals.reduce((s, f) => s + f.grade, 0) / vals.length;
@@ -2325,6 +2325,7 @@ function runAiClubStadiumDecisionInPlace(
     ops.seasonFinance.expense.maintenanceBillion = round2(
       ops.seasonFinance.expense.maintenanceBillion + 0.55
     );
+    adjustAiClubFinancesInPlace(career, tid, -0.55);
     recomputeStadiumCompositeScoresInPlace(st);
     return;
   }
@@ -2369,6 +2370,7 @@ function runAiClubStadiumDecisionInPlace(
       ops.seasonFinance.expense.facilityUpgradesBillion = round2(
         ops.seasonFinance.expense.facilityUpgradesBillion + meta.upgradeBaseBillion
       );
+      adjustAiClubFinancesInPlace(career, tid, -meta.upgradeBaseBillion);
       return;
     }
   }

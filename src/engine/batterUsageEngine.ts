@@ -1718,6 +1718,7 @@ export function updateBatterWorkloadAndMoraleAfterGameInPlace(
         }
       }
     } else if (
+      !options?.isDoubleheaderGame2 &&
       p.lastPlayedDate !== date &&
       !p.injury &&
       !p.overseasTrainingLocation &&
