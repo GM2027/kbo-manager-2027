@@ -29,6 +29,7 @@ import {
   resolveKboFaGradeWithExceptions,
 } from './faCompensationEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
+import { getScoutedRatingDisplay } from './scoutingFogEngine';
 import {
   evaluateRetiredNumberReview,
   RETIRED_NUMBER_MIN_CAREER_WAR,
@@ -4971,7 +4972,11 @@ function evaluateSingleTeamPositions(
   return result;
 }
 
-export function buildAnalyticsReport(career: CareerSave, teamId: TeamId = career.playerTeamId): AnalyticsCenterData {
+export function buildAnalyticsReport(
+  career: CareerSave,
+  teamId: TeamId = career.playerTeamId,
+  options?: { fogOfWarScouting?: boolean }
+): AnalyticsCenterData {
   ensureDeepFranchiseState(career);
   const myPlayers = Object.values(career.players).filter(
     (p) =>
@@ -5492,16 +5497,25 @@ export function buildAnalyticsReport(career: CareerSave, teamId: TeamId = career
               : '예상 대가: 2군 백업 또는 현금 트레이드';
     }
 
+    const isTargetFogged = Boolean(
+      options?.fogOfWarScouting && getScoutedRatingDisplay(career, p, true).isFogged
+    );
     const posRoleNote = fit.isSecondary
-      ? `${fit.needNote} (보조 ${fit.pos} 숙련 ${fit.prof} 활용)`
+      ? isTargetFogged
+        ? `${fit.needNote} (보조 ${fit.pos} 멀티 가능)`
+        : `${fit.needNote} (보조 ${fit.pos} 숙련 ${fit.prof} 활용)`
       : fit.needNote;
     const deltaLabel =
       upgradeDelta >= 2
-        ? `+${upgradeDelta}pt 즉시 보강`
+        ? isTargetFogged
+          ? '주전급 즉시 보강 후보'
+          : `+${upgradeDelta}pt 즉시 보강`
         : upgradeDelta >= 0
           ? '주전 경쟁·뎁스 보강'
           : p.age <= 26 && p.potential >= 74
-            ? `차세대 육성(POT ${p.potential})`
+            ? isTargetFogged
+              ? '차세대 육성 유망주'
+              : `차세대 육성(POT ${p.potential})`
             : '1군 백업·로테이션 보강';
 
     const reason = `${posRoleNote} · ${deltaLabel} · ${sellerContext}`;

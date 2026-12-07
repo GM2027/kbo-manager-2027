@@ -13,7 +13,12 @@ import {
   TeamId,
 } from '../types/kbo';
 import { recordMlbExportPlayer } from './franchiseSystems';
-import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
+import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
+import {
+  detachDepartedPlayerFromClubInPlace,
+  prunePlayerFromPendingFaCompensationPicksInPlace,
+} from './departedPlayerCleanup';
+import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import {
   addDaysToIsoDate,
   buildTeamFaProtectionPool,
@@ -34,11 +39,15 @@ import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { resolveRecordOps } from './ratingEvaluationEngine';
 import { SeededRng } from './rng';
 import {
+  autoSettleUnpaidObligationsInPlace,
   computeSalaryCapSummary,
   getAnnualKboCapBillion,
   getCurrentCareerDate,
 } from './salaryCapEngine';
-import { runAiClubsOverseasReturneeMarketInPlace } from './deepFranchise';
+import {
+  reassignNonConflictingUniformNumber,
+  runAiClubsOverseasReturneeMarketInPlace,
+} from './deepFranchise';
 import { calcAVG, calcERA, calcOPS, computeStandings } from './stats';
 
 /**
@@ -1293,7 +1302,9 @@ function finalizeOverseasFaMlbSigningInPlace(
     offer.years,
     offer.guaranteedUsdMillions,
     dateStr,
-    '해외FA'
+    '해외FA',
+    '메이저계약',
+    faCycleSeason
   );
 
   const fromShort = KBO_TEAMS[fromTeamId].shortName;
@@ -2214,10 +2225,31 @@ function finalizeAiClubFaSigningInPlace(
           if (career.teams[newTeamId]?.leadership?.actingCaptainPlayerId === compPlayer.id) {
             career.teams[newTeamId].leadership!.actingCaptainPlayerId = null;
           }
+          prunePlayerFromPendingFaCompensationPicksInPlace(career, compPlayer.id);
+          if (career.pendingFaProtection?.protectedIds?.includes(compPlayer.id)) {
+            career.pendingFaProtection.protectedIds = career.pendingFaProtection.protectedIds.filter(
+              (id) => id !== compPlayer.id
+            );
+          }
+          if (Array.isArray(career.incomingTradeOffers)) {
+            for (const offer of career.incomingTradeOffers) {
+              if (
+                offer.status === '대기' &&
+                (offer.offerPlayerIds.includes(compPlayer.id) ||
+                  offer.requestPlayerIds.includes(compPlayer.id))
+              ) {
+                offer.status = '만료';
+              }
+            }
+          }
           compPlayer.teamId = fromTeamId;
           compPlayer.rosterTier = compPlayer.ability >= 71 ? '1군' : '2군';
           compPlayer.gameDayActive = compPlayer.rosterTier === '1군';
-          ensurePlayerUniformNumberUniqueInPlace(career.players, compPlayer);
+          compPlayer.userTradeBlocked = undefined;
+          compPlayer.markedForOffseasonRelease = undefined;
+          compPlayer.tradeRequested = false;
+          reassignNonConflictingUniformNumber(career, compPlayer, fromTeamId);
+          resetPlayerDissatisfactionOnTransferInPlace(career, compPlayer, '트레이드');
           compPlayer.clubTenureSeasons = 1;
           compPlayer.faCompensationTransferredSeason = faCycleSeason;
           syncActingCaptainInPlace(career, newTeamId);
@@ -2225,7 +2257,12 @@ function finalizeAiClubFaSigningInPlace(
           if (destTeamState && compPlayer.rosterTier === '1군') {
             if (compPlayer.role === '투수') {
               if (!destTeamState.rotationOrder.includes(compPlayer.id) && !destTeamState.bullpenOrder.includes(compPlayer.id)) {
-                destTeamState.bullpenOrder.push(compPlayer.id);
+                const wantsStarter = compPlayer.position === 'SP' || compPlayer.pitchRole === '선발';
+                if (wantsStarter && destTeamState.rotationOrder.length < 5) {
+                  destTeamState.rotationOrder.push(compPlayer.id);
+                } else {
+                  destTeamState.bullpenOrder.push(compPlayer.id);
+                }
               }
             } else if (!destTeamState.lineupOrder.includes(compPlayer.id) && !destTeamState.benchOrder.includes(compPlayer.id)) {
               destTeamState.benchOrder.push(compPlayer.id);
@@ -2264,6 +2301,14 @@ function finalizeAiClubFaSigningInPlace(
             career.finances.cashBalanceBillion = Number(
               (career.finances.cashBalanceBillion + cCash).toFixed(2)
             );
+            if (career.finances.cashBalanceBillion >= 0) {
+              career.finances.spendingFrozenReason = null;
+              career.finances.cumulativeDeficitBillion = 0;
+            }
+            autoSettleUnpaidObligationsInPlace(career, {
+              dateIso: signDateIso,
+              logSummary: false,
+            });
           }
           career.finances.seasonRevenueBillion = Number(
             (career.finances.seasonRevenueBillion + cCash).toFixed(2)
@@ -2272,6 +2317,8 @@ function finalizeAiClubFaSigningInPlace(
             ((career.finances.compensationReceivedBillion ?? 0) + cCash).toFixed(2)
           );
         }
+        adjustAiClubFinancesInPlace(career, newTeamId, -cCash);
+        adjustAiClubFinancesInPlace(career, fromTeamId, cCash);
       }
     }
   }

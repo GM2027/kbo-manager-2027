@@ -22,7 +22,11 @@ import { buildPitchRepertoire, getFacilityEffectivenessMult, updateMedicalRehabP
 import { canPlayerAppearInFirstTeam } from './developmentalEngine';
 import { isPlayerOnNationalTeamDuty } from './franchiseSystems';
 import { isMilitaryServing } from './militaryEngine';
-import { reconcileGameStarterPositionsInPlace } from './lineupValidationEngine';
+import {
+  getEffectiveHitterPrimaryPosition,
+  reconcileGameStarterPositionsInPlace,
+} from './lineupValidationEngine';
+import { ensureAiPostseason30InPlace } from './postseasonRosterEngine';
 import { getScoutedRatingDisplay } from './scoutingFogEngine';
 import { ensurePlayerOotpRatingsInPlace } from './ootpRatingsEngine';
 import {
@@ -407,6 +411,7 @@ function buildUserDeterministicLineup(
     (p.role === '타자' || isTwoWayAutoDual(p)) &&
     canPlayerAppearInFirstTeam(p) &&
     !p.injury &&
+    !p.overseasTrainingLocation &&
     !isOnNtDuty(p) &&
     !(isPostseason && p.postseasonIneligibleSeason === snap.season);
 
@@ -420,7 +425,7 @@ function buildUserDeterministicLineup(
     if (p.rosterTier === '1군' && isEligible(p) && !usedIds.has(p.id)) {
       starters.push({
         player: p,
-        position: (tState.lineupPositions[p.id] ?? p.position) as Position,
+        position: (tState.lineupPositions[p.id] ?? getEffectiveHitterPrimaryPosition(p)) as Position,
         battingOrder: starters.length + 1,
       });
       usedIds.add(p.id);
@@ -439,7 +444,7 @@ function buildUserDeterministicLineup(
       if (starters.length >= 9) break;
       starters.push({
         player: p,
-        position: (tState.lineupPositions[p.id] ?? p.position) as Position,
+        position: (tState.lineupPositions[p.id] ?? getEffectiveHitterPrimaryPosition(p)) as Position,
         battingOrder: starters.length + 1,
         rotationReason: '결원 대체 선발',
       });
@@ -455,7 +460,7 @@ function buildUserDeterministicLineup(
       if (starters.length >= 9) break;
       starters.push({
         player: p,
-        position: p.position,
+        position: getEffectiveHitterPrimaryPosition(p),
         battingOrder: starters.length + 1,
         rotationReason: '긴급 대체 선발',
       });
@@ -905,9 +910,9 @@ function buildStrengthsAndWeaknesses(params: {
   oppLineup: PreGameBatterRow[];
 }): { strengths: string[]; weaknesses: string[] } {
   const { snap, fogOfWarScouting, oppTeamId, oppPowers, myPowers, oppStarter, oppForm, oppInjuries, oppBullpenSummary, oppLineup } = params;
-  const oppStarterOvrText = fogOfWarScouting
-    ? getScoutedRatingDisplay(snap, oppStarter.player, true).ovrText
-    : String(oppStarter.ability);
+  const oppStarterView = getScoutedRatingDisplay(snap, oppStarter.player, fogOfWarScouting);
+  const oppStarterOvrText = oppStarterView.isFogged ? oppStarterView.ovrText : String(oppStarter.ability);
+  const oppStarterVelText = oppStarterView.isFogged ? '구속 미정찰' : `구속 ${oppStarter.velocityKmh}km/h`;
   const oppName = KBO_TEAMS[oppTeamId].shortName;
   const strengths: string[] = [];
   const weaknesses: string[] = [];
@@ -925,7 +930,7 @@ function buildStrengthsAndWeaknesses(params: {
       strengths.push(`강력한 타선 화력(타격 ${sc}점) — ${topBat ? `${topBat.player.name} 중심의 장타·출루 생산력 우수` : '상위 타선 집중력 우수'}`);
     } else if (cat === '선발투수' && (sc >= 74 || diff >= 3)) {
       strengths.push(
-        `경쟁력 있는 선발 마운드(${oppStarter.player.name} · OVR ${oppStarterOvrText} · 구속 ${oppStarter.velocityKmh}km/h)`
+        `경쟁력 있는 선발 마운드(${oppStarter.player.name} · OVR ${oppStarterOvrText} · ${oppStarterVelText})`
       );
     } else if (cat === '불펜' && (sc >= 73 || diff >= 3)) {
       strengths.push(`탄탄한 뒷문 계투진(불펜 ${sc}점 · 가용 ${oppBullpenSummary.available}/${oppBullpenSummary.total}명)`);
@@ -1067,7 +1072,11 @@ function buildCoachingReport(params: {
       ? getScoutedRatingDisplay(snap, topOppBatter, true).ovrText
       : String(topOppBatter.ability)
     : '';
-  const oppStarterControlText = fogOfWarScouting
+  const oppStarterScout = getScoutedRatingDisplay(snap, oppStarter.player, fogOfWarScouting);
+  const oppStarterVelPlanText = oppStarterScout.isFogged
+    ? '구속 미정찰'
+    : `평균 ${oppStarter.velocityKmh}km/h`;
+  const oppStarterControlText = oppStarterScout.isFogged
     ? oppStarter.control >= 78
       ? '우수'
       : oppStarter.control >= 68
@@ -1085,7 +1094,7 @@ function buildCoachingReport(params: {
     }`;
 
   const battingPlan =
-    `상대 선발 ${oppStarter.player.name}(${oppStarter.throwsLabel} · 평균 ${oppStarter.velocityKmh}km/h · 제구 ${oppStarterControlText}) 상대로 ` +
+    `상대 선발 ${oppStarter.player.name}(${oppStarter.throwsLabel} · ${oppStarterVelPlanText} · 제구 ${oppStarterControlText}) 상대로 ` +
     `${
       oppStarter.control <= 68
         ? '유인구를 철저히 참아내며 볼넷과 투구 수 누적을 유도해야 합니다.'
@@ -1222,6 +1231,10 @@ export function buildPreGameAnalysis(
     hasMondayRestBefore,
     isAllStarBreakBefore,
   });
+
+  if (isPostseason && career.postseason.currentSeries) {
+    ensureAiPostseason30InPlace(snap, career.postseason.currentSeries.round, oppTeamId);
+  }
 
   const onNtDuty = (p: Player) => !isPostseason && isPlayerOnNationalTeamDuty(p, snap.gamesPlayed);
 

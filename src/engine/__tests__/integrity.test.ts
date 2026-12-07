@@ -486,6 +486,11 @@ import { generateRegularSeasonSchedule, validateScheduleIntegrity } from '../sch
 import { applyDevelopmentalConversionInPlace } from '../developmentalEngine';
 import { reconcileTeamLineupPositionsInPlace, validateStartingLineup } from '../lineupValidationEngine';
 import { parseOfficialScheduleCsv } from '../scheduleImporter';
+import {
+  buildRecommendedPostseason30,
+  isEligibleForPostseasonRoster,
+} from '../postseasonRosterEngine';
+import { canPlayerAppearInFirstTeam } from '../developmentalEngine';
 import { advanceGameDateByDays } from '../calendarEngine';
 import { compressSavePayload, decompressSavePayload } from '../../storage/saveCompression';
 import { simulateRealisticBaseballGame } from '../gamePlayEngine';
@@ -10446,6 +10451,180 @@ function runAllTests() {
     assert.equal(fogRange1, fogRange2, 'formatFoggedRatingRange must be deterministic');
     const [rMin, rMax] = fogRange1.split('~').map(Number);
     assert.ok(rMin <= 82 && 82 <= rMax && rMin < rMax, `formatFoggedRatingRange must bracket 82 (got ${fogRange1})`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 111. 8th-Pass Audit Regression Suite
+  //      - 2027 new career integrates 2027 senior amateurs into 2028 draft candidates & badges
+  //      - signForeignCandidate sets birthYear/birthDate & releaseForeignPlayer+signForeignCandidate enforces 2-replacement cap
+  //      - enterNextSeasonOffseason preserves same-cycle faCompetition external FA quota
+  //      - syncActingCaptainInPlace appoints new captain even after detachDepartedPlayerFromClubInPlace nulls captainPlayerId
+  //      - recordDraftPickTradeInPlace supports bidirectional same-round pick swaps without cancelling out
+  //      - completeAndAdvanceOffseason8Step does not advance FA rounds on revisiting already-visited step
+  //      - approveRetiredNumberReview rejects duplicate approval & signRetiredLegendAsStaff preserves REAL_FA_COACH_SEEDS
+  //      - postseasonRosterEngine & canPlayerAppearInFirstTeam reject overseas-training players and deduplicate two-way players
+  //      - holdGmPressConference TITLE_PLEDGE never downgrades +5 form player to +4
+  //      - advanceGameDateByDays restores gameDayActive = true when 1군 player heals
+  //      - 2027 v18 rookies have previousAnnualSalary === 0 ('신규')
+  //      - buildAnalyticsReport with fogOfWarScouting hides exact POT / +Npt in reason
+  // ---------------------------------------------------------------------------
+  {
+    const c111 = createNewCareer({ teamId: 'LG', gmName: '8차감사검증', seed: 111001 });
+
+    // (a) 2027 senior amateur prospects are integrated into 2028 draft candidates
+    const integratedAms = c111.draftState.candidates.filter((c) => Boolean(c.permanentId));
+    assert.ok(integratedAms.length >= 10, `New 2027 career must integrate amateur prospects into 2028 draft (got ${integratedAms.length})`);
+
+    // (b) 2027 v18 rookies have previousAnnualSalary === 0 ('신규')
+    const rookie2027 = Object.values(c111.players).find((p) => p.acquisitionInfo?.draftYear === 2027 && p.category === '국내');
+    assert.ok(rookie2027, '2027 career must have 2027 drafted rookies');
+    assert.equal(rookie2027.previousAnnualSalary, 0, '2027 drafted rookie must have previousAnnualSalary === 0 (신규)');
+
+    // (c) signForeignCandidate populates birthYear & birthDate AND releaseForeignPlayer + signForeignCandidate enforces 2-replacement cap
+    const fCap111 = structuredClone(c111);
+    fCap111.phase = 'REGULAR_SEASON';
+    fCap111.finances.cashBalanceBillion = 200;
+    const market111 = getForeignScoutMarket(fCap111).filter((c) => c.category === '외국인');
+    assert.ok(market111.length >= 3, 'Foreign market must have >= 3 candidates');
+    let curF = fCap111;
+    // 1st release + sign (allowed)
+    const fp1 = Object.values(curF.players).find((p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군')!;
+    curF = releaseForeignPlayer(curF, fp1.id).nextCareer;
+    curF = signForeignCandidate(curF, market111[0]).nextCareer;
+    const signedF1 = Object.values(curF.players).find((p) => p.teamId === 'LG' && p.name === market111[0].name)!;
+    assert.ok(signedF1.birthYear && signedF1.birthDate, 'signForeignCandidate must populate birthYear and birthDate so player ages');
+    // 2nd release + sign (allowed)
+    const fp2 = Object.values(curF.players).find((p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군' && p.id !== signedF1.id)!;
+    curF = releaseForeignPlayer(curF, fp2.id).nextCareer;
+    curF = signForeignCandidate(curF, market111[1]).nextCareer;
+    // 3rd release + sign (must be blocked by 2-replacement cap!)
+    const fp3 = Object.values(curF.players).find((p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군')!;
+    curF = releaseForeignPlayer(curF, fp3.id).nextCareer;
+    assert.throws(
+      () => signForeignCandidate(curF, market111[2]),
+      /최대 2회/,
+      'releaseForeignPlayer + signForeignCandidate must enforce KBO 2-replacement regular-season limit'
+    );
+
+    // (d) syncActingCaptainInPlace appoints a new captain even after detachDepartedPlayerFromClubInPlace sets captainPlayerId = null
+    const cap111 = structuredClone(c111);
+    const oldCapId = cap111.teams['LG'].leadership?.captainPlayerId;
+    if (oldCapId && cap111.players[oldCapId]) {
+      cap111.players[oldCapId].rosterTier = '은퇴';
+      detachDepartedPlayerFromClubInPlace(cap111, cap111.players[oldCapId], 'LG');
+      assert.equal(cap111.teams['LG'].leadership?.captainPlayerId, null);
+      syncActingCaptainInPlace(cap111, 'LG');
+      assert.ok(
+        cap111.teams['LG'].leadership?.captainPlayerId && cap111.teams['LG'].leadership.captainPlayerId !== oldCapId,
+        'syncActingCaptainInPlace must appoint a new captain even when captainPlayerId was cleared to null'
+      );
+    }
+
+    // (e) recordDraftPickTradeInPlace supports bidirectional same-round pick swaps without cancelling out
+    const dp111 = structuredClone(c111);
+    dp111.tradedDraftPicks = [];
+    recordDraftPickTradeInPlace(dp111, 2, 'LG', '두산', '2027-05-01');
+    recordDraftPickTradeInPlace(dp111, 2, '두산', 'LG', '2027-05-01');
+    const lgOrigOwnedByDsn = dp111.tradedDraftPicks.some((x) => x.round === 2 && x.originalTeamId === 'LG' && x.ownerTeamId === '두산');
+    const dsnOrigOwnedByLg = dp111.tradedDraftPicks.some((x) => x.round === 2 && x.originalTeamId === '두산' && x.ownerTeamId === 'LG');
+    assert.equal(lgOrigOwnedByDsn, true, 'Same-round pick swap must keep LG original 2R pick owned by 두산');
+    assert.equal(dsnOrigOwnedByLg, true, 'Same-round pick swap must transfer 두산 original 2R pick to LG');
+
+    // (f) completeAndAdvanceOffseason8Step does not advance FA rounds on revisiting already-visited step
+    const off111 = structuredClone(c111);
+    off111.phase = 'OFFSEASON';
+    off111.offseasonStep8 = 'COACH_STAFF';
+    off111.completedOffseasonSteps8 = ['SETTLEMENT', 'OWNER_EVAL'];
+    syncFaCompetitionMarketInPlace(off111, '2027-11-20');
+    const step1 = completeAndAdvanceOffseason8Step(off111, 'ROSTER_CLEANUP').nextCareer;
+    const roundAfter1st = step1.faCompetition?.round ?? 0;
+    const step2 = completeAndAdvanceOffseason8Step(step1, 'ROSTER_CLEANUP').nextCareer;
+    assert.equal(
+      step2.faCompetition?.round ?? 0,
+      roundAfter1st,
+      'Re-clicking the current offseason step must NOT advance another FA competition round'
+    );
+
+    // (g) approveRetiredNumberReview rejects duplicate approval & signRetiredLegendAsStaff preserves default FA coaches
+    const leg111 = structuredClone(c111);
+    leg111.faCoaches = undefined;
+    const ohJh = Object.values(leg111.players).find((p) => p.teamId === 'LG' && p.name === '오지환')!;
+    ohJh.rosterTier = '은퇴';
+    ohJh.uniformNumber = 10;
+    ohJh.clubTenureSeasons = 18;
+    ohJh.careerStats = {
+      ...(ohJh.careerStats ?? { seasons: 18, G: 2200, AB: 7600, H: 2500, HR: 350, RBI: 1400, R: 1400, BB: 1100, SB: 350 }),
+      seasons: 18,
+      G: 2200,
+      AB: 7600,
+      H: 2500,
+      HR: 350,
+      RBI: 1400,
+      R: 1400,
+      BB: 1100,
+      SB: 350,
+    };
+    const retApp = approveRetiredNumberReview(leg111, ohJh.id).nextCareer;
+    assert.throws(
+      () => approveRetiredNumberReview(retApp, ohJh.id),
+      /이미 영구결번/,
+      'approveRetiredNumberReview must reject duplicate approval of an already-retired number'
+    );
+    const hireLeg = signRetiredLegendAsStaff(retApp, ohJh.id, '타격코치').nextCareer;
+    assert.ok(
+      (hireLeg.faCoaches?.length ?? 0) >= 5,
+      `signRetiredLegendAsStaff must preserve default REAL_FA_COACH_SEEDS pool (got ${hireLeg.faCoaches?.length})`
+    );
+
+    // (h) Overseas-training players blocked from postseason 30 & 1군; two-way players not duplicated in postseason 30
+    const ps111 = structuredClone(c111);
+    const ovTrainPl = Object.values(ps111.players).find((p) => p.teamId === 'LG' && p.rosterTier === '1군')!;
+    ovTrainPl.overseasTrainingLocation = '미국 드라이브라인';
+    assert.equal(isEligibleForPostseasonRoster(ps111, ovTrainPl), false, 'Overseas-training player must be ineligible for postseason roster');
+    assert.equal(canPlayerAppearInFirstTeam(ovTrainPl), false, 'canPlayerAppearInFirstTeam must reject overseas-training player');
+    const twPs = Object.values(ps111.players).find((p) => p.teamId === 'LG' && p.role === '투수' && p.rosterTier === '1군' && p.id !== ovTrainPl.id)!;
+    twPs.isTwoWay = true;
+    twPs.twoWayMode = 'AUTO_DUAL';
+    twPs.twoWaySecondaryPosition = 'RF';
+    if (!ps111.teams['LG'].rotationOrder.includes(twPs.id)) ps111.teams['LG'].rotationOrder[0] = twPs.id;
+    if (!ps111.teams['LG'].lineupOrder.includes(twPs.id)) ps111.teams['LG'].lineupOrder[0] = twPs.id;
+    const rec30 = buildRecommendedPostseason30(ps111, 'LG');
+    assert.equal(new Set(rec30.playerIds).size, rec30.playerIds.length, 'buildRecommendedPostseason30 must never duplicate a two-way player ID');
+
+    // (i) holdGmPressConference TITLE_PLEDGE never downgrades +5 form player to +4
+    const fm111 = structuredClone(c111);
+    const hotPl = Object.values(fm111.players).find((p) => p.teamId === 'LG' && p.rosterTier === '1군')!;
+    hotPl.form = 5;
+    const afterPress = holdGmPressConference(fm111, 'TITLE_PLEDGE').nextCareer;
+    assert.equal(afterPress.players[hotPl.id].form, 5, 'TITLE_PLEDGE must never downgrade a +5 form player to +4');
+
+    // (j) advanceGameDateByDays restores gameDayActive = true when 1군 player finishes rehab
+    const inj111 = structuredClone(c111);
+    const injPl = Object.values(inj111.players).find((p) => p.teamId === 'LG' && p.rosterTier === '1군')!;
+    injPl.injury = {
+      id: 'inj-test-111',
+      playerId: injPl.id,
+      playerName: injPl.name,
+      teamId: 'LG',
+      description: '경미한 햄스트링',
+      daysTotal: 3,
+      daysRemaining: 3,
+      severity: '경미',
+      occurredRound: 1,
+      occurredDate: inj111.currentDate ?? '2027-04-01',
+    };
+    injPl.gameDayActive = false;
+    const healed = advanceGameDateByDays(inj111, 5).nextCareer;
+    assert.equal(healed.players[injPl.id].injury, null, 'Injury must clear after advancing enough days');
+    assert.equal(healed.players[injPl.id].gameDayActive, true, 'Healed 1군 player must be restored to gameDayActive = true');
+
+    // (k) buildAnalyticsReport with fogOfWarScouting masks exact POT / +Npt in reason
+    const fogReport = buildAnalyticsReport(c111, 'LG', { fogOfWarScouting: true });
+    for (const rec of fogReport.recommendedTargets) {
+      if (getScoutedRatingDisplay(c111, rec.player, true).isFogged) {
+        assert.equal(/POT \d+|\+\d+pt|숙련 \d+/.test(rec.reason), false, `Fogged target reason must not leak exact numbers: ${rec.reason}`);
+      }
+    }
   }
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');

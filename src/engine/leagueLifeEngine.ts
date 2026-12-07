@@ -724,7 +724,10 @@ export function ensureLeagueLifeStateInPlace(career: CareerSave): void {
       player.contract.currency === 'KRW' &&
       player.contract.annualSalary > 0
     ) {
-      if ((player.serviceYears ?? 0) <= 0 || player.rookieInfo?.draftId === season) {
+      if (
+        (player.serviceYears ?? 0) <= 0 ||
+        (player.acquisitionInfo?.draftYear ?? player.draftYear) === season
+      ) {
         // 신인은 전년도 연봉 없음 ('신규')
         player.previousAnnualSalary = 0;
       } else {
@@ -845,9 +848,9 @@ export function ensureDraftPickProvenanceInPlace(career: CareerSave): void {
   }
 
   // 드래프트 후보에 고교/대학 최대어 & 현장 초청 배지 반영 (#21)
-  const topRec = career.amateurAndOverseas?.annualTopProspects?.find(
-    (r) => r.season === ds.season
-  );
+  const topRec =
+    career.amateurAndOverseas?.annualTopProspects?.find((r) => r.season === ds.season - 1) ??
+    career.amateurAndOverseas?.annualTopProspects?.find((r) => r.season === ds.season);
   if (topRec) {
     const inviteeSet = new Set(topRec.draftInviteePermanentIds);
     for (const cand of ds.candidates) {
@@ -924,12 +927,34 @@ export function recordDraftPickTradeInPlace(
       ? career.draftState.season + 1
       : career.draftState.season
     : career.draftClassYear ?? career.season + 1;
-  const existing = career.tradedDraftPicks.find(
+  const fromStillOwnsOwnOriginal = !career.tradedDraftPicks.some(
     (p) =>
       p.round === round &&
-      p.ownerTeamId === fromTeamId &&
+      p.originalTeamId === fromTeamId &&
+      p.ownerTeamId !== fromTeamId &&
       (p.targetDraftSeason === undefined || p.targetDraftSeason === targetDraftSeason)
   );
+  const existing = fromStillOwnsOwnOriginal
+    ? career.tradedDraftPicks.find(
+        (p) =>
+          p.round === round &&
+          p.originalTeamId === fromTeamId &&
+          p.ownerTeamId === fromTeamId &&
+          (p.targetDraftSeason === undefined || p.targetDraftSeason === targetDraftSeason)
+      )
+    : (career.tradedDraftPicks.find(
+        (p) =>
+          p.round === round &&
+          p.ownerTeamId === fromTeamId &&
+          p.originalTeamId !== toTeamId &&
+          (p.targetDraftSeason === undefined || p.targetDraftSeason === targetDraftSeason)
+      ) ??
+        career.tradedDraftPicks.find(
+          (p) =>
+            p.round === round &&
+            p.ownerTeamId === fromTeamId &&
+            (p.targetDraftSeason === undefined || p.targetDraftSeason === targetDraftSeason)
+        ));
   const originalTeamId = existing ? existing.originalTeamId : fromTeamId;
   const note =
     originalTeamId === toTeamId
@@ -1068,13 +1093,23 @@ export function computeLiveAwardRaces(career: CareerSave): LiveAwardRaces {
     return { player: p, ...res };
   });
 
+  const sortLiveCandidates = (
+    a: { qualified: boolean; score: number },
+    b: { qualified: boolean; score: number }
+  ) => {
+    if (career.gamesPlayed > 0 && a.qualified !== b.qualified) {
+      return a.qualified ? -1 : 1;
+    }
+    return b.score - a.score;
+  };
+
   // MVP Top 10 (정규시즌 진행 중에는 WAR·타이틀·기자단 100인 투표 기반 공식 MVP 레이스 적용)
   const officialMvpRace = computeLiveMvpRace(career, 10);
   const mvpSorted: LiveAwardCandidate[] =
     officialMvpRace.length > 0
       ? officialMvpRace
       : [...evaluated]
-          .sort((a, b) => b.score - a.score)
+          .sort(sortLiveCandidates)
           .slice(0, 10)
           .map<LiveAwardCandidate>((item, idx) => ({
             rank: idx + 1,
@@ -1106,7 +1141,7 @@ export function computeLiveAwardRaces(career: CareerSave): LiveAwardRaces {
   const goldenGloveByPos = ggGroups.map((grp) => {
     const candidates = evaluated
       .filter((item) => grp.positions.includes(item.player.position))
-      .sort((a, b) => b.score - a.score)
+      .sort(sortLiveCandidates)
       .slice(0, grp.limit)
       .map<LiveAwardCandidate>((item, idx) => ({
         rank: idx + 1,
@@ -1746,6 +1781,19 @@ export function processOffseasonRetiredCareersInPlace(career: CareerSave, rng: S
             career.coaches[targetAiTeam] = (career.coaches[targetAiTeam] ?? []).filter(
               (c) => c.role !== '감독'
             );
+            if (oldMgr) {
+              if (!career.faCoaches) career.faCoaches = [];
+              if (!career.faCoaches.some((fc) => fc.id === oldMgr.id)) {
+                career.faCoaches.unshift({ ...oldMgr, teamId: 'FA', isActingManager: false });
+              }
+              const oldTracker = (career.retiredCareerTracker ?? []).find(
+                (r) => r.coachId === oldMgr.id || r.playerName === oldMgr.name
+              );
+              if (oldTracker) {
+                oldTracker.currentAffiliation = '야인 (FA 지도자)';
+                oldTracker.currentRoleLabel = '전 1군 감독';
+              }
+            }
             employedCoach.teamId = targetAiTeam;
             employedCoach.role = '감독';
             employedCoach.isActingManager = false;
@@ -1831,8 +1879,8 @@ export function syncActingCaptainInPlace(
     p.rosterTier === 'FA' ||
     p.rosterTier === '제외후보';
 
-  // 기존 공식 주장이 트레이드·FA·은퇴·해외이적 등으로 구단을 떠난 경우 즉시 신임 공식 주장 자동 선임
-  if (lead.captainPlayerId && isPermanentlyDeparted(captain)) {
+  // 기존 공식 주장이 트레이드·FA·은퇴·해외이적 등으로 구단을 떠났거나 공석인 경우 즉시 신임 공식 주장 자동 선임
+  if (!lead.captainPlayerId || isPermanentlyDeparted(captain)) {
     const newCaptainCandidates = Object.values(career.players)
       .filter(
         (p) =>
@@ -1921,6 +1969,9 @@ export function syncActingCaptainInPlace(
         teamId,
       });
     }
+  } else {
+    lead.actingCaptainPlayerId = null;
+    lead.actingCaptainReason = undefined;
   }
 }
 
@@ -2022,8 +2073,19 @@ export function applyKoreanSeriesChampionshipRewardsInPlace(
     assigned.add(runnerUpTeamId);
   }
 
-  // 나머지 가을야구 진출팀 차등 보너스 (PO 6억, 준PO 3억, WC 1.5억)
+  // 나머지 가을야구 진출팀 차등 보너스 (실제 시리즈 진출 라운드 기준: PO 6억, 준PO 3억, WC 1.5억)
   const remainingSeeds = seeds.filter((tid) => !assigned.has(tid));
+  const seriesHist = career.postseason?.seriesHistory ?? [];
+  const highestRoundRank = (tid: TeamId): number => {
+    let best = 0;
+    for (const s of seriesHist) {
+      if (s.higherSeedTeam !== tid && s.lowerSeedTeam !== tid) continue;
+      if (s.round === 'PO') best = Math.max(best, 3);
+      else if (s.round === 'SEMI_PO') best = Math.max(best, 2);
+      else if (s.round === 'WILDCARD') best = Math.max(best, 1);
+    }
+    return best;
+  };
   const tierDefs: {
     label: ChampionshipRewardRecord['postseasonRewards'][number]['finishLabel'];
     bonus: number;
@@ -2033,7 +2095,15 @@ export function applyKoreanSeriesChampionshipRewardsInPlace(
     { label: '와일드카드 진출', bonus: 1.5 },
   ];
   remainingSeeds.forEach((tid, idx) => {
-    const def = tierDefs[Math.min(idx, tierDefs.length - 1)];
+    const rRank = highestRoundRank(tid);
+    const def =
+      rRank === 3
+        ? tierDefs[0]
+        : rRank === 2
+        ? tierDefs[1]
+        : rRank === 1
+        ? tierDefs[2]
+        : tierDefs[Math.min(idx, tierDefs.length - 1)];
     bonusTable.push({
       teamId: tid,
       finishLabel: def.label,
@@ -3003,6 +3073,8 @@ export function completeAndAdvanceOffseason8Step(
   const next = structuredClone(career);
 
   const prevStep: OffseasonStep8 = next.offseasonStep8 ?? 'SETTLEMENT';
+  const isFirstVisitToTarget =
+    targetStep !== prevStep && !(career.completedOffseasonSteps8 ?? []).includes(targetStep);
   const doneSet = new Set<OffseasonStep8>(next.completedOffseasonSteps8 ?? []);
   doneSet.add(prevStep);
 
@@ -3095,11 +3167,12 @@ export function completeAndAdvanceOffseason8Step(
     }
   }
 
-  // 오프시즌 단계가 진행될 때마다 별도 FA 버튼 없이도 FA 시장 1라운드 자동 진행 (사용자 승인 전 사용자 구단 계약은 대기 유지)
+  // 오프시즌 단계가 최초 진입될 때만 FA 시장 1라운드 자동 진행 (탭 재방문 시 중복 진행 방지)
   if (
-    targetStep === 'ROSTER_CLEANUP' ||
-    targetStep === 'PLAYER_CONTRACTS' ||
-    targetStep === 'ROSTER_UPGRADE'
+    isFirstVisitToTarget &&
+    (targetStep === 'ROSTER_CLEANUP' ||
+      targetStep === 'PLAYER_CONTRACTS' ||
+      targetStep === 'ROSTER_UPGRADE')
   ) {
     syncFaCompetitionMarketInPlace(next, next.currentDate);
     const hasOpenFa = Object.values(next.faCompetition?.negotiations ?? {}).some(

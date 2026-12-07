@@ -3116,7 +3116,7 @@ export function buildAll10TeamsFromV18Dataset(): {
                 label: category === '아시아쿼터' ? '아시아쿼터 영입' : '외국인 선수 영입',
               }
             : undefined,
-      previousAnnualSalary: contract.currency === 'KRW' ? contract.annualSalary : undefined,
+      previousAnnualSalary: isDrafted2027 ? 0 : undefined,
       growthCurveProfile:
         age <= 22 && potential - ability >= 20
           ? '대기만성'

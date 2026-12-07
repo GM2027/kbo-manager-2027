@@ -10,7 +10,10 @@ import {
   VIRTUAL_LAST_NAMES,
 } from '../data/amateurAndOverseasData';
 import { KBO_TEAMS } from '../data/kboTeams';
-import { ensurePlayerUniformNumberUniqueInPlace } from '../data/playerMetadata';
+import {
+  allocateTeamUniformNumber,
+  ensurePlayerUniformNumberUniqueInPlace,
+} from '../data/playerMetadata';
 import { resetPlayerSeasonStatsInPlace } from './departedPlayerCleanup';
 import {
   AmateurAndOverseasState,
@@ -415,11 +418,14 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
   // Sync any KBO players already exported to MLB (via posting or season export) without duplicating
   const state = career.amateurAndOverseas;
   const existingPermIds = new Set(state.overseasPlayers.map((o) => o.permanentId));
-  const existingNames = new Set(state.overseasPlayers.map((o) => o.name));
+  const existingNameYearKeys = new Set(
+    state.overseasPlayers.map((o) => `${o.name}|${o.birthYear}`)
+  );
   for (const p of Object.values(career.players)) {
     if (p.rosterTier !== '해외이적') continue;
     const permId = p.permanentId ?? p.id;
-    if (existingPermIds.has(permId) || existingNames.has(p.name)) continue;
+    const pBirthYear = p.birthYear ?? career.season - p.age;
+    if (existingPermIds.has(permId) || existingNameYearKeys.has(`${p.name}|${pBirthYear}`)) continue;
     const mlbRec = (career.mlbExports ?? []).find((m) => m.playerName === p.name);
     const isDomestic = p.category === '국내';
     if (!isDomestic) continue; // 해외파 한국인 선수 현황 관리 대상 (국내 출신 해외 진출자)
@@ -490,7 +496,7 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
       mlbDebutSeason: startCfg.league === 'MLB' ? (mlbRec?.seasonExported ?? career.season) : undefined,
     });
     existingPermIds.add(permId);
-    existingNames.add(p.name);
+    existingNameYearKeys.add(`${p.name}|${pBirthYear}`);
   }
 
   // 기존 세이브 포함 모든 해외파 선수 레코드를 6단계 MLB/마이너리그 구조로 무손실 보정 + 기존 불필요 진출 문구 정리 + 병역 상태 정합성 동기화
@@ -557,7 +563,9 @@ export function ensureAmateurAndOverseasStateInPlace(career: CareerSave): Amateu
     const srcKbo =
       (ov.sourceKboPlayerId ? career.players[ov.sourceKboPlayerId] : undefined) ??
       domesticPlayersList.find(
-        (p) => (p.permanentId && p.permanentId === ov.permanentId) || p.name === ov.name
+        (p) =>
+          (p.permanentId && p.permanentId === ov.permanentId) ||
+          (p.name === ov.name && p.birthYear === ov.birthYear)
       );
     if (srcKbo) {
       const mapped = mapKboPlayerMilitaryToOverseas(srcKbo);
@@ -948,9 +956,29 @@ export function deduplicateKboAndOverseasInPlace(career: CareerSave): number {
 
   if (career.overseasReturnPool && career.overseasReturnPool.length > 0) {
     const before = career.overseasReturnPool.length;
-    career.overseasReturnPool = career.overseasReturnPool.filter(
-      (cand) => cand.signed || !activeKboNames.has(cand.playerName)
-    );
+    const ovByName = new Map<string, OverseasPlayerRecord[]>();
+    for (const ov of state.overseasPlayers) {
+      const list = ovByName.get(ov.name) ?? [];
+      list.push(ov);
+      ovByName.set(ov.name, list);
+    }
+    career.overseasReturnPool = career.overseasReturnPool.filter((cand) => {
+      if (cand.signed) return true;
+      const matchedOv = (ovByName.get(cand.playerName) ?? []).find(
+        (ov) => !cand.originalKboTeamId || ov.originalKboTeamId === cand.originalKboTeamId
+      );
+      if (matchedOv) {
+        if (matchedOv.status === 'KBO복귀완료') return false;
+        if (activeKboByPerm.has(matchedOv.permanentId)) return false;
+        if (activeKboByNameYear.has(`${matchedOv.name}|${matchedOv.birthYear}`)) return false;
+        return true;
+      }
+      const candBirthYear = career.season - cand.age;
+      if (activeKboByNameYear.has(`${cand.playerName}|${candBirthYear}`)) return false;
+      if (activeKboByNameYear.has(`${cand.playerName}|${candBirthYear - 1}`)) return false;
+      if (activeKboByNameYear.has(`${cand.playerName}|${candBirthYear + 1}`)) return false;
+      return true;
+    });
     if (career.overseasReturnPool.length !== before) cleaned += 1;
   }
 
@@ -997,6 +1025,17 @@ export function completeOverseasReturnToKboInPlace(
 
   const { clubName: prevClubLabel, league: prevLeagueLabel } = resolveLastRealOverseasClubAndLeague(ov);
 
+  const extraRetiredNumbers = Array.from(
+    new Set<number>([
+      ...(career.leagueHistory?.retiredNumbers ?? [])
+        .filter((r) => r.teamId === teamId)
+        .map((r) => r.number),
+      ...(career.retirementCeremonies ?? [])
+        .filter((r) => r.teamId === teamId && r.numberRetired && typeof r.uniformNumber === 'number')
+        .map((r) => r.uniformNumber!),
+    ])
+  );
+
   let player: Player;
   if (existing) {
     if (existing.rosterTier === '해외이적' && career.phase !== 'OFFSEASON') {
@@ -1007,7 +1046,16 @@ export function completeOverseasReturnToKboInPlace(
     existing.rosterTier = '1군';
     existing.gameDayActive = true;
     existing.isReserveListed = true;
-    ensurePlayerUniformNumberUniqueInPlace(career.players, existing);
+    if (existing.uniformNumber === undefined) {
+      existing.uniformNumber = allocateTeamUniformNumber(
+        career.players,
+        teamId,
+        false,
+        undefined,
+        extraRetiredNumbers
+      );
+    }
+    ensurePlayerUniformNumberUniqueInPlace(career.players, existing, extraRetiredNumbers);
     existing.birthDate = existing.birthDate ?? ov.birthDate ?? null;
     existing.birthYear = existing.birthYear ?? ov.birthYear;
     existing.age = ov.age;
@@ -1055,6 +1103,8 @@ export function completeOverseasReturnToKboInPlace(
   } else {
     const pid = `${teamId}-RET-${ov.permanentId}`;
     const realProf = findRealPlayerClubProfile(ov.name, ov.originalKboTeamId ?? teamId);
+    const hasStructuredOverseasStints =
+      ov.seasonHistory.length > 0 || (ov.transferHistory?.length ?? 0) > 0;
     const baseHistory: PlayerTeamHistoryEntry[] = realProf
       ? realProf.history.map((h) => ({ ...h, league: h.league ?? (h.teamId ? 'KBO' : undefined) }))
       : [
@@ -1069,14 +1119,18 @@ export function completeOverseasReturnToKboInPlace(
                 },
               ]
             : []),
-          {
-            teamLabel: prevClubLabel,
-            league: prevLeagueLabel === 'MLB' || Boolean(ov.mlbDebutSeason) ? ('MLB' as const) : ('해외' as const),
-            mlbTeamName: prevLeagueLabel === 'MLB' || Boolean(ov.mlbDebutSeason) ? prevClubLabel : undefined,
-            fromSeason: departureSeason,
-            toSeason: Math.max(departureSeason, career.season - 1),
-            note: `${prevLeagueLabel} 진출`,
-          },
+          ...(!hasStructuredOverseasStints
+            ? [
+                {
+                  teamLabel: prevClubLabel,
+                  league: prevLeagueLabel === 'MLB' || Boolean(ov.mlbDebutSeason) ? ('MLB' as const) : ('해외' as const),
+                  mlbTeamName: prevLeagueLabel === 'MLB' || Boolean(ov.mlbDebutSeason) ? prevClubLabel : undefined,
+                  fromSeason: departureSeason,
+                  toSeason: Math.max(departureSeason, career.season - 1),
+                  note: `${prevLeagueLabel} 진출`,
+                },
+              ]
+            : []),
         ];
     // 시뮬레이션 중 거친 MLB/마이너 타 구단 이적 경력 모두 병합
     syncOverseasClubsIntoCareerHistoryInPlace(baseHistory, ov, contractStartSeason);
@@ -1130,6 +1184,13 @@ export function completeOverseasReturnToKboInPlace(
       consecutiveAppearances: 0,
       rosterTier: '1군',
       gameDayActive: true,
+      uniformNumber: allocateTeamUniformNumber(
+        career.players,
+        teamId,
+        false,
+        undefined,
+        extraRetiredNumbers
+      ),
       isReserveListed: true,
       clubTenureSeasons: 1,
       contract: {
@@ -1157,7 +1218,7 @@ export function completeOverseasReturnToKboInPlace(
       postseasonStats: ov.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false),
     };
     career.players[pid] = player;
-    ensurePlayerUniformNumberUniqueInPlace(career.players, player);
+    ensurePlayerUniformNumberUniqueInPlace(career.players, player, extraRetiredNumbers);
   }
 
   // 복귀 구단 1군 로스터(불펜/선발/벤치)에 자동 등록 (중복 추가 방지)
@@ -1667,7 +1728,10 @@ function processMlbAmateurScoutingAndSigningsInPlace(
           permanentId: p.permanentId,
           name: p.name,
           birthYear: p.birthYear,
+          birthDate: p.birthDate,
           age: p.age,
+          militaryStatus: '미필',
+          militaryNote: '아마추어 해외 직행 (미필)',
           role: p.role,
           position: p.position,
           ability: p.ability,
@@ -2258,6 +2322,7 @@ export function advanceAmateurAndOverseasSeasonInPlace(
         if (canOptionToAaa) {
           if ((ov.minorOptionsRemaining ?? 0) > 0) {
             ov.minorOptionsRemaining = Math.max(0, (ov.minorOptionsRemaining ?? 1) - 1);
+            ov.optionUsedSeason = newSeason;
           }
           ov.league = 'AAA';
           ov.daysAtCurrentLevel = 0;
@@ -2422,7 +2487,7 @@ export function advanceAmateurAndOverseasSeasonInPlace(
             headline: moved
               ? `[MLB FA 이적] ${ov.name}, ${oldClub} 떠나 ${newClub}과 ${extYears}년 $${totalM}M 계약`
               : `[MLB FA 재계약] ${ov.name}, ${newClub}과 ${extYears}년 $${totalM}M 잔류 합의`,
-            body: `전 시즌 ${prevEval.summary}를 기록한 ${ov.name}(${ov.position}) 선수가 ${newClub}과 ${extYears}년 총액 $${totalM}만 달러 규모의 메이저 계약을 체결했습니다.`,
+            body: `전 시즌 ${prevEval.summary}를 기록한 ${ov.name}(${ov.position}) 선수가 ${newClub}과 ${extYears}년 총액 $${totalM}M 규모의 메이저 계약을 체결했습니다.`,
             isHighlight: true,
           });
         }

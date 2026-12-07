@@ -622,7 +622,11 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                           </>
                         )}
                       </div>
-                      <div className="text-[11px] opacity-90">{gr.reason}</div>
+                      <div className="text-[11px] opacity-90">
+                        {isRivalFogged
+                          ? gr.playingTimeNote || '최근 경기 성적 기반 스카우팅 평가 반영'
+                          : gr.reason}
+                      </div>
                     </div>
                   );
                 })}

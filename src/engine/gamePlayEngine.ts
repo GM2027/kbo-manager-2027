@@ -1164,7 +1164,11 @@ export function simulateRealisticBaseballGame(
         const wpPbProb = clamp(0.0075 - (teamDefMetrics.catcherBlocking - 64) * 0.00014, 0.002, 0.018);
         if (rng.next() < wpPbProb) {
           if (base3) {
-            recordRunScored(batSide, defSide, isHomeBatting, base3, batterLine, false);
+            const wpRunner =
+              errorOccurredThisInning && virtualOutsWithoutError >= 3
+                ? { ...base3, isEarned: false }
+                : base3;
+            recordRunScored(batSide, defSide, isHomeBatting, wpRunner, batterLine, false);
             inningRuns += 1;
             base3 = null;
             if (checkWalkOff()) break;
@@ -1586,8 +1590,9 @@ export function simulateRealisticBaseballGame(
           );
           inningRuns += 1;
         }
-        base3 = base2;
-        base2 = base1;
+        const postErrorEarnedMask = virtualOutsWithoutError >= 3;
+        base3 = base2 ? (postErrorEarnedMask ? { ...base2, isEarned: false } : base2) : null;
+        base2 = base1 ? (postErrorEarnedMask ? { ...base1, isEarned: false } : base1) : null;
         base1 = {
           batterId: batter.id,
           responsiblePitcherId: pitcher.id,

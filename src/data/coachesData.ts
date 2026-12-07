@@ -1694,25 +1694,31 @@ export function generateFreshVirtualCoaches(
   count = COACH_ROLES.length
 ): Coach[] {
   const results: Coach[] = [];
-  let cursor = Math.abs(seedNum) + 17;
+  const baseCursor = Math.abs(seedNum) + 17;
   const roles = COACH_ROLES;
 
   for (let i = 0; i < count; i++) {
-    const role = roles[(cursor + i) % roles.length];
-    const tpl = VIRTUAL_COACH_TEMPLATES[(cursor + i) % VIRTUAL_COACH_TEMPLATES.length];
-    let pickedName = tpl.names[(cursor + i * 3) % tpl.names.length];
+    const role = roles[(baseCursor + i) % roles.length];
+    const tpl = VIRTUAL_COACH_TEMPLATES[(baseCursor + i) % VIRTUAL_COACH_TEMPLATES.length];
+    let nameCursor = baseCursor + i * 3;
+    let pickedName = tpl.names[nameCursor % tpl.names.length];
     let tries = 0;
-    while (existingNames.has(pickedName) && tries < 12) {
-      cursor += 5;
-      pickedName = tpl.names[(cursor + tries) % tpl.names.length];
+    while (existingNames.has(pickedName) && tries < tpl.names.length * 2) {
+      nameCursor += 5;
+      pickedName = tpl.names[(nameCursor + tries) % tpl.names.length];
       tries++;
     }
     if (existingNames.has(pickedName)) {
-      pickedName = `${pickedName} ${(cursor % 9) + 2}세`;
+      const baseName = pickedName;
+      let suffix = 2;
+      while (existingNames.has(`${baseName} ${suffix}세`)) {
+        suffix += 1;
+      }
+      pickedName = `${baseName} ${suffix}세`;
     }
     existingNames.add(pickedName);
 
-    const ability = 74 + ((cursor + i * 7) % 15); // 74..88
+    const ability = 74 + ((baseCursor + i * 7) % 15); // 74..88
     const isForeign = tpl.nationality !== '한국';
     const annual =
       role === '감독'

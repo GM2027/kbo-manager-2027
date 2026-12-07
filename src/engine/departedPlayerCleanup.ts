@@ -127,6 +127,31 @@ export function resetPlayerSeasonStatsInPlace(p: Player): void {
  * 해외이적·은퇴 등으로 KBO 구단에서 완전히 이탈한 선수의 구단 잔류 판정 요소 일괄 해제
  * - 라인업/벤치/로테이션/불펜/수비포지션/주장/임시주장/트레이드블록/보류명단/정리예정/출전상태 제거
  */
+/**
+ * 이적·방출·은퇴한 선수가 진행 중인 FA 보상 지명 후보 목록에 남지 않도록 제거
+ */
+export function prunePlayerFromPendingFaCompensationPicksInPlace(
+  career: CareerSave,
+  playerId: string
+): boolean {
+  let changed = false;
+  if (Array.isArray(career.pendingFaCompensationPicks)) {
+    for (const pickCase of career.pendingFaCompensationPicks) {
+      if (pickCase.unprotectedCandidateIds?.includes(playerId)) {
+        pickCase.unprotectedCandidateIds = pickCase.unprotectedCandidateIds.filter(
+          (id) => id !== playerId
+        );
+        changed = true;
+      }
+      if (pickCase.protectedIds?.includes(playerId)) {
+        pickCase.protectedIds = pickCase.protectedIds.filter((id) => id !== playerId);
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
 export function detachDepartedPlayerFromClubInPlace(
   career: CareerSave,
   p: Player,
@@ -214,6 +239,10 @@ export function detachDepartedPlayerFromClubInPlace(
     changed = true;
   }
 
+  if (prunePlayerFromPendingFaCompensationPicksInPlace(career, p.id)) {
+    changed = true;
+  }
+
   if (career.legendTradeBlockPlayerIds?.includes(p.id)) {
     career.legendTradeBlockPlayerIds = career.legendTradeBlockPlayerIds.filter((id) => id !== p.id);
     changed = true;
@@ -262,20 +291,6 @@ export function detachDepartedPlayerFromClubInPlace(
         (x) => x.signedPlayerId !== p.id
       );
       changed = true;
-    }
-    if (Array.isArray(career.pendingFaCompensationPicks)) {
-      for (const pickCase of career.pendingFaCompensationPicks) {
-        if (pickCase.unprotectedCandidateIds?.includes(p.id)) {
-          pickCase.unprotectedCandidateIds = pickCase.unprotectedCandidateIds.filter(
-            (id) => id !== p.id
-          );
-          changed = true;
-        }
-        if (pickCase.protectedIds?.includes(p.id)) {
-          pickCase.protectedIds = pickCase.protectedIds.filter((id) => id !== p.id);
-          changed = true;
-        }
-      }
     }
   }
 

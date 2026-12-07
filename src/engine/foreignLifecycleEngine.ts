@@ -7,6 +7,7 @@ import {
 import {
   allocateTeamUniformNumber,
   ensurePlayerRichMetadata,
+  ensurePlayerUniformNumberUniqueInPlace,
   REAL_KBO_RETIRED_NUMBERS,
 } from '../data/playerMetadata';
 import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
@@ -485,12 +486,15 @@ export function evaluateForeignPlayerSeasonOutcome(
  */
 export function quoteForeignPlayerRenewal(
   career: CareerSave,
-  player: Player
+  player: Player,
+  options?: { finishedSeason?: number; targetSeason?: number }
 ): ForeignRenewalQuote {
   const isRolledOverOffseason =
     career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
   const finishedSeason =
-    career.phase === 'OFFSEASON'
+    options?.finishedSeason !== undefined
+      ? options.finishedSeason
+      : career.phase === 'OFFSEASON'
       ? isRolledOverOffseason
         ? career.season - 1
         : career.season
@@ -503,7 +507,9 @@ export function quoteForeignPlayerRenewal(
   // 다음 시즌으로 연도가 넘어온 오프시즌(offseasonRolledOverSeason === career.season)은
   // 다가오는 당해 시즌(career.season) 계약이 목표이며, 연도 전환 전 오프시즌은 career.season + 1이 목표입니다.
   const targetSeason =
-    career.phase === 'OFFSEASON'
+    options?.targetSeason !== undefined
+      ? options.targetSeason
+      : career.phase === 'OFFSEASON'
       ? isRolledOverOffseason
         ? career.season
         : career.season + 1
@@ -569,7 +575,10 @@ function getTeamRetiredNumbersList(career: CareerSave, teamId: TeamId): number[]
   const dynamic = (career.retirementCeremonies ?? [])
     .filter((c) => c.teamId === teamId && c.numberRetired && typeof c.uniformNumber === 'number')
     .map((c) => c.uniformNumber as number);
-  return Array.from(new Set([...base, ...dynamic]));
+  const hist = (career.leagueHistory?.retiredNumbers ?? [])
+    .filter((r) => r.teamId === teamId)
+    .map((r) => r.number);
+  return Array.from(new Set([...base, ...dynamic, ...hist]));
 }
 
 function spawnAiReplacementForeignPlayerInPlace(
@@ -1027,7 +1036,10 @@ export function processAiClubsOffseasonForeignDecisionsInPlace(
     }
 
     const ev = evaluateForeignPlayerSeasonOutcome(p, { finishedSeason: nextSeasonNum - 1 });
-    const quote = quoteForeignPlayerRenewal(career, p);
+    const quote = quoteForeignPlayerRenewal(career, p, {
+      finishedSeason: nextSeasonNum - 1,
+      targetSeason: nextSeasonNum,
+    });
     const shouldReplace =
       ev.tier === '부진_교체검토'
         ? rng.next() < 0.75
@@ -1196,12 +1208,13 @@ export function reconcileAiForeignSlotsInPlace(
       foreigns.push(rep);
     }
 
-    // 2) 아시아쿼터 정원 1명 정합성 보정
+    // 2) 아시아쿼터 정원 정합성 보정 (리그 규칙 확장 asiaQuotaLimit 반영)
+    const asiaLimit = getActiveKboRuleModifiers(career).asiaQuotaLimit;
     let aqs = Object.values(career.players)
       .filter((p) => isActiveForeign(p, tid, '아시아쿼터'))
       .sort((a, b) => b.ability - a.ability);
 
-    while (aqs.length > 1) {
+    while (aqs.length > asiaLimit) {
       const cut = aqs.pop()!;
       cut.formerTeamId = tid;
       cut.rosterTier = '제외후보';
@@ -1212,9 +1225,9 @@ export function reconcileAiForeignSlotsInPlace(
       resetPlayerDissatisfactionOnTransferInPlace(career, cut, '방출');
     }
 
-    if (aqs.length === 0) {
+    while (aqs.length < asiaLimit) {
       const tpl = makeTemplateDeparted(tid, '아시아쿼터', '투수', 'SP');
-      spawnAiReplacementForeignPlayerInPlace(
+      const spawned = spawnAiReplacementForeignPlayerInPlace(
         career,
         tid,
         tpl,
@@ -1223,6 +1236,7 @@ export function reconcileAiForeignSlotsInPlace(
         rng,
         '개막 전 아시아쿼터 보강'
       );
+      aqs.push(spawned);
     }
   }
 }
@@ -1363,13 +1377,17 @@ export function renewForeignPlayerContract(
       note: `${quote.targetSeason} ${p.category} 계약 유지 (${quote.adjustmentLabel} · $${quote.suggestedTotalUsd.toLocaleString()})`,
     };
     if (p.rosterTier === 'FA') {
-      // 만료 FA 상태의 소속 외국인을 재계약한 경우 1군 현역·등번호·로스터 편성 복귀 보장
-      p.rosterTier = '1군';
-      p.gameDayActive = !p.injury;
+      // 만료 FA 상태의 소속 외국인을 재계약한 경우 1군 정원·등번호·로스터 편성 정합성 보장
+      const curIso = getCurrentCareerDate(next).isoDate;
+      const isExpanded = next.phase === 'REGULAR_SEASON' && Number(curIso.slice(5, 7)) >= 9;
+      const maxReg = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 28;
+      const maxAct = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 31 : 28;
+      const cur1st = Object.values(next.players).filter(
+        (pl) => pl.teamId === next.playerTeamId && pl.rosterTier === '1군' && pl.id !== p.id
+      );
+      const curActive = cur1st.filter((pl) => pl.gameDayActive).length;
+      const extraRetired = getTeamRetiredNumbersList(next, next.playerTeamId);
       if (p.uniformNumber === undefined) {
-        const extraRetired = (next.leagueHistory?.retiredNumbers ?? [])
-          .filter((r) => r.teamId === next.playerTeamId)
-          .map((r) => r.number);
         p.uniformNumber = allocateTeamUniformNumber(
           next.players,
           next.playerTeamId,
@@ -1377,17 +1395,27 @@ export function renewForeignPlayerContract(
           undefined,
           extraRetired
         );
+      } else {
+        ensurePlayerUniformNumberUniqueInPlace(next.players, p, extraRetired);
       }
-      const clubTeam = next.teams[next.playerTeamId];
-      if (clubTeam) {
-        if (p.role === '투수') {
-          if (!clubTeam.rotationOrder.includes(p.id) && !clubTeam.bullpenOrder.includes(p.id)) {
-            if (clubTeam.rotationOrder.length < 5) clubTeam.rotationOrder.push(p.id);
-            else clubTeam.bullpenOrder.push(p.id);
+      if (cur1st.length < maxReg) {
+        p.rosterTier = '1군';
+        p.gameDayActive = !p.injury && curActive < maxAct;
+        const clubTeam = next.teams[next.playerTeamId];
+        if (clubTeam) {
+          if (p.role === '투수') {
+            const wantsStarter = p.position === 'SP' || p.pitchRole === '선발';
+            if (!clubTeam.rotationOrder.includes(p.id) && !clubTeam.bullpenOrder.includes(p.id)) {
+              if (wantsStarter && clubTeam.rotationOrder.length < 5) clubTeam.rotationOrder.push(p.id);
+              else clubTeam.bullpenOrder.push(p.id);
+            }
+          } else if (!clubTeam.lineupOrder.includes(p.id) && !clubTeam.benchOrder.includes(p.id)) {
+            clubTeam.benchOrder.push(p.id);
           }
-        } else if (!clubTeam.lineupOrder.includes(p.id) && !clubTeam.benchOrder.includes(p.id)) {
-          clubTeam.benchOrder.push(p.id);
         }
+      } else {
+        p.rosterTier = '2군';
+        p.gameDayActive = false;
       }
     }
     p.morale = '만족';

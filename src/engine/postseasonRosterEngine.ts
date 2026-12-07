@@ -31,6 +31,7 @@ export function isEligibleForPostseasonRoster(career: CareerSave, p: Player): bo
   if (p.rosterTier !== '1군' && p.rosterTier !== '2군') return false;
   if (p.injury) return false;
   if (isMilitaryServing(p.militaryStatus)) return false;
+  if (p.overseasTrainingLocation) return false;
   if (p.postseasonIneligibleSeason === career.season) return false;
   return true;
 }
@@ -103,11 +104,14 @@ export function buildRecommendedPostseason30(
     ...relieverPool.slice(0, Math.max(0, targetPitchers - starterRotationIds.length)).map((p) => p.id),
   ];
 
+  const chosenPitcherSet = new Set(chosenPitcherIds);
+
   // 3) Pick 16 batters: starting lineup + >=2 catchers + elite pinch-runner + best remaining bats
   const targetBatters = Math.min(POSTSEASON_ROSTER_LIMIT - chosenPitcherIds.length, batters.length);
   const chosenBatterSet = new Set<string>();
   const addBatter = (p: Player | undefined) => {
-    if (!p || chosenBatterSet.has(p.id) || chosenBatterSet.size >= targetBatters) return;
+    if (!p || p.teamId !== teamId || p.role !== '타자') return;
+    if (chosenPitcherSet.has(p.id) || chosenBatterSet.has(p.id) || chosenBatterSet.size >= targetBatters) return;
     if (!isEligibleForPostseasonRoster(career, p)) return;
     chosenBatterSet.add(p.id);
   };
@@ -133,7 +137,7 @@ export function buildRecommendedPostseason30(
   for (const b of sortedBatters) addBatter(b);
 
   // If still under 30 (e.g. short batters), top off with remaining pitchers
-  const combined = [...chosenPitcherIds, ...chosenBatterSet];
+  const combined = Array.from(new Set([...chosenPitcherIds, ...chosenBatterSet]));
   if (combined.length < POSTSEASON_ROSTER_LIMIT) {
     const used = new Set(combined);
     for (const p of eligible) {
@@ -168,7 +172,7 @@ export function summarizePostseasonRoster(
   let bigGameCount = 0;
 
   let validTotal = 0;
-  for (const id of playerIds) {
+  for (const id of new Set(playerIds)) {
     const p = career.players[id];
     if (!p || !isEligibleForPostseasonRoster(career, p)) continue;
     validTotal += 1;
@@ -357,8 +361,10 @@ export function ensureAiPostseason30InPlace(
   const rec = buildRecommendedPostseason30(career, teamId);
   if (rec.playerIds.length < 20 || rec.starterRotationIds.length < 2) return;
 
-  const chosenSet = new Set(rec.playerIds);
-  const starterSet = new Set(rec.starterRotationIds);
+  const uniquePlayerIds = Array.from(new Set(rec.playerIds));
+  const uniqueStarterIds = Array.from(new Set(rec.starterRotationIds));
+  const chosenSet = new Set(uniquePlayerIds);
+  const starterSet = new Set(uniqueStarterIds);
   for (const p of Object.values(career.players)) {
     if (p.teamId !== teamId) continue;
     if (p.rosterTier !== '1군' && p.rosterTier !== '2군') continue;
@@ -373,8 +379,8 @@ export function ensureAiPostseason30InPlace(
 
   const ts = career.teams[teamId];
   if (ts) {
-    ts.rotationOrder = [...rec.starterRotationIds];
-    ts.bullpenOrder = rec.playerIds
+    ts.rotationOrder = [...uniqueStarterIds];
+    ts.bullpenOrder = uniquePlayerIds
       .filter((id) => career.players[id]?.role === '투수' && !starterSet.has(id))
       .sort((a, b) => {
         const pa = career.players[a];
@@ -383,7 +389,7 @@ export function ensureAiPostseason30InPlace(
         const clB = pb.pitchRole === '마무리' || pb.position === 'CL' ? 10 : 0;
         return pb.ability + clB - (pa.ability + clA);
       });
-    const batters = rec.playerIds.filter((id) => career.players[id]?.role === '타자');
+    const batters = uniquePlayerIds.filter((id) => career.players[id]?.role === '타자');
     const keptLineup = ts.lineupOrder.filter((id) => chosenSet.has(id));
     for (const bid of batters) {
       if (keptLineup.length >= 9) break;
@@ -400,8 +406,8 @@ export function ensureAiPostseason30InPlace(
   career.postseason.rostersByRound[round]![teamId] = {
     round,
     teamId,
-    playerIds: rec.playerIds,
-    starterRotationIds: rec.starterRotationIds,
+    playerIds: uniquePlayerIds,
+    starterRotationIds: uniqueStarterIds,
     submittedAt: getCareerCurrentIsoDate(career),
   };
 }

@@ -23,6 +23,8 @@ import {
   recordDraftPickTradeInPlace,
   syncActingCaptainInPlace,
 } from './leagueLifeEngine';
+import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
+import { prunePlayerFromPendingFaCompensationPicksInPlace } from './departedPlayerCleanup';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { autoSettleUnpaidObligationsInPlace, getCurrentCareerDate } from './salaryCapEngine';
@@ -771,6 +773,7 @@ export function acceptIncomingTradeOffer(
     if (next.pendingFaProtection?.protectedIds?.includes(pid)) {
       next.pendingFaProtection.protectedIds = next.pendingFaProtection.protectedIds.filter((id) => id !== pid);
     }
+    prunePlayerFromPendingFaCompensationPicksInPlace(next, pid);
     p.userTradeBlocked = undefined;
     next.teams[myTeamId].lineupOrder = next.teams[myTeamId].lineupOrder.filter((id) => id !== pid);
     next.teams[myTeamId].benchOrder = next.teams[myTeamId].benchOrder.filter((id) => id !== pid);
@@ -842,6 +845,7 @@ export function acceptIncomingTradeOffer(
     if (next.pendingFaProtection?.protectedIds?.includes(pid)) {
       next.pendingFaProtection.protectedIds = next.pendingFaProtection.protectedIds.filter((id) => id !== pid);
     }
+    prunePlayerFromPendingFaCompensationPicksInPlace(next, pid);
     p.userTradeBlocked = undefined;
     next.teams[fromTeamId].lineupOrder = next.teams[fromTeamId].lineupOrder.filter((id) => id !== pid);
     next.teams[fromTeamId].benchOrder = next.teams[fromTeamId].benchOrder.filter((id) => id !== pid);
@@ -888,14 +892,28 @@ export function acceptIncomingTradeOffer(
     );
 
     if (p.rosterTier === '1군') {
-      if (p.role === '투수') {
-        if (p.pitchRole === '선발' && next.teams[myTeamId].rotationOrder.length < 5) {
-          next.teams[myTeamId].rotationOrder.push(pid);
-        } else {
-          next.teams[myTeamId].bullpenOrder.push(pid);
-        }
+      const curIso = getCurrentCareerDate(next).isoDate;
+      const isExpanded = next.phase === 'REGULAR_SEASON' && Number(curIso.slice(5, 7)) >= 9;
+      const maxReg = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 28;
+      const maxAct = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 31 : 28;
+      const my1st = Object.values(next.players).filter(
+        (pl) => pl.teamId === myTeamId && pl.rosterTier === '1군' && pl.id !== pid
+      );
+      if (my1st.length >= maxReg) {
+        p.rosterTier = '2군';
+        p.gameDayActive = false;
       } else {
-        next.teams[myTeamId].benchOrder.push(pid);
+        const myActive = my1st.filter((pl) => pl.gameDayActive).length;
+        p.gameDayActive = !p.injury && myActive < maxAct;
+        if (p.role === '투수') {
+          if (p.pitchRole === '선발' && next.teams[myTeamId].rotationOrder.length < 5) {
+            next.teams[myTeamId].rotationOrder.push(pid);
+          } else {
+            next.teams[myTeamId].bullpenOrder.push(pid);
+          }
+        } else {
+          next.teams[myTeamId].benchOrder.push(pid);
+        }
       }
     }
   }
@@ -918,6 +936,7 @@ export function acceptIncomingTradeOffer(
     next.finances.seasonRevenueBillion = Number(
       (next.finances.seasonRevenueBillion + offer.offerCashBillion).toFixed(2)
     );
+    adjustAiClubFinancesInPlace(next, fromTeamId, -offer.offerCashBillion);
   }
   if (offer.offerDraftPickRound) {
     recordDraftPickTradeInPlace(

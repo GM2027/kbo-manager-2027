@@ -9,6 +9,7 @@ import { advanceFaCompetitionRound, syncFaCompetitionMarketInPlace } from './faC
 import {
   processExpiredFaCompensationDeadlinesInPlace,
   runAiClubsOverseasReturneeMarketInPlace,
+  updateMedicalRehabProgress,
 } from './deepFranchise';
 
 export interface AnnualCalendarEvent {
@@ -330,9 +331,12 @@ export function advanceGameDateByDays(
       p.injury.daysRemaining = Math.max(0, p.injury.daysRemaining - effectiveDays);
       if (p.injury.daysRemaining === 0) {
         p.injury = null;
+        p.gameDayActive = p.rosterTier === '1군';
         if (p.teamId === next.playerTeamId) {
           eventsTriggered.push(`${p.name} 선수 부상 회복 완료`);
         }
+      } else {
+        updateMedicalRehabProgress(p);
       }
     }
   }

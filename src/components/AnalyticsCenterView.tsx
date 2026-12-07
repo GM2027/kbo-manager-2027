@@ -24,7 +24,10 @@ export const AnalyticsCenterView: React.FC<AnalyticsCenterViewProps> = ({
   const [subTab, setSubTab] = useState<'batters' | 'pitchers' | 'positions' | 'targets'>('batters');
   const [targetRouteFilter, setTargetRouteFilter] = useState<'ALL' | 'DIRECT' | 'LIKELY_TRADE' | 'OTHER_TRADE'>('ALL');
 
-  const report = useMemo(() => buildAnalyticsReport(career, career.playerTeamId), [career]);
+  const report = useMemo(
+    () => buildAnalyticsReport(career, career.playerTeamId, { fogOfWarScouting }),
+    [career, fogOfWarScouting]
+  );
   const cap = useMemo(() => computeSalaryCapSummary(career, career.playerTeamId), [career]);
   const tradeWindow = useMemo(() => getTradeWindowStatus(career), [career]);
   const team = KBO_TEAMS[career.playerTeamId];

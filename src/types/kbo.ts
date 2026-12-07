@@ -3978,6 +3978,8 @@ export interface TeamStadiumOpsState {
   pendingOpeningGameStadiumId?: string | null;
   /** 마지막 신구장 완공 시즌 (AI 구단 과도한 연속 신축 방지) */
   lastNewStadiumSeason?: number;
+  /** 공동 구장(잠실 등) 구단별 입장권 가격 정책 팬 만족도 보정치 */
+  ticketPricingFanShift?: number;
 }
 
 export interface NewStadiumOpeningEventRecord {

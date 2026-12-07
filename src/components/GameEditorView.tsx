@@ -1463,11 +1463,40 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                                         max={100}
                                         value={pair.pot}
                                         onChange={(e) => {
-                                          const v = Math.max(pair.cur, Math.min(100, Number(e.target.value) || pair.cur));
+                                          const raw = e.target.value;
+                                          if (raw === '') {
+                                            updateOotp((prev) => ({
+                                              ...prev,
+                                              batting: prev.batting
+                                                ? { ...prev.batting, [key]: { ...prev.batting[key], pot: 0 } }
+                                                : null,
+                                            }));
+                                            return;
+                                          }
+                                          const parsed = Number(raw);
+                                          if (!Number.isFinite(parsed)) return;
+                                          const v = Math.max(0, Math.min(100, Math.round(parsed)));
                                           updateOotp((prev) => ({
                                             ...prev,
                                             batting: prev.batting
                                               ? { ...prev.batting, [key]: { ...prev.batting[key], pot: v } }
+                                              : null,
+                                          }));
+                                        }}
+                                        onBlur={() => {
+                                          updateOotp((prev) => ({
+                                            ...prev,
+                                            batting: prev.batting
+                                              ? {
+                                                  ...prev.batting,
+                                                  [key]: {
+                                                    ...prev.batting[key],
+                                                    pot: Math.max(
+                                                      prev.batting[key].cur,
+                                                      Math.min(100, prev.batting[key].pot)
+                                                    ),
+                                                  },
+                                                }
                                               : null,
                                           }));
                                         }}
@@ -1640,11 +1669,40 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                                         max={100}
                                         value={pair.pot}
                                         onChange={(e) => {
-                                          const v = Math.max(pair.cur, Math.min(100, Number(e.target.value) || pair.cur));
+                                          const raw = e.target.value;
+                                          if (raw === '') {
+                                            updateOotp((prev) => ({
+                                              ...prev,
+                                              pitching: prev.pitching
+                                                ? { ...prev.pitching, [key]: { ...prev.pitching[key], pot: 0 } }
+                                                : null,
+                                            }));
+                                            return;
+                                          }
+                                          const parsed = Number(raw);
+                                          if (!Number.isFinite(parsed)) return;
+                                          const v = Math.max(0, Math.min(100, Math.round(parsed)));
                                           updateOotp((prev) => ({
                                             ...prev,
                                             pitching: prev.pitching
                                               ? { ...prev.pitching, [key]: { ...prev.pitching[key], pot: v } }
+                                              : null,
+                                          }));
+                                        }}
+                                        onBlur={() => {
+                                          updateOotp((prev) => ({
+                                            ...prev,
+                                            pitching: prev.pitching
+                                              ? {
+                                                  ...prev.pitching,
+                                                  [key]: {
+                                                    ...prev.pitching[key],
+                                                    pot: Math.max(
+                                                      prev.pitching[key].cur,
+                                                      Math.min(100, prev.pitching[key].pot)
+                                                    ),
+                                                  },
+                                                }
                                               : null,
                                           }));
                                         }}
@@ -1719,11 +1777,25 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                                       max={100}
                                       value={pt.pot}
                                       onChange={(e) => {
-                                        const v = Math.max(pt.cur, Math.min(100, Number(e.target.value) || pt.cur));
+                                        const raw = e.target.value;
+                                        const parsed = raw === '' ? 0 : Number(raw);
+                                        if (!Number.isFinite(parsed)) return;
+                                        const v = Math.max(0, Math.min(100, Math.round(parsed)));
                                         updateOotp((prev) => {
                                           if (!prev.pitching) return prev;
                                           const nextPitches = prev.pitching.pitches.map((item, i) =>
                                             i === idx ? { ...item, pot: v } : item
+                                          );
+                                          return { ...prev, pitching: { ...prev.pitching, pitches: nextPitches } };
+                                        });
+                                      }}
+                                      onBlur={() => {
+                                        updateOotp((prev) => {
+                                          if (!prev.pitching) return prev;
+                                          const nextPitches = prev.pitching.pitches.map((item, i) =>
+                                            i === idx
+                                              ? { ...item, pot: Math.max(item.cur, Math.min(100, item.pot)) }
+                                              : item
                                           );
                                           return { ...prev, pitching: { ...prev.pitching, pitches: nextPitches } };
                                         });
@@ -2572,7 +2644,26 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
               <span className="font-bold">주 포지션 *</span>
               <select
                 value={newPlayerForm.position}
-                onChange={(e) => setNewPlayerForm({ ...newPlayerForm, position: e.target.value as Position })}
+                onChange={(e) => {
+                  const pos = e.target.value as Position;
+                  if (newPlayerForm.role === '투수') {
+                    const nextPitchRole: NonNullable<Player['pitchRole']> =
+                      pos === 'SP'
+                        ? '선발'
+                        : pos === 'CL'
+                          ? '마무리'
+                          : newPlayerForm.pitchRole === '선발' || newPlayerForm.pitchRole === '마무리'
+                            ? '중간'
+                            : newPlayerForm.pitchRole;
+                    setNewPlayerForm({
+                      ...newPlayerForm,
+                      position: pos,
+                      pitchRole: nextPitchRole,
+                    });
+                  } else {
+                    setNewPlayerForm({ ...newPlayerForm, position: pos });
+                  }
+                }}
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
               >
                 {(newPlayerForm.role === '투수' ? PITCHER_POSITIONS : ALL_HITTER_LINEUP_POSITIONS).map((pos) => (
@@ -2588,12 +2679,16 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                 <span className="font-bold">투수 보직</span>
                 <select
                   value={newPlayerForm.pitchRole}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const pr = e.target.value as NonNullable<Player['pitchRole']>;
+                    const syncedPos: Position =
+                      pr === '선발' ? 'SP' : pr === '마무리' ? 'CL' : 'RP';
                     setNewPlayerForm({
                       ...newPlayerForm,
-                      pitchRole: e.target.value as NonNullable<Player['pitchRole']>,
-                    })
-                  }
+                      pitchRole: pr,
+                      position: syncedPos,
+                    });
+                  }}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                 >
                   {ALL_PITCH_ROLES.map((r) => (

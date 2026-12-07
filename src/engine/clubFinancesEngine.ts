@@ -442,6 +442,30 @@ function classifyClubFinancialHealth(
 }
 
 /**
+ * 타 구단(AI) 현금 거래(트레이드 현금·코치 이적료·웨이버 이적료·FA 계약금/보상금 등)를 clubFinances 원장에 즉시 동기화
+ */
+export function adjustAiClubFinancesInPlace(
+  career: CareerSave,
+  teamId: TeamId,
+  deltaBillion: number
+): void {
+  if (teamId === career.playerTeamId || !Number.isFinite(deltaBillion) || deltaBillion === 0) {
+    return;
+  }
+  ensureClubFinancesInPlace(career);
+  const snap = career.clubFinances?.[teamId];
+  if (!snap) return;
+  snap.cashBalanceBillion = Number((snap.cashBalanceBillion + deltaBillion).toFixed(2));
+  if (deltaBillion > 0) {
+    snap.seasonRevenueBillion = Number((snap.seasonRevenueBillion + deltaBillion).toFixed(2));
+  } else {
+    snap.seasonExpenseBillion = Number((snap.seasonExpenseBillion + Math.abs(deltaBillion)).toFixed(2));
+  }
+  snap.seasonNetBillion = Number((snap.seasonRevenueBillion - snap.seasonExpenseBillion).toFixed(2));
+  snap.lastUpdatedSeason = career.season;
+}
+
+/**
  * 단장 구단 이직 시 이전 구단 재정을 clubFinances에 보존하고 새 구단 재정을 career.finances로 정확히 스왑
  */
 export function transferPlayerClubFinancesInPlace(

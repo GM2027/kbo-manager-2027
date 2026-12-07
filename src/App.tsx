@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { audioManager } from './audio/audioManager';
 import { TitleScreen } from './components/TitleScreen';
@@ -47,6 +47,7 @@ export default function App() {
   const [previewTeamId, setPreviewTeamId] = useState<TeamId>('LG');
   const [refreshTick, setRefreshTick] = useState(0);
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const creatingCareerRef = useRef(false);
 
   useEffect(() => {
     void cleanupLegacyPortraitCaches();
@@ -110,6 +111,8 @@ export default function App() {
     difficulty: GameDifficulty = '어려움',
     editorEnabled = false
   ) => {
+    if (creatingCareerRef.current) return;
+    creatingCareerRef.current = true;
     try {
       archiveExistingCareersBeforeNewGame();
       const { createNewCareer } = await import('./data/newGameTemplate');
@@ -121,6 +124,8 @@ export default function App() {
       setGlobalError(null);
     } catch (err) {
       setGlobalError(err instanceof Error ? err.message : '새 게임 생성 중 오류가 발생했습니다.');
+    } finally {
+      creatingCareerRef.current = false;
     }
   };
 

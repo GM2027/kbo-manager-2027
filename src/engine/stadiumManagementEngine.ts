@@ -480,7 +480,14 @@ export function previewTicketPricingImpact(
   const homeInfo = KBO_TEAMS[teamId];
   const teamState = career.teams[teamId];
   const pop = (teamState?.popularity ?? homeInfo.basePopularity ?? 74) / 100;
-  const fanSat = (st.fanSatisfaction ?? 78) / 100;
+  const ops = career.stadiumSystem?.teamOps?.[teamId];
+  const isSharedSt = (st.homeTeams?.length ?? 0) > 1;
+  const effectiveFanSat = clamp(
+    (st.fanSatisfaction ?? 78) + (isSharedSt ? (ops?.ticketPricingFanShift ?? 0) : 0),
+    25,
+    100
+  );
+  const fanSat = effectiveFanSat / 100;
   const facBoost = 0.92 + (st.facilityGrade / 100) * 0.16;
   const elast = computeTicketPriceElasticity(teamId, candidatePricing, dayContext);
   const dayBonus =
@@ -578,10 +585,15 @@ export function updateTeamTicketPricing(
   else if (elast.priceRatio <= 0.91) next.finances.ticketPricePolicy = '저가';
   else next.finances.ticketPricePolicy = '표준';
 
-  // 입장권 가격 정책의 팬 만족도 보정치를 구장 상태에 영구 반영 (재계산 시 유실·중복 파밍 방지)
+  // 입장권 가격 정책의 팬 만족도 보정치 반영 (공동 구장은 구단별로 격리하여 타 구단 관중/만족도 상호 오염 방지)
+  const pricingFanShift = Math.round(clamp(elast.fanSatisfactionDelta * 0.35, -15, 12));
+  ops.ticketPricingFanShift = pricingFanShift;
   if (st) {
-    st.ticketPricingFanShift = Math.round(clamp(elast.fanSatisfactionDelta * 0.35, -15, 12));
-    recomputeStadiumCompositeScoresInPlace(st);
+    const isSharedStadium = (st.homeTeams?.length ?? 0) > 1;
+    if (!isSharedStadium) {
+      st.ticketPricingFanShift = pricingFanShift;
+      recomputeStadiumCompositeScoresInPlace(st);
+    }
   }
 
   next.transactionLogs.unshift({
@@ -757,7 +769,13 @@ export function computeDynamicGameAttendance(
   // 6) 입장권 가격 탄력성, 팬 만족도, 시설 등급
   const pricing = ops?.pricing ?? createDefaultTicketPricing(homeTeam);
   const priceElast = computeTicketPriceElasticity(homeTeam, pricing, dayContext);
-  const fanSatMult = 0.86 + ((st.fanSatisfaction ?? 76) / 100) * 0.26;
+  const isSharedSt = (st.homeTeams?.length ?? 0) > 1;
+  const effectiveFanSat = clamp(
+    (st.fanSatisfaction ?? 76) + (isSharedSt ? (ops?.ticketPricingFanShift ?? 0) : 0),
+    25,
+    100
+  );
+  const fanSatMult = 0.86 + (effectiveFanSat / 100) * 0.26;
   const facilityMult = 0.91 + ((st.facilityGrade ?? 75) / 100) * 0.16;
   const newsMult = homeTeam === career.playerTeamId ? seriesNewsAttMult : 1.0;
 
@@ -1068,7 +1086,20 @@ function spendClubCashForStadiumInPlace(
 ): void {
   if (amountBillion <= 0) return;
   if (career.finances.cashBalanceBillion === null) {
-    if (options?.allowDeficit) return;
+    if (options?.allowDeficit) {
+      career.finances.krwUnpaidBillion = round2(
+        (career.finances.krwUnpaidBillion ?? 0) + amountBillion
+      );
+      if (!career.finances.obligations) career.finances.obligations = [];
+      career.finances.obligations.unshift({
+        id: `ob-stadium-${Date.now()}-${Math.round(amountBillion * 100)}`,
+        label: '스타디움 대출 원리금 상환',
+        currency: 'KRW',
+        amount: amountBillion,
+        paidAmount: 0,
+      });
+      return;
+    }
     throw new Error('먼저 재정 탭에서 구단 기본 운영자금을 편성하세요. (스타디움 비용은 보유 현금에서 차감됩니다.)');
   }
   if (!options?.allowDeficit && career.finances.cashBalanceBillion < amountBillion) {
@@ -1129,7 +1160,13 @@ export function startStadiumFacilityAction(
   if (!st) throw new Error('홈구장 정보를 찾을 수 없습니다.');
 
   const curFac = st.facilities[facilityKey];
-  if (ops.activeWorks.some((w) => w.facilityKey === facilityKey && w.status === '진행중')) {
+  const hasAnyActiveWorkOnFacility = Object.values(sys.teamOps).some(
+    (teamOp) =>
+      teamOp &&
+      teamOp.currentStadiumId === st.stadiumId &&
+      teamOp.activeWorks.some((w) => w.facilityKey === facilityKey && w.status === '진행중')
+  );
+  if (hasAnyActiveWorkOnFacility) {
     throw new Error(`'${meta.label}'은(는) 이미 공사가 진행 중입니다.`);
   }
   if (mode === 'MAINTAIN' && curFac.condition >= 98) {
@@ -2211,11 +2248,19 @@ function runAiClubStadiumDecisionInPlace(
   const st = ops ? sys.stadiums[ops.currentStadiumId] : undefined;
   if (!ops || !st) return;
 
+  const hasSharedWorkOnFacility = (key: StadiumFacilityKey) =>
+    Object.values(sys.teamOps).some(
+      (teamOp) =>
+        teamOp &&
+        teamOp.currentStadiumId === st.stadiumId &&
+        teamOp.activeWorks.some((w) => w.facilityKey === key && w.status === '진행중')
+    );
+
   // 1) 시설 유지보수 (상태 68 미만 시설 자동 보수)
   const wornKey = (Object.keys(st.facilities) as StadiumFacilityKey[]).find(
-    (k) => st.facilities[k].condition < 68
+    (k) => st.facilities[k].condition < 68 && !hasSharedWorkOnFacility(k)
   );
-  if (wornKey && !ops.activeWorks.some((w) => w.facilityKey === wornKey)) {
+  if (wornKey) {
     st.facilities[wornKey].condition = clamp(st.facilities[wornKey].condition + 22, 1, 100);
     ops.seasonFinance.expense.maintenanceBillion = round2(
       ops.seasonFinance.expense.maintenanceBillion + 0.55
@@ -2240,9 +2285,9 @@ function runAiClubStadiumDecisionInPlace(
 
   // 3) 시설 등급 업그레이드 (가끔 진행)
   if (ops.activeWorks.length === 0 && rng.next() < 0.14) {
-    const lowGrade = (Object.keys(st.facilities) as StadiumFacilityKey[]).sort(
-      (a, b) => st.facilities[a].grade - st.facilities[b].grade
-    )[0];
+    const lowGrade = (Object.keys(st.facilities) as StadiumFacilityKey[])
+      .filter((k) => !hasSharedWorkOnFacility(k))
+      .sort((a, b) => st.facilities[a].grade - st.facilities[b].grade)[0];
     if (lowGrade && st.facilities[lowGrade].grade < 86) {
       const meta = STADIUM_FACILITY_CATALOG.find((m) => m.key === lowGrade)!;
       ops.activeWorks.push({

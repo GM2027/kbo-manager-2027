@@ -149,18 +149,16 @@ export function syncOverseasClubsIntoCareerHistoryInPlace(
       lastNew.isMlb = lastNew.isMlb || st.isMlb;
       continue;
     }
-    if (mergedNew.length === 0) {
-      const matchingExisting = history.find(
-        (h) =>
-          (stripSuffix(h.teamLabel) === st.club ||
-            (h.mlbTeamName && stripSuffix(h.mlbTeamName) === st.club)) &&
-          st.season >= h.fromSeason &&
-          st.season <= (h.toSeason ?? h.fromSeason) + 1
-      );
-      if (matchingExisting) {
-        matchingExisting.toSeason = Math.max(matchingExisting.toSeason ?? matchingExisting.fromSeason, st.season);
-        continue;
-      }
+    const matchingExisting = history.find(
+      (h) =>
+        (stripSuffix(h.teamLabel) === st.club ||
+          (h.mlbTeamName && stripSuffix(h.mlbTeamName) === st.club)) &&
+        st.season >= h.fromSeason &&
+        st.season <= (h.toSeason ?? h.fromSeason) + 1
+    );
+    if (matchingExisting) {
+      matchingExisting.toSeason = Math.max(matchingExisting.toSeason ?? matchingExisting.fromSeason, st.season);
+      continue;
     }
     mergedNew.push({
       club: st.club,

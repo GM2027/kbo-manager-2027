@@ -25,7 +25,9 @@ import {
   markReleasedPlayerSignedInPlace,
   recordPlayerReleaseHistoryInPlace,
   recordReleasedPlayerInPlace,
+  syncActingCaptainInPlace,
 } from './leagueLifeEngine';
+import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
 import { evolvePlayerOotpSubRatingsInPlace } from './ootpRatingsEngine';
 import { SeededRng } from './rng';
 import { getCurrentCareerDate } from './salaryCapEngine';
@@ -220,6 +222,7 @@ export function waiveDomesticPlayerInPlace(
 
   const wasInLineup = Boolean(t?.lineupOrder.includes(p.id));
   detachDepartedPlayerFromClubInPlace(career, p, teamId);
+  syncActingCaptainInPlace(career, teamId);
   if (wasInLineup && t && t.lineupOrder.length < 9) {
     reconcileTeamLineupPositionsInPlace(career, teamId);
   }
@@ -392,15 +395,23 @@ export function awardWaiverPlayerToTeamInPlace(
         paidAmount: 0,
       });
     }
-  } else if (item.fromTeamId === career.playerTeamId && career.finances.cashBalanceBillion !== null) {
+  } else if (item.fromTeamId === career.playerTeamId) {
     // Receiving club pays 300만원 transfer fee to waiving club
-    career.finances.cashBalanceBillion = Number(
-      (career.finances.cashBalanceBillion + KBO_WAIVER_FEE_BILLION).toFixed(4)
-    );
+    if (career.finances.cashBalanceBillion !== null) {
+      career.finances.cashBalanceBillion = Number(
+        (career.finances.cashBalanceBillion + KBO_WAIVER_FEE_BILLION).toFixed(4)
+      );
+      if (career.finances.cashBalanceBillion >= 0) {
+        career.finances.spendingFrozenReason = null;
+        career.finances.cumulativeDeficitBillion = 0;
+      }
+    }
     career.finances.seasonRevenueBillion = Number(
       (career.finances.seasonRevenueBillion + KBO_WAIVER_FEE_BILLION).toFixed(4)
     );
   }
+  adjustAiClubFinancesInPlace(career, winningTeamId, -KBO_WAIVER_FEE_BILLION);
+  adjustAiClubFinancesInPlace(career, item.fromTeamId, KBO_WAIVER_FEE_BILLION);
 
   // Remove from waiver pool
   career.waiverPool = (career.waiverPool ?? []).filter((w) => w.id !== item.id);
@@ -987,7 +998,7 @@ export function signUnclaimedFreeAgentInPlace(
 
   career.newsFeed!.unshift({
     id: `news-ufa-sign-${Date.now()}-${signed.id}`,
-    season: career.season,
+    season: targetSeason,
     date: dateIso,
     category: '이적·계약',
     headline: `[자유계약 영입] ${KBO_TEAMS[signingTeamId].shortName}, ${signed.name}(${signed.position}) 1년 ${salaryBillion}억 계약`,
@@ -998,8 +1009,8 @@ export function signUnclaimedFreeAgentInPlace(
   recordLeagueAcquisitionInPlace(
     career,
     {
-      dedupeKey: `ufa-${career.season}-${fa.id}-${signingTeamId}`,
-      season: career.season,
+      dedupeKey: `ufa-${targetSeason}-${fa.id}-${signingTeamId}`,
+      season: targetSeason,
       date: dateIso,
       category: '방출선수 영입',
       playerId: signed.id,

@@ -113,7 +113,11 @@ const StarterCard: React.FC<{
             >
               {starter.player.name}{' '}
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                ({starter.throwsLabel} · {starter.velocityKmh}km/h)
+                ({starter.throwsLabel} ·{' '}
+                {getScoutedRatingDisplay(career, starter.player, fogOfWarScouting).isFogged
+                  ? '구속 미정찰'
+                  : `${starter.velocityKmh}km/h`}
+                )
               </span>
             </button>
           </div>

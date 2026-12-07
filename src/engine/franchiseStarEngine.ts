@@ -23,7 +23,7 @@ import {
   TradePlayerValuationBreakdown,
 } from '../types/kbo';
 import { findRealPlayerClubProfile } from '../data/realKboHistories';
-import { buildCoachSubRatings } from '../data/coachesData';
+import { buildCoachSubRatings, REAL_FA_COACH_SEEDS, toCoach } from '../data/coachesData';
 import { getKboMinSalaryBillion } from '../data/v18Importer';
 import { getAwardTradeValueMultiplier } from './leagueLifeEngine';
 import { getBreakoutPopularityBonus } from './unexpectedStarEngine';
@@ -1014,6 +1014,23 @@ export function evaluateRetiredNumberReview(
     );
   }
 
+  const alreadyRetiredNum =
+    (player.uniformNumber ?? 0) > 0 &&
+    Boolean(
+      career.leagueHistory?.retiredNumbers?.some(
+        (r) => r.teamId === player.teamId && r.number === player.uniformNumber
+      ) ||
+        career.retirementCeremonies?.some(
+          (c) =>
+            c.teamId === player.teamId &&
+            c.numberRetired &&
+            c.uniformNumber === player.uniformNumber
+        )
+    );
+  if (alreadyRetiredNum) {
+    reasons.unshift(`#${player.uniformNumber} 번호는 이미 구단 영구결번으로 지정되어 있습니다.`);
+  }
+
   return {
     playerId: player.id,
     playerName: player.name,
@@ -1028,7 +1045,11 @@ export function evaluateRetiredNumberReview(
     contributionScore,
     tenureScore,
     verdict,
-    eligible: oneClub.isOneClubMan && verdict !== '보류' && (player.uniformNumber ?? 0) > 0,
+    eligible:
+      !alreadyRetiredNum &&
+      oneClub.isOneClubMan &&
+      verdict !== '보류' &&
+      (player.uniformNumber ?? 0) > 0,
     reasons,
   };
 }
@@ -1100,6 +1121,22 @@ export function approveRetiredNumberReview(
     throw new Error('심사 대상 구단 선수를 찾을 수 없습니다.');
   }
   const review = evaluateRetiredNumberReview(career, player);
+  const alreadyRetiredCheck =
+    (player.uniformNumber ?? 0) > 0 &&
+    Boolean(
+      career.leagueHistory?.retiredNumbers?.some(
+        (r) => r.teamId === career.playerTeamId && r.number === player.uniformNumber
+      ) ||
+        career.retirementCeremonies?.some(
+          (c) =>
+            c.teamId === career.playerTeamId &&
+            c.numberRetired &&
+            c.uniformNumber === player.uniformNumber
+        )
+    );
+  if (alreadyRetiredCheck) {
+    throw new Error(`#${player.uniformNumber} 번호는 이미 영구결번으로 지정 완료되었습니다.`);
+  }
   if (!review.eligible) {
     throw new Error(
       review.isOneClubMan === false
@@ -1219,9 +1256,20 @@ export function signRetiredLegendAsStaff(
       const staffList = draft.coaches[teamId] ?? [];
       const displaced = staffList.filter((c) => c.role === role);
       if (displaced.length > 0) {
-        const nextFa = [...(draft.faCoaches ?? [])];
+        let nextFa: Coach[];
+        if (Array.isArray(draft.faCoaches)) {
+          nextFa = [...draft.faCoaches];
+        } else {
+          const activeNames = new Set<string>();
+          for (const tid of TEAM_IDS) {
+            for (const c of draft.coaches[tid] ?? []) activeNames.add(c.name);
+          }
+          nextFa = REAL_FA_COACH_SEEDS.filter((s) => !activeNames.has(s.name)).map((s, idx) =>
+            toCoach(s, 'FA', `fa-${s.role}-${idx}-${s.name}`, false, false)
+          );
+        }
         for (const oldCoach of displaced) {
-          if (!nextFa.some((c) => c.id === oldCoach.id)) {
+          if (!nextFa.some((c) => c.id === oldCoach.id || c.name === oldCoach.name)) {
             nextFa.push({
               ...oldCoach,
               teamId: 'FA',

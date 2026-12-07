@@ -17,7 +17,7 @@ interface NewGameWizardProps {
     gmName: string,
     difficulty: GameDifficulty,
     editorEnabled: boolean
-  ) => void;
+  ) => void | Promise<void>;
   onPreviewTeamColor?: (teamId: TeamId) => void;
 }
 
@@ -34,6 +34,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
   const [gmName, setGmName] = useState('');
   const [difficulty, setDifficulty] = useState<GameDifficulty>('어려움');
   const [editorEnabled, setEditorEnabled] = useState<boolean>(defaultEditorEnabled);
+  const [starting, setStarting] = useState<boolean>(false);
   const preGameStore = loadPreGameEditorStore();
   const preGameChangeCount = countPreGameEditorChanges(preGameStore);
 
@@ -301,11 +302,20 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onConfirmStart(selectedTeam, gmName, difficulty, editorEnabled)}
-              className="px-5 py-2 text-sm font-bold rounded team-accent-bg flex items-center justify-center gap-1.5"
+              disabled={starting}
+              onClick={async () => {
+                if (starting) return;
+                setStarting(true);
+                try {
+                  await onConfirmStart(selectedTeam, gmName, difficulty, editorEnabled);
+                } finally {
+                  setStarting(false);
+                }
+              }}
+              className="px-5 py-2 text-sm font-bold rounded team-accent-bg flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <Play className="w-4 h-4" />
-              <span>커리어 시작</span>
+              <span>{starting ? '구단 준비 중...' : '커리어 시작'}</span>
             </button>
           </div>
         </div>

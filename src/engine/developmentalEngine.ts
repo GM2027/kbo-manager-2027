@@ -58,6 +58,7 @@ export function canPlayerAppearInFirstTeam(p: Player): boolean {
   if (!p) return false;
   if (p.rosterTier === '육성') return false;
   if (isMilitaryServing(p.militaryStatus)) return false;
+  if (p.overseasTrainingLocation) return false;
   if (p.rosterTier === 'FA' || p.rosterTier === '은퇴' || p.rosterTier === '해외이적') return false;
   return p.rosterTier === '1군' || p.rosterTier === '2군';
 }

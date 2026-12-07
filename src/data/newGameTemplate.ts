@@ -1,4 +1,7 @@
-import { ensureAmateurAndOverseasStateInPlace } from '../engine/amateurOverseasEngine';
+import {
+  ensureAmateurAndOverseasStateInPlace,
+  integrateAmateurAndOverseasIntoDraftCandidates,
+} from '../engine/amateurOverseasEngine';
 import { ensureDeepFranchiseState } from '../engine/deepFranchise';
 import { applyPreGameEditorStoreToNewCareerInPlace } from '../engine/editorEngine';
 import { syncFaCompetitionMarketInPlace } from '../engine/faCompetitionEngine';
@@ -154,6 +157,11 @@ export function createNewCareer(params: {
   ensureDeepFranchiseState(created);
   ensureSpecialFuturesRosters(created);
   ensureAmateurAndOverseasStateInPlace(created);
+  created.draftState.candidates = integrateAmateurAndOverseasIntoDraftCandidates(
+    created,
+    created.draftState.candidates,
+    created.draftState.season
+  );
   injectUndraftedUlsanPlayersIntoDraft(created, created.draftState);
   ensureGlobalPlayerRegistryInPlace(created);
   ensureLeagueLifeStateInPlace(created);

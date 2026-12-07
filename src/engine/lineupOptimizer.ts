@@ -10,6 +10,7 @@ import {
   Position,
   TeamId,
 } from '../types/kbo';
+import { getEffectiveHitterPrimaryPosition } from './lineupValidationEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { computeDerivedContact } from './ootpRatingsEngine';
 import {
@@ -17,7 +18,7 @@ import {
   getPositionProficiency,
 } from './positionEngine';
 import { resolveRecordOps } from './ratingEvaluationEngine';
-import { calcAVG, calcOBP, calcOPS, calcSLG } from './stats';
+import { calcAVG, calcOBP, calcOPS, calcSLG, getPlayerSeasonBatterStats } from './stats';
 
 export function getBattingOrderTier(order: number): BattingOrderTier {
   if (order <= 2) return '테이블 세터';
@@ -102,23 +103,57 @@ export function resolveNextOpponentStarter(
   career: CareerSave,
   teamId: TeamId
 ): Player | null {
-  const nextSeries = career.schedule?.[career.currentSeriesIndex];
-  const nextMatch = nextSeries?.matchups.find(
-    (m) => m.away === teamId || m.home === teamId
-  );
-  if (!nextMatch) return null;
-  const oppTeamId: TeamId = nextMatch.away === teamId ? nextMatch.home : nextMatch.away;
+  let oppTeamId: TeamId | null = null;
+  if (career.phase === 'POSTSEASON') {
+    const psSeries = career.postseason?.currentSeries;
+    if (psSeries && !psSeries.winnerTeam) {
+      if (psSeries.higherSeedTeam === teamId) oppTeamId = psSeries.lowerSeedTeam;
+      else if (psSeries.lowerSeedTeam === teamId) oppTeamId = psSeries.higherSeedTeam;
+    }
+  } else {
+    let seriesIdx = career.currentSeriesIndex;
+    let nextSeries = career.schedule?.[seriesIdx];
+    if (
+      nextSeries &&
+      nextSeries.dates &&
+      (nextSeries.completedRounds ?? 0) >= nextSeries.dates.length
+    ) {
+      seriesIdx += 1;
+      nextSeries = career.schedule?.[seriesIdx];
+    }
+    const nextMatch = nextSeries?.matchups.find(
+      (m) => m.away === teamId || m.home === teamId
+    );
+    if (nextMatch) {
+      oppTeamId = nextMatch.away === teamId ? nextMatch.home : nextMatch.away;
+    }
+  }
+  if (!oppTeamId) return null;
   const oppState = career.teams?.[oppTeamId];
   if (!oppState || oppState.rotationOrder.length === 0) return null;
+
+  const isStarterAvailable = (sp: Player | undefined): sp is Player => {
+    if (!sp) return false;
+    if (sp.teamId !== oppTeamId || sp.rosterTier !== '1군') return false;
+    if (sp.injury || isMilitaryServing(sp.militaryStatus) || sp.overseasTrainingLocation) return false;
+    if (career.phase === 'POSTSEASON' && sp.postseasonIneligibleSeason === career.season) return false;
+    const onNt =
+      career.phase !== 'POSTSEASON' &&
+      sp.nationalTeamDuty != null &&
+      career.gamesPlayed >= sp.nationalTeamDuty.startRound &&
+      career.gamesPlayed < sp.nationalTeamDuty.endRound;
+    return !onNt;
+  };
+
   const idx =
     ((oppState.nextStarterIdx ?? 0) % oppState.rotationOrder.length +
       oppState.rotationOrder.length) %
     oppState.rotationOrder.length;
   const sp = career.players[oppState.rotationOrder[idx]];
-  if (sp && !sp.injury) return sp;
+  if (isStarterAvailable(sp)) return sp;
   for (const pid of oppState.rotationOrder) {
     const cand = career.players[pid];
-    if (cand && !cand.injury) return cand;
+    if (isStarterAvailable(cand)) return cand;
   }
   return null;
 }
@@ -155,7 +190,7 @@ function buildBatterTraits(
   assignedPos: Position,
   oppStarter?: Player | null
 ): BatterTraitVector {
-  const bs = p.stats as BatterStats;
+  const bs = getPlayerSeasonBatterStats(p);
   const pa = bs?.PA ?? 0;
   const ab = bs?.AB ?? 0;
   const bats = resolveBatterHand(p);
@@ -268,7 +303,7 @@ function buildBatterTraits(
   }
 
   // 3) 진행 중인 당해 시즌 실제 성적 반영 (충분한 표본 PA >= 40부터 최대 24% 점진 블렌딩 — 소표본 반짝 유망주가 주전을 밀어내는 현상 방지)
-  if (pa >= 40 && ab >= 30) {
+  if (bs && pa >= 40 && ab >= 30) {
     const w = clamp((pa - 30) / 480, 0.04, 0.24);
     const avg = calcAVG(bs.H, bs.AB) ?? 0.265;
     const liveObp = calcOBP(bs.H, bs.BB, bs.HBP, bs.AB, bs.SF) ?? 0.34;
@@ -505,7 +540,7 @@ export function evaluatePlayerSlotSuitability(
   tierLabel: BattingOrderTier;
   reason: string;
 } {
-  const pos = assignedPos ?? player.position;
+  const pos = assignedPos ?? getEffectiveHitterPrimaryPosition(player);
   const tacticalStyle =
     options?.tacticalStyleOverride ?? resolveTeamManagerTacticalStyle(career, player.teamId);
   const oppStarter =
@@ -776,7 +811,7 @@ export function optimizeBattingLineup(
       : resolveNextOpponentStarter(career, teamId);
 
   const scoreCandidateOffense = (p: Player): number => {
-    const tr = buildBatterTraits(p, p.position, oppStarter);
+    const tr = buildBatterTraits(p, getEffectiveHitterPrimaryPosition(p), oppStarter);
     // 실제 기량(OVR) 중심 선발 선정 + 검증된 주전 안정성 보장 (저기량 유망주 과다 선발 방지)
     const talentAnchor = p.ability * 0.56 + tr.overallBat * 0.44;
     const provenStarterBonus = p.ability >= 82 ? 4.2 : p.ability >= 76 ? 2.4 : p.ability >= 72 ? 1.0 : 0;
@@ -827,27 +862,28 @@ export function optimizeBattingLineup(
 
   const scorePlayerAtFieldSlot = (p: Player, slot: Position): number => {
     const batVal = scoreCandidateOffense(p) + (p.category === '외국인' ? 4.5 : 0);
+    const effPos = getEffectiveHitterPrimaryPosition(p);
     if (slot === 'DH') {
       const defWeight =
-        p.position === 'DH'
+        effPos === 'DH'
           ? 11.0
-          : p.position === '1B' || p.position === 'LF'
+          : effPos === '1B' || effPos === 'LF'
             ? 2.8
-            : p.position === 'C'
+            : effPos === 'C'
               ? -5.5
               : 0;
       // 주전 포수(양의지·강민호 등)가 나이 보너스로 DH에 밀려 백업 포수가 C를 차지하는 왜곡 방지
-      const vetDhBonus = p.age >= 35 && p.position !== 'C' ? 3.5 : 0;
+      const vetDhBonus = p.age >= 35 && effPos !== 'C' ? 3.5 : 0;
       return batVal * 1.06 + defWeight + vetDhBonus;
     }
     const prof = getPositionProficiency(p, slot);
     const eff = computeEffectiveFieldingAtPosition(p, slot);
     // 포수 자리는 숙련도 45 미만 강력 억제
     if (slot === 'C' && prof < 45) return -180 + batVal * 0.2;
-    const primaryBonus = p.position === slot ? (slot === 'C' ? 14.0 : 6.5) : 0;
-    const secondaryBonus = p.position !== slot && prof >= 60 ? 2.2 : 0;
-    // 주전 포수(position === 'C')가 1루수 등 타 야수 포지션으로 밀려나는 비현실적 배치 강력 억제
-    const catcherOutOfPosPenalty = p.position === 'C' && slot !== 'C' ? -32 : 0;
+    const primaryBonus = effPos === slot ? (slot === 'C' ? 14.0 : 6.5) : 0;
+    const secondaryBonus = effPos !== slot && prof >= 60 ? 2.2 : 0;
+    // 주전 포수(effPos === 'C')가 1루수 등 타 야수 포지션으로 밀려나는 비현실적 배치 강력 억제
+    const catcherOutOfPosPenalty = effPos === 'C' && slot !== 'C' ? -32 : 0;
     const unfamiliarPenalty = prof < 60 ? (60 - prof) * 0.88 : 0;
     return (
       batVal * 1.0 +

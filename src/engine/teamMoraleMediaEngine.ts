@@ -162,7 +162,7 @@ export function holdLockerRoomTeamMeeting(
       }
     } else if (actionId === 'DISCIPLINE') {
       if (p.rosterTier === '1군') {
-        p.form = Math.min(4, p.form + 1);
+        p.form = Math.max(p.form, Math.min(4, p.form + 1));
         p.dissatisfaction = Math.min(100, Math.round((p.dissatisfaction ?? 15) + 3));
         syncPlayerMoraleFromDissatisfaction(p);
         affected += 1;
@@ -252,7 +252,7 @@ export function holdGmPressConference(
     }
     for (const p of Object.values(next.players)) {
       if (p.teamId === tid && p.rosterTier === '1군') {
-        p.form = Math.min(4, p.form + 1);
+        p.form = Math.max(p.form, Math.min(4, p.form + 1));
       }
     }
     effectSummary = '팬 여론 +6 · 구단 팬덤 +2 · 1군 선수단 사기/컨디션 +1';
@@ -284,7 +284,7 @@ export function holdGmPressConference(
       ) {
         p.dissatisfaction = Math.max(0, Math.round((p.dissatisfaction ?? 15) - 10));
         syncPlayerMoraleFromDissatisfaction(p);
-        p.form = Math.min(4, p.form + 1);
+        p.form = Math.max(p.form, Math.min(4, p.form + 1));
         youthCount += 1;
       }
     }
