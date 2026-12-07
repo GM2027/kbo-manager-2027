@@ -1,6 +1,13 @@
 import { isMilitaryServing } from './militaryEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
-import { CareerSave, IncomingTradeOffer, Player, TeamId, TradeBlockPreference } from '../types/kbo';
+import {
+  CareerSave,
+  IncomingTradeOffer,
+  Player,
+  TeamId,
+  TradeBlockMode,
+  TradeBlockPreference,
+} from '../types/kbo';
 import {
   ensureDeepFranchiseState,
   getScheduleTradeDeadlineRound,
@@ -179,6 +186,51 @@ function isRealisticAiOfferForTarget(
   return true;
 }
 
+/**
+ * 다대일 패키지(우리 선수 2~4명 묶음)의 체감 가중 시장가치 산출
+ * - 단순 합산으로 저가 백업 다수를 묶어 리그 최강 에이스를 강탈하는 현상을 방지하기 위해 체감 가중치 적용
+ */
+function computePackageWeightedMarketValue(career: CareerSave, reqPlayers: Player[]): number {
+  const weights = [1.0, 0.52, 0.34, 0.22];
+  const sortedVals = reqPlayers
+    .map((p) => evaluatePlayerTradeValuationDetailed(career, p).marketClubValue)
+    .sort((a, b) => b - a);
+  return sortedVals.reduce(
+    (sum, val, idx) => sum + Math.round(val * (weights[idx] ?? 0.18)),
+    0
+  );
+}
+
+/**
+ * 다대일 패키지(우리 2~4명 -> 상대 핵심 1명)에 대한 AI 단일 선수 제시 현실성 검증
+ */
+function isRealisticAiOfferForPackage(
+  reqPlayers: Player[],
+  singleOffer: Player,
+  aiStance: IncomingTradeOffer['aiStance']
+): boolean {
+  if (reqPlayers.length < 2) return false;
+  const maxReqOvr = Math.max(...reqPlayers.map((p) => p.ability));
+  const hasHighCeilingProspect = reqPlayers.some((p) => p.age <= 24 && p.potential >= 82);
+  const allUnproven = reqPlayers.every(
+    (p) => (p.rosterTier === '2군' || (p.serviceYears ?? 0) <= 1) && p.ability < 70
+  );
+  // 전원 미검증 2군(OVR < 70) 묶음으로 상대 1군 OVR 80+ 핵심 주전 강탈 차단
+  if (allUnproven && singleOffer.rosterTier === '1군' && singleOffer.ability >= 80) {
+    return false;
+  }
+  const maxOvrJump =
+    aiStance === '리빌딩' && hasHighCeilingProspect
+      ? 11
+      : reqPlayers.length >= 3
+      ? 9
+      : 7;
+  if (singleOffer.ability > maxReqOvr + maxOvrJump) {
+    return false;
+  }
+  return true;
+}
+
 export function isIncomingTradeWindowOpen(career: CareerSave): boolean {
   return getTradeWindowStatus(career).isOpen;
 }
@@ -226,13 +278,21 @@ function isPendingOfferStillValidAndRealistic(
     return false;
   }
 
-  // 기존 세이브에 남아 있던 패치 전 비현실 AI 오퍼(에이스·핵심 스타 과다 제시 등) 자동 만료/차단
-  if (!isRealisticAiOfferForTarget(reqPlayers[0], offPlayers, o.aiStance)) return false;
+  const isMultiForOnePackage = reqPlayers.length >= 2 && offPlayers.length === 1;
 
-  const reqMarketTotal = reqPlayers.reduce(
-    (s, p) => s + evaluatePlayerTradeValuationDetailed(career, p).marketClubValue,
-    0
-  );
+  // 기존 세이브에 남아 있던 패치 전 비현실 AI 오퍼(에이스·핵심 스타 과다 제시 등) 자동 만료/차단
+  if (isMultiForOnePackage) {
+    if (!isRealisticAiOfferForPackage(reqPlayers, offPlayers[0], o.aiStance)) return false;
+  } else if (!isRealisticAiOfferForTarget(reqPlayers[0], offPlayers, o.aiStance)) {
+    return false;
+  }
+
+  const reqMarketTotal = isMultiForOnePackage
+    ? computePackageWeightedMarketValue(career, reqPlayers)
+    : reqPlayers.reduce(
+        (s, p) => s + evaluatePlayerTradeValuationDetailed(career, p).marketClubValue,
+        0
+      );
   const offHomeVals = offPlayers
     .map((p) => evaluatePlayerTradeValuationDetailed(career, p).homeClubValue)
     .sort((a, b) => b - a);
@@ -1045,6 +1105,7 @@ export function rejectIncomingTradeOffer(
 }
 
 export const MAX_TRADE_BLOCK_PLAYERS = 5;
+export const MAX_TRADE_BLOCK_PACKAGE_PLAYERS = 4;
 
 export const TRADE_BLOCK_PREFERENCES: TradeBlockPreference[] = [
   '유망주 패키지',
@@ -1053,6 +1114,8 @@ export const TRADE_BLOCK_PREFERENCES: TradeBlockPreference[] = [
   '타선 보강',
   '지명권 포함',
 ];
+
+export const TRADE_BLOCK_MODES: TradeBlockMode[] = ['개별 매물', '다대일 패키지'];
 
 export function togglePlayerOnTradeBlock(
   career: CareerSave,
@@ -1089,6 +1152,7 @@ export function togglePlayerOnTradeBlock(
   next.tradeBlock = {
     playerIds: nextIds,
     preference: next.tradeBlock?.preference ?? '유망주 패키지',
+    mode: next.tradeBlock?.mode ?? '개별 매물',
     updatedDate: dateStr,
   };
   next.updatedAt = new Date().toISOString();
@@ -1112,6 +1176,31 @@ export function setTradeBlockPreference(
       );
     }),
     preference,
+    mode: next.tradeBlock?.mode ?? '개별 매물',
+    updatedDate: getCurrentCareerDate(next).isoDate,
+  };
+  next.updatedAt = new Date().toISOString();
+  return next;
+}
+
+export function setTradeBlockMode(
+  career: CareerSave,
+  mode: TradeBlockMode
+): CareerSave {
+  const next = structuredClone(career);
+  next.tradeBlock = {
+    playerIds: (next.tradeBlock?.playerIds ?? []).filter((id) => {
+      const pl = next.players[id];
+      return (
+        pl?.teamId === next.playerTeamId &&
+        pl.rosterTier !== '은퇴' &&
+        pl.rosterTier !== '해외이적' &&
+        pl.rosterTier !== 'FA' &&
+        pl.rosterTier !== '제외후보'
+      );
+    }),
+    preference: next.tradeBlock?.preference ?? '유망주 패키지',
+    mode,
     updatedDate: getCurrentCareerDate(next).isoDate,
   };
   next.updatedAt = new Date().toISOString();
@@ -1120,15 +1209,20 @@ export function setTradeBlockPreference(
 
 /**
  * 트레이드 블록에 공개한 우리 선수들을 대상으로 타 구단 2~4곳의 경쟁 오퍼를 즉시 생성합니다.
+ * - '개별 매물' 모드: 등록 선수를 개별 매물로 각각 오퍼 모집
+ * - '다대일 패키지' 모드: 등록 선수 2~4명을 한 묶음 패키지로 타 구단 핵심 1명 영입(N:1) 오퍼 모집
  */
 export function solicitTradeBlockCompetingOffers(
-  career: CareerSave
+  career: CareerSave,
+  overrideMode?: TradeBlockMode
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; newOffers: IncomingTradeOffer[] } {
   const dateStr = getCurrentCareerDate(career).isoDate;
   const tradeWin = getTradeWindowStatus(career, dateStr);
   if (!tradeWin.isOpen) {
     throw new Error('현재 트레이드 마감 기간으로 트레이드 블록 오퍼를 받을 수 없습니다.');
   }
+
+  const mode: TradeBlockMode = overrideMode ?? career.tradeBlock?.mode ?? '개별 매물';
 
   const rawBlockIds = (career.tradeBlock?.playerIds ?? []).filter((id) => {
     const p = career.players[id];
@@ -1148,6 +1242,11 @@ export function solicitTradeBlockCompetingOffers(
       reason
         ? `등록된 선수가 트레이드 불가 상태입니다 (${reason}). 트레이드 가능한 선수를 등록해 주세요.`
         : '등록된 선수 중 현재 트레이드 가능한 선수가 없습니다. 트레이드 불가 선수를 제외하고 다시 시도하세요.'
+    );
+  }
+  if (mode === '다대일 패키지' && blockIds.length < 2) {
+    throw new Error(
+      `다대일 패키지 오퍼를 모집하려면 트레이드 블록에 최소 2명(최대 ${MAX_TRADE_BLOCK_PACKAGE_PLAYERS}명)의 트레이드 가능 선수를 등록하세요.`
     );
   }
 
@@ -1171,6 +1270,112 @@ export function solicitTradeBlockCompetingOffers(
   );
   const newOffers: IncomingTradeOffer[] = [];
   const deadlineRound = getScheduleTradeDeadlineRound(next);
+
+  if (mode === '다대일 패키지') {
+    const packageIds = blockIds.slice(0, MAX_TRADE_BLOCK_PACKAGE_PLAYERS);
+    const packagePlayers = packageIds
+      .map((id) => next.players[id])
+      .filter((p): p is Player => Boolean(p));
+    const weightedPackageVal = computePackageWeightedMarketValue(next, packagePlayers);
+    const reqVal = Math.round(weightedPackageVal * 0.9);
+    const packageNamesText = packagePlayers.map((p) => p.name).join(' + ');
+
+    for (const fromTeamId of rivals) {
+      if (newOffers.length >= 4) break;
+      if (usedTeams.has(fromTeamId)) continue;
+
+      const stance = getClubStance(next, fromTeamId);
+      const rivalPool = Object.values(next.players)
+        .filter(
+          (p) =>
+            p.teamId === fromTeamId &&
+            isAiOfferablePlayer(next, p) &&
+            isRealisticAiOfferForPackage(packagePlayers, p, stance)
+        )
+        .map((p) => {
+          const val = evaluatePlayerTradeValuationDetailed(next, p).homeClubValue;
+          let prefBonus = 0;
+          if (pref === '유망주 패키지' && p.age <= 24 && p.potential >= 78) prefBonus = 16;
+          else if (pref === '즉시전력 선발' && p.role === '투수' && (p.position === 'SP' || p.pitchRole === '선발')) prefBonus = 18;
+          else if (pref === '필승 불펜' && p.role === '투수' && p.position !== 'SP' && p.pitchRole !== '선발') prefBonus = 18;
+          else if (pref === '타선 보강' && p.role === '타자') prefBonus = 16;
+          else if (pref === '지명권 포함' && p.age <= 27) prefBonus = 10;
+          return {
+            p,
+            val,
+            sortScore: prefBonus + Math.min(val, reqVal) * 0.35 - Math.abs(val - reqVal) * 0.75,
+          };
+        })
+        .sort((a, b) => b.sortScore - a.sortScore);
+
+      if (rivalPool.length === 0) continue;
+
+      // 다대일 패키지 대가로 상대 구단의 확실한 단일 핵심 자원 1명 선택
+      const primary = rivalPool.find((x) => x.val >= reqVal * 0.45 && x.val <= reqVal * 1.06);
+      if (!primary) continue;
+
+      const singleOffer = primary.p;
+      let pkgVal = primary.val;
+      let offerCash = 0;
+      let offerDraftPickRound: 1 | 2 | 3 | null = null;
+
+      if ((pref === '지명권 포함' && pkgVal < reqVal * 0.95) || (pkgVal < reqVal * 0.88 && reqVal >= 58)) {
+        const desiredRound: 2 | 3 = reqVal >= 90 && pkgVal <= reqVal * 0.78 ? 2 : 3;
+        if (doesTeamOwnUpcomingDraftPick(next, fromTeamId, desiredRound)) {
+          offerDraftPickRound = desiredRound;
+          pkgVal += offerDraftPickRound === 2 ? 14 : 9;
+        }
+      }
+
+      if (pkgVal < reqVal * 0.94) {
+        offerCash = Math.min(5, Math.max(0.5, Number(((reqVal - pkgVal) * 0.14).toFixed(1))));
+      }
+
+      const compliance = validateTradeCompliance(next, {
+        targetTeamId: fromTeamId,
+        myPlayerIds: packageIds,
+        theirPlayerIds: [singleOffer.id],
+      });
+      if (!compliance.valid) continue;
+
+      const expiresRound =
+        next.phase === 'OFFSEASON'
+          ? 144
+          : Math.min(Math.max(deadlineRound, next.gamesPlayed), next.gamesPlayed + 9);
+      const pickNote = offerDraftPickRound ? ` + 차기 ${offerDraftPickRound}R 지명권` : '';
+      const cashNote = offerCash > 0 ? ` + 현금 ${offerCash.toFixed(1)}억` : '';
+
+      const offer: IncomingTradeOffer = {
+        id: `tb-offer-pkg-${next.season}-${next.gamesPlayed}-${fromTeamId}-${rng.int(1000, 9999)}`,
+        fromTeamId,
+        createdDate: dateStr,
+        expiresRound,
+        offerPlayerIds: [singleOffer.id],
+        requestPlayerIds: [...packageIds],
+        offerCashBillion: offerCash,
+        offerDraftPickRound,
+        reason: `[다대일 패키지(${packagePlayers.length}:1) 경쟁 오퍼 · ${KBO_TEAMS[fromTeamId].shortName}] 공개된 패키지(${packageNamesText}) 영입을 위해 '${pref}' 조건에 맞춰 ${singleOffer.name}(${singleOffer.position}${pickNote}${cashNote})을 제시합니다.`,
+        aiStance: stance,
+        status: '대기',
+      };
+
+      if (!isPendingOfferStillValidAndRealistic(next, offer)) continue;
+
+      usedTeams.add(fromTeamId);
+      newOffers.push(offer);
+      next.incomingTradeOffers.unshift(offer);
+    }
+
+    if (newOffers.length === 0) {
+      throw new Error(
+        '현재 다대일 패키지 매물에 대해 조건이 맞는 타 구단 1인 대가 오퍼가 형성되지 않았습니다. 패키지 구성이나 희망 대가를 조정해 보세요.'
+      );
+    }
+
+    trimIncomingTradeOffersHistoryInPlace(next, 24);
+    next.updatedAt = new Date().toISOString();
+    return { nextCareer: next, backupSnapshot, newOffers };
+  }
 
   for (const fromTeamId of rivals) {
     if (newOffers.length >= 4) break;

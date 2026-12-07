@@ -313,7 +313,11 @@ import {
   getTradeBlockIneligibilityReason,
   isIncomingTradeWindowOpen,
   rejectIncomingTradeOffer,
+  setTradeBlockMode,
+  setTradeBlockPreference,
   solicitIncomingTradeOffers,
+  solicitTradeBlockCompetingOffers,
+  togglePlayerOnTradeBlock,
   togglePlayerTradeBlocked,
 } from '../incomingTradeEngine';
 import {
@@ -10689,6 +10693,9 @@ function runAllTests() {
   // 117. Current-Season Rookie Trade Protection Draft-Year Accuracy Tests
   runRookieTradeProtectionTests();
 
+  // 118. Multi-for-One (N:1) Trade Block Package Offers Tests
+  runTradeBlockMultiForOneTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -11811,6 +11818,71 @@ function runRookieTradeProtectionTests() {
     theirPlayerIds: [theirDomestic.id],
   });
   assert.equal(checkAfter30.valid, true, 'Current-season rookie trade protection must lift at game 30');
+}
+
+/**
+ * #118: 다대일(N:1) 트레이드 블록 패키지 매물 공개 · 경쟁 오퍼 모집 · 수락 검증 테스트
+ */
+function runTradeBlockMultiForOneTests() {
+  let c = createNewCareer({ teamId: 'LG', gmName: '다대일블록검증', seed: 118001 });
+  c.gamesPlayed = 35; // 신인 보호 기간 이후, 트레이드 마감 전
+
+  const eligiblePool = Object.values(c.players)
+    .filter(
+      (p) =>
+        p.teamId === 'LG' &&
+        p.category === '국내' &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+        getTradeBlockIneligibilityReason(c, p) === null &&
+        p.ability >= 68 &&
+        p.ability <= 78
+    )
+    .sort((a, b) => b.ability - a.ability);
+  assert.ok(eligiblePool.length >= 3, 'LG must have at least 3 trade-eligible mid-tier players');
+
+  // (a) 1명만 등록된 상태에서 '다대일 패키지' 모드 모집 시 최소 2명 필요 오류
+  c = togglePlayerOnTradeBlock(c, eligiblePool[0].id).nextCareer;
+  c = setTradeBlockMode(c, '다대일 패키지');
+  assert.equal(c.tradeBlock?.mode, '다대일 패키지');
+  assert.throws(
+    () => solicitTradeBlockCompetingOffers(c),
+    /최소 2명/,
+    'Multi-for-one trade block mode must require at least 2 eligible players'
+  );
+
+  // (b) 2명 추가 등록(총 3명) + '타선 보강' 희망 대가 → 3:1 패키지 오퍼 모집
+  c = togglePlayerOnTradeBlock(c, eligiblePool[1].id).nextCareer;
+  c = togglePlayerOnTradeBlock(c, eligiblePool[2].id).nextCareer;
+  c = setTradeBlockPreference(c, '타선 보강');
+
+  const pkgIds = [eligiblePool[0].id, eligiblePool[1].id, eligiblePool[2].id];
+  const res = solicitTradeBlockCompetingOffers(c);
+  assert.ok(res.newOffers.length >= 1, 'Multi-for-one trade block must generate at least 1 competing N:1 offer');
+
+  const firstOffer = res.newOffers[0];
+  assert.equal(firstOffer.requestPlayerIds.length, 3, '3:1 package offer must request all 3 packaged players');
+  assert.deepEqual(firstOffer.requestPlayerIds, pkgIds);
+  assert.equal(firstOffer.offerPlayerIds.length, 1, 'Multi-for-one package offer must offer 1 core target player');
+  assert.match(firstOffer.reason, /다대일 패키지\(3:1\)/);
+
+  const pendingList = getPendingIncomingTradeOffers(res.nextCareer);
+  assert.ok(
+    pendingList.some((o) => o.id === firstOffer.id),
+    'Generated multi-for-one package offer must remain valid & visible in pending inbox'
+  );
+
+  // (c) 다대일 패키지 오퍼 수락 시 우리 3명 전원 이적 + 상대 핵심 1명 영입 + 트레이드 블록 정리
+  const incomingId = firstOffer.offerPlayerIds[0];
+  const fromTeam = firstOffer.fromTeamId;
+  const accepted = acceptIncomingTradeOffer(res.nextCareer, firstOffer.id).nextCareer;
+  assert.equal(accepted.players[incomingId].teamId, 'LG', 'Offered single player must move to user club');
+  for (const pid of pkgIds) {
+    assert.equal(accepted.players[pid].teamId, fromTeam, 'All packaged players must move to offering club');
+    assert.ok(
+      !(accepted.tradeBlock?.playerIds ?? []).includes(pid),
+      'Traded package players must be removed from trade block'
+    );
+  }
 }
 
 runAllTests();

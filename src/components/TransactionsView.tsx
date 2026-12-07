@@ -99,13 +99,16 @@ import {
   acceptIncomingTradeOffer,
   getPendingIncomingTradeOffers,
   getTradeBlockIneligibilityReason,
+  MAX_TRADE_BLOCK_PACKAGE_PLAYERS,
   MAX_TRADE_BLOCK_PLAYERS,
   rejectIncomingTradeOffer,
+  setTradeBlockMode,
   setTradeBlockPreference,
   solicitIncomingTradeOffers,
   solicitTradeBlockCompetingOffers,
   togglePlayerOnTradeBlock,
   togglePlayerTradeBlocked,
+  TRADE_BLOCK_MODES,
   TRADE_BLOCK_PREFERENCES,
 } from '../engine/incomingTradeEngine';
 import {
@@ -3386,6 +3389,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               return Boolean(pl && getTradeBlockIneligibilityReason(career, pl) === null);
             });
             const blockPref = career.tradeBlock?.preference ?? '유망주 패키지';
+            const blockMode = career.tradeBlock?.mode ?? '개별 매물';
+            const isPackageMode = blockMode === '다대일 패키지';
+            const packageEligibleCount = Math.min(eligibleBlockIds.length, MAX_TRADE_BLOCK_PACKAGE_PLAYERS);
+            const packageEligibleSet = new Set(eligibleBlockIds.slice(0, MAX_TRADE_BLOCK_PACKAGE_PLAYERS));
+            const canSolicitBlock = isPackageMode
+              ? eligibleBlockIds.length >= 2
+              : eligibleBlockIds.length >= 1;
             const myBlockCandidates = Object.values(career.players)
               .filter(
                 (p) =>
@@ -3405,15 +3415,38 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               <div className="border border-amber-500/40 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-sm font-extrabold flex items-center gap-2">
+                    <div className="text-sm font-extrabold flex items-center gap-2 flex-wrap">
                       <Sparkles className="w-4 h-4 text-amber-500" />
                       <span>트레이드 블록 (매물 공개 · {blockIds.length}/{MAX_TRADE_BLOCK_PLAYERS}명)</span>
+                      {isPackageMode && (
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-[10px] font-extrabold">
+                          다대일 패키지 ({packageEligibleCount >= 2 ? `${packageEligibleCount}:1` : '2~4명 필요'})
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      트레이드 가능한 선수를 매물로 공개하고 원하는 대가를 지정하면, 관심 있는 AI 구단 2~4곳의 경쟁 오퍼를 즉시 수신함으로 받아볼 수 있습니다. (프랜차이즈 스타 등 트레이드 불가 선수는 자동 제외)
+                      {isPackageMode
+                        ? `등록한 트레이드 가능 선수 2~${MAX_TRADE_BLOCK_PACKAGE_PLAYERS}명을 한 묶음 패키지로 묶어, 타 구단의 핵심 선수 1명을 영입하는 다대일(2:1~4:1) 경쟁 오퍼를 즉시 수신함으로 받아볼 수 있습니다.`
+                        : '트레이드 가능한 선수를 매물로 공개하고 원하는 대가를 지정하면, 관심 있는 AI 구단 2~4곳의 경쟁 오퍼를 즉시 수신함으로 받아볼 수 있습니다. (프랜차이즈 스타 등 트레이드 불가 선수는 자동 제외)'}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex rounded border border-amber-400/50 bg-slate-50 dark:bg-slate-950 overflow-hidden text-[11px]">
+                      {TRADE_BLOCK_MODES.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => onUpdateCareer(setTradeBlockMode(career, m))}
+                          className={`px-2.5 py-1.5 font-bold transition-colors cursor-pointer ${
+                            blockMode === m
+                              ? 'bg-amber-600 text-white'
+                              : 'text-slate-600 dark:text-slate-300 hover:bg-amber-500/10'
+                          }`}
+                        >
+                          {m === '다대일 패키지' ? '다대일 패키지 (N:1)' : '개별 매물'}
+                        </button>
+                      ))}
+                    </div>
                     <select
                       value={blockPref}
                       onChange={(e) => {
@@ -3434,15 +3467,22 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     </select>
                     <button
                       type="button"
-                      disabled={isTradeClosed || eligibleBlockIds.length === 0}
+                      disabled={isTradeClosed || !canSolicitBlock}
+                      title={
+                        isPackageMode && eligibleBlockIds.length < 2
+                          ? '다대일 패키지 오퍼를 모집하려면 최소 2명의 트레이드 가능 선수를 등록하세요.'
+                          : undefined
+                      }
                       onClick={() => {
                         try {
                           setNotice(null);
-                          const res = solicitTradeBlockCompetingOffers(career);
+                          const res = solicitTradeBlockCompetingOffers(career, blockMode);
                           onUpdateCareer(res.nextCareer, res.backupSnapshot);
                           setNotice({
                             type: 'ok',
-                            text: `트레이드 블록 매물에 대해 타 구단 경쟁 오퍼 ${res.newOffers.length}건이 수신함에 도착했습니다!`,
+                            text: isPackageMode
+                              ? `다대일 패키지(${packageEligibleCount}:1) 매물에 대해 타 구단 경쟁 오퍼 ${res.newOffers.length}건이 수신함에 도착했습니다!`
+                              : `트레이드 블록 매물에 대해 타 구단 경쟁 오퍼 ${res.newOffers.length}건이 수신함에 도착했습니다!`,
                           });
                         } catch (err) {
                           setNotice({
@@ -3453,7 +3493,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       }}
                       className="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white font-extrabold whitespace-nowrap cursor-pointer"
                     >
-                      경쟁 오퍼 모집 ({eligibleBlockIds.length}명)
+                      {isPackageMode
+                        ? `다대일 패키지 오퍼 모집 (${packageEligibleCount >= 2 ? `${packageEligibleCount}:1` : `${eligibleBlockIds.length}/2명`})`
+                        : `경쟁 오퍼 모집 (${eligibleBlockIds.length}명)`}
                     </button>
                   </div>
                 </div>
@@ -3462,20 +3504,31 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5">
                   {blockIds.length === 0 ? (
                     <span className="text-[11px] text-slate-400">
-                      아래 드롭다운에서 매물로 공개할 선수를 추가하세요.
+                      {isPackageMode
+                        ? `아래 드롭다운에서 다대일 패키지로 묶을 선수 2~${MAX_TRADE_BLOCK_PACKAGE_PLAYERS}명을 추가하세요.`
+                        : '아래 드롭다운에서 매물로 공개할 선수를 추가하세요.'}
                     </span>
                   ) : (
                     blockIds.map((pid) => {
                       const pl = career.players[pid];
                       if (!pl) return null;
                       const blockedReason = getTradeBlockIneligibilityReason(career, pl);
+                      const inActivePackage = isPackageMode && !blockedReason && packageEligibleSet.has(pid);
+                      const isPackageOverflow = isPackageMode && !blockedReason && !packageEligibleSet.has(pid);
                       return (
                         <span
                           key={pid}
-                          title={blockedReason ?? undefined}
+                          title={
+                            blockedReason ??
+                            (isPackageOverflow
+                              ? `다대일 패키지는 앞 ${MAX_TRADE_BLOCK_PACKAGE_PLAYERS}명까지 묶어 제시됩니다.`
+                              : undefined)
+                          }
                           className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border font-bold text-[11px] ${
                             blockedReason
                               ? 'border-rose-500/50 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                              : inActivePackage
+                              ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-800 dark:text-indigo-200'
                               : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
                           }`}
                         >
@@ -3485,6 +3538,16 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           {blockedReason && (
                             <span className="text-[10px] font-extrabold text-rose-600 dark:text-rose-400">
                               [트레이드 불가]
+                            </span>
+                          )}
+                          {inActivePackage && (
+                            <span className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-300">
+                              [패키지]
+                            </span>
+                          )}
+                          {isPackageOverflow && (
+                            <span className="text-[10px] font-semibold text-slate-500">
+                              [예비]
                             </span>
                           )}
                           <button
@@ -3618,9 +3681,14 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         <div className="flex items-center gap-2">
                           <TeamLogo teamId={offer.fromTeamId} size="sm" />
                           <div>
-                            <div className="font-extrabold text-slate-900 dark:text-white">
-                              {KBO_TEAMS[offer.fromTeamId].name} 트레이드 요청
-                              <span className="ml-2 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                            <div className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                              <span>{KBO_TEAMS[offer.fromTeamId].name} 트레이드 요청</span>
+                              {reqPlayers.length >= 2 && offerPlayers.length === 1 && (
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-[10px] font-extrabold">
+                                  다대일 {reqPlayers.length}:1
+                                </span>
+                              )}
+                              <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
                                 {offer.aiStance}
                               </span>
                             </div>

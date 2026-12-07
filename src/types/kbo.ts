@@ -3284,9 +3284,13 @@ export type TradeBlockPreference =
   | '타선 보강'
   | '지명권 포함';
 
+export type TradeBlockMode = '개별 매물' | '다대일 패키지';
+
 export interface TradeBlockState {
   playerIds: string[];
   preference: TradeBlockPreference;
+  /** '개별 매물'(기본): 각 선수별 개별 오퍼 모집 / '다대일 패키지': 2~4명 묶음으로 상대 핵심 1명 영입 오퍼 모집 */
+  mode?: TradeBlockMode;
   updatedDate?: string;
 }
 
