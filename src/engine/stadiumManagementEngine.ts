@@ -7,6 +7,8 @@ import {
   findStadiumDesignById,
   getTeamStadiumDesigns,
   INITIAL_TEAM_STADIUM_ID,
+  KBO_STADIUM_SPEC_LIMITS,
+  sanitizeStadiumDimensionsInput,
   STADIUM_EXPANSION_CATALOG,
   STADIUM_FACILITY_CATALOG,
   TICKET_SEAT_TIERS,
@@ -1371,27 +1373,16 @@ export function startStadiumExpansionProject(
   }
 
   const sanitizedFenceDimensions: Partial<StadiumDimensions> | undefined = customFenceDimensions
-    ? (() => {
-        const leftM = Number.isFinite(customFenceDimensions.leftM)
-          ? Number(clamp(customFenceDimensions.leftM!, 94, 106).toFixed(1))
-          : st.dimensions.leftM;
-        const centerM = Number.isFinite(customFenceDimensions.centerM)
-          ? Number(clamp(customFenceDimensions.centerM!, 118, 128).toFixed(1))
-          : st.dimensions.centerM;
-        const rightM = Number.isFinite(customFenceDimensions.rightM)
-          ? Number(clamp(customFenceDimensions.rightM!, 94, 106).toFixed(1))
-          : st.dimensions.rightM;
-        const leftCenterM = Number.isFinite(customFenceDimensions.leftCenterM)
-          ? Number(clamp(customFenceDimensions.leftCenterM!, 107, 122).toFixed(1))
-          : Number(clamp(Math.round((leftM + centerM) / 2 + 4), 107, 122).toFixed(1));
-        const rightCenterM = Number.isFinite(customFenceDimensions.rightCenterM)
-          ? Number(clamp(customFenceDimensions.rightCenterM!, 107, 122).toFixed(1))
-          : Number(clamp(Math.round((rightM + centerM) / 2 + 4), 107, 122).toFixed(1));
-        const fenceHeightM = Number.isFinite(customFenceDimensions.fenceHeightM)
-          ? Number(clamp(customFenceDimensions.fenceHeightM!, 2.0, 6.0).toFixed(1))
-          : st.dimensions.fenceHeightM;
-        return { leftM, leftCenterM, centerM, rightCenterM, rightM, fenceHeightM };
-      })()
+    ? sanitizeStadiumDimensionsInput({
+        leftM: Number.isFinite(customFenceDimensions.leftM) ? customFenceDimensions.leftM! : st.dimensions.leftM,
+        centerM: Number.isFinite(customFenceDimensions.centerM) ? customFenceDimensions.centerM! : st.dimensions.centerM,
+        rightM: Number.isFinite(customFenceDimensions.rightM) ? customFenceDimensions.rightM! : st.dimensions.rightM,
+        leftCenterM: Number.isFinite(customFenceDimensions.leftCenterM) ? customFenceDimensions.leftCenterM : undefined,
+        rightCenterM: Number.isFinite(customFenceDimensions.rightCenterM) ? customFenceDimensions.rightCenterM : undefined,
+        fenceHeightM: Number.isFinite(customFenceDimensions.fenceHeightM)
+          ? customFenceDimensions.fenceHeightM!
+          : st.dimensions.fenceHeightM,
+      })
     : undefined;
 
   const work: ActiveFacilityOrExpansionWork = {
@@ -1461,18 +1452,14 @@ export function calculateNewStadiumEconomics(
     ? rawSpec.stadiumType
     : design.stadiumType;
 
+  const sanitizedDims = sanitizeStadiumDimensionsInput(rawSpec.dimensions);
   const sanitizedSpec: NewStadiumCustomSpec = {
     ...rawSpec,
     stadiumName: rawSpec.stadiumName.trim() || design.name,
     stadiumType: safeStadiumType,
-    maxCapacity: Math.round(clamp(rawSpec.maxCapacity, minCap, maxCap) / 100) * 100,
+    maxCapacity: Math.round(clamp(rawSpec.maxCapacity, minCap, Math.min(maxCap, KBO_STADIUM_SPEC_LIMITS.leagueCapacity.max)) / 100) * 100,
     dimensions: {
-      leftM: Number(clamp(rawSpec.dimensions.leftM, 94, 106).toFixed(1)),
-      leftCenterM: Number(clamp(rawSpec.dimensions.leftCenterM, 107, 122).toFixed(1)),
-      centerM: Number(clamp(rawSpec.dimensions.centerM, 118, 128).toFixed(1)),
-      rightCenterM: Number(clamp(rawSpec.dimensions.rightCenterM, 107, 122).toFixed(1)),
-      rightM: Number(clamp(rawSpec.dimensions.rightM, 94, 106).toFixed(1)),
-      fenceHeightM: Number(clamp(rawSpec.dimensions.fenceHeightM, 2.0, 6.0).toFixed(1)),
+      ...sanitizedDims,
       asymmetryNote: rawSpec.dimensions.asymmetryNote,
     },
     premiumSeatRatioPct: Math.round(clamp(rawSpec.premiumSeatRatioPct, 8, 28)),

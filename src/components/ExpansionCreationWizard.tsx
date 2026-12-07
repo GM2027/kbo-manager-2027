@@ -30,9 +30,13 @@ import {
   RealParentCompanyPreset,
 } from '../data/realParentCompanies';
 import {
+  computeParkFactorsFromSpec,
   EXPANSION_STADIUM_PRESETS,
   ExpansionStadiumPreset,
   findExpansionStadiumPreset,
+  KBO_STADIUM_SPEC_LIMITS,
+  sanitizeStadiumDimensionsInput,
+  validateStadiumSpecRules,
 } from '../data/stadiumCatalog';
 import {
   evaluateExpansionApproval,
@@ -1046,15 +1050,49 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-bold">홈구장 수용 인원 (좌석)</span>
+                <span className="font-bold flex items-center justify-between">
+                  <span>홈구장 수용 인원</span>
+                  <span className="text-[10px] font-mono-stats text-slate-500">
+                    {KBO_STADIUM_SPEC_LIMITS.expansionCapacity.min.toLocaleString()}~
+                    {KBO_STADIUM_SPEC_LIMITS.expansionCapacity.max.toLocaleString()}석
+                  </span>
+                </span>
                 <input
                   type="number"
-                  min={10000}
-                  max={45000}
-                  step={500}
+                  min={KBO_STADIUM_SPEC_LIMITS.expansionCapacity.min}
+                  max={KBO_STADIUM_SPEC_LIMITS.expansionCapacity.max}
+                  step={KBO_STADIUM_SPEC_LIMITS.expansionCapacity.step}
                   value={stadiumCapacity}
-                  onChange={(e) => setStadiumCapacity(Number(e.target.value) || 15000)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (Number.isFinite(v)) setStadiumCapacity(v);
+                  }}
+                  onBlur={() =>
+                    setStadiumCapacity((prev) =>
+                      Math.round(
+                        Math.min(
+                          KBO_STADIUM_SPEC_LIMITS.expansionCapacity.max,
+                          Math.max(
+                            KBO_STADIUM_SPEC_LIMITS.expansionCapacity.min,
+                            Number.isFinite(prev) ? prev : 20000
+                          )
+                        ) / 100
+                      ) * 100
+                    )
+                  }
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats font-bold"
+                />
+                <input
+                  type="range"
+                  min={KBO_STADIUM_SPEC_LIMITS.expansionCapacity.min}
+                  max={KBO_STADIUM_SPEC_LIMITS.expansionCapacity.max}
+                  step={500}
+                  value={Math.min(
+                    KBO_STADIUM_SPEC_LIMITS.expansionCapacity.max,
+                    Math.max(KBO_STADIUM_SPEC_LIMITS.expansionCapacity.min, stadiumCapacity || 20000)
+                  )}
+                  onChange={(e) => setStadiumCapacity(Number(e.target.value))}
+                  className="w-full accent-sky-600"
                 />
               </label>
               <label className="space-y-1">
@@ -1069,51 +1107,217 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="font-bold">좌측 거리 (m)</span>
+                <span className="font-bold flex items-center justify-between">
+                  <span>좌측 거리 (m)</span>
+                  <span className="text-[10px] font-mono-stats text-slate-500">
+                    {KBO_STADIUM_SPEC_LIMITS.leftM.min}~{KBO_STADIUM_SPEC_LIMITS.leftM.max}m
+                  </span>
+                </span>
                 <input
                   type="number"
-                  min={90}
-                  max={110}
+                  min={KBO_STADIUM_SPEC_LIMITS.leftM.min}
+                  max={KBO_STADIUM_SPEC_LIMITS.leftM.max}
+                  step={1}
                   value={leftM}
-                  onChange={(e) => setLeftM(Number(e.target.value) || 98)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (Number.isFinite(v)) setLeftM(v);
+                  }}
+                  onBlur={() =>
+                    setLeftM((prev) =>
+                      Number(
+                        Math.min(
+                          KBO_STADIUM_SPEC_LIMITS.leftM.max,
+                          Math.max(KBO_STADIUM_SPEC_LIMITS.leftM.min, Number.isFinite(prev) ? prev : 99)
+                        ).toFixed(1)
+                      )
+                    )
+                  }
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-bold">중앙 거리 (m)</span>
+                <span className="font-bold flex items-center justify-between">
+                  <span>중앙 거리 (m)</span>
+                  <span className="text-[10px] font-mono-stats text-slate-500">
+                    {KBO_STADIUM_SPEC_LIMITS.centerM.min}~{KBO_STADIUM_SPEC_LIMITS.centerM.max}m
+                  </span>
+                </span>
                 <input
                   type="number"
-                  min={115}
-                  max={130}
+                  min={KBO_STADIUM_SPEC_LIMITS.centerM.min}
+                  max={KBO_STADIUM_SPEC_LIMITS.centerM.max}
+                  step={1}
                   value={centerM}
-                  onChange={(e) => setCenterM(Number(e.target.value) || 121)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (Number.isFinite(v)) setCenterM(v);
+                  }}
+                  onBlur={() =>
+                    setCenterM((prev) =>
+                      Number(
+                        Math.min(
+                          KBO_STADIUM_SPEC_LIMITS.centerM.max,
+                          Math.max(
+                            Math.max(
+                              KBO_STADIUM_SPEC_LIMITS.centerM.min,
+                              Math.max(leftM, rightM) + KBO_STADIUM_SPEC_LIMITS.minCenterLeadOverCornerM
+                            ),
+                            Number.isFinite(prev) ? prev : 122
+                          )
+                        ).toFixed(1)
+                      )
+                    )
+                  }
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-bold">우측 거리 (m)</span>
+                <span className="font-bold flex items-center justify-between">
+                  <span>우측 거리 (m)</span>
+                  <span className="text-[10px] font-mono-stats text-slate-500">
+                    {KBO_STADIUM_SPEC_LIMITS.rightM.min}~{KBO_STADIUM_SPEC_LIMITS.rightM.max}m
+                  </span>
+                </span>
                 <input
                   type="number"
-                  min={90}
-                  max={110}
+                  min={KBO_STADIUM_SPEC_LIMITS.rightM.min}
+                  max={KBO_STADIUM_SPEC_LIMITS.rightM.max}
+                  step={1}
                   value={rightM}
-                  onChange={(e) => setRightM(Number(e.target.value) || 98)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (Number.isFinite(v)) setRightM(v);
+                  }}
+                  onBlur={() =>
+                    setRightM((prev) =>
+                      Number(
+                        Math.min(
+                          KBO_STADIUM_SPEC_LIMITS.rightM.max,
+                          Math.max(KBO_STADIUM_SPEC_LIMITS.rightM.min, Number.isFinite(prev) ? prev : 99)
+                        ).toFixed(1)
+                      )
+                    )
+                  }
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-bold">외야 펜스 높이 (m)</span>
+                <span className="font-bold flex items-center justify-between">
+                  <span>외야 펜스 높이 (m)</span>
+                  <span className="text-[10px] font-mono-stats text-slate-500">
+                    {KBO_STADIUM_SPEC_LIMITS.fenceHeightM.min.toFixed(1)}~
+                    {KBO_STADIUM_SPEC_LIMITS.fenceHeightM.max.toFixed(1)}m
+                  </span>
+                </span>
                 <input
                   type="number"
-                  min={2}
-                  max={6}
+                  min={KBO_STADIUM_SPEC_LIMITS.fenceHeightM.min}
+                  max={KBO_STADIUM_SPEC_LIMITS.fenceHeightM.max}
                   step={0.1}
                   value={fenceHeightM}
-                  onChange={(e) => setFenceHeightM(Number(e.target.value) || 3.0)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (Number.isFinite(v)) setFenceHeightM(v);
+                  }}
+                  onBlur={() =>
+                    setFenceHeightM((prev) =>
+                      Number(
+                        Math.min(
+                          KBO_STADIUM_SPEC_LIMITS.fenceHeightM.max,
+                          Math.max(
+                            KBO_STADIUM_SPEC_LIMITS.fenceHeightM.min,
+                            Number.isFinite(prev) ? prev : 3.2
+                          )
+                        ).toFixed(1)
+                      )
+                    )
+                  }
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
                 />
               </label>
             </div>
+
+            {(() => {
+              const specErrs = validateStadiumSpecRules({
+                capacity: stadiumCapacity,
+                capacityRange: KBO_STADIUM_SPEC_LIMITS.expansionCapacity,
+                leftM,
+                centerM,
+                rightM,
+                fenceHeightM,
+              });
+              const previewDims = sanitizeStadiumDimensionsInput({
+                leftM,
+                centerM,
+                rightM,
+                fenceHeightM,
+              });
+              const pf = computeParkFactorsFromSpec(
+                previewDims,
+                isDome ? '돔구장' : '개방형',
+                isDome ? '인조잔디' : '천연잔디'
+              );
+              const pfLabel =
+                pf.runs >= 104 ? '타자친화 구장' : pf.runs <= 96 ? '투수친화 구장' : '투·타 균형 구장';
+              return (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-[11px]">
+                    <span className="text-slate-600 dark:text-slate-300">
+                      KBO 창단 규격: 수용 {KBO_STADIUM_SPEC_LIMITS.expansionCapacity.min.toLocaleString()}~
+                      {KBO_STADIUM_SPEC_LIMITS.expansionCapacity.max.toLocaleString()}석 · 좌/우{' '}
+                      {KBO_STADIUM_SPEC_LIMITS.leftM.min}~{KBO_STADIUM_SPEC_LIMITS.leftM.max}m (좌우 차 ≤
+                      {KBO_STADIUM_SPEC_LIMITS.maxCornerAsymmetryM}m) · 중앙 {KBO_STADIUM_SPEC_LIMITS.centerM.min}~
+                      {KBO_STADIUM_SPEC_LIMITS.centerM.max}m · 펜스 {KBO_STADIUM_SPEC_LIMITS.fenceHeightM.min.toFixed(1)}~
+                      {KBO_STADIUM_SPEC_LIMITS.fenceHeightM.max.toFixed(1)}m
+                    </span>
+                    <span className="font-mono-stats font-bold text-sky-700 dark:text-sky-300">
+                      예상 성향: {pfLabel} (득점 PF {pf.runs} · 홈런 PF {pf.hr})
+                    </span>
+                  </div>
+                  {specErrs.length > 0 && (
+                    <div className="p-2.5 rounded-lg border border-amber-500/50 bg-amber-50/90 dark:bg-amber-950/35 text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <div className="space-y-0.5">
+                        {specErrs.map((errMsg, idx) => (
+                          <div key={idx} className="font-semibold">
+                            • {errMsg}
+                          </div>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStadiumCapacity(
+                            Math.round(
+                              Math.min(
+                                KBO_STADIUM_SPEC_LIMITS.expansionCapacity.max,
+                                Math.max(
+                                  KBO_STADIUM_SPEC_LIMITS.expansionCapacity.min,
+                                  Number.isFinite(stadiumCapacity) ? stadiumCapacity : 20000
+                                )
+                              ) / 100
+                            ) * 100
+                          );
+                          const fixed = sanitizeStadiumDimensionsInput({
+                            leftM,
+                            centerM,
+                            rightM,
+                            fenceHeightM,
+                          });
+                          setLeftM(fixed.leftM);
+                          setCenterM(fixed.centerM);
+                          setRightM(fixed.rightM);
+                          setFenceHeightM(fixed.fenceHeightM);
+                        }}
+                        className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer shrink-0"
+                      >
+                        KBO 규격 자동 보정
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="flex flex-wrap gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
               <label className="flex items-center gap-2 cursor-pointer font-bold">

@@ -5,7 +5,13 @@ import {
   PARENT_COMPANY_TIER_OPERATING_BUDGET,
 } from '../data/expansionRegionsData';
 import { createFreshDraftState } from '../data/draftPool';
-import { findExpansionStadiumPreset } from '../data/stadiumCatalog';
+import {
+  computeParkFactorsFromSpec,
+  findExpansionStadiumPreset,
+  KBO_STADIUM_SPEC_LIMITS,
+  sanitizeStadiumDimensionsInput,
+  validateStadiumSpecRules,
+} from '../data/stadiumCatalog';
 import { DEFAULT_INVESTMENTS } from '../data/financesData';
 import {
   ALL_TEAM_IDS,
@@ -111,18 +117,16 @@ export function validateExpansionClubProfile(profile: ExpansionClubProfile): {
   if (profile.regionId === '기타' && !(profile.customRegionName ?? '').trim()) {
     errors.push('사용자 지정 연고지 이름을 입력해 주세요.');
   }
-  if (profile.stadiumCapacity < 10000 || profile.stadiumCapacity > 45000) {
-    errors.push('홈구장 수용 인원은 10,000석 ~ 45,000석 범위로 설정해 주세요.');
-  }
-  if (
-    profile.stadiumDimensions.leftM < 90 ||
-    profile.stadiumDimensions.leftM > 110 ||
-    profile.stadiumDimensions.rightM < 90 ||
-    profile.stadiumDimensions.rightM > 110 ||
-    profile.stadiumDimensions.centerM < 115 ||
-    profile.stadiumDimensions.centerM > 130
-  ) {
-    errors.push('홈구장 규격(좌/우 90~110m, 중앙 115~130m)을 정상 범위로 입력해 주세요.');
+  const stadiumErrors = validateStadiumSpecRules({
+    capacity: profile.stadiumCapacity,
+    capacityRange: KBO_STADIUM_SPEC_LIMITS.expansionCapacity,
+    leftM: profile.stadiumDimensions.leftM,
+    centerM: profile.stadiumDimensions.centerM,
+    rightM: profile.stadiumDimensions.rightM,
+    fenceHeightM: profile.stadiumDimensions.fenceHeightM,
+  });
+  for (const sErr of stadiumErrors) {
+    errors.push(sErr);
   }
 
   const normName = name.replace(/\s+/g, '').toLowerCase();
@@ -200,12 +204,28 @@ export function evaluateExpansionApproval(
     {
       key: 'stadium',
       label: '홈구장 및 훈련 시설 확보',
-      passed: profile.stadiumName.trim().length >= 2 && profile.stadiumCapacity >= 10000 && hasTraining,
-      detail: `${profile.stadiumName} (${profile.stadiumCapacity.toLocaleString()}석 · ${profile.stadiumDimensions.isDome ? '돔구장' : '야외구장'} · 2군/훈련장 ${hasTraining ? '확보' : '미확보'})`,
-      remedy:
-        !hasTraining || profile.stadiumCapacity < 10000
-          ? '10,000석 이상 홈구장과 2군 훈련 시설 확보 여부를 체크해 주세요.'
-          : undefined,
+      passed:
+        profile.stadiumName.trim().length >= 2 &&
+        validateStadiumSpecRules({
+          capacity: profile.stadiumCapacity,
+          capacityRange: KBO_STADIUM_SPEC_LIMITS.expansionCapacity,
+          leftM: profile.stadiumDimensions.leftM,
+          centerM: profile.stadiumDimensions.centerM,
+          rightM: profile.stadiumDimensions.rightM,
+          fenceHeightM: profile.stadiumDimensions.fenceHeightM,
+        }).length === 0 &&
+        hasTraining,
+      detail: `${profile.stadiumName} (${profile.stadiumCapacity.toLocaleString()}석 · 좌${profile.stadiumDimensions.leftM}m/중${profile.stadiumDimensions.centerM}m/우${profile.stadiumDimensions.rightM}m/펜스${profile.stadiumDimensions.fenceHeightM}m · ${profile.stadiumDimensions.isDome ? '돔구장' : '야외구장'} · 2군/훈련장 ${hasTraining ? '확보' : '미확보'})`,
+      remedy: !hasTraining
+        ? '2군 전용 훈련장 및 실내 연습장 확보 여부를 체크해 주세요.'
+        : validateStadiumSpecRules({
+            capacity: profile.stadiumCapacity,
+            capacityRange: KBO_STADIUM_SPEC_LIMITS.expansionCapacity,
+            leftM: profile.stadiumDimensions.leftM,
+            centerM: profile.stadiumDimensions.centerM,
+            rightM: profile.stadiumDimensions.rightM,
+            fenceHeightM: profile.stadiumDimensions.fenceHeightM,
+          })[0],
     },
     {
       key: 'plan',
@@ -604,6 +624,23 @@ export function createExpansionCareer(
   }
 
   const profile: ExpansionClubProfile = structuredClone(profileInput);
+  profile.stadiumCapacity = Math.round(
+    Math.min(
+      KBO_STADIUM_SPEC_LIMITS.expansionCapacity.max,
+      Math.max(
+        KBO_STADIUM_SPEC_LIMITS.expansionCapacity.min,
+        Number.isFinite(profile.stadiumCapacity) ? profile.stadiumCapacity : 20000
+      )
+    ) / 100
+  ) * 100;
+  const safeDims = sanitizeStadiumDimensionsInput(profile.stadiumDimensions);
+  profile.stadiumDimensions = {
+    ...profile.stadiumDimensions,
+    leftM: safeDims.leftM,
+    centerM: safeDims.centerM,
+    rightM: safeDims.rightM,
+    fenceHeightM: safeDims.fenceHeightM,
+  };
   if (!profile.franchiseId) {
     profile.franchiseId = `KBO-EXP-2027-${Date.now().toString(36).toUpperCase()}`;
   }
@@ -816,7 +853,10 @@ export function createExpansionCareer(
     expStadium.officialBaseName = profile.stadiumName;
     expStadium.city = profile.cityLabel;
     expStadium.maxCapacity = profile.stadiumCapacity;
-    expStadium.siteMaxCapacity = Math.max(30000, profile.stadiumCapacity + 6000);
+    expStadium.siteMaxCapacity = Math.min(
+      KBO_STADIUM_SPEC_LIMITS.leagueCapacity.max,
+      Math.max(30000, profile.stadiumCapacity + 6000)
+    );
     expStadium.stadiumType = profile.stadiumDimensions.isDome
       ? '돔구장'
       : preset.stadiumType === '개방형'
@@ -827,11 +867,18 @@ export function createExpansionCareer(
     expStadium.facilityGrade = Math.max(expStadium.facilityGrade, preset.facilityGrade);
     expStadium.dimensions = {
       ...expStadium.dimensions,
-      leftM: profile.stadiumDimensions.leftM,
-      centerM: profile.stadiumDimensions.centerM,
-      rightM: profile.stadiumDimensions.rightM,
-      fenceHeightM: profile.stadiumDimensions.fenceHeightM,
+      leftM: safeDims.leftM,
+      leftCenterM: safeDims.leftCenterM,
+      centerM: safeDims.centerM,
+      rightCenterM: safeDims.rightCenterM,
+      rightM: safeDims.rightM,
+      fenceHeightM: safeDims.fenceHeightM,
     };
+    expStadium.parkFactors = computeParkFactorsFromSpec(
+      expStadium.dimensions,
+      expStadium.stadiumType,
+      expStadium.turfType
+    );
   }
 
   pushNews(base, {

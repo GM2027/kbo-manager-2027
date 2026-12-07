@@ -90,6 +90,178 @@ export const TEAM_STADIUM_ASSET_CODE: Record<TeamId, string> = {
   신생: 'expansion',
 };
 
+export const KBO_STADIUM_SPEC_LIMITS = {
+  /** 창단 초기 홈구장 수용 인원 범위 (좌석 · 신구장 증축/신축 시 최대 38,000석까지 확장 가능) */
+  expansionCapacity: { min: 12000, max: 30000, step: 500 },
+  /** 리그 전체 구장 수용 인원 범위 (신구장 건설·증축 포함) */
+  leagueCapacity: { min: 12000, max: 38000, step: 500 },
+  /** KBO 공식 외야 좌측 폴대 거리 (m) */
+  leftM: { min: 94, max: 106, step: 1 },
+  /** KBO 공식 외야 중앙 거리 (m) */
+  centerM: { min: 118, max: 128, step: 1 },
+  /** KBO 공식 외야 우측 폴대 거리 (m) */
+  rightM: { min: 94, max: 106, step: 1 },
+  /** KBO 공식 외야 좌중간·우중간 거리 (m) */
+  alleyM: { min: 107, max: 122, step: 1 },
+  /** KBO 공식 외야 펜스 높이 (m) */
+  fenceHeightM: { min: 2.0, max: 5.5, step: 0.1 },
+  /** 좌측·우측 외야 거리 최대 비대칭 허용차 (m) */
+  maxCornerAsymmetryM: 6,
+  /** 중앙 외야는 좌·우 외야 중 긴 쪽보다 최소 14m 이상 깊어야 함 */
+  minCenterLeadOverCornerM: 14,
+} as const;
+
+export function sanitizeStadiumDimensionsInput(input: {
+  leftM: number;
+  centerM: number;
+  rightM: number;
+  fenceHeightM: number;
+  leftCenterM?: number;
+  rightCenterM?: number;
+}): {
+  leftM: number;
+  leftCenterM: number;
+  centerM: number;
+  rightCenterM: number;
+  rightM: number;
+  fenceHeightM: number;
+} {
+  const clampVal = (v: number, lo: number, hi: number, fallback: number) =>
+    Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+
+  let leftM = Number(
+    clampVal(input.leftM, KBO_STADIUM_SPEC_LIMITS.leftM.min, KBO_STADIUM_SPEC_LIMITS.leftM.max, 99).toFixed(1)
+  );
+  let rightM = Number(
+    clampVal(input.rightM, KBO_STADIUM_SPEC_LIMITS.rightM.min, KBO_STADIUM_SPEC_LIMITS.rightM.max, 99).toFixed(1)
+  );
+
+  // 좌/우 비대칭이 허용 한도(6m)를 초과하면 중앙값 기준으로 대칭 보정
+  if (Math.abs(leftM - rightM) > KBO_STADIUM_SPEC_LIMITS.maxCornerAsymmetryM) {
+    const mid = (leftM + rightM) / 2;
+    const halfMax = KBO_STADIUM_SPEC_LIMITS.maxCornerAsymmetryM / 2;
+    if (leftM > rightM) {
+      leftM = Number(Math.min(KBO_STADIUM_SPEC_LIMITS.leftM.max, mid + halfMax).toFixed(1));
+      rightM = Number(Math.max(KBO_STADIUM_SPEC_LIMITS.rightM.min, mid - halfMax).toFixed(1));
+    } else {
+      rightM = Number(Math.min(KBO_STADIUM_SPEC_LIMITS.rightM.max, mid + halfMax).toFixed(1));
+      leftM = Number(Math.max(KBO_STADIUM_SPEC_LIMITS.leftM.min, mid - halfMax).toFixed(1));
+    }
+  }
+
+  const minAllowedCenter = Math.max(
+    KBO_STADIUM_SPEC_LIMITS.centerM.min,
+    Math.max(leftM, rightM) + KBO_STADIUM_SPEC_LIMITS.minCenterLeadOverCornerM
+  );
+  const centerM = Number(
+    clampVal(input.centerM, minAllowedCenter, KBO_STADIUM_SPEC_LIMITS.centerM.max, 122).toFixed(1)
+  );
+  const fenceHeightM = Number(
+    clampVal(
+      input.fenceHeightM,
+      KBO_STADIUM_SPEC_LIMITS.fenceHeightM.min,
+      KBO_STADIUM_SPEC_LIMITS.fenceHeightM.max,
+      3.2
+    ).toFixed(1)
+  );
+
+  const defaultLcf = Math.round((leftM + centerM) / 2 + 4);
+  const defaultRcf = Math.round((rightM + centerM) / 2 + 4);
+  const leftCenterM = Number(
+    clampVal(
+      input.leftCenterM ?? defaultLcf,
+      KBO_STADIUM_SPEC_LIMITS.alleyM.min,
+      KBO_STADIUM_SPEC_LIMITS.alleyM.max,
+      defaultLcf
+    ).toFixed(1)
+  );
+  const rightCenterM = Number(
+    clampVal(
+      input.rightCenterM ?? defaultRcf,
+      KBO_STADIUM_SPEC_LIMITS.alleyM.min,
+      KBO_STADIUM_SPEC_LIMITS.alleyM.max,
+      defaultRcf
+    ).toFixed(1)
+  );
+
+  return { leftM, leftCenterM, centerM, rightCenterM, rightM, fenceHeightM };
+}
+
+export function validateStadiumSpecRules(spec: {
+  capacity?: number;
+  capacityRange?: { min: number; max: number };
+  leftM: number;
+  centerM: number;
+  rightM: number;
+  fenceHeightM: number;
+}): string[] {
+  const errs: string[] = [];
+  const capRange = spec.capacityRange ?? KBO_STADIUM_SPEC_LIMITS.expansionCapacity;
+  if (spec.capacity !== undefined) {
+    if (!Number.isFinite(spec.capacity) || spec.capacity < capRange.min || spec.capacity > capRange.max) {
+      errs.push(
+        `홈구장 수용 인원은 ${capRange.min.toLocaleString()}석 ~ ${capRange.max.toLocaleString()}석 범위로 설정해 주세요.`
+      );
+    }
+  }
+  if (
+    !Number.isFinite(spec.leftM) ||
+    spec.leftM < KBO_STADIUM_SPEC_LIMITS.leftM.min ||
+    spec.leftM > KBO_STADIUM_SPEC_LIMITS.leftM.max
+  ) {
+    errs.push(
+      `좌측 외야 거리는 ${KBO_STADIUM_SPEC_LIMITS.leftM.min}m ~ ${KBO_STADIUM_SPEC_LIMITS.leftM.max}m 범위로 입력해 주세요.`
+    );
+  }
+  if (
+    !Number.isFinite(spec.rightM) ||
+    spec.rightM < KBO_STADIUM_SPEC_LIMITS.rightM.min ||
+    spec.rightM > KBO_STADIUM_SPEC_LIMITS.rightM.max
+  ) {
+    errs.push(
+      `우측 외야 거리는 ${KBO_STADIUM_SPEC_LIMITS.rightM.min}m ~ ${KBO_STADIUM_SPEC_LIMITS.rightM.max}m 범위로 입력해 주세요.`
+    );
+  }
+  if (
+    !Number.isFinite(spec.centerM) ||
+    spec.centerM < KBO_STADIUM_SPEC_LIMITS.centerM.min ||
+    spec.centerM > KBO_STADIUM_SPEC_LIMITS.centerM.max
+  ) {
+    errs.push(
+      `중앙 외야 거리는 ${KBO_STADIUM_SPEC_LIMITS.centerM.min}m ~ ${KBO_STADIUM_SPEC_LIMITS.centerM.max}m 범위로 입력해 주세요.`
+    );
+  }
+  if (
+    !Number.isFinite(spec.fenceHeightM) ||
+    spec.fenceHeightM < KBO_STADIUM_SPEC_LIMITS.fenceHeightM.min ||
+    spec.fenceHeightM > KBO_STADIUM_SPEC_LIMITS.fenceHeightM.max
+  ) {
+    errs.push(
+      `외야 펜스 높이는 ${KBO_STADIUM_SPEC_LIMITS.fenceHeightM.min.toFixed(1)}m ~ ${KBO_STADIUM_SPEC_LIMITS.fenceHeightM.max.toFixed(1)}m 범위로 입력해 주세요.`
+    );
+  }
+  if (
+    Number.isFinite(spec.leftM) &&
+    Number.isFinite(spec.rightM) &&
+    Math.abs(spec.leftM - spec.rightM) > KBO_STADIUM_SPEC_LIMITS.maxCornerAsymmetryM
+  ) {
+    errs.push(
+      `좌·우 외야 거리 차이는 최대 ${KBO_STADIUM_SPEC_LIMITS.maxCornerAsymmetryM}m 이내여야 합니다. (현재 차이 ${Math.abs(spec.leftM - spec.rightM).toFixed(1)}m)`
+    );
+  }
+  if (
+    Number.isFinite(spec.leftM) &&
+    Number.isFinite(spec.rightM) &&
+    Number.isFinite(spec.centerM) &&
+    spec.centerM < Math.max(spec.leftM, spec.rightM) + KBO_STADIUM_SPEC_LIMITS.minCenterLeadOverCornerM
+  ) {
+    errs.push(
+      `중앙 외야 거리는 좌·우측 중 긴 쪽보다 최소 ${KBO_STADIUM_SPEC_LIMITS.minCenterLeadOverCornerM}m 이상 길어야 합니다.`
+    );
+  }
+  return errs;
+}
+
 export interface ExpansionStadiumPreset {
   id: string;
   group: '기본' | '신구장';

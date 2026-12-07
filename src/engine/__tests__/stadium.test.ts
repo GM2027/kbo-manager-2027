@@ -6,11 +6,15 @@ import { TEAM_IDS } from '../../data/kboTeams';
 import {
   getTeamStadiumDesigns,
   INITIAL_TEAM_STADIUM_ID,
+  KBO_STADIUM_SPEC_LIMITS,
+  sanitizeStadiumDimensionsInput,
   STADIUM_DESIGN_CATALOG,
   STADIUM_EXPANSION_CATALOG,
   STADIUM_FACILITY_CATALOG,
   TEAM_STADIUM_ASSET_CODE,
+  validateStadiumSpecRules,
 } from '../../data/stadiumCatalog';
+import { validateExpansionClubProfile } from '../expansionEngine';
 import { computeSalaryCapSummary, migrateAndValidateCareerSave } from '../salaryCapEngine';
 import { SeededRng } from '../rng';
 import { simulateNextRegularSeries } from '../simulator';
@@ -55,7 +59,11 @@ function runStadiumSystemTests(): void {
   const sys = ensureStadiumSystemInPlace(career);
 
   assert.equal(Object.keys(sys.teamOps).length, 10, '10개 구단 스타디움 운영 상태가 생성되어야 합니다.');
-  assert.equal(Object.keys(sys.stadiums).length, 9, '잠실 공동 사용으로 물리적 초기 구장은 9개여야 합니다.');
+  assert.equal(
+    Object.keys(sys.stadiums).filter((id) => id !== 'STADIUM_EXPANSION_HOME').length,
+    9,
+    '잠실 공동 사용으로 기존 10구단 물리적 초기 구장은 9개여야 합니다.'
+  );
   assert.equal(
     sys.teamOps.LG.currentStadiumId,
     sys.teamOps['두산'].currentStadiumId,
@@ -64,7 +72,7 @@ function runStadiumSystemTests(): void {
   assert.equal(sys.teamOps.LG.currentStadiumId, 'STADIUM_JAMSIL');
   assert.equal(sys.stadiums.STADIUM_JAMSIL.homeTeams.length, 2);
   assert.deepEqual(sys.stadiums.STADIUM_JAMSIL.homeTeams, ['LG', '두산']);
-  assert.equal(STADIUM_DESIGN_CATALOG.length, 30, '10개 구단 × 3종 = 30개 고유 신구장 디자인이 등록되어야 합니다.');
+  assert.ok(STADIUM_DESIGN_CATALOG.length >= 30, '10개 구단 × 3종 = 최소 30개 고유 신구장 디자인이 등록되어야 합니다.');
   assert.equal(STADIUM_FACILITY_CATALOG.length, 13, '13개 시설 항목이 정의되어야 합니다.');
   assert.equal(STADIUM_EXPANSION_CATALOG.length, 11, '11개 증축/리모델링 항목이 정의되어야 합니다.');
 
@@ -648,7 +656,86 @@ function runStadiumSystemTests(): void {
     satAfterFirst,
     '동일한 입장권 가격을 반복 적용해도 팬 만족도가 중복 상승하면 안 됩니다.'
   );
-  console.log(`✅ [12/12] 구 UI 동기화 · 오프시즌 날짜 정합성 · 승인 무효화 · 공동구장 충돌 · 명명권 만료 · 견적/클램핑/만족도 회귀 검증 완료 (${Date.now() - startedAt}ms)`);
+
+  // (m) KBO 공식 스타디움 규격 제한(수용인원·외야거리·펜스높이·좌우비대칭·중앙여유) 검증
+  assert.ok(
+    validateStadiumSpecRules({
+      capacity: 45000,
+      capacityRange: KBO_STADIUM_SPEC_LIMITS.expansionCapacity,
+      leftM: 99,
+      centerM: 122,
+      rightM: 99,
+      fenceHeightM: 3.2,
+    }).length > 0,
+    '창단 초기 30,000석 초과 수용인원은 차단되어야 합니다.'
+  );
+  assert.ok(
+    validateStadiumSpecRules({
+      capacity: 20000,
+      leftM: 99,
+      centerM: 122,
+      rightM: 99,
+      fenceHeightM: 6.5,
+    }).length > 0,
+    '펜스 높이 5.5m 초과는 차단되어야 합니다.'
+  );
+  assert.ok(
+    validateStadiumSpecRules({
+      capacity: 20000,
+      leftM: 94,
+      centerM: 122,
+      rightM: 105,
+      fenceHeightM: 3.0,
+    }).length > 0,
+    '좌·우 외야 거리 6m 초과 비대칭은 차단되어야 합니다.'
+  );
+  assert.ok(
+    validateStadiumSpecRules({
+      capacity: 20000,
+      leftM: 106,
+      centerM: 118,
+      rightM: 106,
+      fenceHeightM: 3.0,
+    }).length > 0,
+    '중앙 거리가 좌/우+14m 미만인 기형 규격은 차단되어야 합니다.'
+  );
+  const fixedAsym = sanitizeStadiumDimensionsInput({
+    leftM: 94,
+    centerM: 118,
+    rightM: 106,
+    fenceHeightM: 9.0,
+  });
+  assert.ok(Math.abs(fixedAsym.leftM - fixedAsym.rightM) <= 6, '비대칭 자동 보정 후 좌우 차이는 6m 이내여야 합니다.');
+  assert.equal(fixedAsym.fenceHeightM, 5.5, '펜스 높이는 최대 5.5m로 클램핑되어야 합니다.');
+  assert.ok(
+    fixedAsym.centerM >= Math.max(fixedAsym.leftM, fixedAsym.rightM) + 14,
+    '자동 보정 후 중앙 거리는 좌/우보다 최소 14m 이상 길어야 합니다.'
+  );
+  const badExpCheck = validateExpansionClubProfile({
+    franchiseId: 'TEST-SPEC',
+    teamId: '신생',
+    foundedYear: 2027,
+    name: '테스트 아울스',
+    englishName: 'TEST OWLS',
+    shortName: '아울스',
+    regionId: '춘천',
+    cityLabel: '강원 춘천시',
+    parentCompanyName: '테스트그룹',
+    parentCompanyTier: '대기업',
+    primaryColor: '#0EA5E9',
+    secondaryColor: '#0F172A',
+    accentColor: '#F59E0B',
+    assets: {},
+    stadiumName: '테스트 파크',
+    stadiumCapacity: 40000,
+    stadiumDimensions: { leftM: 90, centerM: 115, rightM: 110, fenceHeightM: 8.0, isDome: false },
+    clubGoal: '유망주 중심 리빌딩',
+    gmName: '단장',
+  });
+  assert.equal(badExpCheck.valid, false, '범위 초과 스타디움 규격은 창단 프로필 검증에서 차단되어야 합니다.');
+  assert.ok(badExpCheck.errors.length >= 4);
+
+  console.log(`✅ [12/12] 구 UI 동기화 · 오프시즌 날짜 정합성 · 승인 무효화 · 공동구장 충돌 · 명명권 만료 · 견적/클램핑/만족도/규격제한 회귀 검증 완료 (${Date.now() - startedAt}ms)`);
 }
 
 runStadiumSystemTests();

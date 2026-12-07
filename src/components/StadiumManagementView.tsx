@@ -1596,38 +1596,45 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                     </div>
 
                     {isFenceProj && avail.allowed && (
-                      <div className="grid grid-cols-4 gap-2 pt-1 text-[11px]">
-                        {(
-                          [
-                            ['leftM', '좌(m)', 94, 105],
-                            ['centerM', '중(m)', 118, 127],
-                            ['rightM', '우(m)', 94, 105],
-                            ['fenceHeightM', '높이(m)', 2.0, 5.5],
-                          ] as const
-                        ).map(([k, lbl, min, max]) => (
-                          <label key={k} className="space-y-0.5">
-                            <span className="text-slate-500">{lbl}</span>
-                            <input
-                              type="number"
-                              min={min}
-                              max={max}
-                              step={k === 'fenceHeightM' ? 0.2 : 1}
-                              value={customFence[k]}
-                              onChange={(e) => {
-                                const v = Number(e.target.value);
-                                if (!Number.isFinite(v)) return;
-                                setCustomFence((p) => ({ ...p, [k]: v }));
-                              }}
-                              onBlur={() =>
-                                setCustomFence((p) => ({
-                                  ...p,
-                                  [k]: Math.min(max, Math.max(min, Number.isFinite(p[k]) ? p[k] : min)),
-                                }))
-                              }
-                              className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-stats"
-                            />
-                          </label>
-                        ))}
+                      <div className="space-y-1.5 pt-1 text-[11px]">
+                        <div className="grid grid-cols-4 gap-2">
+                          {(
+                            [
+                              ['leftM', '좌(94~106m)', 94, 106],
+                              ['centerM', '중(118~128m)', 118, 128],
+                              ['rightM', '우(94~106m)', 94, 106],
+                              ['fenceHeightM', '높이(2.0~5.5m)', 2.0, 5.5],
+                            ] as const
+                          ).map(([k, lbl, min, max]) => (
+                            <label key={k} className="space-y-0.5">
+                              <span className="text-slate-500">{lbl}</span>
+                              <input
+                                type="number"
+                                min={min}
+                                max={max}
+                                step={k === 'fenceHeightM' ? 0.1 : 1}
+                                value={customFence[k]}
+                                onChange={(e) => {
+                                  const v = Number(e.target.value);
+                                  if (!Number.isFinite(v)) return;
+                                  setCustomFence((p) => ({ ...p, [k]: v }));
+                                }}
+                                onBlur={() =>
+                                  setCustomFence((p) => ({
+                                    ...p,
+                                    [k]: Number(
+                                      Math.min(max, Math.max(min, Number.isFinite(p[k]) ? p[k] : min)).toFixed(1)
+                                    ),
+                                  }))
+                                }
+                                className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-stats"
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          KBO 공식 규격 제한: 좌·우 차이 ≤ 6m · 중앙은 좌·우측 중 긴 쪽보다 최소 14m 이상 (착공 시 자동 보정)
+                        </div>
                       </div>
                     )}
 
@@ -1925,51 +1932,84 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                   </div>
 
                   {/* Dimensions */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                    {(
-                      [
-                        ['leftM', '좌측(94~106m)', 94, 106, 1],
-                        ['centerM', '중앙(118~128m)', 118, 128, 1],
-                        ['rightM', '우측(94~106m)', 94, 106, 1],
-                        ['fenceHeightM', '펜스높이(2~6m)', 2.0, 6.0, 0.2],
-                      ] as const
-                    ).map(([key, label, min, max, step]) => (
-                      <label key={key} className="space-y-1">
-                        <span className="text-[11px] font-bold text-slate-500">{label}</span>
-                        <input
-                          type="number"
-                          min={min}
-                          max={max}
-                          step={step}
-                          value={customSpec.dimensions[key]}
-                          onChange={(e) => {
-                            const v = Number(e.target.value);
-                            if (!Number.isFinite(v)) return;
-                            setCustomSpec((p) => {
-                              const nextLeft = key === 'leftM' ? v : p.dimensions.leftM;
-                              const nextCenter = key === 'centerM' ? v : p.dimensions.centerM;
-                              const nextRight = key === 'rightM' ? v : p.dimensions.rightM;
-                              return {
-                                ...p,
-                                dimensions: {
-                                  ...p.dimensions,
-                                  [key]: v,
-                                  leftCenterM:
-                                    key === 'leftM' || key === 'centerM'
-                                      ? Math.round((nextLeft + nextCenter) / 2 + 4)
-                                      : p.dimensions.leftCenterM,
-                                  rightCenterM:
-                                    key === 'rightM' || key === 'centerM'
-                                      ? Math.round((nextRight + nextCenter) / 2 + 4)
-                                      : p.dimensions.rightCenterM,
-                                },
-                              };
-                            });
-                          }}
-                          className="w-full px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-stats"
-                        />
-                      </label>
-                    ))}
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                      {(
+                        [
+                          ['leftM', '좌측(94~106m)', 94, 106, 1],
+                          ['centerM', '중앙(118~128m)', 118, 128, 1],
+                          ['rightM', '우측(94~106m)', 94, 106, 1],
+                          ['fenceHeightM', '펜스높이(2.0~5.5m)', 2.0, 5.5, 0.1],
+                        ] as const
+                      ).map(([key, label, min, max, step]) => (
+                        <label key={key} className="space-y-1">
+                          <span className="text-[11px] font-bold text-slate-500">{label}</span>
+                          <input
+                            type="number"
+                            min={min}
+                            max={max}
+                            step={step}
+                            value={customSpec.dimensions[key]}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (!Number.isFinite(v)) return;
+                              setCustomSpec((p) => {
+                                const nextLeft = key === 'leftM' ? v : p.dimensions.leftM;
+                                const nextCenter = key === 'centerM' ? v : p.dimensions.centerM;
+                                const nextRight = key === 'rightM' ? v : p.dimensions.rightM;
+                                return {
+                                  ...p,
+                                  dimensions: {
+                                    ...p.dimensions,
+                                    [key]: v,
+                                    leftCenterM:
+                                      key === 'leftM' || key === 'centerM'
+                                        ? Math.round((nextLeft + nextCenter) / 2 + 4)
+                                        : p.dimensions.leftCenterM,
+                                    rightCenterM:
+                                      key === 'rightM' || key === 'centerM'
+                                        ? Math.round((nextRight + nextCenter) / 2 + 4)
+                                        : p.dimensions.rightCenterM,
+                                  },
+                                };
+                              });
+                            }}
+                            onBlur={() =>
+                              setCustomSpec((p) => {
+                                const clamped = Number(
+                                  Math.min(
+                                    max,
+                                    Math.max(min, Number.isFinite(p.dimensions[key]) ? p.dimensions[key] : min)
+                                  ).toFixed(1)
+                                );
+                                const nextLeft = key === 'leftM' ? clamped : p.dimensions.leftM;
+                                const nextCenter = key === 'centerM' ? clamped : p.dimensions.centerM;
+                                const nextRight = key === 'rightM' ? clamped : p.dimensions.rightM;
+                                return {
+                                  ...p,
+                                  dimensions: {
+                                    ...p.dimensions,
+                                    [key]: clamped,
+                                    leftCenterM:
+                                      key === 'leftM' || key === 'centerM'
+                                        ? Math.round((nextLeft + nextCenter) / 2 + 4)
+                                        : p.dimensions.leftCenterM,
+                                    rightCenterM:
+                                      key === 'rightM' || key === 'centerM'
+                                        ? Math.round((nextRight + nextCenter) / 2 + 4)
+                                        : p.dimensions.rightCenterM,
+                                  },
+                                };
+                              })
+                            }
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-stats"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      KBO 공식 규격 제한: 좌·우 차이 ≤ 6m · 중앙은 좌·우측 중 긴 쪽보다 최소 14m 이상 (범위 초과 시 자동 보정)
+                    </div>
                   </div>
 
                   {/* Amenities & Naming Rights */}

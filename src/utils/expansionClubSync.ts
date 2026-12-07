@@ -1,4 +1,5 @@
 import { EXPANSION_REGION_PROFILES } from '../data/expansionRegionsData';
+import { KBO_STADIUM_SPEC_LIMITS, sanitizeStadiumDimensionsInput } from '../data/stadiumCatalog';
 import { FUTURES_TEAMS_META, KBO_TEAMS, TEAM_COORDS } from '../data/kboTeams';
 import { CLUB_UNIFORM_PALETTES } from '../data/playerPortraitRegistry';
 import { REAL_KBO_UNIFORM_SPECS, TEAM_UI_THEMES } from '../data/realKboHistories';
@@ -48,10 +49,15 @@ export function syncExpansionClubIdentity(profile: ExpansionClubProfile | null |
   const mainLogo = profile.assets?.mainLogoUrl?.trim() || defaultMainLogo;
 
   // 1. KBO_TEAMS['신생'] 실시간 동기화
-  const dims = profile.stadiumDimensions;
-  const avgDist = ((dims?.leftM ?? 98) + (dims?.centerM ?? 121) + (dims?.rightM ?? 98)) / 3;
+  const dims = sanitizeStadiumDimensionsInput({
+    leftM: profile.stadiumDimensions?.leftM ?? 99,
+    centerM: profile.stadiumDimensions?.centerM ?? 122,
+    rightM: profile.stadiumDimensions?.rightM ?? 99,
+    fenceHeightM: profile.stadiumDimensions?.fenceHeightM ?? 3.2,
+  });
+  const avgDist = (dims.leftM + dims.centerM + dims.rightM) / 3;
   const computedParkFactor = Number(
-    Math.max(0.88, Math.min(1.14, 1.0 + (106 - avgDist) * 0.015 - ((dims?.fenceHeightM ?? 3) - 3) * 0.015)).toFixed(2)
+    Math.max(0.88, Math.min(1.14, 1.0 + (106 - avgDist) * 0.015 - (dims.fenceHeightM - 3) * 0.015)).toFixed(2)
   );
   Object.assign(KBO_TEAMS['신생'], {
     id: '신생',
@@ -59,7 +65,13 @@ export function syncExpansionClubIdentity(profile: ExpansionClubProfile | null |
     shortName: profile.shortName.trim() || '신생',
     city: profile.cityLabel || region.name,
     stadium: profile.stadiumName.trim() || region.defaultStadiumName,
-    capacity: Math.max(8000, Math.min(45000, Math.round(profile.stadiumCapacity || region.defaultStadiumCapacity))),
+    capacity: Math.max(
+      KBO_STADIUM_SPEC_LIMITS.leagueCapacity.min,
+      Math.min(
+        KBO_STADIUM_SPEC_LIMITS.leagueCapacity.max,
+        Math.round(profile.stadiumCapacity || region.defaultStadiumCapacity)
+      )
+    ),
     parkFactor: computedParkFactor,
     basePopularity: Math.round(region.potentialFandomScore * 0.85),
     ticketDemandMultiplier: region.ticketRevenueMult,
