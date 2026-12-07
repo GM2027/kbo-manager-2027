@@ -170,6 +170,8 @@ export interface PlayerEditorDraft {
   militaryDischargeDate: string;
   annualSalary: number;
   signingBonus: number;
+  incentiveTotalBillion: number;
+  clearPendingExtension: boolean;
   years: number;
   yearsRemaining: number;
   isFAEligible: boolean;
@@ -295,6 +297,8 @@ export function playerToEditorDraft(p: Player): PlayerEditorDraft {
     militaryDischargeDate: p.militaryDischargeDate ?? '',
     annualSalary: Number((p.contract.annualSalary ?? 0.33).toFixed(2)),
     signingBonus: Number((p.contract.signingBonus ?? 0).toFixed(2)),
+    incentiveTotalBillion: Number((p.contract.incentiveTotalBillion ?? 0).toFixed(2)),
+    clearPendingExtension: false,
     years: Math.max(1, p.contract.years ?? 1),
     yearsRemaining: Math.max(0, p.contract.yearsRemaining ?? 1),
     isFAEligible: Boolean(p.contract.isFAEligible),
@@ -374,6 +378,9 @@ export function validatePlayerEditorDraft(
   }
   if (!Number.isFinite(draft.annualSalary) || draft.annualSalary < 0) errors.push('연봉은 0 이상이어야 합니다.');
   if (!Number.isFinite(draft.signingBonus) || draft.signingBonus < 0) errors.push('계약금은 0 이상이어야 합니다.');
+  if (!Number.isFinite(draft.incentiveTotalBillion ?? 0) || (draft.incentiveTotalBillion ?? 0) < 0) {
+    errors.push('옵션(인센티브) 총액은 0 이상이어야 합니다.');
+  }
   if (!Number.isFinite(draft.fatigue) || draft.fatigue < 0 || draft.fatigue > 100) errors.push('피로도는 0~100 범위여야 합니다.');
   if (!Number.isFinite(draft.dissatisfaction) || draft.dissatisfaction < 0 || draft.dissatisfaction > 100) errors.push('불만도는 0~100 범위여야 합니다.');
   if (!Number.isFinite(draft.form) || draft.form < -5 || draft.form > 5) errors.push('컨디션(폼)은 -5~+5 범위여야 합니다.');
@@ -497,6 +504,22 @@ export function validatePlayerEditorDraft(
   const salUnit = draft.category === '국내' ? '억' : '$';
   pushDiff('annualSalary', `연봉(${salUnit})`, origDraft.annualSalary, draft.annualSalary);
   pushDiff('signingBonus', `계약금(${salUnit})`, origDraft.signingBonus, draft.signingBonus);
+  if (draft.category === '국내') {
+    pushDiff(
+      'incentiveTotalBillion',
+      '옵션 총액(억)',
+      origDraft.incentiveTotalBillion,
+      Number((draft.incentiveTotalBillion ?? 0).toFixed(2))
+    );
+  }
+  if (draft.clearPendingExtension && original.contract.pendingExtension) {
+    diffs.push({
+      field: 'pendingExtension',
+      label: '예약 비FA 다년계약',
+      before: `${original.contract.pendingExtension.startSeason}~${original.contract.pendingExtension.endSeason} (${original.contract.pendingExtension.totalValue}억)`,
+      after: '해제',
+    });
+  }
   pushDiff('years', '계약 기간(년)', origDraft.years, draft.years);
   pushDiff('yearsRemaining', '잔여 기간(년)', origDraft.yearsRemaining, draft.yearsRemaining);
   pushDiff('isFAEligible', 'FA 자격', origDraft.isFAEligible ? '취득' : '미취득', draft.isFAEligible ? '취득' : '미취득');
@@ -748,12 +771,67 @@ export function applyPlayerEditToCareer(
     Math.round(draft.ability) !== original.ability ||
     Math.round(draft.potential) !== original.potential;
   const hasOotpDiff = check.diffs.some((d) => d.field.startsWith('ootp.'));
+  const hasProxyDiff = check.diffs.some((d) => d.field.endsWith('Proxy'));
 
   p.ability = clamp(Math.round(draft.ability), 1, 99);
   p.potential = clamp(Math.max(p.ability, Math.round(draft.potential)), 1, 99);
 
   // OOTP 세부 능력치 반영 및 보직 적합도·레거시 v18Ratings/pitchRepertoire 즉시 동기화
   const editedOotp = cloneObj(draft.ootpRatings);
+  // 레거시 Proxy 슬라이더만 변경된 경우(세부 능력치 미직접 수정)에도 실제 세부 능력치에 반영
+  if (hasProxyDiff && !hasOotpDiff) {
+    if (draft.role === '타자' && editedOotp.batting) {
+      if (check.diffs.some((d) => d.field === 'contactProxy')) {
+        const v = clamp(Math.round(draft.contactProxy), 1, 99);
+        editedOotp.batting.babip.cur = v;
+        editedOotp.batting.babip.pot = Math.max(editedOotp.batting.babip.pot, v);
+        editedOotp.batting.avoidK.cur = v;
+        editedOotp.batting.avoidK.pot = Math.max(editedOotp.batting.avoidK.pot, v);
+      }
+      if (check.diffs.some((d) => d.field === 'powerProxy')) {
+        const v = clamp(Math.round(draft.powerProxy), 1, 99);
+        editedOotp.batting.hrPower.cur = v;
+        editedOotp.batting.hrPower.pot = Math.max(editedOotp.batting.hrPower.pot, v);
+        editedOotp.batting.gapPower.cur = v;
+        editedOotp.batting.gapPower.pot = Math.max(editedOotp.batting.gapPower.pot, v);
+      }
+      if (check.diffs.some((d) => d.field === 'eyeProxy')) {
+        const v = clamp(Math.round(draft.eyeProxy), 1, 99);
+        editedOotp.batting.eye.cur = v;
+        editedOotp.batting.eye.pot = Math.max(editedOotp.batting.eye.pot, v);
+      }
+      if (check.diffs.some((d) => d.field === 'speedProxy')) {
+        const v = clamp(Math.round(draft.speedProxy), 1, 99);
+        editedOotp.baserunning.speed = v;
+      }
+      if (check.diffs.some((d) => d.field === 'defenseProxy')) {
+        const v = clamp(Math.round(draft.defenseProxy), 1, 99);
+        editedOotp.defense.infieldRange = v;
+        editedOotp.defense.outfieldRange = v;
+      }
+    } else if (draft.role === '투수' && editedOotp.pitching) {
+      if (check.diffs.some((d) => d.field === 'stuffProxy')) {
+        const v = clamp(Math.round(draft.stuffProxy), 1, 99);
+        editedOotp.pitching.stuff.cur = v;
+        editedOotp.pitching.stuff.pot = Math.max(editedOotp.pitching.stuff.pot, v);
+      }
+      if (check.diffs.some((d) => d.field === 'controlProxy')) {
+        const v = clamp(Math.round(draft.controlProxy), 1, 99);
+        editedOotp.pitching.control.cur = v;
+        editedOotp.pitching.control.pot = Math.max(editedOotp.pitching.control.pot, v);
+      }
+      if (check.diffs.some((d) => d.field === 'movementProxy')) {
+        const v = clamp(Math.round(draft.movementProxy), 1, 99);
+        editedOotp.pitching.movement.cur = v;
+        editedOotp.pitching.movement.pot = Math.max(editedOotp.pitching.movement.pot, v);
+        editedOotp.pitching.hrPrevent.cur = v;
+        editedOotp.pitching.hrPrevent.pot = Math.max(editedOotp.pitching.hrPrevent.pot, v);
+      }
+      if (check.diffs.some((d) => d.field === 'staminaProxy')) {
+        editedOotp.pitching.stamina = clamp(Math.round(draft.staminaProxy), 1, 99);
+      }
+    }
+  }
   if (editedOotp.batting) {
     for (const k of ['babip', 'avoidK', 'gapPower', 'hrPower', 'eye', 'vsLHP', 'vsRHP'] as const) {
       editedOotp.batting[k].cur = clamp(Math.round(editedOotp.batting[k].cur), 1, 100);
@@ -809,13 +887,13 @@ export function applyPlayerEditToCareer(
     p.pitchRole = draft.pitchRole;
   }
 
-  if (hasOotpDiff || manualOvrPotChanged) {
+  if (hasOotpDiff || hasProxyDiff || manualOvrPotChanged) {
     editedOotp.userEdited = true;
   }
   p.ootpRatings = editedOotp;
   // OOTP 세부 능력치만 수정한 경우 포지션·보직 가중치 공식으로 OVR/POT 자동 재산출;
   // OVR/POT를 직접 수정한 경우(세부 능력치 동시 수정 포함) 세부 비율은 보존하되 새 OVR/POT에 맞춰 동기화
-  if (hasOotpDiff && !manualOvrPotChanged) {
+  if ((hasOotpDiff || hasProxyDiff) && !manualOvrPotChanged) {
     p.ability = clamp(computeOotpOverall(p), 25, 99);
     p.potential = clamp(Math.max(p.ability, computeOotpPotential(p)), p.ability, 99);
   } else if (manualOvrPotChanged) {
@@ -882,18 +960,61 @@ export function applyPlayerEditToCareer(
   }
 
   const nextCurrency: 'KRW' | 'USD' = draft.category === '국내' ? 'KRW' : 'USD';
-  const totalVal = Number((draft.annualSalary * draft.years + draft.signingBonus).toFixed(2));
+  const nextYears = Math.max(1, Math.round(draft.years));
+  const nextYearsRem = Math.max(0, Math.round(draft.yearsRemaining));
+  const nextIncentiveTotal =
+    nextCurrency === 'KRW'
+      ? Number(Math.max(0, draft.incentiveTotalBillion ?? p.contract.incentiveTotalBillion ?? 0).toFixed(2))
+      : 0;
+  const totalVal = Number(
+    (draft.annualSalary * nextYears + draft.signingBonus + nextIncentiveTotal).toFixed(2)
+  );
+  const contractTermsEdited = check.diffs.some((d) =>
+    ['annualSalary', 'signingBonus', 'incentiveTotalBillion', 'years', 'yearsRemaining', 'category'].includes(
+      d.field
+    )
+  );
+  const departedRoster =
+    p.rosterTier === 'FA' ||
+    p.rosterTier === '은퇴' ||
+    p.rosterTier === '해외이적' ||
+    p.rosterTier === '제외후보';
+  const shouldClearPendingExt =
+    Boolean(draft.clearPendingExtension) ||
+    departedRoster ||
+    nextCurrency !== 'KRW' ||
+    prevTeamId !== draft.teamId ||
+    contractTermsEdited;
+  const yearsOrRemEdited = check.diffs.some(
+    (d) => d.field === 'years' || d.field === 'yearsRemaining'
+  );
+  const computedEndSeason =
+    yearsOrRemEdited
+      ? nextYearsRem > 0
+        ? next.season + nextYearsRem - 1
+        : Math.max(next.season - 1, p.contract.startSeason ?? next.season)
+      : p.contract.endSeason;
+  const computedStartSeason =
+    yearsOrRemEdited && computedEndSeason !== undefined
+      ? computedEndSeason - nextYears + 1
+      : p.contract.startSeason;
   p.contract = {
     ...p.contract,
     currency: nextCurrency,
     annualSalary: Number(draft.annualSalary.toFixed(2)),
     signingBonus: Number(draft.signingBonus.toFixed(2)),
-    years: Math.round(draft.years),
-    yearsRemaining: Math.round(draft.yearsRemaining),
+    incentiveTotalBillion: nextIncentiveTotal > 0 ? nextIncentiveTotal : undefined,
+    incentiveBonusBillion:
+      nextIncentiveTotal > 0 ? Number((nextIncentiveTotal / nextYears).toFixed(2)) : undefined,
+    years: nextYears,
+    yearsRemaining: nextYearsRem,
+    startSeason: computedStartSeason,
+    endSeason: computedEndSeason,
     totalValue: totalVal,
     isFAEligible: draft.isFAEligible,
     faGrade: draft.faGrade === '' ? null : draft.faGrade,
-    status: p.rosterTier === 'FA' ? 'FA' : '확정',
+    status: p.rosterTier === 'FA' ? 'FA' : nextYearsRem <= 0 ? '만료' : '확정',
+    pendingExtension: shouldClearPendingExt ? undefined : p.contract.pendingExtension,
   };
   if (p.rosterTier === 'FA') {
     p.formerTeamId = p.formerTeamId ?? prevTeamId;
@@ -959,8 +1080,17 @@ export function validateNewPlayerForm(
   const errors: string[] = [];
   const trimmedName = form.name.trim();
   if (!trimmedName) errors.push('선수 이름을 입력해 주세요.');
-  if (form.birthDate && !parseIsoDate(form.birthDate)) {
-    errors.push('생년월일 형식은 YYYY-MM-DD 여야 합니다.');
+  if (form.birthDate) {
+    if (!parseIsoDate(form.birthDate)) {
+      errors.push('생년월일 형식은 YYYY-MM-DD 여야 합니다.');
+    } else {
+      const y = Number(form.birthDate.slice(0, 4));
+      const minBirthYear = 1950;
+      const maxBirthYear = Math.max(2015, (career.season || 2027) - 15);
+      if (y < minBirthYear || y > maxBirthYear) {
+        errors.push(`생년월일 출생연도는 ${minBirthYear}~${maxBirthYear} 사이여야 합니다.`);
+      }
+    }
   }
   if (!Number.isFinite(form.ability) || form.ability < 1 || form.ability > 99) errors.push('오버롤은 1~99 범위여야 합니다.');
   if (!Number.isFinite(form.potential) || form.potential < 1 || form.potential > 99) errors.push('포텐셜은 1~99 범위여야 합니다.');
@@ -1163,6 +1293,17 @@ export function applyOverseasEditToCareer(
   const orig = list[origIdx];
 
   if (!draft.name.trim()) throw new Error('선수 이름을 입력해 주세요.');
+  if (draft.birthDate) {
+    if (!parseIsoDate(draft.birthDate)) {
+      throw new Error('생년월일 형식이 올바르지 않습니다 (YYYY-MM-DD 형식 입력).');
+    }
+    const y = Number(draft.birthDate.slice(0, 4));
+    const minBirthYear = 1950;
+    const maxBirthYear = Math.max(2015, (career.season || 2027) - 15);
+    if (y < minBirthYear || y > maxBirthYear) {
+      throw new Error(`생년월일 출생연도는 ${minBirthYear}~${maxBirthYear} 사이여야 합니다.`);
+    }
+  }
   if (draft.ability < 1 || draft.ability > 99 || draft.potential < 1 || draft.potential > 99) {
     throw new Error('오버롤과 포텐셜은 1~99 범위여야 합니다.');
   }

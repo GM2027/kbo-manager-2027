@@ -654,7 +654,7 @@ export function adjustAiLineupsAndRotationByFormInPlace(
       const arc = p.seasonArc && p.seasonArc.season === career.season
         ? (round <= 72 ? p.seasonArc.firstHalfDelta : p.seasonArc.secondHalfDelta)
         : 0;
-      const ps = p.stats as PitcherStats;
+      const ps = getPlayerSeasonPitcherStats(p);
       const era = ps && (ps.outs ?? 0) >= 60 ? calcERA(ps.ER, ps.outs) : null;
       const eraBonus = era !== null && Number.isFinite(era) ? Math.max(-3.5, Math.min(3.5, (4.35 - era) * 1.1)) : 0;
       return p.ability + p.form * 1.1 + eraBonus * 0.75 + arc * 0.35 - Math.max(0, p.fatigue - 60) * 0.12;
@@ -679,7 +679,7 @@ export function adjustAiLineupsAndRotationByFormInPlace(
     if (rotPlayers.length >= 5 && altStarters.length > 0) {
       const strugglingSp = [...rotPlayers]
         .filter((p) => {
-          const ps = p.stats as PitcherStats;
+          const ps = getPlayerSeasonPitcherStats(p);
           const spEra = ps && (ps.outs ?? 0) >= 90 ? calcERA(ps.ER, ps.outs) : null;
           return p.form <= -2 || (spEra !== null && spEra >= 5.85);
         })
@@ -930,7 +930,9 @@ function reconcileAiFirstTeamRosterInPlace(
   let guard = 0;
   while (guard < 20) {
     guard++;
-    const activeFirst = allTeamPlayers.filter((p) => p.rosterTier === '1군');
+    const activeFirst = allTeamPlayers.filter(
+      (p) => p.rosterTier === '1군' && !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)
+    );
     if (activeFirst.length <= cap) break;
 
     const actBat = activeFirst.filter((p) => p.role === '타자');
@@ -941,7 +943,13 @@ function reconcileAiFirstTeamRosterInPlace(
     const protectedIds = new Set<string>([...t.lineupOrder, ...t.rotationOrder]);
     const pickDemote = (pool: Player[]): Player | undefined =>
       pool
-        .filter((p) => !protectedIds.has(p.id) && p.pitchRole !== '마무리' && p.pitchRole !== '셋업맨')
+        .filter(
+          (p) =>
+            !protectedIds.has(p.id) &&
+            !isPlayerOnNationalTeamDuty(p, career.gamesPlayed) &&
+            p.pitchRole !== '마무리' &&
+            p.pitchRole !== '셋업맨'
+        )
         .sort((a, b) => {
           const foreignPenA = a.category !== '국내' ? 24 : 0;
           const foreignPenB = b.category !== '국내' ? 24 : 0;
@@ -1493,6 +1501,7 @@ function simulateSingleGame(
     homeTeam: TeamId;
     isPostseason: boolean;
     postseasonRound?: CareerSave['postseason']['currentRound'];
+    isDoubleheader?: boolean;
     isDoubleheaderGame2?: boolean;
     lockedPlan?: LockedGameLineupPlan;
   }
@@ -1507,6 +1516,7 @@ function simulateSingleGame(
     homeTeam,
     isPostseason,
     postseasonRound,
+    isDoubleheader = false,
     isDoubleheaderGame2 = false,
     lockedPlan,
   } = params;
@@ -2245,7 +2255,8 @@ function simulateSingleGame(
   const isCalledGame = gamePlay.isCalledGame;
   const calledGameInning = gamePlay.calledGameInning;
   const calledGameReason = gamePlay.calledGameReason;
-  const isRainoutRescheduled = !isPostseason && !isDome && !isCalledGame && rng.next() < 0.04;
+  const isRainoutRescheduled =
+    !isPostseason && !isDome && !isCalledGame && !isDoubleheaderGame2 && !isDoubleheader && rng.next() < 0.04;
   if (isRainoutRescheduled) {
     // Rainout gives both clubs extra bullpen/starter rest recovery before makeup
     for (const pl of participants) {
@@ -3148,6 +3159,7 @@ function simulateRegularGames(
         awayTeam: matchup.away,
         homeTeam: matchup.home,
         isPostseason: false,
+        isDoubleheader: isDh,
         isDoubleheaderGame2: dhGameNo === 2,
         lockedPlan: offset === startOffset ? options?.lockedPlan : undefined,
       });
@@ -3781,9 +3793,25 @@ export function simulateNextPostseasonGame(
   const series = ps.currentSeries!;
 
   const gameNumber = series.games.length + 1;
-  const psGamesCount = next.gamesLedger.filter((g) => g.isPostseason).length;
+  const psGames = next.gamesLedger.filter((g) => g.isPostseason);
+  const psGamesCount = psGames.length;
   const roundNum = 1000 + psGamesCount + 1;
-  const dateStr = addDaysIso(`${next.season}-10-05`, psGamesCount);
+  const lastPsDate = psGames.length > 0 ? psGames[psGames.length - 1].date : null;
+  const lastRegDate = [...next.gamesLedger]
+    .filter((g) => !g.isPostseason && g.date)
+    .map((g) => g.date)
+    .sort()
+    .pop();
+  const defaultPsDate = addDaysIso(`${next.season}-10-05`, psGamesCount);
+  const floorPsDate = lastPsDate
+    ? addDaysIso(lastPsDate, 1)
+    : lastRegDate
+      ? addDaysIso(lastRegDate, 2)
+      : `${next.season}-10-05`;
+  let dateStr = defaultPsDate > floorPsDate ? defaultPsDate : floorPsDate;
+  if (next.currentDate && next.currentDate > dateStr) {
+    dateStr = next.currentDate;
+  }
   next.currentDate = dateStr;
   syncAllAgesToDateInPlace(next, dateStr);
 

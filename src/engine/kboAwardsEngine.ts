@@ -1731,8 +1731,10 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
           .sort((a, b) => getSlotScore(b) - getSlotScore(a));
         const fallbackPlayer =
           dhFallbackPool[0] ??
-          evaluated.sort((a, b) => b.score - a.score)[0]?.player ??
-          allBatters.sort((a, b) => getSlotScore(b) - getSlotScore(a))[0];
+          [...evaluated].filter((x) => !usedNonDhWinners.has(x.player.id)).sort((a, b) => b.score - a.score)[0]?.player ??
+          [...allBatters].filter((p) => !usedNonDhWinners.has(p.id)).sort((a, b) => getSlotScore(b) - getSlotScore(a))[0] ??
+          [...evaluated].sort((a, b) => b.score - a.score)[0]?.player ??
+          [...allBatters].sort((a, b) => getSlotScore(b) - getSlotScore(a))[0];
         if (fallbackPlayer) {
           const pa = getRegularBatterStats(fallbackPlayer).PA ?? 0;
           chosen = {

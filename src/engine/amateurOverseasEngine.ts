@@ -1046,6 +1046,25 @@ export function completeOverseasReturnToKboInPlace(
     ])
   );
 
+  const dateIsoNow = getCareerCurrentIsoDate(career);
+  const curMonth = Number(dateIsoNow.slice(5, 7)) || 3;
+  const max1stReg =
+    curMonth >= 9 && career.phase === 'REGULAR_SEASON'
+      ? 33
+      : 30;
+  const max1stActive =
+    curMonth >= 9 && career.phase === 'REGULAR_SEASON'
+      ? 33
+      : career.phase === 'POSTSEASON'
+        ? 30
+        : 28;
+  const cur1stPlayers = Object.values(career.players).filter(
+    (pl) => pl.teamId === teamId && pl.rosterTier === '1군' && pl.id !== existing?.id
+  );
+  const canJoinFirstTeam = cur1stPlayers.length < max1stReg;
+  const canBeGameDayActive =
+    canJoinFirstTeam && cur1stPlayers.filter((pl) => pl.gameDayActive).length < max1stActive;
+
   let player: Player;
   if (existing) {
     if (existing.rosterTier === '해외이적' && career.phase !== 'OFFSEASON') {
@@ -1053,8 +1072,8 @@ export function completeOverseasReturnToKboInPlace(
     }
     existing.teamId = teamId;
     existing.formerTeamId = undefined;
-    existing.rosterTier = '1군';
-    existing.gameDayActive = true;
+    existing.rosterTier = canJoinFirstTeam ? '1군' : '2군';
+    existing.gameDayActive = canBeGameDayActive;
     existing.isReserveListed = true;
     if (existing.uniformNumber === undefined) {
       existing.uniformNumber = allocateTeamUniformNumber(
@@ -1192,8 +1211,8 @@ export function completeOverseasReturnToKboInPlace(
       fatigue: 0,
       lastPitchedRound: 0,
       consecutiveAppearances: 0,
-      rosterTier: '1군',
-      gameDayActive: true,
+      rosterTier: canJoinFirstTeam ? '1군' : '2군',
+      gameDayActive: canBeGameDayActive,
       uniformNumber: allocateTeamUniformNumber(
         career.players,
         teamId,

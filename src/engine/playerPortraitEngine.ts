@@ -119,6 +119,7 @@ export interface ResolvedPlayerPortrait {
   badgeLabel: string;
   credit?: string;
   license?: string;
+  isTransparent?: boolean;
 }
 
 /**
@@ -144,6 +145,7 @@ export function resolvePlayerPortraitSync(player: Player): ResolvedPlayerPortrai
       badgeLabel: isVirtualPortrait ? '가상 프로필' : '실제 프로필',
       credit: licensed.credit,
       license: licensed.license,
+      isTransparent: licensed.isTransparent,
     };
   }
 

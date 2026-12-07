@@ -62,9 +62,10 @@ import {
   getStorageUsageReport,
   getSyncStorageUsageSnapshot,
   listBackupsForCareer,
+  listBackupsForCareerAsync,
   listContinueOptions,
   MAX_AUTO_SAVE_BACKUPS,
-  restoreCareerFromBackup,
+  restoreCareerFromBackupAsync,
   saveManualCareer,
   StorageUsageReport,
 } from '../storage/careerStorage';
@@ -134,7 +135,18 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
     return live.length >= savedCareers.length ? live : savedCareers;
   })();
 
-  const backups = listBackupsForCareer(career.careerId);
+  const [backups, setBackups] = useState<CareerSave[]>(() => listBackupsForCareer(career.careerId));
+  useEffect(() => {
+    let active = true;
+    const syncList = listBackupsForCareer(career.careerId);
+    setBackups(syncList);
+    void listBackupsForCareerAsync(career.careerId).then((asyncList) => {
+      if (active) setBackups(asyncList);
+    });
+    return () => {
+      active = false;
+    };
+  }, [career.careerId, career.updatedAt, saveRefreshTick]);
   const investments = career.finances.investments ?? DEFAULT_INVESTMENTS;
   const teamInfo = KBO_TEAMS[career.playerTeamId];
   const baseTeamCash = TEAM_STARTING_CASH_BILLION[career.playerTeamId] ?? 150;
@@ -250,8 +262,8 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
     setNotice({ type: 'ok', text: '현재 세이브 JSON 파일을 내보냈습니다.' });
   };
 
-  const handleRestoreBackup = (idx: number) => {
-    const restored = restoreCareerFromBackup(career.careerId, idx);
+  const handleRestoreBackup = async (idx: number) => {
+    const restored = await restoreCareerFromBackupAsync(career.careerId, idx);
     if (restored) {
       onUpdateCareer(restored);
       setNotice({
@@ -445,19 +457,24 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                   </span>
                 </div>
               )}
-              {(career.finances.deadMoneyEntries ?? []).filter((d) => d.remainingSeasons > 0).length > 0 && (
-                <div className="flex justify-between text-rose-500">
-                  <span>방출 잔여 보장 계약 ({(career.finances.deadMoneyEntries ?? []).filter((d) => d.remainingSeasons > 0).length}명)</span>
-                  <span>
-                    연{' '}
-                    {(career.finances.deadMoneyEntries ?? [])
-                      .filter((d) => d.remainingSeasons > 0)
-                      .reduce((s, d) => s + d.annualObligationBillion, 0)
-                      .toFixed(2)}
-                    억
-                  </span>
-                </div>
-              )}
+              {(() => {
+                const myDeadMoney = (career.finances.deadMoneyEntries ?? []).filter(
+                  (d) => d.remainingSeasons > 0 && d.teamId === career.playerTeamId
+                );
+                if (myDeadMoney.length === 0) return null;
+                return (
+                  <div className="flex justify-between text-rose-500">
+                    <span>방출 잔여 보장 계약 ({myDeadMoney.length}명)</span>
+                    <span>
+                      연{' '}
+                      {myDeadMoney
+                        .reduce((s, d) => s + d.annualObligationBillion, 0)
+                        .toFixed(2)}
+                      억
+                    </span>
+                  </div>
+                );
+              })()}
               {career.finances.spendingFrozenReason &&
                 career.finances.cashBalanceBillion !== null &&
                 career.finances.cashBalanceBillion < 0 && (

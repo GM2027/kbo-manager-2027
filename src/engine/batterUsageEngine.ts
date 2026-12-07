@@ -323,13 +323,7 @@ export function applyOhtaniTwoWayLineupRuleInPlace(
       if (existingIdx >= 0) {
         const prevPos = starters[existingIdx].position;
         if (prevPos !== 'DH') {
-          const curDhIdx = starters.findIndex((s, i) => i !== existingIdx && s.position === 'DH');
-          if (curDhIdx >= 0) {
-            starters[curDhIdx] = {
-              ...starters[curDhIdx],
-              position: prevPos,
-            };
-          }
+          // 기존 DH를 무작정 prevPos(포수/유격수 등)로 맞바꾸지 않고 DH 중복을 남겨 reconcileGameStarterPositionsInPlace가 최적 수비 재배치하도록 위임
           starters[existingIdx] = {
             ...starters[existingIdx],
             position: 'DH',
@@ -381,12 +375,11 @@ export function applyOhtaniTwoWayLineupRuleInPlace(
     if (existingIdx >= 0) {
       if (twp.fatigue >= 40 && starters[existingIdx].position !== 'DH') {
         const curDhIdx = starters.findIndex((s, i) => i !== existingIdx && s.position === 'DH');
-        if (curDhIdx >= 0) {
-          starters[curDhIdx] = {
-            ...starters[curDhIdx],
-            position: starters[existingIdx].position,
-          };
+        // 당일 선발 투수(오타니 룰 적용 중)가 이미 DH를 차지하고 있으면 밀어내지 않음
+        if (ownStarter && curDhIdx >= 0 && starters[curDhIdx].player.id === ownStarter.id) {
+          continue;
         }
+        // 기존 DH를 임의 포지션으로 강제 이동하지 않고 reconcileGameStarterPositionsInPlace가 수비 숙련도 기반으로 재배치
         starters[existingIdx] = {
           ...starters[existingIdx],
           position: 'DH',
@@ -747,11 +740,17 @@ export function buildRealisticGameLineupAndBench(
     isOnNationalDuty,
   });
 
-  // 최종 경기 출전 직전 선발 9명 수비 포지션 중복 0건 보장 (당일 선발 투타겸업 투수는 DH 고정)
+  // 최종 경기 출전 직전 선발 9명 수비 포지션 중복 0건 보장 (당일 선발 투타겸업 투수 또는 어깨 보호 DH 전환 투타겸업 우선 DH 고정)
   const ownStarterInLineup = Boolean(ownStarter && starters.some((s) => s.player.id === ownStarter.id));
+  const twoWayDhLocked =
+    ownStarterInLineup && ownStarter
+      ? ownStarter.id
+      : starters.find(
+          (s) => s.position === 'DH' && isTwoWayAutoDual(s.player) && s.rotationReason?.includes('투타 겸업')
+        )?.player.id;
   reconcileGameStarterPositionsInPlace(
     starters,
-    ownStarterInLineup && ownStarter ? { lockedPlayerId: ownStarter.id, lockedPosition: 'DH' } : undefined
+    twoWayDhLocked ? { lockedPlayerId: twoWayDhLocked, lockedPosition: 'DH' } : undefined
   );
 
   // AI 구단만 당일 로테이션/플래툰 교체 반영 후 OOTP 세부 능력치·상대 선발·감독 전술 기준으로 1~9번 타순 현실적 재정렬
@@ -1719,6 +1718,7 @@ export function updateBatterWorkloadAndMoraleAfterGameInPlace(
         }
       }
     } else if (
+      p.lastPlayedDate !== date &&
       !p.injury &&
       !p.overseasTrainingLocation &&
       !(

@@ -829,8 +829,11 @@ function buildOpponentSpotlights(
   );
 
   // Key players: top 2 hitters from lineup + top pitcher (today's starter or closer)
+  // Fog-of-War 활성화 시 미스카우팅 상대 선수의 실제 능력치가 노출되지 않도록 스카우팅 기준값으로 정렬
+  const rankOppOvr = (p: Player): number =>
+    fogOfWarScouting ? getScoutedSortValues(snap, p, true).ovr : p.ability;
   const keyBatters = [...oppLineup]
-    .sort((a, b) => b.ability + b.form * 1.2 - (a.ability + a.form * 1.2))
+    .sort((a, b) => rankOppOvr(b.player) + b.form * 1.2 - (rankOppOvr(a.player) + a.form * 1.2))
     .slice(0, 2)
     .map<OpponentSpotlightPlayer>((row) => ({
       player: row.player,
@@ -845,7 +848,9 @@ function buildOpponentSpotlights(
 
   const closer = oppBullpen.find((b) => b.role === '마무리');
   const keyPitcherObj =
-    oppStarter.ability >= (closer?.ability ?? 0) - 2 ? oppStarter.player : closer!.player;
+    rankOppOvr(oppStarter.player) >= (closer ? rankOppOvr(closer.player) : 0) - 2
+      ? oppStarter.player
+      : closer!.player;
   const kpStats = getPlayerSeasonPitcherStats(keyPitcherObj);
   const kpEra = calcERA(kpStats?.ER ?? null, (kpStats?.outs ?? 0) > 0 ? kpStats!.outs : null);
   const keyPitcher: OpponentSpotlightPlayer = {
@@ -1277,9 +1282,26 @@ export function buildPreGameAnalysis(
     // 사용자 구단이 출전하지 않는 타 구단 포스트시즌 경기라도 분석 가능하지만,
     // 여기서는 사용자 구단 참여 시 myTeamId 기준, 미참여 시 상위 시드 기준으로 표시
     const gameNumber = psSeries.games.length + 1;
-    const psGamesCount = career.gamesLedger.filter((g) => g.isPostseason).length;
+    const psGames = career.gamesLedger.filter((g) => g.isPostseason);
+    const psGamesCount = psGames.length;
     round = 1000 + psGamesCount + 1;
-    date = addDaysIso(`${career.season}-10-05`, psGamesCount);
+    const lastPsDate = psGames.length > 0 ? psGames[psGames.length - 1].date : null;
+    const lastRegDate = [...career.gamesLedger]
+      .filter((g) => !g.isPostseason && g.date)
+      .map((g) => g.date)
+      .sort()
+      .pop();
+    const defaultPsDate = addDaysIso(`${career.season}-10-05`, psGamesCount);
+    const floorPsDate = lastPsDate
+      ? addDaysIso(lastPsDate, 1)
+      : lastRegDate
+        ? addDaysIso(lastRegDate, 2)
+        : `${career.season}-10-05`;
+    let resolvedPsDate = defaultPsDate > floorPsDate ? defaultPsDate : floorPsDate;
+    if (career.currentDate && career.currentDate > resolvedPsDate) {
+      resolvedPsDate = career.currentDate;
+    }
+    date = resolvedPsDate;
     homeTeam = psSeries.higherSeedTeam;
     awayTeam = psSeries.lowerSeedTeam;
     if (psSeries.round === 'SEMI_PO' || psSeries.round === 'PO') {
@@ -1388,16 +1410,23 @@ export function buildPreGameAnalysis(
         p.rosterTier !== 'FA' &&
         p.rosterTier !== '제외후보'
     )
-    .map((p) => ({
-      player: p,
-      position: p.position,
-      ability: p.ability,
-      severity: p.injury!.severity,
-      description: p.injury!.description,
-      daysRemaining: Math.max(1, p.injury!.daysRemaining),
-      isCore: p.ability >= 76 || p.rosterTier === '1군' || (career.players[p.id]?.rosterTier === '1군'),
-    }))
-    .sort((a, b) => (b.isCore ? 1 : 0) - (a.isCore ? 1 : 0) || b.ability - a.ability);
+    .map((p) => {
+      const evalOvr = fogOfWarScouting ? getScoutedSortValues(snap, p, true).ovr : p.ability;
+      return {
+        player: p,
+        position: p.position,
+        ability: p.ability,
+        _sortOvr: evalOvr,
+        severity: p.injury!.severity,
+        description: p.injury!.description,
+        daysRemaining: Math.max(1, p.injury!.daysRemaining),
+        isCore: fogOfWarScouting
+          ? p.rosterTier === '1군' || career.players[p.id]?.rosterTier === '1군'
+          : p.ability >= 76 || p.rosterTier === '1군' || career.players[p.id]?.rosterTier === '1군',
+      };
+    })
+    .sort((a, b) => (b.isCore ? 1 : 0) - (a.isCore ? 1 : 0) || b._sortOvr - a._sortOvr)
+    .map(({ _sortOvr: _, ...rest }) => rest);
 
   const standings = computeStandings(snap.gamesLedger);
   const defaultStanding = (tid: TeamId): StandingsRow => ({

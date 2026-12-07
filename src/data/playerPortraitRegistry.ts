@@ -223,6 +223,7 @@ export interface LicensedRealPortraitEntry {
   credit: string;
   license: string;
   sourceUrl?: string;
+  isTransparent?: boolean;
 }
 
 /**

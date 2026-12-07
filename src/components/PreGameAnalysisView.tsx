@@ -721,6 +721,7 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
                 getScoutedRatingDisplay(career, analysis.oppStarter.player, true).isFogged;
               const isFoggedTeamAxis =
                 fogOfWarScouting &&
+                cat.key !== '선발투수' &&
                 !isFoggedSpRow &&
                 (cat.key === '불펜'
                   ? analysis.oppBullpen.slice(0, 6).some((r) => getScoutedRatingDisplay(career, r.player, true).isFogged)

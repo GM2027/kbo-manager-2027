@@ -134,7 +134,7 @@ export function syncEntityAgeInPlace<
  * - 가상 신인·아마추어·퓨처스 보충 선수 생성 시에만 호출한다.
  */
 export function generateVirtualBirthDate(rng: SeededRng, birthYear: number): string {
-  const y = Math.max(1980, Math.min(2040, Math.round(birthYear)));
+  const y = Math.max(1950, Math.min(2999, Math.round(birthYear)));
   const month = rng.int(1, 12);
   const maxDay =
     month === 2

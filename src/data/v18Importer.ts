@@ -1721,14 +1721,37 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
           birthDate,
           hist
         );
+        const seasonCompletedForV29 = Boolean(
+          career.lastServiceCreditedSeason === (career.season ?? 2027) ||
+            (career.gamesPlayed >= (career.totalRegularGames || 144) &&
+              (career.phase === 'POSTSEASON' ||
+                (career.phase === 'OFFSEASON' &&
+                  career.offseasonRolledOverSeason !== (career.season ?? 2027))))
+        );
+        const completedOffsetV29 = seasonCompletedForV29 && p.rosterTier === '1군' ? 1 : 0;
         const nextSy =
           seasonsElapsedSince2027 > 0 && p.rosterTier === '1군'
-            ? base2027 + seasonsElapsedSince2027
-            : base2027;
+            ? base2027 + seasonsElapsedSince2027 + completedOffsetV29
+            : base2027 + completedOffsetV29;
         p.serviceYears = Math.max(0, nextSy);
-        p.registrationDays = p.serviceYears * 145;
+        const bonusDaysV29 = Math.max(0, p.nationalTeamBonusDays ?? 0);
+        const minDaysV29 = p.serviceYears * 145 + bonusDaysV29;
+        const inSeasonCarry =
+          !seasonCompletedForV29 && career.gamesPlayed > 0 && p.rosterTier === '1군'
+            ? Math.min(144, career.gamesPlayed)
+            : 0;
+        p.registrationDays = Math.max(minDaysV29, minDaysV29 + inSeasonCarry);
       }
-      sanitizePlayerAgeAndServiceYearsInPlace(career.players, career.season ?? 2027);
+      const v29SeasonCompleted = Boolean(
+        career.lastServiceCreditedSeason === (career.season ?? 2027) ||
+          (career.gamesPlayed >= (career.totalRegularGames || 144) &&
+            (career.phase === 'POSTSEASON' ||
+              (career.phase === 'OFFSEASON' &&
+                career.offseasonRolledOverSeason !== (career.season ?? 2027))))
+      );
+      sanitizePlayerAgeAndServiceYearsInPlace(career.players, career.season ?? 2027, {
+        seasonCompleted: v29SeasonCompleted,
+      });
       career.databaseVersion = 'v29_realistic_service_years';
     }
 

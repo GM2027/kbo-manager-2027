@@ -10,7 +10,7 @@ import {
   TeamId,
 } from '../types/kbo';
 import { SeededRng } from './rng';
-import { calcERA, isTwoWayAutoDual } from './stats';
+import { calcERA, getPlayerSeasonPitcherStats, isTwoWayAutoDual } from './stats';
 
 export type BullpenRoleType =
   | '마무리'
@@ -1495,7 +1495,7 @@ export function simulateInningByInningPitchingBox(params: {
       stLine.W = 1;
     }
 
-    // Save & Hold attribution
+    // Save attribution (team win only)
     if (lines.length >= 2) {
       const lastIdx = lines.length - 1;
       const lastSeg = segments[lastIdx];
@@ -1509,22 +1509,6 @@ export function simulateInningByInningPitchingBox(params: {
           lastLine.outs >= 9);
       if (qualifiesForSave) {
         lastLine.SV = 1;
-      }
-
-      for (let i = 1; i < lastIdx; i++) {
-        const seg = segments[i];
-        const l = lines[i];
-        if (
-          l.W === 0 &&
-          l.SV === 0 &&
-          !seg.blewSave &&
-          seg.enteredLead >= 1 &&
-          seg.enteredLead <= 3 &&
-          seg.exitedLead > 0 &&
-          l.outs >= 1
-        ) {
-          l.HLD = 1;
-        }
       }
     }
   } else if (teamLost) {
@@ -1545,6 +1529,27 @@ export function simulateInningByInningPitchingBox(params: {
     lines[loseIdx].L = 1;
   }
 
+  // 공식 KBO/MLB 홀드(HLD) 집계: 팀 승패·무승부와 무관하게 세이브 상황(1~3점 리드) 등판 후 리드를 지키고 강판한 중간계투에게 부여
+  if (lines.length >= 2) {
+    for (let i = 1; i < lines.length; i++) {
+      const seg = segments[i];
+      const l = lines[i];
+      if (
+        !seg.finishedGame &&
+        l.W === 0 &&
+        l.L === 0 &&
+        l.SV === 0 &&
+        !seg.blewSave &&
+        seg.enteredLead >= 1 &&
+        seg.enteredLead <= 3 &&
+        seg.exitedLead > 0 &&
+        l.outs >= 1
+      ) {
+        l.HLD = 1;
+      }
+    }
+  }
+
   return lines;
 }
 
@@ -1563,7 +1568,17 @@ export function updatePitcherWorkloadAfterGameInPlace(
 
   for (const p of Object.values(career.players)) {
     const line = pitchedMap.get(p.id);
-    if (!line && (p.teamId !== teamId || (p.role !== '투수' && !isTwoWayAutoDual(p)) || p.rosterTier !== '1군')) continue;
+    const hasResidualWorkload =
+      p.rosterTier === '2군' &&
+      ((p.consecutivePitchDays ?? 0) > 0 || (p.recent3DayPitches ?? 0) > 0);
+    if (
+      !line &&
+      (p.teamId !== teamId ||
+        (p.role !== '투수' && !isTwoWayAutoDual(p)) ||
+        (p.rosterTier !== '1군' && !hasResidualWorkload))
+    ) {
+      continue;
+    }
     if (line) {
       const prevDate = p.lastPitchedDate;
       const dayGap = diffCalendarDays(prevDate, date);
@@ -1609,14 +1624,16 @@ export function updatePitcherWorkloadAfterGameInPlace(
       }
       const isStarter = p.pitchRole === '선발' || career.teams[teamId]?.rotationOrder.includes(p.id);
       const battedToday = Boolean(p.isTwoWay && p.lastPlayedRound === round && p.lastPlayedDate === date);
-      if (battedToday && !options?.isRainout) {
-        // 비등판일 타자/야수로 출전한 투타겸업 선수는 직전 등판의 고피로(>16)는 점진 회복하되 당일 야수 피로가 0으로 초기화되지 않도록 보존
-        if (p.fatigue > 16) {
-          p.fatigue = Math.max(16, p.fatigue - 8);
+      if (dayGap === null || dayGap >= 1 || options?.isRainout) {
+        if (battedToday && !options?.isRainout) {
+          // 비등판일 타자/야수로 출전한 투타겸업 선수는 직전 등판의 고피로(>16)는 점진 회복하되 당일 야수 피로가 0으로 초기화되지 않도록 보존
+          if (p.fatigue > 16) {
+            p.fatigue = Math.max(16, p.fatigue - 8);
+          }
+        } else {
+          const restRecover = (isStarter ? 12 : 16) + (options?.isRainout ? 8 : 0);
+          p.fatigue = Math.max(0, p.fatigue - restRecover);
         }
-      } else {
-        const restRecover = (isStarter ? 12 : 16) + (options?.isRainout ? 8 : 0);
-        p.fatigue = Math.max(0, p.fatigue - restRecover);
       }
       p.recent3DayPitches = getRecent3DayPitchCount(p, date);
     }
@@ -1632,8 +1649,15 @@ export function applyOffDayPitcherRecoveryInPlace(
 ): void {
   if (offDaysCount <= 0) return;
   for (const p of Object.values(career.players)) {
-    if ((p.role !== '투수' && !isTwoWayAutoDual(p)) || p.rosterTier !== '1군') continue;
+    if (p.role !== '투수' && !isTwoWayAutoDual(p)) continue;
+    const isResidualFarm =
+      p.rosterTier === '2군' &&
+      ((p.consecutivePitchDays ?? 0) > 0 || (p.recent3DayPitches ?? 0) > 0);
+    if (p.rosterTier !== '1군' && !isResidualFarm) continue;
     p.consecutivePitchDays = 0;
+    if (isResidualFarm && offDaysCount >= 3) {
+      p.recent3DayPitches = 0;
+    }
     p.fatigue = Math.max(0, p.fatigue - offDaysCount * 14);
   }
 }
@@ -1751,11 +1775,18 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
     if (!isUser && rotPitchers.length >= 5) {
       const weakestSp = rotPitchers
         .filter((p) => {
-          const ps = p.stats as PitcherStats;
-          const era = (ps.outs ?? 0) >= 90 ? calcERA(ps.ER, ps.outs) : null;
+          const ps = getPlayerSeasonPitcherStats(p);
+          const era = ps && (ps.outs ?? 0) >= 90 ? calcERA(ps.ER, ps.outs) : null;
           return era !== null && era >= 6.0;
         })
-        .sort((a, b) => (calcERA((b.stats as PitcherStats).ER, (b.stats as PitcherStats).outs) ?? 0) - (calcERA((a.stats as PitcherStats).ER, (a.stats as PitcherStats).outs) ?? 0))[0];
+        .sort((a, b) => {
+          const psB = getPlayerSeasonPitcherStats(b);
+          const psA = getPlayerSeasonPitcherStats(a);
+          return (
+            (psB ? calcERA(psB.ER, psB.outs) ?? 0 : 0) -
+            (psA ? calcERA(psA.ER, psA.outs) ?? 0 : 0)
+          );
+        })[0];
 
       const activeFirstTeam = Object.values(career.players).filter(
         (p) => p.teamId === tid && p.rosterTier === '1군'

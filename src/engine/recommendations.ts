@@ -1,5 +1,9 @@
 import { getRookieDraftScheduleInfo } from './calendarEngine';
-import { evaluateFuturesCallupCandidate, getActiveKboRuleModifiers } from './franchiseSystems';
+import {
+  evaluateFuturesCallupCandidate,
+  getActiveKboRuleModifiers,
+  isPlayerOnNationalTeamDuty,
+} from './franchiseSystems';
 import { isMilitaryServing } from './militaryEngine';
 import { getFoggedRatingBounds } from './scoutingFogEngine';
 import { getTeamSponsorChoices } from '../data/financesData';
@@ -42,7 +46,9 @@ export function getClubGmRecommendations(career: CareerSave): GmRecommendationIt
       p.rosterTier === '2군' &&
       !p.injury &&
       !isMilitaryServing(p.militaryStatus) &&
-      !p.overseasTrainingLocation
+      !p.overseasTrainingLocation &&
+      !isPlayerOnNationalTeamDuty(p, career.gamesPlayed) &&
+      !(typeof p.lastDemotedRound === 'number' && career.gamesPlayed - p.lastDemotedRound < 10)
   );
 
   // 1) Sponsor check
@@ -248,7 +254,9 @@ export function getRecommendedRosterMoves(career: CareerSave): RosterMoveRecomme
         (p.rosterTier === '2군' || p.rosterTier === '대기') &&
         !p.injury &&
         !isMilitaryServing(p.militaryStatus) &&
-        !p.overseasTrainingLocation
+        !p.overseasTrainingLocation &&
+        !isPlayerOnNationalTeamDuty(p, career.gamesPlayed) &&
+        !(typeof p.lastDemotedRound === 'number' && career.gamesPlayed - p.lastDemotedRound < 10)
     )
     .map((p) => evaluateFuturesCallupCandidate(p))
     .sort((a, b) => Number(b.isHot) - Number(a.isHot) || b.score - a.score);

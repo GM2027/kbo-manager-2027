@@ -187,6 +187,32 @@ export function detachDepartedPlayerFromClubInPlace(
     p.nationalTeamDuty = null;
     changed = true;
   }
+  if (p.userTradeBlocked) {
+    p.userTradeBlocked = undefined;
+    changed = true;
+  }
+  if (p.franchiseLongTermSigned) {
+    p.franchiseLongTermSigned = false;
+    changed = true;
+  }
+  if (career.activeNationalTeamDuty?.playerIds?.includes(p.id)) {
+    career.activeNationalTeamDuty.playerIds = career.activeNationalTeamDuty.playerIds.filter(
+      (id) => id !== p.id
+    );
+    changed = true;
+  }
+  for (const rep of career.coachSwapReports ?? []) {
+    if (!rep.applied && (rep.slumpingPlayerId === p.id || rep.recommendedPlayerId === p.id)) {
+      rep.applied = true;
+      changed = true;
+    }
+  }
+  for (const rep of career.lastSeriesReport?.coachReports ?? []) {
+    if (!rep.applied && (rep.slumpingPlayerId === p.id || rep.recommendedPlayerId === p.id)) {
+      rep.applied = true;
+      changed = true;
+    }
+  }
 
   const teamIds = new Set<TeamId>(Object.keys(career.teams) as TeamId[]);
   if (originTeamId) teamIds.add(originTeamId);
@@ -246,6 +272,13 @@ export function detachDepartedPlayerFromClubInPlace(
   if (career.legendTradeBlockPlayerIds?.includes(p.id)) {
     career.legendTradeBlockPlayerIds = career.legendTradeBlockPlayerIds.filter((id) => id !== p.id);
     changed = true;
+  }
+
+  if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보' || p.rosterTier === 'FA') {
+    if (p.contract?.pendingExtension) {
+      p.contract.pendingExtension = undefined;
+      changed = true;
+    }
   }
 
   if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') {

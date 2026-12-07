@@ -1088,8 +1088,8 @@ export function getAllMarketFaPlayers(career: CareerSave): Player[] {
       }
       if (
         p.rosterTier !== 'FA' &&
-        p.contract.status === '확정' &&
-        (p.contract.endSeason ?? 0) >= faCycleSeason
+        ((p.contract.status === '확정' && (p.contract.endSeason ?? 0) >= faCycleSeason) ||
+          (p.contract.pendingExtension && p.contract.pendingExtension.endSeason >= faCycleSeason))
       ) {
         return false;
       }
@@ -1288,6 +1288,12 @@ function finalizeOverseasFaMlbSigningInPlace(
     startSeason: faCycleSeason,
     endSeason: faCycleSeason + offer.years - 1,
     isFAEligible: false,
+    pendingExtension: undefined,
+    incentiveTarget: undefined,
+    incentiveTotalBillion: undefined,
+    incentiveBonusBillion: undefined,
+    incentivePaid: false,
+    optionBonusPaidBillion: 0,
     note: `${faCycleSeason} 해외 FA MLB 진출 (${offer.mlbTeam} ${offer.years}년 $${offer.guaranteedUsdMillions}M)`,
   };
 

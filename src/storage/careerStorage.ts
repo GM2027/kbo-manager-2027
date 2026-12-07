@@ -825,6 +825,23 @@ function syncAutoBackupsToIdb(
         }
         if ((slotMutationEpoch.get(careerId) ?? 0) === guardEpoch) {
           memoryAutoBackupsCache.set(careerId, mergedSorted);
+          // 콜드 스타트 IDB 병합 직후 스냅샷 캐시도 함께 최신 N건으로 동기화 (기존 IDB 백업 숨김 방지)
+          void (async () => {
+            const decodedSnapshots: CareerSave[] = [];
+            for (const rec of mergedSorted) {
+              const decoded = await decodeStoredCareerPayloadAsync({
+                storageFormat: rec.storageFormat ?? 'compressed_v2',
+                payload: rec.payload,
+              });
+              if (decoded) decodedSnapshots.push(decoded);
+            }
+            if (
+              decodedSnapshots.length > 0 &&
+              (slotMutationEpoch.get(careerId) ?? 0) === guardEpoch
+            ) {
+              memoryAutoBackupSnapshotsCache.set(careerId, decodedSnapshots);
+            }
+          })();
         }
       };
     } catch {
@@ -1849,6 +1866,52 @@ export function listBackupsForCareer(careerId: string): CareerSave[] {
     })();
   }
   return results;
+}
+
+export async function listBackupsForCareerAsync(careerId: string): Promise<CareerSave[]> {
+  ensureLegacyCareersMigrated();
+  const inMemSnapshots = memoryAutoBackupSnapshotsCache.get(careerId);
+  const cached = memoryAutoBackupsCache.get(careerId);
+  if (
+    inMemSnapshots &&
+    inMemSnapshots.length > 0 &&
+    (!cached || inMemSnapshots.length >= Math.min(cached.length, MAX_AUTO_SAVE_BACKUPS))
+  ) {
+    return inMemSnapshots.slice(0, MAX_AUTO_SAVE_BACKUPS);
+  }
+  const records =
+    cached && cached.length > 0 ? cached : readLocalStorageBackupsAsRecords(careerId);
+  const decodedList: CareerSave[] = [];
+  for (const rec of records.slice(0, MAX_AUTO_SAVE_BACKUPS)) {
+    const decoded = await decodeStoredCareerPayloadAsync({
+      storageFormat: rec.storageFormat ?? 'compressed_v2',
+      payload: rec.payload,
+    });
+    if (decoded) decodedList.push(decoded);
+  }
+  if (decodedList.length > 0) {
+    memoryAutoBackupSnapshotsCache.set(careerId, decodedList);
+    return decodedList;
+  }
+  return inMemSnapshots ? inMemSnapshots.slice(0, MAX_AUTO_SAVE_BACKUPS) : [];
+}
+
+export async function restoreCareerFromBackupAsync(
+  careerId: string,
+  backupIndex: number
+): Promise<CareerSave | null> {
+  const list = await listBackupsForCareerAsync(careerId);
+  const chosen = list[backupIndex];
+  if (!chosen) return null;
+  const clonedRaw: CareerSave = {
+    ...structuredClone(chosen),
+    careerId,
+    updatedAt: new Date().toISOString(),
+  };
+  const { career: restored } = migrateAndValidateCareerSave(clonedRaw, { mutateInPlace: true });
+  ensureGlobalPlayerRegistryInPlace(restored);
+  ensureAmateurAndOverseasStateInPlace(restored);
+  return restored;
 }
 
 export function restoreCareerFromBackup(careerId: string, backupIndex: number): CareerSave | null {

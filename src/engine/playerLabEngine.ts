@@ -207,18 +207,28 @@ export function runPlayerLabProgram(
   } else if (programId === 'DRIVELINE_VELO') {
     const pit = ootp.pitching;
     if (!pit) throw new Error('투수 세부능력치 데이터가 없습니다.');
+    const prevAvg = pit.avgVelocityKmh;
+    const prevMax = pit.maxVelocityKmh;
     const avgGain = Number((1.5 + ageBonus * 0.4).toFixed(1));
     const maxGain = Number((1.8 + ageBonus * 0.4).toFixed(1));
-    pit.avgVelocityKmh = Number(Math.min(156.5, pit.avgVelocityKmh + avgGain).toFixed(1));
-    pit.maxVelocityKmh = Number(Math.min(161.5, pit.maxVelocityKmh + maxGain).toFixed(1));
+    pit.avgVelocityKmh = Number(
+      Math.max(prevAvg, Math.min(156.5, prevAvg + avgGain)).toFixed(1)
+    );
+    pit.maxVelocityKmh = Number(
+      Math.max(prevMax, Math.min(161.5, prevMax + maxGain)).toFixed(1)
+    );
+    const actualAvgGain = Number((pit.avgVelocityKmh - prevAvg).toFixed(1));
     const stuffGain = 3 + ageBonus;
     pit.stuff.cur = clampRating(pit.stuff.cur + stuffGain);
     pit.stuff.pot = clampRating(Math.max(pit.stuff.pot + 1, pit.stuff.cur));
-    const ctrlPenalty = pit.avgVelocityKmh >= 151 ? -1 : 0;
+    const ctrlPenalty = actualAvgGain > 0 && pit.avgVelocityKmh >= 151 ? -1 : 0;
     if (ctrlPenalty !== 0) {
       pit.control.cur = clampRating(pit.control.cur + ctrlPenalty);
     }
-    resultSummary = `평균 구속 +${avgGain}km/h (${pit.avgVelocityKmh}km/h) · 최고 ${pit.maxVelocityKmh}km/h · 구위 +${stuffGain}${ctrlPenalty ? ' · 제구 -1' : ''}`;
+    resultSummary =
+      actualAvgGain > 0
+        ? `평균 구속 +${actualAvgGain}km/h (${pit.avgVelocityKmh}km/h) · 최고 ${pit.maxVelocityKmh}km/h · 구위 +${stuffGain}${ctrlPenalty ? ' · 제구 -1' : ''}`
+        : `최고 구속 상한 도달 (${pit.avgVelocityKmh}/${pit.maxVelocityKmh}km/h 유지) · 구위 +${stuffGain}`;
   } else if (programId === 'COMMAND_CLINIC') {
     const pit = ootp.pitching;
     if (!pit) throw new Error('투수 세부능력치 데이터가 없습니다.');

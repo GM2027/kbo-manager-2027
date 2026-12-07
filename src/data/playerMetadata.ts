@@ -877,19 +877,30 @@ export function sanitizePlayerAgeAndServiceYearsInPlace(
       targetSy = Math.min(1, hardMaxServiceYears);
     }
 
-    if (targetSy !== p.serviceYears) {
+    const prevSy = p.serviceYears;
+    const wasClampedDown = targetSy < prevSy;
+    if (targetSy !== prevSy) {
       p.serviceYears = Math.max(0, targetSy);
     }
 
-    // 5) 1군 등록일수(145일 = 1시즌) 동기화 — 국가대표 포상일수 및 진행 중 시즌 일일 등록일수를 보존하면서 이상치만 보정
+    // 5) 1군 등록일수(145일 = 1시즌) 동기화 — 국가대표 포상일수 및 다시즌 누적 1군 등록일수를 보존하면서 이상치만 보정
     const bonusDays = Math.max(0, p.nationalTeamBonusDays ?? 0);
     const minRegDays = p.serviceYears * 145 + bonusDays;
-    const maxRegDays = (p.serviceYears + 1) * 145 + bonusDays;
     if (p.registrationDays === undefined) {
       p.registrationDays = minRegDays;
-    } else if (p.registrationDays > maxRegDays) {
-      p.registrationDays = maxRegDays;
-    } else if (p.registrationDays < minRegDays) {
+    } else if (wasClampedDown) {
+      // 연차가 상한(실존 기준·나이·입단연도)으로 하향 보정된 경우 유령 +145일 등록일수도 함께 정합화 (개막일 조기 FA/포스팅 차단)
+      if (p.registrationDays > minRegDays) {
+        p.registrationDays = minRegDays;
+      }
+    } else {
+      // 시즌 말미 2군 강등 등으로 연차 미가산 후 차기 시즌 누적된 정상 1군 등록일수는 물리 상한(hardMaxServiceYears) 내에서 보존
+      const physicalMaxRegDays = (hardMaxServiceYears + 1) * 145 + bonusDays;
+      if (p.registrationDays > physicalMaxRegDays) {
+        p.registrationDays = physicalMaxRegDays;
+      }
+    }
+    if (p.registrationDays < minRegDays) {
       p.registrationDays = minRegDays;
     }
   }

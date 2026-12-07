@@ -55,6 +55,7 @@ import {
   awardWaiverPlayerToTeamInPlace,
   ensureWaiverStateInPlace,
   KBO_WAIVER_FEE_BILLION,
+  pickLowestRankedClaimant,
   processWaiverLifecycleInPlace,
   signUnclaimedFreeAgentForUser,
   submitUserWaiverClaim,
@@ -1478,7 +1479,9 @@ export function generatePostSeriesCoachFeedbackAndReports(
   const slumpingLineup = tState.lineupOrder
     .map((id) => next.players[id])
     .filter((p): p is Player => {
-      if (!p || p.injury || isPlayerOnNationalTeamDuty(p, next.gamesPlayed)) return false;
+      if (!p || p.role !== '타자' || p.rosterTier !== '1군' || p.injury || isPlayerOnNationalTeamDuty(p, next.gamesPlayed)) {
+        return false;
+      }
       const perf = getFirstTeamBatterPerf(p);
       // 1군 호성적 중이거나 핵심 주전(OVR 82+)은 단순 폼 -2만으로 교체 추천 금지 (극심 부진/피로 시에만 휴식 검토)
       if (perf.isHotSeason || p.ability >= 82) {
@@ -1849,6 +1852,29 @@ export function applyCoachSwapRecommendation(
     );
   }
 
+  if (slump.rosterTier !== '1군') {
+    throw new Error(`${slump.name} 선수는 이미 1군 엔트리에서 제외된 상태입니다.`);
+  }
+  if (
+    isPlayerOnNationalTeamDuty(slump, next.gamesPlayed) ||
+    isPlayerOnNationalTeamDuty(rec, next.gamesPlayed)
+  ) {
+    throw new Error('국가대표 소집 중인 선수는 코치 교체 추천을 적용할 수 없습니다.');
+  }
+  if (
+    rec.rosterTier === '2군' &&
+    typeof rec.lastDemotedRound === 'number' &&
+    next.gamesPlayed - rec.lastDemotedRound < 10
+  ) {
+    const remainDays = 10 - (next.gamesPlayed - rec.lastDemotedRound);
+    throw new Error(
+      `${rec.name} 선수는 2군 말소 후 10일 재등록 제한 기간 중입니다 (잔여 ${remainDays}경기).`
+    );
+  }
+  if (slump.role !== rec.role) {
+    throw new Error('타자와 투수 간 교차 역할 교체는 적용할 수 없습니다.');
+  }
+
   const t = next.teams[next.playerTeamId];
 
   if (slump.role === '타자' && rec.role === '타자') {
@@ -1862,14 +1888,19 @@ export function applyCoachSwapRecommendation(
       rec.gameDayActive = true;
       t.benchOrder = t.benchOrder.filter((id) => id !== slump.id && id !== rec.id);
       if (idx >= 0) {
-        t.lineupOrder[idx] = rec.id;
-        t.lineupPositions[rec.id] = vacatedSlotPos;
-        delete t.lineupPositions[slump.id];
+        if (t.lineupOrder.includes(rec.id)) {
+          t.lineupOrder = t.lineupOrder.filter((id) => id !== slump.id);
+          delete t.lineupPositions[slump.id];
+        } else {
+          t.lineupOrder[idx] = rec.id;
+          t.lineupPositions[rec.id] = vacatedSlotPos;
+          delete t.lineupPositions[slump.id];
+        }
       } else {
         t.benchOrder.push(rec.id);
       }
     } else {
-      if (idx >= 0) {
+      if (idx >= 0 && !t.lineupOrder.includes(rec.id)) {
         t.lineupOrder[idx] = rec.id;
         t.lineupPositions[rec.id] = vacatedSlotPos;
         delete t.lineupPositions[slump.id];
@@ -1884,11 +1915,18 @@ export function applyCoachSwapRecommendation(
     t.bullpenOrder = t.bullpenOrder.filter((id) => id !== rec.id);
     const rotIdx = t.rotationOrder.indexOf(slump.id);
     const bpIdx = t.bullpenOrder.indexOf(slump.id);
+    const wasInLineup = t.lineupOrder.includes(slump.id);
     slump.rosterTier = '2군';
     slump.gameDayActive = false;
     slump.lastDemotedRound = next.gamesPlayed;
     rec.rosterTier = '1군';
     rec.gameDayActive = true;
+    // 투타겸업 투수 강등 시 타순·벤치에서도 정리
+    if (wasInLineup) {
+      t.lineupOrder = t.lineupOrder.filter((id) => id !== slump.id);
+      delete t.lineupPositions[slump.id];
+    }
+    t.benchOrder = t.benchOrder.filter((id) => id !== slump.id);
     if (rotIdx >= 0) {
       t.rotationOrder[rotIdx] = rec.id;
       rec.pitchRole = '선발';
@@ -1896,6 +1934,9 @@ export function applyCoachSwapRecommendation(
       t.bullpenOrder[bpIdx] = rec.id;
     } else {
       t.bullpenOrder.push(rec.id);
+    }
+    if (wasInLineup) {
+      reconcileTeamLineupPositionsInPlace(next, next.playerTeamId);
     }
   }
 
@@ -2987,8 +3028,36 @@ export function processSangmuDischarges(
       p.militaryReturnSeason = undefined;
       p.militaryReturnRound = undefined;
       p.rosterTier = '2군';
-      // 전역 복귀 시 만료·0년 상태 계약 복구 (군 복무 중 동결/만료된 시즌 중 전역자 정상 등록 보장)
-      if (!p.contract || p.contract.status === '만료' || (p.contract.yearsRemaining ?? 0) <= 0) {
+      // 전역 복귀 시 발효 도래한 예약 비FA 다년계약 우선 활성화, 미보유 만료 선수는 단년 복구
+      const dpExt = p.contract?.pendingExtension;
+      if (dpExt && dpExt.startSeason <= next.season) {
+        const extEnd = Math.max(dpExt.endSeason, dpExt.startSeason + Math.max(1, dpExt.years) - 1);
+        p.contract = {
+          ...p.contract,
+          status: '확정',
+          currency: 'KRW',
+          years: dpExt.years,
+          yearsRemaining: Math.max(1, extEnd - next.season + 1),
+          annualSalary: dpExt.annualSalary,
+          signingBonus: dpExt.signingBonus ?? 0,
+          totalValue: dpExt.totalValue,
+          startSeason: dpExt.startSeason,
+          endSeason: extEnd,
+          isFAEligible: false,
+          faGrade: null,
+          optionType: '없음',
+          optionYearSalary: undefined,
+          incentiveTarget: dpExt.incentiveTarget,
+          incentiveTotalBillion: dpExt.incentiveTotalBillion,
+          incentiveBonusBillion: dpExt.incentiveBonusBillion,
+          incentivePaid: false,
+          optionBonusPaidBillion: 0,
+          note: dpExt.note,
+          pendingExtension: undefined,
+        };
+        p.salaryNegotiationStatus = '협상완료';
+        p.demandedSalaryBillion = undefined;
+      } else if (!p.contract || p.contract.status === '만료' || (p.contract.yearsRemaining ?? 0) <= 0) {
         const minSal = next.season >= 2027 ? 0.33 : 0.3;
         const restoredSal = Number(Math.max(minSal, p.contract?.annualSalary || minSal).toFixed(2));
         p.contract = {
@@ -3308,6 +3377,7 @@ function selectPositionalNationalTeamSquad(
   const picked: NationalTeamPickedSlot[] = [];
   const pickedIds = new Set<string>();
   const teamCounts = new Map<TeamId, number>();
+  const teamCatcherCounts = new Map<TeamId, number>();
   let wildcardsUsed = 0;
 
   const isStarterPitcher = (p: Player): boolean =>
@@ -3331,6 +3401,9 @@ function selectPositionalNationalTeamSquad(
     if (isWc) wildcardsUsed += 1;
     pickedIds.add(p.id);
     teamCounts.set(p.teamId, (teamCounts.get(p.teamId) ?? 0) + 1);
+    if (rosterGroup === '포수') {
+      teamCatcherCounts.set(p.teamId, (teamCatcherCounts.get(p.teamId) ?? 0) + 1);
+    }
     picked.push({ player: p, rosterGroup, isWildcard: isWc });
   };
 
@@ -3346,15 +3419,17 @@ function selectPositionalNationalTeamSquad(
       const tiers: Array<{
         pool: Player[];
         pred: (p: Player) => boolean;
-        enforceClubCap: boolean;
+        clubCapLimit: number | null; // null = 무제한
+        maxCatchersPerClub: number | null;
         enforceWildcardRule: boolean;
         onlyUnfulfilledFirst: boolean;
       }> = [
-        // 1차: 정포지션 + 구단 상한 준수 + 병역 우선 규칙 준수
+        // 1차: 정포지션 + 구단 상한 준수 + 구단당 포수 1명 상한 + 병역 우선 규칙 준수
         {
           pool: primaryPool,
           pred: exactPred,
-          enforceClubCap: true,
+          clubCapLimit: quota.maxPerClub,
+          maxCatchersPerClub: 1,
           enforceWildcardRule: true,
           onlyUnfulfilledFirst: options.prioritizeUnfulfilledMilitary,
         },
@@ -3362,7 +3437,8 @@ function selectPositionalNationalTeamSquad(
         {
           pool: primaryPool,
           pred: exactPred,
-          enforceClubCap: true,
+          clubCapLimit: quota.maxPerClub,
+          maxCatchersPerClub: 1,
           enforceWildcardRule: true,
           onlyUnfulfilledFirst: false,
         },
@@ -3370,51 +3446,59 @@ function selectPositionalNationalTeamSquad(
         {
           pool: primaryPool,
           pred: secondaryPred,
-          enforceClubCap: true,
+          clubCapLimit: quota.maxPerClub,
+          maxCatchersPerClub: 1,
           enforceWildcardRule: true,
           onlyUnfulfilledFirst: options.prioritizeUnfulfilledMilitary,
         },
         {
           pool: primaryPool,
           pred: secondaryPred,
-          enforceClubCap: true,
+          clubCapLimit: quota.maxPerClub,
+          maxCatchersPerClub: 1,
           enforceWildcardRule: true,
           onlyUnfulfilledFirst: false,
         },
-        // 4차: 구단 상한 완화(+2까지) 후 정포지션/보조포지션 재탐색
+        // 4차: 구단 상한 완화(+2까지) 후 정포지션/보조포지션 재탐색 (와일드카드 규칙 유지)
         {
           pool: primaryPool,
           pred: exactPred,
-          enforceClubCap: false,
+          clubCapLimit: quota.maxPerClub + 2,
+          maxCatchersPerClub: 1,
           enforceWildcardRule: true,
           onlyUnfulfilledFirst: options.prioritizeUnfulfilledMilitary,
         },
         {
           pool: primaryPool,
           pred: secondaryPred,
-          enforceClubCap: false,
+          clubCapLimit: quota.maxPerClub + 2,
+          maxCatchersPerClub: 1,
           enforceWildcardRule: true,
           onlyUnfulfilledFirst: false,
         },
-        // 5차: 동일 역할군(타자/투수) 광역 폴백 + 전체 풀 폴백
+        // 5차: 연령 제한이 유지된 광역 폴백(와일드카드 규칙 우선 유지)
         {
           pool: fallbackPool,
           pred: exactPred,
-          enforceClubCap: false,
+          clubCapLimit: quota.maxPerClub + 2,
+          maxCatchersPerClub: 1,
           enforceWildcardRule: true,
           onlyUnfulfilledFirst: options.prioritizeUnfulfilledMilitary,
         },
         {
           pool: fallbackPool,
           pred: secondaryPred,
-          enforceClubCap: false,
-          enforceWildcardRule: false,
+          clubCapLimit: quota.maxPerClub + 2,
+          maxCatchersPerClub: 1,
+          enforceWildcardRule: true,
           onlyUnfulfilledFirst: false,
         },
+        // 6차: 최후 보루 (정원 미달 방지용 완화)
         {
           pool: fallbackPool,
           pred: broadPred,
-          enforceClubCap: false,
+          clubCapLimit: null,
+          maxCatchersPerClub: null,
           enforceWildcardRule: false,
           onlyUnfulfilledFirst: false,
         },
@@ -3425,7 +3509,14 @@ function selectPositionalNationalTeamSquad(
           .filter((p) => {
             if (pickedIds.has(p.id)) return false;
             if (!tier.pred(p)) return false;
-            if (tier.enforceClubCap && (teamCounts.get(p.teamId) ?? 0) >= quota.maxPerClub) {
+            if (tier.clubCapLimit !== null && (teamCounts.get(p.teamId) ?? 0) >= tier.clubCapLimit) {
+              return false;
+            }
+            if (
+              rosterGroup === '포수' &&
+              tier.maxCatchersPerClub !== null &&
+              (teamCatcherCounts.get(p.teamId) ?? 0) >= tier.maxCatchersPerClub
+            ) {
               return false;
             }
             if (tier.onlyUnfulfilledFirst && !isPriorityMilitaryExemptionCandidate(p)) {
@@ -3582,7 +3673,7 @@ function executeNationalTeamTournament(
       : [];
 
   const candidatePool = [...baseDomestic1st, ...extraFuturesCandidates];
-  const broadDomesticPool = Object.values(next.players).filter(
+  const allEligibleDomestic = Object.values(next.players).filter(
     (p) =>
       p.category === '국내' &&
       (p.rosterTier === '1군' || p.rosterTier === '2군') &&
@@ -3590,6 +3681,18 @@ function executeNationalTeamTournament(
       !p.overseasTrainingLocation &&
       !isMilitaryServing(p.militaryStatus)
   );
+  // U-25 연령 제한 대회(아시안게임·APBC)는 폴백 풀에서도 연령 제한(또는 와일드카드 1군 최정예) 준수
+  const ageCompliantFallbackPool = spec.ageLimit
+    ? allEligibleDomestic.filter(
+        (p) =>
+          p.age <= spec.ageLimit! ||
+          (isAsianGames && p.rosterTier === '1군' && p.ability >= 80)
+      )
+    : allEligibleDomestic;
+  const broadDomesticPool =
+    ageCompliantFallbackPool.length >= rosterQuota.total
+      ? ageCompliantFallbackPool
+      : allEligibleDomestic;
   const primaryPool = candidatePool.length >= rosterQuota.total ? candidatePool : broadDomesticPool;
 
   const selectionOptions = isAsianGames
@@ -3861,9 +3964,19 @@ export function reconcileNationalTeamMilitaryExemptionsInPlace(career: CareerSav
     for (const sel of ev.selectedPlayers ?? []) {
       const ref = career.players[sel.playerId];
       if (!ref || ref.category !== '국내' || isMilitaryResolved(ref.militaryStatus)) continue;
+      const wasServing = isMilitaryServing(ref.militaryStatus);
       ref.militaryStatus = '예술·체육요원';
       ref.militaryChangedInGame = true;
       ref.militaryNote = `${ev.tournamentName} ${ev.resultTitle} (예술·체육요원)`;
+      if (wasServing) {
+        if (ref.rosterTier === '대기') ref.rosterTier = '2군';
+        ref.militaryEnlistDate = undefined;
+        ref.militaryDischargeDate = undefined;
+        ref.militaryEnlistedSeason = undefined;
+        ref.militaryEnlistedRound = undefined;
+        ref.militaryReturnSeason = undefined;
+        ref.militaryReturnRound = undefined;
+      }
       updated += 1;
     }
   }
@@ -3874,9 +3987,19 @@ export function reconcileNationalTeamMilitaryExemptionsInPlace(career: CareerSav
       doesNationalTeamResultGrantMilitaryExemption(entry.tournamentName, entry.resultTitle)
     );
     if (hit) {
+      const wasServing = isMilitaryServing(p.militaryStatus);
       p.militaryStatus = '예술·체육요원';
       p.militaryChangedInGame = true;
       p.militaryNote = `${hit.tournamentName} ${hit.resultTitle} (예술·체육요원)`;
+      if (wasServing) {
+        if (p.rosterTier === '대기') p.rosterTier = '2군';
+        p.militaryEnlistDate = undefined;
+        p.militaryDischargeDate = undefined;
+        p.militaryEnlistedSeason = undefined;
+        p.militaryEnlistedRound = undefined;
+        p.militaryReturnSeason = undefined;
+        p.militaryReturnRound = undefined;
+      }
       updated += 1;
     }
   }
@@ -3979,12 +4102,17 @@ export function claimWaiverPlayer(
   if (!liveTarget.claimTeamIds.includes(next.playerTeamId)) {
     liveTarget.claimTeamIds.push(next.playerTeamId);
   }
+  const claimants = liveTarget.claimTeamIds.filter((tid) => tid !== liveTarget.fromTeamId);
+  const winnerTeamId =
+    claimants.length > 1
+      ? pickLowestRankedClaimant(next, claimants) ?? next.playerTeamId
+      : next.playerTeamId;
   awardWaiverPlayerToTeamInPlace(
     next,
     liveTarget,
-    next.playerTeamId,
+    winnerTeamId,
     dateIso,
-    getTeamRetiredNumbers(next, next.playerTeamId)
+    getTeamRetiredNumbers(next, winnerTeamId)
   );
 
   next.version = bumpVersion(next.version);
@@ -7201,6 +7329,12 @@ export function processOffseasonOtherClubMlbPostings(
       startSeason: contractStartSeason,
       endSeason: contractStartSeason + Math.max(1, years) - 1,
       isFAEligible: false,
+      pendingExtension: undefined,
+      incentiveTarget: undefined,
+      incentiveTotalBillion: undefined,
+      incentiveBonusBillion: undefined,
+      incentivePaid: false,
+      optionBonusPaidBillion: 0,
       note: `${seasonKey} MLB 포스팅 진출 (${mlbTeam} ${years}년 $${usdM}M)`,
     };
     detachDepartedPlayerFromClubInPlace(next, target, fromTeamId);
@@ -7293,6 +7427,7 @@ export function releaseReturnedNationalTeamPlayers(
 ): string[] {
   const returnedNames: string[] = [];
   const returnedMyNames: string[] = [];
+  const returnedTeams = new Set<TeamId>();
   let tournamentTitle = next.activeNationalTeamDuty?.tournamentName ?? '국가대표 대회';
 
   for (const p of Object.values(next.players)) {
@@ -7300,9 +7435,36 @@ export function releaseReturnedNationalTeamPlayers(
       tournamentTitle = p.nationalTeamDuty.tournamentName;
       p.nationalTeamDuty = null;
       returnedNames.push(p.name);
+      returnedTeams.add(p.teamId);
       if (p.teamId === next.playerTeamId) {
         returnedMyNames.push(p.name);
+      } else if (p.rosterTier === '1군' && !p.injury) {
+        // AI 구단 복귀 주축 선수의 로테이션/벤치 슬롯 복구
+        const ts = next.teams[p.teamId];
+        if (ts) {
+          if (p.role === '투수') {
+            if (
+              (p.position === 'SP' || p.pitchRole === '선발') &&
+              !ts.rotationOrder.includes(p.id) &&
+              ts.rotationOrder.length < 5
+            ) {
+              ts.bullpenOrder = ts.bullpenOrder.filter((id) => id !== p.id);
+              ts.rotationOrder.push(p.id);
+            } else if (!ts.rotationOrder.includes(p.id) && !ts.bullpenOrder.includes(p.id)) {
+              ts.bullpenOrder.push(p.id);
+            }
+          } else if (!ts.lineupOrder.includes(p.id) && !ts.benchOrder.includes(p.id)) {
+            ts.benchOrder.push(p.id);
+          }
+        }
       }
+    }
+  }
+
+  for (const tid of returnedTeams) {
+    syncActingCaptainInPlace(next, tid, true);
+    if (tid !== next.playerTeamId) {
+      reconcileTeamLineupPositionsInPlace(next, tid);
     }
   }
 

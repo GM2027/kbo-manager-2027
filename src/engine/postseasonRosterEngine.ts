@@ -125,6 +125,9 @@ export function buildRecommendedPostseason30(
 
   // 2) Pick 10 relievers (closer + high-leverage bullpen + 5th starter long relief)
   const targetPitchers = Math.min(14, pitchers.length);
+  const pureStarterCount = starterRotationIds.filter(
+    (id) => career.players[id]?.role === '투수'
+  ).length;
   const relieverPool = pitchers
     .filter((p) => !starterSet.has(p.id))
     .sort((a, b) => {
@@ -134,7 +137,7 @@ export function buildRecommendedPostseason30(
     });
   const chosenPitcherIds = [
     ...starterRotationIds,
-    ...relieverPool.slice(0, Math.max(0, targetPitchers - starterRotationIds.length)).map((p) => p.id),
+    ...relieverPool.slice(0, Math.max(0, targetPitchers - pureStarterCount)).map((p) => p.id),
   ];
 
   const chosenPitcherSet = new Set(chosenPitcherIds);
@@ -216,6 +219,9 @@ export function summarizePostseasonRoster(
       else relievers += 1;
     } else {
       batters += 1;
+      if (starterSet.has(id) && isPostseasonStarterCandidate(p)) {
+        starters += 1;
+      }
       if (p.position === 'C') catchers += 1;
       else if (p.position === 'LF' || p.position === 'CF' || p.position === 'RF') outfielders += 1;
       else infielders += 1;

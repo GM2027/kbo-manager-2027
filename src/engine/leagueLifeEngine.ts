@@ -1402,9 +1402,17 @@ export function executeMarkedOffseasonReleases(
     p.releaseNote = '시즌 종료 정리 예정 명단 일괄 방출 (자유계약)';
     p.contract.status = '만료';
     p.contract.annualSalary = 0;
+    p.contract.signingBonus = 0;
     p.contract.totalValue = 0;
     p.contract.yearsRemaining = 0;
+    p.contract.endSeason = undefined;
     p.contract.isFAEligible = false;
+    p.contract.pendingExtension = undefined;
+    p.contract.incentiveTarget = undefined;
+    p.contract.incentiveTotalBillion = undefined;
+    p.contract.incentiveBonusBillion = undefined;
+    p.contract.incentivePaid = false;
+    p.contract.optionBonusPaidBillion = 0;
     detachDepartedPlayerFromClubInPlace(next, p, next.playerTeamId);
     recordPlayerReleaseHistoryInPlace(p, next.playerTeamId, next.season, today, '시즌 종료 정리 예정 명단 일괄 방출');
     resetPlayerDissatisfactionOnTransferInPlace(next, p, '방출');
@@ -2991,6 +2999,7 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
       continue;
     if (
       p.category === '국내' &&
+      !(p.contract.pendingExtension && p.contract.pendingExtension.endSeason >= targetSeasonForAi) &&
       (p.contract.status === '만료' ||
         p.contract.yearsRemaining <= 0 ||
         (!isRolledOverOff && p.contract.yearsRemaining <= 1))
@@ -3161,10 +3170,14 @@ export function completeAndAdvanceOffseason8Step(
             ? p.signedAsFaSeason + contractYears - 1
             : 0
         );
+        const hasCoveringPendingExt = Boolean(
+          p.contract.pendingExtension && p.contract.pendingExtension.endSeason >= openingYear
+        );
         const alreadyGuaranteedForSeason =
-          p.contract.status === '확정' &&
-          (effectiveEndSeason >= openingYear ||
-            (isRolledOver ? p.contract.yearsRemaining >= 1 : p.contract.yearsRemaining > 1));
+          hasCoveringPendingExt ||
+          (p.contract.status === '확정' &&
+            (effectiveEndSeason >= openingYear ||
+              (isRolledOver ? p.contract.yearsRemaining >= 1 : p.contract.yearsRemaining > 1)));
         if (alreadyGuaranteedForSeason) {
           p.salaryNegotiationStatus = '협상완료';
         } else {

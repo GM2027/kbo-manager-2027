@@ -23,6 +23,8 @@ import {
 } from './deepFranchise';
 import { isMilitaryResolved, isMilitaryServing } from './militaryEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
+import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
+import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { SeededRng } from './rng';
 import { emptyBatterStats, emptyPitcherStats } from './stats';
 import { createVirtualFuturesDepthPlayer } from './virtualPlayerGenerator';
@@ -486,13 +488,17 @@ export function evaluateUlsanTransferEligibility(
     );
     const regCount = activeForeigns.filter((p) => p.category === '외국인').length;
     const asiaCount = activeForeigns.filter((p) => p.category === '아시아쿼터').length;
+    const asiaQuotaLimit = Math.max(
+      1,
+      ...(career.activeKboRules ?? []).map((r) => r.asiaQuotaLimit ?? 1)
+    );
     if (isAsiaNat) {
-      if (asiaCount >= 1 && regCount >= 3) {
+      if (asiaCount >= asiaQuotaLimit && regCount >= 3) {
         return {
           eligible: false,
           requiresDraft: false,
           maxTransferFeeBillion: maxFeeBillion,
-          reason: `${KBO_TEAMS[acquiringTeamId].shortName}의 아시아쿼터(1명) 및 외국인(3명) 슬롯이 모두 가득 찼습니다.`,
+          reason: `${KBO_TEAMS[acquiringTeamId].shortName}의 아시아쿼터(${asiaQuotaLimit}명) 및 외국인(3명) 슬롯이 모두 가득 찼습니다.`,
         };
       }
     } else if (regCount >= 3) {
@@ -550,9 +556,13 @@ function buildKboPlayerFromUlsan(
       p.rosterTier !== 'FA' &&
       p.rosterTier !== '제외후보'
   ).length;
+  const asiaQuotaLimit = Math.max(
+    1,
+    ...(career.activeKboRules ?? []).map((r) => r.asiaQuotaLimit ?? 1)
+  );
   const category: Player['category'] = !up.isForeign
     ? '국내'
-    : isAsiaNat && existingAsia < 1
+    : isAsiaNat && existingAsia < asiaQuotaLimit
     ? '아시아쿼터'
     : '외국인';
 
@@ -822,6 +832,24 @@ export function simulateUlsanWhalesFuturesStats(
         const created = buildKboPlayerFromUlsan(next, picked, rivalTeam, fee, '시즌이적');
         next.players[created.id] = created;
         reassignNonConflictingUniformNumber(next, created, rivalTeam);
+        adjustAiClubFinancesInPlace(next, rivalTeam, -fee);
+        recordLeagueAcquisitionInPlace(
+          next,
+          {
+            dedupeKey: `ulsan-rival-${next.season}-${picked.id}-${rivalTeam}`,
+            season: next.season,
+            date: dateStr,
+            category: created.category === '국내' ? '방출선수 영입' : '외국인·아시아쿼터',
+            playerId: created.id,
+            playerName: created.name,
+            position: created.position,
+            previousTeamLabel: '울산 웨일즈',
+            acquiringTeamId: rivalTeam,
+            contractAmountLabel: `이적료 ${fee.toFixed(2)}억`,
+            note: `울산 웨일즈 시즌 중 양도 영입`,
+          },
+          { pushNewsAlert: false }
+        );
         picked.transferredToTeamId = rivalTeam;
         picked.transferredSeason = next.season;
         picked.transferredDate = dateStr;

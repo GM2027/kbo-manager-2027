@@ -1944,6 +1944,12 @@ function completeNewStadiumOpeningInPlace(
     isNewBuild: true,
   };
 
+  const movingTeamOps = sys.teamOps[teamId];
+  if (movingTeamOps && typeof movingTeamOps.ticketPricingFanShift === 'number') {
+    newStadium.ticketPricingFanShift = movingTeamOps.ticketPricingFanShift;
+    recomputeStadiumCompositeScoresInPlace(newStadium);
+  }
+
   // 기존 구장 역사 보존 + 이전 이력 기록 (절대 삭제 금지)
   if (oldStadium) {
     oldStadium.homeTeams = oldStadium.homeTeams.filter((t) => t !== teamId);

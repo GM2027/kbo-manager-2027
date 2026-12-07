@@ -212,6 +212,8 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
     const livePreview = useMemo(() => {
       const estSigningBonus = exactOffer.signingBonusBillion;
       const estAnnual = exactOffer.annualSalaryBillion;
+      const estOptionTotal = exactOffer.optionTotalBillion;
+      const estOptionAnnual = Number((estOptionTotal / Math.max(1, effectiveYears)).toFixed(2));
       if (mode === 'own') {
         return previewContractSalaryCapImpact(career, {
           title: `${p.name} 원소속 FA 재계약 승인 (${effectiveYears}년 총액 ${exactOffer.totalBillion.toFixed(1)}억 원)`,
@@ -224,6 +226,8 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
               years: effectiveYears,
               annualSalaryBillion: estAnnual,
               signingBonusBillion: estSigningBonus,
+              incentiveTotalBillion: estOptionTotal,
+              optionBonusExpectedBillion: estOptionAnnual,
               cashRequiredNowBillion: estSigningBonus,
             },
           ],
@@ -243,6 +247,8 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
             years: effectiveYears,
             annualSalaryBillion: estAnnual,
             signingBonusBillion: estSigningBonus,
+            incentiveTotalBillion: estOptionTotal,
+            optionBonusExpectedBillion: estOptionAnnual,
             cashRequiredNowBillion: estSigningBonus,
             extraCompensationBillion: upfrontComp,
             isNewIncomingPlayer: true,
@@ -741,6 +747,10 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     () =>
       myDomestic.filter((p) => {
         const effEnd = getEffEndSeason(p);
+        const hasCoveringPendingExt = Boolean(
+          p.contract.pendingExtension && p.contract.pendingExtension.endSeason >= targetSeasonForDomestic
+        );
+        if (hasCoveringPendingExt) return false;
         if (isWinterOffseason) {
           return !(p.contract.status === '확정' && effEnd >= targetSeasonForDomestic);
         }
@@ -1586,6 +1596,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                   years: exactBreakdown.years,
                                   annualSalaryBillion: exactBreakdown.annualSalaryBillion,
                                   signingBonusBillion: exactBreakdown.signingBonusBillion,
+                                  incentiveTotalBillion: exactBreakdown.optionTotalBillion,
                                   optionBonusExpectedBillion: Number(
                                     (exactBreakdown.optionTotalBillion / Math.max(1, exactBreakdown.years)).toFixed(2)
                                   ),

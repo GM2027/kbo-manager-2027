@@ -189,7 +189,7 @@ export function getPlayerDissatisfactionProfile(
 } {
   const fStar = evaluateFranchiseStar(career, p);
   const isFranchiseStar =
-    fStar.tier === '레전드' || fStar.tier === '핵심 프랜차이즈' || fStar.score >= 55;
+    fStar.tier === '레전드' || fStar.tier === '핵심 프랜차이즈';
   const teamState = p.teamId ? career.teams[p.teamId] : undefined;
   const inStarterSlot = Boolean(
     teamState &&

@@ -145,7 +145,7 @@ export function isDuplicatePlayerIdentity(
       if (
         p.name === candidate.name &&
         p.birthYear === candidate.birthYear &&
-        p.rookieInfo?.school === candidate.school
+        (p.rookieInfo?.school ?? p.school) === candidate.school
       ) {
         return true;
       }

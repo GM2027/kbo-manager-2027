@@ -148,7 +148,7 @@ export function evaluateFranchiseStar(
         awardBonus +
         Math.min(8, teamChampCount * 3) +
         (isCaptain ? 4 : 0) +
-        (player.franchiseLongTermSigned ? 5 : 0) +
+        (player.franchiseLongTermSigned && ((player.contract?.years ?? 0) >= 2 || Boolean(player.contract?.pendingExtension)) ? 5 : 0) +
         domesticHomegrownBonus +
         realIconBonus
     )
@@ -173,23 +173,25 @@ export function evaluateFranchiseStar(
 
   let tier: FranchiseStarTier = '일반';
   if (player.category === '국내') {
-    // 진짜 구단 상징 스타만 지정되도록 최소 기량·재직·통산 공헌 기준 엄격화 (2군/저기량 장기근속 백업의 프랜차이즈 오지정 차단)
+    // 진짜 구단 상징 스타만 지정되도록 최소 기량·재직·통산 공헌 기준 엄격화 (2군/저기량 장기근속 백업의 프랜차이즈 오지정 차단, 은퇴 레전드 지위는 통산 공헌으로 보존)
+    const isRetiredPlayer = player.rosterTier === '은퇴';
     if (
       score >= 95 ||
-      (score >= 82 && effectiveTenure >= 9 && (player.ability >= 74 || careerPoints >= 20)) ||
-      (score >= 88 && effectiveTenure >= 7 && isOneClub && player.ability >= 78)
+      (score >= 82 && effectiveTenure >= 9 && (player.ability >= 74 || (isRetiredPlayer && careerPoints >= 20))) ||
+      (score >= 88 && effectiveTenure >= 7 && isOneClub && (player.ability >= 78 || (isRetiredPlayer && careerPoints >= 20)))
     ) {
       tier = '레전드';
     } else if (
-      (score >= 68 && effectiveTenure >= 6 && player.ability >= 76) ||
-      (score >= 74 && effectiveTenure >= 5 && player.ability >= 79)
+      (iconRule && iconRule.teamId === player.teamId && score >= 90) ||
+      (score >= 68 && effectiveTenure >= 6 && (player.ability >= 76 || (isRetiredPlayer && careerPoints >= 18))) ||
+      (score >= 74 && effectiveTenure >= 5 && (player.ability >= 79 || (isRetiredPlayer && careerPoints >= 18)))
     ) {
       tier = '핵심 프랜차이즈';
     } else if (
       score >= 54 &&
       effectiveTenure >= 5 &&
-      player.ability >= 73 &&
-      player.rosterTier === '1군'
+      (player.ability >= 73 || (isRetiredPlayer && careerPoints >= 15)) &&
+      (player.rosterTier === '1군' || isRetiredPlayer)
     ) {
       tier = '준프랜차이즈';
     }
@@ -594,6 +596,7 @@ export function isEligibleForFranchiseSpecialResign(
       : career.season;
   if (
     player.franchiseLongTermSigned &&
+    (player.contract?.years ?? 1) >= 2 &&
     player.contract?.status === '확정' &&
     (player.contract?.startSeason ?? 0) >= nextTargetSeason &&
     (player.contract?.endSeason ?? 0) >= nextTargetSeason
@@ -643,6 +646,7 @@ export function proposeFranchiseLongTermContract(
       : career.season;
   if (
     target.franchiseLongTermSigned &&
+    (target.contract?.years ?? 1) >= 2 &&
     target.contract?.status === '확정' &&
     (target.contract?.startSeason ?? 0) >= nextTargetSeason &&
     (target.contract?.endSeason ?? 0) >= nextTargetSeason
@@ -1633,6 +1637,10 @@ export function applyFranchiseStarTransferConsequencesInPlace(
   via: '트레이드' | 'FA'
 ): { wasFranchiseStar: boolean; wasRivalTransfer: boolean; tier: FranchiseStarTier } {
   const assess = evaluateFranchiseStar(career, { ...player, teamId: fromTeamId });
+  // 구단 이적 시 원소속 프랜차이즈 장기계약 플래그는 초기화 (신규 구단 +5 영구 잔류 방지)
+  if (fromTeamId !== toTeamId && player.franchiseLongTermSigned) {
+    player.franchiseLongTermSigned = false;
+  }
   if (assess.tier === '일반') {
     return { wasFranchiseStar: false, wasRivalTransfer: false, tier: '일반' };
   }
@@ -1855,11 +1863,23 @@ export function evaluatePlayerTradeValuationDetailed(
   else if (player.age <= 36) ageAdjustment = player.ability >= 82 ? -15 : player.ability >= 76 ? -18 : -22;
   else ageAdjustment = player.ability >= 80 ? -20 : -28;
 
-  // (3) 연봉·잔여 총액 부담에 따른 가치 하락 (외국인·아시아쿼터 USD 연봉은 원화 억 단위로 정확 환산)
-  const yrsRem = Math.max(1, player.contract.yearsRemaining || 1);
+  // (3) 연봉·잔여 총액 부담에 따른 가치 하락 (외국인 USD 환산 + 예약 비FA 다년계약 연봉/기간 합산 반영)
+  const pendExt = player.contract.pendingExtension;
+  const curYrsRem = Math.max(0, player.contract.yearsRemaining || 0);
+  const extYrs = pendExt ? Math.max(1, pendExt.years || 1) : 0;
+  const yrsRem = Math.max(1, curYrsRem + extYrs);
   const rawAnnSal = player.contract.annualSalary || 0;
   const isUsdContract = player.contract.currency === 'USD';
-  const annSal = isUsdContract ? Number(((rawAnnSal * 1350) / 100_000_000).toFixed(2)) : rawAnnSal;
+  const curAnnSal = isUsdContract ? Number(((rawAnnSal * 1350) / 100_000_000).toFixed(2)) : rawAnnSal;
+  const annSal =
+    pendExt && extYrs > 0
+      ? Number(
+          (
+            (curAnnSal * Math.max(curYrsRem, 1) + pendExt.annualSalary * extYrs) /
+            (Math.max(curYrsRem, 1) + extYrs)
+          ).toFixed(2)
+        )
+      : curAnnSal;
   const fairAnnualForAbility =
     player.ability >= 70 ? Math.pow(player.ability - 68, 1.38) * 0.34 : 0.6;
   const excessAnnual = Math.max(0, annSal - fairAnnualForAbility);
@@ -1870,12 +1890,12 @@ export function evaluatePlayerTradeValuationDetailed(
     salaryAdjustment = 6; // 저연봉 1군 검증 코어 가성비
   }
 
-  // (4) 잔여 계약 기간 / 통제권 보정
+  // (4) 잔여 계약 기간 / 통제권 보정 (예약 비FA 다년계약 존재 시 FA 임박 페널티 제거)
   let contractTermAdjustment = 0;
-  if (player.contract.status === '만료' || yrsRem <= 1) {
+  if (!pendExt && (player.contract.status === '만료' || yrsRem <= 1)) {
     contractTermAdjustment = player.contract.isFAEligible ? -9 : -2;
-  } else if (yrsRem >= 4 && excessAnnual >= 3 && player.age >= 33) {
-    contractTermAdjustment = -9; // 고령 장기 고액 잔여 계약 리스크
+  } else if (yrsRem >= 4 && excessAnnual >= 3 && (player.age >= 33 || Boolean(pendExt))) {
+    contractTermAdjustment = -9; // 고령·장기 고액 잔여/예약 계약 리스크
   } else if (yrsRem >= 3 && player.age <= 29 && excessAnnual <= 2) {
     contractTermAdjustment = 6; // 전성기 안정적 통제권
   }

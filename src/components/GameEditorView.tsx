@@ -173,8 +173,11 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
 
   const [playerDraft, setPlayerDraft] = useState<PlayerEditorDraft | null>(null);
   const [overseasDraft, setOverseasDraft] = useState<OverseasEditorDraft | null>(null);
+  const maxEditorBirthYear = Math.max(2015, (activeCareer.season || 2027) - 15);
+  const defaultNewBirthDate = `${Math.max(1980, (activeCareer.season || 2027) - 22)}-05-15`;
   const [newPlayerForm, setNewPlayerForm] = useState<NewPlayerEditorForm>(() => ({
     ...DEFAULT_NEW_PLAYER_FORM,
+    birthDate: defaultNewBirthDate,
     teamId: activeCareer.playerTeamId,
   }));
 
@@ -1133,12 +1136,14 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="font-bold text-slate-600 dark:text-slate-300">생년월일 (YYYY-MM-DD)</span>
+                      <span className="font-bold text-slate-600 dark:text-slate-300">
+                        생년월일 (1950~{maxEditorBirthYear})
+                      </span>
                       <input
                         type="text"
                         value={playerDraft.birthDate}
                         onChange={(e) => setPlayerDraft({ ...playerDraft, birthDate: e.target.value })}
-                        placeholder="예: 2000-11-25"
+                        placeholder={`예: ${defaultNewBirthDate}`}
                         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
                       />
                     </label>
@@ -2231,6 +2236,53 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
                               />
                             </label>
+                            {!isUsdContract && (
+                              <label className="space-y-1">
+                                <span className="font-bold">옵션 총액 (억 원)</span>
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  min={0}
+                                  max={150}
+                                  value={playerDraft.incentiveTotalBillion}
+                                  onChange={(e) =>
+                                    setPlayerDraft({
+                                      ...playerDraft,
+                                      incentiveTotalBillion: Number(e.target.value),
+                                    })
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
+                                />
+                              </label>
+                            )}
+                            {(() => {
+                              const editingPendingExt =
+                                activeCareer.players[playerDraft.id]?.contract.pendingExtension;
+                              if (!editingPendingExt) return null;
+                              return (
+                                <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/70 dark:bg-indigo-950/30 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                  <span className="font-bold text-indigo-700 dark:text-indigo-300">
+                                    예약 비FA 다년계약: {editingPendingExt.startSeason}~
+                                    {editingPendingExt.endSeason}시즌 ({editingPendingExt.years}년 총액{' '}
+                                    {editingPendingExt.totalValue.toFixed(1)}억 · 연봉{' '}
+                                    {editingPendingExt.annualSalary.toFixed(1)}억)
+                                  </span>
+                                  <label className="inline-flex items-center gap-1.5 font-bold text-rose-600 dark:text-rose-400 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={playerDraft.clearPendingExtension}
+                                      onChange={(e) =>
+                                        setPlayerDraft({
+                                          ...playerDraft,
+                                          clearPendingExtension: e.target.checked,
+                                        })
+                                      }
+                                    />
+                                    <span>예약 계약 해제</span>
+                                  </label>
+                                </div>
+                              );
+                            })()}
                           </>
                         );
                       })()}
@@ -2709,10 +2761,11 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
             )}
 
             <label className="space-y-1">
-              <span className="font-bold">생년월일 (YYYY-MM-DD)</span>
+              <span className="font-bold">생년월일 (1950~{maxEditorBirthYear})</span>
               <input
                 type="text"
                 value={newPlayerForm.birthDate}
+                placeholder={`예: ${defaultNewBirthDate}`}
                 onChange={(e) => setNewPlayerForm({ ...newPlayerForm, birthDate: e.target.value })}
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
               />

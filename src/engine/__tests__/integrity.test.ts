@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { GameRecord } from '../../types/kbo';
-import { getCareerCurrentIsoDate, resolveAgeAtDate } from '../ageEngine';
+import { generateVirtualBirthDate, getCareerCurrentIsoDate, resolveAgeAtDate } from '../ageEngine';
+import { resolvePlayerPortraitSync } from '../playerPortraitEngine';
 import { joinPendingDraftedRookiesInPlace } from '../rookieJoinEngine';
 import { buildPreGameAnalysis } from '../preGameAnalysisEngine';
 import { getRookieDraftScheduleInfo } from '../calendarEngine';
@@ -136,7 +137,7 @@ import {
 import { sanitizeCareerForStorage } from '../../storage/careerStorage';
 import { evaluateOpeningDayRookieEligibility } from '../kboAwardsEngine';
 import { estimatePlayerCareerWar } from '../franchiseStarEngine';
-import { recalculateTeamLeadership } from '../deepFranchise';
+import { isCurrentSeasonRookieTradeProtected, recalculateTeamLeadership } from '../deepFranchise';
 import { markFaNegotiationSignedInPlace } from '../faCompetitionEngine';
 import {
   addCalendarDaysIso,
@@ -144,6 +145,7 @@ import {
   getReWaiverRestrictionStatus,
   KBO_WAIVER_FEE_BILLION,
   KBO_WAIVER_FEE_MANWON,
+  moveUnclaimedWaiverToFreeAgentInPlace,
   pickLowestRankedClaimant,
   processWaiverLifecycleInPlace,
   unlockUnclaimedFreeAgentsForNewSeasonInPlace,
@@ -449,6 +451,7 @@ import {
   createNewPlayerInCareer,
   diffClubFinancesDraft,
   playerToEditorDraft,
+  validateNewPlayerForm,
   validatePlayerEditorDraft,
 } from '../editorEngine';
 import {
@@ -10704,6 +10707,9 @@ function runAllTests() {
   // 120. RegistrationDays/Multi-Season FA/Posting + Franchise Star Thresholds + Stadium Seat Counts
   runRegistrationFranchiseSeatTests();
 
+  // 121. 12th-Pass Deep Bug Audit Regression Tests (38 fixes across waivers, pendingExtension, regDays, editor, postseason, portraits)
+  runTwelfthPassAuditFixTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -12049,6 +12055,227 @@ function runRegistrationFranchiseSeatTests() {
     'Sum of seat counts across all 7 tiers must exactly equal stadium capacity'
   );
   assert.ok(breakdown.every((r) => r.seats > 0 && r.sharePct > 0));
+}
+
+/**
+ * #121: 12차 전체 코드베이스 심층 감사 버그 수정 회귀 검증
+ */
+function runTwelfthPassAuditFixTests() {
+  // (a) 웨이버 만료 선수 유령 데드머니 차단 + pendingExtension 데드머니 반영 및 미클레임 FA 전환 시 정리
+  const wCareer = createNewCareer({ teamId: 'LG', gmName: '12차검증', seed: 121001 });
+  const dom2g = Object.values(wCareer.players).filter(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '2군'
+  );
+  const expiredP = dom2g[0];
+  expiredP.contract.status = '만료';
+  expiredP.contract.yearsRemaining = 0;
+  expiredP.contract.annualSalary = 2.5;
+  wCareer.finances.deadMoneyEntries = [];
+  waiveDomesticPlayerInPlace(wCareer, 'LG', expiredP.id, { dateIso: '2027-01-15' });
+  assert.equal(
+    (wCareer.finances.deadMoneyEntries ?? []).length,
+    0,
+    'Waiving an already-expired 0-year domestic player must NOT create phantom dead money'
+  );
+
+  const extWaiveP = dom2g[1];
+  extWaiveP.contract.status = '확정';
+  extWaiveP.contract.years = 1;
+  extWaiveP.contract.yearsRemaining = 1;
+  extWaiveP.contract.annualSalary = 2.0;
+  extWaiveP.contract.pendingExtension = {
+    years: 4,
+    startSeason: 2028,
+    endSeason: 2031,
+    annualSalary: 5.0,
+    signingBonus: 0,
+    totalValue: 20.0,
+    signedSeason: 2027,
+    signedDate: '2027-04-20',
+    note: '2028~2031 비FA 다년계약',
+  };
+  const wItemExt = waiveDomesticPlayerInPlace(wCareer, 'LG', extWaiveP.id, { dateIso: '2027-05-01' });
+  const dmExt = (wCareer.finances.deadMoneyEntries ?? []).find((d) => d.playerId === extWaiveP.id);
+  assert.ok(dmExt, 'Waiving a player with pendingExtension must record guaranteed dead money');
+  assert.equal(dmExt!.remainingSeasons, 5, 'Dead money seasons must include 1 current + 4 pendingExtension years');
+  assert.equal(dmExt!.totalRemainingBillion, 22.0, 'Dead money total must include 2.0 + 20.0 billion');
+  assert.equal(wCareer.players[extWaiveP.id].contract.pendingExtension, undefined, 'Master waived player must clear pendingExtension');
+  moveUnclaimedWaiverToFreeAgentInPlace(wCareer, wItemExt, '2027-05-08');
+  assert.equal(
+    wCareer.players[extWaiveP.id].contract.pendingExtension,
+    undefined,
+    'Unclaimed FA conversion must clear pendingExtension'
+  );
+
+  // (b) computeSeasonAwards 포스트시즌 호출 차단 + 개막일 등록일수 유령 +145일 차단 + 다시즌 누적일수 보존
+  const psGuard = createNewCareer({ teamId: 'LG', gmName: '시상가드', seed: 121002 });
+  psGuard.gamesPlayed = 144;
+  psGuard.phase = 'POSTSEASON';
+  assert.throws(
+    () => computeSeasonAwards(psGuard),
+    /오프시즌/,
+    'computeSeasonAwards must throw during POSTSEASON'
+  );
+
+  const regFresh = createNewCareer({ teamId: 'LG', gmName: '등록일수', seed: 121003 });
+  const kyg = Object.values(regFresh.players).find((p) => p.name === '김영규' && p.teamId === 'NC');
+  if (kyg) {
+    assert.ok(
+      (kyg.registrationDays ?? 0) <= kyg.serviceYears * 145 + (kyg.nationalTeamBonusDays ?? 0),
+      `Clamped player 김영규 must NOT have phantom +145 registrationDays on Day 1 (sy=${kyg.serviceYears}, reg=${kyg.registrationDays})`
+    );
+  }
+  const cjy = Object.values(regFresh.players).find((p) => p.name === '최준용' && p.teamId === '롯데');
+  if (cjy) {
+    assert.ok(
+      (cjy.registrationDays ?? 0) <= cjy.serviceYears * 145 + (cjy.nationalTeamBonusDays ?? 0),
+      `Clamped player 최준용 must NOT have phantom +145 registrationDays on Day 1 (sy=${cjy.serviceYears}, reg=${cjy.registrationDays})`
+    );
+  }
+  // 다년차 2군 강등 후 누적된 정상 1군 등록일수 보존 확인 (serviceYears=5, registrationDays=925)
+  const partialP = Object.values(regFresh.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.age >= 27
+  )!;
+  partialP.draftYear = 2020;
+  partialP.serviceYears = 5;
+  partialP.registrationDays = 925;
+  sanitizePlayerAgeAndServiceYearsInPlace(regFresh.players, 2028, { seasonCompleted: false });
+  assert.equal(
+    partialP.registrationDays,
+    925,
+    'Legitimate multi-season partial-1군 registrationDays must survive save-load sanitization'
+  );
+
+  // (c) pendingExtension: 트레이드 가치, 차기 시즌 캡 계산, FA 카운트다운, 에디터 옵션 총액 보존
+  const extCareer = createNewCareer({ teamId: 'LG', gmName: '다년검증', seed: 121004 });
+  const starP = Object.values(extCareer.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군' && p.ability >= 78
+  )!;
+  starP.serviceYears = 8;
+  starP.registrationDays = 8 * 145;
+  starP.contract.status = '만료';
+  starP.contract.years = 1;
+  starP.contract.yearsRemaining = 0;
+  starP.contract.isFAEligible = true;
+  starP.contract.annualSalary = 3.0;
+  starP.contract.incentiveTotalBillion = 4.0;
+  starP.contract.pendingExtension = {
+    years: 4,
+    startSeason: 2028,
+    endSeason: 2031,
+    annualSalary: 8.0,
+    signingBonus: 0,
+    totalValue: 36.0,
+    incentiveTotalBillion: 4.0,
+    incentiveBonusBillion: 1.0,
+    signedSeason: 2027,
+    signedDate: '2027-11-10',
+    note: '2028~2031 비FA 다년계약',
+  };
+  extCareer.phase = 'OFFSEASON';
+  extCareer.offseasonRolledOverSeason = undefined;
+  const faInfo = getPlayerFaCountdownInfo(extCareer, starP);
+  assert.ok(faInfo, 'FA countdown info must exist');
+  assert.ok(
+    faInfo!.seasonsUntilFa >= 4,
+    `Expired status + confirmed pendingExtension must show FA D-4+, got ${faInfo!.label}`
+  );
+  const nextCapCalc = computeOfficialContractCountedBillion(starP, 2028);
+  assert.equal(nextCapCalc.countedBillion, 8.0, '2028 cap projection must count 2028 pendingExtension annualSalary');
+  // 에디터 무관 항목 수정 시 incentiveTotalBillion 유지 + pendingExtension 보존
+  const edDraft = playerToEditorDraft(starP);
+  edDraft.heightCm = 186;
+  const afterUnrelatedEdit = applyPlayerEditToCareer(extCareer, edDraft, 'INGAME').nextCareer;
+  assert.equal(
+    afterUnrelatedEdit.players[starP.id].contract.incentiveTotalBillion,
+    4.0,
+    'Unrelated editor edit must preserve incentiveTotalBillion'
+  );
+  assert.ok(
+    afterUnrelatedEdit.players[starP.id].contract.pendingExtension,
+    'Unrelated editor edit must preserve pendingExtension'
+  );
+
+  // (d) 오프시즌 신인 트레이드 보호 + 2040년 이후 가상 생년월일 생성 + 신규 생성 생년 범위 검증
+  const rookieOff = createNewCareer({ teamId: 'LG', gmName: '신인오프', seed: 121005 });
+  rookieOff.phase = 'OFFSEASON';
+  rookieOff.gamesPlayed = 0;
+  const rookie2027 = Object.values(rookieOff.players).find(
+    (p) => (p.acquisitionInfo?.draftYear ?? p.draftYear) === 2027 && p.serviceYears === 0
+  );
+  if (rookie2027) {
+    assert.equal(
+      isCurrentSeasonRookieTradeProtected(rookieOff, rookie2027),
+      true,
+      'Current-season rookie must remain trade-protected during OFFSEASON'
+    );
+  }
+  const rng121 = new SeededRng(121005);
+  const birth2045 = generateVirtualBirthDate(rng121, 2045);
+  assert.ok(birth2045.startsWith('2045-'), `generateVirtualBirthDate must not clamp at 2040 (got ${birth2045})`);
+  const invalidNewCheck = validateNewPlayerForm(rookieOff, {
+    name: '미래테스트',
+    teamId: 'LG',
+    role: '타자',
+    position: '1B',
+    secondaryPositions: [],
+    pitchRole: '중간',
+    birthDate: '2099-05-01',
+    nationality: '한국',
+    category: '국내',
+    heightCm: 180,
+    weightKg: 80,
+    throws: 'R',
+    bats: 'R',
+    uniformNumber: '',
+    ability: 65,
+    potential: 75,
+    contactProxy: 65,
+    powerProxy: 65,
+    eyeProxy: 65,
+    speedProxy: 65,
+    defenseProxy: 65,
+    stuffProxy: 65,
+    controlProxy: 65,
+    movementProxy: 65,
+    staminaProxy: 65,
+    rosterTier: '2군',
+    militaryStatus: '군필',
+    annualSalary: 0.5,
+    years: 1,
+    hiddenTrait: '',
+    school: '',
+  });
+  assert.equal(invalidNewCheck.valid, false, 'validateNewPlayerForm must reject out-of-range birthYear');
+
+  // (e) LG 투명 .webp 3건 isTransparent=true vs 불투명 .webp isTransparent!==true
+  const lgKimJuntae = Object.values(regFresh.players).find((p) => p.teamId === 'LG' && p.name === '김준태');
+  if (lgKimJuntae) {
+    const resolved = resolvePlayerPortraitSync(lgKimJuntae);
+    assert.equal(resolved.isTransparent, true, 'LG transparent webp cutout 김준태 must have isTransparent=true');
+  }
+  const lgYoonYeseong = Object.values(regFresh.players).find((p) => p.teamId === 'LG' && p.name === '윤예성');
+  if (lgYoonYeseong) {
+    const resolved = resolvePlayerPortraitSync(lgYoonYeseong);
+    assert.notEqual(resolved.isTransparent, true, 'LG opaque webp 윤예성 must NOT have isTransparent=true');
+  }
+
+  // (f) 포스트시즌 30인 추천 엔트리: 투타겸업 타자 선발 포함 시에도 스스로 제출 통과
+  const psTw = createNewCareer({ teamId: 'LG', gmName: '투타포시', seed: 121006 });
+  psTw.phase = 'POSTSEASON';
+  const twBat = Object.values(psTw.players).find(
+    (p) => p.teamId === 'LG' && p.role === '타자' && p.rosterTier === '1군'
+  )!;
+  twBat.isTwoWay = true;
+  twBat.twoWayMode = 'AUTO_DUAL';
+  twBat.twoWaySecondaryPosition = 'SP';
+  twBat.pitchRole = '선발';
+  twBat.ability = 95;
+  const rec30Tw = buildRecommendedPostseason30(psTw, 'LG');
+  assert.doesNotThrow(
+    () => submitPostseasonRoster(psTw, 'KOREAN_SERIES', rec30Tw.playerIds, rec30Tw.starterRotationIds),
+    'buildRecommendedPostseason30 with a two-way batter SP must pass submitPostseasonRoster validation'
+  );
 }
 
 runAllTests();

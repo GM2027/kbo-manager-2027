@@ -253,7 +253,10 @@ export function getProgressivePenaltyRatePct(consecutiveCount: number): number {
  * - 단년계약(years <= 1): 연봉 + 계약금 + 옵션 지급액
  * (외국인/아시아쿼터 USD 계약은 1,350원/달러 환산)
  */
-export function computeOfficialContractCountedBillion(player: Player): {
+export function computeOfficialContractCountedBillion(
+  player: Player,
+  targetSeason?: number
+): {
   baseAnnualizedBillion: number;
   optionPaidBillion: number;
   countedBillion: number;
@@ -263,6 +266,37 @@ export function computeOfficialContractCountedBillion(player: Player): {
   formulaLabel: string;
 } {
   const c = player.contract;
+  const pendExt =
+    typeof targetSeason === 'number' &&
+    c.pendingExtension &&
+    c.pendingExtension.startSeason <= targetSeason &&
+    c.pendingExtension.endSeason >= targetSeason
+      ? c.pendingExtension
+      : null;
+  if (pendExt) {
+    const extYears = Math.max(1, Math.round(pendExt.years || 1));
+    const extAnnual = Number((pendExt.annualSalary || 0).toFixed(4));
+    const extSign = Number((pendExt.signingBonus || 0).toFixed(4));
+    const baseAnnualizedBillion =
+      extYears > 1
+        ? Number(((extAnnual * extYears + extSign) / extYears).toFixed(4))
+        : Number((extAnnual + extSign).toFixed(4));
+    const countedBillion = Number(Math.max(0, baseAnnualizedBillion).toFixed(4));
+    const formulaLabel = `예약 비FA ${extYears}년 연봉 ${extAnnual.toFixed(2)}억${
+      pendExt.incentiveBonusBillion
+        ? ` · 옵션 연 최대 ${pendExt.incentiveBonusBillion.toFixed(2)}억 달성 시 합산`
+        : ''
+    }`;
+    return {
+      baseAnnualizedBillion,
+      optionPaidBillion: 0,
+      countedBillion,
+      rawAnnualBillion: extAnnual,
+      signingBonusBillion: extSign,
+      years: extYears,
+      formulaLabel,
+    };
+  }
   const years = Math.max(1, Math.round(c.years || 1));
   const rawAnnualBillion =
     c.currency === 'USD'
@@ -902,7 +936,7 @@ export function computeSalaryCapSummary(
   const eligibleRaw = Object.values(career.players)
     .filter((p) => isEligibleForTop40CompetitiveBalance(p, teamId, season))
     .map((p) => {
-      const calc = computeOfficialContractCountedBillion(p);
+      const calc = computeOfficialContractCountedBillion(p, season);
       const tenure = getPlayerClubTenureSeasons(p);
       const isException = exceptionPlayerId === p.id && tenure >= 7;
       const discounted = isException

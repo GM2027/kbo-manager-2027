@@ -49,7 +49,7 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = React.memo(({
     isSilhouette ||
     (resolved.sourceType === 'licensed_real' &&
       !imgFailed &&
-      /\.png(\?.*)?$/i.test(resolved.src));
+      (Boolean(resolved.isTransparent) || /\.png(\?.*)?$/i.test(resolved.src)));
 
   const badgeText = imgFailed ? '기본 실루엣' : resolved.badgeLabel;
 
@@ -117,6 +117,7 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = React.memo(({
   prev.showTeamBadge === next.showTeamBadge &&
   prev.showSourceTag === next.showSourceTag &&
   prev.player.id === next.player.id &&
+  prev.player.name === next.player.name &&
   prev.player.permanentId === next.player.permanentId &&
   prev.player.teamId === next.player.teamId &&
   prev.player.rosterTier === next.player.rosterTier &&

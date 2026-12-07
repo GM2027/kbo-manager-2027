@@ -301,13 +301,19 @@ export function getPlayerFaCountdownInfo(
       ? career.season + yearsRem
       : career.season + Math.max(0, yearsRem - 1);
 
+  const hasValidPendingExtension = Boolean(
+    player.contract.pendingExtension &&
+      player.contract.pendingExtension.endSeason >=
+        (isPreRolloverOffseason ? career.season + 1 : career.season)
+  );
   const isContractExpired =
-    player.contract.status === '만료' ||
-    (isRolledOverOffseason
-      ? contractEnd < career.season
-      : isPreRolloverOffseason
-      ? contractEnd <= career.season
-      : yearsRem <= 0 && contractEnd < career.season);
+    !hasValidPendingExtension &&
+    (player.contract.status === '만료' ||
+      (isRolledOverOffseason
+        ? contractEnd < career.season
+        : isPreRolloverOffseason
+        ? contractEnd <= career.season
+        : yearsRem <= 0 && contractEnd < career.season));
 
   const contractSeasonsLeft = isContractExpired
     ? 0

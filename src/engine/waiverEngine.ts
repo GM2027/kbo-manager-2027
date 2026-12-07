@@ -120,6 +120,19 @@ export function pickLowestRankedClaimant(
   if (claimantTeamIds.length === 0) return null;
   if (claimantTeamIds.length === 1) return claimantTeamIds[0];
 
+  const hasRegularGames = (career.gamesLedger ?? []).some((g) => !g.isPostseason);
+  if (!hasRegularGames && Array.isArray(career.nextSeasonDraftOrder) && career.nextSeasonDraftOrder.length > 0) {
+    // 오프시즌/개막 전(0경기)에는 직전 시즌 역순(드래프트 순서 0번 = 최하위 10위)을 우선권으로 사용
+    const draftPriority = new Map<TeamId, number>();
+    career.nextSeasonDraftOrder.forEach((tid, idx) => draftPriority.set(tid, idx));
+    const sorted = [...claimantTeamIds].sort((a, b) => {
+      const pa = draftPriority.get(a) ?? 99;
+      const pb = draftPriority.get(b) ?? 99;
+      return pa - pb;
+    });
+    return sorted[0];
+  }
+
   const standings = computeStandings(career.gamesLedger);
   const rankMap = new Map<TeamId, { rank: number; pct: number }>();
   standings.forEach((row, idx) => {
@@ -173,8 +186,28 @@ export function waiveDomesticPlayerInPlace(
 
   // 기존 계약 정보 보존 (영입 구단 승계용 · 방출 구단 잔여 보장 계약 데드머니 유지)
   const minSal = career.season >= 2027 ? 0.33 : 0.3;
+  const pendExt = p.contract.pendingExtension;
+  const hasActiveGuaranteed =
+    p.contract.status !== '만료' && (p.contract.yearsRemaining ?? 0) > 0;
+  const curGuaranteedYears = hasActiveGuaranteed
+    ? Math.max(0, Math.round(p.contract.yearsRemaining))
+    : 0;
+  const curAnnual = Math.max(minSal, p.contract.annualSalary || minSal);
+  const extGuaranteedYears = pendExt ? Math.max(1, Math.round(pendExt.years || 1)) : 0;
+  const extGuaranteedTotal = pendExt
+    ? Number(((pendExt.annualSalary || 0) * extGuaranteedYears + (pendExt.signingBonus ?? 0)).toFixed(2))
+    : 0;
+  const totalDeadSeasons = curGuaranteedYears + extGuaranteedYears;
+  const totalDeadBillion = Number(
+    (curGuaranteedYears * (p.contract.annualSalary || 0) + extGuaranteedTotal).toFixed(2)
+  );
+  const deadAnnualObligation =
+    totalDeadSeasons > 0
+      ? Number((totalDeadBillion / totalDeadSeasons).toFixed(2))
+      : 0;
+
   const origYearsRem = Math.max(1, p.contract.yearsRemaining || 1);
-  const origAnnual = Math.max(minSal, p.contract.annualSalary || minSal);
+  const origAnnual = curAnnual;
   const preservedContract: PlayerContract = {
     ...structuredClone(p.contract),
     status: '확정',
@@ -184,8 +217,8 @@ export function waiveDomesticPlayerInPlace(
     totalValue: Math.max(minSal, p.contract.totalValue || origAnnual),
   };
 
-  // 방출 선수 잔여 보장 계약 지급 의무 기록 (타 구단 웨이버 클레임 시 승계 해제 가능)
-  if (teamId === career.playerTeamId && origAnnual > 0) {
+  // 방출 선수 잔여 보장 계약 지급 의무 기록 (만료·0년 선수 유령 데드머니 차단 + 예약 비FA 다년계약 보장액 합산)
+  if (teamId === career.playerTeamId && totalDeadSeasons > 0 && totalDeadBillion > 0) {
     career.finances.deadMoneyEntries = career.finances.deadMoneyEntries ?? [];
     if (!career.finances.deadMoneyEntries.some((d) => d.playerId === p.id && d.remainingSeasons > 0)) {
       career.finances.deadMoneyEntries.push({
@@ -196,10 +229,12 @@ export function waiveDomesticPlayerInPlace(
         releasedDate: dateIso,
         releasedSeason: career.season,
         currency: 'KRW',
-        annualObligationBillion: origAnnual,
-        remainingSeasons: origYearsRem,
-        totalRemainingBillion: Number((origAnnual * origYearsRem).toFixed(2)),
-        reason: '국내 선수 웨이버 방출 잔여 보장 계약',
+        annualObligationBillion: deadAnnualObligation,
+        remainingSeasons: totalDeadSeasons,
+        totalRemainingBillion: totalDeadBillion,
+        reason: pendExt
+          ? '국내 선수 웨이버 방출 잔여 보장 계약 (예약 비FA 다년계약 포함)'
+          : '국내 선수 웨이버 방출 잔여 보장 계약',
       });
     }
   }
@@ -212,6 +247,7 @@ export function waiveDomesticPlayerInPlace(
   p.uniformNumber = undefined;
   p.contract.status = '만료';
   p.contract.yearsRemaining = 0;
+  p.contract.pendingExtension = undefined;
   recordPlayerReleaseHistoryInPlace(
     p,
     teamId,
@@ -482,6 +518,12 @@ export function moveUnclaimedWaiverToFreeAgentInPlace(
   playerSnap.contract.status = playerSnap.category === '국내' ? 'FA' : '만료';
   playerSnap.contract.yearsRemaining = 0;
   playerSnap.contract.isFAEligible = false;
+  playerSnap.contract.pendingExtension = undefined;
+  playerSnap.contract.incentiveTarget = undefined;
+  playerSnap.contract.incentiveTotalBillion = undefined;
+  playerSnap.contract.incentiveBonusBillion = undefined;
+  playerSnap.contract.incentivePaid = false;
+  playerSnap.contract.optionBonusPaidBillion = 0;
 
   // Keep player record updated in master table if present
   if (career.players[item.player.id]) {
@@ -497,6 +539,12 @@ export function moveUnclaimedWaiverToFreeAgentInPlace(
     masterP.contract.status = masterP.category === '국내' ? 'FA' : '만료';
     masterP.contract.yearsRemaining = 0;
     masterP.contract.isFAEligible = false;
+    masterP.contract.pendingExtension = undefined;
+    masterP.contract.incentiveTarget = undefined;
+    masterP.contract.incentiveTotalBillion = undefined;
+    masterP.contract.incentiveBonusBillion = undefined;
+    masterP.contract.incentivePaid = false;
+    masterP.contract.optionBonusPaidBillion = 0;
   }
 
   const waivedSeason = Number(item.waivedDate?.slice(0, 4)) || career.season;
@@ -613,7 +661,14 @@ export function processWaiverLifecycleInPlace(
       const needBonus = rank >= 7 ? 0.14 : rank >= 5 ? 0.08 : 0.04;
       const skillBonus = p.ability >= 73 ? 0.24 : p.ability >= 69 ? 0.12 : p.ability >= 66 ? 0.05 : -0.05;
       const ageAdj = p.age <= 27 ? 0.08 : p.age >= 34 ? -0.1 : 0;
-      const salPenalty = (item.preservedContract?.annualSalary ?? p.contract.annualSalary) >= 4.0 ? -0.14 : 0;
+      const effectiveAnnualSal = Math.max(
+        item.preservedContract?.annualSalary ?? p.contract.annualSalary,
+        item.preservedContract?.pendingExtension?.annualSalary ?? 0
+      );
+      const extYears = item.preservedContract?.pendingExtension?.years ?? 0;
+      const salPenalty =
+        (effectiveAnnualSal >= 4.0 ? -0.14 : 0) +
+        (extYears >= 3 && effectiveAnnualSal >= 3.0 ? -0.08 : 0);
       const claimProb = Math.max(0.01, Math.min(0.42, needBonus + skillBonus + ageAdj + salPenalty));
 
       if (rng.next() < claimProb) {

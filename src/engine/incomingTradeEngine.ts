@@ -85,7 +85,7 @@ export function getTradeBlockIneligibilityReason(career: CareerSave, p: Player):
   if (p.overseasTrainingLocation) {
     return `${p.name} 선수는 현재 ${p.overseasTrainingLocation} 해외연수 중이라 트레이드 블록에 등록할 수 없습니다.`;
   }
-  if (p.nationalTeamDuty && career.gamesPlayed <= p.nationalTeamDuty.endRound) {
+  if (p.nationalTeamDuty && career.gamesPlayed < p.nationalTeamDuty.endRound) {
     return `${p.name} 선수는 국가대표 소집 중이라 트레이드 블록에 등록할 수 없습니다.`;
   }
   if (typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason >= career.season) {
@@ -1011,10 +1011,26 @@ export function acceptIncomingTradeOffer(
     );
   }
 
-  // Ensure both clubs maintain valid 9-man healthy lineups & unique positions after trade
+  // Ensure both clubs maintain valid 9-man healthy lineups, non-empty rotation & unique positions after uneven trades
+  const incDateMonth = Number(getCurrentCareerDate(next).isoDate.slice(5, 7)) || 3;
+  const incLimits = {
+    maxRegistered: incDateMonth >= 9 && next.phase === 'REGULAR_SEASON' ? 33 : 30,
+    maxGameDayActive:
+      incDateMonth >= 9 && next.phase === 'REGULAR_SEASON'
+        ? 33
+        : next.phase === 'POSTSEASON'
+          ? 30
+          : 28,
+  };
   const refillTeamLineupInPlace = (tid: TeamId) => {
     const team = next.teams[tid];
     if (!team) return;
+    const cur1st = Object.values(next.players).filter(
+      (pl) => pl.teamId === tid && pl.rosterTier === '1군'
+    );
+    let cur1stCount = cur1st.length;
+    let curActiveCount = cur1st.filter((pl) => pl.gameDayActive).length;
+
     if (team.lineupOrder.length < 9) {
       const availableBench = Object.values(next.players)
         .filter(
@@ -1034,10 +1050,85 @@ export function acceptIncomingTradeOffer(
         team.lineupPositions[b.id] = b.position;
       }
     }
+    if (team.lineupOrder.length < 9) {
+      const farmBatters = Object.values(next.players)
+        .filter(
+          (p) =>
+            p.teamId === tid &&
+            p.role === '타자' &&
+            p.rosterTier === '2군' &&
+            !p.injury &&
+            !isMilitaryServing(p.militaryStatus) &&
+            !p.overseasTrainingLocation &&
+            !team.lineupOrder.includes(p.id)
+        )
+        .sort((a, b) => b.ability - a.ability);
+      for (const fb of farmBatters) {
+        if (team.lineupOrder.length >= 9 || cur1stCount >= incLimits.maxRegistered) break;
+        fb.rosterTier = '1군';
+        fb.gameDayActive = curActiveCount < incLimits.maxGameDayActive;
+        cur1stCount++;
+        if (fb.gameDayActive) curActiveCount++;
+        team.lineupOrder.push(fb.id);
+        team.lineupPositions[fb.id] = fb.position;
+      }
+    }
+    if (team.rotationOrder.length === 0) {
+      const firstSp = Object.values(next.players)
+        .filter(
+          (p) =>
+            p.teamId === tid &&
+            p.role === '투수' &&
+            p.rosterTier === '1군' &&
+            !p.injury &&
+            !isMilitaryServing(p.militaryStatus)
+        )
+        .sort((a, b) => (b.position === 'SP' ? 1 : 0) - (a.position === 'SP' ? 1 : 0) || b.ability - a.ability)[0];
+      if (firstSp) {
+        team.bullpenOrder = team.bullpenOrder.filter((id) => id !== firstSp.id);
+        team.rotationOrder.push(firstSp.id);
+      } else if (cur1stCount < incLimits.maxRegistered) {
+        const farmSp = Object.values(next.players)
+          .filter(
+            (p) =>
+              p.teamId === tid &&
+              p.role === '투수' &&
+              p.rosterTier === '2군' &&
+              !p.injury &&
+              !isMilitaryServing(p.militaryStatus) &&
+              !p.overseasTrainingLocation
+          )
+          .sort((a, b) => (b.position === 'SP' ? 1 : 0) - (a.position === 'SP' ? 1 : 0) || b.ability - a.ability)[0];
+        if (farmSp) {
+          farmSp.rosterTier = '1군';
+          farmSp.gameDayActive = curActiveCount < incLimits.maxGameDayActive;
+          team.rotationOrder.push(farmSp.id);
+        }
+      }
+    }
     reconcileTeamLineupPositionsInPlace(next, tid);
   };
   refillTeamLineupInPlace(myTeamId);
   refillTeamLineupInPlace(fromTeamId);
+  // 다대일 트레이드로 AI 구단 정식선수(1군+2군)가 68명 초과 시 비영입 2군 최하위 국내 자원 육성 전환
+  const tradedInAiSet = new Set(offer.requestPlayerIds);
+  const aiOfficialAfterInc = Object.values(next.players).filter(
+    (pl) =>
+      pl.teamId === fromTeamId &&
+      (pl.rosterTier === '1군' || pl.rosterTier === '2군') &&
+      !isMilitaryServing(pl.militaryStatus)
+  );
+  if (aiOfficialAfterInc.length > 68) {
+    const aiOverflow = aiOfficialAfterInc.length - 68;
+    const trimCandidates = aiOfficialAfterInc
+      .filter((pl) => pl.rosterTier === '2군' && pl.category === '국내' && !tradedInAiSet.has(pl.id))
+      .sort((a, b) => a.ability + a.potential * 0.4 - (b.ability + b.potential * 0.4));
+    for (const dp of trimCandidates.slice(0, aiOverflow)) {
+      dp.rosterTier = '육성';
+      dp.gameDayActive = false;
+      reassignNonConflictingUniformNumber(next, dp, fromTeamId);
+    }
+  }
 
   offer.status = '수락';
   // Expire any other pending offers involving the moved players & clean up trade block / captains immediately

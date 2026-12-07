@@ -1650,13 +1650,26 @@ export function computePlayerTradeValue(p: Player): {
     }
   }
 
-  // Contract burden vs surplus (실질 기량 대비 과다 연봉에만 패널티 — 슈퍼스타 정상 고연봉은 감점하지 않음)
-  const annualKrw =
+  // Contract burden vs surplus (실질 기량 대비 과다 연봉에만 패널티 — 예약 비FA 다년계약 연봉/기간도 합산 반영)
+  const pendExt = p.contract.pendingExtension;
+  const curAnnualKrw =
     p.contract.currency === 'USD' ? (p.contract.annualSalary * 1350) / 100_000_000 : p.contract.annualSalary;
+  const curYrsRem = Math.max(0, p.contract.yearsRemaining || 0);
+  const extYrs = pendExt ? Math.max(1, pendExt.years || 1) : 0;
+  const totalControlledYrs = Math.max(1, curYrsRem + extYrs);
+  const annualKrw =
+    pendExt && extYrs > 0
+      ? Number(
+          (
+            (curAnnualKrw * Math.max(curYrsRem, 1) + pendExt.annualSalary * extYrs) /
+            (Math.max(curYrsRem, 1) + extYrs)
+          ).toFixed(2)
+        )
+      : curAnnualKrw;
   const fairAnnual = p.ability >= 70 ? Math.pow(p.ability - 68, 1.38) * 0.34 : 0.6;
   const overpay = Math.max(0, annualKrw - fairAnnual);
   const contractPenalty =
-    overpay >= 6 && p.age >= 32
+    overpay >= 6 && (p.age >= 32 || totalControlledYrs >= 4)
       ? -Math.round(55 + overpay * 4.5)
       : overpay >= 3.0
       ? -Math.round(overpay * 4.5)
@@ -1706,7 +1719,7 @@ export function computePlayerTradeValue(p: Player): {
   if (p.age >= 34) lowReasons.push(`고령(${p.age}세) 노쇠화 하락`);
   else if (p.age >= 31) lowReasons.push(`30대 진입(${p.age}세)`);
   if (contractPenalty < 0) lowReasons.push(`고액연봉(${annualKrw.toFixed(1)}억) 부담`);
-  if ((p.contract.yearsRemaining ?? 1) <= 1 && p.contract.isFAEligible) lowReasons.push('FA 임박 잔여 1년');
+  if (totalControlledYrs <= 1 && !pendExt && p.contract.isFAEligible) lowReasons.push('FA 임박 잔여 1년');
   if (p.injury) lowReasons.push('부상 이탈 중');
   if (traitBonus < 0) lowReasons.push('유리몸 리스크');
 
@@ -2926,7 +2939,11 @@ export function isCurrentSeasonRookieTradeProtected(
     | 'historicalSeasons'
   >
 ): boolean {
-  if (career.phase !== 'REGULAR_SEASON' || career.gamesPlayed >= 30) {
+  // 오프시즌(신인 입단 직후 ~ 개막 전) 및 정규시즌 개막 후 30경기 미만까지 당해 연도 신인 트레이드 보호
+  const inProtectedWindow =
+    career.phase === 'OFFSEASON' ||
+    (career.phase === 'REGULAR_SEASON' && career.gamesPlayed < 30);
+  if (!inProtectedWindow) {
     return false;
   }
   if ((p.serviceYears ?? 0) > 0) {
@@ -3018,7 +3035,7 @@ export function validateTradeCompliance(
     if (p.injury) {
       return { valid: false, reason: `${p.name} 선수는 현재 부상 중이라 트레이드할 수 없습니다.` };
     }
-    if (p.nationalTeamDuty && career.gamesPlayed <= p.nationalTeamDuty.endRound) {
+    if (p.nationalTeamDuty && career.gamesPlayed < p.nationalTeamDuty.endRound) {
       return { valid: false, reason: `${p.name} 선수는 국가대표 소집 중이라 트레이드 승인이 보류됩니다.` };
     }
     if (typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason >= career.season) {
@@ -3055,6 +3072,26 @@ export function validateTradeCompliance(
     return {
       valid: false,
       reason: `${KBO_TEAMS[params.targetTeamId].shortName}은(는) 차기 드래프트 ${params.receiveDraftPickRound}라운드 지명권을 보유하고 있지 않습니다.`,
+    };
+  }
+
+  // #34: 다대일 불균형 트레이드 시 우리 구단 KBO 정식선수(1군+2군, 군복무 제외) 68명 정원 상한 검증
+  // (상대 AI 구단이 68명을 초과하는 경우 체결 시 AI 2군 하위 국내 자원을 육성 전환하여 정원 준수)
+  const KBO_OFFICIAL_ROSTER_CAP = 68;
+  const countOfficial = (tid: TeamId) =>
+    Object.values(career.players).filter(
+      (pl) =>
+        pl.teamId === tid &&
+        (pl.rosterTier === '1군' || pl.rosterTier === '2군') &&
+        !isMilitaryServing(pl.militaryStatus)
+    ).length;
+  const myOutOfficial = allMy.filter((pl) => pl.rosterTier === '1군' || pl.rosterTier === '2군').length;
+  const theirOutOfficial = allTheir.filter((pl) => pl.rosterTier === '1군' || pl.rosterTier === '2군').length;
+  const myPostOfficial = countOfficial(career.playerTeamId) - myOutOfficial + theirOutOfficial;
+  if (myPostOfficial > KBO_OFFICIAL_ROSTER_CAP && theirOutOfficial > myOutOfficial) {
+    return {
+      valid: false,
+      reason: `트레이드 완료 시 우리 구단 정식선수 정원(${KBO_OFFICIAL_ROSTER_CAP}명)을 초과합니다 (${myPostOfficial}명). 2군 선수 정리 후 진행해 주세요.`,
     };
   }
 
@@ -3192,13 +3229,19 @@ export function negotiateDomesticSalary(
         : next.season;
     p.contract.annualSalary = Number(offeredAnnualBillion.toFixed(2));
     if (isNewSingleYearRenewal) {
-      // 만료된 기존 다년계약이 1년 재계약 후 유령 다년계약/계약금으로 남지 않도록 초기화
+      // 만료된 기존 다년계약이 1년 재계약 후 유령 다년계약/계약금/옵션으로 남지 않도록 초기화
       p.contract.years = 1;
       p.contract.yearsRemaining = 1;
       p.contract.signingBonus = 0;
       p.contract.startSeason = targetStart;
       p.contract.endSeason = targetStart;
       p.contract.totalValue = Number(offeredAnnualBillion.toFixed(2));
+      p.contract.incentiveTarget = undefined;
+      p.contract.incentiveTotalBillion = undefined;
+      p.contract.incentiveBonusBillion = undefined;
+      p.contract.incentivePaid = false;
+      p.contract.optionBonusPaidBillion = 0;
+      p.contract.pendingExtension = undefined;
     } else {
       p.contract.years = Math.max(prevTotalYears, yearsRem);
       p.contract.yearsRemaining = yearsRem;
