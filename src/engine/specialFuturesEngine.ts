@@ -780,7 +780,7 @@ export function transferPlayerFromUlsanWhales(
   next.newsFeed.unshift({
     id: `news-ulsan-tx-${Date.now()}-${up.id}`,
     date: dateStr,
-    season: next.season,
+    season: transferCycleSeason,
     category: '이적·계약',
     headline: `[울산 웨일즈 이적] ${KBO_TEAMS[next.playerTeamId].shortName}, ${up.name}(${up.position}) 양도 영입 (이적료 ${fee.toFixed(2)}억)`,
     body: `${KBO_TEAMS[next.playerTeamId].name}이(가) 울산 웨일즈 특별 규정에 따라 ${up.name} 선수를 이적료 ${fee.toFixed(2)}억 원(연봉 상한 이내)에 영입했습니다. 올 시즌 울산 웨일즈 이적 누적 ${uw.seasonTransfersUsed}/${uw.maxTransfersPerSeason}명.`,

@@ -1591,6 +1591,10 @@ export function undoLastEditorChangeInCareer(career: CareerSave): {
     }
   } else if (latest.targetType === 'FINANCES' && latest.prevSnapshot) {
     next.finances = cloneObj(latest.prevSnapshot as CareerSave['finances']);
+    ensureClubFinancesInPlace(next);
+    if (next.clubFinances?.[next.playerTeamId] && next.finances.cashBalanceBillion !== null) {
+      next.clubFinances[next.playerTeamId]!.cashBalanceBillion = next.finances.cashBalanceBillion;
+    }
     const stillTouched = next.editorHistory.some((h) => h.targetType === 'FINANCES');
     if (!stillTouched && next.editorOriginals) {
       delete next.editorOriginals.finances;
@@ -1685,6 +1689,10 @@ export function restoreAllEditorOriginalsInCareer(career: CareerSave): CareerSav
   }
   if (origs.finances) {
     next.finances = cloneObj(origs.finances);
+    ensureClubFinancesInPlace(next);
+    if (next.clubFinances?.[next.playerTeamId] && next.finances.cashBalanceBillion !== null) {
+      next.clubFinances[next.playerTeamId]!.cashBalanceBillion = next.finances.cashBalanceBillion;
+    }
   }
 
   next.editorOriginals = {};
@@ -1780,17 +1788,21 @@ export function applyPreGameEditorStoreToNewCareerInPlace(
     career.finances.krwUnpaidBillion = Number(Math.max(0, store.clubKrwUnpaidOverrides[tid]!).toFixed(2));
     appliedCount += 1;
   }
-  if (cashOverridden) {
+  const budgetOverridden = typeof store.clubBudgetCapOverrides?.[tid] === 'number';
+  if (cashOverridden || budgetOverridden) {
     ensureClubFinancesInPlace(career);
     const cb = career.finances.cashBalanceBillion;
-    if (cb !== null && cb >= 0) {
-      career.finances.spendingFrozenReason = undefined;
-      career.finances.cumulativeDeficitBillion = 0;
-    } else if (cb !== null && cb < 0) {
-      career.finances.cumulativeDeficitBillion = Math.abs(cb);
-    }
-    if (career.clubFinances?.[tid] && cb !== null) {
-      career.clubFinances[tid]!.cashBalanceBillion = cb;
+    if (cashOverridden) {
+      if (cb !== null && cb >= 0) {
+        career.finances.spendingFrozenReason = undefined;
+        career.finances.cumulativeDeficitBillion = 0;
+      } else if (cb !== null && cb < 0) {
+        career.finances.cumulativeDeficitBillion = Number(Math.abs(cb).toFixed(2));
+        career.finances.spendingFrozenReason = `구단 운영 적자(${cb.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한`;
+      }
+      if (career.clubFinances?.[tid] && cb !== null) {
+        career.clubFinances[tid]!.cashBalanceBillion = cb;
+      }
     }
   }
 

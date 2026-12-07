@@ -8,13 +8,19 @@ import {
 } from '../types/kbo';
 import { getCareerCurrentIsoDate } from './ageEngine';
 import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
-import { reassignNonConflictingUniformNumber } from './deepFranchise';
+import {
+  enforceClubOfficial68CapInPlace,
+  reassignNonConflictingUniformNumber,
+} from './deepFranchise';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { pushNews } from './franchiseSystems';
 import { autoSettleUnpaidObligationsInPlace } from './salaryCapEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { appendPlayerTeamHistoryInPlace, syncActingCaptainInPlace } from './leagueLifeEngine';
-import { prunePlayerFromPendingFaCompensationPicksInPlace } from './departedPlayerCleanup';
+import {
+  cancelActiveMlbPostingsForPlayerInPlace,
+  prunePlayerFromPendingFaCompensationPicksInPlace,
+} from './departedPlayerCleanup';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { computeStandings } from './stats';
@@ -266,6 +272,11 @@ function executeSingleSecondaryPickInPlace(
   p.teamId = pickingTeamId;
   p.clubTenureSeasons = 1;
   p.acquiredSeason = draftSeasonForHistory;
+  cancelActiveMlbPostingsForPlayerInPlace(
+    career,
+    p.id,
+    '2차 드래프트 이적으로 인해 진행 중이던 MLB 포스팅 공시가 자동 취소되었습니다.'
+  );
   const sdDateIso = getCareerCurrentIsoDate(career);
   const sdIsExpanded = career.phase === 'REGULAR_SEASON' && Number(sdDateIso.slice(5, 7)) >= 9;
   const sdMaxReg = career.phase === 'POSTSEASON' ? 30 : sdIsExpanded ? 33 : 30;
@@ -281,6 +292,7 @@ function executeSingleSecondaryPickInPlace(
     p.gameDayActive = false;
   }
   reassignNonConflictingUniformNumber(career, p, pickingTeamId);
+  enforceClubOfficial68CapInPlace(career, pickingTeamId, [p.id]);
   resetPlayerDissatisfactionOnTransferInPlace(career, p, '트레이드');
   appendPlayerTeamHistoryInPlace(
     p,

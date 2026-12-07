@@ -53020,26 +53020,26 @@
       "draft_round": 1,
       "draft_pick": 1,
       "birth_date": "2002-05-19",
-      "bats": null,
-      "throws": null,
+      "bats": "L",
+      "throws": "L",
       "height_cm": null,
       "weight_kg": null,
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 51,
-        "potential": 71,
+        "overall": 71,
+        "potential": 80,
         "batting": null,
         "pitching": {
-          "stuff": 51,
-          "control": 50,
-          "hr_prevention": 50,
-          "stamina_proxy": 56,
-          "run_prevention": 51,
-          "traffic_control": 50,
-          "clutch": 50,
-          "injury_resistance": 72,
-          "overall_pitching": 51
+          "stuff": 73,
+          "control": 69,
+          "hr_prevention": 70,
+          "stamina_proxy": 76,
+          "run_prevention": 71,
+          "traffic_control": 70,
+          "clutch": 71,
+          "injury_resistance": 75,
+          "overall_pitching": 71
         },
         "fitness": 100,
         "morale": 70
@@ -53047,17 +53047,17 @@
       "evaluation_v18": {
         "previous_ovr": 40,
         "previous_pot": 45,
-        "ovr": 51,
-        "pot": 71,
+        "ovr": 71,
+        "pot": 80,
         "basis": "recalibrated_v27_unified_rating_engine",
-        "confidence": "low",
+        "confidence": "medium",
         "age_used": 24,
-        "draft_pick_used": null,
+        "draft_pick_used": 1,
         "weighted_exposure": 0,
         "metric_ratings": {},
         "potential_range": [
-          44,
-          71
+          71,
+          80
         ],
         "records": []
       },
@@ -53099,18 +53099,18 @@
       "verified_club_tenure_2027": 2,
       "draft_year": 2021,
       "draft_method": "1차지명",
-      "primary_position": "RP",
+      "primary_position": "SP",
       "secondary_positions": [],
-      "pitch_role": "중간",
+      "pitch_role": "선발",
       "rebalance_v27": {
         "prev_ovr": 44,
         "prev_pot": 71,
-        "new_ovr": 51,
-        "new_pot": 71,
-        "ovr_delta": 7,
-        "pot_delta": 0,
+        "new_ovr": 71,
+        "new_pot": 80,
+        "ovr_delta": 27,
+        "pot_delta": 9,
         "tier": "kbo_9teams_v44_realistic_2026_stats",
-        "reason": "9개 구단(LG·키움·NC·KIA·KT·두산·롯데·SSG·삼성) 2025~2026 KBO 실전 성적·세부능력치·유망주 층위 현실 보정"
+        "reason": "9개 구단(LG·키움·NC·KIA·KT·두산·롯데·SSG·삼성) 2025~2026 KBO 실전 성적·상무 피닉스 좌완 선발 시드(71/80 SP) 동기화"
       }
     },
     {

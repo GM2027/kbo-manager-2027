@@ -263,6 +263,8 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
                 <div className="space-y-2">
                   {postingRequestedPlayers.map((rp) => {
                     const readiness = evaluateMlbPostingReadiness(rp, career);
+                    const isPostingPeriodOpen =
+                      career.phase !== 'REGULAR_SEASON' && career.phase !== 'POSTSEASON';
                     return (
                       <div
                         key={rp.id}
@@ -278,11 +280,11 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
                         </div>
                         <button
                           type="button"
-                          disabled={!readiness.eligible}
+                          disabled={!isPostingPeriodOpen || !readiness.eligible}
                           onClick={() => handleSubmitPosting(rp.id)}
                           className="px-3 py-1.5 rounded bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs disabled:opacity-40"
                         >
-                          포스팅 즉시 공시 수락
+                          {isPostingPeriodOpen ? '포스팅 즉시 공시 수락' : '오프시즌 공시 가능'}
                         </button>
                       </div>
                     );

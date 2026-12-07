@@ -1847,6 +1847,17 @@ export function processOffseasonRetiredCareersInPlace(career: CareerSave, rng: S
             }
             faCoach.teamId = candidateTeam;
             career.coaches[candidateTeam].push(faCoach);
+            const retiredPl = career.players[rec.playerId];
+            if (retiredPl && retiredPl.rosterTier === '은퇴') {
+              retiredPl.hiredPostRetirementRole = faCoach.role;
+            }
+            if (replaced) {
+              for (const rp of Object.values(career.players)) {
+                if (rp.rosterTier === '은퇴' && (replaced.id.includes(rp.id) || rp.name === replaced.name)) {
+                  rp.hiredPostRetirementRole = undefined;
+                }
+              }
+            }
             rec.currentAffiliation = KBO_TEAMS[candidateTeam].name;
             rec.currentRoleLabel = `프로야구 ${faCoach.role}`;
             rec.historyNotes.push(`${career.season}년 ${KBO_TEAMS[candidateTeam].name} ${faCoach.role} 부임`);

@@ -32,7 +32,10 @@ import {
   syncActingCaptainInPlace,
 } from './leagueLifeEngine';
 import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
-import { prunePlayerFromPendingFaCompensationPicksInPlace } from './departedPlayerCleanup';
+import {
+  cancelActiveMlbPostingsForPlayerInPlace,
+  prunePlayerFromPendingFaCompensationPicksInPlace,
+} from './departedPlayerCleanup';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { autoSettleUnpaidObligationsInPlace, getCurrentCareerDate } from './salaryCapEngine';
@@ -830,6 +833,11 @@ export function acceptIncomingTradeOffer(
       next.pendingFaProtection.protectedIds = next.pendingFaProtection.protectedIds.filter((id) => id !== pid);
     }
     prunePlayerFromPendingFaCompensationPicksInPlace(next, pid);
+    cancelActiveMlbPostingsForPlayerInPlace(
+      next,
+      pid,
+      '트레이드 이적으로 인해 진행 중이던 MLB 포스팅 공시가 자동 취소되었습니다.'
+    );
     p.userTradeBlocked = undefined;
     next.teams[myTeamId].lineupOrder = next.teams[myTeamId].lineupOrder.filter((id) => id !== pid);
     next.teams[myTeamId].benchOrder = next.teams[myTeamId].benchOrder.filter((id) => id !== pid);
@@ -855,6 +863,11 @@ export function acceptIncomingTradeOffer(
       }
     );
     if (next.teams[myTeamId].lineupPositions) delete next.teams[myTeamId].lineupPositions[pid];
+    cancelActiveMlbPostingsForPlayerInPlace(
+      next,
+      pid,
+      '트레이드 이적으로 인해 진행 중이던 MLB 포스팅 공시가 자동 취소되었습니다.'
+    );
     reassignNonConflictingUniformNumber(next, p, fromTeamId);
 
     recordLeagueAcquisitionInPlace(
@@ -897,6 +910,11 @@ export function acceptIncomingTradeOffer(
       next.pendingFaProtection.protectedIds = next.pendingFaProtection.protectedIds.filter((id) => id !== pid);
     }
     prunePlayerFromPendingFaCompensationPicksInPlace(next, pid);
+    cancelActiveMlbPostingsForPlayerInPlace(
+      next,
+      pid,
+      '트레이드 이적으로 인해 진행 중이던 MLB 포스팅 공시가 자동 취소되었습니다.'
+    );
     p.userTradeBlocked = undefined;
     next.teams[fromTeamId].lineupOrder = next.teams[fromTeamId].lineupOrder.filter((id) => id !== pid);
     next.teams[fromTeamId].benchOrder = next.teams[fromTeamId].benchOrder.filter((id) => id !== pid);

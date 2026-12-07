@@ -164,6 +164,7 @@ import {
   computePlayerTradeValue,
   computeSalaryCapSummary,
   DIFFICULTY_CONFIG,
+  enforceClubOfficial68CapInPlace,
   ensureDeepFranchiseState,
   evaluatePlayerContractAcceptance,
   isCurrentSeasonRookieTradeProtected,
@@ -264,6 +265,7 @@ import {
   getKboFaCompensationRuleForSeason,
   getPriorFaQualificationCount,
 } from './faCompensationEngine';
+import { cancelActiveMlbPostingsForPlayerInPlace } from './departedPlayerCleanup';
 import { allocatePermanentPlayerId } from './playerRegistry';
 import { SeededRng } from './rng';
 import { generateRegularSeasonSchedule } from './schedule';
@@ -506,6 +508,28 @@ export function hireFaCoach(
   next.coaches[teamId] = nextTeamCoaches;
   next.faCoaches = nextFa;
 
+  // 은퇴 레전드가 FA 코치 시장에서 선임/교체된 경우 hiredPostRetirementRole 및 은퇴 진로 추적기 동기화 (중복 선임 차단)
+  for (const rp of Object.values(next.players)) {
+    if (rp.rosterTier !== '은퇴') continue;
+    if (signedCoach.id.includes(rp.id) || rp.name === signedCoach.name) {
+      rp.hiredPostRetirementRole = signedCoach.role;
+      const retEntry = next.retiredCareerTracker?.find(
+        (r) => r.playerId === rp.id || r.playerName === rp.name
+      );
+      if (retEntry) {
+        retEntry.careerPath = '프로야구 코치';
+        retEntry.currentAffiliation = KBO_TEAMS[teamId].name;
+        retEntry.currentRoleLabel = signedCoach.role;
+        retEntry.coachId = signedCoach.id;
+      }
+    } else if (
+      currentRoleCoach &&
+      (currentRoleCoach.id.includes(rp.id) || rp.name === currentRoleCoach.name)
+    ) {
+      rp.hiredPostRetirementRole = undefined;
+    }
+  }
+
   const hireDate = getCareerCurrentIsoDate(next);
   let hireAutoRes = { settledCount: 0 };
   if (bonus > 0) {
@@ -705,6 +729,28 @@ export function recruitOtherClubCoach(
   nextTeamCoaches.sort((a, b) => roleOrder[a.role] - roleOrder[b.role]);
   next.coaches[teamId] = nextTeamCoaches;
   next.faCoaches = nextFa;
+
+  // 은퇴 레전드가 타 구단 코치 영입으로 선임/교체된 경우 hiredPostRetirementRole 및 은퇴 진로 추적기 동기화 (중복 선임 차단)
+  for (const rp of Object.values(next.players)) {
+    if (rp.rosterTier !== '은퇴') continue;
+    if (recruitedCoach.id.includes(rp.id) || rp.name === recruitedCoach.name) {
+      rp.hiredPostRetirementRole = recruitedCoach.role;
+      const retEntry = next.retiredCareerTracker?.find(
+        (r) => r.playerId === rp.id || r.playerName === rp.name
+      );
+      if (retEntry) {
+        retEntry.careerPath = '프로야구 코치';
+        retEntry.currentAffiliation = KBO_TEAMS[teamId].name;
+        retEntry.currentRoleLabel = recruitedCoach.role;
+        retEntry.coachId = recruitedCoach.id;
+      }
+    } else if (
+      currentRoleCoach &&
+      (currentRoleCoach.id.includes(rp.id) || rp.name === currentRoleCoach.name)
+    ) {
+      rp.hiredPostRetirementRole = undefined;
+    }
+  }
 
   // 4. Financial accounting (buyout cash + contract obligation)
   if (buyoutBillion > 0) {
@@ -1146,6 +1192,7 @@ export function autoRenewWinterPendingDomesticSalaries(
       if (
         p.teamId !== career.playerTeamId ||
         p.category !== '국내' ||
+        isMilitaryServing(p.militaryStatus) ||
         p.rosterTier === 'FA' ||
         p.rosterTier === '은퇴' ||
         p.rosterTier === '해외이적' ||
@@ -1618,11 +1665,18 @@ export function signForeignCandidate(
           `[공식 KBO 규정] 일반 외국인 3명은 모두 동일 포지션(투수 3명 또는 타자 3명)으로 구성할 수 없습니다. (현재 ${candidate.role} ${sameRoleCount}명 보유)`
         );
       }
-      // 구단 외국인 3명 합계 총액 $4,000,000 상한 검사 (재계약 연차당 +$100,000 가산)
-      const reSignBonusCap = activeRegulars.reduce(
-        (s, p) => s + Math.max(0, (p.clubTenureSeasons ?? 1) - 1) * 100000,
-        0
-      );
+      // 구단 외국인 3명 합계 총액 $4,000,000 상한 검사 (재계약 연차당 +$100,000 가산 · 롤오버 전 이미 차기 시즌 재계약 완료한 기존 외국인 연차 반영)
+      const isPreRolloverOffForCap =
+        next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason !== next.season;
+      const reSignBonusCap = activeRegulars.reduce((s, p) => {
+        const baseTenure = p.clubTenureSeasons ?? 1;
+        const alreadyRenewedNext =
+          isPreRolloverOffForCap &&
+          (p.contract.endSeason ?? 0) >= contractSeason &&
+          (p.acquiredSeason ?? next.season) < contractSeason;
+        const effTenure = alreadyRenewedNext ? baseTenure + 1 : baseTenure;
+        return s + Math.max(0, effTenure - 1) * 100000;
+      }, 0);
       const clubForeignCapUsd = 4_000_000 + reSignBonusCap;
       const existingUsd = activeRegulars.reduce((s, p) => s + (p.contract.totalValue || 0), 0);
       if (existingUsd + candidate.suggestedTotalUsd > clubForeignCapUsd) {
@@ -1759,6 +1813,7 @@ export function signForeignCandidate(
     const builtHist = buildInitialPlayerTeamHistory(next.players[newId], contractSeason);
     next.players[newId].careerTeamHistory = builtHist.history;
     next.players[newId].isOneClubMan = builtHist.isOneClubMan;
+    enforceClubOfficial68CapInPlace(next, teamId, [newId]);
 
     const t = next.teams[teamId];
     if (next.players[newId].rosterTier === '1군') {
@@ -2923,6 +2978,11 @@ export function executeTradeProposal(
     next.teams[fromTeam].rotationOrder = next.teams[fromTeam].rotationOrder.filter((id) => id !== pid);
     next.teams[fromTeam].bullpenOrder = next.teams[fromTeam].bullpenOrder.filter((id) => id !== pid);
     if (next.teams[fromTeam].lineupPositions) delete next.teams[fromTeam].lineupPositions[pid];
+    cancelActiveMlbPostingsForPlayerInPlace(
+      next,
+      pid,
+      '트레이드 이적으로 인해 진행 중이던 MLB 포스팅 공시가 자동 취소되었습니다.'
+    );
 
     if (p.rosterTier === '1군') {
       // 양 구단 이탈을 먼저 완료한 뒤 목적지 1군 정원을 판정하기 위해 임시 2군 표시 후 일괄 배치
@@ -5174,6 +5234,9 @@ export function resolveMlbPosting(
       summary: `${rec.playerName} MLB 포스팅 협상 만료/결렬 → 원소속 잔류 (재포스팅 불가 · 이후 FA로 MLB 진출 가능)`,
     });
   } else {
+    if (next.phase === 'REGULAR_SEASON' || next.phase === 'POSTSEASON') {
+      throw new Error('MLB 포스팅 계약 수락은 정규시즌·포스트시즌 종료 후 오프시즌에만 가능합니다.');
+    }
     const offer = rec.offers[acceptedOfferIndex];
     if (!offer) throw new Error('유효하지 않은 MLB 제안입니다.');
     const recYear = rec.requestedDate?.slice(0, 4) ?? String(recCycleSeason);
@@ -5186,6 +5249,16 @@ export function resolveMlbPosting(
     );
     if ((p && p.rosterTier === '해외이적') || alreadySignedDuplicate) {
       throw new Error(`${rec.playerName} 선수는 이미 MLB 포스팅 계약이 확정되어 중복 계약을 수락할 수 없습니다.`);
+    }
+    if (
+      !p ||
+      p.teamId !== next.playerTeamId ||
+      (p.rosterTier !== '1군' && p.rosterTier !== '2군') ||
+      isMilitaryServing(p.militaryStatus)
+    ) {
+      throw new Error(
+        `${rec.playerName} 선수가 현재 우리 구단 현역(1군·2군) 로스터 소속이 아니므로 MLB 포스팅 계약을 수락할 수 없습니다.`
+      );
     }
     rec.status = '계약성사';
     rec.acceptedOffer = offer;
@@ -5203,7 +5276,7 @@ export function resolveMlbPosting(
     }
 
     if (p) {
-      const fromTeamId = p.formerTeamId ?? p.teamId;
+      const fromTeamId = p.teamId;
       const faCycleSeason = getFaMarketCycleSeason(next);
       const contractStartSeason = faCycleSeason;
       const postingDate = resolvedDate;
@@ -6399,6 +6472,7 @@ export function openRolledOverRegularSeason(career: CareerSave): {
         for (let i = 0; i < Math.min(overflow, devDemotePool.length); i++) {
           devDemotePool[i].rosterTier = '육성';
           devDemotePool[i].gameDayActive = false;
+          reassignNonConflictingUniformNumber(next, devDemotePool[i], tid);
         }
       }
     }
@@ -6689,11 +6763,18 @@ export function advanceToNextSeason(
     next.finances.spendingFrozenReason = `구단 운영 적자(${next.finances.cashBalanceBillion.toFixed(1)}억) 발생 — 신규 대형 FA·외국인 지출 제한`;
   }
   next.finances.deadMoneyEntries = (next.finances.deadMoneyEntries ?? [])
-    .map((d) => ({
-      ...d,
-      remainingSeasons: d.remainingSeasons - 1,
-      totalRemainingBillion: Number(Math.max(0, (d.remainingSeasons - 1) * d.annualObligationBillion).toFixed(2)),
-    }))
+    .map((d) => {
+      // 롤오버 전 오프시즌에 발생한 차기 시즌 이후 데드머니(firstChargeSeason >= nextSeasonNum)는 당해 시즌 미정산이므로 차감하지 않음
+      if (typeof d.firstChargeSeason === 'number' && d.firstChargeSeason >= nextSeasonNum) {
+        return d;
+      }
+      const nextRem = d.remainingSeasons - 1;
+      return {
+        ...d,
+        remainingSeasons: nextRem,
+        totalRemainingBillion: Number(Math.max(0, nextRem * d.annualObligationBillion).toFixed(2)),
+      };
+    })
     .filter((d) => d.remainingSeasons > 0);
 
   next.finances.ticketRevenueBillion = 0;
@@ -8454,6 +8535,7 @@ export function advanceToNextSeason(
         for (let i = 0; i < Math.min(overflow, devDemotePool.length); i++) {
           devDemotePool[i].rosterTier = '육성';
           devDemotePool[i].gameDayActive = false;
+          reassignNonConflictingUniformNumber(next, devDemotePool[i], tid);
         }
       }
 
@@ -8461,7 +8543,7 @@ export function advanceToNextSeason(
     }
   }
 
-  // 전 10개 구단 개막전 등번호 중복 일괄 정리 (프랜차이즈 1군 주전 기존 번호 우선 유지, 영구결번 회피)
+  // 전 10개 구단 개막전 등번호 중복 일괄 정리 (프랜차이즈 1군 주전 기존 번호 우선 유지, 영구결번 회피, 육성 100번대 준수)
   for (const tid of TEAM_IDS) {
     const retiredNums = getTeamRetiredNumbers(next, tid);
     const usedNums = new Set<number>(retiredNums);
@@ -8484,8 +8566,11 @@ export function advanceToNextSeason(
       });
     for (const pl of activeRoster) {
       const curNum = pl.uniformNumber;
-      if (typeof curNum === 'number' && curNum >= 0 && !usedNums.has(curNum)) {
-        usedNums.add(curNum);
+      const isDevTier = pl.rosterTier === '육성';
+      const numFitsTier =
+        typeof curNum === 'number' && (isDevTier ? curNum >= 100 && curNum <= 149 : curNum >= 0 && curNum <= 99);
+      if (numFitsTier && !usedNums.has(curNum!)) {
+        usedNums.add(curNum!);
         continue;
       }
       // 1군/2군 정식선수는 1~99, 육성선수는 100~129 우선 탐색
@@ -9898,6 +9983,7 @@ export function autoRebalanceUserClubRoster(
     for (let i = 0; i < Math.min(overflow, devCandidates.length); i++) {
       devCandidates[i].rosterTier = '육성';
       devCandidates[i].gameDayActive = false;
+      reassignNonConflictingUniformNumber(next, devCandidates[i], tid);
       movedToDev++;
     }
   }

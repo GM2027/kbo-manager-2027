@@ -260,7 +260,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
                 {editorEnabled && <Check className="w-3.5 h-3.5 team-accent-text" />}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                시즌 진행 중 [재정 · 설정 → 에디터 · 설정]에서 선수·신규 생성·병역·계약·재정을 수정하고 이력 복구를 사용할 수 있습니다.
+                시즌 진행 중 [리그 · 관리 → 에디터 · 설정]에서 선수·신규 생성·병역·계약·재정을 수정하고 이력 복구를 사용할 수 있습니다.
               </p>
             </button>
           </div>

@@ -134,7 +134,7 @@ interface PendingIdbSaveTask {
   mode: SaveSlotKind;
   epoch: number;
   isNewSlot?: boolean;
-  backupSnapshot?: CareerSave;
+  backupSnapshots?: CareerSave[];
   skipAutoBackup?: boolean;
 }
 
@@ -256,30 +256,40 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
     );
     if (slotMutationEpoch.get(cid) !== task.epoch) return;
 
-    // Rolling auto-save backups in IndexedDB (async, non-blocking)
-    if (task.mode === 'auto' && task.backupSnapshot && !task.skipAutoBackup) {
-      const snap = task.backupSnapshot;
-      const snapJson = JSON.stringify(snap);
-      const snapGz = await gzipTextAsync(snapJson);
-      if (slotMutationEpoch.get(cid) !== task.epoch) return;
-      const snapPayload: string | Uint8Array = snapGz ?? snapJson;
-      const snapBytes = snapGz ? snapGz.byteLength : byteLengthUtf16(snapJson);
-      const rec: AutoBackupRecord = {
-        backupKey: `${cid}__auto_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
-        careerId: cid,
-        storageFormat: snapGz ? 'gzip_v3' : 'raw_json_v3',
-        payload: snapPayload,
-        updatedAt: snap.updatedAt || new Date().toISOString(),
-        version: snap.version,
-        season: snap.season,
-        gamesPlayed: snap.gamesPlayed,
-        totalRegularGames: snap.totalRegularGames,
-        compressedBytes: snapBytes,
-      };
+    // Rolling auto-save backups in IndexedDB (async, non-blocking; preserves all rapid snapshots up to MAX_AUTO_SAVE_BACKUPS)
+    if (task.mode === 'auto' && task.backupSnapshots && task.backupSnapshots.length > 0 && !task.skipAutoBackup) {
+      const newRecords: AutoBackupRecord[] = [];
+      for (const snap of task.backupSnapshots.slice(0, MAX_AUTO_SAVE_BACKUPS)) {
+        const snapJson = JSON.stringify(snap);
+        const snapGz = await gzipTextAsync(snapJson);
+        if (slotMutationEpoch.get(cid) !== task.epoch) return;
+        const snapPayload: string | Uint8Array = snapGz ?? snapJson;
+        const snapBytes = snapGz ? snapGz.byteLength : byteLengthUtf16(snapJson);
+        newRecords.push({
+          backupKey: `${cid}__auto_${Date.now()}_${Math.floor(Math.random() * 100000)}`,
+          careerId: cid,
+          storageFormat: snapGz ? 'gzip_v3' : 'raw_json_v3',
+          payload: snapPayload,
+          updatedAt: snap.updatedAt || new Date().toISOString(),
+          version: snap.version,
+          season: snap.season,
+          gamesPlayed: snap.gamesPlayed,
+          totalRegularGames: snap.totalRegularGames,
+          compressedBytes: snapBytes,
+        });
+      }
       const existing = memoryAutoBackupsCache.get(cid) ?? [];
-      const nextList = [rec, ...existing].slice(0, MAX_AUTO_SAVE_BACKUPS);
-      memoryAutoBackupsCache.set(cid, nextList);
-      syncAutoBackupsToIdb(cid, nextList, task.epoch);
+      const seenSig = new Set<string>();
+      const mergedList: AutoBackupRecord[] = [];
+      for (const rec of [...newRecords, ...existing]) {
+        const sig = `${rec.updatedAt}|${rec.version}|${rec.gamesPlayed}`;
+        if (seenSig.has(sig)) continue;
+        seenSig.add(sig);
+        mergedList.push(rec);
+        if (mergedList.length >= MAX_AUTO_SAVE_BACKUPS) break;
+      }
+      memoryAutoBackupsCache.set(cid, mergedList);
+      syncAutoBackupsToIdb(cid, mergedList, task.epoch);
     }
 
     // Fallback to localStorage if IndexedDB write failed so progress is never silently lost
@@ -405,12 +415,28 @@ function installLifecycleFlushHooksOnce(): void {
 
 function scheduleIdbBackgroundSave(task: PendingIdbSaveTask, immediate = false): void {
   installLifecycleFlushHooksOnce();
-  const prevTask = pendingIdbSaveTasks.get(task.career.careerId);
+  const cid = task.career.careerId;
+  const prevTask = pendingIdbSaveTasks.get(cid);
+  const inFlightTask = inFlightIdbSaveTasks.get(cid);
+  const combinedSnaps: CareerSave[] = [];
+  if (task.mode === 'auto' && !task.skipAutoBackup) {
+    const seenSig = new Set<string>();
+    const rawSnaps = [
+      ...(task.backupSnapshots ?? []),
+      ...(prevTask?.backupSnapshots ?? []),
+      ...(inFlightTask && inFlightTask.epoch !== task.epoch ? (inFlightTask.backupSnapshots ?? []) : []),
+    ];
+    for (const s of rawSnaps) {
+      const sig = `${s.updatedAt ?? ''}|${s.version}|${s.gamesPlayed}`;
+      if (seenSig.has(sig)) continue;
+      seenSig.add(sig);
+      combinedSnaps.push(s);
+      if (combinedSnaps.length >= MAX_AUTO_SAVE_BACKUPS) break;
+    }
+  }
   const mergedTask: PendingIdbSaveTask =
-    prevTask?.backupSnapshot && !task.backupSnapshot && !task.skipAutoBackup && task.mode === 'auto'
-      ? { ...task, backupSnapshot: prevTask.backupSnapshot }
-      : task;
-  pendingIdbSaveTasks.set(task.career.careerId, mergedTask);
+    combinedSnaps.length > 0 ? { ...task, backupSnapshots: combinedSnaps } : task;
+  pendingIdbSaveTasks.set(cid, mergedTask);
   if (immediate) {
     flushPendingIdbSavesNow();
     return;
@@ -1563,7 +1589,7 @@ export function saveCareer(
         mode,
         epoch,
         isNewSlot,
-        backupSnapshot,
+        backupSnapshots: backupSnapshot ? [backupSnapshot] : undefined,
         skipAutoBackup: options?.skipAutoBackup,
       },
       mode === 'manual' || isNewSlot
@@ -1854,6 +1880,7 @@ export function listBackupsForCareer(careerId: string): CareerSave[] {
     if (parsed) results.push(parsed);
   }
   if (gzipToHydrate.length > 0 && !memoryAutoBackupSnapshotsCache.has(careerId)) {
+    const guardEpoch = slotMutationEpoch.get(careerId) ?? 0;
     void (async () => {
       const decodedList: CareerSave[] = [];
       for (const rec of records.slice(0, MAX_AUTO_SAVE_BACKUPS)) {
@@ -1863,7 +1890,11 @@ export function listBackupsForCareer(careerId: string): CareerSave[] {
         });
         if (decoded) decodedList.push(decoded);
       }
-      if (decodedList.length > 0 && !memoryAutoBackupSnapshotsCache.has(careerId)) {
+      if (
+        decodedList.length > 0 &&
+        (slotMutationEpoch.get(careerId) ?? 0) === guardEpoch &&
+        !memoryAutoBackupSnapshotsCache.has(careerId)
+      ) {
         memoryAutoBackupSnapshotsCache.set(careerId, decodedList);
       }
     })();
@@ -1918,12 +1949,15 @@ export async function listBackupsForCareerAsync(careerId: string): Promise<Caree
     inMemSnapshots = memoryAutoBackupSnapshotsCache.get(careerId);
   }
 
+  const inMemTopTs = inMemSnapshots?.[0]?.updatedAt ?? '';
+  const cachedTopTs = cached?.[0]?.updatedAt ?? '';
   if (
     inMemSnapshots &&
     inMemSnapshots.length > 0 &&
     (!cached ||
+      cached.length === 0 ||
       (inMemSnapshots.length >= Math.min(cached.length, MAX_AUTO_SAVE_BACKUPS) &&
-        (!cached[0]?.updatedAt || inMemSnapshots[0]?.updatedAt === cached[0].updatedAt)))
+        (!cachedTopTs || inMemTopTs >= cachedTopTs)))
   ) {
     return inMemSnapshots.slice(0, MAX_AUTO_SAVE_BACKUPS);
   }
@@ -1939,6 +1973,22 @@ export async function listBackupsForCareerAsync(careerId: string): Promise<Caree
   }
   if ((slotMutationEpoch.get(careerId) ?? 0) !== guardEpoch) {
     return memoryAutoBackupSnapshotsCache.get(careerId)?.slice(0, MAX_AUTO_SAVE_BACKUPS) ?? [];
+  }
+  // 메모리 스냅샷이 IDB 디바운스 중 더 최신 항목을 보유 중이라면 덮어쓰지 않고 최신순 병합 유지
+  if (inMemSnapshots && inMemSnapshots.length > 0 && decodedList.length > 0) {
+    const seen = new Set<string>();
+    const merged: CareerSave[] = [];
+    for (const item of [...inMemSnapshots, ...decodedList].sort((a, b) =>
+      (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '')
+    )) {
+      const sig = `${item.updatedAt ?? ''}|${item.version}|${item.gamesPlayed}`;
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      merged.push(item);
+      if (merged.length >= MAX_AUTO_SAVE_BACKUPS) break;
+    }
+    memoryAutoBackupSnapshotsCache.set(careerId, merged);
+    return merged;
   }
   if (decodedList.length > 0) {
     memoryAutoBackupSnapshotsCache.set(careerId, decodedList);

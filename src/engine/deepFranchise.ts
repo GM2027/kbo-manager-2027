@@ -1925,6 +1925,7 @@ function applyConfirmFaProtectionInPlace(
     chosen.userTradeBlocked = undefined;
     resetPlayerDissatisfactionOnTransferInPlace(next, chosen, '트레이드');
     reassignNonConflictingUniformNumber(next, chosen, pending.fromTeamId);
+    enforceClubOfficial68CapInPlace(next, pending.fromTeamId, [chosen.id]);
     syncActingCaptainInPlace(next, next.playerTeamId);
     appendPlayerTeamHistoryInPlace(
       chosen,
@@ -2185,6 +2186,7 @@ function applyUserFaCompensationPickInPlace(
     target.userTradeBlocked = undefined;
     resetPlayerDissatisfactionOnTransferInPlace(next, target, '트레이드');
     reassignNonConflictingUniformNumber(next, target, next.playerTeamId);
+    enforceClubOfficial68CapInPlace(next, next.playerTeamId, [target.id]);
     appendPlayerTeamHistoryInPlace(
       target,
       next.playerTeamId,
@@ -2506,6 +2508,39 @@ export function evaluatePlayerContractAcceptance(
 // =============================================================================
 // 11. TRADE DEADLINE, APPROVAL AUDIT & UNIFORM REASSIGNMENT (#17, #29, #30, #32, #33)
 // =============================================================================
+export function enforceClubOfficial68CapInPlace(
+  career: CareerSave,
+  teamId: TeamId,
+  protectedPlayerIds?: Iterable<string>
+): number {
+  const protectedSet = new Set(protectedPlayerIds ?? []);
+  const official = Object.values(career.players).filter(
+    (pl) =>
+      pl.teamId === teamId &&
+      (pl.rosterTier === '1군' || pl.rosterTier === '2군') &&
+      !isMilitaryServing(pl.militaryStatus)
+  );
+  if (official.length <= 68) return 0;
+  const overflow = official.length - 68;
+  const trimCands = official
+    .filter(
+      (pl) =>
+        pl.rosterTier === '2군' &&
+        pl.category === '국내' &&
+        !protectedSet.has(pl.id) &&
+        !pl.overseasTrainingLocation
+    )
+    .sort((a, b) => a.ability + a.potential * 0.4 - (b.ability + b.potential * 0.4));
+  let demoted = 0;
+  for (const dp of trimCands.slice(0, overflow)) {
+    dp.rosterTier = '육성';
+    dp.gameDayActive = false;
+    reassignNonConflictingUniformNumber(career, dp, teamId);
+    demoted += 1;
+  }
+  return demoted;
+}
+
 export function reassignNonConflictingUniformNumber(
   career: CareerSave,
   player: Player,

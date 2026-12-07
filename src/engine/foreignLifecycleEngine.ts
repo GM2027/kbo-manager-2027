@@ -732,7 +732,7 @@ function spawnAiReplacementForeignPlayerInPlace(
   }
 
   const t = career.teams[teamId];
-  if (t) {
+  if (t && repPlayer.rosterTier === '1군') {
     if (isP) {
       if (repPlayer.pitchRole === '선발' && t.rotationOrder.length < 5) t.rotationOrder.push(repId);
       else t.bullpenOrder.push(repId);
@@ -1349,15 +1349,21 @@ export function renewForeignPlayerContract(
       }
       // KBO 규정: 기존 구단 재계약 2년차부터 연차당 +$10만 증액 (롤오버 완료 오프시즌은 이미 연차 +1 반영 상태이므로 중복 가산 방지)
       const isAlreadyRolledOver = next.offseasonRolledOverSeason === next.season;
+      const targetCapSeason = isAlreadyRolledOver ? next.season : next.season + 1;
       const pEffectiveTenure = Math.max(
         1,
         getPlayerClubTenureSeasons(p) - (isAlreadyRolledOver ? 1 : 0)
       );
       const reSignBonusCap =
-        otherRegulars.reduce(
-          (acc, x) => acc + Math.max(0, getPlayerClubTenureSeasons(x) - 1) * 100_000,
-          0
-        ) +
+        otherRegulars.reduce((acc, x) => {
+          const baseTenure = getPlayerClubTenureSeasons(x);
+          const alreadyRenewedForNext =
+            !isAlreadyRolledOver &&
+            (x.contract.endSeason ?? 0) >= targetCapSeason &&
+            (x.acquiredSeason ?? next.season) < targetCapSeason;
+          const effTenureX = alreadyRenewedForNext ? baseTenure + 1 : baseTenure;
+          return acc + Math.max(0, effTenureX - 1) * 100_000;
+        }, 0) +
         pEffectiveTenure * 100_000;
       const clubForeignCapUsd = 4_000_000 + reSignBonusCap;
       const otherSumUsd = otherRegulars.reduce((sum, x) => sum + (x.contract.totalValue || 0), 0);

@@ -437,10 +437,31 @@ export function buildRealisticPitchingPlan(
         starter = effectiveRotation[foundIdx];
         tState.nextStarterIdx = (foundIdx + 1) % effectiveRotation.length;
       } else if (!isPostseason) {
-        // Regular season: look for 대체 선발 (2군/1군 비로테이션 자연 SP) -> 3일 휴식 정규 선발 로테이션 순환 -> 최후 수단 임시선발/오프너
+        // Regular season: look for 대체 선발 (2군/1군 비로테이션 자연 SP · 2군 외국인/아시아쿼터 상한 준수) -> 3일 휴식 정규 선발 로테이션 순환 -> 최후 수단 임시선발/오프너
         const rotIds = new Set(tState.rotationOrder);
         const isNaturalSp = (p: Player) =>
           p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP');
+        const firstForeignList = Object.values(career.players).filter(
+          (x) => x.teamId === teamId && x.rosterTier === '1군' && x.category === '외국인'
+        );
+        const firstAsiaCount = Object.values(career.players).filter(
+          (x) => x.teamId === teamId && x.rosterTier === '1군' && x.category === '아시아쿼터'
+        ).length;
+        const asiaQuotaLimit = Math.max(
+          1,
+          ...(career.activeKboRules ?? []).map((r) => r.asiaQuotaLimit ?? 1)
+        );
+        const canUse2ndForeignSp = (cand: Player): boolean => {
+          if (cand.rosterTier !== '2군' || cand.category === '국내') return true;
+          if (cand.category === '외국인') {
+            if (firstForeignList.length >= 3) return false;
+            return firstForeignList.filter((x) => x.role === cand.role).length < (cand.role === '투수' ? 2 : 1);
+          }
+          if (cand.category === '아시아쿼터') {
+            return firstAsiaCount < asiaQuotaLimit;
+          }
+          return true;
+        };
         const substituteSp = Object.values(career.players)
           .filter((p) => {
             if (
@@ -448,6 +469,7 @@ export function buildRealisticPitchingPlan(
               (p.rosterTier !== '1군' && p.rosterTier !== '2군') ||
               rotIds.has(p.id) ||
               !isNaturalSp(p) ||
+              !canUse2ndForeignSp(p) ||
               !isPitcherEligibleForGame(career, p, false, isOnNationalDuty)
             ) {
               return false;
@@ -554,14 +576,35 @@ export function buildRealisticPitchingPlan(
     }
   }
 
-  // Emergency fallback if rotation had 0 healthy starters (never pull closer/setup or prev-game starter if any other arm exists)
+  // Emergency fallback if rotation had 0 healthy starters (never pull closer/setup, prev-game starter, postseason 2군, or over-cap 2군 foreign)
   if (!starter) {
     const rotSet = new Set(tState.rotationOrder);
+    const emFirstForeigns = Object.values(career.players).filter(
+      (x) => x.teamId === teamId && x.rosterTier === '1군' && x.category === '외국인'
+    );
+    const emFirstAsia = Object.values(career.players).filter(
+      (x) => x.teamId === teamId && x.rosterTier === '1군' && x.category === '아시아쿼터'
+    ).length;
+    const emAsiaCap = Math.max(
+      1,
+      ...(career.activeKboRules ?? []).map((r) => r.asiaQuotaLimit ?? 1)
+    );
+    const canUseEm2ndForeign = (cand: Player): boolean => {
+      if (cand.rosterTier !== '2군' || cand.category === '국내') return true;
+      if (cand.category === '외국인') {
+        if (emFirstForeigns.length >= 3) return false;
+        return emFirstForeigns.filter((x) => x.role === cand.role).length < (cand.role === '투수' ? 2 : 1);
+      }
+      if (cand.category === '아시아쿼터') {
+        return emFirstAsia < emAsiaCap;
+      }
+      return true;
+    };
     const subSp = Object.values(career.players)
       .filter(
         (p) =>
           p.teamId === teamId &&
-          (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+          (p.rosterTier === '1군' || (!isPostseason && p.rosterTier === '2군' && canUseEm2ndForeign(p))) &&
           !rotSet.has(p.id) &&
           isPitcherEligibleForGame(career, p, isPostseason, isOnNationalDuty)
       )
@@ -595,7 +638,10 @@ export function buildRealisticPitchingPlan(
       subSp ??
       eligibleFirstTeam[0] ??
       Object.values(career.players).find(
-        (p) => p.teamId === teamId && isPitcherEligibleForGame(career, p, isPostseason, isOnNationalDuty)
+        (p) =>
+          p.teamId === teamId &&
+          (!isPostseason || p.rosterTier === '1군') &&
+          isPitcherEligibleForGame(career, p, isPostseason, isOnNationalDuty)
       );
     starterUsageType = subSp?.position === 'SP' ? '대체선발' : '임시선발';
   }

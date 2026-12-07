@@ -1,5 +1,5 @@
 import { syncAllAgesToDateInPlace } from './ageEngine';
-import { updateClubFinancesForSeriesInPlace } from './clubFinancesEngine';
+import { adjustAiClubFinancesInPlace, updateClubFinancesForSeriesInPlace } from './clubFinancesEngine';
 import { autoSettleUnpaidObligationsInPlace } from './salaryCapEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { DEFAULT_INVESTMENTS, TICKET_PRICE_CONFIG } from '../data/financesData';
@@ -664,17 +664,37 @@ export function adjustAiLineupsAndRotationByFormInPlace(
     // AI 구단 5인 선발 로테이션 자동 복구 (부상·강등으로 3~4인 로테이션 고착 및 35+선발/롱릴리프 20선발 방지)
     ensureAiFiveManRotationInPlace(career, tid);
 
+    const asiaCapForForm = getActiveKboRuleModifiers(career).asiaQuotaLimit;
+    const canPromoteSpToFirst = (cand: Player): boolean => {
+      if (cand.rosterTier === '1군' || cand.category === '국내') return true;
+      const firstForeigns = teamPlayers.filter(
+        (x) => x.rosterTier === '1군' && x.category === '외국인'
+      );
+      if (cand.category === '외국인') {
+        if (firstForeigns.length >= 3) return false;
+        return firstForeigns.filter((x) => x.role === cand.role).length < (cand.role === '투수' ? 2 : 1);
+      }
+      if (cand.category === '아시아쿼터') {
+        const firstAsia = teamPlayers.filter(
+          (x) => x.rosterTier === '1군' && x.category === '아시아쿼터'
+        ).length;
+        return firstAsia < asiaCapForForm;
+      }
+      return true;
+    };
+
     const rotPlayers = t.rotationOrder
       .map((id) => career.players[id])
-      .filter((p): p is Player => Boolean(p && p.teamId === tid && !p.injury && !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)));
+      .filter((p): p is Player => Boolean(p && p.teamId === tid && p.rosterTier === '1군' && !p.injury && !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)));
     const altStarters = teamPlayers.filter(
       (p) =>
-        p.role === '투수' &&
+        (p.role === '투수' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP')) &&
         !p.injury &&
         (p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP')) &&
         !t.rotationOrder.includes(p.id) &&
         canPlayerAppearInFirstTeam(p) &&
-        !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)
+        !isPlayerOnNationalTeamDuty(p, career.gamesPlayed) &&
+        canPromoteSpToFirst(p)
     );
 
     if (rotPlayers.length >= 5 && altStarters.length > 0) {
@@ -1012,13 +1032,35 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
   const t = career.teams[tid];
   if (!t) return;
 
-  // 부상·2군·이적 등으로 비활성화된 선발 ID 정리
+  const isStarterEligibleRole = (p: Player): boolean =>
+    p.role === '투수' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP');
+  const isNaturalStarterPitcher = (p: Player): boolean =>
+    p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP');
+
+  const asiaCapRot = getActiveKboRuleModifiers(career).asiaQuotaLimit;
+  const canPromoteRotCandidate = (cand: Player): boolean => {
+    if (cand.rosterTier === '1군' || cand.category === '국내') return true;
+    const teamFirst = Object.values(career.players).filter(
+      (x) => x.teamId === tid && x.rosterTier === '1군'
+    );
+    if (cand.category === '외국인') {
+      const firstForeigns = teamFirst.filter((x) => x.category === '외국인');
+      if (firstForeigns.length >= 3) return false;
+      return firstForeigns.filter((x) => x.role === cand.role).length < (cand.role === '투수' ? 2 : 1);
+    }
+    if (cand.category === '아시아쿼터') {
+      return teamFirst.filter((x) => x.category === '아시아쿼터').length < asiaCapRot;
+    }
+    return true;
+  };
+
+  // 부상·2군·이적 등으로 비활성화된 선발 ID 정리 (타자 등록 투타겸업 SP 보존)
   t.rotationOrder = t.rotationOrder.filter((id) => {
     const sp = career.players[id];
     return Boolean(
       sp &&
         sp.teamId === tid &&
-        sp.role === '투수' &&
+        isStarterEligibleRole(sp) &&
         sp.rosterTier === '1군' &&
         !sp.injury &&
         canPlayerAppearInFirstTeam(sp) &&
@@ -1026,16 +1068,13 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
     );
   });
 
-  const isNaturalStarterPitcher = (p: Player): boolean =>
-    p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP');
-
   // 1) 로테이션에 임시 편입된 순수 불펜(RP/CL)이 있고, 1군/2군에 건강한 자연 선발(SP)이 있으면 즉시 본래 불펜으로 복귀시키고 SP 투입
   const currentRotSet = new Set(t.rotationOrder);
   const availableNaturalSps = Object.values(career.players)
     .filter(
       (p) =>
         p.teamId === tid &&
-        p.role === '투수' &&
+        isStarterEligibleRole(p) &&
         (p.rosterTier === '1군' || p.rosterTier === '2군') &&
         !p.injury &&
         !currentRotSet.has(p.id) &&
@@ -1052,8 +1091,9 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
   for (let i = 0; i < t.rotationOrder.length && availableNaturalSps.length > 0; i++) {
     const curSp = career.players[t.rotationOrder[i]];
     if (!curSp || isNaturalStarterPitcher(curSp)) continue;
-    const replacementSp = availableNaturalSps.shift();
-    if (!replacementSp) break;
+    const repIdx = availableNaturalSps.findIndex((cand) => canPromoteRotCandidate(cand));
+    if (repIdx < 0) break;
+    const [replacementSp] = availableNaturalSps.splice(repIdx, 1);
     replacementSp.rosterTier = '1군';
     replacementSp.gameDayActive = true;
     replacementSp.pitchRole = '선발';
@@ -1061,21 +1101,23 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
     t.rotationOrder[i] = replacementSp.id;
     currentRotSet.delete(curSp.id);
     currentRotSet.add(replacementSp.id);
-    curSp.pitchRole = curSp.position === 'CL' ? '마무리' : '중간계투';
-    if (!t.bullpenOrder.includes(curSp.id)) {
-      t.bullpenOrder.push(curSp.id);
+    if (curSp.role === '투수') {
+      curSp.pitchRole = curSp.position === 'CL' ? '마무리' : '중간계투';
+      if (!t.bullpenOrder.includes(curSp.id)) {
+        t.bullpenOrder.push(curSp.id);
+      }
     }
   }
 
   if (t.rotationOrder.length >= 5) {
-    // AI 구단 1군 투타겸업 선발투수(SP)가 불펜에 대기 중이고 기존 최약체 선발과 경쟁력이 맞먹으면 로테이션에 승격
+    // AI 구단 1군 투타겸업 선발투수(SP)가 불펜/타선 대기 중이고 기존 최약체 선발과 경쟁력이 맞먹으면 로테이션에 승격
     const idleTwoWaySp = Object.values(career.players)
       .filter(
         (p) =>
           p.teamId === tid &&
-          p.role === '투수' &&
+          isStarterEligibleRole(p) &&
           p.isTwoWay &&
-          p.position === 'SP' &&
+          isNaturalStarterPitcher(p) &&
           p.rosterTier === '1군' &&
           !p.injury &&
           !t.rotationOrder.includes(p.id) &&
@@ -1093,9 +1135,11 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
         idleTwoWaySp.pitchRole = '선발';
         t.bullpenOrder = t.bullpenOrder.filter((id) => id !== idleTwoWaySp.id);
         t.rotationOrder[weakestSlot.idx] = idleTwoWaySp.id;
-        weakestSlot.pl.pitchRole = '롱릴리프';
-        if (!t.bullpenOrder.includes(weakestSlot.pl.id)) {
-          t.bullpenOrder.push(weakestSlot.pl.id);
+        if (weakestSlot.pl.role === '투수') {
+          weakestSlot.pl.pitchRole = '롱릴리프';
+          if (!t.bullpenOrder.includes(weakestSlot.pl.id)) {
+            t.bullpenOrder.push(weakestSlot.pl.id);
+          }
         }
       }
     }
@@ -1108,7 +1152,7 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
     .filter(
       (p) =>
         p.teamId === tid &&
-        p.role === '투수' &&
+        isStarterEligibleRole(p) &&
         (p.rosterTier === '1군' || p.rosterTier === '2군') &&
         !p.injury &&
         !rotSet.has(p.id) &&
@@ -1149,6 +1193,7 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
 
   for (const cand of naturalSpCandidates) {
     if (t.rotationOrder.length >= 5) break;
+    if (!canPromoteRotCandidate(cand)) continue;
     cand.rosterTier = '1군';
     cand.gameDayActive = true;
     cand.pitchRole = '선발';
@@ -1159,6 +1204,7 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
   // 자연 선발(SP)이 4인 이상 건재하면 일시적 5선발 부상 시에도 순수 불펜(RP/CL)을 로테이션에 강제 편입하지 않고 4선발로 순환
   for (const cand of emergencyRelieverCandidates) {
     if (t.rotationOrder.length >= 4) break;
+    if (!canPromoteRotCandidate(cand)) continue;
     cand.rosterTier = '1군';
     cand.gameDayActive = true;
     cand.pitchRole = '선발';
@@ -2429,11 +2475,12 @@ function simulateSingleGame(
   return { game, newInjuries };
 }
 
-function advanceDailyRecoveryAndInjuries(career: CareerSave): void {
+function advanceDailyRecoveryAndInjuries(career: CareerSave, skipTeamIds?: Set<TeamId>): void {
   const medicalLevel = career.finances.investments?.medicalLevel ?? 1;
   const medCondMult = getFacilityEffectivenessMult(career.finances.facilityCondition?.medical);
   const medicalBonus = Math.round((medicalLevel - 1) * 3 * medCondMult);
   for (const p of Object.values(career.players)) {
+    if (skipTeamIds && skipTeamIds.has(p.teamId)) continue;
     // Recover pitcher/player fatigue each day
     if (p.fatigue > 0) {
       const baseRec = p.role === '타자' ? 5 : p.pitchRole === '선발' ? 16 : 22;
@@ -3129,7 +3176,17 @@ function simulateRegularGames(
     // Release national team players whose tournament call-up window has finished (#5)
     releaseReturnedNationalTeamPlayers(next, next.gamesPlayed, rawDate);
 
-    advanceDailyRecoveryAndInjuries(next);
+    // 더블헤더 2차전(offset === 2)은 1차전과 동일 일자에 연속 개최되므로 야간 회복·재활·컨디션 회귀 중복 적용 제외
+    const dhGame2Teams = new Set<TeamId>();
+    if (offset === 2) {
+      for (const m of series.matchups) {
+        if (doubleheaderMatchupKeys.has(`${m.away}-${m.home}`)) {
+          dhGame2Teams.add(m.away);
+          dhGame2Teams.add(m.home);
+        }
+      }
+    }
+    advanceDailyRecoveryAndInjuries(next, dhGame2Teams.size > 0 ? dhGame2Teams : undefined);
 
     // Other clubs automatically call up healthy 2군 depth when 1군 players suffer medium/long injuries
     for (const tid of TEAM_IDS) {
@@ -3519,26 +3576,47 @@ function simulateRegularGames(
   // #4: Degrade stadium / academy / medical / marketing facility condition over time
   degradeFacilitiesPerSeries(next, seriesFraction);
 
-  // Evaluate performance incentive bonuses (#28)
+  // Evaluate performance incentive bonuses for ALL 10 clubs (#28 · 계약 조항과 실제 지급 기준 완전 동기화)
   let incentiveCostBillion = 0;
-  for (const p of myFirstTeamPlayers) {
-    if (p.contract.incentiveBonusBillion && !p.contract.incentivePaid) {
-      let achieved = false;
-      if (p.role === '타자' || p.isTwoWay) {
-        const b = getPlayerSeasonBatterStats(p);
-        if (b && ((b.HR ?? 0) >= 20 || (b.RBI ?? 0) >= 80 || (b.H ?? 0) >= 120)) achieved = true;
+  for (const p of Object.values(next.players)) {
+    if (p.rosterTier !== '1군' && p.rosterTier !== '2군') continue;
+    if (!p.contract.incentiveBonusBillion || p.contract.incentivePaid) continue;
+    const targetText = p.contract.incentiveTarget ?? '';
+    let achieved = false;
+    if (p.role === '타자' || p.isTwoWay) {
+      const b = getPlayerSeasonBatterStats(p);
+      if (b) {
+        if (targetText.includes('400타석') || targetText.includes('OPS 0.800')) {
+          const pa = b.PA ?? 0;
+          const ops = calcOPS(b);
+          if (pa >= 400 || (pa >= 150 && ops !== null && ops >= 0.8)) achieved = true;
+        } else if ((b.HR ?? 0) >= 20 || (b.RBI ?? 0) >= 80 || (b.H ?? 0) >= 120) {
+          achieved = true;
+        }
       }
-      if (!achieved && (p.role === '투수' || p.isTwoWay)) {
-        const ps = getPlayerSeasonPitcherStats(p);
-        if (ps && ((ps.W ?? 0) >= 10 || (ps.SV ?? 0) + (ps.HLD ?? 0) >= 15 || (ps.outs ?? 0) >= 450)) achieved = true;
+    }
+    if (!achieved && (p.role === '투수' || p.isTwoWay)) {
+      const ps = getPlayerSeasonPitcherStats(p);
+      if (ps) {
+        if (targetText.includes('130이닝') || targetText.includes('10승')) {
+          if ((ps.outs ?? 0) >= 390 || (ps.W ?? 0) >= 10) achieved = true;
+        } else if (targetText.includes('50경기') || targetText.includes('15홀드')) {
+          if ((ps.G ?? 0) >= 50 || (ps.SV ?? 0) + (ps.HLD ?? 0) >= 15) achieved = true;
+        } else if ((ps.W ?? 0) >= 10 || (ps.SV ?? 0) + (ps.HLD ?? 0) >= 15 || (ps.outs ?? 0) >= 450) {
+          achieved = true;
+        }
       }
-      if (achieved) {
-        p.contract.incentivePaid = true;
-        p.contract.optionBonusPaidBillion = Number(
-          ((p.contract.optionBonusPaidBillion ?? 0) + p.contract.incentiveBonusBillion).toFixed(3)
-        );
-        p.morale = '만족';
+    }
+    if (achieved) {
+      p.contract.incentivePaid = true;
+      p.contract.optionBonusPaidBillion = Number(
+        ((p.contract.optionBonusPaidBillion ?? 0) + p.contract.incentiveBonusBillion).toFixed(3)
+      );
+      p.morale = '만족';
+      if (p.teamId === next.playerTeamId) {
         incentiveCostBillion = Number((incentiveCostBillion + p.contract.incentiveBonusBillion).toFixed(3));
+      } else {
+        adjustAiClubFinancesInPlace(next, p.teamId, -p.contract.incentiveBonusBillion);
       }
     }
   }
@@ -3773,11 +3851,12 @@ function simulateRegularGames(
     regStandingsNow.length >= TEAM_IDS.length &&
     regStandingsNow.every((r) => r.games >= next.totalRegularGames);
   if (next.currentSeriesIndex >= next.schedule.length || allTeamsCompletedRegular) {
-    // Clear any remaining national team duty before postseason
+    // Clear any remaining national team duty and force-complete remaining overseas training before postseason
     next.activeNationalTeamDuty = null;
     for (const pl of Object.values(next.players)) {
       pl.nationalTeamDuty = null;
     }
+    processOverseasTrainingReturns(next, rng, seriesDate, true);
     const finalStandings = computeStandings(next.gamesLedger);
     const top5 = finalStandings.slice(0, 5).map((r) => r.teamId);
     // Lock reverse standings draft order for next season (#36)

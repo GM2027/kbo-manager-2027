@@ -52,7 +52,10 @@ import {
 } from './leagueLifeEngine';
 import { findRealPlayerClubProfile } from '../data/realKboHistories';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
-import { ensurePlayerOotpRatingsInPlace } from './ootpRatingsEngine';
+import {
+  ensurePlayerOotpRatingsInPlace,
+  reconcilePlayerOotpRatingsWithOvrPotInPlace,
+} from './ootpRatingsEngine';
 import { syncSeasonRookieEligibilityInPlace } from './kboAwardsEngine';
 import {
   archiveOverseasSeasonByLevelInPlace,
@@ -1272,8 +1275,9 @@ export function completeOverseasReturnToKboInPlace(
     }
   }
 
-  // 세부능력치 및 신인왕 자격(해외 프로 경력 제외) 즉시 동기화
+  // 세부능력치(OVR/POT 재정렬 포함) 및 신인왕 자격(해외 프로 경력 제외) 즉시 동기화
   ensurePlayerOotpRatingsInPlace(player);
+  reconcilePlayerOotpRatingsWithOvrPotInPlace(player);
   syncSeasonRookieEligibilityInPlace(career);
 
   // 해외파 상태 자동 종료 및 KBO 선수 연결

@@ -1412,6 +1412,16 @@ export function signRetiredLegendAsStaff(
   if (p.hiredPostRetirementRole) {
     throw new Error(`${p.name} 레전드는 이미 ${p.hiredPostRetirementRole} 직책으로 재영입되었습니다.`);
   }
+  for (const tid of TEAM_IDS) {
+    const existingStaff = (career.coaches[tid] ?? []).find(
+      (c) => c.id.includes(p.id) || c.name === p.name
+    );
+    if (existingStaff) {
+      throw new Error(
+        `${p.name} 레전드는 이미 ${KBO_TEAMS[tid].name} ${existingStaff.role} 직책으로 재직 중입니다.`
+      );
+    }
+  }
 
   const { nextCareer, backupSnapshot } = executeAtomicCareerMutation(career, (draft) => {
     const retired = draft.players[playerId];

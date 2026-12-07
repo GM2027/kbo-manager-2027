@@ -238,6 +238,7 @@ export function waiveDomesticPlayerInPlace(
         teamId,
         releasedDate: dateIso,
         releasedSeason: career.season,
+        firstChargeSeason: isPreRolloverOffseason ? career.season + 1 : career.season,
         currency: 'KRW',
         annualObligationBillion: deadAnnualObligation,
         remainingSeasons: totalDeadSeasons,
@@ -1099,6 +1100,37 @@ export function signUnclaimedFreeAgentInPlace(
     }
   );
   career.players[targetId] = signed;
+
+  // KBO 정식 등록선수 68명 정원 준수 (초과 시 비영입 2군 최하위 국내 자원 육성 전환 + 100번대 등번호 부여)
+  const officialAfterUfa = Object.values(career.players).filter(
+    (pl) =>
+      pl.teamId === signingTeamId &&
+      (pl.rosterTier === '1군' || pl.rosterTier === '2군') &&
+      !isMilitaryServing(pl.militaryStatus)
+  );
+  if (officialAfterUfa.length > 68) {
+    const overflow = officialAfterUfa.length - 68;
+    const trimCands = officialAfterUfa
+      .filter(
+        (pl) =>
+          pl.rosterTier === '2군' &&
+          pl.category === '국내' &&
+          pl.id !== targetId &&
+          !pl.overseasTrainingLocation
+      )
+      .sort((a, b) => a.ability + a.potential * 0.4 - (b.ability + b.potential * 0.4));
+    for (const dp of trimCands.slice(0, overflow)) {
+      dp.rosterTier = '육성';
+      dp.gameDayActive = false;
+      dp.uniformNumber = allocateTeamUniformNumber(
+        career.players,
+        signingTeamId,
+        true,
+        undefined,
+        extraRetiredNumbers
+      );
+    }
+  }
 
   fa.status = '재계약완료';
   fa.signedTeamId = signingTeamId;

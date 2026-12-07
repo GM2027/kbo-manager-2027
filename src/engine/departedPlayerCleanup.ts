@@ -14,6 +14,28 @@ function createEmptyFuturesStats(): FuturesPlayerStats {
 }
 
 /**
+ * 선수가 트레이드·웨이버·2차 드래프트·은퇴·FA 등으로 원소속 구단을 떠날 때
+ * 진행 중('협상중')이던 MLB 포스팅 건을 즉시 취소해 사후 수락·이중 이적·부당 포스팅비 수령을 차단합니다.
+ */
+export function cancelActiveMlbPostingsForPlayerInPlace(
+  career: CareerSave,
+  playerId: string,
+  reason = '선수 이적/이탈로 인해 진행 중이던 MLB 포스팅 공시가 자동 취소되었습니다.'
+): boolean {
+  let cancelled = false;
+  for (const rec of career.postingRecords ?? []) {
+    if (rec.playerId === playerId && rec.status === '협상중') {
+      rec.status = '협상결렬';
+      rec.feePaidUsd = 0;
+      rec.offers = [];
+      rec.rejectionReason = reason;
+      cancelled = true;
+    }
+  }
+  return cancelled;
+}
+
+/**
  * KBO 구단 현역(1군·2군·육성·대기)에서 이탈한 비소속/이탈 상태 판별
  */
 export function isDepartedOrNonClubTier(tier?: RosterTier | null): boolean {
@@ -210,6 +232,11 @@ export function detachDepartedPlayerFromClubInPlace(
   for (const rep of career.lastSeriesReport?.coachReports ?? []) {
     if (!rep.applied && (rep.slumpingPlayerId === p.id || rep.recommendedPlayerId === p.id)) {
       rep.applied = true;
+      changed = true;
+    }
+  }
+  if (p.rosterTier !== '해외이적') {
+    if (cancelActiveMlbPostingsForPlayerInPlace(career, p.id)) {
       changed = true;
     }
   }

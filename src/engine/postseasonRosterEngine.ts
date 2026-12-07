@@ -73,6 +73,44 @@ function scorePostseasonPlayer(p: Player): number {
  * - 투수 14명 (4선발 + 마무리/필승조 불펜 10명)
  * - 야수 16명 (포수 2~3명 + 주전 라인업 + 대주자/수비 스페셜리스트 포함)
  */
+function getPostseasonAsiaQuotaLimit(career: CareerSave): number {
+  return Math.max(1, ...(career.activeKboRules ?? []).map((r) => r.asiaQuotaLimit ?? 1));
+}
+
+function canAddPlayerUnderPostseasonForeignCaps(
+  career: CareerSave,
+  selectedIds: Iterable<string>,
+  candidate: Player
+): boolean {
+  if (candidate.category === '국내') return true;
+  let foreignTotal = 0;
+  let foreignPitchers = 0;
+  let foreignBatters = 0;
+  let asianTotal = 0;
+  for (const id of selectedIds) {
+    if (id === candidate.id) return true;
+    const pl = career.players[id];
+    if (!pl) continue;
+    if (pl.category === '외국인') {
+      foreignTotal += 1;
+      if (pl.role === '투수') foreignPitchers += 1;
+      else foreignBatters += 1;
+    } else if (pl.category === '아시아쿼터') {
+      asianTotal += 1;
+    }
+  }
+  if (candidate.category === '외국인') {
+    if (foreignTotal >= 3) return false;
+    if (candidate.role === '투수' && foreignPitchers >= 2) return false;
+    if (candidate.role === '타자' && foreignBatters >= 1) return false;
+    return true;
+  }
+  if (candidate.category === '아시아쿼터') {
+    return asianTotal < getPostseasonAsiaQuotaLimit(career);
+  }
+  return true;
+}
+
 export function buildRecommendedPostseason30(
   career: CareerSave,
   teamId: TeamId
@@ -93,7 +131,7 @@ export function buildRecommendedPostseason30(
     .map((id) => career.players[id])
     .filter((p): p is Player => Boolean(p && p.teamId === teamId && isPostseasonStarterCandidate(p) && isEligibleForPostseasonRoster(career, p)));
 
-  // 1) Pick 4 postseason starters (top 4 from rotation / SP pool, with emergency RP fallback if < 4 SPs)
+  // 1) Pick 4 postseason starters (respecting KBO foreign/Asian-quota caps)
   const spPool = [
     ...curRotation,
     ...starterPoolAll
@@ -117,13 +155,15 @@ export function buildRecommendedPostseason30(
       spPoolIds.add(ep.id);
     }
   }
-  const starterRotationIds = spPool
-    .sort((a, b) => scorePostseasonPlayer(b) - scorePostseasonPlayer(a))
-    .slice(0, POSTSEASON_RECOMMENDED_STARTERS)
-    .map((p) => p.id);
+  const starterRotationIds: string[] = [];
+  for (const sp of [...spPool].sort((a, b) => scorePostseasonPlayer(b) - scorePostseasonPlayer(a))) {
+    if (starterRotationIds.length >= POSTSEASON_RECOMMENDED_STARTERS) break;
+    if (!canAddPlayerUnderPostseasonForeignCaps(career, starterRotationIds, sp)) continue;
+    starterRotationIds.push(sp.id);
+  }
   const starterSet = new Set(starterRotationIds);
 
-  // 2) Pick 10 relievers (closer + high-leverage bullpen + 5th starter long relief)
+  // 2) Pick 10 relievers (closer + high-leverage bullpen + 5th starter long relief) respecting foreign caps
   const targetPitchers = Math.min(14, pitchers.length);
   const pureStarterCount = starterRotationIds.filter(
     (id) => career.players[id]?.role === '투수'
@@ -135,20 +175,26 @@ export function buildRecommendedPostseason30(
       const clB = b.pitchRole === '마무리' || b.position === 'CL' ? 6 : 0;
       return scorePostseasonPlayer(b) + clB - (scorePostseasonPlayer(a) + clA);
     });
-  const chosenPitcherIds = [
-    ...starterRotationIds,
-    ...relieverPool.slice(0, Math.max(0, targetPitchers - pureStarterCount)).map((p) => p.id),
-  ];
+  const chosenPitcherIds = [...starterRotationIds];
+  const needRelievers = Math.max(0, targetPitchers - pureStarterCount);
+  let addedRelievers = 0;
+  for (const rp of relieverPool) {
+    if (addedRelievers >= needRelievers) break;
+    if (!canAddPlayerUnderPostseasonForeignCaps(career, chosenPitcherIds, rp)) continue;
+    chosenPitcherIds.push(rp.id);
+    addedRelievers += 1;
+  }
 
   const chosenPitcherSet = new Set(chosenPitcherIds);
 
-  // 3) Pick 16 batters: starting lineup + >=2 catchers + elite pinch-runner + best remaining bats
+  // 3) Pick 16 batters: starting lineup + >=2 catchers + elite pinch-runner + best remaining bats (respecting foreign caps)
   const targetBatters = Math.min(POSTSEASON_ROSTER_LIMIT - chosenPitcherIds.length, batters.length);
   const chosenBatterSet = new Set<string>();
   const addBatter = (p: Player | undefined) => {
     if (!p || p.teamId !== teamId || p.role !== '타자') return;
     if (chosenPitcherSet.has(p.id) || chosenBatterSet.has(p.id) || chosenBatterSet.size >= targetBatters) return;
     if (!isEligibleForPostseasonRoster(career, p)) return;
+    if (!canAddPlayerUnderPostseasonForeignCaps(career, [...chosenPitcherIds, ...chosenBatterSet], p)) return;
     chosenBatterSet.add(p.id);
   };
 
@@ -172,13 +218,13 @@ export function buildRecommendedPostseason30(
   const sortedBatters = [...batters].sort((a, b) => scorePostseasonPlayer(b) - scorePostseasonPlayer(a));
   for (const b of sortedBatters) addBatter(b);
 
-  // If still under 30 (e.g. short batters), top off with remaining pitchers
+  // If still under 30 (e.g. short batters), top off with remaining eligible players under foreign caps
   const combined = Array.from(new Set([...chosenPitcherIds, ...chosenBatterSet]));
   if (combined.length < POSTSEASON_ROSTER_LIMIT) {
     const used = new Set(combined);
     for (const p of eligible) {
       if (combined.length >= POSTSEASON_ROSTER_LIMIT) break;
-      if (!used.has(p.id)) {
+      if (!used.has(p.id) && canAddPlayerUnderPostseasonForeignCaps(career, combined, p)) {
         combined.push(p.id);
         used.add(p.id);
       }
@@ -295,6 +341,24 @@ export function submitPostseasonRoster(
   }
   if (validStarters.length < 2) {
     throw new Error('가을야구 선발 로테이션은 최소 2명(권장 4선발) 이상 지정해야 합니다.');
+  }
+
+  // KBO 1군 외국인·아시아쿼터 출장 상한 검증 (일반 외국인 최대 3명 · 투수 최대 2명 / 타자 최대 1명, 아시아쿼터 규정 한도 이내)
+  const selectedPlayers = uniqueIds.map((id) => career.players[id]).filter(Boolean);
+  const psForeigns = selectedPlayers.filter((p) => p.category === '외국인');
+  const psForeignPitchers = psForeigns.filter((p) => p.role === '투수').length;
+  const psForeignBatters = psForeigns.filter((p) => p.role === '타자').length;
+  const psAsians = selectedPlayers.filter((p) => p.category === '아시아쿼터').length;
+  const psAsiaCap = getPostseasonAsiaQuotaLimit(career);
+  if (psForeigns.length > 3 || psForeignPitchers > 2 || psForeignBatters > 1) {
+    throw new Error(
+      `[공식 KBO 규정] 포스트시즌 30인 엔트리 일반 외국인은 최대 3명(투수 2·타자 1)까지만 등록할 수 있습니다. (현재 ${psForeigns.length}명: 투수 ${psForeignPitchers}·타자 ${psForeignBatters})`
+    );
+  }
+  if (psAsians > psAsiaCap) {
+    throw new Error(
+      `[공식 KBO 규정] 포스트시즌 30인 엔트리 아시아쿼터는 최대 ${psAsiaCap}명까지만 등록할 수 있습니다. (현재 ${psAsians}명)`
+    );
   }
 
   const backupSnapshot = career;

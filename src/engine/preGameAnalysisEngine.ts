@@ -297,7 +297,13 @@ function getBatterStatsSource(p: Player): BatterStats {
  */
 function projectPreGameSnapshot(
   career: CareerSave,
-  params: { isPostseason: boolean; startOffset: number; hasMondayRestBefore?: boolean; isAllStarBreakBefore?: boolean }
+  params: {
+    isPostseason: boolean;
+    startOffset: number;
+    hasMondayRestBefore?: boolean;
+    isAllStarBreakBefore?: boolean;
+    skipRecoveryTeamIds?: Set<TeamId>;
+  }
 ): CareerSave {
   const snap = structuredClone(career);
 
@@ -315,11 +321,12 @@ function projectPreGameSnapshot(
     }
   }
 
-  // Mirror advanceDailyRecoveryAndInjuries
+  // Mirror advanceDailyRecoveryAndInjuries (더블헤더 2차전 당사자 구단은 동일 일자 연속 경기이므로 야간 회복 생략)
   const medicalLevel = snap.finances.investments?.medicalLevel ?? 1;
   const medCondMult = getFacilityEffectivenessMult(snap.finances.facilityCondition?.medical);
   const medicalBonus = Math.round((medicalLevel - 1) * 3 * medCondMult);
   for (const p of Object.values(snap.players)) {
+    if (params.skipRecoveryTeamIds && params.skipRecoveryTeamIds.has(p.teamId)) continue;
     if (p.fatigue > 0) {
       const baseRec = p.role === '타자' ? 5 : p.pitchRole === '선발' ? 16 : 22;
       const bonus =
@@ -382,6 +389,7 @@ function projectPreGameSnapshot(
           return true;
         };
 
+        const needsSp = injP.role === '투수' && t.rotationOrder.length < 5;
         const replacement = teamPlayers
           .filter(
             (c) =>
@@ -393,13 +401,26 @@ function projectPreGameSnapshot(
               !isPlayerOnNationalTeamDuty(c, snap.gamesPlayed) &&
               canPromoteByForeignCap(c)
           )
-          .sort((a, b) => b.ability - a.ability)[0];
+          .sort((a, b) => {
+            const aNaturalSp = a.position === 'SP' || (Boolean(a.isTwoWay) && a.twoWaySecondaryPosition === 'SP');
+            const bNaturalSp = b.position === 'SP' || (Boolean(b.isTwoWay) && b.twoWaySecondaryPosition === 'SP');
+            const aSpBonus = needsSp && aNaturalSp ? 1000 : 0;
+            const bSpBonus = needsSp && bNaturalSp ? 1000 : 0;
+            return b.ability + bSpBonus - (a.ability + aSpBonus);
+          })[0];
         if (replacement) {
           replacement.rosterTier = '1군';
           replacement.gameDayActive = true;
           if (replacement.role === '투수') {
-            if (t.rotationOrder.length < 5) t.rotationOrder.push(replacement.id);
-            else t.bullpenOrder.push(replacement.id);
+            const isReplacementNaturalSp =
+              replacement.position === 'SP' ||
+              (Boolean(replacement.isTwoWay) && replacement.twoWaySecondaryPosition === 'SP');
+            if (isReplacementNaturalSp && t.rotationOrder.length < 5) {
+              replacement.pitchRole = '선발';
+              t.rotationOrder.push(replacement.id);
+            } else {
+              t.bullpenOrder.push(replacement.id);
+            }
           } else if (t.lineupOrder.length < 9) {
             t.lineupOrder.push(replacement.id);
             t.lineupPositions[replacement.id] = replacement.position;
@@ -1370,6 +1391,7 @@ export function buildPreGameAnalysis(
     startOffset,
     hasMondayRestBefore,
     isAllStarBreakBefore,
+    skipRecoveryTeamIds: isDoubleheaderGame2 ? new Set<TeamId>([awayTeam, homeTeam]) : undefined,
   });
 
   if (isPostseason && career.postseason.currentSeries) {

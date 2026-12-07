@@ -366,8 +366,14 @@ export function resolveLicensedRealPlayerPhoto(player: Player): LicensedRealPort
     };
   }
 
-  // 한화 보존 마스터 세이브 및 ID 매핑 누락 실존 선수 보조 매칭 (가상·신인 동명이인 오매칭 차단)
-  if (trimmedName && nameFallbackAllowed) {
+  // 한화 보존 마스터 세이브 및 ID 매핑 누락 실존 선수 보조 매칭 (검증된 공식 ID 보유 선수의 이적 후 동명이인 오매칭 차단)
+  if (
+    trimmedName &&
+    nameFallbackAllowed &&
+    !player.kboOfficialId &&
+    !player.v18SourceId &&
+    !(player.id ?? '').includes('-육성-')
+  ) {
     const idx = getPortraitNameIndex();
     const candidateTeamIds = [player.teamId, player.formerTeamId].filter(
       (tid): tid is TeamId => Boolean(tid && TEAM_ID_TO_PORTRAIT_FOLDER[tid])
@@ -382,15 +388,12 @@ export function resolveLicensedRealPlayerPhoto(player: Player): LicensedRealPort
         };
       }
     }
-    // 공식 ID가 없는 보존 마스터 세이브(예: 한화-하주석, 한화-손아섭)는 KBO 내 동명이인이 없는 단일 실존 사진에 한해 매칭 (육성 동명이인은 타구단 폴백 제외)
-    if (!player.kboOfficialId && !player.v18SourceId && !(player.id ?? '').includes('-육성-')) {
-      const uniqueEntry = idx.uniqueByName.get(trimmedName);
-      if (uniqueEntry) {
-        return {
-          ...uniqueEntry,
-          url: resolvePublicAssetUrl(uniqueEntry.url),
-        };
-      }
+    const uniqueEntry = idx.uniqueByName.get(trimmedName);
+    if (uniqueEntry) {
+      return {
+        ...uniqueEntry,
+        url: resolvePublicAssetUrl(uniqueEntry.url),
+      };
     }
   }
   return null;

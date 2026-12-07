@@ -255,7 +255,8 @@ export function getProgressivePenaltyRatePct(consecutiveCount: number): number {
  */
 export function computeOfficialContractCountedBillion(
   player: Player,
-  targetSeason?: number
+  targetSeason?: number,
+  options?: { ignorePriorSeasonOptionPaid?: boolean }
 ): {
   baseAnnualizedBillion: number;
   optionPaidBillion: number;
@@ -306,15 +307,17 @@ export function computeOfficialContractCountedBillion(
     c.currency === 'USD'
       ? Number((((c.signingBonus || 0) * USD_TO_KRW_RATE) / 100_000_000).toFixed(4))
       : Number((c.signingBonus || 0).toFixed(4));
-  const optionPaidBillion = Number(
-    (
-      (c.optionBonusPaidBillion && c.optionBonusPaidBillion > 0
-        ? c.optionBonusPaidBillion
-        : c.incentivePaid
-        ? c.incentiveBonusBillion ?? 0
-        : 0)
-    ).toFixed(4)
-  );
+  const optionPaidBillion = options?.ignorePriorSeasonOptionPaid
+    ? 0
+    : Number(
+        (
+          (c.optionBonusPaidBillion && c.optionBonusPaidBillion > 0
+            ? c.optionBonusPaidBillion
+            : c.incentivePaid
+            ? c.incentiveBonusBillion ?? 0
+            : 0)
+        ).toFixed(4)
+      );
 
   // Multi-year official formula: (annual * years + signingBonus) / years + optionPaid
   const baseAnnualizedBillion =
@@ -943,7 +946,9 @@ export function computeSalaryCapSummary(
   const eligibleRaw = Object.values(career.players)
     .filter((p) => isEligibleForTop40CompetitiveBalance(p, teamId, season))
     .map((p) => {
-      const calc = computeOfficialContractCountedBillion(p, season);
+      const calc = computeOfficialContractCountedBillion(p, season, {
+        ignorePriorSeasonOptionPaid: preRolloverSettledOffseason,
+      });
       const tenure = getPlayerClubTenureSeasons(p);
       const isException = exceptionPlayerId === p.id && tenure >= 7;
       const discounted = isException

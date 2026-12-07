@@ -2249,14 +2249,16 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       for (const p of Object.values(career.players)) {
         if (editorTouchedIds.has(p.id)) continue;
 
-        // 1) 상무 복무(대기) 한화 선수 보정
+        // 1) 상무 복무(대기) 한화 선수 보정 (전역 후 성장 완료 선수·가상 신인 덮어쓰기 방지)
         const sangmuOv =
-          sangmuHanwhaOverrides[p.id] ??
-          (p.teamId === '한화' && p.name === '김기중'
-            ? sangmuHanwhaOverrides['sangmu-real-한화-3']
-            : p.teamId === '한화' && p.name === '이상혁'
-              ? sangmuHanwhaOverrides['sangmu-real-한화-4']
-              : undefined);
+          p.rosterTier === '대기' && p.originType !== 'virtual'
+            ? (sangmuHanwhaOverrides[p.id] ??
+              (p.teamId === '한화' && p.name === '김기중'
+                ? sangmuHanwhaOverrides['sangmu-real-한화-3']
+                : p.teamId === '한화' && p.name === '이상혁'
+                  ? sangmuHanwhaOverrides['sangmu-real-한화-4']
+                  : undefined))
+            : undefined;
         if (sangmuOv) {
           p.ability = sangmuOv.ability;
           p.potential = Math.max(p.ability, sangmuOv.potential);
@@ -2365,19 +2367,28 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
 
         let ratingsChanged = false;
 
-        // 1) 상무(대기) 선수 능력치 동기화
+        // 1) 상무(대기) 선수 능력치·포지션 동기화 (상무 시드 우선, v18 DB 덮어쓰기 방지)
         const sangmuSeed =
           (p.v18SourceId ? sangmuBySourceId.get(p.v18SourceId) : undefined) ??
           sangmuByTeamName.get(`${p.teamId}:${p.name}`);
-        if (sangmuSeed && p.rosterTier === '대기') {
+        let sangmuSeedApplied = false;
+        if (sangmuSeed && p.rosterTier === '대기' && p.originType !== 'virtual') {
           p.ability = sangmuSeed.ability;
           p.potential = Math.max(p.ability, sangmuSeed.potential);
+          p.position = sangmuSeed.position;
+          if (sangmuSeed.pitchRole) p.pitchRole = sangmuSeed.pitchRole;
+          sangmuSeedApplied = true;
           ratingsChanged = true;
         }
 
         // 2) v18 DB 9개 구단 보정 대상 선수 OVR/POT/세부능력치 동기화
         const src = p.v18SourceId ? V18_BY_SOURCE_ID.get(p.v18SourceId) : undefined;
-        if (src && src.game_ratings && src.rebalance_v27?.tier === 'kbo_9teams_v44_realistic_2026_stats') {
+        if (
+          !sangmuSeedApplied &&
+          src &&
+          src.game_ratings &&
+          src.rebalance_v27?.tier === 'kbo_9teams_v44_realistic_2026_stats'
+        ) {
           p.ability = src.game_ratings.overall;
           p.potential = Math.max(p.ability, src.game_ratings.potential);
           p.v18Ratings = {

@@ -137,7 +137,11 @@ import {
 import { sanitizeCareerForStorage } from '../../storage/careerStorage';
 import { evaluateOpeningDayRookieEligibility } from '../kboAwardsEngine';
 import { estimatePlayerCareerWar } from '../franchiseStarEngine';
-import { isCurrentSeasonRookieTradeProtected, recalculateTeamLeadership } from '../deepFranchise';
+import {
+  enforceClubOfficial68CapInPlace,
+  isCurrentSeasonRookieTradeProtected,
+  recalculateTeamLeadership,
+} from '../deepFranchise';
 import { markFaNegotiationSignedInPlace } from '../faCompetitionEngine';
 import {
   addCalendarDaysIso,
@@ -415,6 +419,7 @@ import {
   MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER,
   OVERSEAS_TRAINING_PROGRAMS,
   processOverseasTrainingReturns,
+  processSeriesEventsAndComplaints,
   recruitDevelopmentalCandidate,
   releaseDomesticPlayerToWaiver,
   resolveClubEventChoice,
@@ -514,6 +519,7 @@ import { canPlayerAppearInFirstTeam } from '../developmentalEngine';
 import { advanceGameDateByDays } from '../calendarEngine';
 import { compressSavePayload, decompressSavePayload } from '../../storage/saveCompression';
 import { simulateRealisticBaseballGame } from '../gamePlayEngine';
+import { resolveLicensedRealPlayerPhoto } from '../../data/playerPortraitRegistry';
 import { BatterStats, PitcherStats } from '../../types/kbo';
 
 function runAllTests() {
@@ -10722,6 +10728,9 @@ function runAllTests() {
   // 122. 13th-Pass Deep Bug Audit Regression Tests (53 fixes across Sangmu, FA, waivers, DH, scouting, lab, schedule)
   runThirteenthPassAuditFixTests();
 
+  // 123. 14th-Pass Deep Bug Audit Regression Tests (35 fixes across dead money, MLB posting, FA incentives, 68-cap, postseason foreign limits, complaints, portraits, Sangmu)
+  runFourteenthPassAuditFixTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -12518,6 +12527,438 @@ function runThirteenthPassAuditFixTests() {
     futP.serviceYears,
     0,
     'Player with draftYear > currentSeason must have serviceYears clamped to 0'
+  );
+}
+
+/**
+ * #123: 14차 전체 코드베이스 심층 감사 35건 버그 수정 회귀 검증
+ */
+function runFourteenthPassAuditFixTests() {
+  // (a) #1: 롤오버 전 오프시즌 웨이버 데드머니 firstChargeSeason = season + 1 설정 및 advanceToNextSeason 잔여기간 보존
+  const dmC = createNewCareer({ teamId: 'LG', gmName: '14차데드머니', seed: 123001 });
+  dmC.phase = 'OFFSEASON';
+  dmC.gamesPlayed = 144;
+  dmC.offseasonRolledOverSeason = undefined;
+  dmC.finances.deadMoneyEntries = [];
+  const dmPl = Object.values(dmC.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '2군'
+  )!;
+  dmPl.contract.status = '확정';
+  dmPl.contract.years = 1;
+  dmPl.contract.yearsRemaining = 1;
+  dmPl.contract.startSeason = 2027;
+  dmPl.contract.endSeason = 2027;
+  dmPl.contract.annualSalary = 1.5;
+  dmPl.contract.pendingExtension = {
+    years: 2,
+    startSeason: 2028,
+    endSeason: 2029,
+    annualSalary: 4.0,
+    signingBonus: 0,
+    totalValue: 8.0,
+    signedSeason: 2027,
+    signedDate: '2027-07-01',
+    note: '2028~2029 연장',
+  };
+  waiveDomesticPlayerInPlace(dmC, 'LG', dmPl.id, { dateIso: '2027-11-20' });
+  const dmEntry = (dmC.finances.deadMoneyEntries ?? []).find((d) => d.playerId === dmPl.id);
+  assert.ok(dmEntry, 'Pre-rollover offseason waiver dead money entry must be created');
+  assert.equal(dmEntry!.firstChargeSeason, 2028, 'firstChargeSeason must be set to season + 1 (2028)');
+  assert.equal(dmEntry!.remainingSeasons, 2);
+  const rolledDm = advanceToNextSeason(dmC, { enterOffseasonFirst: true }).nextCareer;
+  const dmAfterRoll = (rolledDm.finances.deadMoneyEntries ?? []).find((d) => d.playerId === dmPl.id);
+  assert.ok(dmAfterRoll, 'Dead money scheduled for 2028 must survive advanceToNextSeason rollover');
+  assert.equal(
+    dmAfterRoll!.remainingSeasons,
+    2,
+    'Dead money with firstChargeSeason === nextSeason must NOT be prematurely decremented on rollover'
+  );
+
+  // (b) #2: 협상중 MLB 포스팅 선수가 트레이드되면 자동 취소 + 정규시즌·타구단 선수 resolveMlbPosting 차단
+  const postC = createNewCareer({ teamId: 'LG', gmName: '14차포스팅', seed: 123002 });
+  postC.phase = 'OFFSEASON';
+  postC.offseasonRolledOverSeason = postC.season;
+  const lgStar = Object.values(postC.players).find(
+    (p) =>
+      p.teamId === 'LG' &&
+      p.category === '국내' &&
+      p.rosterTier === '1군' &&
+      !p.injury &&
+      p.militaryStatus !== '복무 중' &&
+      p.militaryStatus !== '상무복무'
+  )!;
+  const ktwTarget = Object.values(postC.players).find(
+    (p) =>
+      p.teamId === 'KT' &&
+      p.category === '국내' &&
+      p.rosterTier === '2군' &&
+      !p.injury &&
+      p.militaryStatus !== '복무 중' &&
+      p.militaryStatus !== '상무복무'
+  )!;
+  lgStar.serviceYears = 8;
+  lgStar.registrationDays = 8 * 145;
+  lgStar.ability = 86;
+  lgStar.clubTenureSeasons = 4; // 프랜차이즈 트레이드 락 회피
+  const afterSubmitPost = submitMlbPosting(postC, lgStar.id).nextCareer;
+  const activePostRec = afterSubmitPost.postingRecords!.find((r) => r.playerId === lgStar.id)!;
+  assert.equal(activePostRec.status, '협상중');
+
+  // 정규시즌에는 포스팅 수락 차단
+  const regPostC = structuredClone(afterSubmitPost);
+  regPostC.phase = 'REGULAR_SEASON';
+  assert.throws(
+    () => resolveMlbPosting(regPostC, activePostRec.id, 0),
+    /오프시즌/,
+    'resolveMlbPosting accept must throw during REGULAR_SEASON'
+  );
+
+  // 트레이드 실행 시 협상중 포스팅 자동 취소
+  const tradedPostC = structuredClone(afterSubmitPost);
+  tradedPostC.phase = 'REGULAR_SEASON';
+  const tradeRes = executeTradeProposal(
+    tradedPostC,
+    'KT',
+    [lgStar.id],
+    [ktwTarget.id],
+    0,
+    null,
+    true
+  );
+  const cancelledRec = tradeRes.nextCareer.postingRecords!.find((r) => r.id === activePostRec.id)!;
+  assert.equal(cancelledRec.status, '협상결렬', 'Trading a player with active MLB posting must cancel the posting record');
+
+  // 타 구단으로 이적된 선수의 잔존 협상중 포스팅 수락 차단
+  const staleTeamPostC = structuredClone(afterSubmitPost);
+  staleTeamPostC.players[lgStar.id].teamId = 'KT';
+  assert.throws(
+    () => resolveMlbPosting(staleTeamPostC, activePostRec.id, 0),
+    /우리 구단 현역/,
+    'resolveMlbPosting accept must throw if player is no longer on playerTeamId'
+  );
+
+  // (c) #5: FA 인센티브 조건(130이닝/10승, 400타석/OPS 0.800)이 유저 + AI 구단 모두 정산
+  const incC = createNewCareer({ teamId: 'LG', gmName: '14차인센티브', seed: 123003 });
+  incC.phase = 'REGULAR_SEASON';
+  incC.gamesPlayed = 143;
+  const lgPitInc = Object.values(incC.players).find(
+    (p) => p.teamId === 'LG' && p.role === '투수' && p.rosterTier === '1군'
+  )!;
+  const kiaBatInc = Object.values(incC.players).find(
+    (p) => p.teamId === 'KIA' && p.role === '타자' && p.rosterTier === '1군'
+  )!;
+  lgPitInc.contract.incentiveBonusBillion = 1.5;
+  lgPitInc.contract.incentiveTarget = '시즌 130이닝 이상 또는 10승 달성';
+  lgPitInc.contract.optionBonusPaidBillion = 0;
+  lgPitInc.stats = { ...(lgPitInc.stats as PitcherStats), G: 25, outs: 405, W: 6, L: 4, ER: 40, H: 110, BB: 30, SO: 120 };
+  kiaBatInc.contract.incentiveBonusBillion = 2.0;
+  kiaBatInc.contract.incentiveTarget = '시즌 400타석 이상 또는 OPS 0.800 달성';
+  kiaBatInc.contract.optionBonusPaidBillion = 0;
+  kiaBatInc.stats = { ...(kiaBatInc.stats as BatterStats), G: 120, PA: 420, AB: 380, H: 110, B2: 20, B3: 2, HR: 8, BB: 35, HBP: 5, RBI: 55, R: 60, SB: 10 };
+  // 마지막 144경기 시뮬레이션으로 정규시즌 종료 및 인센티브 정산 트리거
+  const afterFinalReg = simulateNextRegularGame(incC).nextCareer;
+  assert.equal(
+    afterFinalReg.players[lgPitInc.id].contract.optionBonusPaidBillion,
+    1.5,
+    'Pitcher reaching 135 IP (405 outs) must receive 130이닝/10승 incentive payout'
+  );
+  assert.equal(
+    afterFinalReg.players[kiaBatInc.id].contract.optionBonusPaidBillion,
+    2.0,
+    'AI club batter reaching 420 PA must receive 400타석/OPS 0.800 incentive payout'
+  );
+
+  // (d) #6 & #18: enforceClubOfficial68CapInPlace가 68명 초과 2군 국내선수를 육성 + 100번대 등번호로 정리
+  const cap68C = createNewCareer({ teamId: 'LG', gmName: '14차68인', seed: 123004 });
+  const baseOfficial = Object.values(cap68C.players).filter(
+    (p) => p.teamId === 'LG' && (p.rosterTier === '1군' || p.rosterTier === '2군')
+  );
+  const sample2nd = baseOfficial.find((p) => p.rosterTier === '2군' && p.category === '국내')!;
+  const extraNeed = Math.max(2, 70 - baseOfficial.length);
+  for (let i = 0; i < extraNeed; i++) {
+    const cloneId = `test-overflow-68-${i}`;
+    cap68C.players[cloneId] = {
+      ...structuredClone(sample2nd),
+      id: cloneId,
+      permanentId: cloneId,
+      name: `초과선수${i}`,
+      rosterTier: '2군',
+      ability: 50,
+      potential: 55,
+      uniformNumber: 70 + i,
+    };
+  }
+  const demoted68Count = enforceClubOfficial68CapInPlace(cap68C, 'LG');
+  assert.ok(demoted68Count >= 2, `Overflow beyond 68 official players must be demoted to 육성 (got ${demoted68Count})`);
+  const officialAfter = Object.values(cap68C.players).filter(
+    (p) => p.teamId === 'LG' && (p.rosterTier === '1군' || p.rosterTier === '2군')
+  );
+  assert.ok(officialAfter.length <= 68, `Official roster must be <= 68 after trim (got ${officialAfter.length})`);
+  for (let i = 0; i < extraNeed; i++) {
+    const dp = cap68C.players[`test-overflow-68-${i}`];
+    if (dp.rosterTier === '육성') {
+      assert.ok(
+        typeof dp.uniformNumber === 'number' && dp.uniformNumber >= 100,
+        `Demoted 육성 player must receive 100+ uniform number (got ${dp.uniformNumber})`
+      );
+    }
+  }
+
+  // (e) #8: 포스트시즌 30인 제출 시 외국인/아시아쿼터 상한 초과 차단 + 추천 30인 상한 준수
+  const psForC = createNewCareer({ teamId: 'LG', gmName: '14차포시외인', seed: 123005 });
+  psForC.phase = 'POSTSEASON';
+  const existingFor = Object.values(psForC.players).find(
+    (p) => p.teamId === 'LG' && p.category === '외국인' && p.role === '투수' && p.rosterTier === '1군'
+  )!;
+  const extraForId = 'test-extra-foreign-sp';
+  psForC.players[extraForId] = {
+    ...structuredClone(existingFor),
+    id: extraForId,
+    permanentId: extraForId,
+    name: '추가외인투수',
+    rosterTier: '1군',
+    ability: 92,
+    postseasonIneligibleSeason: undefined,
+  };
+  const rec30For = buildRecommendedPostseason30(psForC, 'LG');
+  const recRegForeigns = rec30For.playerIds
+    .map((id) => psForC.players[id])
+    .filter((p) => p.category === '외국인');
+  assert.ok(
+    recRegForeigns.length <= 3,
+    `buildRecommendedPostseason30 must cap regular foreigners at 3 (got ${recRegForeigns.length})`
+  );
+  // 강제로 4번째 일반 외국인 포함 시 submitPostseasonRoster 거부 확인
+  const nonForIdx = rec30For.playerIds.findIndex(
+    (id) => psForC.players[id].category === '국내' && !rec30For.starterRotationIds.includes(id)
+  );
+  const badIds = [...rec30For.playerIds];
+  const missingForId = Object.values(psForC.players).find(
+    (p) => p.teamId === 'LG' && p.category === '외국인' && !badIds.includes(p.id)
+  )!.id;
+  badIds[nonForIdx] = missingForId;
+  assert.throws(
+    () => submitPostseasonRoster(psForC, 'KOREAN_SERIES', badIds, rec30For.starterRotationIds),
+    /외국인/,
+    'submitPostseasonRoster must reject >3 regular foreign players'
+  );
+
+  // (f) #10: 면담 약속 관찰중(pendingMeetingFollowUp) 및 포스팅희망 불만은 트레이드요구로 승격 금지
+  const compC = createNewCareer({ teamId: 'LG', gmName: '14차불만', seed: 123006 });
+  compC.phase = 'REGULAR_SEASON';
+  const lgActive1 = Object.values(compC.players).filter(
+    (p) => p.teamId === 'LG' && p.rosterTier === '1군' && p.category === '국내'
+  );
+  const meetPl = lgActive1[0];
+  const postPl = lgActive1[1];
+  meetPl.pendingMeetingFollowUp = {
+    action: '출전 기회 검토',
+    meetingDate: '2027-05-01',
+    meetingRound: 10,
+    evalAfterRound: 22,
+    startGames: 5,
+    startSalary: meetPl.contract.annualSalary,
+    startContractYears: meetPl.contract.years,
+    startTier: meetPl.rosterTier,
+    resolved: false,
+  };
+  compC.complaints = [
+    {
+      id: 'cmp-meet',
+      playerId: meetPl.id,
+      playerName: meetPl.name,
+      position: meetPl.position,
+      reason: '출장기회',
+      severity: '경고',
+      message: '출전 기회 요청',
+      createdDate: '2027-05-01',
+      resolved: false,
+      unresolvedSeries: 2,
+    },
+    {
+      id: 'cmp-post',
+      playerId: postPl.id,
+      playerName: postPl.name,
+      position: postPl.position,
+      reason: '포스팅희망',
+      severity: '경고',
+      message: '포스팅 공시 희망',
+      createdDate: '2027-05-01',
+      resolved: false,
+      unresolvedSeries: 2,
+    },
+  ];
+  const rng123 = new SeededRng(123006);
+  for (let s = 0; s < 3; s++) {
+    processSeriesEventsAndComplaints(compC, rng123, `2027-05-1${s + 1}`, []);
+  }
+  assert.equal(
+    compC.complaints?.find((c) => c.id === 'cmp-meet')?.reason,
+    '출장기회',
+    'Complaint under active pendingMeetingFollowUp must NOT escalate to 트레이드요구'
+  );
+  assert.equal(
+    compC.complaints?.find((c) => c.id === 'cmp-post')?.reason,
+    '포스팅희망',
+    '포스팅희망 complaint must NOT escalate to 트레이드요구'
+  );
+
+  // (g) #11: 타 구단 현직 코치로 재직 중인 은퇴 레전드는 signRetiredLegendAsStaff 중복 영입 차단
+  const legDupC = createNewCareer({ teamId: 'LG', gmName: '14차코치중복', seed: 123007 });
+  const oh123 = Object.values(legDupC.players).find((p) => p.teamId === 'LG' && p.name === '오지환')!;
+  oh123.rosterTier = '은퇴';
+  oh123.clubTenureSeasons = 18;
+  oh123.hiredPostRetirementRole = undefined;
+  legDupC.coaches['두산'] = [
+    ...(legDupC.coaches['두산'] ?? []),
+    {
+      id: `coach-ret-${oh123.id}`,
+      name: oh123.name,
+      role: '수비코치',
+      teamId: '두산',
+      ability: 78,
+      contractYears: 2,
+      annualSalaryBillion: 2.0,
+      signingBonusBillion: 0,
+      totalBillion: 4.0,
+      confirmed: true,
+      careerNote: '두산 수비코치',
+    },
+  ];
+  assert.throws(
+    () => signRetiredLegendAsStaff(legDupC, oh123.id, '타격코치'),
+    /이미 .* 재직 중/,
+    'signRetiredLegendAsStaff must reject a retired legend already active on another club coaching staff'
+  );
+
+  // (h) #12: 해외연수 부상/국대 차단 및 returnRound <= totalRegularGames 클램핑
+  const ovC = createNewCareer({ teamId: 'LG', gmName: '14차해외연수', seed: 123008 });
+  ovC.phase = 'REGULAR_SEASON';
+  ovC.finances.cashBalanceBillion = 200;
+  ovC.gamesPlayed = 140;
+  const ovPl = Object.values(ovC.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '2군' && !p.injury
+  )!;
+  ovPl.injury = {
+    id: 'inj-ov-123',
+    playerId: ovPl.id,
+    playerName: ovPl.name,
+    teamId: 'LG',
+    description: '허리 통증',
+    severity: '보통',
+    daysRemaining: 10,
+    daysTotal: 10,
+    occurredRound: 140,
+    occurredDate: '2027-09-20',
+  };
+  assert.throws(
+    () => sendPlayerToOverseasTraining(ovC, ovPl.id, 'US_DRIVELINE'),
+    /부상/,
+    'sendPlayerToOverseasTraining must reject injured players'
+  );
+  ovPl.injury = null;
+  ovPl.nationalTeamDuty = { tournamentName: '프리미어12', startRound: 135, endRound: 144, returnDate: '2027-10-01' };
+  assert.throws(
+    () => sendPlayerToOverseasTraining(ovC, ovPl.id, 'US_DRIVELINE'),
+    /국가대표/,
+    'sendPlayerToOverseasTraining must reject players on national team duty'
+  );
+  ovPl.nationalTeamDuty = undefined;
+  const afterOv140 = sendPlayerToOverseasTraining(ovC, ovPl.id, 'US_DRIVELINE').nextCareer;
+  assert.ok(
+    (afterOv140.overseasTrainings?.[0]?.returnRound ?? 999) <= afterOv140.totalRegularGames,
+    'Late-season overseas training returnRound must clamp to totalRegularGames'
+  );
+
+  // (i) #14: 시즌 중 옵션 미행사 시 현역 계약 조기 만료/방출 차단 + 롤오버 후 오프시즌 1년 연장 보존
+  const optC = createNewCareer({ teamId: 'LG', gmName: '14차옵션', seed: 123009 });
+  optC.phase = 'REGULAR_SEASON';
+  const optP = Object.values(optC.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군'
+  )!;
+  optP.contract.optionType = '구단옵션';
+  optP.contract.optionYearSalary = 5.0;
+  optP.contract.years = 1;
+  optP.contract.yearsRemaining = 1;
+  optP.contract.endSeason = optC.season;
+  const afterMidDecline = exercisePlayerOption(optC, optP.id, false).nextCareer;
+  assert.equal(afterMidDecline.players[optP.id].rosterTier, '1군', 'Mid-season option decline must NOT release player');
+  assert.equal(afterMidDecline.players[optP.id].contract.status, '확정', 'Mid-season option decline must keep active contract');
+
+  const optOffC = structuredClone(optC);
+  optOffC.phase = 'OFFSEASON';
+  optOffC.season = 2028;
+  optOffC.offseasonRolledOverSeason = 2028;
+  const optOffP = optOffC.players[optP.id];
+  optOffP.contract.endSeason = 2027;
+  optOffP.contract.pendingExtension = {
+    years: 1,
+    startSeason: 2028,
+    endSeason: 2028,
+    annualSalary: 6.0,
+    signingBonus: 0,
+    totalValue: 6.0,
+    signedSeason: 2027,
+    signedDate: '2027-08-01',
+    note: '2028 1년 연장',
+  };
+  const afterPostRollDecline = exercisePlayerOption(optOffC, optOffP.id, false).nextCareer;
+  assert.equal(
+    afterPostRollDecline.players[optOffP.id].contract.status,
+    '확정',
+    'Post-rollover offseason option decline must preserve a valid 1-year pendingExtension for current season'
+  );
+  assert.equal(afterPostRollDecline.players[optOffP.id].rosterTier, '1군');
+
+  // (j) #16: 공식 ID 보유 실루엣 선수(이재원 v15-0095)가 LG로 이적해도 동명이인 사진 오매칭 차단
+  const portC = createNewCareer({ teamId: 'LG', gmName: '14차프로필', seed: 123010 });
+  const jwSilhouette = portC.players['v15-0095'];
+  if (jwSilhouette) {
+    const movedJw = { ...structuredClone(jwSilhouette), teamId: 'LG' as const };
+    assert.equal(
+      resolveLicensedRealPlayerPhoto(movedJw),
+      null,
+      'Verified-ID silhouette player (이재원 v15-0095) must NOT steal LG homonym portrait after trade'
+    );
+  }
+
+  // (k) #17: 삼성 좌완 이승현(v15-0211) 능력치 71/80 SP 상무 시드 정합성 검증
+  const samC = createNewCareer({ teamId: '삼성', gmName: '14차삼성', seed: 123011 });
+  const lsh = samC.players['v15-0211'];
+  assert.ok(lsh, 'Samsung lefty 이승현 (v15-0211) must exist');
+  assert.equal(lsh.ability, 71, 'Samsung lefty 이승현 must have OVR 71');
+  assert.equal(lsh.potential, 80, 'Samsung lefty 이승현 must have POT 80');
+  assert.equal(lsh.position, 'SP', 'Samsung lefty 이승현 must have position SP');
+  assert.equal(lsh.militaryStatus, '복무 중', 'Samsung lefty 이승현 must be serving in Sangmu');
+
+  // (l) #29: 롤오버 전 정산 오프시즌 computeSalaryCapSummary는 직전 시즌 optionBonusPaidBillion 차기시즌 이월 차단
+  const capC = createNewCareer({ teamId: 'LG', gmName: '14차샐캡', seed: 123012 });
+  capC.phase = 'OFFSEASON';
+  capC.gamesPlayed = 144;
+  capC.offseasonRolledOverSeason = undefined;
+  capC.competitiveBalance = {
+    schemaVersion: capC.competitiveBalance?.schemaVersion ?? 1,
+    clubs: capC.competitiveBalance!.clubs,
+    seasonHistory: capC.competitiveBalance?.seasonHistory ?? [],
+    settledSeasons: [capC.season],
+  };
+  const lgStarCap = Object.values(capC.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군'
+  )!;
+  lgStarCap.contract.years = 3;
+  lgStarCap.contract.yearsRemaining = 3;
+  lgStarCap.contract.startSeason = 2027;
+  lgStarCap.contract.endSeason = 2029;
+  lgStarCap.contract.annualSalary = 5.0;
+  lgStarCap.contract.optionBonusPaidBillion = 0;
+  const sumWithoutOpt = computeSalaryCapSummary(capC, 'LG');
+  assert.equal(sumWithoutOpt.season, 2028, 'Pre-rollover settled offseason summary must project season + 1 (2028)');
+  lgStarCap.contract.optionBonusPaidBillion = 3.0;
+  const sumWithPriorOpt = computeSalaryCapSummary(capC, 'LG');
+  assert.equal(
+    sumWithPriorOpt.teamTop40PayrollBillion,
+    sumWithoutOpt.teamTop40PayrollBillion,
+    'Pre-rollover offseason next-season cap projection must NOT carry over prior season optionBonusPaidBillion'
   );
 }
 

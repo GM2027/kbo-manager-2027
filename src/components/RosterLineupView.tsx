@@ -573,6 +573,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
       (p) =>
         p.rosterTier !== '제외후보' &&
         !isMilitaryServing(p.militaryStatus) &&
+        !isPlayerOnNationalTeamDuty(p, career.gamesPlayed) &&
         !p.overseasTrainingLocation &&
         !p.injury
     )

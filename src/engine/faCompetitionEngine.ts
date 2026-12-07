@@ -49,6 +49,7 @@ import {
   getCurrentCareerDate,
 } from './salaryCapEngine';
 import {
+  enforceClubOfficial68CapInPlace,
   reassignNonConflictingUniformNumber,
   runAiClubsOverseasReturneeMarketInPlace,
 } from './deepFranchise';
@@ -2200,7 +2201,7 @@ function finalizeAiClubFaSigningInPlace(
       for (const dp of trimCands.slice(0, overflow)) {
         dp.rosterTier = '육성';
         dp.gameDayActive = false;
-        ensurePlayerUniformNumberUniqueInPlace(career.players, dp, extraRetiredNewClub);
+        reassignNonConflictingUniformNumber(career, dp, newTeamId);
       }
     }
   }
@@ -2342,6 +2343,7 @@ function finalizeAiClubFaSigningInPlace(
           compPlayer.markedForOffseasonRelease = undefined;
           compPlayer.tradeRequested = false;
           reassignNonConflictingUniformNumber(career, compPlayer, fromTeamId);
+          enforceClubOfficial68CapInPlace(career, fromTeamId, [compPlayer.id]);
           resetPlayerDissatisfactionOnTransferInPlace(career, compPlayer, '트레이드');
           compPlayer.clubTenureSeasons = 1;
           compPlayer.faCompensationTransferredSeason = faCycleSeason;

@@ -1821,6 +1821,8 @@ export interface DeadMoneyEntry {
   teamId: TeamId;
   releasedDate: string;
   releasedSeason: number;
+  /** 데드머니 첫 정산 시즌 (롤오버 전 오프시즌 방출 시 차기 시즌 = releasedSeason + 1) */
+  firstChargeSeason?: number;
   currency: 'KRW' | 'USD';
   annualObligationBillion: number;
   remainingSeasons: number;
