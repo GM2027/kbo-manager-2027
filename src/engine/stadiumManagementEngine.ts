@@ -408,6 +408,50 @@ export function getStadiumFacilityEffects(
   };
 }
 
+export interface SeatTierCountEntry {
+  key: TicketSeatTierKey;
+  label: string;
+  seats: number;
+  sharePct: number;
+}
+
+/**
+ * 구장 유효 수용인원과 좌석 등급별 비중(seatShares)을 바탕으로
+ * 7개 좌석 등급별 실제 좌석 수(합계 === capacity 보장)와 점유율(%)을 계산합니다.
+ */
+export function computeSeatTierBreakdown(
+  capacity: number,
+  seatShares?: Partial<Record<TicketSeatTierKey, number>>
+): SeatTierCountEntry[] {
+  const safeCap = Math.max(0, Math.round(capacity));
+  const rawShares = TICKET_SEAT_TIERS.map((tier) => ({
+    key: tier.key,
+    label: tier.label,
+    share: Math.max(0, seatShares?.[tier.key] ?? tier.defaultShare),
+  }));
+  const shareSum = rawShares.reduce((s, r) => s + r.share, 0) || 1;
+  const entries = rawShares.map((r) => {
+    const norm = r.share / shareSum;
+    return {
+      key: r.key,
+      label: r.label,
+      seats: Math.round(safeCap * norm),
+      sharePct: Number((norm * 100).toFixed(1)),
+    };
+  });
+  const seatSum = entries.reduce((s, e) => s + e.seats, 0);
+  const diff = safeCap - seatSum;
+  if (diff !== 0 && entries.length > 0) {
+    // 반올림 오차는 가장 좌석 수가 큰 등급(일반석 등)에 보정해 합계가 총 수용인원과 정확히 일치하도록 보장
+    let largestIdx = 0;
+    for (let i = 1; i < entries.length; i++) {
+      if (entries[i].seats > entries[largestIdx].seats) largestIdx = i;
+    }
+    entries[largestIdx].seats = Math.max(0, entries[largestIdx].seats + diff);
+  }
+  return entries;
+}
+
 export function computeWeightedTicketPriceKrw(
   pricing: TicketPricingConfig,
   dayContext: TicketDayContext

@@ -803,9 +803,13 @@ export const REAL_KBO_2026_SERVICE_YEARS: Record<string, number> = {
  */
 export function sanitizePlayerAgeAndServiceYearsInPlace(
   players: Record<string, Player>,
-  currentSeason: number = 2026
+  currentSeason: number = 2026,
+  options?: { seasonCompleted?: boolean }
 ): void {
   const seasonsElapsedSince2026 = Math.max(0, currentSeason - 2026);
+  // 144경기 완주 후(롤오버 전 오프시즌 포함)에는 당해 시즌(+1년)이 이미 인정 완료된 상태이므로 상한에 +1 반영
+  const completedOffset = options?.seasonCompleted ? 1 : 0;
+
   for (const p of Object.values(players)) {
     if (p.category !== '국내') continue;
 
@@ -837,17 +841,19 @@ export function sanitizePlayerAgeAndServiceYearsInPlace(
     const isEarlyBorn = birthMonth <= 2;
     const maxByBirthStrict =
       typeof p.birthYear === 'number' && p.birthYear >= 1970
-        ? Math.max(0, currentSeason - (p.birthYear + (isEarlyBorn ? 18 : 19)))
-        : Math.max(0, p.age - 19);
+        ? Math.max(0, currentSeason - (p.birthYear + (isEarlyBorn ? 18 : 19)) + completedOffset)
+        : Math.max(0, p.age - 19 + completedOffset);
     const maxByBirthLoose =
       typeof p.birthYear === 'number' && p.birthYear >= 1970
-        ? Math.max(0, currentSeason - (p.birthYear + 18))
-        : Math.max(0, p.age - 19);
+        ? Math.max(0, currentSeason - (p.birthYear + 18) + completedOffset)
+        : Math.max(0, p.age - 19 + completedOffset);
 
     const draftYear = p.draftYear ?? p.acquisitionInfo?.draftYear;
     const hasValidDraftYear =
       typeof draftYear === 'number' && draftYear >= 1995 && draftYear <= currentSeason;
-    const maxByDraft = hasValidDraftYear ? Math.max(0, currentSeason - draftYear) : maxByBirthStrict;
+    const maxByDraft = hasValidDraftYear
+      ? Math.max(0, currentSeason - draftYear + completedOffset)
+      : maxByBirthStrict;
     const maxByAge = hasValidDraftYear ? maxByBirthLoose : maxByBirthStrict;
     const hardMaxServiceYears = Math.min(maxByAge, maxByDraft);
 
@@ -855,8 +861,8 @@ export function sanitizePlayerAgeAndServiceYearsInPlace(
     const realBase2026 = REAL_KBO_2026_SERVICE_YEARS[p.name];
     let targetSy = p.serviceYears;
     if (realBase2026 !== undefined && (!realDraft || isRealDraftAgeCompatible)) {
-      const expectedAtSeason = realBase2026 + seasonsElapsedSince2026;
-      if (currentSeason === 2026) {
+      const expectedAtSeason = realBase2026 + seasonsElapsedSince2026 + completedOffset;
+      if (currentSeason === 2026 && !options?.seasonCompleted) {
         targetSy = Math.min(hardMaxServiceYears, realBase2026);
       } else if (targetSy > expectedAtSeason) {
         targetSy = Math.min(hardMaxServiceYears, expectedAtSeason);
@@ -875,13 +881,15 @@ export function sanitizePlayerAgeAndServiceYearsInPlace(
       p.serviceYears = Math.max(0, targetSy);
     }
 
-    // 5) 1군 등록일수(145일 = 1시즌) 동기화 — 부풀려진 등록일수를 현실 연차에 맞게 정교화
-    const minRegDays = p.serviceYears * 145;
-    const maxRegDays = (p.serviceYears + 1) * 145 - 1;
-    if (p.registrationDays === undefined || p.registrationDays > maxRegDays) {
-      const carry = p.rosterTier === '1군' ? Math.min(35, Math.max(0, (p.registrationDays ?? 0) % 145)) : 0;
-      p.registrationDays = minRegDays + carry;
-    } else if (p.serviceYears > 0 && p.registrationDays < minRegDays) {
+    // 5) 1군 등록일수(145일 = 1시즌) 동기화 — 국가대표 포상일수 및 진행 중 시즌 일일 등록일수를 보존하면서 이상치만 보정
+    const bonusDays = Math.max(0, p.nationalTeamBonusDays ?? 0);
+    const minRegDays = p.serviceYears * 145 + bonusDays;
+    const maxRegDays = (p.serviceYears + 1) * 145 + bonusDays;
+    if (p.registrationDays === undefined) {
+      p.registrationDays = minRegDays;
+    } else if (p.registrationDays > maxRegDays) {
+      p.registrationDays = maxRegDays;
+    } else if (p.registrationDays < minRegDays) {
       p.registrationDays = minRegDays;
     }
   }

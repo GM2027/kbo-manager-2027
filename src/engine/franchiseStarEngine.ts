@@ -173,21 +173,30 @@ export function evaluateFranchiseStar(
 
   let tier: FranchiseStarTier = '일반';
   if (player.category === '국내') {
+    // 진짜 구단 상징 스타만 지정되도록 최소 기량·재직·통산 공헌 기준 엄격화 (2군/저기량 장기근속 백업의 프랜차이즈 오지정 차단)
     if (
       score >= 95 ||
-      (score >= 76 && effectiveTenure >= 8) ||
-      (score >= 84 && effectiveTenure >= 6 && isOneClub)
+      (score >= 82 && effectiveTenure >= 9 && (player.ability >= 74 || careerPoints >= 20)) ||
+      (score >= 88 && effectiveTenure >= 7 && isOneClub && player.ability >= 78)
     ) {
       tier = '레전드';
-    } else if ((score >= 54 && effectiveTenure >= 5) || (score >= 64 && effectiveTenure >= 4)) {
+    } else if (
+      (score >= 68 && effectiveTenure >= 6 && player.ability >= 76) ||
+      (score >= 74 && effectiveTenure >= 5 && player.ability >= 79)
+    ) {
       tier = '핵심 프랜차이즈';
-    } else if (score >= 38 && effectiveTenure >= 3) {
+    } else if (
+      score >= 54 &&
+      effectiveTenure >= 5 &&
+      player.ability >= 73 &&
+      player.rosterTier === '1군'
+    ) {
       tier = '준프랜차이즈';
     }
   } else {
-    // 외국인 선수도 4시즌 이상 장기 활약 시 준프랜차이즈/핵심 프랜차이즈 인정
-    if (effectiveTenure >= 5 && score >= 58) tier = '핵심 프랜차이즈';
-    else if (effectiveTenure >= 3 && score >= 44) tier = '준프랜차이즈';
+    // 외국인 선수도 4시즌 이상 핵심 활약 시에만 제한적으로 인정
+    if (effectiveTenure >= 5 && score >= 64 && player.ability >= 78) tier = '핵심 프랜차이즈';
+    else if (effectiveTenure >= 4 && score >= 52 && player.ability >= 75) tier = '준프랜차이즈';
   }
 
   // 5단계 트레이드 보호 등급 산정 (프랜차이즈 스타 / 구단 핵심 선수 / 핵심 유망주 / 일반 선수 / 전력 외 선수)
@@ -1634,21 +1643,42 @@ export function applyFranchiseStarTransferConsequencesInPlace(
   const isoDate = getCurrentCareerDate(career).isoDate;
 
   const baseFanDrop =
-    assess.tier === '레전드' ? 14 : assess.tier === '핵심 프랜차이즈' ? 9 : 4;
+    assess.tier === '레전드' ? 11 : assess.tier === '핵심 프랜차이즈' ? 6 : 2;
   const baseRepDrop =
-    assess.tier === '레전드' ? 10 : assess.tier === '핵심 프랜차이즈' ? 6 : 3;
-  const rivalExtraFan = wasRivalTransfer ? 8 : 0;
-  const rivalExtraRep = wasRivalTransfer ? 5 : 0;
+    assess.tier === '레전드' ? 8 : assess.tier === '핵심 프랜차이즈' ? 4 : 1;
+  const rivalExtraFan = wasRivalTransfer
+    ? assess.tier === '레전드'
+      ? 6
+      : assess.tier === '핵심 프랜차이즈'
+      ? 4
+      : 1
+    : 0;
+  const rivalExtraRep = wasRivalTransfer
+    ? assess.tier === '레전드'
+      ? 4
+      : assess.tier === '핵심 프랜차이즈'
+      ? 2
+      : 1
+    : 0;
   // 선수가 직접 트레이드를 요청한 경우 구단 비난 완화
   const reqRelief = player.tradeRequested ? 0.45 : 1.0;
 
   const fanDelta = Math.round((baseFanDrop + rivalExtraFan) * reqRelief);
   const repDelta = Math.round((baseRepDrop + rivalExtraRep) * reqRelief);
-  const popDelta = Math.round(
-    ((assess.tier === '레전드' || assess.score >= 95 ? 12 : assess.tier === '핵심 프랜차이즈' ? 7 : 3) +
-      (wasRivalTransfer ? 5 : 0)) *
-      reqRelief
-  );
+  const basePopDrop =
+    assess.tier === '레전드' || assess.score >= 95
+      ? 8
+      : assess.tier === '핵심 프랜차이즈'
+      ? 4
+      : 1;
+  const rivalExtraPop = wasRivalTransfer
+    ? assess.tier === '레전드'
+      ? 4
+      : assess.tier === '핵심 프랜차이즈'
+      ? 2
+      : 1
+    : 0;
+  const popDelta = Math.round((basePopDrop + rivalExtraPop) * reqRelief);
 
   if (fromTeam) {
     fromTeam.fanSentiment = Math.max(15, (fromTeam.fanSentiment ?? 65) - fanDelta);

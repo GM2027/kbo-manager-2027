@@ -276,6 +276,7 @@ import {
   selectCorporateSponsor,
   setLineupSlot,
   setTicketPricePolicy,
+  finalizeCompletedSeasonRegistrationInPlace,
   getExternalFaMarket,
   getMyDepartedFaPlayers,
   releaseExpiredFaPlayersToMarket,
@@ -436,6 +437,7 @@ import {
   confirmAndStartNewStadiumConstruction,
   processStadiumOffseasonRolloverInPlace,
   requestNewStadiumMunicipalReview,
+  computeSeatTierBreakdown,
   requestNewStadiumOwnerApproval,
   saveNewStadiumDraft,
   startStadiumExpansionProject,
@@ -10699,6 +10701,9 @@ function runAllTests() {
   // 119. Position-Based National Team Roster Quota Tests
   runNationalTeamPositionalQuotaTests();
 
+  // 120. RegistrationDays/Multi-Season FA/Posting + Franchise Star Thresholds + Stadium Seat Counts
+  runRegistrationFranchiseSeatTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -11958,6 +11963,92 @@ function runNationalTeamPositionalQuotaTests() {
     agEv.selectedPlayers.filter((s) => s.isWildcard).length <= 3,
     'Asian Games wildcard count must not exceed 3'
   );
+}
+
+/**
+ * #120: 등록일수/다시즌 FA·포스팅 정상 누적 + 프랜차이즈 스타 과다 지정 개선 + 구장 좌석 등급별 좌석 수 검증
+ */
+function runRegistrationFranchiseSeatTests() {
+  let c = createNewCareer({ teamId: 'LG', gmName: '3종검증', seed: 120001 });
+
+  // (a) 프랜차이즈 스타 과다 지정 차단: 저기량/2군 장기근속 선수는 '일반' 유지, LG 전체 프랜차이즈 등급 <= 12명
+  const lgNonGeneral = Object.values(c.players).filter(
+    (p) =>
+      p.teamId === 'LG' &&
+      p.category === '국내' &&
+      (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+      evaluateFranchiseStar(c, p).tier !== '일반'
+  );
+  assert.ok(
+    lgNonGeneral.length >= 4 && lgNonGeneral.length <= 12,
+    `LG non-general franchise star count must be realistic (4~12, got ${lgNonGeneral.length})`
+  );
+  assert.ok(
+    lgNonGeneral.every((p) => p.ability >= 73),
+    'Low-OVR backup/2군 players (< 73) must NOT be classified as franchise stars'
+  );
+
+  // (b) 2027 -> 2028 -> 2029 다시즌 진행 + 매 시즌 세이브 로드 보정(sanitizePlayerAgeAndServiceYearsInPlace) 후에도
+  //     FA 선수와 포스팅 자격 선수가 정상적으로 누적·발생해야 함
+  const kdh = Object.values(c.players).find((p) => p.name === '김도영')!;
+  assert.ok(kdh);
+  const kdhInitSy = kdh.serviceYears;
+  kdh.nationalTeamBonusDays = 30;
+  kdh.registrationDays = kdh.serviceYears * 145 + 30;
+
+  // 2027 시즌 완료 -> FA 공시 -> 세이브 로드 보정 -> 2028 롤오버
+  c.gamesPlayed = 144;
+  c.phase = 'OFFSEASON';
+  c.offseasonRolledOverSeason = undefined;
+  finalizeCompletedSeasonRegistrationInPlace(c);
+  const rel2027 = releaseExpiredFaPlayersToMarket(c);
+  assert.ok(rel2027.length > 0, '2027 season end must release FA players');
+  sanitizePlayerAgeAndServiceYearsInPlace(c.players, c.season, { seasonCompleted: true });
+  assert.equal(
+    c.players[kdh.id].serviceYears,
+    kdhInitSy + 1,
+    'Completed season +1 serviceYear must NOT be stripped by save-load sanitization'
+  );
+  assert.ok(
+    (c.players[kdh.id].registrationDays ?? 0) >= (kdhInitSy + 1) * 145 + 30,
+    'National team bonus days (+30) must be preserved by save-load sanitization'
+  );
+
+  c = advanceToNextSeason(c, { enterOffseasonFirst: true }).nextCareer;
+  assert.notEqual(
+    c.faReleasedSeason,
+    c.season,
+    'Rollover to next season offseason must NOT prematurely lock next season faReleasedSeason'
+  );
+  sanitizePlayerAgeAndServiceYearsInPlace(c.players, c.season, { seasonCompleted: false });
+
+  // 2028 시즌 완료 -> FA 공시 (기존 버그로 0명이었던 구간!)
+  c.phase = 'REGULAR_SEASON';
+  c.offseasonRolledOverSeason = undefined;
+  c.gamesPlayed = 144;
+  c.phase = 'OFFSEASON';
+  finalizeCompletedSeasonRegistrationInPlace(c);
+  const rel2028 = releaseExpiredFaPlayersToMarket(c);
+  assert.ok(
+    rel2028.length >= 10,
+    `2028 season end must release newly eligible FA players (got ${rel2028.length})`
+  );
+  sanitizePlayerAgeAndServiceYearsInPlace(c.players, c.season, { seasonCompleted: true });
+  assert.equal(
+    c.players[kdh.id].serviceYears,
+    kdhInitSy + 2,
+    '2028 completed season must accumulate serviceYears cleanly'
+  );
+
+  // (c) 스타디움 좌석 등급별 좌석 수 계산: 7개 등급 모두 산출되며 합계가 정확히 수용인원과 일치
+  const breakdown = computeSeatTierBreakdown(23750);
+  assert.equal(breakdown.length, 7, 'Must return all 7 ticket seat tiers');
+  assert.equal(
+    breakdown.reduce((sum, r) => sum + r.seats, 0),
+    23750,
+    'Sum of seat counts across all 7 tiers must exactly equal stadium capacity'
+  );
+  assert.ok(breakdown.every((r) => r.seats > 0 && r.sharePct > 0));
 }
 
 runAllTests();

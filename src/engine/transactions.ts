@@ -5847,6 +5847,10 @@ export function computeSeasonAwards(career: CareerSave): {
   // #3: 시즌 종료 후 전체 10개 구단 공식 경쟁균형세(샐러리캡·2027+하한액) 최종 정산 (1회 차감 보장)
   settleSeasonCompetitiveBalance(next, next.season, `${next.season}-11-16`);
   // #4: 시즌 종료·FA 공시 시점에 FA 자격을 취득한 만료 선수는 소속 구단에서 자동 이탈
+  // 기존 세이브에 직전 오프시즌 롤오버로 잘못 잔류한 당해 faReleasedSeason이 있으면 정화 후 정상 공시
+  if (next.faReleasedSeason === next.season && next.gamesPlayed >= next.totalRegularGames) {
+    next.faReleasedSeason = undefined;
+  }
   releaseExpiredFaPlayersToMarket(next, `${next.season}-11-16`);
   next.version = bumpVersion(next.version);
   next.updatedAt = new Date().toISOString();
@@ -6347,7 +6351,19 @@ export function advanceToNextSeason(
   settleSeasonCompetitiveBalance(next, finishedSeasonNum, `${finishedSeasonNum}-11-16`);
   if (enterOffseasonFirst) {
     // 다음 시즌으로 넘어가기 직전(finishedSeasonNum 기준)에 계약이 만료된 FA 자격 선수만 1회 정확히 공시
-    // (연도 전환 및 계약 연차 차감 이후 재실행하면 차기 시즌 계약이 남은 선수까지 FA로 오분류되므로 반드시 전환 전 실행)
+    // 기존 세이브에 잘못 잔류한 당해 faReleasedSeason(이전 롤오버 유산)이 남아 있고 아직 해당 시즌 FA를 안 풀었다면 자동 정화
+    if (
+      next.faReleasedSeason === finishedSeasonNum &&
+      next.gamesPlayed >= next.totalRegularGames &&
+      next.offseasonRolledOverSeason !== finishedSeasonNum
+    ) {
+      const anyFreshFaFromFinished = Object.values(next.players).some(
+        (p) => p.rosterTier === 'FA' && p.contract.endSeason === finishedSeasonNum
+      );
+      if (!anyFreshFaFromFinished) {
+        next.faReleasedSeason = undefined;
+      }
+    }
     if (next.faReleasedSeason !== finishedSeasonNum) {
       releaseExpiredFaPlayersToMarket(next, `${finishedSeasonNum}-11-16`);
     }
@@ -6398,7 +6414,8 @@ export function advanceToNextSeason(
   next.pendingAwardsCeremonySeason = null;
   next.legendTradeBlockSeason = undefined;
   next.legendTradeBlockPlayerIds = undefined;
-  next.faReleasedSeason = enterOffseasonFirst ? nextSeasonNum : undefined;
+  // 이미 공시 완료된 시즌은 직전 종료 시즌(finishedSeasonNum)이며, 다가오는 nextSeasonNum을 미리 잠그지 않음!
+  next.faReleasedSeason = enterOffseasonFirst ? finishedSeasonNum : undefined;
   next.incomingTradeOffers = [];
   next.nextSeasonDraftOrder =
     enterOffseasonFirst && finishedStandings.length === TEAM_IDS.length
@@ -8443,6 +8460,14 @@ export function releaseExpiredFaPlayersToMarket(
   dateStr = `${career.season}-11-16`
 ): Player[] {
   if (career.faReleasedSeason === career.season) return [];
+  // 연도 전환이 완료된 직후의 새 시즌 오프시즌에서는 직전 시즌(season - 1) FA 공시가 이미 끝났으므로 중복 실행 차단
+  if (
+    career.phase === 'OFFSEASON' &&
+    career.offseasonRolledOverSeason === career.season &&
+    career.faReleasedSeason === career.season - 1
+  ) {
+    return [];
+  }
   finalizeCompletedSeasonRegistrationInPlace(career);
 
   const faCycleSeason = getFaMarketCycleSeason(career);

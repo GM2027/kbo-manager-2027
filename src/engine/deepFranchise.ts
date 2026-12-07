@@ -1461,8 +1461,8 @@ export function updateOveruseAfterGame(
       };
     }
 
-    // Registration days increment for active 1군 players (#26)
-    if (p.gameDayActive && !p.injury) {
+    // Registration days increment for 1군 registered domestic/active players (선발 로테이션 대기 투수 포함, 부상/군복무 제외)
+    if (!p.injury && !isMilitaryServing(p.militaryStatus)) {
       p.registrationDays = (p.registrationDays ?? 0) + 1;
     }
 

@@ -1424,7 +1424,12 @@ export function loadCareerById(careerId: string): CareerSave | null {
     ensureAmateurAndOverseasStateInPlace(migrated);
     ensureBenchCoachesInPlace(migrated);
     ensureLeagueAcquisitionsInPlace(migrated);
-    sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season);
+    sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season, {
+      seasonCompleted:
+        migrated.lastServiceCreditedSeason === migrated.season ||
+        migrated.gamesPlayed >= migrated.totalRegularGames ||
+        (migrated.phase === 'OFFSEASON' && migrated.offseasonRolledOverSeason !== migrated.season),
+    });
     sanitizeCareerOvrPotInPlace(migrated);
     reconcileNationalTeamMilitaryExemptionsInPlace(migrated);
     ensureVirtualForeignPortraitsInPlace(migrated);
@@ -1450,7 +1455,12 @@ export function loadCareerById(careerId: string): CareerSave | null {
   ensureAmateurAndOverseasStateInPlace(migrated);
   ensureBenchCoachesInPlace(migrated);
   ensureLeagueAcquisitionsInPlace(migrated);
-  sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season);
+  sanitizePlayerAgeAndServiceYearsInPlace(migrated.players, migrated.season, {
+    seasonCompleted:
+      migrated.lastServiceCreditedSeason === migrated.season ||
+      migrated.gamesPlayed >= migrated.totalRegularGames ||
+      (migrated.phase === 'OFFSEASON' && migrated.offseasonRolledOverSeason !== migrated.season),
+  });
   sanitizeCareerOvrPotInPlace(migrated);
   reconcileNationalTeamMilitaryExemptionsInPlace(migrated);
   ensureVirtualForeignPortraitsInPlace(migrated);
@@ -1855,7 +1865,12 @@ export function restoreCareerFromBackup(careerId: string, backupIndex: number): 
   ensureAmateurAndOverseasStateInPlace(restored);
   ensureBenchCoachesInPlace(restored);
   ensureLeagueAcquisitionsInPlace(restored);
-  sanitizePlayerAgeAndServiceYearsInPlace(restored.players, restored.season);
+  sanitizePlayerAgeAndServiceYearsInPlace(restored.players, restored.season, {
+    seasonCompleted:
+      restored.lastServiceCreditedSeason === restored.season ||
+      restored.gamesPlayed >= restored.totalRegularGames ||
+      (restored.phase === 'OFFSEASON' && restored.offseasonRolledOverSeason !== restored.season),
+  });
   sanitizeCareerOvrPotInPlace(restored);
   reconcileNationalTeamMilitaryExemptionsInPlace(restored);
   ensureVirtualForeignPortraitsInPlace(restored);
@@ -2159,7 +2174,12 @@ export function importCareerJson(rawJson: string): CareerSave {
   ensureAmateurAndOverseasStateInPlace(imported);
   ensureBenchCoachesInPlace(imported);
   ensureLeagueAcquisitionsInPlace(imported);
-  sanitizePlayerAgeAndServiceYearsInPlace(imported.players, imported.season);
+  sanitizePlayerAgeAndServiceYearsInPlace(imported.players, imported.season, {
+    seasonCompleted:
+      imported.lastServiceCreditedSeason === imported.season ||
+      imported.gamesPlayed >= imported.totalRegularGames ||
+      (imported.phase === 'OFFSEASON' && imported.offseasonRolledOverSeason !== imported.season),
+  });
   sanitizeCareerOvrPotInPlace(imported);
   reconcileNationalTeamMilitaryExemptionsInPlace(imported);
   ensureVirtualForeignPortraitsInPlace(imported);

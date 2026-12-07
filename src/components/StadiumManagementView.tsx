@@ -29,6 +29,7 @@ import {
 } from '../data/stadiumCatalog';
 import {
   calculateNewStadiumEconomics,
+  computeSeatTierBreakdown,
   confirmAndStartNewStadiumConstruction,
   ensureStadiumSystemInPlace,
   getExpansionProjectAvailability,
@@ -699,6 +700,32 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                   </div>
                 </div>
               </div>
+              <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">
+                    좌석 등급별 구성 (유효 {getStadiumEffectiveCapacity(inspectedStadium).toLocaleString()}석)
+                  </span>
+                  <span className="text-[10px] text-slate-500">증축·신축 반영</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-mono-stats">
+                  {computeSeatTierBreakdown(
+                    getStadiumEffectiveCapacity(inspectedStadium),
+                    inspectedOps.pricing.seatShares
+                  ).map((row) => (
+                    <div
+                      key={row.key}
+                      className="rounded bg-white dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 px-2 py-1 flex items-center justify-between gap-1"
+                    >
+                      <span className="text-slate-600 dark:text-slate-400 truncate">
+                        {row.label.replace(' (내야)', '')}
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white shrink-0">
+                        {row.seats.toLocaleString()}석
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
               <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 p-2.5 text-[11px] text-slate-500 dark:text-slate-400">
                 <span className="font-bold text-slate-700 dark:text-slate-300">데이터 기준 안내:</span>{' '}
                 {inspectedStadium.dataSourceNote}
@@ -946,7 +973,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Seat Tier Prices + Context Multipliers */}
           <div className="lg:col-span-7 gm-card p-4 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-black text-slate-900 dark:text-white">
                 좌석 등급별 기본 입장권 가격 (원)
               </h3>
@@ -955,48 +982,107 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
               </span>
             </div>
 
-            <div className="space-y-3">
-              {TICKET_SEAT_TIERS.map((tier) => {
-                const val = draftPricing.basePricesKrw[tier.key];
-                return (
-                  <div
-                    key={tier.key}
-                    className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 p-3 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between text-xs">
-                      <div>
-                        <span className="font-bold text-slate-900 dark:text-white">{tier.label}</span>
-                        <span className="text-[11px] text-slate-500 ml-2">{tier.description}</span>
-                      </div>
-                      <span className="font-mono-stats font-black text-slate-900 dark:text-white">
-                        {val.toLocaleString()}원
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={tier.minPriceKrw}
-                      max={tier.maxPriceKrw}
-                      step={tier.key === 'skybox' ? 5000 : 1000}
-                      value={val}
-                      onChange={(e) =>
-                        setDraftPricing((prev) => ({
-                          ...prev,
-                          basePricesKrw: {
-                            ...prev.basePricesKrw,
-                            [tier.key as TicketSeatTierKey]: Number(e.target.value),
-                          },
-                        }))
-                      }
-                      className="w-full accent-sky-600 cursor-pointer"
-                    />
-                    <div className="flex justify-between text-[10px] font-mono-stats text-slate-400">
-                      <span>최소 {tier.minPriceKrw.toLocaleString()}원</span>
-                      <span>기준 {tier.defaultPriceKrw.toLocaleString()}원</span>
-                      <span>최대 {tier.maxPriceKrw.toLocaleString()}원</span>
-                    </div>
+            {/* 구장 총 좌석 및 등급별 좌석 수 요약 */}
+            {(() => {
+              const seatRows = computeSeatTierBreakdown(effectiveCapacity, draftPricing.seatShares);
+              const selloutBaseRevKrw = seatRows.reduce(
+                (sum, r) => sum + r.seats * (draftPricing.basePricesKrw[r.key] ?? 0),
+                0
+              );
+              return (
+                <div className="rounded-lg bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/80 dark:border-sky-900/60 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-extrabold text-sky-900 dark:text-sky-200">
+                      {playerStadium.name} 좌석 분포 · 총 {effectiveCapacity.toLocaleString()}석
+                    </span>
+                    <span className="font-mono-stats text-[11px] font-bold text-sky-800 dark:text-sky-300">
+                      기본가 만석 기준 1경기 매출 약 {(selloutBaseRevKrw / 100_000_000).toFixed(2)}억 원
+                    </span>
                   </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-mono-stats">
+                    {seatRows.map((row) => (
+                      <div
+                        key={row.key}
+                        className="rounded bg-white/90 dark:bg-slate-900/80 border border-sky-200/60 dark:border-slate-800 px-2 py-1 flex items-center justify-between gap-1"
+                      >
+                        <span className="text-slate-600 dark:text-slate-300 truncate">
+                          {row.label.replace(' (내야)', '')}
+                        </span>
+                        <span className="font-bold text-slate-900 dark:text-white shrink-0">
+                          {row.seats.toLocaleString()}석
+                          <span className="text-[10px] font-normal text-slate-400 ml-0.5">
+                            ({row.sharePct}%)
+                          </span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="space-y-3">
+              {(() => {
+                const seatMap = new Map(
+                  computeSeatTierBreakdown(effectiveCapacity, draftPricing.seatShares).map((r) => [
+                    r.key,
+                    r,
+                  ])
                 );
-              })}
+                return TICKET_SEAT_TIERS.map((tier) => {
+                  const val = draftPricing.basePricesKrw[tier.key];
+                  const seatInfo = seatMap.get(tier.key);
+                  const tierSeats = seatInfo?.seats ?? 0;
+                  const tierPct = seatInfo?.sharePct ?? Math.round(tier.defaultShare * 100);
+                  const tierSelloutManwon = Math.round((tierSeats * val) / 10_000);
+                  return (
+                    <div
+                      key={tier.key}
+                      className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 p-3 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-slate-900 dark:text-white">{tier.label}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/30 font-mono-stats text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                            {tierSeats.toLocaleString()}석 ({tierPct}%)
+                          </span>
+                          <span className="text-[11px] text-slate-500">{tier.description}</span>
+                        </div>
+                        <div className="text-right font-mono-stats">
+                          <span className="font-black text-slate-900 dark:text-white">
+                            {val.toLocaleString()}원
+                          </span>
+                          <span className="text-[10px] text-slate-500 ml-1.5">
+                            (만석 {tierSelloutManwon >= 10000 ? `${(tierSelloutManwon / 10000).toFixed(2)}억` : `${tierSelloutManwon.toLocaleString()}만`})
+                          </span>
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={tier.minPriceKrw}
+                        max={tier.maxPriceKrw}
+                        step={tier.key === 'skybox' ? 5000 : 1000}
+                        value={val}
+                        onChange={(e) =>
+                          setDraftPricing((prev) => ({
+                            ...prev,
+                            basePricesKrw: {
+                              ...prev.basePricesKrw,
+                              [tier.key as TicketSeatTierKey]: Number(e.target.value),
+                            },
+                          }))
+                        }
+                        className="w-full accent-sky-600 cursor-pointer"
+                      />
+                      <div className="flex justify-between text-[10px] font-mono-stats text-slate-400">
+                        <span>최소 {tier.minPriceKrw.toLocaleString()}원</span>
+                        <span>기준 {tier.defaultPriceKrw.toLocaleString()}원</span>
+                        <span>최대 {tier.maxPriceKrw.toLocaleString()}원</span>
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
             </div>
 
             {/* Day Context Multipliers */}
