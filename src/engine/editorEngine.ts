@@ -326,7 +326,11 @@ export function validatePlayerEditorDraft(
       errors.push('생년월일 형식이 올바르지 않습니다 (YYYY-MM-DD 형식 입력).');
     } else {
       const y = Number(draft.birthDate.slice(0, 4));
-      if (y < 1970 || y > 2012) errors.push('생년월일 출생연도는 1970~2012 사이여야 합니다.');
+      const minBirthYear = 1950;
+      const maxBirthYear = Math.max(2015, (career.season || 2027) - 15);
+      if (y < minBirthYear || y > maxBirthYear) {
+        errors.push(`생년월일 출생연도는 ${minBirthYear}~${maxBirthYear} 사이여야 합니다.`);
+      }
     }
   }
   if (draft.heightCm !== '' && (!Number.isFinite(Number(draft.heightCm)) || draft.heightCm < 150 || draft.heightCm > 220)) {

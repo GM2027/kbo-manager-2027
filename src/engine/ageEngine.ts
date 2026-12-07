@@ -95,8 +95,8 @@ export function resolveAgeAtDate(
     ref &&
     typeof entity.birthYear === 'number' &&
     Number.isFinite(entity.birthYear) &&
-    entity.birthYear >= 1970 &&
-    entity.birthYear <= 2040
+    entity.birthYear >= 1950 &&
+    entity.birthYear <= ref.year - 10
   ) {
     return Math.max(15, Math.min(60, ref.year - entity.birthYear));
   }
