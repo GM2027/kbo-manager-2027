@@ -258,6 +258,9 @@ const VERIFIED_OVERSEAS_NAME_TO_PORTRAIT_PID: Record<string, string> = {
   김하성: 'KBO-OVR-0002',
   김혜성: 'KBO-OVR-0003',
   배지환: 'KBO-OVR-0005',
+  장현석: 'KBO-OVR-0006',
+  심준석: 'KBO-OVR-0007',
+  엄형찬: 'KBO-OVR-0008',
   송성문: 'KBO-OVR-0009',
   박효준: 'KBO-OVR-0010',
 };

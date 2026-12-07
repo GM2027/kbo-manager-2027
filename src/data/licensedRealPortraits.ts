@@ -39,6 +39,30 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "sourceUrl": "local://portraits/kbo/OVERSEAS/배지환.png",
     "teamFolder": "OVERSEAS"
   },
+  "KBO-OVR-0006": {
+    "url": "/portraits/kbo/OVERSEAS/장현석.png",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/OVERSEAS/장현석.png",
+    "teamFolder": "OVERSEAS",
+    "isTransparent": true
+  },
+  "KBO-OVR-0007": {
+    "url": "/portraits/kbo/OVERSEAS/심준석.png",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/OVERSEAS/심준석.png",
+    "teamFolder": "OVERSEAS",
+    "isTransparent": true
+  },
+  "KBO-OVR-0008": {
+    "url": "/portraits/kbo/OVERSEAS/엄형찬.png",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/OVERSEAS/엄형찬.png",
+    "teamFolder": "OVERSEAS",
+    "isTransparent": true
+  },
   "KBO-OVR-0009": {
     "url": "/portraits/kbo/OVERSEAS/송성문.png",
     "credit": "사용자 등록 공식 프로필",
