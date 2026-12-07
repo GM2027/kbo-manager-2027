@@ -9,9 +9,10 @@ import {
   buildCoachSubRatings,
   COACH_ROLE_METADATA,
   COACH_ROLES,
-  generateFreshVirtualCoaches,
+  purgeVirtualCoachesAndBackfillRealInPlace,
   REAL_2026_TEAM_COACHES,
   REAL_FA_COACH_SEEDS,
+  scoutAdditionalRealCoaches,
   toCoach,
 } from '../data/coachesData';
 import { createFreshDraftState } from '../data/draftPool';
@@ -716,6 +717,9 @@ export function ensureFranchiseState(career: CareerSave): void {
       }
     }
   }
+
+  // 기존 세이브의 가상 감독·코치 자동 정리 및 실존 FA 지도자 풀 보충 (능력치 내림차순 유지)
+  purgeVirtualCoachesAndBackfillRealInPlace(career);
 
   if (!career.finances.activeSpendOfferIds || career.finances.activeSpendOfferIds.length !== 3) {
     career.finances.activeSpendOfferIds = [...DEFAULT_ACTIVE_SPEND_IDS];
@@ -5840,7 +5844,9 @@ export function fireAndReplaceClubManager(
         confirmed: true,
         isIncumbent: false,
         isActingManager: false,
-        careerNote: `${next.season}시즌 부임 (${KBO_TEAMS[teamId].shortName} 신임 감독)`,
+        careerNote: (picked.careerNote ?? '').includes('감독 승격')
+          ? `${picked.careerNote} → ${KBO_TEAMS[teamId].shortName} 신임 감독`
+          : `${next.season}시즌 부임 (${KBO_TEAMS[teamId].shortName} 신임 감독)`,
       };
     } else {
       const promoCoach = next.faCoaches.filter((c) => c.name !== oldMgr.name).sort((a, b) => b.ability - a.ability)[0];
@@ -6664,11 +6670,11 @@ export function getManagerRecommendedCoaches(career: CareerSave): {
     });
   }
 
-  recs.sort((a, b) => b.abilityGain - a.abilityGain);
+  recs.sort((a, b) => b.coach.ability - a.coach.ability || b.abilityGain - a.abilityGain);
   return { managerName, recommendations: recs.slice(0, 3) };
 }
 
-export function scoutVirtualCoaches(
+export function scoutRealCoaches(
   career: CareerSave
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; addedCoaches: Coach[] } {
   const backupSnapshot = cloneCareer(career);
@@ -6679,21 +6685,32 @@ export function scoutVirtualCoaches(
     ...TEAM_IDS.flatMap((tid) => (next.coaches[tid] ?? []).map((c) => c.name)),
     ...(next.faCoaches ?? []).map((c) => c.name),
   ]);
-  const added = generateFreshVirtualCoaches(next.rngState + (next.faCoaches?.length ?? 0) * 31, existingNames, 5);
-  next.faCoaches = [...added, ...(next.faCoaches ?? [])];
+  const added = scoutAdditionalRealCoaches(
+    next.rngState + (next.faCoaches?.length ?? 0) * 31,
+    existingNames,
+    6
+  );
+  next.faCoaches = [...added, ...(next.faCoaches ?? [])].sort(
+    (a, b) => b.ability - a.ability || a.name.localeCompare(b.name, 'ko')
+  );
   next.rngState = (next.rngState + 7919) % 2147483647;
-  next.transactionLogs.unshift({
-    id: `tx-scout-coach-${Date.now()}`,
-    date: getCareerCurrentIsoDate(next),
-    type: '계약',
-    teamId: next.playerTeamId,
-    summary: `한국·일본·미국 가상 코칭스태프 ${added.length}명 스카우팅 완료`,
-    detail: added.map((c) => `${c.role} ${c.name}(${c.nationality ?? '한국'}, 능력 ${c.ability})`).join(', '),
-  });
+  if (added.length > 0) {
+    next.transactionLogs.unshift({
+      id: `tx-scout-coach-${Date.now()}`,
+      date: getCareerCurrentIsoDate(next),
+      type: '계약',
+      teamId: next.playerTeamId,
+      summary: `실존 국내·해외 야구 지도자 ${added.length}명 추가 스카우팅 완료`,
+      detail: added.map((c) => `${c.role} ${c.name}(${c.nationality ?? '한국'}, 능력 ${c.ability})`).join(', '),
+    });
+  }
   next.version = bumpVersion(next.version);
   next.updatedAt = new Date().toISOString();
   return { nextCareer: next, backupSnapshot, addedCoaches: added };
 }
+
+/** 하위 호환 별칭 (실존 지도자 추가 스카우팅으로 위임) */
+export const scoutVirtualCoaches = scoutRealCoaches;
 
 // ============================================================================
 // #5: KBO 공식 규정 & 매 시즌 자동 규칙 추가·수정·폐지 시스템

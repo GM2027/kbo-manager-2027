@@ -304,7 +304,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               const choices: Coach[] = [
                 ...(incumbentCoach ? [incumbentCoach] : []),
                 ...faOptions.filter((fc) => fc.name !== incumbentCoach?.name),
-              ];
+              ].sort(
+                (a, b) =>
+                  b.ability - a.ability ||
+                  (a.teamId !== 'FA' ? -1 : b.teamId !== 'FA' ? 1 : 0) ||
+                  a.name.localeCompare(b.name, 'ko')
+              );
               const isHeadManager = c.role === '감독';
               return (
                 <div
@@ -326,7 +331,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   </div>
                   <div>
                     <label className="text-[11px] text-slate-500 block mb-1">
-                      유임 또는 FA 지도자 선택
+                      유임 또는 FA 지도자 선택 (능력치 높은 순)
                     </label>
                     <select
                       value={c.name}

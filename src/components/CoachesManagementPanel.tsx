@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Award,
   CheckCircle2,
   Compass,
@@ -29,7 +30,7 @@ import {
 import {
   fireAndReplaceClubManager,
   getManagerRecommendedCoaches,
-  scoutVirtualCoaches,
+  scoutRealCoaches,
 } from '../engine/franchiseSystems';
 import { computeStandings } from '../engine/stats';
 import {
@@ -89,8 +90,9 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
   onUpdateCareer,
 }) => {
   const [roleFilter, setRoleFilter] = useState<'전체' | CoachRole>('전체');
-  const [originFilter, setOriginFilter] = useState<'전체' | '한국' | '해외' | '가상'>('전체');
+  const [originFilter, setOriginFilter] = useState<'전체' | '한국' | '해외'>('전체');
   const [confirmFireId, setConfirmFireId] = useState<string | null>(null);
+  const [replacingRole, setReplacingRole] = useState<CoachRole | null>(null);
   const [hiringTarget, setHiringTarget] = useState<Coach | null>(null);
   const [hireYears, setHireYears] = useState(2);
   const [hireSalary, setHireSalary] = useState(2);
@@ -133,11 +135,42 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
         const nat = c.nationality ?? '한국';
         if (originFilter === '전체') return true;
         if (originFilter === '한국') return nat === '한국';
-        if (originFilter === '해외') return nat !== '한국';
-        return Boolean(c.isVirtual);
+        return nat !== '한국';
       })
-      .sort((a, b) => b.ability - a.ability);
+      .sort((a, b) => b.ability - a.ability || a.name.localeCompare(b.name, 'ko'));
   }, [career, roleFilter, originFilter]);
+
+  const replacementRoleCandidates = useMemo(() => {
+    if (!replacingRole) return [];
+    const faList = getAvailableFaCoaches(career)
+      .filter((c) => c.role === replacingRole)
+      .map((coach) => ({
+        source: 'FA' as const,
+        coach,
+        sourceTeamId: undefined as TeamId | undefined,
+      }));
+    const rivalList = canRecruitRival
+      ? TEAM_IDS.filter((tid) => tid !== myTeam).flatMap((tid) =>
+          (career.coaches[tid] ?? [])
+            .filter((c) => {
+              if (c.role === '감독') return false;
+              if (replacingRole === '감독' || replacingRole === '수석코치') return true;
+              return c.role === replacingRole;
+            })
+            .map((coach) => ({
+              source: 'RIVAL' as const,
+              coach,
+              sourceTeamId: tid,
+            }))
+        )
+      : [];
+    return [...faList, ...rivalList].sort(
+      (a, b) =>
+        b.coach.ability - a.coach.ability ||
+        (a.source === 'FA' && b.source !== 'FA' ? -1 : a.source !== 'FA' && b.source === 'FA' ? 1 : 0) ||
+        a.coach.name.localeCompare(b.coach.name, 'ko')
+    );
+  }, [career, replacingRole, canRecruitRival, myTeam]);
 
   const handleImmediateFireManager = () => {
     if (!currentManager) return;
@@ -177,21 +210,28 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
     }
   };
 
-  const handleScoutVirtualCoaches = () => {
+  const handleScoutRealCoaches = () => {
     try {
-      const { nextCareer, backupSnapshot, addedCoaches } = scoutVirtualCoaches(career);
+      const { nextCareer, backupSnapshot, addedCoaches } = scoutRealCoaches(career);
+      if (addedCoaches.length === 0) {
+        setNotice({
+          tone: 'ok',
+          text: '현재 스카우트 가능한 모든 실존 국내·해외 지도자가 이미 리그 및 FA 시장에 등록되어 있습니다.',
+        });
+        return;
+      }
       onUpdateCareer(nextCareer, backupSnapshot);
       setNotice({
         tone: 'ok',
-        text: `글로벌 지도자 스카우트 완료: 한국·일본·미국·도미니카 신임 지도자 ${addedCoaches.length}명 (${addedCoaches
+        text: `실존 야구 지도자 추가 스카우트 완료: ${addedCoaches.length}명 (${addedCoaches
           .slice(0, 3)
-          .map((c) => `${c.name}(${c.role})`)
-          .join(', ')} 등)이 FA 시장에 합류했습니다.`,
+          .map((c) => `${c.name}(${c.role} · OVR ${c.ability})`)
+          .join(', ')}${addedCoaches.length > 3 ? ' 등' : ''})이 FA 시장에 합류했습니다.`,
       });
     } catch (err) {
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : '글로벌 코치 스카우트 오류',
+        text: err instanceof Error ? err.message : '실존 지도자 스카우트 오류',
       });
     }
   };
@@ -449,9 +489,17 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
                   <p className="text-slate-500 dark:text-slate-400">
                     현재 {role} 보직이 비어 있습니다.
                     {role === '감독' && currentBenchCoach
-                      ? ` 위 배너에서 ${currentBenchCoach.name} 수석코치를 감독 대행으로 지정하거나 아래 FA 시장에서 영입하세요.`
-                      : ` 아래 감독 추천 또는 FA 시장에서 ${role}을 영입해 주세요.`}
+                      ? ` 위 배너에서 ${currentBenchCoach.name} 수석코치를 감독 대행으로 지정하거나 아래에서 능력치 순으로 후보를 영입하세요.`
+                      : ` 아래 버튼으로 능력치 높은 순 후보를 확인해 영입해 주세요.`}
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setReplacingRole(role)}
+                    className="w-full py-1.5 rounded team-accent-btn font-bold flex items-center justify-center gap-1"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>{role} 후보 보기 (능력치 순)</span>
+                  </button>
                 </div>
               );
             }
@@ -491,11 +539,6 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
                       {coach.coachTrainingOrigin && (
                         <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
                           코치 연수
-                        </span>
-                      )}
-                      {coach.isVirtual && (
-                        <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold">
-                          스카우트
                         </span>
                       )}
                       <span className="font-mono-stats font-bold text-slate-900 dark:text-white">
@@ -555,14 +598,24 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
                 </div>
 
                 {!isConfirming ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmFireId(coach.id)}
-                    className="w-full py-1.5 rounded border border-red-400/60 text-red-600 dark:text-red-400 hover:bg-red-500/10 font-semibold flex items-center justify-center gap-1"
-                  >
-                    <UserMinus className="w-3.5 h-3.5" />
-                    <span>계약 해지</span>
-                  </button>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setReplacingRole(coach.role)}
+                      className="flex-1 py-1.5 rounded team-accent-btn font-bold flex items-center justify-center gap-1"
+                    >
+                      <ArrowRightLeft className="w-3.5 h-3.5" />
+                      <span>교체</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmFireId(coach.id)}
+                      className="flex-1 py-1.5 rounded border border-red-400/60 text-red-600 dark:text-red-400 hover:bg-red-500/10 font-semibold flex items-center justify-center gap-1"
+                    >
+                      <UserMinus className="w-3.5 h-3.5" />
+                      <span>계약 해지</span>
+                    </button>
+                  </div>
                 ) : (
                   <div className="flex gap-1.5">
                     <button
@@ -673,22 +726,22 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
         </div>
       )}
 
-      {/* 2. FA Coaches Market (Real + Virtual Global KR/JP/US/DR Coaches) */}
+      {/* 2. FA Coaches Market (100% Real KBO & International Coaches, Sorted by Ability Descending) */}
       <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 text-sm font-bold">
             <Award className="w-4 h-4 team-accent-text" />
-            <span>FA 감독 · 코치 영입 시장 ({faCoaches.length}명)</span>
+            <span>FA 실존 감독 · 코치 영입 시장 ({faCoaches.length}명 · 능력치 높은 순)</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <button
               type="button"
-              onClick={handleScoutVirtualCoaches}
+              onClick={handleScoutRealCoaches}
               className="px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center gap-1.5 mr-1"
             >
               <Compass className="w-3.5 h-3.5" />
-              <span>한국·일본·미국 신임 지도자 스카우트</span>
+              <span>실존 국내·해외 지도자 추가 스카우트</span>
             </button>
 
             {(['전체', ...COACH_ROLES] as const).map((rf) => (
@@ -711,7 +764,7 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
           <Globe className="w-3.5 h-3.5 text-slate-400" />
           <span className="text-slate-500 mr-1">국적·출신 필터:</span>
-          {(['전체', '한국', '해외', '가상'] as const).map((of) => (
+          {(['전체', '한국', '해외'] as const).map((of) => (
             <button
               key={of}
               type="button"
@@ -722,7 +775,7 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
                   : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              {of === '가상' ? '스카우트 신임(가상)' : of === '해외' ? '일본·미국 등 해외' : of}
+              {of === '해외' ? '일본·미국 등 해외' : of}
             </button>
           ))}
         </div>
@@ -750,11 +803,6 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
                       {fc.coachTrainingOrigin && (
                         <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
                           코치 연수 수료
-                        </span>
-                      )}
-                      {fc.isVirtual && (
-                        <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold">
-                          스카우트
                         </span>
                       )}
                       <span className="font-mono-stats font-bold">OVR {fc.ability}</span>
@@ -924,6 +972,108 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
           </div>
         )}
       </div>
+
+      {/* Replace Role Candidate Picker Modal (Strictly Sorted by Ability Descending) */}
+      {replacingRole && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl max-h-[85vh] bg-white dark:bg-slate-900 border team-accent-border rounded-md overflow-hidden flex flex-col">
+            <div className="team-banner-grad px-5 py-3.5 flex items-center justify-between shrink-0">
+              <div>
+                <div className="text-xs font-bold text-white/90">
+                  {KBO_TEAMS[myTeam].shortName} {replacingRole} 교체 · 영입 후보 선택
+                </div>
+                <h3 className="text-base font-extrabold text-white">
+                  능력치 높은 순 정렬 ({replacementRoleCandidates.length}명)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReplacingRole(null)}
+                className="p-1 text-white/80 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-2 text-xs">
+              {(() => {
+                const curHolder = myCoaches.find((c) => c.role === replacingRole);
+                return curHolder ? (
+                  <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-2">
+                    <span>
+                      현재 {replacingRole}: <strong>{curHolder.name}</strong> (OVR {curHolder.ability})
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      선택 시 현직자는 FA 시장으로 이동 후 교체 선임됩니다
+                    </span>
+                  </div>
+                ) : null;
+              })()}
+
+              {replacementRoleCandidates.length === 0 ? (
+                <div className="p-6 text-center text-slate-500">
+                  현재 영입 가능한 {replacingRole} 후보가 없습니다.
+                </div>
+              ) : (
+                replacementRoleCandidates.map((item) => {
+                  const cand = item.coach;
+                  const natDisp = getNationalityDisplay(cand.nationality ?? '한국');
+                  return (
+                    <div
+                      key={`${item.source}-${item.sourceTeamId ?? 'FA'}-${cand.id}`}
+                      className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-slate-400 dark:hover:border-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono-stats font-black text-sm team-accent-text">
+                            OVR {cand.ability}
+                          </span>
+                          <span className="font-extrabold text-sm text-slate-900 dark:text-white">
+                            {cand.name}
+                          </span>
+                          {item.source === 'FA' ? (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                              FA · {cand.role}
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                              {KBO_TEAMS[item.sourceTeamId!].shortName} {cand.role} (오프시즌 영입)
+                            </span>
+                          )}
+                          <NationalityBadge
+                            nationality={natDisp.label}
+                            size="xs"
+                            className="text-[10px] text-slate-500"
+                          />
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {cand.careerNote ?? `${cand.role}`} · 희망 연 {cand.annualSalaryBillion}억 / 계약금 {cand.signingBonusBillion}억
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetRole = replacingRole;
+                          setReplacingRole(null);
+                          if (item.source === 'FA') {
+                            openHireModal(cand);
+                          } else if (item.sourceTeamId) {
+                            openRecruitRivalModal(item.sourceTeamId, cand);
+                            setRivalTargetRole(targetRole);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded team-accent-btn font-bold shrink-0"
+                      >
+                        선택 · 계약
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Hire FA Coach Contract Modal */}
       {hiringTarget && (

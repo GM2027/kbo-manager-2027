@@ -301,8 +301,12 @@ export function setCareerPhase(career: CareerSave, nextPhase: GamePhase): Career
 }
 
 export function getAvailableFaCoaches(career: CareerSave): Coach[] {
+  const sortDesc = (list: Coach[]) =>
+    list
+      .filter((c) => !c.isVirtual && !(c.careerNote ?? '').startsWith('가상('))
+      .sort((a, b) => b.ability - a.ability || a.name.localeCompare(b.name, 'ko'));
   if (Array.isArray(career.faCoaches)) {
-    return career.faCoaches;
+    return sortDesc([...career.faCoaches]);
   }
   const activeNames = new Set<string>();
   for (const tid of TEAM_IDS) {
@@ -310,8 +314,10 @@ export function getAvailableFaCoaches(career: CareerSave): Coach[] {
       activeNames.add(c.name);
     }
   }
-  return REAL_FA_COACH_SEEDS.filter((s) => !activeNames.has(s.name)).map((s, idx) =>
-    toCoach(s, 'FA', `fa-${s.role}-${idx}-${s.name}`, false, false)
+  return sortDesc(
+    REAL_FA_COACH_SEEDS.filter((s) => !activeNames.has(s.name)).map((s, idx) =>
+      toCoach(s, 'FA', `fa-${s.role}-${idx}-${s.name}`, false, false)
+    )
   );
 }
 
@@ -7942,7 +7948,10 @@ export function advanceToNextSeason(
           isActingManager: false,
           roleSummary: COACH_ROLE_METADATA[role]?.duties ?? faMatch.roleSummary,
           subRatings: buildCoachSubRatings(role, faMatch.ability, faMatch.name),
-          careerNote: `${nextSeasonNum}시즌 ${KBO_TEAMS[tid].shortName} ${role} 선임`,
+          careerNote:
+            role === '감독' && (faMatch.careerNote ?? '').includes('감독 승격')
+              ? `${faMatch.careerNote} → ${KBO_TEAMS[tid].shortName} 감독 선임`
+              : `${nextSeasonNum}시즌 ${KBO_TEAMS[tid].shortName} ${role} 선임`,
         };
         next.coaches[tid].push(hired);
         leagueCoachNames.add(hired.name);

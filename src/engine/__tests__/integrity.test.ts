@@ -426,6 +426,7 @@ import {
   resolvePlayerComplaint,
   retirePlayerUniformNumber,
   runNationalTeamTournament,
+  scoutRealCoaches,
   scoutVirtualCoaches,
   sendPlayerToOverseasTraining,
   ensureFranchiseState,
@@ -698,9 +699,11 @@ function runAllTests() {
   assert.equal(master.coaches['LG'].find((c) => c.role === '감독')?.name, '염경엽');
   assert.equal(master.coaches['두산'].find((c) => c.role === '감독')?.name, '김원형');
 
-  assert.equal(freshLG.coaches['한화'].find((c) => c.role === '감독')?.name, '김경문');
+  assert.equal(freshLG.coaches['한화'].find((c) => c.role === '감독')?.name, '류지현');
+  assert.equal(freshLG.coaches['롯데'].find((c) => c.role === '감독')?.name, '이동욱');
   const initialFa = getAvailableFaCoaches(freshLG);
-  assert.ok(initialFa.some((c) => c.role === '감독' && c.name === '류지현'));
+  assert.ok(initialFa.some((c) => c.role === '감독' && c.name === '김경문'));
+  assert.ok(initialFa.some((c) => c.role === '감독' && c.name === '김태형'));
   assert.ok(initialFa.some((c) => c.role === '감독' && c.name === '이승엽'));
   assert.ok(initialFa.some((c) => c.role === '투수코치' && c.name === '정민철'));
   assert.ok(initialFa.some((c) => c.role === '타격코치' && c.name === '장종훈'));
@@ -1581,10 +1584,14 @@ function runAllTests() {
   const mgrRecs = getManagerRecommendedCoaches(freshLG);
   assert.ok(mgrRecs.recommendations.length >= 1, 'Manager must recommend at least 1 coach upgrade/fill');
   const scoutedCoachesRes = scoutVirtualCoaches(freshLG);
-  assert.ok(scoutedCoachesRes.addedCoaches.length >= 3, 'Virtual coach scouting must add KR/JP/US/DR coaches');
+  assert.ok(scoutedCoachesRes.addedCoaches.length >= 3, 'Real coach scouting must add real KR/international coaches');
   assert.ok(
-    scoutedCoachesRes.addedCoaches.some((c) => c.isVirtual && c.nationality && c.nationality !== '한국'),
-    'Virtual coach scouting must include international coaches'
+    scoutedCoachesRes.addedCoaches.every((c) => !c.isVirtual),
+    'Scouted coaches must all be real people (isVirtual === false)'
+  );
+  assert.ok(
+    scoutedCoachesRes.addedCoaches.some((c) => c.nationality && c.nationality !== '한국'),
+    'Real coach scouting must include real international coaches'
   );
 
   // (2) Rival club news & MLB news + MLB exported Korean players tracker
@@ -10745,6 +10752,9 @@ function runAllTests() {
   // 125. 2026-End Official KBO All-Time & Single-Season Records Archive Verification
   runOfficialKboRecordsArchive2026Tests();
 
+  // 126. 2027 Real KBO Coaching Staffs, Zero Virtual Coaches & Ability-Descending Replacement Sort
+  run2027RealCoachesAndDescendingSortTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -13151,6 +13161,125 @@ function runOfficialKboRecordsArchive2026Tests() {
     checkCareerMilestonesAndRecords(c, '2027-04-20');
     const updatedHold = c.leagueHistory!.clubRecords.find((r) => r.label === 'KBO 통산 최다 홀드');
     assert.equal(updatedHold?.value, '181 HLD', 'Live 2027 holds must advance career holds record from 178 to 181');
+  }
+}
+
+/**
+ * #126: 2027 실제 KBO 10개 구단 코칭스태프 최신화 · 가상 지도자 전면 제거 · 능력치 내림차순 정렬 검증
+ */
+function run2027RealCoachesAndDescendingSortTests() {
+  const c = createNewCareer({ teamId: 'LG', gmName: '코치검증', seed: 126001 });
+
+  // (a) 10개 구단 최신 2027 감독 및 주요 코치진 검증 + 60명 전원 중복 없음 + 가상 인물 0명
+  const expectedManagers: Record<string, string> = {
+    LG: '염경엽',
+    한화: '류지현',
+    SSG: '이숭용',
+    삼성: '박진만',
+    NC: '이호준',
+    KT: '이강철',
+    롯데: '이동욱',
+    KIA: '이범호',
+    두산: '김원형',
+    키움: '설종진',
+  };
+  const allTeamCoachNames = new Set<string>();
+  for (const tid of TEAM_IDS) {
+    const staff = c.coaches[tid] ?? [];
+    assert.equal(staff.length, 6, `${tid} must have 6 coaching staff roles`);
+    assert.equal(
+      staff.find((x) => x.role === '감독')?.name,
+      expectedManagers[tid],
+      `${tid} manager must match 2027 real KBO manager (${expectedManagers[tid]})`
+    );
+    for (const coach of staff) {
+      assert.equal(coach.isVirtual, false, `Active team coach ${coach.name} must not be virtual`);
+      assert.equal(
+        allTeamCoachNames.has(coach.name),
+        false,
+        `Coach ${coach.name} must not be duplicated across multiple KBO teams`
+      );
+      allTeamCoachNames.add(coach.name);
+    }
+  }
+  assert.equal(c.coaches['LG'].find((x) => x.role === '투수코치')?.name, '손혁');
+  assert.equal(c.coaches['한화'].find((x) => x.role === '수석코치')?.name, '강인권');
+  assert.equal(c.coaches['한화'].find((x) => x.role === '투수코치')?.name, '김광삼');
+  assert.equal(c.coaches['SSG'].find((x) => x.role === '타격코치')?.name, '홍세완');
+  assert.equal(c.coaches['삼성'].find((x) => x.role === '타격코치')?.name, '무라카미 타카유키');
+  assert.equal(c.coaches['롯데'].find((x) => x.role === '수석코치')?.name, '허문회');
+  assert.equal(c.coaches['KIA'].find((x) => x.role === '수석코치')?.name, '손승락');
+  assert.equal(c.coaches['두산'].find((x) => x.role === '수비코치')?.name, '손시헌');
+  assert.equal(c.coaches['키움'].find((x) => x.role === '타격코치')?.name, '이성열');
+
+  // (b) FA 지도자 풀: 가상 인물 0명 + 70명 이상 실존 인물 + 능력치 내림차순 정렬 보장
+  const faAll = getAvailableFaCoaches(c);
+  assert.ok(faAll.length >= 70, `Real FA coach pool must have >= 70 real coaches (got ${faAll.length})`);
+  assert.ok(
+    faAll.every((fc) => !fc.isVirtual && !(fc.careerNote ?? '').startsWith('가상(')),
+    'FA coach pool must contain ZERO virtual coaches'
+  );
+  for (let i = 1; i < faAll.length; i++) {
+    assert.ok(
+      faAll[i - 1].ability >= faAll[i].ability,
+      `FA coaches must be sorted by ability descending (${faAll[i - 1].name} ${faAll[i - 1].ability} < ${faAll[i].name} ${faAll[i].ability})`
+    );
+  }
+  for (const role of COACH_ROLES) {
+    const byRole = faAll.filter((fc) => fc.role === role);
+    assert.ok(byRole.length >= 8, `FA role ${role} must have >= 8 real candidates (got ${byRole.length})`);
+    for (let i = 1; i < byRole.length; i++) {
+      assert.ok(byRole[i - 1].ability >= byRole[i].ability, `${role} candidates must be sorted descending`);
+    }
+  }
+
+  // (c) 구 세이브 가상 코치 자동 제거 및 실존 인물 교체 검증
+  const legacyC = structuredClone(c);
+  legacyC.faCoaches = [
+    ...(legacyC.faCoaches ?? []),
+    {
+      id: 'legacy-virt-1',
+      teamId: 'FA',
+      role: '감독',
+      name: '가상감독테스트',
+      ability: 91,
+      contractYears: 2,
+      annualSalaryBillion: 4,
+      signingBonusBillion: 1,
+      totalBillion: 9,
+      confirmed: false,
+      isVirtual: true,
+      careerNote: '가상(한국) · 테스트',
+    },
+  ];
+  legacyC.coaches['키움'][0] = {
+    ...legacyC.coaches['키움'][0],
+    id: 'legacy-virt-mgr',
+    name: '가상키움감독',
+    isVirtual: true,
+    careerNote: '가상(한국) · 테스트',
+  };
+  ensureFranchiseState(legacyC);
+  assert.ok(
+    !(legacyC.faCoaches ?? []).some((fc) => fc.isVirtual || fc.name === '가상감독테스트'),
+    'ensureFranchiseState must purge legacy virtual coaches from FA pool'
+  );
+  assert.equal(
+    legacyC.coaches['키움'].find((x) => x.role === '감독')?.isVirtual,
+    false,
+    'ensureFranchiseState must replace legacy virtual club manager with a real FA manager'
+  );
+
+  // (d) 추가 스카우팅(scoutRealCoaches)도 실존 인물만 추가하며 능력치 내림차순 유지
+  const scouted = scoutRealCoaches(c);
+  assert.ok(scouted.addedCoaches.length >= 4, 'scoutRealCoaches must scout additional real coaches');
+  assert.ok(
+    scouted.addedCoaches.every((sc) => !sc.isVirtual),
+    'scoutRealCoaches must never create virtual coaches'
+  );
+  const faAfterScout = getAvailableFaCoaches(scouted.nextCareer);
+  for (let i = 1; i < faAfterScout.length; i++) {
+    assert.ok(faAfterScout[i - 1].ability >= faAfterScout[i].ability);
   }
 }
 

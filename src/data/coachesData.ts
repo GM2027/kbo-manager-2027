@@ -98,7 +98,7 @@ export interface CoachSeed {
   subOverrides?: Partial<CoachSubRatings>;
 }
 
-// 2026 KBO 10개 구단 실제 감독·투수코치·타격코치 명단
+// 2027 KBO 10개 구단 최신 실제 감독·수석·투수·타격·배터리·수비 코칭스태프 (60명 전원 실존 인물, 중복 없음)
 export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
   LG: [
     {
@@ -108,7 +108,7 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 3,
       annualSalaryBillion: 5,
       signingBonusBillion: 3,
-      careerNote: 'LG 트윈스 통합 우승 사령탑 · 2026 현직 감독',
+      careerNote: '2027 LG 트윈스 감독 · 2023·2025 통합 우승 사령탑',
     },
     {
       role: '수석코치',
@@ -117,16 +117,16 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 2.0,
       signingBonusBillion: 0.6,
-      careerNote: 'LG 1군 수석코치 · 데이터 분석·작전 보좌 및 선수단 조율 전문가',
+      careerNote: '2027 LG 1군 수석코치 · 데이터 분석·작전 보좌 및 선수단 조율 전문가',
     },
     {
       role: '투수코치',
-      name: '장진용',
-      ability: 79,
+      name: '손혁',
+      ability: 83,
       contractYears: 2,
-      annualSalaryBillion: 1.5,
-      signingBonusBillion: 0.5,
-      careerNote: 'LG 1군 투수코치',
+      annualSalaryBillion: 2.0,
+      signingBonusBillion: 0.6,
+      careerNote: '2027 LG 1군 QC·투수총괄코치 (전 키움 감독 · 전 한화 단장)',
     },
     {
       role: '타격코치',
@@ -135,72 +135,73 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.5,
       signingBonusBillion: 0.5,
-      careerNote: 'LG 1군 타격코치',
+      careerNote: '2027 LG 1군 타격코치',
     },
     {
       role: '배터리코치',
-      name: '박경완',
-      ability: 85,
+      name: '스즈키 후미히로',
+      ability: 82,
       contractYears: 2,
-      annualSalaryBillion: 1.6,
+      annualSalaryBillion: 1.7,
       signingBonusBillion: 0.5,
-      careerNote: 'LG 1군 배터리코치 (KBO 레전드 포수 · 볼배합/프레이밍 최고 권위)',
+      nationality: '일본',
+      careerNote: '2027 LG 1군 배터리코치 (일본 NPB 오릭스·주니치 출신 포수 육성 전문가)',
     },
     {
       role: '수비코치',
       name: '김일경',
       ability: 80,
       contractYears: 2,
-      annualSalaryBillion: 1.3,
+      annualSalaryBillion: 1.4,
       signingBonusBillion: 0.4,
-      careerNote: 'LG 1군 수비코치 (내야 시프트·실책 최소화 전문가)',
+      careerNote: '2027 LG 1군 QC·수비코치 (내야 시프트·실책 최소화 전문가)',
     },
   ],
   한화: [
     {
       role: '감독',
-      name: '김경문',
-      ability: 84,
+      name: '류지현',
+      ability: 87,
       contractYears: 3,
       annualSalaryBillion: 5,
-      signingBonusBillion: 2,
-      careerNote: '2026 한화 이글스 감독 (두산·NC 감독 및 국가대표 감독 역임)',
+      signingBonusBillion: 5,
+      careerNote: '2027 한화 이글스 신임 감독 (3년 20억 · 전 LG 감독/국가대표 감독)',
     },
     {
       role: '수석코치',
-      name: '양승관',
-      ability: 82,
+      name: '강인권',
+      ability: 81,
       contractYears: 2,
       annualSalaryBillion: 1.9,
       signingBonusBillion: 0.5,
-      careerNote: '한화 1군 수석코치 · 김경문 감독 핵심 참모 및 코칭스태프·선수단 조율',
+      careerNote: '2027 한화 1군 수석코치 (전 NC 감독 · 국가대표 배터리코치 역임)',
     },
     {
       role: '투수코치',
-      name: '양상문',
-      ability: 82,
+      name: '김광삼',
+      ability: 81,
       contractYears: 2,
-      annualSalaryBillion: 2,
-      signingBonusBillion: 1,
-      careerNote: '한화 1군 투수코치 (LG·롯데 감독 역임)',
+      annualSalaryBillion: 1.8,
+      signingBonusBillion: 0.5,
+      careerNote: '2027 한화 1군 투수코치 (전 LG 우승 투수코치)',
     },
     {
       role: '타격코치',
-      name: '김민호',
+      name: '김강',
       ability: 78,
       contractYears: 2,
-      annualSalaryBillion: 1.5,
-      signingBonusBillion: 0.5,
-      careerNote: '2026 한화 이글스 1군 타격코치',
+      annualSalaryBillion: 1.4,
+      signingBonusBillion: 0.4,
+      careerNote: '2027 한화 1군 타격코치 (전 KT·두산 타격코치)',
     },
     {
       role: '배터리코치',
-      name: '김정민',
-      ability: 79,
+      name: '이재원',
+      ability: 78,
       contractYears: 2,
       annualSalaryBillion: 1.3,
       signingBonusBillion: 0.4,
-      careerNote: '한화 1군 배터리코치 (젊은 포수진 볼배합·블로킹 육성)',
+      careerNote: '2027 한화 1군 배터리코치 (SK·SSG 왕조 주전 포수 출신)',
     },
     {
       role: '수비코치',
@@ -209,7 +210,7 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.2,
       signingBonusBillion: 0.3,
-      careerNote: '한화 1군 수비코치 (내야 수비 기본기·중계 플레이 강화)',
+      careerNote: '2027 한화 1군 수비코치 (내야 수비 기본기·중계 플레이 강화)',
     },
   ],
   SSG: [
@@ -220,16 +221,16 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 3.5,
       signingBonusBillion: 1,
-      careerNote: '2026 SSG 랜더스 감독',
+      careerNote: '2027 SSG 랜더스 감독',
     },
     {
       role: '수석코치',
-      name: '조원우',
-      ability: 81,
+      name: '송신영',
+      ability: 80,
       contractYears: 2,
       annualSalaryBillion: 1.8,
       signingBonusBillion: 0.5,
-      careerNote: 'SSG 1군 수석코치 · 전 롯데 감독 출신 베테랑 야전 참모',
+      careerNote: '2027 SSG 1군 수석코치 · 선수단 관리 및 투수·벤치 운영 총괄 보좌',
     },
     {
       role: '투수코치',
@@ -238,16 +239,16 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.8,
       signingBonusBillion: 0.5,
-      careerNote: 'SSG 1군 투수 총괄코치',
+      careerNote: '2027 SSG 1군 메인 투수코치',
     },
     {
       role: '타격코치',
-      name: '임훈',
-      ability: 77,
+      name: '홍세완',
+      ability: 80,
       contractYears: 2,
-      annualSalaryBillion: 1.4,
+      annualSalaryBillion: 1.6,
       signingBonusBillion: 0.5,
-      careerNote: 'SSG 1군 메인 타격코치',
+      careerNote: '2027 SSG 1군 타격코치 (전 KIA 타격코치 · 공격력 재건 합류)',
     },
     {
       role: '배터리코치',
@@ -257,139 +258,140 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       annualSalaryBillion: 1.8,
       signingBonusBillion: 0.5,
       nationality: '일본',
-      careerNote: 'SSG 1군 배터리코치 (일본 NPB·KBO 다수 구단 포수 육성 명장)',
+      careerNote: '2027 SSG 1군 배터리코치 (일본 NPB·KBO 다수 구단 포수 육성 명장)',
     },
     {
       role: '수비코치',
-      name: '손시헌',
-      ability: 81,
+      name: '조동찬',
+      ability: 79,
       contractYears: 2,
-      annualSalaryBillion: 1.4,
+      annualSalaryBillion: 1.3,
       signingBonusBillion: 0.4,
-      careerNote: 'SSG 1군 수비코치 (골든글러브 유격수 출신 내야 수비 전문가)',
+      careerNote: '2027 SSG 1군 메인 수비코치 (삼성 왕조 멀티 내야수 출신)',
     },
   ],
   삼성: [
     {
       role: '감독',
       name: '박진만',
-      ability: 82,
+      ability: 84,
       contractYears: 3,
-      annualSalaryBillion: 4,
-      signingBonusBillion: 1.5,
-      careerNote: '2026 삼성 라이온즈 감독',
+      annualSalaryBillion: 5,
+      signingBonusBillion: 2,
+      careerNote: '2027 삼성 라이온즈 감독 · 2026 한국시리즈 우승 사령탑',
     },
     {
       role: '수석코치',
-      name: '정대현',
-      ability: 81,
+      name: '최일언',
+      ability: 84,
       contractYears: 2,
-      annualSalaryBillion: 1.8,
+      annualSalaryBillion: 2.0,
       signingBonusBillion: 0.5,
-      careerNote: '삼성 1군 수석코치 · 선수단 소통과 코칭스태프 가교 역할',
+      careerNote: '2027 삼성 1군 수석·투수총괄코치 (대표팀·KBO 최고 권위 지도자)',
     },
     {
       role: '투수코치',
-      name: '최일언',
-      ability: 83,
+      name: '박석진',
+      ability: 80,
       contractYears: 2,
-      annualSalaryBillion: 2,
+      annualSalaryBillion: 1.6,
       signingBonusBillion: 0.5,
-      careerNote: '삼성 1군 수석·메인 투수코치',
+      careerNote: '2027 삼성 1군 투수·불펜코치 (구위·불펜 운용 전담)',
     },
     {
       role: '타격코치',
-      name: '박한이',
-      ability: 79,
+      name: '무라카미 타카유키',
+      ability: 83,
       contractYears: 2,
-      annualSalaryBillion: 1.5,
-      signingBonusBillion: 0.5,
-      careerNote: '삼성 1군 타격코치 (구단 레전드 외야수 출신)',
+      annualSalaryBillion: 2.0,
+      signingBonusBillion: 0.6,
+      nationality: '일본',
+      careerNote: '2027 삼성 1군 메인 타격코치 (전 NPB 소프트뱅크 1군 타격코치)',
     },
     {
       role: '배터리코치',
-      name: '채상병',
+      name: '이흥련',
       ability: 79,
       contractYears: 2,
       annualSalaryBillion: 1.3,
       signingBonusBillion: 0.3,
-      careerNote: '삼성 1군 배터리코치 (베테랑·신예 포수 호흡 관리)',
+      careerNote: '2027 삼성 1군 배터리코치 (두산·SSG 포수 출신 · 젊은 포수진 육성)',
     },
     {
       role: '수비코치',
       name: '손주인',
       ability: 80,
       contractYears: 2,
-      annualSalaryBillion: 1.3,
+      annualSalaryBillion: 1.4,
       signingBonusBillion: 0.4,
-      careerNote: '삼성 1군 수비코치 (내야 안정성·더블플레이 완성도 지도)',
+      careerNote: '2027 삼성 1군 수비코치 (내야 안정성·더블플레이 완성도 지도)',
     },
   ],
   NC: [
     {
       role: '감독',
       name: '이호준',
-      ability: 79,
+      ability: 80,
       contractYears: 3,
       annualSalaryBillion: 3,
       signingBonusBillion: 1,
-      careerNote: '2026 NC 다이노스 감독',
+      careerNote: '2027 NC 다이노스 감독',
     },
     {
       role: '수석코치',
       name: '서재응',
-      ability: 79,
+      ability: 80,
       contractYears: 2,
-      annualSalaryBillion: 1.6,
+      annualSalaryBillion: 1.7,
       signingBonusBillion: 0.4,
-      careerNote: 'NC 1군 수석코치 · 빅리그·대표팀 경험 기반 선수 관리·분위기 조율',
+      careerNote: '2027 NC 1군 수석코치 · MLB·대표팀 경험 기반 선수 관리·분위기 조율',
     },
     {
       role: '투수코치',
-      name: '이용훈',
-      ability: 78,
+      name: '김경태',
+      ability: 79,
       contractYears: 2,
       annualSalaryBillion: 1.5,
       signingBonusBillion: 0.5,
-      careerNote: 'NC 1군 투수코치',
+      careerNote: '2027 NC 1군 투수코치 (전 LG·SK 투수 육성 전문가)',
     },
     {
       role: '타격코치',
-      name: '전민수',
-      ability: 76,
+      name: '조영훈',
+      ability: 78,
       contractYears: 2,
       annualSalaryBillion: 1.4,
       signingBonusBillion: 0.4,
-      careerNote: 'NC 1군 타격코치',
+      careerNote: '2027 NC 1군 메인 타격코치',
     },
     {
       role: '배터리코치',
-      name: '윤수강',
-      ability: 78,
+      name: '김상훈',
+      ability: 80,
       contractYears: 2,
-      annualSalaryBillion: 1.2,
-      signingBonusBillion: 0.3,
-      careerNote: 'NC 1군 배터리코치 (김형준 포수 성장·볼배합 데이터 지도)',
+      annualSalaryBillion: 1.4,
+      signingBonusBillion: 0.4,
+      careerNote: '2027 NC 1군 배터리코치 (전 KIA 국가대표 포수·배터리코치)',
     },
     {
       role: '수비코치',
-      name: '진종길',
+      name: '지석훈',
       ability: 78,
       contractYears: 2,
       annualSalaryBillion: 1.2,
       signingBonusBillion: 0.3,
-      careerNote: 'NC 1군 수비·주루 코치',
+      careerNote: '2027 NC 1군 수비코치 (내야 유틸리티·안정적 풋워크 지도)',
     },
   ],
   KT: [
     {
       role: '감독',
       name: '이강철',
-      ability: 86,
+      ability: 87,
       contractYears: 3,
-      annualSalaryBillion: 5,
-      signingBonusBillion: 2,
-      careerNote: '2026 KT 위즈 감독 · 2021 통합 우승 사령탑',
+      annualSalaryBillion: 8,
+      signingBonusBillion: 10,
+      careerNote: '2027 KT 위즈 감독 (3년 34억 재계약 · 2021 통합 우승·2026 정규시즌 1위)',
     },
     {
       role: '수석코치',
@@ -398,7 +400,7 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.9,
       signingBonusBillion: 0.5,
-      careerNote: 'KT 1군 수석코치 · 이강철 감독 보좌 및 투타 코칭스태프 총괄 조율',
+      careerNote: '2027 KT 1군 수석코치 · 이강철 감독 보좌 및 투타 코칭스태프 총괄 조율',
     },
     {
       role: '투수코치',
@@ -407,7 +409,7 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.6,
       signingBonusBillion: 0.5,
-      careerNote: 'KT 1군 투수코치',
+      careerNote: '2027 KT 1군 투수코치',
     },
     {
       role: '타격코치',
@@ -416,16 +418,16 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.5,
       signingBonusBillion: 0.5,
-      careerNote: 'KT 1군 타격코치',
+      careerNote: '2027 KT 1군 타격코치 (KT 통합 우승 주장 출신)',
     },
     {
       role: '배터리코치',
-      name: '최기문',
-      ability: 80,
+      name: '장재중',
+      ability: 79,
       contractYears: 2,
       annualSalaryBillion: 1.3,
       signingBonusBillion: 0.4,
-      careerNote: 'KT 1군 배터리코치 (국가대표 포수 출신 투수 리드 전문가)',
+      careerNote: '2027 KT 1군 배터리코치 (베테랑 포수 지도·볼배합 전담)',
     },
     {
       role: '수비코치',
@@ -434,36 +436,36 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.4,
       signingBonusBillion: 0.4,
-      careerNote: 'KT 1군 수비코치 (안정적 유격·키스톤 수비 조직력 구축)',
+      careerNote: '2027 KT 1군 수비코치 (안정적 유격·키스톤 수비 조직력 구축)',
     },
   ],
   롯데: [
     {
       role: '감독',
-      name: '김태형',
-      ability: 85,
+      name: '이동욱',
+      ability: 82,
       contractYears: 3,
-      annualSalaryBillion: 6,
-      signingBonusBillion: 3,
-      careerNote: '2026 롯데 자이언츠 감독 · 한국시리즈 3회 우승',
+      annualSalaryBillion: 5,
+      signingBonusBillion: 5,
+      careerNote: '2027 롯데 자이언츠 신임 감독 (3년 20억 · 2020 NC 통합 우승 사령탑)',
     },
     {
       role: '수석코치',
-      name: '강석천',
+      name: '허문회',
       ability: 80,
       contractYears: 2,
-      annualSalaryBillion: 1.7,
-      signingBonusBillion: 0.4,
-      careerNote: '롯데 1군 수석코치 · 김태형 감독 보좌 및 선수단 기강·소통 관리',
+      annualSalaryBillion: 1.8,
+      signingBonusBillion: 0.5,
+      careerNote: '2027 롯데 1군 수석코치 겸 타격 어드바이저 (전 롯데 감독 · 키움 수석 역임)',
     },
     {
       role: '투수코치',
-      name: '김상진',
+      name: '임경완',
       ability: 79,
       contractYears: 2,
-      annualSalaryBillion: 1.6,
-      signingBonusBillion: 0.5,
-      careerNote: '롯데 1군 메인 투수코치',
+      annualSalaryBillion: 1.5,
+      signingBonusBillion: 0.4,
+      careerNote: '2027 롯데 1군 메인 투수코치 (롯데 프랜차이즈 홀드왕 출신)',
     },
     {
       role: '타격코치',
@@ -472,25 +474,25 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.6,
       signingBonusBillion: 0.5,
-      careerNote: '롯데 1군 타격코치',
+      careerNote: '2027 롯데 1군 타격코치',
     },
     {
       role: '배터리코치',
-      name: '정상호',
+      name: '용덕한',
+      ability: 80,
+      contractYears: 2,
+      annualSalaryBillion: 1.4,
+      signingBonusBillion: 0.4,
+      careerNote: '2027 롯데 1군 배터리코치 (전 NC·두산 포수 및 배터리코치)',
+    },
+    {
+      role: '수비코치',
+      name: '김민성',
       ability: 78,
       contractYears: 2,
       annualSalaryBillion: 1.3,
       signingBonusBillion: 0.3,
-      careerNote: '롯데 1군 배터리코치 (강한 송구·도루저지 지도)',
-    },
-    {
-      role: '수비코치',
-      name: '문규현',
-      ability: 79,
-      contractYears: 2,
-      annualSalaryBillion: 1.3,
-      signingBonusBillion: 0.4,
-      careerNote: '롯데 1군 수비코치 (내야 수비 안정화 담당)',
+      careerNote: '2027 롯데 1군 수비코치 (LG·롯데 내야 멀티 베테랑 출신)',
     },
   ],
   KIA: [
@@ -501,44 +503,43 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 3,
       annualSalaryBillion: 4.5,
       signingBonusBillion: 2,
-      careerNote: '2026 KIA 타이거즈 감독 · 2024 통합 우승 사령탑',
+      careerNote: '2027 KIA 타이거즈 감독 · 2024 통합 우승 사령탑',
     },
     {
       role: '수석코치',
-      name: '진갑용',
-      ability: 82,
+      name: '손승락',
+      ability: 81,
       contractYears: 2,
       annualSalaryBillion: 1.9,
       signingBonusBillion: 0.5,
-      careerNote: 'KIA 1군 수석코치 · 우승 경험 풍부한 베테랑 선수단 관리자',
+      careerNote: '2027 KIA 1군 수석코치 (KBO 세이브왕 4회 · 선수단 신뢰·소통 강점)',
     },
     {
       role: '투수코치',
       name: '이동걸',
-      ability: 79,
+      ability: 80,
       contractYears: 2,
-      annualSalaryBillion: 1.5,
+      annualSalaryBillion: 1.6,
       signingBonusBillion: 0.5,
-      careerNote: 'KIA 1군 투수코치',
+      careerNote: '2027 KIA 1군 메인 투수코치',
     },
     {
       role: '타격코치',
       name: '김주찬',
-      ability: 78,
+      ability: 79,
       contractYears: 2,
       annualSalaryBillion: 1.5,
       signingBonusBillion: 0.5,
-      careerNote: 'KIA 1군 타격코치',
+      careerNote: '2027 KIA 1군 타격·QC코치',
     },
     {
       role: '배터리코치',
-      name: '나카무라 다케시',
-      ability: 83,
+      name: '이해창',
+      ability: 78,
       contractYears: 2,
-      annualSalaryBillion: 1.7,
-      signingBonusBillion: 0.5,
-      nationality: '일본',
-      careerNote: 'KIA 1군 배터리코치 (NPB 주니치 명포수 출신 · 섬세한 볼배합)',
+      annualSalaryBillion: 1.3,
+      signingBonusBillion: 0.3,
+      careerNote: '2027 KIA 1군 배터리코치 (KT·한화 포수 출신)',
     },
     {
       role: '수비코치',
@@ -547,7 +548,7 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.3,
       signingBonusBillion: 0.3,
-      careerNote: 'KIA 1군 수비코치 (내·외야 수비 포지셔닝 전문가)',
+      careerNote: '2027 KIA 1군 수비코치 (내·외야 수비 포지셔닝 전문가)',
     },
   ],
   두산: [
@@ -558,7 +559,7 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 3,
       annualSalaryBillion: 4,
       signingBonusBillion: 1.5,
-      careerNote: '2026 두산 베어스 신임 감독 (SSG 와이어 투 와이어 우승 감독)',
+      careerNote: '2027 두산 베어스 감독 (SSG 와이어 투 와이어 통합 우승 감독)',
     },
     {
       role: '수석코치',
@@ -567,7 +568,7 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.9,
       signingBonusBillion: 0.5,
-      careerNote: '두산 1군 수석코치 · 감독 경험 보유한 전략 보좌 및 선수단 조율 전문가',
+      careerNote: '2027 두산 1군 수석코치 (전 키움 감독 · 전략 보좌 및 선수단 조율)',
     },
     {
       role: '투수코치',
@@ -576,7 +577,7 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.5,
       signingBonusBillion: 0.5,
-      careerNote: '두산 1군 투수코치',
+      careerNote: '2027 두산 1군 투수코치 (두산 레전드 셋업·마무리 출신)',
     },
     {
       role: '타격코치',
@@ -585,63 +586,63 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.8,
       signingBonusBillion: 0.5,
-      careerNote: '두산 1·2군 타격 총괄코치',
+      careerNote: '2027 두산 1·2군 타격 총괄코치',
     },
     {
       role: '배터리코치',
       name: '조인성',
       ability: 81,
       contractYears: 2,
-      annualSalaryBillion: 1.4,
+      annualSalaryBillion: 1.5,
       signingBonusBillion: 0.4,
-      careerNote: '두산 1군 배터리코치 (앉아쏴 레전드 포수 · 도루저지/리드 지도)',
+      careerNote: '2027 두산 1군 배터리코치 (앉아쏴 레전드 포수 · 도루저지/리드 지도)',
     },
     {
       role: '수비코치',
-      name: '고영민',
-      ability: 80,
+      name: '손시헌',
+      ability: 82,
       contractYears: 2,
-      annualSalaryBillion: 1.3,
+      annualSalaryBillion: 1.5,
       signingBonusBillion: 0.4,
-      careerNote: '두산 1군 수비·주루 코치 (넓은 수비 범위·기동력 야구)',
+      careerNote: '2027 두산 1군 수비코치 (골든글러브 유격수 출신 내야 수비 명장)',
     },
   ],
   키움: [
     {
       role: '감독',
       name: '설종진',
-      ability: 76,
+      ability: 77,
       contractYears: 2,
       annualSalaryBillion: 2.5,
       signingBonusBillion: 0.5,
-      careerNote: '2026 키움 히어로즈 감독',
+      careerNote: '2027 키움 히어로즈 감독',
     },
     {
       role: '수석코치',
-      name: '오윤',
-      ability: 78,
+      name: '강병식',
+      ability: 79,
       contractYears: 2,
-      annualSalaryBillion: 1.5,
+      annualSalaryBillion: 1.6,
       signingBonusBillion: 0.4,
-      careerNote: '키움 1군 수석코치 · 젊은 선수단 밀착 관리 및 코칭스태프 조율',
+      careerNote: '2027 키움 1군 수석코치 (전 SSG·키움 타격코치 · 젊은 선수단 밀착 관리)',
     },
     {
       role: '투수코치',
       name: '김수경',
-      ability: 77,
+      ability: 78,
       contractYears: 2,
       annualSalaryBillion: 1.4,
       signingBonusBillion: 0.4,
-      careerNote: '키움 투수 총괄코치',
+      careerNote: '2027 키움 투수 총괄코치 (현대 왕조 다승왕 출신)',
     },
     {
       role: '타격코치',
-      name: '김태완',
-      ability: 76,
+      name: '이성열',
+      ability: 78,
       contractYears: 2,
-      annualSalaryBillion: 1.3,
+      annualSalaryBillion: 1.4,
       signingBonusBillion: 0.4,
-      careerNote: '키움 1군 타격코치',
+      careerNote: '2027 키움 1군 타격코치 (전 SSG·한화 거포 타격 지도자)',
     },
     {
       role: '배터리코치',
@@ -650,16 +651,16 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       contractYears: 2,
       annualSalaryBillion: 1.1,
       signingBonusBillion: 0.3,
-      careerNote: '키움 1군 배터리코치 (젊은 투수진·포수진 육성 전담)',
+      careerNote: '2027 키움 1군 배터리코치 (젊은 투수진·포수진 육성 전담)',
     },
     {
       role: '수비코치',
-      name: '권도영',
-      ability: 77,
+      name: '유재신',
+      ability: 78,
       contractYears: 2,
-      annualSalaryBillion: 1.1,
+      annualSalaryBillion: 1.2,
       signingBonusBillion: 0.3,
-      careerNote: '키움 1군 수비코치 (젊은 야수진 기본기·중계 플레이 지도)',
+      careerNote: '2027 키움 1군 수비·작전·주루코치',
     },
   ],
 };
@@ -722,9 +723,159 @@ export const HANWHA_MASTER_COACHES: CoachSeed[] = [
   },
 ];
 
-// FA 신분 실제 KBO 감독·수석코치·투수코치·타격코치 풀
+// 100% 실존 인물 FA 감독·수석·투수·타격·배터리·수비 코치 풀 (가상 인물 0명)
 export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
-  // FA 수석코치
+  // ===================== FA 감독 (15명, 실존 인물) =====================
+  {
+    role: '감독',
+    name: '김인식',
+    ability: 86,
+    contractYears: 3,
+    annualSalaryBillion: 5.5,
+    signingBonusBillion: 2.5,
+    careerNote: 'FA · 전 두산·한화·대한민국 대표팀 감독 (한국시리즈 2회 우승 · WBC 준우승 · 프리미어12 초대 우승)',
+  },
+  {
+    role: '감독',
+    name: '김태형',
+    ability: 85,
+    contractYears: 3,
+    annualSalaryBillion: 6.0,
+    signingBonusBillion: 3.0,
+    careerNote: 'FA · 전 두산·롯데 감독 (7년 연속 한국시리즈 진출 · 한국시리즈 3회 우승)',
+  },
+  {
+    role: '감독',
+    name: '김경문',
+    ability: 84,
+    contractYears: 3,
+    annualSalaryBillion: 5.0,
+    signingBonusBillion: 2.0,
+    careerNote: 'FA · 전 두산·NC·한화 감독 (2008 베이징 올림픽 전승 금메달 사령탑)',
+  },
+  {
+    role: '감독',
+    name: '류중일',
+    ability: 84,
+    contractYears: 3,
+    annualSalaryBillion: 4.5,
+    signingBonusBillion: 2.0,
+    careerNote: 'FA · 전 삼성·LG·국가대표 감독 (삼성 통합 4연패 왕조 사령탑)',
+  },
+  {
+    role: '감독',
+    name: '트레이 힐만',
+    ability: 83,
+    contractYears: 2,
+    annualSalaryBillion: 5.0,
+    signingBonusBillion: 1.8,
+    nationality: '미국',
+    careerNote: 'FA(미국) · 전 SK 와이번스 2018 한국시리즈 우승 감독 · NPB 닛폰햄 우승 감독',
+  },
+  {
+    role: '감독',
+    name: '김성근',
+    ability: 83,
+    contractYears: 2,
+    annualSalaryBillion: 4.5,
+    signingBonusBillion: 1.5,
+    careerNote: 'FA · 전 SK·한화·LG 감독 (SK 와이번스 한국시리즈 3회 우승 · 야신)',
+  },
+  {
+    role: '감독',
+    name: '김기태',
+    ability: 81,
+    contractYears: 2,
+    annualSalaryBillion: 3.5,
+    signingBonusBillion: 1.0,
+    careerNote: 'FA · 전 LG·KIA 감독 (2017 KIA 타이거즈 통합 우승 사령탑)',
+  },
+  {
+    role: '감독',
+    name: '맷 윌리엄스',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 4.2,
+    signingBonusBillion: 1.2,
+    nationality: '미국',
+    careerNote: 'FA(미국) · 전 KIA 타이거즈 감독 · 전 워싱턴 내셔널스 감독(NL 올해의 감독)',
+  },
+  {
+    role: '감독',
+    name: '양상문',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 3.5,
+    signingBonusBillion: 1.0,
+    careerNote: 'FA · 전 LG·롯데 감독 · 전 한화 투수코치 (투수 육성·리빌딩 전문가)',
+  },
+  {
+    role: '감독',
+    name: '허삼영',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 3.0,
+    signingBonusBillion: 0.8,
+    careerNote: 'FA · 전 삼성 라이온즈 감독 (전력분석·데이터 야구 전문가)',
+  },
+  {
+    role: '감독',
+    name: '카를로스 수베로',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 3.6,
+    signingBonusBillion: 1.0,
+    nationality: '베네수엘라',
+    careerNote: 'FA(베네수엘라) · 전 한화 이글스 감독 · 수비 시프트·리빌딩 전문가',
+  },
+  {
+    role: '감독',
+    name: '조원우',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 3.0,
+    signingBonusBillion: 0.8,
+    careerNote: 'FA · 전 롯데 자이언츠 감독 · 전 SSG 수석코치',
+  },
+  {
+    role: '감독',
+    name: '이승엽',
+    ability: 78,
+    contractYears: 2,
+    annualSalaryBillion: 3.5,
+    signingBonusBillion: 1.0,
+    careerNote: 'FA · 전 두산 베어스 감독 (KBO 국민타자 · MVP 5회)',
+  },
+  {
+    role: '감독',
+    name: '래리 서튼',
+    ability: 78,
+    contractYears: 2,
+    annualSalaryBillion: 3.2,
+    signingBonusBillion: 0.8,
+    nationality: '미국',
+    careerNote: 'FA(미국) · 전 롯데 자이언츠 감독 · 전 현대 홈런왕 출신 육성형 감독',
+  },
+  {
+    role: '감독',
+    name: '김종국',
+    ability: 77,
+    contractYears: 2,
+    annualSalaryBillion: 2.5,
+    signingBonusBillion: 0.5,
+    careerNote: 'FA · 전 KIA 타이거즈 감독 · 국가대표 작전·주루코치 역임',
+  },
+
+  // ===================== FA 수석코치 (13명, 실존 인물) =====================
+  {
+    role: '수석코치',
+    name: '진갑용',
+    ability: 83,
+    contractYears: 2,
+    annualSalaryBillion: 2.0,
+    signingBonusBillion: 0.5,
+    careerNote: 'FA · 전 KIA 수석코치 · 삼성 왕조 우승 포수 출신 베테랑 리더',
+  },
   {
     role: '수석코치',
     name: '조계현',
@@ -733,42 +884,6 @@ export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
     annualSalaryBillion: 2.0,
     signingBonusBillion: 0.5,
     careerNote: 'FA · 전 삼성·LG·KIA 수석코치 및 KBO 전력강화위원장',
-  },
-  {
-    role: '수석코치',
-    name: '김성갑',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 1.8,
-    signingBonusBillion: 0.4,
-    careerNote: 'FA · 전 히어로즈·SK 수석코치 · 선수단 관리·전술 보좌 베테랑',
-  },
-  {
-    role: '수석코치',
-    name: '권명철',
-    ability: 79,
-    contractYears: 2,
-    annualSalaryBillion: 1.6,
-    signingBonusBillion: 0.4,
-    careerNote: 'FA · 전 두산·KT 수석/코칭스태프 조율 전문가',
-  },
-  {
-    role: '수석코치',
-    name: '최태원',
-    ability: 80,
-    contractYears: 2,
-    annualSalaryBillion: 1.7,
-    signingBonusBillion: 0.4,
-    careerNote: 'FA · 전 LG·삼성 수석코치 · 철인 리더십 및 라커룸 소통 강점',
-  },
-  {
-    role: '수석코치',
-    name: '이동수',
-    ability: 78,
-    contractYears: 2,
-    annualSalaryBillion: 1.5,
-    signingBonusBillion: 0.3,
-    careerNote: 'FA · 선수단 심리 케어 및 코칭스태프 협업 조율 전문 수석코치',
   },
   {
     role: '수석코치',
@@ -781,12 +896,75 @@ export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
   },
   {
     role: '수석코치',
+    name: '양승관',
+    ability: 82,
+    contractYears: 2,
+    annualSalaryBillion: 1.9,
+    signingBonusBillion: 0.5,
+    careerNote: 'FA · 전 한화·NC 수석코치 · 선수단 관리 및 코칭스태프 조율 베테랑',
+  },
+  {
+    role: '수석코치',
+    name: '정대현',
+    ability: 81,
+    contractYears: 2,
+    annualSalaryBillion: 1.8,
+    signingBonusBillion: 0.5,
+    careerNote: 'FA · 전 삼성 수석코치 · 베이징 올림픽 금메달 마무리 출신',
+  },
+  {
+    role: '수석코치',
+    name: '조성환',
+    ability: 81,
+    contractYears: 2,
+    annualSalaryBillion: 1.8,
+    signingBonusBillion: 0.5,
+    careerNote: 'FA · 전 두산 감독대행·수석코치 · 부드러운 소통 리더십',
+  },
+  {
+    role: '수석코치',
+    name: '김성갑',
+    ability: 81,
+    contractYears: 2,
+    annualSalaryBillion: 1.8,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 히어로즈·SK 수석코치 · 선수단 관리·전술 보좌 베테랑',
+  },
+  {
+    role: '수석코치',
     name: '김평호',
     ability: 81,
     contractYears: 2,
     annualSalaryBillion: 1.8,
     signingBonusBillion: 0.4,
-    careerNote: 'FA · 전 삼성·NC·키움 수석/작전주루 총괄 · 선수단 결속력 최고 수준',
+    careerNote: 'FA · 전 삼성·NC·키움 수석/작전주루 총괄 · 선수단 결속력 강점',
+  },
+  {
+    role: '수석코치',
+    name: '강석천',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 롯데·두산 수석코치 · 선수단 기강 및 벤치 보좌 전문가',
+  },
+  {
+    role: '수석코치',
+    name: '최태원',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 LG·삼성 수석코치 · 철인 리더십 및 라커룸 소통 강점',
+  },
+  {
+    role: '수석코치',
+    name: '정경배',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 한화·SSG 수석코치 · 타선 운영 보좌 및 라커룸 리더십',
   },
   {
     role: '수석코치',
@@ -808,209 +986,199 @@ export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
   },
   {
     role: '수석코치',
-    name: '정경배',
-    ability: 80,
+    name: '오윤',
+    ability: 78,
     contractYears: 2,
-    annualSalaryBillion: 1.7,
+    annualSalaryBillion: 1.5,
     signingBonusBillion: 0.4,
-    careerNote: 'FA · 전 한화·SSG 수석코치 · 타선 운영 보좌 및 라커룸 리더십',
+    careerNote: 'FA · 전 키움 1군 수석코치 · 젊은 선수단 육성·소통 특화',
   },
+
+  // ===================== FA 투수코치 (15명, 실존 인물) =====================
   {
-    role: '수석코치',
-    name: '사사키 타카시',
-    ability: 84,
-    contractYears: 2,
-    annualSalaryBillion: 2.2,
-    signingBonusBillion: 0.6,
-    nationality: '일본',
-    isVirtual: true,
-    careerNote: '가상(일본) · NPB 1군 수석코치 출신 데이터·작전 보좌 및 코칭스태프 총괄',
-    subOverrides: { leadership: 84, playerManagement: 83, tacticalUnderstanding: 88 },
-  },
-  {
-    role: '수석코치',
-    name: '데이빗 윌슨',
-    ability: 83,
+    role: '투수코치',
+    name: '오치아이 에이지',
+    ability: 85,
     contractYears: 2,
     annualSalaryBillion: 2.3,
     signingBonusBillion: 0.6,
-    nationality: '미국',
-    isVirtual: true,
-    careerNote: '가상(미국) · MLB 벤치코치 출신 매치업 전략·클럽하우스 관리 전문가',
-    subOverrides: { leadership: 85, playerManagement: 84, tacticalUnderstanding: 86 },
+    nationality: '일본',
+    careerNote: 'FA(일본) · 전 삼성 왕조·주니치 투수총괄코치 (KBO 최고 외국인 투수코치 명장)',
   },
-  {
-    role: '수석코치',
-    name: '이태준',
-    ability: 79,
-    contractYears: 2,
-    annualSalaryBillion: 1.5,
-    signingBonusBillion: 0.3,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · 젊은 선수단 소통과 멘탈 케어에 특화된 신진 수석코치',
-    subOverrides: { leadership: 80, playerManagement: 84, tacticalUnderstanding: 77 },
-  },
-  {
-    role: '수석코치',
-    name: '오승민',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 1.7,
-    signingBonusBillion: 0.4,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · 퓨처스 감독 및 1군 전력분석 총괄 출신 전략형 수석코치',
-    subOverrides: { leadership: 81, playerManagement: 80, tacticalUnderstanding: 85 },
-  },
-  // FA 감독
-  {
-    role: '감독',
-    name: '류지현',
-    ability: 87,
-    contractYears: 3,
-    annualSalaryBillion: 4,
-    signingBonusBillion: 2,
-    careerNote: 'FA · 전 LG 트윈스 감독 및 대한민국 야구 대표팀 감독',
-  },
-  {
-    role: '감독',
-    name: '김경문',
-    ability: 84,
-    contractYears: 3,
-    annualSalaryBillion: 5,
-    signingBonusBillion: 2,
-    careerNote: 'FA · 전 두산·NC·한화 감독 (올림픽 금메달 사령탑)',
-  },
-  {
-    role: '감독',
-    name: '김기태',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 3.5,
-    signingBonusBillion: 1,
-    careerNote: 'FA · 전 LG·KIA 감독 (2017 KIA 통합 우승)',
-  },
-  {
-    role: '감독',
-    name: '이승엽',
-    ability: 78,
-    contractYears: 2,
-    annualSalaryBillion: 3.5,
-    signingBonusBillion: 1,
-    careerNote: 'FA · 전 두산 베어스 감독 (KBO 국민타자 출신)',
-  },
-  {
-    role: '감독',
-    name: '이동욱',
-    ability: 80,
-    contractYears: 2,
-    annualSalaryBillion: 3,
-    signingBonusBillion: 1,
-    careerNote: 'FA · 전 NC 다이노스 통합 우승(2020) 감독',
-  },
-  {
-    role: '감독',
-    name: '강인권',
-    ability: 77,
-    contractYears: 2,
-    annualSalaryBillion: 2.5,
-    signingBonusBillion: 0.8,
-    careerNote: 'FA · 전 NC 다이노스 감독 및 국가대표 배터리코치',
-  },
-  {
-    role: '감독',
-    name: '조원우',
-    ability: 77,
-    contractYears: 2,
-    annualSalaryBillion: 2.5,
-    signingBonusBillion: 0.5,
-    careerNote: 'FA · 전 롯데 자이언츠 감독',
-  },
-
-  // FA 투수코치
   {
     role: '투수코치',
     name: '정민철',
-    ability: 81,
+    ability: 82,
     contractYears: 2,
-    annualSalaryBillion: 2,
+    annualSalaryBillion: 2.0,
     signingBonusBillion: 0.5,
-    careerNote: 'FA · 전 한화 투수코치/단장 · 국가대표 투수코치',
+    careerNote: 'FA · 전 한화 투수코치/단장 · 국가대표 투수코치 (통산 161승)',
   },
   {
     role: '투수코치',
-    name: '배영수',
-    ability: 78,
+    name: '모리야마 료지',
+    ability: 82,
     contractYears: 2,
-    annualSalaryBillion: 1.5,
-    signingBonusBillion: 0.4,
-    careerNote: 'FA · 전 KIA·롯데 1군 투수코치',
+    annualSalaryBillion: 1.9,
+    signingBonusBillion: 0.5,
+    nationality: '일본',
+    careerNote: 'FA(일본) · 전 소프트뱅크·삼성 투수 육성 총괄 지도자',
   },
   {
     role: '투수코치',
     name: '송진우',
-    ability: 79,
+    ability: 80,
     contractYears: 2,
-    annualSalaryBillion: 1.6,
+    annualSalaryBillion: 1.7,
     signingBonusBillion: 0.5,
-    careerNote: 'FA · 전 한화 1군 투수코치 (KBO 통산 210승)',
+    careerNote: 'FA · 전 한화 1군 투수코치 (KBO 역대 최다 210승 레전드)',
   },
   {
     role: '투수코치',
     name: '최상덕',
-    ability: 78,
+    ability: 80,
     contractYears: 2,
-    annualSalaryBillion: 1.5,
+    annualSalaryBillion: 1.6,
     signingBonusBillion: 0.4,
     careerNote: 'FA · 전 LG·삼성 투수 총괄코치',
   },
   {
     role: '투수코치',
+    name: '김상진',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.6,
+    signingBonusBillion: 0.5,
+    careerNote: 'FA · 전 롯데·SK 1군 메인 투수코치',
+  },
+  {
+    role: '투수코치',
+    name: '정명원',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.6,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 KT·두산 투수코치 (한국시리즈 노히트노런 레전드)',
+  },
+  {
+    role: '투수코치',
+    name: '구대성',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.6,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 한화·뉴욕 메츠·질롱코리아 감독 (대성불패 · 좌완 투수 멘토)',
+  },
+  {
+    role: '투수코치',
+    name: '이용훈',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 NC·롯데 1군 투수코치',
+  },
+  {
+    role: '투수코치',
+    name: '배영수',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 KIA·롯데·두산 1군 투수코치 (2004 MVP)',
+  },
+  {
+    role: '투수코치',
+    name: '장진용',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 LG 1군 투수코치',
+  },
+  {
+    role: '투수코치',
+    name: '권명철',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 두산·KT 투수코치',
+  },
+  {
+    role: '투수코치',
+    name: '봉중근',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 SSG 투수코치 · WBC 국가대표 좌완 에이스 출신',
+  },
+  {
+    role: '투수코치',
+    name: '정우람',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 한화 불펜코치 (KBO 투수 최다 등판 레전드)',
+  },
+  {
+    role: '투수코치',
     name: '이상훈',
-    ability: 77,
+    ability: 78,
     contractYears: 2,
     annualSalaryBillion: 1.4,
     signingBonusBillion: 0.3,
-    careerNote: 'FA · 전 LG 투수코치 (좌완 육성 전문가)',
+    careerNote: 'FA · 전 LG 투수코치 (야생마 · 좌완 육성 전문가)',
   },
   {
     role: '투수코치',
     name: '조규제',
-    ability: 76,
+    ability: 77,
     contractYears: 2,
-    annualSalaryBillion: 1.2,
+    annualSalaryBillion: 1.3,
     signingBonusBillion: 0.3,
     careerNote: 'FA · 전 키움·SK 투수코치',
   },
 
-  // FA 타격코치
-  {
-    role: '타격코치',
-    name: '장종훈',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 2,
-    signingBonusBillion: 0.8,
-    careerNote: 'FA · 전 한화·롯데 1군 타격코치 (원조 거포)',
-  },
-  {
-    role: '타격코치',
-    name: '김민호',
-    ability: 78,
-    contractYears: 2,
-    annualSalaryBillion: 1.5,
-    signingBonusBillion: 0.5,
-    careerNote: 'FA · 전 한화·LG 타격·수비코치',
-  },
+  // ===================== FA 타격코치 (15명, 실존 인물) =====================
   {
     role: '타격코치',
     name: '이종범',
+    ability: 83,
+    contractYears: 2,
+    annualSalaryBillion: 2.0,
+    signingBonusBillion: 0.6,
+    careerNote: 'FA · 전 LG·KT·국가대표 코치 (바람의 아들 · 타격·주루 멀티 지도자)',
+  },
+  {
+    role: '타격코치',
+    name: '장종훈',
     ability: 82,
     contractYears: 2,
-    annualSalaryBillion: 2,
-    signingBonusBillion: 0.6,
-    careerNote: 'FA · 전 LG·KT 코치 (주루·타격 멀티 지도자)',
+    annualSalaryBillion: 2.0,
+    signingBonusBillion: 0.8,
+    careerNote: 'FA · 전 한화·롯데 1군 타격코치 (KBO 원조 거포 · MVP 2회)',
+  },
+  {
+    role: '타격코치',
+    name: '고토 고지',
+    ability: 82,
+    contractYears: 2,
+    annualSalaryBillion: 1.9,
+    signingBonusBillion: 0.5,
+    nationality: '일본',
+    careerNote: 'FA(일본) · 전 두산·삼성 1군 타격·수비코치 (정교한 타격 메커니즘 지도)',
+  },
+  {
+    role: '타격코치',
+    name: '박한이',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.6,
+    signingBonusBillion: 0.5,
+    careerNote: 'FA · 전 삼성 1군 타격코치 (16년 연속 세 자릿수 안타 레전드)',
   },
   {
     role: '타격코치',
@@ -1023,41 +1191,159 @@ export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
   },
   {
     role: '타격코치',
+    name: '이순철',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 LG 감독·국가대표 타격코치 (골든글러브 5회 · 타격 분석 권위자)',
+  },
+  {
+    role: '타격코치',
+    name: '모창민',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 LG 1군 타격코치',
+  },
+  {
+    role: '타격코치',
+    name: '김민호',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.5,
+    careerNote: 'FA · 전 한화·LG 타격·수비코치',
+  },
+  {
+    role: '타격코치',
     name: '김용달',
     ability: 79,
     contractYears: 2,
     annualSalaryBillion: 1.5,
     signingBonusBillion: 0.4,
-    careerNote: 'FA · 전 LG·현대 타격코치 (타격 이론 전문가)',
+    careerNote: 'FA · 전 LG·현대 타격코치 (타격 이론·교정 전문가)',
+  },
+  {
+    role: '타격코치',
+    name: '박정권',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 두산·SSG 타격코치 (가을남자 · 클러치 장타 지도)',
+  },
+  {
+    role: '타격코치',
+    name: '임훈',
+    ability: 78,
+    contractYears: 2,
+    annualSalaryBillion: 1.4,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 SSG 1군 타격코치',
   },
   {
     role: '타격코치',
     name: '심재학',
-    ability: 77,
+    ability: 78,
     contractYears: 2,
     annualSalaryBillion: 1.4,
     signingBonusBillion: 0.3,
-    careerNote: 'FA · 전 키움·히어로즈 타격코치 (전 KIA 단장)',
+    careerNote: 'FA · 전 키움 타격코치 (전 KIA 타이거즈 단장)',
   },
   {
     role: '타격코치',
     name: '장성호',
-    ability: 76,
+    ability: 77,
     contractYears: 2,
     annualSalaryBillion: 1.3,
     signingBonusBillion: 0.3,
-    careerNote: 'FA · KBO 통산 2100안타 정교한 좌타 지도 후보',
+    careerNote: 'FA · KBO 통산 2,100안타 정교한 좌타 지도 후보',
+  },
+  {
+    role: '타격코치',
+    name: '김태완',
+    ability: 77,
+    contractYears: 2,
+    annualSalaryBillion: 1.3,
+    signingBonusBillion: 0.3,
+    careerNote: 'FA · 전 키움 1군 타격코치',
+  },
+  {
+    role: '타격코치',
+    name: '전민수',
+    ability: 77,
+    contractYears: 2,
+    annualSalaryBillion: 1.3,
+    signingBonusBillion: 0.3,
+    careerNote: 'FA · 전 NC 1군 타격코치',
   },
 
-  // FA 배터리코치
+  // ===================== FA 배터리코치 (10명, 실존 인물) =====================
   {
     role: '배터리코치',
-    name: '진갑용',
+    name: '박경완',
+    ability: 86,
+    contractYears: 2,
+    annualSalaryBillion: 2.0,
+    signingBonusBillion: 0.6,
+    careerNote: 'FA · 전 LG·SK 배터리코치 (KBO 레전드 포수 · 볼배합·프레이밍 최고 권위)',
+  },
+  {
+    role: '배터리코치',
+    name: '나카무라 다케시',
     ability: 83,
     contractYears: 2,
-    annualSalaryBillion: 1.7,
+    annualSalaryBillion: 1.8,
     signingBonusBillion: 0.5,
-    careerNote: 'FA · 전 삼성·KIA 수석/배터리코치 (왕조 포수 출신)',
+    nationality: '일본',
+    careerNote: 'FA(일본) · 전 KIA·주니치 배터리코치 (섬세한 볼배합·포수 수비 지도)',
+  },
+  {
+    role: '배터리코치',
+    name: '최기문',
+    ability: 81,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 KT·롯데·국가대표 배터리코치 (투수 리드 전문가)',
+  },
+  {
+    role: '배터리코치',
+    name: '채상병',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.4,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 삼성 1군 배터리·야수총괄코치',
+  },
+  {
+    role: '배터리코치',
+    name: '김정민',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.3,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 한화·LG 1군 배터리코치',
+  },
+  {
+    role: '배터리코치',
+    name: '정상호',
+    ability: 78,
+    contractYears: 2,
+    annualSalaryBillion: 1.3,
+    signingBonusBillion: 0.3,
+    careerNote: 'FA · 전 롯데·LG 배터리코치 (강한 송구·도루저지 지도)',
+  },
+  {
+    role: '배터리코치',
+    name: '윤수강',
+    ability: 78,
+    contractYears: 2,
+    annualSalaryBillion: 1.2,
+    signingBonusBillion: 0.3,
+    careerNote: 'FA · 전 NC 배터리코치 (젊은 포수 볼배합·데이터 지도)',
   },
   {
     role: '배터리코치',
@@ -1077,8 +1363,17 @@ export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
     signingBonusBillion: 0.3,
     careerNote: 'FA · 전 한화 배터리코치 (베테랑 포수 육성)',
   },
+  {
+    role: '배터리코치',
+    name: '최경철',
+    ability: 77,
+    contractYears: 2,
+    annualSalaryBillion: 1.2,
+    signingBonusBillion: 0.3,
+    careerNote: 'FA · 전 LG 1군 배터리코치',
+  },
 
-  // FA 수비코치
+  // ===================== FA 수비코치 (11명, 실존 인물) =====================
   {
     role: '수비코치',
     name: '김민재',
@@ -1090,396 +1385,299 @@ export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
   },
   {
     role: '수비코치',
+    name: '고영민',
+    ability: 81,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 두산·롯데 1군 수비·주루코치 (넓은 수비 범위·기동력 야구)',
+  },
+  {
+    role: '수비코치',
+    name: '김재걸',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.4,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 LG·삼성 내야수비·작전주루코치',
+  },
+  {
+    role: '수비코치',
     name: '정수성',
     ability: 79,
     contractYears: 2,
     annualSalaryBillion: 1.3,
     signingBonusBillion: 0.3,
-    careerNote: 'FA · 전 KT·두산 외야수비 및 주루코치',
+    careerNote: 'FA · 전 LG·KT·두산 외야수비 및 주루코치',
   },
   {
     role: '수비코치',
-    name: '김재걸',
+    name: '문규현',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.3,
+    signingBonusBillion: 0.4,
+    careerNote: 'FA · 전 롯데 1군 수비코치 (내야 수비 안정화 담당)',
+  },
+  {
+    role: '수비코치',
+    name: '진종길',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.3,
+    signingBonusBillion: 0.3,
+    careerNote: 'FA · 전 한화·NC 작전·주루·수비코치',
+  },
+  {
+    role: '수비코치',
+    name: '손지환',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.3,
+    signingBonusBillion: 0.3,
+    careerNote: 'FA · 전 두산·SK 내야수비코치',
+  },
+  {
+    role: '수비코치',
+    name: '윤진호',
     ability: 78,
     contractYears: 2,
     annualSalaryBillion: 1.2,
     signingBonusBillion: 0.3,
-    careerNote: 'FA · 전 삼성·LG 내야수비·작전코치',
+    careerNote: 'FA · 전 LG 1군 수비코치 (내야 기본기·핸들링 특화)',
   },
+  {
+    role: '수비코치',
+    name: '김종호',
+    ability: 78,
+    contractYears: 2,
+    annualSalaryBillion: 1.2,
+    signingBonusBillion: 0.3,
+    careerNote: 'FA · 전 NC 외야수비·작전주루코치 (도루왕 출신)',
+  },
+  {
+    role: '수비코치',
+    name: '박재상',
+    ability: 78,
+    contractYears: 2,
+    annualSalaryBillion: 1.2,
+    signingBonusBillion: 0.3,
+    careerNote: 'FA · 전 SSG 외야수비·작전주루 및 퓨처스 감독',
+  },
+  {
+    role: '수비코치',
+    name: '권도영',
+    ability: 77,
+    contractYears: 2,
+    annualSalaryBillion: 1.1,
+    signingBonusBillion: 0.3,
+    careerNote: 'FA · 전 키움 1군 수비코치 (젊은 야수진 기본기·중계 플레이 지도)',
+  },
+];
 
-  // 가상 감독 및 코치 (한국·일본·미국 등 해외 선진 야구 지도자 포함)
+// 추가 실존 국내·해외 지도자 스카우팅 풀 (스카우트 요청 시 가상 인물 대신 실제 야구인 영입 후보 발굴)
+export const EXTRA_REAL_SCOUT_COACH_SEEDS: CoachSeed[] = [
   {
     role: '감독',
-    name: '다카하시 켄지',
-    ability: 85,
+    name: '김시진',
+    ability: 82,
     contractYears: 2,
-    annualSalaryBillion: 4.8,
-    signingBonusBillion: 1.5,
-    nationality: '일본',
-    isVirtual: true,
-    careerNote: '가상(일본) · NPB 퍼시픽리그 출신 치밀한 불펜 운용 및 스몰볼 전략가',
-    subOverrides: { tactics: 89, pitchingChange: 88, lineupMgmt: 83, leadership: 82 },
+    annualSalaryBillion: 3.8,
+    signingBonusBillion: 1.2,
+    careerNote: '실존(한국) · 전 현대·히어로즈·롯데 감독 · KBO 통산 124승 투수 레전드',
   },
   {
     role: '감독',
-    name: '브래드 밀러슨',
-    ability: 84,
-    contractYears: 2,
-    annualSalaryBillion: 5.2,
-    signingBonusBillion: 1.8,
-    nationality: '미국',
-    isVirtual: true,
-    careerNote: '가상(미국) · MLB 벤치코치 출신 세이버메트릭스·데이터 라인업 운영 전문가',
-    subOverrides: { tactics: 86, lineupMgmt: 90, pitchingChange: 82, leadership: 81 },
-  },
-  {
-    role: '감독',
-    name: '한도윤',
+    name: '유승안',
     ability: 80,
     contractYears: 2,
     annualSalaryBillion: 3.0,
     signingBonusBillion: 0.8,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · KBO 퓨처스 우승 및 육성 시스템 총괄 출신 젊은 전략가',
-    subOverrides: { tactics: 81, lineupMgmt: 84, pitchingChange: 78, leadership: 83 },
+    careerNote: '실존(한국) · 전 한화 감독 · 경찰 야구단 초대 사령탑 (육성 명장)',
   },
   {
-    role: '투수코치',
-    name: '사토 히로시',
-    ability: 85,
+    role: '감독',
+    name: '최원호',
+    ability: 79,
     contractYears: 2,
-    annualSalaryBillion: 2.2,
+    annualSalaryBillion: 2.8,
     signingBonusBillion: 0.6,
-    nationality: '일본',
-    isVirtual: true,
-    careerNote: '가상(일본) · NPB 스플리터·제구 교정 및 선발 컨디션 관리 마스터',
-    subOverrides: { stuffCoaching: 83, controlCoaching: 91, development: 86, conditionMgmt: 88 },
+    careerNote: '실존(한국) · 전 한화 이글스 감독 · 데이터·퓨처스 육성 전문가',
   },
   {
-    role: '투수코치',
-    name: '마커스 레이놀즈',
+    role: '감독',
+    name: '구리야마 히데키',
     ability: 86,
     contractYears: 2,
-    annualSalaryBillion: 2.5,
-    signingBonusBillion: 0.7,
-    nationality: '미국',
-    isVirtual: true,
-    careerNote: '가상(미국) · 드라이브라인 바이오메카닉스 구속·구위 및 스위퍼 개발 전문가',
-    subOverrides: { stuffCoaching: 93, controlCoaching: 81, development: 89, conditionMgmt: 80 },
+    annualSalaryBillion: 5.5,
+    signingBonusBillion: 2.0,
+    nationality: '일본',
+    careerNote: '실존(일본) · 2023 WBC 일본 우승 감독 · 전 NPB 닛폰햄 우승 사령탑',
+  },
+  {
+    role: '수석코치',
+    name: '김한수',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.4,
+    careerNote: '실존(한국) · 전 삼성 감독 · 두산 수석코치 역임',
+  },
+  {
+    role: '수석코치',
+    name: '이대진',
+    ability: 80,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.4,
+    careerNote: '실존(한국) · 전 한화 수석코치 · KIA/SK 투수코치 역임',
+  },
+  {
+    role: '수석코치',
+    name: '김강민',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.4,
+    careerNote: '실존(한국) · SK·SSG 왕조 짐승 외야수 · 2022 KS MVP · NC 총괄 코디네이터',
   },
   {
     role: '투수코치',
-    name: '서진혁',
+    name: '정민태',
+    ability: 82,
+    contractYears: 2,
+    annualSalaryBillion: 1.8,
+    signingBonusBillion: 0.5,
+    careerNote: '실존(한국) · 전 한화·롯데·히어로즈 투수코치 (현대 왕조 20승 에이스)',
+  },
+  {
+    role: '투수코치',
+    name: '박명환',
     ability: 79,
     contractYears: 2,
     annualSalaryBillion: 1.4,
     signingBonusBillion: 0.3,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · 랩소도·트랙맨 투구 데이터 분석 기반 불펜 육성 전문가',
-    subOverrides: { stuffCoaching: 81, controlCoaching: 80, development: 84, conditionMgmt: 79 },
+    careerNote: '실존(한국) · 전 NC·두산·LG 강속구 에이스 출신 투수 지도자',
+  },
+  {
+    role: '투수코치',
+    name: '릭 밴덴헐크',
+    ability: 83,
+    contractYears: 2,
+    annualSalaryBillion: 2.1,
+    signingBonusBillion: 0.5,
+    nationality: '네덜란드',
+    careerNote: '실존(네덜란드) · 전 삼성·소프트뱅크 우승 에이스 · 바이오메카닉스 피칭 멘토',
+  },
+  {
+    role: '투수코치',
+    name: '유원상',
+    ability: 78,
+    contractYears: 2,
+    annualSalaryBillion: 1.3,
+    signingBonusBillion: 0.3,
+    careerNote: '실존(한국) · 전 한화·LG·NC 불펜 투수 출신 코치',
   },
   {
     role: '타격코치',
-    name: '라이언 캘러핸',
+    name: '스콧 쿨바',
+    ability: 84,
+    contractYears: 2,
+    annualSalaryBillion: 2.2,
+    signingBonusBillion: 0.6,
+    nationality: '미국',
+    careerNote: '실존(미국) · 전 현대 외국인 타자 · MLB 볼티모어/디트로이트 타격코치',
+  },
+  {
+    role: '타격코치',
+    name: '양준혁',
+    ability: 81,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.5,
+    careerNote: '실존(한국) · 양신 · 타격왕 4회 · KBO 레전드 좌타자 멘토',
+  },
+  {
+    role: '타격코치',
+    name: '박용택',
+    ability: 81,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.5,
+    careerNote: '실존(한국) · LG 영구결번 · KBO 최초 2,500안타 컨택 타격 전문가',
+  },
+  {
+    role: '타격코치',
+    name: '이대호',
+    ability: 82,
+    contractYears: 2,
+    annualSalaryBillion: 1.9,
+    signingBonusBillion: 0.5,
+    careerNote: '실존(한국) · 조선의 4번타자 · KBO 타격 7관왕 · 한·미·일 장타 멘토',
+  },
+  {
+    role: '타격코치',
+    name: '김태균',
+    ability: 81,
+    contractYears: 2,
+    annualSalaryBillion: 1.7,
+    signingBonusBillion: 0.4,
+    careerNote: '실존(한국) · 한화 영구결번 · 86경기 연속 출루 · 선구안·장타 지도자',
+  },
+  {
+    role: '배터리코치',
+    name: '김동수',
+    ability: 84,
+    contractYears: 2,
+    annualSalaryBillion: 1.8,
+    signingBonusBillion: 0.5,
+    careerNote: '실존(한국) · 골든글러브 포수 7회 · 전 LG·현대·키움 레전드 포수 및 배터리 지도자',
+  },
+  {
+    role: '배터리코치',
+    name: '강귀태',
+    ability: 78,
+    contractYears: 2,
+    annualSalaryBillion: 1.2,
+    signingBonusBillion: 0.3,
+    careerNote: '실존(한국) · 전 KIA·키움 배터리코치 (현대 왕조 포수 출신)',
+  },
+  {
+    role: '배터리코치',
+    name: '이토 쓰토무',
     ability: 85,
     contractYears: 2,
     annualSalaryBillion: 2.3,
     signingBonusBillion: 0.6,
-    nationality: '미국',
-    isVirtual: true,
-    careerNote: '가상(미국) · MLB 트리플A 타격코디네이터 출신 발사각·배럴 장타 지도 전문가',
-    subOverrides: { contactCoaching: 80, powerCoaching: 92, eyeCoaching: 86, slumpCare: 82 },
-  },
-  {
-    role: '타격코치',
-    name: '야마모토 쇼타',
-    ability: 83,
-    contractYears: 2,
-    annualSalaryBillion: 2.0,
-    signingBonusBillion: 0.5,
     nationality: '일본',
-    isVirtual: true,
-    careerNote: '가상(일본) · 정교한 컨택·선구안·컨택 존 대응 및 슬럼프 교정 스페셜리스트',
-    subOverrides: { contactCoaching: 90, powerCoaching: 76, eyeCoaching: 89, slumpCare: 87 },
-  },
-  {
-    role: '타격코치',
-    name: '강태우',
-    ability: 79,
-    contractYears: 2,
-    annualSalaryBillion: 1.4,
-    signingBonusBillion: 0.3,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · 젊은 타자 타격 메커니즘 교정 및 멘탈·슬럼프 관리 특화',
-    subOverrides: { contactCoaching: 80, powerCoaching: 79, eyeCoaching: 78, slumpCare: 86 },
-  },
-  {
-    role: '배터리코치',
-    name: '고바야시 유타',
-    ability: 84,
-    contractYears: 2,
-    annualSalaryBillion: 1.9,
-    signingBonusBillion: 0.5,
-    nationality: '일본',
-    isVirtual: true,
-    careerNote: '가상(일본) · 일본 프로야구 특유의 치밀한 볼배합·프레이밍·투수 리드 전문가',
-    subOverrides: { framing: 90, pitchCalling: 89, catcherDefense: 82, chemistry: 85 },
-  },
-  {
-    role: '배터리코치',
-    name: '데이비드 모랄레스',
-    ability: 82,
-    contractYears: 2,
-    annualSalaryBillion: 1.8,
-    signingBonusBillion: 0.4,
-    nationality: '미국',
-    isVirtual: true,
-    careerNote: '가상(미국) · MLB 프레이밍 데이터·원니(One-Knee) 포구 및 도루저지 전문가',
-    subOverrides: { framing: 88, pitchCalling: 80, catcherDefense: 86, chemistry: 81 },
+    careerNote: '실존(일본) · 전 두산 수석코치 · NPB 세이부·치바롯데 우승 명포수·감독',
   },
   {
     role: '수비코치',
-    name: '카를로스 멘도사',
-    ability: 84,
-    contractYears: 2,
-    annualSalaryBillion: 1.8,
-    signingBonusBillion: 0.5,
-    nationality: '도미니카',
-    isVirtual: true,
-    careerNote: '가상(도미니카) · 라틴 아메리카 특유의 탄력적 내야 핸들링·송구·주루 코치',
-    subOverrides: { infieldDefense: 90, outfieldDefense: 82, errorReduction: 86, baseRunning: 88 },
-  },
-  {
-    role: '수비코치',
-    name: '스즈키 마사토',
-    ability: 83,
-    contractYears: 2,
-    annualSalaryBillion: 1.7,
-    signingBonusBillion: 0.4,
-    nationality: '일본',
-    isVirtual: true,
-    careerNote: '가상(일본) · 실책 제로 철학의 외야 타구 판단·중계 플레이 및 기동력 지도자',
-    subOverrides: { infieldDefense: 83, outfieldDefense: 89, errorReduction: 90, baseRunning: 85 },
-  },
-  // 추가 가상 감독 및 코치 (한국·일본·미국·도미니카·대만·호주)
-  {
-    role: '감독',
-    name: '윤태성',
-    ability: 82,
-    contractYears: 2,
-    annualSalaryBillion: 3.4,
-    signingBonusBillion: 1.0,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · 공격적 기동력 야구와 젊은 투타 세대교체에 특화된 신진 감독',
-    subOverrides: { tactics: 83, lineupMgmt: 85, pitchingChange: 80, leadership: 84 },
-  },
-  {
-    role: '감독',
-    name: '나카무라 켄이치',
-    ability: 83,
-    contractYears: 2,
-    annualSalaryBillion: 4.2,
-    signingBonusBillion: 1.2,
-    nationality: '일본',
-    isVirtual: true,
-    careerNote: '가상(일본) · NPB 센트럴리그 수석코치 출신 수비·투수 분업 중심 사령탑',
-    subOverrides: { tactics: 85, pitchingChange: 87, lineupMgmt: 80, leadership: 81 },
-  },
-  {
-    role: '감독',
-    name: '스콧 벤슨',
+    name: '정근우',
     ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 4.5,
-    signingBonusBillion: 1.3,
-    nationality: '미국',
-    isVirtual: true,
-    careerNote: '가상(미국) · 트리플A 우승 감독 출신 플래툰·데이터 기반 경기 운용가',
-    subOverrides: { tactics: 84, lineupMgmt: 86, pitchingChange: 79, leadership: 78 },
-  },
-  {
-    role: '감독',
-    name: '최현민',
-    ability: 78,
-    contractYears: 2,
-    annualSalaryBillion: 2.8,
-    signingBonusBillion: 0.6,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · 퓨처스리그 최우수 지도자상 출신 육성·소통형 감독',
-    subOverrides: { tactics: 77, lineupMgmt: 80, pitchingChange: 78, leadership: 85 },
-  },
-  {
-    role: '투수코치',
-    name: '임재현',
-    ability: 82,
-    contractYears: 2,
-    annualSalaryBillion: 1.6,
-    signingBonusBillion: 0.4,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · 바이오메카닉스 투구폼 교정 및 부상 예방·선발 로테이션 관리 전문가',
-    subOverrides: { stuffCoaching: 80, controlCoaching: 85, development: 84, conditionMgmt: 86 },
-  },
-  {
-    role: '투수코치',
-    name: '브라이언 콜',
-    ability: 84,
-    contractYears: 2,
-    annualSalaryBillion: 2.2,
-    signingBonusBillion: 0.6,
-    nationality: '미국',
-    isVirtual: true,
-    careerNote: '가상(미국) · MLB 피칭랩 출신 커터·스위퍼·터널링 설계 전문가',
-    subOverrides: { stuffCoaching: 89, controlCoaching: 82, development: 85, conditionMgmt: 79 },
-  },
-  {
-    role: '투수코치',
-    name: '후지모토 다이스케',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 1.8,
-    signingBonusBillion: 0.4,
-    nationality: '일본',
-    isVirtual: true,
-    careerNote: '가상(일본) · 좌완 제구 및 불펜 연투 피로 회복 루틴 전문 코치',
-    subOverrides: { stuffCoaching: 78, controlCoaching: 87, development: 81, conditionMgmt: 85 },
-  },
-  {
-    role: '투수코치',
-    name: '페드로 산체스',
-    ability: 80,
-    contractYears: 2,
-    annualSalaryBillion: 1.7,
-    signingBonusBillion: 0.4,
-    nationality: '도미니카',
-    isVirtual: true,
-    careerNote: '가상(도미니카) · 강속구·체인지업 피치 디자인 및 외국인 투수 적응 지원 전문가',
-    subOverrides: { stuffCoaching: 86, controlCoaching: 76, development: 83, conditionMgmt: 78 },
-  },
-  {
-    role: '타격코치',
-    name: '정시원',
-    ability: 82,
-    contractYears: 2,
-    annualSalaryBillion: 1.6,
-    signingBonusBillion: 0.4,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · 타구 속도·선구안 데이터 분석과 좌타 거포 육성 전문가',
-    subOverrides: { contactCoaching: 82, powerCoaching: 85, eyeCoaching: 84, slumpCare: 81 },
-  },
-  {
-    role: '타격코치',
-    name: '매튜 하퍼',
-    ability: 84,
-    contractYears: 2,
-    annualSalaryBillion: 2.1,
-    signingBonusBillion: 0.5,
-    nationality: '미국',
-    isVirtual: true,
-    careerNote: '가상(미국) · 배트 스피드 트레이닝·고각 발사각 장타 생산 전문가',
-    subOverrides: { contactCoaching: 79, powerCoaching: 90, eyeCoaching: 84, slumpCare: 80 },
-  },
-  {
-    role: '타격코치',
-    name: '오타니 마코토',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 1.8,
-    signingBonusBillion: 0.4,
-    nationality: '일본',
-    isVirtual: true,
-    careerNote: '가상(일본) · 2스트라이크 컨택 대응력·밀어치기 타격 기술 지도자',
-    subOverrides: { contactCoaching: 88, powerCoaching: 75, eyeCoaching: 86, slumpCare: 84 },
-  },
-  {
-    role: '타격코치',
-    name: '루이스 알바레스',
-    ability: 80,
-    contractYears: 2,
-    annualSalaryBillion: 1.7,
-    signingBonusBillion: 0.4,
-    nationality: '도미니카',
-    isVirtual: true,
-    careerNote: '가상(도미니카) · 폭발적 회전력 타격 메커니즘 및 중심타선 슬럼프 탈출 전문',
-    subOverrides: { contactCoaching: 80, powerCoaching: 87, eyeCoaching: 76, slumpCare: 83 },
-  },
-  {
-    role: '배터리코치',
-    name: '권민수',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 1.4,
-    signingBonusBillion: 0.3,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · ABS 스트라이크존 대응 프레이밍 및 젊은 포수 리드 육성 전문가',
-    subOverrides: { framing: 85, pitchCalling: 84, catcherDefense: 80, chemistry: 83 },
-  },
-  {
-    role: '배터리코치',
-    name: '박성준',
-    ability: 78,
-    contractYears: 2,
-    annualSalaryBillion: 1.2,
-    signingBonusBillion: 0.3,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · 도루 저지 팝타임 단축 및 블로킹 기본기 전담 배터리코치',
-    subOverrides: { framing: 78, pitchCalling: 79, catcherDefense: 85, chemistry: 80 },
-  },
-  {
-    role: '배터리코치',
-    name: '천웨이린',
-    ability: 79,
-    contractYears: 2,
-    annualSalaryBillion: 1.4,
-    signingBonusBillion: 0.3,
-    nationality: '대만',
-    isVirtual: true,
-    careerNote: '가상(대만) · 아시아권 대표팀 전력분석·볼배합 및 투포수 소통 전문가',
-    subOverrides: { framing: 81, pitchCalling: 85, catcherDefense: 78, chemistry: 84 },
-  },
-  {
-    role: '수비코치',
-    name: '오지훈',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 1.4,
-    signingBonusBillion: 0.3,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · 키스톤 콤비 병살 풋워크·내야 시프트 및 주루 작전 전문가',
-    subOverrides: { infieldDefense: 86, outfieldDefense: 79, errorReduction: 84, baseRunning: 83 },
-  },
-  {
-    role: '수비코치',
-    name: '리암 캠벨',
-    ability: 80,
     contractYears: 2,
     annualSalaryBillion: 1.5,
-    signingBonusBillion: 0.3,
-    nationality: '호주',
-    isVirtual: true,
-    careerNote: '가상(호주) · 외야 첫발 스타트·펜스 플레이 및 공격적 베이스러닝 코치',
-    subOverrides: { infieldDefense: 78, outfieldDefense: 86, errorReduction: 82, baseRunning: 87 },
+    signingBonusBillion: 0.4,
+    careerNote: '실존(한국) · 국가대표 테이블세터 · 골든글러브 2루수 출신 내야·주루 전문가',
   },
   {
     role: '수비코치',
-    name: '배도현',
+    name: '이택근',
+    ability: 79,
+    contractYears: 2,
+    annualSalaryBillion: 1.3,
+    signingBonusBillion: 0.3,
+    careerNote: '실존(한국) · 국가대표 외야수 출신 외야 수비·중계 플레이 지도자',
+  },
+  {
+    role: '수비코치',
+    name: '정수근',
     ability: 78,
     contractYears: 2,
     annualSalaryBillion: 1.2,
     signingBonusBillion: 0.3,
-    nationality: '한국',
-    isVirtual: true,
-    careerNote: '가상(한국) · 2군 수비 코디네이터 출신 실책 감소·송구 정확도 특화 지도자',
-    subOverrides: { infieldDefense: 82, outfieldDefense: 80, errorReduction: 85, baseRunning: 78 },
+    careerNote: '실존(한국) · KBO 도루왕 4회 · 기동력·외야 수비 스페셜리스트',
   },
 ];
 
@@ -1491,21 +1689,32 @@ const COACH_STYLE_MAP: Record<
   김경문: { style: '밸런스', specialty: '팀케미·관리', tactOffset: 3, devOffset: 1 },
   류지현: { style: '육성·데이터', specialty: '수비·주루', tactOffset: 4, devOffset: 4 },
   이숭용: { style: '빅볼·공격야구', specialty: '장타·배럴', tactOffset: 1, devOffset: 2 },
-  박진만: { style: '스몰볼·기동력', specialty: '수비·주루', tactOffset: 2, devOffset: 2 },
+  박진만: { style: '스몰볼·기동력', specialty: '수비·주루', tactOffset: 3, devOffset: 3 },
   이호준: { style: '빅볼·공격야구', specialty: '장타·배럴', tactOffset: 1, devOffset: 3 },
   이강철: { style: '투수전·불펜운용', specialty: '구속·구위', tactOffset: 5, devOffset: 3 },
   김태형: { style: '빅볼·공격야구', specialty: '팀케미·관리', tactOffset: 5, devOffset: 0 },
+  이동욱: { style: '육성·데이터', specialty: '팀케미·관리', tactOffset: 3, devOffset: 3 },
   이범호: { style: '빅볼·공격야구', specialty: '컨택·선구안', tactOffset: 3, devOffset: 3 },
   김원형: { style: '투수전·불펜운용', specialty: '제구·변화구', tactOffset: 3, devOffset: 3 },
   설종진: { style: '육성·데이터', specialty: '팀케미·관리', tactOffset: 0, devOffset: 4 },
+  김인식: { style: '밸런스', specialty: '팀케미·관리', tactOffset: 4, devOffset: 3 },
+  류중일: { style: '밸런스', specialty: '팀케미·관리', tactOffset: 4, devOffset: 2 },
+  김성근: { style: '스몰볼·기동력', specialty: '제구·변화구', tactOffset: 5, devOffset: 3 },
+  '트레이 힐만': { style: '빅볼·공격야구', specialty: '팀케미·관리', tactOffset: 3, devOffset: 3 },
+  '구리야마 히데키': { style: '육성·데이터', specialty: '팀케미·관리', tactOffset: 5, devOffset: 4 },
+  손혁: { style: '투수전·불펜운용', specialty: '제구·변화구', tactOffset: 3, devOffset: 4 },
   양상문: { style: '투수전·불펜운용', specialty: '제구·변화구', tactOffset: 2, devOffset: 4 },
   최일언: { style: '투수전·불펜운용', specialty: '구속·구위', tactOffset: 2, devOffset: 5 },
+  '오치아이 에이지': { style: '투수전·불펜운용', specialty: '구속·구위', tactOffset: 3, devOffset: 5 },
+  '무라카미 타카유키': { style: '빅볼·공격야구', specialty: '장타·배럴', tactOffset: 2, devOffset: 4 },
   장종훈: { style: '빅볼·공격야구', specialty: '장타·배럴', tactOffset: 1, devOffset: 4 },
   이종범: { style: '스몰볼·기동력', specialty: '수비·주루', tactOffset: 2, devOffset: 4 },
   정민철: { style: '투수전·불펜운용', specialty: '제구·변화구', tactOffset: 2, devOffset: 4 },
   박경완: { style: '투수전·불펜운용', specialty: '배터리·프레이밍', tactOffset: 3, devOffset: 5 },
   '세리자와 유지': { style: '투수전·불펜운용', specialty: '배터리·프레이밍', tactOffset: 3, devOffset: 5 },
+  '스즈키 후미히로': { style: '투수전·불펜운용', specialty: '배터리·프레이밍', tactOffset: 2, devOffset: 4 },
   '나카무라 다케시': { style: '투수전·불펜운용', specialty: '배터리·프레이밍', tactOffset: 2, devOffset: 4 },
+  '이토 쓰토무': { style: '투수전·불펜운용', specialty: '배터리·프레이밍', tactOffset: 4, devOffset: 5 },
   손시헌: { style: '스몰볼·기동력', specialty: '수비·주루', tactOffset: 2, devOffset: 4 },
 };
 
@@ -1618,7 +1827,7 @@ export function toCoach(
     totalBillion,
     confirmed,
     isIncumbent,
-    isVirtual: seed.isVirtual ?? false,
+    isVirtual: false,
     nationality: seed.nationality ?? '한국',
     careerNote: seed.careerNote,
     roleSummary: COACH_ROLE_METADATA[seed.role].duties,
@@ -1631,122 +1840,70 @@ export function toCoach(
 }
 
 /**
- * 해외·국내 가상 코치 스카우팅 (한국·일본·미국·도미니카)
+ * 실존 국내·해외 야구 지도자 추가 스카우팅 (가상 인물 미생성 · 실제 야구인 풀에서만 발굴)
  */
-const VIRTUAL_COACH_TEMPLATES: {
-  nationality: string;
-  names: string[];
-  roleFlavor: Record<CoachRole, string>;
-}[] = [
-  {
-    nationality: '한국',
-    names: ['김성훈', '박지훈', '이현우', '최도현', '윤재원', '정민석', '오승재', '배준호', '장태민', '신동혁', '서우진', '한승현'],
-    roleFlavor: {
-      감독: '가상(한국) · KBO 데이터 분석·육성 프로젝트 총괄 출신 신진 사령탑',
-      수석코치: '가상(한국) · 라커룸 소통·선수단 관리 및 벤치 전술 보좌 전문 수석코치',
-      투수코치: '가상(한국) · 구종 터널링 및 투수 컨디션 루틴 설계 전문가',
-      타격코치: '가상(한국) · 스윙 궤적 교정·컨택 및 슬럼프 극복 전담 코치',
-      배터리코치: '가상(한국) · 상대 타선 데이터 분석 기반 볼배합·포수 육성 전문가',
-      수비코치: '가상(한국) · 내야 풋워크·실책 억제 및 공격적 주루 지도자',
-    },
-  },
-  {
-    nationality: '일본',
-    names: ['다나카 신지', '이토 다이키', '나카지마 료', '와타나베 켄타', '모리타 유이치', '오카다 나오키', '마츠다 류지', '하야시 켄'],
-    roleFlavor: {
-      감독: '가상(일본) · NPB 세밀한 작전·투수 분업 야구 사령탑',
-      수석코치: '가상(일본) · NPB 코칭스태프 조율·선수단 기강 및 벤치 작전 참모',
-      투수코치: '가상(일본) · 정교한 커맨드·포크볼/스플리터 및 투구 밸런스 전문가',
-      타격코치: '가상(일본) · 선구안·밀어치기·타석 접근법 교정 스페셜리스트',
-      배터리코치: '가상(일본) · NPB 명문 구단 출신 프레이밍·배터리 호흡 지도자',
-      수비코치: '가상(일본) · 수비 기본기·중계 송구 및 번트 시프트 전문가',
-    },
-  },
-  {
-    nationality: '미국',
-    names: ['에릭 톰슨', '제이슨 로드리게스', '케빈 밀러', '트레버 핸슨', '조던 브룩스', '앤드류 스콧', '코디 넬슨', '그렉 카터'],
-    roleFlavor: {
-      감독: '가상(미국) · MLB 세이버메트릭스·매치업 최적화 경기 운영 감독',
-      수석코치: '가상(미국) · MLB 벤치코치 출신 매치업 조율·클럽하우스 관리 전문가',
-      투수코치: '가상(미국) · 드라이브라인 구속 증강·스위퍼/회전수 개발 전문가',
-      타격코치: '가상(미국) · 배럴 타구·발사각 최적화 및 장타력 극대화 코치',
-      배터리코치: '가상(미국) · MLB 프레이밍 애널리틱스·포구 메커니즘 지도자',
-      수비코치: '가상(미국) · OAA(평균 대비 아웃 기여) 기반 수비 포지셔닝 전문가',
-    },
-  },
-  {
-    nationality: '도미니카',
-    names: ['호세 마르티네스', '라파엘 구즈만', '미겔 페레즈', '알렉스 산타나', '헥터 라미레스'],
-    roleFlavor: {
-      감독: '가상(도미니카) · 윈터리그 우승 경력 카리스마·공격야구 사령탑',
-      수석코치: '가상(도미니카) · 특유의 친화력과 리더십으로 선수단을 결속하는 수석코치',
-      투수코치: '가상(도미니카) · 라틴 파이어볼러 구위·체인지업 육성 전문가',
-      타격코치: '가상(도미니카) · 폭발적 스윙 스피드·장타 생산 특화 타격코치',
-      배터리코치: '가상(도미니카) · 공격적 인코스 볼배합 및 포수 송구 코치',
-      수비코치: '가상(도미니카) · 탄력적 내야 핸들링·글러브 워크·주루 코치',
-    },
-  },
-];
+export function scoutAdditionalRealCoaches(
+  seedNum: number,
+  existingNames: Set<string>,
+  count = 6
+): Coach[] {
+  const allRealPool: CoachSeed[] = [
+    ...EXTRA_REAL_SCOUT_COACH_SEEDS,
+    ...REAL_FA_COACH_SEEDS,
+  ];
+  const available = allRealPool.filter((s) => !existingNames.has(s.name));
+  if (available.length === 0) return [];
 
+  // 해외 실존 명장과 국내 실존 레전드를 균형 있게 우선 발굴하고 능력치 내림차순 정렬
+  const intl = available.filter((s) => s.nationality && s.nationality !== '한국');
+  const dom = available.filter((s) => !s.nationality || s.nationality === '한국');
+  const ordered: CoachSeed[] = [];
+  let iIdx = Math.abs(seedNum) % Math.max(1, intl.length);
+  let dIdx = Math.abs(seedNum) % Math.max(1, dom.length);
+  const pickedNames = new Set<string>();
+
+  while (ordered.length < count && pickedNames.size < available.length) {
+    if (intl.length > 0 && ordered.length % 3 === 0) {
+      const c = intl[iIdx % intl.length];
+      iIdx++;
+      if (!pickedNames.has(c.name)) {
+        pickedNames.add(c.name);
+        ordered.push(c);
+        continue;
+      }
+    }
+    if (dom.length > 0) {
+      const c = dom[dIdx % dom.length];
+      dIdx++;
+      if (!pickedNames.has(c.name)) {
+        pickedNames.add(c.name);
+        ordered.push(c);
+        continue;
+      }
+    }
+    const fallback = available.find((s) => !pickedNames.has(s.name));
+    if (!fallback) break;
+    pickedNames.add(fallback.name);
+    ordered.push(fallback);
+  }
+
+  return ordered
+    .sort((a, b) => b.ability - a.ability || a.name.localeCompare(b.name, 'ko'))
+    .map((seed, idx) => {
+      existingNames.add(seed.name);
+      return toCoach(seed, 'FA', `real-scout-${seedNum}-${idx}-${seed.name}`, false, false);
+    });
+}
+
+/**
+ * 하위 호환 별칭 (기존 가상 코치 생성 대신 100% 실존 인물 추가 스카우트로 동작)
+ */
 export function generateFreshVirtualCoaches(
   seedNum: number,
   existingNames: Set<string>,
   count = COACH_ROLES.length
 ): Coach[] {
-  const results: Coach[] = [];
-  const baseCursor = Math.abs(seedNum) + 17;
-  const roles = COACH_ROLES;
-
-  for (let i = 0; i < count; i++) {
-    const role = roles[(baseCursor + i) % roles.length];
-    const tpl = VIRTUAL_COACH_TEMPLATES[(baseCursor + i) % VIRTUAL_COACH_TEMPLATES.length];
-    let nameCursor = baseCursor + i * 3;
-    let pickedName = tpl.names[nameCursor % tpl.names.length];
-    let tries = 0;
-    while (existingNames.has(pickedName) && tries < tpl.names.length * 2) {
-      nameCursor += 5;
-      pickedName = tpl.names[(nameCursor + tries) % tpl.names.length];
-      tries++;
-    }
-    if (existingNames.has(pickedName)) {
-      const baseName = pickedName;
-      let suffix = 2;
-      while (existingNames.has(`${baseName} ${suffix}세`)) {
-        suffix += 1;
-      }
-      pickedName = `${baseName} ${suffix}세`;
-    }
-    existingNames.add(pickedName);
-
-    const ability = 74 + ((baseCursor + i * 7) % 15); // 74..88
-    const isForeign = tpl.nationality !== '한국';
-    const annual =
-      role === '감독'
-        ? Number((2.6 + (ability - 74) * 0.2 + (isForeign ? 0.6 : 0)).toFixed(1))
-        : Number((1.1 + (ability - 74) * 0.09 + (isForeign ? 0.35 : 0)).toFixed(1));
-    const bonus = Number((annual * 0.3).toFixed(1));
-
-    results.push(
-      toCoach(
-        {
-          role,
-          name: pickedName,
-          ability,
-          contractYears: 2,
-          annualSalaryBillion: annual,
-          signingBonusBillion: bonus,
-          nationality: tpl.nationality,
-          isVirtual: true,
-          careerNote: tpl.roleFlavor[role],
-        },
-        'FA',
-        `virt-${seedNum}-${i}-${pickedName}`,
-        false,
-        false
-      )
-    );
-  }
-  return results;
+  return scoutAdditionalRealCoaches(seedNum, existingNames, count);
 }
 
 export function buildInitialCoachesForMode(isPreservedMaster: boolean): {
@@ -1766,17 +1923,86 @@ export function buildInitialCoachesForMode(isPreservedMaster: boolean): {
   }
 
   // Exclude anyone already actively employed on one of the 10 teams so no person is duplicated
-  const faCoaches: Coach[] = REAL_FA_COACH_SEEDS.filter((seed) => !activeNames.has(seed.name)).map(
-    (seed, idx) => toCoach(seed, 'FA', `fa-${seed.role}-${idx}-${seed.name}`, false, false)
-  );
+  const faCoaches: Coach[] = REAL_FA_COACH_SEEDS.filter((seed) => !activeNames.has(seed.name))
+    .map((seed, idx) => toCoach(seed, 'FA', `fa-${seed.role}-${idx}-${seed.name}`, false, false))
+    .sort((a, b) => b.ability - a.ability || a.name.localeCompare(b.name, 'ko'));
 
   return { coaches, faCoaches };
 }
 
 /**
+ * 기존 세이브의 가상 감독/코치 제거 및 최신 실존 FA 지도자 풀 자동 보충
+ */
+export function purgeVirtualCoachesAndBackfillRealInPlace(career: CareerSave): void {
+  if (!career.coaches) return;
+  if (!Array.isArray(career.faCoaches)) {
+    career.faCoaches = [];
+  }
+
+  // 1. FA 시장에서 가상 감독·코치 전면 제거
+  career.faCoaches = career.faCoaches.filter(
+    (c) => !c.isVirtual && !(c.careerNote ?? '').startsWith('가상(')
+  );
+
+  // 2. 현역 구단에 남아 있는 레거시 가상 감독/코치도 동일 보직 실존 FA 지도자로 자동 교체
+  const activeRealNames = new Set<string>();
+  for (const tid of TEAM_IDS) {
+    for (const c of career.coaches[tid] ?? []) {
+      if (!c.isVirtual && !(c.careerNote ?? '').startsWith('가상(')) {
+        activeRealNames.add(c.name);
+      }
+    }
+  }
+
+  const allRealPool: CoachSeed[] = [...REAL_FA_COACH_SEEDS, ...EXTRA_REAL_SCOUT_COACH_SEEDS];
+
+  for (const tid of TEAM_IDS) {
+    const staff = career.coaches[tid] ?? [];
+    for (let i = 0; i < staff.length; i++) {
+      const c = staff[i];
+      if (!c.isVirtual && !(c.careerNote ?? '').startsWith('가상(')) continue;
+
+      const faCandidate: Coach | undefined = career.faCoaches
+        .filter((fc) => fc.role === c.role && !activeRealNames.has(fc.name))
+        .sort((a, b) => b.ability - a.ability)[0];
+
+      if (faCandidate) {
+        career.faCoaches = career.faCoaches.filter((fc) => fc.id !== faCandidate.id);
+        staff[i] = {
+          ...faCandidate,
+          teamId: tid,
+          confirmed: true,
+          isIncumbent: false,
+          isVirtual: false,
+        };
+        activeRealNames.add(faCandidate.name);
+      } else {
+        const seedCandidate = allRealPool
+          .filter((s) => s.role === c.role && !activeRealNames.has(s.name))
+          .sort((a, b) => b.ability - a.ability)[0];
+        if (seedCandidate) {
+          staff[i] = toCoach(seedCandidate, tid, `${tid}-real-migrated-${seedCandidate.name}`, true, false);
+          activeRealNames.add(seedCandidate.name);
+        }
+      }
+    }
+  }
+
+  // 3. 미등록 실존 FA 지도자 시드 보충 후 능력치 내림차순 정렬
+  const existingFaNames = new Set(career.faCoaches.map((c) => c.name));
+  for (const seed of REAL_FA_COACH_SEEDS) {
+    if (activeRealNames.has(seed.name) || existingFaNames.has(seed.name)) continue;
+    career.faCoaches.push(toCoach(seed, 'FA', `fa-real-${seed.role}-${seed.name}`, false, false));
+    existingFaNames.add(seed.name);
+  }
+
+  career.faCoaches.sort((a, b) => b.ability - a.ability || a.name.localeCompare(b.name, 'ko'));
+}
+
+/**
  * 기존 세이브 호환 마이그레이션:
- * - 기존 5보직 코치, 계약, 기록은 일절 건드리지 않고, 수석코치가 없는 구단에만 2026 수석코치 보충
- * - FA 수석코치가 없는 세이브에는 FA 수석코치 풀도 보충
+ * - 기존 5보직 코치, 계약, 기록은 일절 건드리지 않고, 수석코치가 없는 구단에만 수석코치 보충
+ * - 가상 코치는 정리하고 실존 FA 코치 풀을 보충 (능력치 내림차순 유지)
  */
 export function ensureBenchCoachesInPlace(career: CareerSave): void {
   if (!career.coaches) return;
@@ -1784,7 +2010,7 @@ export function ensureBenchCoachesInPlace(career: CareerSave): void {
     TEAM_IDS.flatMap((tid) => (career.coaches[tid] ?? []).map((c) => c.name))
   );
   // 구 5보직 세이브(10구단 모두 수석코치 미보유) 마이그레이션에만 원본 시드 보충 —
-  // 이미 수석코치 시스템이 활성화된 세이브에서 해임·교체로 비워진 슬롯에 2026 시드를 강제 부활시키지 않음
+  // 이미 수석코치 시스템이 활성화된 세이브에서 해임·교체로 비워진 슬롯에 시드를 강제 부활시키지 않음
   const isLegacyPreBenchSave = TEAM_IDS.every(
     (tid) => !(career.coaches[tid] ?? []).some((c) => c.role === '수석코치')
   );
@@ -1843,18 +2069,6 @@ export function ensureBenchCoachesInPlace(career: CareerSave): void {
     career.coaches[tid] = list;
   }
 
-  // FA 수석코치 풀이 부족하면(10명 미만) 기존 FA 코치 유지 + 추가 수석코치 FA 시드 보충 (기존 세이브 즉시 반영)
-  if (!Array.isArray(career.faCoaches)) {
-    career.faCoaches = [];
-  }
-  const existingFaNames = new Set(career.faCoaches.map((c) => c.name));
-  const benchFaCount = career.faCoaches.filter((c) => c.role === '수석코치').length;
-  if (benchFaCount < 10) {
-    for (const seed of REAL_FA_COACH_SEEDS.filter((s) => s.role === '수석코치')) {
-      if (activeNames.has(seed.name) || existingFaNames.has(seed.name)) continue;
-      career.faCoaches.push(toCoach(seed, 'FA', `fa-bench-${seed.name}`, false, false));
-      existingFaNames.add(seed.name);
-    }
-  }
+  // 레거시 가상 코치 제거 및 실존 FA 코치 풀 자동 보충
+  purgeVirtualCoachesAndBackfillRealInPlace(career);
 }
-
