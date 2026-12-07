@@ -12261,7 +12261,7 @@ function runTwelfthPassAuditFixTests() {
   });
   assert.equal(invalidNewCheck.valid, false, 'validateNewPlayerForm must reject out-of-range birthYear');
 
-  // (e) LG 투명 .webp 3건 isTransparent=true vs 불투명 .webp isTransparent!==true
+  // (e) LG 투명 .webp 3건 isTransparent=true 및 배경 제거 완료 선수(윤예성·화이트 등) 투명 .png 적용 확인
   const lgKimJuntae = Object.values(regFresh.players).find((p) => p.teamId === 'LG' && p.name === '김준태');
   if (lgKimJuntae) {
     const resolved = resolvePlayerPortraitSync(lgKimJuntae);
@@ -12270,7 +12270,12 @@ function runTwelfthPassAuditFixTests() {
   const lgYoonYeseong = Object.values(regFresh.players).find((p) => p.teamId === 'LG' && p.name === '윤예성');
   if (lgYoonYeseong) {
     const resolved = resolvePlayerPortraitSync(lgYoonYeseong);
-    assert.notEqual(resolved.isTransparent, true, 'LG opaque webp 윤예성 must NOT have isTransparent=true');
+    assert.match(resolved.src, /\.png(\?|$)/i, 'Background-removed LG 윤예성 portrait must be a transparent PNG');
+  }
+  const ssgWhite = Object.values(regFresh.players).find((p) => p.teamId === 'SSG' && p.name === '화이트');
+  if (ssgWhite) {
+    const resolved = resolvePlayerPortraitSync(ssgWhite);
+    assert.match(resolved.src, /\.png(\?|$)/i, 'Background-removed SSG 화이트 portrait must be a transparent PNG');
   }
 
   // (f) 포스트시즌 30인 추천 엔트리: 투타겸업 타자 선발 포함 시에도 스스로 제출 통과
