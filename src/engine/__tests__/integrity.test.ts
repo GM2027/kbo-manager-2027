@@ -10812,6 +10812,9 @@ function runAllTests() {
   // 129. 51-Asset Photorealistic News Image System, Event Matching, Trade History Separation & Performance Tests
   runPhotorealisticNewsImageSystemTests();
 
+  // 130. Hanwha Eagles Noh Si-hwan 2027-2037 11-Year 307억 Non-FA Multi-Year Contract Reality Reflection & Legacy Migration
+  runNohSihwanNonFaMultiYearContractTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -14017,6 +14020,125 @@ function runPhotorealisticNewsImageSystemTests() {
   }
   const elapsedMs = performance.now() - t0;
   assert.ok(elapsedMs < 500, `Resolving 300 news visuals must stay fast without lag (took ${elapsedMs.toFixed(1)}ms)`);
+}
+
+/**
+ * #130: 한화 이글스 노시환 2027~2037 11년 총액 307억 원 비FA 다년계약 현실 반영 및 구 세이브 안전 마이그레이션 검증
+ */
+function runNohSihwanNonFaMultiYearContractTests() {
+  // (1) 신규 2027 커리어(한화·타 구단 모두)에서 노시환의 11년 307억 비FA 다년계약 정확 반영 확인
+  for (const teamId of ['한화', 'LG'] as const) {
+    const c = createNewCareer({ teamId, gmName: '노시환검증', seed: 130001 });
+    assert.equal(c.databaseVersion, 'v46_noh_sihwan_non_fa_multiyear_contract');
+    const noh = Object.values(c.players).find((p) => p.name === '노시환' && p.teamId === '한화');
+    assert.ok(noh, `노시환 must exist on Hanwha in new 2027 career (${teamId})`);
+    assert.equal(noh!.contract.status, '확정');
+    assert.equal(noh!.contract.currency, 'KRW');
+    assert.equal(noh!.contract.years, 11);
+    assert.equal(noh!.contract.yearsRemaining, 11);
+    assert.equal(noh!.contract.startSeason, 2027);
+    assert.equal(noh!.contract.endSeason, 2037);
+    assert.equal(noh!.contract.annualSalary, 27.91);
+    assert.equal(noh!.contract.signingBonus, 0);
+    assert.equal(noh!.contract.totalValue, 307);
+    assert.equal(noh!.contract.isFAEligible, false);
+    assert.equal(noh!.contract.faGrade, null);
+    assert.ok(
+      noh!.contract.note?.includes('비FA 다년계약') && noh!.contract.note?.includes('307억'),
+      `노시환 contract note must describe 307억 non-FA multi-year deal (got: ${noh!.contract.note})`
+    );
+    assert.ok(!noh!.mlbPostingAttempted, '노시환 must NOT set mlbPostingAttempted so posting tests remain intact');
+
+    // FA 카운트다운 표시 (2027 시즌 기준 2037 계약 만료까지 11년)
+    const faInfo = getPlayerFaCountdownInfo(c, noh!);
+    assert.ok(faInfo, 'getPlayerFaCountdownInfo must return valid countdown for 노시환');
+    assert.equal(faInfo!.seasonsUntilFa, 11);
+    assert.equal(faInfo!.label, 'FA까지 11년 (~2037)');
+
+    // 샐러리캡 AAV 계산 및 에디터 유효성 검증 통과
+    const capCalc = computeOfficialContractCountedBillion(noh!);
+    assert.equal(capCalc.countedBillion, 27.91, 'Official cap AAV for 노시환 must be 27.91억');
+    const draft = playerToEditorDraft(noh!);
+    const val = validatePlayerEditorDraft(c, noh!, draft);
+    assert.equal(val.valid, true, `Editor validation must accept 11-year 307억 contract: ${val.errors.join(', ')}`);
+  }
+
+  // (2) 기존 pre-v46 2027 세이브(구 1년 10억 보류선수 계약) 안전 마이그레이션 검증
+  const legacy2027 = createNewCareer({ teamId: '한화', gmName: '레거시2027', seed: 130002 });
+  legacy2027.databaseVersion = 'v45_homonym_labels_and_hanwha_opening_lineup';
+  const legacyNoh = Object.values(legacy2027.players).find((p) => p.name === '노시환' && p.teamId === '한화')!;
+  legacyNoh.contract = {
+    status: '확정',
+    currency: 'KRW',
+    years: 1,
+    yearsRemaining: 1,
+    annualSalary: 10,
+    signingBonus: 0,
+    totalValue: 10,
+    startSeason: 2027,
+    endSeason: 2027,
+    isFAEligible: false,
+    faGrade: null,
+    note: '2027 보류선수 (v18 재보정 DB)',
+  };
+  sanitizeCareerOvrPotInPlace(legacy2027);
+  assert.equal(legacy2027.databaseVersion, 'v46_noh_sihwan_non_fa_multiyear_contract');
+  assert.equal(legacyNoh.contract.years, 11);
+  assert.equal(legacyNoh.contract.yearsRemaining, 11);
+  assert.equal(legacyNoh.contract.totalValue, 307);
+  assert.equal(legacyNoh.contract.annualSalary, 27.91);
+  assert.equal(legacyNoh.contract.endSeason, 2037);
+
+  // (3) 2028시즌 진행 중인 pre-v46 세이브 마이그레이션 시 잔여 연수 10년 정확 계산
+  const legacy2028 = createNewCareer({ teamId: '한화', gmName: '레거시2028', seed: 130003 });
+  legacy2028.season = 2028;
+  legacy2028.databaseVersion = 'v45_homonym_labels_and_hanwha_opening_lineup';
+  const legacyNoh28 = Object.values(legacy2028.players).find((p) => p.name === '노시환' && p.teamId === '한화')!;
+  legacyNoh28.contract = {
+    status: '확정',
+    currency: 'KRW',
+    years: 1,
+    yearsRemaining: 1,
+    annualSalary: 10,
+    signingBonus: 0,
+    totalValue: 10,
+    startSeason: 2028,
+    endSeason: 2028,
+    isFAEligible: false,
+    faGrade: null,
+    note: '2027 보류선수 (v18 재보정 DB)',
+  };
+  sanitizeCareerOvrPotInPlace(legacy2028);
+  assert.equal(legacyNoh28.contract.years, 11);
+  assert.equal(legacyNoh28.contract.yearsRemaining, 10);
+  assert.equal(legacyNoh28.contract.endSeason, 2037);
+
+  // (4) 사용자가 이미 에디터 수정 / 재계약 / 트레이드한 구 세이브는 절대 덮어쓰지 않음
+  const customEdited = createNewCareer({ teamId: '한화', gmName: '사용자수정', seed: 130004 });
+  customEdited.databaseVersion = 'v45_homonym_labels_and_hanwha_opening_lineup';
+  const customNoh = Object.values(customEdited.players).find((p) => p.name === '노시환' && p.teamId === '한화')!;
+  customNoh.contract = {
+    status: '확정',
+    currency: 'KRW',
+    years: 6,
+    yearsRemaining: 6,
+    annualSalary: 22,
+    signingBonus: 18,
+    totalValue: 150,
+    startSeason: 2027,
+    endSeason: 2032,
+    isFAEligible: false,
+    faGrade: null,
+    note: '사용자 직접 6년 150억 비FA 연장',
+  };
+  sanitizeCareerOvrPotInPlace(customEdited);
+  assert.equal(customNoh.contract.years, 6, 'User-modified multi-year contract must NOT be overwritten');
+  assert.equal(customNoh.contract.totalValue, 150);
+
+  // (5) 2026 보존 한화 마스터 세이브는 기존 2026 시즌 상태('올 시즌 후 FA') 완전 유지
+  const master2026 = createPreservedHanwhaCareer();
+  const masterNoh = Object.values(master2026.players).find((p) => p.name === '노시환' && p.teamId === '한화')!;
+  assert.equal(getPlayerFaCountdownInfo(master2026, masterNoh)?.label, '올 시즌 후 FA');
 }
 
 runAllTests();

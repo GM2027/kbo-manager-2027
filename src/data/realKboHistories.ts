@@ -220,7 +220,7 @@ export const REAL_KBO_CAREER_HISTORIES: RealPlayerClubProfile[] = [
     clubTenure2026: 8,
     franchiseIconBonus: 17,
     history: [
-      { teamLabel: '한화 이글스', teamId: '한화', fromSeason: 2019, note: '2019 2차 1R · 홈런왕·타점왕' },
+      { teamLabel: '한화 이글스', teamId: '한화', fromSeason: 2019, note: '2019 2차 1R · 홈런왕·타점왕 · 2027~2037 11년 307억 비FA 다년계약' },
     ],
   },
   {

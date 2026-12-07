@@ -66,6 +66,55 @@ import {
 export const KBO_2027_MIN_SALARY_BILLION = 0.33; // 2027 개정 KBO 규정: 최저 연봉 3,300만 원
 export const KBO_2026_MIN_SALARY_BILLION = 0.3;
 
+export interface Real2027NonFaMultiYearContract {
+  v18SourceId: string;
+  kboOfficialId: string;
+  name: string;
+  teamId: TeamId;
+  years: number;
+  startSeason: number;
+  endSeason: number;
+  annualSalary: number;
+  signingBonus: number;
+  totalValue: number;
+  note: string;
+}
+
+/**
+ * 2027시즌 개막 기준 공식 확정된 KBO 실존 비FA 다년계약 테이블
+ * - 노시환(한화 이글스): 2026-02-23 공식 발표 · 2027~2037 11년 총액 307억 원(옵션 포함 · KBO 역대 최장·최대)
+ */
+export const REAL_2027_NON_FA_MULTIYEAR_CONTRACTS: readonly Real2027NonFaMultiYearContract[] = [
+  {
+    v18SourceId: '2026-HH-8',
+    kboOfficialId: '69737',
+    name: '노시환',
+    teamId: '한화',
+    years: 11,
+    startSeason: 2027,
+    endSeason: 2037,
+    annualSalary: 27.91,
+    signingBonus: 0,
+    totalValue: 307,
+    note: '2027~2037 11년 총액 307억 원 비FA 다년계약 (옵션 포함 · KBO 역대 최장·최대)',
+  },
+];
+
+function findReal2027NonFaMultiYearContract(params: {
+  v18SourceId?: string;
+  kboOfficialId?: string | null;
+  name?: string;
+  teamId?: TeamId;
+}): Real2027NonFaMultiYearContract | undefined {
+  const normName = params.name?.replace(/\s+/g, '');
+  return REAL_2027_NON_FA_MULTIYEAR_CONTRACTS.find(
+    (c) =>
+      (params.v18SourceId && c.v18SourceId === params.v18SourceId) ||
+      (params.kboOfficialId && c.kboOfficialId === params.kboOfficialId) ||
+      (normName === c.name && params.teamId === c.teamId)
+  );
+}
+
 export function getKboMinSalaryBillion(season: number): number {
   return season >= 2027 ? KBO_2027_MIN_SALARY_BILLION : KBO_2026_MIN_SALARY_BILLION;
 }
@@ -755,6 +804,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v46_noh_sihwan_non_fa_multiyear_contract':
+      return 46;
     case 'v45_homonym_labels_and_hanwha_opening_lineup':
       return 45;
     case 'v44_kbo_9teams_full_realistic_recalibration':
@@ -2481,6 +2532,52 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       career.databaseVersion = 'v45_homonym_labels_and_hanwha_opening_lineup';
     }
 
+    // v46: 한화 이글스 노시환 2027~2037 11년 총액 307억 원 비FA 다년계약 현실 반영 (1회 안전 마이그레이션)
+    // - 기존 세이브에서 사용자가 에디터로 수정·트레이드·재계약한 경우는 덮어쓰지 않고, 구 2027 1년 보류선수 계약 상태일 때만 반영
+    if (getDatabaseVersionRank(career.databaseVersion) < 46) {
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      const curSeason = career.season ?? 2027;
+      const isPreRolloverOffseason =
+        career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== curSeason;
+      for (const p of Object.values(career.players)) {
+        if (editorTouchedIds.has(p.id)) continue;
+        if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === 'FA') continue;
+        const entry = findReal2027NonFaMultiYearContract({
+          v18SourceId: p.v18SourceId,
+          kboOfficialId: p.kboOfficialId,
+          name: p.name,
+          teamId: p.teamId,
+        });
+        if (!entry) continue;
+        if (p.teamId !== entry.teamId) continue;
+        if (curSeason < entry.startSeason || curSeason > entry.endSeason) continue;
+        const isLegacyPlaceholderContract =
+          (p.contract.years ?? 1) <= 1 &&
+          !p.contract.pendingExtension &&
+          !p.signedAsFaSeason &&
+          (!p.contract.note || p.contract.note.includes('보류선수'));
+        if (!isLegacyPlaceholderContract) continue;
+        const yearsRemaining = isPreRolloverOffseason
+          ? Math.max(0, entry.endSeason - curSeason)
+          : Math.max(1, entry.endSeason - curSeason + 1);
+        p.contract = {
+          status: yearsRemaining > 0 ? '확정' : '만료',
+          currency: 'KRW',
+          years: entry.years,
+          yearsRemaining,
+          annualSalary: entry.annualSalary,
+          signingBonus: entry.signingBonus,
+          totalValue: entry.totalValue,
+          startSeason: entry.startSeason,
+          endSeason: entry.endSeason,
+          isFAEligible: false,
+          faGrade: null,
+          note: entry.note,
+        };
+      }
+      career.databaseVersion = 'v46_noh_sihwan_non_fa_multiyear_contract';
+    }
+
     // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
     // (이미 v45+ 이상인 진행 중 세이브에서 사용자가 의도적으로 주전 포수를 1루수로 배치한 라인업은 리로드 시 덮어쓰지 않음)
     for (const tid of TEAM_IDS) {
@@ -2926,6 +3023,35 @@ export function buildAll10TeamsFromV18Dataset(): {
         isFAEligible: false,
         faGrade: null,
         note: fs.note,
+      };
+    } else if (
+      !raw.released_after_2026 &&
+      findReal2027NonFaMultiYearContract({
+        v18SourceId: raw.id,
+        kboOfficialId: kboOfficialId,
+        name: raw.name,
+        teamId,
+      })
+    ) {
+      const nonFa = findReal2027NonFaMultiYearContract({
+        v18SourceId: raw.id,
+        kboOfficialId: kboOfficialId,
+        name: raw.name,
+        teamId,
+      })!;
+      contract = {
+        status: '확정',
+        currency: 'KRW',
+        years: nonFa.years,
+        yearsRemaining: nonFa.years,
+        annualSalary: nonFa.annualSalary,
+        signingBonus: nonFa.signingBonus,
+        totalValue: nonFa.totalValue,
+        startSeason: nonFa.startSeason,
+        endSeason: nonFa.endSeason,
+        isFAEligible: false,
+        faGrade: null,
+        note: nonFa.note,
       };
     } else if (raw.released_after_2026) {
       const annual = estimateDomesticSalaryBillion(raw, ability, age);

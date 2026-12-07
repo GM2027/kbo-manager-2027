@@ -66,7 +66,7 @@ export function createNewCareer(params: {
     careerId: `career_${teamId}_${Date.now()}`,
     label: `${teamInfo.name} 2027 · 새 커리어`,
     version: 'v21.2027',
-    databaseVersion: 'v45_homonym_labels_and_hanwha_opening_lineup',
+    databaseVersion: 'v46_noh_sihwan_non_fa_multiyear_contract',
     lockedHistoricalSeasons: [2026],
     isPreservedMaster: false,
     isArchived: false,
