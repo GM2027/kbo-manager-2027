@@ -538,7 +538,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                           ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40'
                           : 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/40'
                       }`}
-                      title={breakoutBadge.sublabel}
+                      title={
+                        scoutView.isFogged
+                          ? '리그 주목 급성장 선수 (정밀 스카우팅 후 상세 변화 확인)'
+                          : breakoutBadge.sublabel
+                      }
                     >
                       {breakoutBadge.label}
                     </span>

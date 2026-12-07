@@ -139,6 +139,7 @@ interface PendingIdbSaveTask {
 }
 
 const pendingIdbSaveTasks = new Map<string, PendingIdbSaveTask>();
+const inFlightIdbSaveTasks = new Map<string, PendingIdbSaveTask>();
 let pendingIdbFlushTimer: ReturnType<typeof setTimeout> | null = null;
 let lifecycleFlushHooksInstalled = false;
 
@@ -207,9 +208,30 @@ async function decodeStoredCareerPayloadAsync(raw: unknown): Promise<CareerSave 
   }
 }
 
+function rollbackFailedNewSlot(cid: string, epoch: number): void {
+  if (slotMutationEpoch.get(cid) !== epoch) return;
+  memoryCareersCache.delete(cid);
+  memorySlotBytes.delete(cid);
+  memoryCompressedCache.delete(cid);
+  idbConfirmedCareerIds.delete(cid);
+  const idxRollback = readIndexV2();
+  if (idxRollback[cid]) {
+    delete idxRollback[cid];
+    writeIndexV2(idxRollback);
+  }
+  if (hasLocalStorage() && getLastPlayedCareerId() === cid) {
+    try {
+      localStorage.removeItem(LAST_PLAYED_KEY);
+    } catch {
+      // ignore
+    }
+  }
+}
+
 async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
+  const cid = task.career.careerId;
+  inFlightIdbSaveTasks.set(cid, task);
   try {
-    const cid = task.career.careerId;
     if (slotMutationEpoch.get(cid) !== task.epoch) return;
     const rawJson = JSON.stringify(task.career);
     const rawBytes = byteLengthUtf16(rawJson);
@@ -220,15 +242,18 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
     const compressedBytes = gz ? gz.byteLength : rawBytes;
 
     memorySlotBytes.set(cid, compressedBytes);
-    const idbWritten = await writeCompressedCareerToIdb({
-      careerId: cid,
-      storageFormat,
-      slotKind: task.mode,
-      payload,
-      updatedAt: task.career.updatedAt,
-      rawBytes,
-      compressedBytes,
-    });
+    const idbWritten = await writeCompressedCareerToIdb(
+      {
+        careerId: cid,
+        storageFormat,
+        slotKind: task.mode,
+        payload,
+        updatedAt: task.career.updatedAt,
+        rawBytes,
+        compressedBytes,
+      },
+      task.epoch
+    );
     if (slotMutationEpoch.get(cid) !== task.epoch) return;
 
     // Rolling auto-save backups in IndexedDB (async, non-blocking)
@@ -254,7 +279,7 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
       const existing = memoryAutoBackupsCache.get(cid) ?? [];
       const nextList = [rec, ...existing].slice(0, MAX_AUTO_SAVE_BACKUPS);
       memoryAutoBackupsCache.set(cid, nextList);
-      syncAutoBackupsToIdb(cid, nextList);
+      syncAutoBackupsToIdb(cid, nextList, task.epoch);
     }
 
     // Fallback to localStorage if IndexedDB write failed so progress is never silently lost
@@ -276,13 +301,8 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
       if (!fallbackOk) {
         lastSaveErrorMessage =
           'IndexedDB 및 브라우저 저장공간 쓰기에 실패했습니다. JSON 내보내기로 백업해 주세요.';
-        // 신규 슬롯인데 IDB·localStorage 모두 실패했다면 로드 불가 유령 인덱스 제거
-        if (task.isNewSlot && slotMutationEpoch.get(cid) === task.epoch) {
-          const idxRollback = readIndexV2();
-          if (idxRollback[cid]) {
-            delete idxRollback[cid];
-            writeIndexV2(idxRollback);
-          }
+        if (task.isNewSlot) {
+          rollbackFailedNewSlot(cid, task.epoch);
         }
       }
       return;
@@ -299,33 +319,32 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
     }
   } catch {
     // Attempt synchronous localStorage fallback before giving up
+    let fallbackOk = false;
     if (hasLocalStorage()) {
       try {
-        const cid = task.career.careerId;
         if (slotMutationEpoch.get(cid) === task.epoch) {
           const packedFallback = serializeAndCompressCareerChecked(task.career);
-          const ok = writeCompressedPayloadToLocalStorageSafe(
+          fallbackOk = writeCompressedPayloadToLocalStorageSafe(
             `${SLOT_V2_PREFIX}${cid}`,
             packedFallback.compressed,
             cid,
             false
           );
-          if (!ok) {
-            lastSaveErrorMessage =
-              '브라우저 저장 중 오류가 발생했습니다. JSON 내보내기로 백업해 주세요.';
-            if (task.isNewSlot) {
-              const idxRollback = readIndexV2();
-              if (idxRollback[cid]) {
-                delete idxRollback[cid];
-                writeIndexV2(idxRollback);
-              }
-            }
-          }
         }
       } catch {
-        lastSaveErrorMessage =
-          '브라우저 저장 중 오류가 발생했습니다. JSON 내보내기로 백업해 주세요.';
+        fallbackOk = false;
       }
+    }
+    if (!fallbackOk && slotMutationEpoch.get(cid) === task.epoch) {
+      lastSaveErrorMessage =
+        '브라우저 저장 중 오류가 발생했습니다. JSON 내보내기로 백업해 주세요.';
+      if (task.isNewSlot) {
+        rollbackFailedNewSlot(cid, task.epoch);
+      }
+    }
+  } finally {
+    if (inFlightIdbSaveTasks.get(cid)?.epoch === task.epoch) {
+      inFlightIdbSaveTasks.delete(cid);
     }
   }
 }
@@ -335,24 +354,36 @@ function flushPendingIdbSavesNow(syncFallbackForUnload = false): void {
     clearTimeout(pendingIdbFlushTimer);
     pendingIdbFlushTimer = null;
   }
-  if (pendingIdbSaveTasks.size === 0) return;
   const batch = Array.from(pendingIdbSaveTasks.values());
   pendingIdbSaveTasks.clear();
-  for (const task of batch) {
-    if (syncFallbackForUnload && hasLocalStorage()) {
-      // 페이지 종료/새로고침 직전 비동기 IDB 완료 전 강제 종료 대비 동기 localStorage 백업 기록
+
+  if (syncFallbackForUnload && hasLocalStorage()) {
+    // 이미 디스패치된 비동기 IDB 저장(수동 저장·신규 생성·임포트 등)과 대기 중 작업 모두 언로드 전 동기 localStorage 백업 기록
+    const unloadTargets = new Map<string, PendingIdbSaveTask>();
+    for (const [k, t] of inFlightIdbSaveTasks.entries()) {
+      if (slotMutationEpoch.get(k) === t.epoch) unloadTargets.set(k, t);
+    }
+    for (const t of batch) {
+      if (slotMutationEpoch.get(t.career.careerId) === t.epoch) {
+        unloadTargets.set(t.career.careerId, t);
+      }
+    }
+    for (const t of unloadTargets.values()) {
       try {
-        const packed = serializeAndCompressCareerChecked(task.career);
+        const packed = serializeAndCompressCareerChecked(t.career);
         writeCompressedPayloadToLocalStorageSafe(
-          `${SLOT_V2_PREFIX}${task.career.careerId}`,
+          `${SLOT_V2_PREFIX}${t.career.careerId}`,
           packed.compressed,
-          task.career.careerId,
+          t.career.careerId,
           false
         );
       } catch {
         // best-effort unload safeguard
       }
     }
+  }
+
+  for (const task of batch) {
     void persistTaskToIdbAsync(task);
   }
 }
@@ -406,6 +437,7 @@ function hasLocalStorage(): boolean {
 }
 
 function hasIndexedDb(): boolean {
+  if (idbOpenFailed) return false;
   try {
     return typeof indexedDB !== 'undefined';
   } catch {
@@ -711,7 +743,10 @@ function openCareerIdb(): Promise<IDBDatabase | null> {
   return cachedCareerIdbPromise;
 }
 
-function writeCompressedCareerToIdb(record: IdbCompressedCareerRecord): Promise<boolean> {
+function writeCompressedCareerToIdb(
+  record: IdbCompressedCareerRecord,
+  expectedEpoch?: number
+): Promise<boolean> {
   return openCareerIdb()
     .then(
       (db) =>
@@ -723,7 +758,12 @@ function writeCompressedCareerToIdb(record: IdbCompressedCareerRecord): Promise<
           try {
             const tx = db.transaction(IDB_STORE_CAREERS, 'readwrite');
             tx.oncomplete = () => {
-              idbConfirmedCareerIds.add(record.careerId);
+              if (
+                expectedEpoch === undefined ||
+                slotMutationEpoch.get(record.careerId) === expectedEpoch
+              ) {
+                idbConfirmedCareerIds.add(record.careerId);
+              }
               resolve(true);
             };
             tx.onerror = () => resolve(false);
@@ -738,9 +778,15 @@ function writeCompressedCareerToIdb(record: IdbCompressedCareerRecord): Promise<
     .catch(() => false);
 }
 
-function syncAutoBackupsToIdb(careerId: string, latestRecords: AutoBackupRecord[]): void {
+function syncAutoBackupsToIdb(
+  careerId: string,
+  latestRecords: AutoBackupRecord[],
+  expectedEpoch?: number
+): void {
+  const guardEpoch = expectedEpoch ?? (slotMutationEpoch.get(careerId) ?? 0);
   void openCareerIdb().then((db) => {
     if (!db) return;
+    if ((slotMutationEpoch.get(careerId) ?? 0) !== guardEpoch) return;
     try {
       const tx = db.transaction(IDB_STORE_AUTO_BACKUPS, 'readwrite');
       const store = tx.objectStore(IDB_STORE_AUTO_BACKUPS);
@@ -748,6 +794,7 @@ function syncAutoBackupsToIdb(careerId: string, latestRecords: AutoBackupRecord[
       // 콜드 스타트 하이드레이션 완료 전 자동저장 시 기존 IDB 백업이 전량 삭제되지 않도록 기존 레코드와 병합 후 최신 N개만 유지
       const getAllReq = index.getAll(IDBKeyRange.only(careerId));
       getAllReq.onsuccess = () => {
+        if ((slotMutationEpoch.get(careerId) ?? 0) !== guardEpoch) return;
         const existingRows = (getAllReq.result ?? []) as AutoBackupRecord[];
         const mergedByKey = new Map<string, AutoBackupRecord>();
         for (const rec of existingRows) {
@@ -768,7 +815,9 @@ function syncAutoBackupsToIdb(careerId: string, latestRecords: AutoBackupRecord[
         for (const rec of mergedSorted) {
           store.put(rec);
         }
-        memoryAutoBackupsCache.set(careerId, mergedSorted);
+        if ((slotMutationEpoch.get(careerId) ?? 0) === guardEpoch) {
+          memoryAutoBackupsCache.set(careerId, mergedSorted);
+        }
       };
     } catch {
       // ignore idb backup write error without harming primary save
@@ -845,11 +894,24 @@ export function hydrateCareersFromIndexedDb(): Promise<number> {
           let added = 0;
           const lastId = getLastPlayedCareerId();
           for (const { career: c, slotKind, compBytes } of decodedEntries) {
-            idbConfirmedCareerIds.add(c.careerId);
             const beforeEpoch = initialEpochs.get(c.careerId) ?? 0;
             const currentEpoch = slotMutationEpoch.get(c.careerId) ?? 0;
             if (currentEpoch !== beforeEpoch) continue;
 
+            // 언로드 폴백으로 localStorage에 더 최신 세이브가 남아 있다면 구형 IDB 데이터로 덮어쓰지 않고 보존
+            const localFallback = readSlotCareerFromLocalStorage(c.careerId);
+            const hasNewerLocal = Boolean(
+              localFallback && (localFallback.updatedAt ?? '') > (c.updatedAt ?? '')
+            );
+            if (hasNewerLocal && localFallback) {
+              const existingMem = memoryCareersCache.get(c.careerId);
+              if (!existingMem || (localFallback.updatedAt ?? '') > (existingMem.updatedAt ?? '')) {
+                memoryCareersCache.set(c.careerId, localFallback);
+              }
+              continue;
+            }
+
+            idbConfirmedCareerIds.add(c.careerId);
             if (compBytes !== undefined) {
               memorySlotBytes.set(c.careerId, compBytes);
             }
@@ -1500,13 +1562,16 @@ export function saveCareer(
       compressedBytes: packed.compressedBytes,
     });
     if (hasLocalStorage()) {
-      // Keep localStorage clean: drop old backup blobs & non-active slot blobs already stored in IndexedDB
+      // Keep localStorage clean ONLY for other slots already confirmed persisted in IndexedDB
       removeAllBackupKeysFromLocalStorage();
       try {
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i);
           if (k && k.startsWith(SLOT_V2_PREFIX) && k !== slotKey) {
-            localStorage.removeItem(k);
+            const otherCid = k.slice(SLOT_V2_PREFIX.length);
+            if (idbConfirmedCareerIds.has(otherCid)) {
+              localStorage.removeItem(k);
+            }
           }
         }
       } catch {
@@ -1760,6 +1825,8 @@ export function deleteSavedCareer(careerId: string): void {
   ensureLegacyCareersMigrated();
   bumpSlotEpoch(careerId);
   pendingIdbSaveTasks.delete(careerId);
+  inFlightIdbSaveTasks.delete(careerId);
+  idbConfirmedCareerIds.delete(careerId);
   memoryCareersCache.delete(careerId);
   memoryAutoBackupsCache.delete(careerId);
   memoryAutoBackupSnapshotsCache.delete(careerId);
@@ -2072,8 +2139,10 @@ export function __resetStorageMemoryCacheForTests(): void {
     pendingIdbFlushTimer = null;
   }
   pendingIdbSaveTasks.clear();
+  inFlightIdbSaveTasks.clear();
   slotMutationEpoch.clear();
   idbConfirmedCareerIds.clear();
+  idbOpenFailed = false;
   memoryCareersCache.clear();
   memoryAutoBackupsCache.clear();
   memoryAutoBackupSnapshotsCache.clear();

@@ -918,7 +918,8 @@ export function simulateInningByInningPitchingBox(params: {
 
   const totalHalfInnings = Math.max(
     1,
-    Math.ceil(totalOutsNeeded / 3)
+    Math.ceil(totalOutsNeeded / 3),
+    oppInningRuns.length
   );
   const hookProfile = getManagerPitchingHookProfile(career, teamId);
 
@@ -1442,8 +1443,8 @@ export function simulateInningByInningPitchingBox(params: {
     let leadLostAfterStarter = false;
     const stLastInn = stSeg.pitchedInnings[stSeg.pitchedInnings.length - 1] ?? 0;
     const startCheckIdx = Math.max(0, stLastInn - 1);
-    const loopStartIdx = isHomeSide ? startCheckIdx : startCheckIdx + 1;
-    for (let i = loopStartIdx; i < totalHalfInnings; i++) {
+    // 원정팀 선발도 강판 이닝(startCheckIdx) 종료 시점의 리드 상실(구원투수 동점·역전 허용)을 반드시 검증
+    for (let i = startCheckIdx; i < totalHalfInnings; i++) {
       if (isHomeSide && i > startCheckIdx && teamCumBefore(i) - oppCumBefore(i + 1) <= 0) {
         leadLostAfterStarter = true;
         break;

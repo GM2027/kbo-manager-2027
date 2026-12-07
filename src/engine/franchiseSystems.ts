@@ -529,7 +529,11 @@ export function ensureFranchiseState(career: CareerSave): void {
     }
   }
 
-  if (!career.ownerEval || career.ownerEval.season !== career.season) {
+  const isPreservedRolledOverOwnerEval =
+    career.phase === 'OFFSEASON' &&
+    career.offseasonRolledOverSeason === career.season &&
+    career.ownerEval?.season === career.season - 1;
+  if (!career.ownerEval || (career.ownerEval.season !== career.season && !isPreservedRolledOverOwnerEval)) {
     const prevTrust = career.ownerEval?.ownerTrust ?? 68;
     const fresh = buildInitialOwnerEval(career.playerTeamId, career.season);
     fresh.ownerTrust = Math.max(45, Math.min(90, prevTrust));
@@ -1406,6 +1410,8 @@ export function generatePostSeriesCoachFeedbackAndReports(
       p.teamId === myTeam &&
       !p.injury &&
       !isInactiveRosterTier(p.rosterTier) &&
+      p.rosterTier !== '육성' &&
+      p.rosterTier !== '대기' &&
       !isMilitaryServing(p.militaryStatus) &&
       !p.overseasTrainingLocation
   );
@@ -1611,6 +1617,17 @@ export function applyCoachSwapRecommendation(
   if (rec.overseasTrainingLocation) {
     throw new Error(`${rec.name} 선수는 현재 ${rec.overseasTrainingLocation} 해외연수 중이므로 콜업할 수 없습니다.`);
   }
+  if (
+    isInactiveRosterTier(rec.rosterTier) ||
+    rec.rosterTier === '육성' ||
+    rec.rosterTier === '대기' ||
+    Boolean(rec.injury) ||
+    isMilitaryServing(rec.militaryStatus)
+  ) {
+    throw new Error(
+      `${rec.name} 선수는 현재 1군 출전이 불가능한 상태(${rec.injury ? '부상' : rec.rosterTier})이므로 교체할 수 없습니다.`
+    );
+  }
 
   const t = next.teams[next.playerTeamId];
 
@@ -1641,6 +1658,9 @@ export function applyCoachSwapRecommendation(
     }
     reconcileTeamLineupPositionsInPlace(next, next.playerTeamId);
   } else if (slump.role === '투수' && rec.role === '투수') {
+    // rec.id가 이미 로테이션/불펜에 존재할 경우 중복 편성 방지
+    t.rotationOrder = t.rotationOrder.filter((id) => id !== rec.id);
+    t.bullpenOrder = t.bullpenOrder.filter((id) => id !== rec.id);
     const rotIdx = t.rotationOrder.indexOf(slump.id);
     const bpIdx = t.bullpenOrder.indexOf(slump.id);
     slump.rosterTier = '2군';
@@ -2194,7 +2214,15 @@ export function resolveClubEventChoice(
 
   const myTeam = next.playerTeamId;
   const tState = next.teams[myTeam];
-  const target = ev.targetPlayerId ? next.players[ev.targetPlayerId] : undefined;
+  const rawTarget = ev.targetPlayerId ? next.players[ev.targetPlayerId] : undefined;
+  const target =
+    rawTarget &&
+    rawTarget.teamId === myTeam &&
+    !isInactiveRosterTier(rawTarget.rosterTier) &&
+    !isMilitaryServing(rawTarget.militaryStatus)
+      ? rawTarget
+      : undefined;
+  const targetDeparted = Boolean(ev.targetPlayerId && !target);
 
   const spendCash = (amt: number, label = '구단 사건 지출') => {
     if (next.finances.cashBalanceBillion !== null) {
@@ -2217,7 +2245,9 @@ export function resolveClubEventChoice(
     }
   };
 
-  let summary = '사건 처리 완료';
+  let summary = targetDeparted
+    ? '대상 선수가 이미 팀을 이탈·은퇴·입대하여 이벤트가 비용 차감 없이 자동 종결되었습니다.'
+    : '사건 처리 완료';
 
   if (choiceId === 'INVEST_GROWTH' && target) {
     spendCash(2.0);
@@ -2405,9 +2435,29 @@ export function resolvePlayerComplaint(
 
   if (p) {
     if (action === '출전보장') {
+      if (p.rosterTier === '육성') {
+        throw new Error(`${p.name} 선수는 현재 육성선수 신분입니다. 정식선수 전환 후 1군 출전을 보장해 주세요.`);
+      }
+      if (p.injury) {
+        throw new Error(
+          `${p.name} 선수는 현재 부상 회복 중(${p.injury.daysRemaining}일 남음)이므로 1군 출전을 보장할 수 없습니다.`
+        );
+      }
       if (p.rosterTier === '2군') {
+        const curDateIso = getCareerCurrentIsoDate(next);
+        const isSeptExpanded = next.phase === 'REGULAR_SEASON' && Number(curDateIso.slice(5, 7)) >= 9;
+        const maxReg = next.phase === 'POSTSEASON' ? 30 : isSeptExpanded ? 33 : 30;
+        const maxAct = next.phase === 'POSTSEASON' ? 30 : isSeptExpanded ? 33 : 28;
+        const cur1st = Object.values(next.players).filter(
+          (pl) => pl.teamId === myTeam && pl.rosterTier === '1군' && pl.id !== p.id
+        );
+        if (cur1st.length >= maxReg) {
+          throw new Error(
+            `1군 등록 정원(${maxReg}명)이 가득 차 ${p.name} 선수를 콜업할 수 없습니다. 먼저 1군 엔트리 1명을 2군으로 말소해 주세요.`
+          );
+        }
         p.rosterTier = '1군';
-        p.gameDayActive = !p.injury;
+        p.gameDayActive = cur1st.filter((pl) => pl.gameDayActive).length < maxAct;
       }
       if (p.role === '타자' && !tState.lineupOrder.includes(p.id)) {
         if (tState.lineupOrder.length >= 9) {
@@ -4415,6 +4465,7 @@ export function sendPlayerToOverseasTraining(
   };
 
   if (!isImmediate) {
+    p.overseasTrainingPrevTier = p.rosterTier;
     p.rosterTier = '대기';
     p.gameDayActive = false;
     p.overseasTrainingLocation = prog.location;
@@ -4567,9 +4618,11 @@ export function processOverseasTrainingReturns(
       p.fatigue = 0;
       p.form = Math.min(5, Math.max(2, p.form + 3));
       p.morale = '만족';
+      const returnTier: '육성' | '2군' = p.overseasTrainingPrevTier === '육성' ? '육성' : '2군';
       p.overseasTrainingLocation = undefined;
       p.overseasTrainingReturnRound = undefined;
-      if (p.rosterTier === '대기' && !isMilitaryServing(p.militaryStatus)) p.rosterTier = '2군';
+      p.overseasTrainingPrevTier = undefined;
+      if (p.rosterTier === '대기' && !isMilitaryServing(p.militaryStatus)) p.rosterTier = returnTier;
 
       const subSummary =
         growthEntry && growthEntry.changedFields.length > 0
@@ -4584,7 +4637,7 @@ export function processOverseasTrainingReturns(
         date: dateStr,
         category: '구단사건',
         headline: `[해외연수 복귀] ${p.name}, ${rec.location} 특훈 마치고 환골탈태 귀국!`,
-        body: `${p.name} 선수가 ${prog.name}을 성공적으로 수료했습니다 (${rec.resultSummary}). 2군 엔트리에 합류해 1군 콜업을 대기합니다.`,
+        body: `${p.name} 선수가 ${prog.name}을 성공적으로 수료했습니다 (${rec.resultSummary}). ${returnTier === '육성' ? '육성군' : '2군'} 엔트리에 합류해 실전 투입을 대기합니다.`,
         teamId: p.teamId,
         isHighlight: true,
         fanSentimentImpact: 2,
@@ -7376,13 +7429,27 @@ export function recruitDevelopmentalCandidate(
     next.finances.cashBalanceBillion = Number(
       (next.finances.cashBalanceBillion - cand.signingCostBillion).toFixed(2)
     );
+    next.finances.krwCashPaidBillion = Number(
+      ((next.finances.krwCashPaidBillion ?? 0) + cand.signingCostBillion).toFixed(2)
+    );
+    next.finances.signingBonusPaidBillion = Number(
+      ((next.finances.signingBonusPaidBillion ?? 0) + cand.signingCostBillion).toFixed(2)
+    );
     next.finances.seasonExpenseBillion = Number(
       (next.finances.seasonExpenseBillion + cand.signingCostBillion).toFixed(2)
     );
-  } else {
+  } else if (cand.signingCostBillion > 0) {
     next.finances.krwUnpaidBillion = Number(
       (next.finances.krwUnpaidBillion + cand.signingCostBillion).toFixed(2)
     );
+    next.finances.obligations = next.finances.obligations ?? [];
+    next.finances.obligations.push({
+      id: `ob-dev-recruit-${pid}-${Date.now()}`,
+      label: `육성선수 영입 계약금 (${newPlayer.name})`,
+      currency: 'KRW',
+      amount: Number(cand.signingCostBillion.toFixed(2)),
+      paidAmount: 0,
+    });
   }
 
   next.transactionLogs.unshift({

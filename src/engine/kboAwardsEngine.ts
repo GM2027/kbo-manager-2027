@@ -435,8 +435,9 @@ export function evaluateOpeningDayRookieEligibility(
   }
 
   const yearLabel = entryYearNumber === 1 ? '입단 1년 차(순수 신인)' : `입단 ${entryYearNumber}년 차`;
-  const priorLabel =
-    player.role === '투수'
+  const priorLabel = player.isTwoWay
+    ? `이전 1군 ${formatIP(priorOuts)}이닝(≤30IP) · ${priorPA}타석(≤60PA)`
+    : player.role === '투수'
       ? `이전 1군 ${formatIP(priorOuts)}이닝(≤30IP)`
       : `이전 1군 ${priorPA}타석(≤60PA)`;
 
@@ -445,9 +446,9 @@ export function evaluateOpeningDayRookieEligibility(
     eligible: true,
     entryYear,
     entryYearNumber,
-    priorInnings: player.role === '투수' ? priorInnings : 0,
-    priorOuts: player.role === '투수' ? priorOuts : 0,
-    priorPA: player.role === '타자' ? priorPA : 0,
+    priorInnings: player.role === '투수' || player.isTwoWay ? priorInnings : 0,
+    priorOuts: player.role === '투수' || player.isTwoWay ? priorOuts : 0,
+    priorPA: player.role === '타자' || player.isTwoWay ? priorPA : 0,
     hasOverseasProCareer: false,
     alreadyWonRookieOfYear: false,
     reason: `${yearLabel} · ${priorLabel} · 신인왕 자격 충족 (나이 무관)`,

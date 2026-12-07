@@ -35,7 +35,7 @@ import {
   resolveLastRealOverseasClubAndLeague,
 } from '../engine/overseasProgressionEngine';
 import { getCurrentCareerDate } from '../engine/salaryCapEngine';
-import { formatFoggedRatingRange } from '../engine/scoutingFogEngine';
+import { formatFoggedRatingRange, getFoggedRatingBounds } from '../engine/scoutingFogEngine';
 import {
   AmateurProspect,
   CareerSave,
@@ -194,9 +194,13 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
         };
         const la = normalizeOverseasLeagueLevel(a.league);
         const lb = normalizeOverseasLeagueLevel(b.league);
-        return (lvlOrder[la] ?? 9) - (lvlOrder[lb] ?? 9) || b.ability - a.ability;
+        const effAbil = (ov: OverseasPlayerRecord) =>
+          fogOfWarScouting && ov.originalKboTeamId !== career.playerTeamId
+            ? getFoggedRatingBounds(`${career.careerId}:ov:${ov.permanentId}:ovr`, ov.ability, 4).midpoint
+            : ov.ability;
+        return (lvlOrder[la] ?? 9) - (lvlOrder[lb] ?? 9) || effAbil(b) - effAbil(a);
       });
-  }, [activeOverseasPlayers, overseasPlayers, overseasLevelFilter]);
+  }, [activeOverseasPlayers, overseasPlayers, overseasLevelFilter, fogOfWarScouting, career.careerId, career.playerTeamId]);
 
   const selectedOverseas: OverseasPlayerRecord | null = useMemo(() => {
     if (selectedOverseasId) {

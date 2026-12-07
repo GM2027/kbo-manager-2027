@@ -2496,6 +2496,8 @@ export function processStadiumOffseasonRolloverInPlace(
           summary: `[신구장 건설 대출 상환] ${finishedSeason}시즌 연간 원리금 -${totalLoanPay.toFixed(2)}억 원 차감`,
           detail: `구단 보유 현금에서 건설 대출 원리금이 정산되었습니다 (잔여 대출 ${ops.loans.reduce((s, l) => s + l.remainingBillion, 0).toFixed(1)}억).`,
         });
+      } else {
+        adjustAiClubFinancesInPlace(career, tid, -totalLoanPay);
       }
     }
 

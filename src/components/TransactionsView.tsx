@@ -1039,6 +1039,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       {
         receiveCashBillion: receiveCashInclude,
         receiveDraftPickRound,
+        fogOfWarScouting,
       }
     );
     setTradeEval(res);
@@ -4241,7 +4242,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             hasFoggedReceive ? '미정찰' : tradeEval.receiveMarketScore
                           })`
                         : ''}
-                      {tradeEval.franchiseSymbolicGap && tradeEval.franchiseSymbolicGap > 0
+                      {!hasFoggedReceive && tradeEval.franchiseSymbolicGap && tradeEval.franchiseSymbolicGap > 0
                         ? ` · 프랜차이즈 상징성 +${tradeEval.franchiseSymbolicGap}pt`
                         : ''}
                     </span>

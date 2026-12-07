@@ -759,6 +759,7 @@ export function acceptIncomingTradeOffer(
 
   const giveNames: string[] = [];
   const recvNames: string[] = [];
+  const incomingFirstTeamQueue: Array<{ pid: string; toTeam: TeamId; ability: number }> = [];
 
   for (const pid of offer.requestPlayerIds) {
     const p = next.players[pid];
@@ -820,29 +821,10 @@ export function acceptIncomingTradeOffer(
     );
 
     if (p.rosterTier === '1군') {
-      const curIso = getCurrentCareerDate(next).isoDate;
-      const isExpanded = next.phase === 'REGULAR_SEASON' && Number(curIso.slice(5, 7)) >= 9;
-      const maxReg = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 30;
-      const maxAct = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 28;
-      const dest1st = Object.values(next.players).filter(
-        (pl) => pl.teamId === fromTeamId && pl.rosterTier === '1군' && pl.id !== pid
-      );
-      if (dest1st.length >= maxReg) {
-        p.rosterTier = '2군';
-        p.gameDayActive = false;
-      } else {
-        const destActive = dest1st.filter((pl) => pl.gameDayActive).length;
-        p.gameDayActive = !p.injury && destActive < maxAct;
-        if (p.role === '투수') {
-          if (p.pitchRole === '선발' && next.teams[fromTeamId].rotationOrder.length < 5) {
-            next.teams[fromTeamId].rotationOrder.push(pid);
-          } else {
-            next.teams[fromTeamId].bullpenOrder.push(pid);
-          }
-        } else {
-          next.teams[fromTeamId].benchOrder.push(pid);
-        }
-      }
+      // 양 구단 이탈을 먼저 반영한 뒤 1군 정원을 판정하기 위해 임시 대기 처리
+      p.rosterTier = '2군';
+      p.gameDayActive = false;
+      incomingFirstTeamQueue.push({ pid, toTeam: fromTeamId, ability: p.ability });
     }
   }
 
@@ -906,31 +888,43 @@ export function acceptIncomingTradeOffer(
     );
 
     if (p.rosterTier === '1군') {
-      const curIso = getCurrentCareerDate(next).isoDate;
-      const isExpanded = next.phase === 'REGULAR_SEASON' && Number(curIso.slice(5, 7)) >= 9;
-      const maxReg = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 30;
-      const maxAct = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 28;
-      const my1st = Object.values(next.players).filter(
-        (pl) => pl.teamId === myTeamId && pl.rosterTier === '1군' && pl.id !== pid
+      p.rosterTier = '2군';
+      p.gameDayActive = false;
+      incomingFirstTeamQueue.push({ pid, toTeam: myTeamId, ability: p.ability });
+    }
+  }
+
+  // 양측 선수 이동 완료 후 목적지 1군 정원(30/28 또는 9월 33/33) 판정 및 1군 배열 편성
+  const curIsoAfterMove = getCurrentCareerDate(next).isoDate;
+  const isExpandedAfterMove = next.phase === 'REGULAR_SEASON' && Number(curIsoAfterMove.slice(5, 7)) >= 9;
+  const maxRegAfterMove = next.phase === 'POSTSEASON' ? 30 : isExpandedAfterMove ? 33 : 30;
+  const maxActAfterMove = next.phase === 'POSTSEASON' ? 30 : isExpandedAfterMove ? 33 : 28;
+  incomingFirstTeamQueue
+    .sort((a, b) => b.ability - a.ability)
+    .forEach(({ pid, toTeam }) => {
+      const p = next.players[pid];
+      if (!p || p.teamId !== toTeam) return;
+      const dest1st = Object.values(next.players).filter(
+        (pl) => pl.teamId === toTeam && pl.rosterTier === '1군' && pl.id !== pid
       );
-      if (my1st.length >= maxReg) {
+      if (dest1st.length >= maxRegAfterMove) {
         p.rosterTier = '2군';
         p.gameDayActive = false;
       } else {
-        const myActive = my1st.filter((pl) => pl.gameDayActive).length;
-        p.gameDayActive = !p.injury && myActive < maxAct;
+        p.rosterTier = '1군';
+        const destActive = dest1st.filter((pl) => pl.gameDayActive).length;
+        p.gameDayActive = !p.injury && destActive < maxActAfterMove;
         if (p.role === '투수') {
-          if (p.pitchRole === '선발' && next.teams[myTeamId].rotationOrder.length < 5) {
-            next.teams[myTeamId].rotationOrder.push(pid);
+          if (p.pitchRole === '선발' && next.teams[toTeam].rotationOrder.length < 5) {
+            next.teams[toTeam].rotationOrder.push(pid);
           } else {
-            next.teams[myTeamId].bullpenOrder.push(pid);
+            next.teams[toTeam].bullpenOrder.push(pid);
           }
         } else {
-          next.teams[myTeamId].benchOrder.push(pid);
+          next.teams[toTeam].benchOrder.push(pid);
         }
       }
-    }
-  }
+    });
 
   // Credit incoming cash & draft pick to user club
   if (offer.offerCashBillion > 0) {

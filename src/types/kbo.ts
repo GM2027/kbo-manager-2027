@@ -492,6 +492,7 @@ export interface Player {
   uniformNumber?: number;
   overseasTrainingReturnRound?: number;
   overseasTrainingLocation?: string;
+  overseasTrainingPrevTier?: RosterTier;
   nationalTeamDuty?: NationalTeamDuty | null;
   // Deep franchise expansion (#1-#40)
   pitchRepertoire?: PitchRepertoire;

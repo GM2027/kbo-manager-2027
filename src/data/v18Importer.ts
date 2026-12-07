@@ -2973,8 +2973,14 @@ export function buildAll10TeamsFromV18Dataset(): {
         role === '투수'
           ? (raw.pitch_role ?? (position === 'CL' ? '마무리' : position === 'RP' ? '중간' : '선발'))
           : undefined,
-      secondaryPositions: role === '타자' ? secondaryPositions : undefined,
-      positionProficiency: role === '타자' ? positionProficiency : undefined,
+      secondaryPositions:
+        role === '타자' || raw.position === 'TWP' || pid === 'D2027-001'
+          ? secondaryPositions
+          : undefined,
+      positionProficiency:
+        role === '타자' || raw.position === 'TWP' || pid === 'D2027-001'
+          ? positionProficiency
+          : undefined,
       age,
       birthYear,
       birthDate,

@@ -499,17 +499,23 @@ export function moveUnclaimedWaiverToFreeAgentInPlace(
     masterP.contract.isFAEligible = false;
   }
 
+  const waivedSeason = Number(item.waivedDate?.slice(0, 4)) || career.season;
+  const eligibleSeason = waivedSeason + 1;
+  const isAlreadyEligible = career.season >= eligibleSeason;
+
   const faItem: UnclaimedFreeAgentItem = {
-    id: `ufa-${career.season}-${item.player.id}-${Date.now()}`,
+    id: `ufa-${waivedSeason}-${item.player.id}-${Date.now()}`,
     player: playerSnap,
     formerTeamId: item.fromTeamId,
     waivedDate: item.waivedDate,
     enteredFreeAgentDate: resolveDateIso,
-    waivedSeason: career.season,
-    eligibleSeason: career.season + 1,
-    status: '당해시즌계약금지',
+    waivedSeason,
+    eligibleSeason,
+    status: isAlreadyEligible ? '계약가능' : '당해시즌계약금지',
     statusUpdatedDate: resolveDateIso,
-    statusNote: `${career.season}시즌 웨이버 미영입으로 자유계약선수 공시 (${career.season + 1}시즌부터 KBO 계약 가능)`,
+    statusNote: isAlreadyEligible
+      ? `${waivedSeason}시즌 웨이버 미영입 자유계약선수 (${eligibleSeason}시즌 KBO 구단 계약 가능)`
+      : `${waivedSeason}시즌 웨이버 미영입으로 자유계약선수 공시 (${eligibleSeason}시즌부터 KBO 계약 가능)`,
   };
 
   career.unclaimedFreeAgents!.unshift(faItem);
@@ -521,7 +527,9 @@ export function moveUnclaimedWaiverToFreeAgentInPlace(
     date: resolveDateIso,
     category: '규정·웨이버',
     headline: `[자유계약선수 공시] 전 ${KBO_TEAMS[item.fromTeamId].shortName} ${playerSnap.name}, 웨이버 미영입 → FA 전환`,
-    body: `7일간의 웨이버 공시 기간 동안 영입 신청 구단이 없어 ${playerSnap.name}(${playerSnap.position}·${playerSnap.age}세) 선수가 자유계약선수로 전환되었습니다. 규정에 따라 ${career.season}시즌에는 KBO 구단과 계약할 수 없으며, 시즌 종료 후(${career.season + 1}시즌)부터 계약 제한이 해제됩니다.`,
+    body: isAlreadyEligible
+      ? `7일간의 웨이버 공시 기간 동안 영입 신청 구단이 없어 ${playerSnap.name}(${playerSnap.position}·${playerSnap.age}세) 선수가 자유계약선수로 전환되었습니다. 차기 시즌(${eligibleSeason}시즌) 전환으로 KBO 전 구단과 자유롭게 계약할 수 있습니다.`
+      : `7일간의 웨이버 공시 기간 동안 영입 신청 구단이 없어 ${playerSnap.name}(${playerSnap.position}·${playerSnap.age}세) 선수가 자유계약선수로 전환되었습니다. 규정에 따라 ${waivedSeason}시즌에는 KBO 구단과 계약할 수 없으며, 시즌 종료 후(${eligibleSeason}시즌)부터 계약 제한이 해제됩니다.`,
     teamId: item.fromTeamId,
   });
 

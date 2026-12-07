@@ -1360,6 +1360,7 @@ function buildBatterPlanFromLockedSlots(
     if (
       !p ||
       p.teamId !== teamId ||
+      p.rosterTier !== '1군' ||
       (p.role !== '타자' && !isTwoWayAutoDual(p)) ||
       p.injury ||
       !canPlayerAppearInFirstTeam(p) ||
@@ -2222,7 +2223,9 @@ function simulateSingleGame(
     ...awayBatPlan.rotationNotes.filter((n) => n.includes('투타 겸업 출전:')),
     ...homeBatPlan.rotationNotes.filter((n) => n.includes('투타 겸업 출전:')),
   ];
-  const subNotes: string[] = [...ohtaniNotes, ...awayBatBox.subNotes, ...homeBatBox.subNotes].slice(0, 8);
+  const subNotes: string[] = Array.from(
+    new Set([...ohtaniNotes, ...awayBatBox.subNotes, ...homeBatBox.subNotes])
+  ).slice(0, 8);
   const extraInnings = awayTotalInnings > 9 ? awayTotalInnings : undefined;
   const isRivalryGame = Boolean(rivalryProfile);
   if (rivalryProfile) {
@@ -2460,9 +2463,10 @@ function runTenGameGrowthEvaluation(
         if (pa < minPa) return null;
         const src = b.PA !== null ? b : p.ktSeriesBatting!;
         const ops = calcOPS(src) ?? 0.72;
+        const opsText = ops >= 1 ? ops.toFixed(3) : ops.toFixed(3).replace(/^0/, '');
         return {
           perf: (ops - 0.74) * 9.0,
-          text: `${pa}타석 OPS .${Math.round(ops * 1000)}`,
+          text: `${pa}타석 OPS ${opsText}`,
           note: pa >= 60 ? '1군 주전 출장' : '1군 실전 출장',
         };
       };
@@ -2524,8 +2528,9 @@ function runTenGameGrowthEvaluation(
               const fObp = (fs.H + fBb) / fPa;
               const fSlg = (fs.H + (fs.B2 ?? 0) + (fs.B3 ?? 0) * 2 + fs.HR * 3) / Math.max(1, futAb);
               const fOps = Math.max(0.4, Math.min(1.3, fObp + fSlg));
+              const fOpsText = fOps >= 1 ? fOps.toFixed(3) : fOps.toFixed(3).replace(/^0/, '');
               bestFutPerf = Math.max(bestFutPerf, (fOps - 0.70) * 5.2 + 0.45);
-              futParts.push(`2군 타격 OPS .${Math.round(fOps * 1000)}`);
+              futParts.push(`2군 타격 OPS ${fOpsText}`);
             }
             if (futOuts >= 15) {
               const fEra = calcERA(fs.ER, futOuts) ?? 4.2;
@@ -2545,9 +2550,10 @@ function runTenGameGrowthEvaluation(
         if (pa >= 25) {
           const src = b.PA !== null ? b : p.ktSeriesBatting!;
           const ops = calcOPS(src) ?? 0.72;
+          const opsText = ops >= 1 ? ops.toFixed(3) : ops.toFixed(3).replace(/^0/, '');
           qualifiedSample = true;
           perfScore = (ops - 0.74) * 9.0;
-          sampleText = `${pa}타석 OPS .${Math.round(ops * 1000)}`;
+          sampleText = `${pa}타석 OPS ${opsText}`;
           playingTimeNote = pa >= 60 ? '1군 주전 출장' : '1군 실전 출장';
         } else if (isFuturesDevEligible && teamGames % 30 === 0) {
           const fs = p.futuresStats;
@@ -2559,11 +2565,12 @@ function runTenGameGrowthEvaluation(
             const fObp = (fs.H + fBb) / fPa;
             const fSlg = (fs.H + (fs.B2 ?? 0) + (fs.B3 ?? 0) * 2 + fs.HR * 3) / Math.max(1, futAb);
             const fOps = Math.max(0.4, Math.min(1.3, fObp + fSlg));
+            const fOpsText = fOps >= 1 ? fOps.toFixed(3) : fOps.toFixed(3).replace(/^0/, '');
             qualifiedSample = true;
             isFuturesOnly = true;
             // 실제 2군 퓨처스 성적 반영 (성적이 좋을수록 빠른 육성, 부진하면 정체)
             perfScore = (fOps - 0.72) * 5.2 + (p.trainingFocus ? 0.25 : 0);
-            sampleText = `2군 ${futG}G OPS .${Math.round(fOps * 1000)}`;
+            sampleText = `2군 ${futG}G OPS ${fOpsText}`;
             playingTimeNote = p.rosterTier === '육성' ? '육성 실전 경기' : '2군 실전 육성';
           }
         }
@@ -2727,7 +2734,8 @@ function runTenGameGrowthEvaluation(
         (delta < 0 && p.age >= 34) ||
         ((p.injuryHistoryCount ?? 0) >= 3 && delta < 0)
       ) {
-        const nextPot = Math.max(Math.max(45, p.ability), p.potential - 1);
+        const postDeclineFloor = Math.max(45, Math.max(35, p.ability + Math.min(0, delta)));
+        const nextPot = Math.max(postDeclineFloor, p.potential - 1);
         potDelta = nextPot - prevPotential;
         p.potential = nextPot;
         if (potDelta < 0) p.potentialTrend = p.age <= 25 ? '정체' : '하락';

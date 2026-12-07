@@ -2156,7 +2156,7 @@ function finalizeAiClubFaSigningInPlace(
   p.salaryNegotiationStatus = '협상완료';
   p.demandedSalaryBillion = undefined;
 
-  if (career.teams[newTeamId]) {
+  if (career.teams[newTeamId] && p.rosterTier === '1군') {
     if (p.role === '투수') {
       if (
         p.pitchRole === '선발' &&

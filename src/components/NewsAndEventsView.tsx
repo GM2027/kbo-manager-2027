@@ -151,10 +151,11 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
         const trackDiff = (sb.track === '장기각성' ? 1 : 0) - (sa.track === '장기각성' ? 1 : 0);
         if (trackDiff !== 0) return trackDiff;
         if (sb.mediaAttention !== sa.mediaAttention) return sb.mediaAttention - sa.mediaAttention;
+        if (fogOfWarScouting) return a.name.localeCompare(b.name, 'ko');
         return sb.appliedOvrGain - sa.appliedOvrGain;
       })
       .slice(0, 6);
-  }, [career.players, career.season]);
+  }, [career.players, career.season, fogOfWarScouting]);
 
   const standings = useMemo(() => computeStandings(career.gamesLedger), [career.gamesLedger]);
   const myRow = standings.find((r) => r.teamId === career.playerTeamId);

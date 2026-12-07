@@ -11,6 +11,7 @@ import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
 import { reassignNonConflictingUniformNumber } from './deepFranchise';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { pushNews } from './franchiseSystems';
+import { autoSettleUnpaidObligationsInPlace } from './salaryCapEngine';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { appendPlayerTeamHistoryInPlace, syncActingCaptainInPlace } from './leagueLifeEngine';
 import { prunePlayerFromPendingFaCompensationPicksInPlace } from './departedPlayerCleanup';
@@ -382,6 +383,11 @@ function executeSingleSecondaryPickInPlace(
       career.finances.cashBalanceBillion = Number(
         (career.finances.cashBalanceBillion + fee).toFixed(2)
       );
+      if (career.finances.cashBalanceBillion >= 0) {
+        career.finances.spendingFrozenReason = null;
+        career.finances.cumulativeDeficitBillion = 0;
+      }
+      autoSettleUnpaidObligationsInPlace(career, { dateIso: dateStr, logSummary: false });
     }
     career.finances.seasonRevenueBillion = Number(
       (career.finances.seasonRevenueBillion + fee).toFixed(2)

@@ -698,6 +698,12 @@ function spawnAiReplacementForeignPlayerInPlace(
     trainingFocus: isP ? '구위' : '타격',
     serviceYears: 0,
     clubTenureSeasons: 1,
+    acquiredSeason: nextSeasonNum,
+    acquisitionInfo: {
+      type: departed.category === '아시아쿼터' ? '아시아쿼터' : '외국인',
+      draftYear: nextSeasonNum,
+      label: `${nextSeasonNum}년 ${departed.category} 영입 (${repNat})`,
+    },
     seasonRatingDelta: 0,
     lastEvaluatedAtTeamGames: 0,
     stats: isP ? emptyPitcherStats(false) : emptyBatterStats(false),

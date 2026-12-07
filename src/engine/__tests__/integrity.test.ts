@@ -403,6 +403,7 @@ import {
   MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON,
   MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER,
   OVERSEAS_TRAINING_PROGRAMS,
+  processOverseasTrainingReturns,
   recruitDevelopmentalCandidate,
   releaseDomesticPlayerToWaiver,
   resolveClubEventChoice,
@@ -6790,10 +6791,19 @@ function runAllTests() {
     let potCareer = createNewCareer({ teamId: 'LG', gmName: '잠재력테스터', seed: 77001 });
     potCareer.finances.cashBalanceBillion = 50;
     const youngBat = Object.values(potCareer.players).find(
-      (p) => p.teamId === 'LG' && p.role === '타자' && p.category === '국내' && p.position !== 'DH'
+      (p) =>
+        p.teamId === 'LG' &&
+        p.role === '타자' &&
+        p.category === '국내' &&
+        p.position !== 'DH' &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군')
     )!;
     const youngPit = Object.values(potCareer.players).find(
-      (p) => p.teamId === 'LG' && p.role === '투수' && p.category === '국내'
+      (p) =>
+        p.teamId === 'LG' &&
+        p.role === '투수' &&
+        p.category === '국내' &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군')
     )!;
     youngBat.ability = 82;
     youngBat.potential = 96;
@@ -10636,6 +10646,9 @@ function runAllTests() {
   // 112. Ninth-Pass Audit Regression Tests
   runNinthPassAuditTests();
 
+  // 113. Tenth-Pass Audit Regression Tests
+  runTenthPassAuditTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -10875,6 +10888,259 @@ function runNinthPassAuditTests() {
       assert.equal(rec.upgradeDelta, 0, 'Fogged analytics target must mask raw upgradeDelta');
     }
   }
+}
+
+function runTenthPassAuditTests() {
+  const c113 = createNewCareer({ teamId: 'LG', gmName: '10차검증', seed: 10113 });
+  c113.phase = 'REGULAR_SEASON';
+
+  // (a) promoteBenchCoachToManagerForUser charges ONLY signingBonusBillion (no 200% double-charge of years*annual)
+  const promo113 = structuredClone(c113);
+  promo113.coaches['LG'] = (promo113.coaches['LG'] ?? []).filter((c) => c.role !== '감독');
+  promo113.finances.cashBalanceBillion = 100;
+  promo113.finances.obligations = [];
+  promo113.finances.krwUnpaidBillion = 0;
+  const promoRes = promoteBenchCoachToManagerForUser(promo113, { years: 3, annualSalaryBillion: 4.0 });
+  const expectedBonus = promoRes.promotedManager.signingBonusBillion;
+  assert.ok(expectedBonus > 0 && expectedBonus < promoRes.promotedManager.totalBillion);
+  assert.equal(
+    promoRes.nextCareer.finances.cashBalanceBillion,
+    Number((100 - expectedBonus).toFixed(2)),
+    'Promoting bench coach must only charge upfront signingBonusBillion, not total multi-year salary'
+  );
+
+  // (b) 1-for-1 trade at full 30-man 1군 capacity preserves 1군 tier on both sides
+  const tr113 = structuredClone(c113);
+  const padTeamTo30 = (teamId: 'LG' | '두산') => {
+    const first = Object.values(tr113.players).filter((p) => p.teamId === teamId && p.rosterTier === '1군');
+    const second = Object.values(tr113.players).filter((p) => p.teamId === teamId && p.rosterTier === '2군');
+    for (let i = 0; first.length + i < 30 && i < second.length; i++) {
+      second[i].rosterTier = '1군';
+      second[i].gameDayActive = false;
+    }
+  };
+  padTeamTo30('LG');
+  padTeamTo30('두산');
+  const myGive = Object.values(tr113.players).find(
+    (p) =>
+      p.teamId === 'LG' &&
+      p.rosterTier === '1군' &&
+      p.category === '국내' &&
+      !p.injury &&
+      !p.userTradeBlocked &&
+      (p.signedAsFaSeason ?? 0) < tr113.season &&
+      !p.rookieInfo &&
+      !evaluateLegendTradeAvailability(tr113, p).isLegend
+  )!;
+  const oppRecv = Object.values(tr113.players).find(
+    (p) =>
+      p.teamId === '두산' &&
+      p.rosterTier === '1군' &&
+      p.category === '국내' &&
+      !p.injury &&
+      !p.userTradeBlocked &&
+      (p.signedAsFaSeason ?? 0) < tr113.season &&
+      !p.rookieInfo &&
+      !evaluateLegendTradeAvailability(tr113, p).isLegend
+  )!;
+  myGive.ability = 76;
+  oppRecv.ability = 76;
+  const afterTr = executeTradeProposal(tr113, '두산', [myGive.id], [oppRecv.id], 0, null, true).nextCareer;
+  assert.equal(
+    afterTr.players[oppRecv.id].rosterTier,
+    '1군',
+    'Incoming 1군 player in 1-for-1 trade at 30-man cap must stay in 1군'
+  );
+  assert.equal(
+    afterTr.players[myGive.id].rosterTier,
+    '1군',
+    'Outgoing 1군 player in 1-for-1 trade at 30-man cap must stay in 1군 on destination club'
+  );
+
+  // (c) Pre-rollover renewed Year-1 foreign player increments clubTenureSeasons to 2 on advanceToNextSeason
+  const for113 = structuredClone(c113);
+  for113.phase = 'OFFSEASON';
+  for113.offseasonRolledOverSeason = undefined;
+  for113.finances.cashBalanceBillion = 100;
+  const yr1Foreign = Object.values(for113.players).find(
+    (p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군'
+  )!;
+  yr1Foreign.clubTenureSeasons = 1;
+  yr1Foreign.acquiredSeason = for113.season;
+  yr1Foreign.acquisitionInfo = { type: '외국인', draftYear: for113.season, label: `${for113.season} 외국인` };
+  yr1Foreign.contract.startSeason = for113.season;
+  yr1Foreign.contract.endSeason = for113.season;
+  const renewedFor = renewForeignPlayerContract(for113, yr1Foreign.id).nextCareer;
+  const rolledFor = advanceToNextSeason(renewedFor, { enterOffseasonFirst: true }).nextCareer;
+  assert.equal(
+    rolledFor.players[yr1Foreign.id].clubTenureSeasons,
+    2,
+    'Pre-rollover renewed Year-1 foreign player must advance to clubTenureSeasons = 2'
+  );
+
+  // (d) ensureFranchiseState preserves rolled-over offseason ownerEval (season === career.season - 1)
+  const oe113 = structuredClone(rolledFor);
+  oe113.ownerEval = {
+    season: oe113.season - 1,
+    targetRank: 3,
+    targetRankLabel: '3위 이내',
+    targetProfitNote: '흑자 유지',
+    ownerTrust: 88,
+    lastSeasonGrade: 'S',
+    lastSeasonVerdict: '장기 재계약',
+    isFired: false,
+  };
+  ensureFranchiseState(oe113);
+  assert.equal(oe113.ownerEval?.season, oe113.season - 1, 'Rolled-over offseason ownerEval must not be wiped');
+  assert.equal(oe113.ownerEval?.lastSeasonGrade, 'S', 'Finished season ownerEval grade must survive ensureFranchiseState');
+
+  // (e) 육성 player sent to overseas training returns to 육성 (never auto-promoted to 2군)
+  const ost113 = structuredClone(c113);
+  ost113.finances.cashBalanceBillion = 100;
+  const devPl = Object.values(ost113.players).find(
+    (p) => p.teamId === 'LG' && p.rosterTier === '육성' && p.category === '국내' && !p.injury
+  )!;
+  devPl.age = 21;
+  const sentOst = sendPlayerToOverseasTraining(ost113, devPl.id, OVERSEAS_TRAINING_PROGRAMS[0].id).nextCareer;
+  assert.equal(sentOst.players[devPl.id].rosterTier, '대기');
+  assert.equal(sentOst.players[devPl.id].overseasTrainingPrevTier, '육성');
+  sentOst.gamesPlayed = (sentOst.players[devPl.id].overseasTrainingReturnRound ?? 30) + 1;
+  processOverseasTrainingReturns(sentOst, new SeededRng(10113), '2027-06-01');
+  assert.equal(
+    sentOst.players[devPl.id].rosterTier,
+    '육성',
+    'Developmental player returning from overseas training must stay in 육성 tier'
+  );
+
+  // (f) buildNewDomeStadium blocks when activeNewStadiumProject is in SAFETY_INSPECTION
+  const dome113 = structuredClone(c113);
+  dome113.finances.cashBalanceBillion = 5000;
+  if (dome113.stadiumSystem?.teamOps?.['LG']) {
+    dome113.stadiumSystem.teamOps['LG'].activeNewStadiumProject = {
+      id: 'proj-test-inspect',
+      teamId: 'LG',
+      step: 'SAFETY_INSPECTION',
+      isConfirmed: true,
+      totalCostBillion: 2000,
+      estimatedAnnualMaintenanceBillion: 20,
+      estimatedAnnualRevenueBillion: 180,
+      totalBuildDays: 1095,
+      elapsedDays: 1095,
+      startDate: '2027-04-01',
+      expectedCompletionDate: '2029-03-01',
+      spec: {
+        stadiumName: '잠실 테스트 신구장',
+        maxCapacity: 30000,
+        stadiumType: '돔구장',
+        dimensions: { leftM: 100, leftCenterM: 116, centerM: 122, rightCenterM: 116, rightM: 100, fenceHeightM: 3.0 },
+        turfType: '천연잔디',
+        premiumSeatRatioPct: 16,
+        skyboxCount: 30,
+        playerFacilityGrade: 90,
+        fanAmenityGrade: 90,
+        designId: 'modern-dome',
+        namingRightsSponsor: '테스트',
+        namingRightsAnnualBillion: 10,
+      },
+      fundingPlan: {
+        ownerInvestmentBillion: 500,
+        municipalityGrantBillion: 500,
+        clubCashBillion: 1000,
+        sponsorInvestmentBillion: 0,
+        loanAmountBillion: 0,
+        loanYears: 0,
+        loanInterestRatePct: 0,
+        annualLoanPaymentBillion: 0,
+      },
+    };
+  }
+  assert.throws(
+    () => buildNewDomeStadium(dome113, '중복 돔구장'),
+    /신구장 건설 프로젝트가 진행 중/,
+    'buildNewDomeStadium must block during SAFETY_INSPECTION as well as UNDER_CONSTRUCTION'
+  );
+
+  // (g) Two-way prospect 하현승 (D2027-001) keeps LF/1B secondaryPositions & positionProficiency on import
+  const haHs = c113.players['D2027-001'] ?? Object.values(c113.players).find((p) => p.name === '하현승')!;
+  assert.ok(haHs, '하현승 (D2027-001) must exist in 2027 career');
+  assert.ok(
+    Array.isArray(haHs.secondaryPositions) && haHs.secondaryPositions.length > 0,
+    '하현승 must preserve TWP secondaryPositions (LF/1B)'
+  );
+  assert.ok(
+    haHs.positionProficiency && Object.keys(haHs.positionProficiency).length > 0,
+    '하현승 must preserve TWP positionProficiency'
+  );
+
+  // (h) evaluateOpeningDayRookieEligibility preserves both priorInnings and priorPA for two-way players
+  const twRookie = structuredClone(haHs);
+  twRookie.isTwoWay = true;
+  twRookie.role = '투수';
+  twRookie.debutYear = 2026;
+  twRookie.careerStats = { seasons: 1, G: 10, W: 1, L: 1, SV: 0, HLD: 0, outs: 36, H: 10, ER: 4, BB: 3, SO: 12 };
+  twRookie.twoWayAltCareerStats = { seasons: 1, G: 20, AB: 40, H: 12, HR: 2, RBI: 8, R: 6, BB: 5, SB: 1 };
+  const twElig = evaluateOpeningDayRookieEligibility(twRookie, 2027);
+  assert.equal(twElig.eligible, true);
+  assert.ok(twElig.priorInnings >= 12 && twElig.priorPA >= 45, 'Two-way rookie eligibility must track both IP and PA');
+
+  // (i) diagnosePlayerDissatisfaction does NOT suppress 연봉 불만 on a later 1-yr non-FA deal after an old signedAsFaSeason
+  const dis113 = structuredClone(c113);
+  const vetBat = Object.values(dis113.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군'
+  )!;
+  vetBat.serviceYears = 10;
+  vetBat.ability = 84;
+  vetBat.signedAsFaSeason = 2023;
+  vetBat.salaryNegotiationStatus = '미협상';
+  vetBat.contract = {
+    ...vetBat.contract,
+    status: '확정',
+    currency: 'KRW',
+    years: 1,
+    yearsRemaining: 1,
+    startSeason: 2027,
+    endSeason: 2027,
+    annualSalary: 0.6,
+    totalValue: 0.6,
+  };
+  const diag = diagnosePlayerDissatisfaction(dis113, vetBat);
+  assert.ok(
+    diag.causes.includes('연봉 불만'),
+    'Old signedAsFaSeason must not permanently suppress 연봉 불만 on a new 1-year underpaid contract'
+  );
+
+  // (j) evaluateTradeProposal with fogOfWarScouting masks exact OVR and 요구 score in reason
+  const oppStar = Object.values(c113.players)
+    .filter((p) => p.teamId === '두산' && p.rosterTier === '1군' && p.category === '국내')
+    .sort((a, b) => b.ability - a.ability)[0];
+  const myLow113 = Object.values(c113.players)
+    .filter((p) => p.teamId === 'LG' && p.rosterTier === '2군' && p.category === '국내')
+    .sort((a, b) => a.ability - b.ability)[0];
+  const fogTradeEval = evaluateTradeProposal(c113, '두산', [myLow113.id], [oppStar.id], 0, null, {
+    fogOfWarScouting: true,
+  });
+  assert.equal(
+    /OVR \d+|요구 \d+/.test(fogTradeEval.reason),
+    false,
+    `Fogged trade evaluation reason must not leak exact OVR or receiveScore: ${fogTradeEval.reason}`
+  );
+
+  // (k) Pre-rollover runSpringCamp stamps next season & survives advanceToNextSeason with positive form preserved
+  const camp113 = structuredClone(c113);
+  camp113.phase = 'OFFSEASON';
+  camp113.offseasonRolledOverSeason = undefined;
+  camp113.finances.cashBalanceBillion = 100;
+  const afterCamp = runSpringCamp(camp113, '국내 제주·거제', '컨디션중심', []).nextCareer;
+  assert.equal(afterCamp.springCamp?.season, camp113.season + 1, 'Pre-rollover springCamp must stamp next season');
+  const myHot = Object.values(afterCamp.players).find(
+    (p) => p.teamId === 'LG' && p.rosterTier === '1군' && p.category === '국내' && p.age <= 29
+  )!;
+  myHot.form = 3;
+  myHot.contract.endSeason = camp113.season + 2;
+  myHot.contract.yearsRemaining = 3;
+  const rolledCamp = advanceToNextSeason(afterCamp, { enterOffseasonFirst: true }).nextCareer;
+  assert.equal(rolledCamp.springCamp?.campCompleted, true, 'Pre-run springCamp for next season must survive rollover');
+  assert.equal(rolledCamp.players[myHot.id].form, 3, 'Positive spring-camp form must survive rollover');
 }
 
 runAllTests();

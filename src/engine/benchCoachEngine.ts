@@ -371,15 +371,17 @@ export function promoteBenchCoachToManagerForUser(
 
   next.coaches[teamId] = [promoted, ...nextStaff.filter((c) => c.id !== target.id)];
   const today = getCurrentCareerDate(next).isoDate;
-  next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + totalBillion).toFixed(2));
-  next.finances.obligations.push({
-    id: `ob-coach-promote-${promoted.id}-${Date.now()}`,
-    label: `수석코치 ${promoted.name} 정식 감독 승격 (${years}년 총액 ${totalBillion}억)`,
-    currency: 'KRW',
-    amount: totalBillion,
-    paidAmount: 0,
-  });
-  autoSettleUnpaidObligationsInPlace(next, { dateIso: today, logSummary: false });
+  if (bonus > 0) {
+    next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + bonus).toFixed(2));
+    next.finances.obligations.push({
+      id: `ob-coach-promote-${promoted.id}-${Date.now()}`,
+      label: `수석코치 ${promoted.name} 정식 감독 승격 계약금 (${years}년 총액 ${totalBillion}억 중 계약금 ${bonus}억)`,
+      currency: 'KRW',
+      amount: bonus,
+      paidAmount: 0,
+    });
+    autoSettleUnpaidObligationsInPlace(next, { dateIso: today, logSummary: false });
+  }
   next.transactionLogs.unshift({
     id: `tx-coach-promote-${Date.now()}`,
     date: today,

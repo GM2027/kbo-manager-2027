@@ -108,7 +108,11 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
     .sort((a, b) => {
       const sa = getPlayerSeasonBatterStats(a) ?? emptyBatterStats(false);
       const sb = getPlayerSeasonBatterStats(b) ?? emptyBatterStats(false);
-      return (sb.G ?? 0) - (sa.G ?? 0) || b.ability - a.ability;
+      return (
+        (sb.G ?? 0) - (sa.G ?? 0) ||
+        (sb.PA ?? 0) - (sa.PA ?? 0) ||
+        (fogOfWarScouting ? a.name.localeCompare(b.name, 'ko') : b.ability - a.ability)
+      );
     });
 
   const pitchers = playersList

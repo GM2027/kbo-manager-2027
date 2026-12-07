@@ -117,11 +117,17 @@ export default function App() {
       archiveExistingCareersBeforeNewGame();
       const { createNewCareer } = await import('./data/newGameTemplate');
       const created = createNewCareer({ teamId, gmName, difficulty, editorEnabled });
-      saveCareer(created);
+      const savedOk = saveCareer(created);
       setActiveCareer(created);
       setScreen('CLUB_INTRO');
       setRefreshTick((t) => t + 1);
-      setGlobalError(null);
+      if (!savedOk) {
+        setGlobalError(
+          getLastSaveError() || '새 커리어 저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.'
+        );
+      } else {
+        setGlobalError(null);
+      }
     } catch (err) {
       setGlobalError(err instanceof Error ? err.message : '새 게임 생성 중 오류가 발생했습니다.');
     } finally {

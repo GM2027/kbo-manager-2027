@@ -57,6 +57,7 @@ import {
   formatFoggedRatingRange,
   getFoggedRatingBounds,
   getScoutedRatingDisplay,
+  getScoutedSortValues,
 } from '../engine/scoutingFogEngine';
 import { AllStarGamePanel } from './AllStarGamePanel';
 import { ClubTrophyHallShowcase } from './ClubTrophyHallShowcase';
@@ -354,9 +355,10 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
             (a.teamId === myTeam ? -1 : b.teamId === myTeam ? 1 : 0) ||
             (a.militaryReturnSeason ?? 9999) - (b.militaryReturnSeason ?? 9999) ||
             (a.militaryReturnRound ?? 0) - (b.militaryReturnRound ?? 0) ||
-            b.ability - a.ability
+            getScoutedSortValues(career, b, fogOfWarScouting).ovr -
+              getScoutedSortValues(career, a, fogOfWarScouting).ovr
         ),
-    [career.players, myTeam]
+    [career, myTeam, fogOfWarScouting]
   );
 
   const ulsanWindowStatus = useMemo(() => getUlsanTransferWindowStatus(career), [career]);

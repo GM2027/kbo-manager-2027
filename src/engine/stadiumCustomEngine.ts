@@ -251,9 +251,9 @@ export function buildNewDomeStadium(
     throw new Error(`${cur.stadiumName}은(는) 이미 돔구장입니다.`);
   }
   const existingNewBuild = career.stadiumSystem?.teamOps?.[tid]?.activeNewStadiumProject;
-  if (existingNewBuild && existingNewBuild.step === 'UNDER_CONSTRUCTION') {
+  if (existingNewBuild && existingNewBuild.step !== 'OPENED') {
     throw new Error(
-      `이미 '${existingNewBuild.spec.stadiumName}' 신구장 건설 프로젝트가 진행 중입니다. 완공 후 이용해 주세요.`
+      `이미 '${existingNewBuild.spec.stadiumName}' 신구장 건설 프로젝트가 진행 중(${existingNewBuild.step === 'SAFETY_INSPECTION' ? '안전점검·개장 대기' : '공사 진행'})입니다. 개장 완료 후 이용해 주세요.`
     );
   }
   if (career.finances.cashBalanceBillion === null) {

@@ -853,9 +853,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
             getDraftPickingTeamForSlot(next.draftState, 1, idx + 1)
           );
           const playerFirstRoundPickNo = firstRoundOrder.indexOf(next.playerTeamId) + 1;
+          const scoreDraftProspect = (c: (typeof next.draftState.candidates)[number]) => {
+            const pot = settings.fogOfWarScouting ? (c.scoutedPotential ?? c.potential) : c.potential;
+            const abil = settings.fogOfWarScouting ? (c.scoutedAbility ?? c.ability) : c.ability;
+            return pot * 0.65 + abil;
+          };
           const topProspects = [...next.draftState.candidates]
             .filter((c) => !c.draftedBy)
-            .sort((a, b) => b.potential * 0.65 + b.ability - (a.potential * 0.65 + a.ability))
+            .sort((a, b) => scoreDraftProspect(b) - scoreDraftProspect(a))
             .slice(0, 3)
             .map((c) => ({
               name: c.name,

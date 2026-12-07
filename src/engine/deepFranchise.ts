@@ -1,7 +1,7 @@
 import { isMilitaryServing } from './militaryEngine';
 import { adjustAiClubFinancesInPlace, transferPlayerClubFinancesInPlace } from './clubFinancesEngine';
 import { reconcileSecondaryDraftOnTeamChangeInPlace } from './secondaryDraftEngine';
-import { buildCoachSubRatings } from '../data/coachesData';
+import { buildCoachSubRatings, REAL_FA_COACH_SEEDS, toCoach } from '../data/coachesData';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import {
   lookupRealKboPitcherProfile,
@@ -1043,8 +1043,15 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     recalculateTeamLeadership(career, tid);
   }
 
-  // #14/#15: Hydrate Spring Camp
-  if (!career.springCamp || career.springCamp.season !== career.season) {
+  // #14/#15: Hydrate Spring Camp (연도 전환 전 오프시즌에 선행 완료한 차기 시즌 스프링캠프는 보존)
+  const isPreservedNextSeasonSpringCamp =
+    career.phase === 'OFFSEASON' &&
+    career.offseasonRolledOverSeason !== career.season &&
+    career.springCamp?.season === career.season + 1;
+  if (
+    !career.springCamp ||
+    (career.springCamp.season !== career.season && !isPreservedNextSeasonSpringCamp)
+  ) {
     career.springCamp = {
       season: career.season,
       location: null,
@@ -3238,8 +3245,12 @@ export function runSpringCamp(
   const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
-  if (next.springCamp?.season === next.season && next.springCamp.campCompleted) {
-    throw new Error(`${next.season}시즌 스프링캠프는 이미 완료되었습니다.`);
+  const campSeason =
+    next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason !== next.season
+      ? next.season + 1
+      : next.season;
+  if (next.springCamp?.season === campSeason && next.springCamp.campCompleted) {
+    throw new Error(`${campSeason}시즌 스프링캠프는 이미 완료되었습니다.`);
   }
   const loc = SPRING_CAMP_LOCATIONS.find((l) => l.id === location)!;
   const cost = Number((loc.costBillion * (intensity === '고강도' ? 1.15 : intensity === '컨디션중심' ? 0.92 : 1.0)).toFixed(2));
@@ -3283,8 +3294,8 @@ export function runSpringCamp(
         const campGain = isTwoWayProspect && headroom >= 6 && rng.next() < 0.45 ? 2 : 1;
         evolvePlayerOotpSubRatingsInPlace({
           player: p,
-          season: next.season,
-          date: `${next.season}-02-20`,
+          season: campSeason,
+          date: `${campSeason}-02-20`,
           ovrDelta: campGain,
           potDelta: 0,
           reason: isTwoWayProspect ? `스프링캠프 투타겸업 집중특훈 (${loc.id})` : `스프링캠프 특훈 (${loc.id})`,
@@ -3302,8 +3313,8 @@ export function runSpringCamp(
       if ((isInvited || isTwoWayProspect) && p.ability < p.potential && rng.next() < (isTwoWayProspect ? 0.45 : 0.25)) {
         evolvePlayerOotpSubRatingsInPlace({
           player: p,
-          season: next.season,
-          date: `${next.season}-02-20`,
+          season: campSeason,
+          date: `${campSeason}-02-20`,
           ovrDelta: 1,
           potDelta: 0,
           reason: isTwoWayProspect ? `스프링캠프 투타겸업 성장 (${loc.id})` : `스프링캠프 초청 성장 (${loc.id})`,
@@ -3319,13 +3330,13 @@ export function runSpringCamp(
 
   next.rngState = rng.getState();
   next.springCamp = {
-    season: next.season,
+    season: campSeason,
     location,
     intensity,
     costBillion: cost,
     invitedProspectIds,
     campCompleted: true,
-    exhibitionGames: next.springCamp?.exhibitionGames ?? [],
+    exhibitionGames: next.springCamp?.season === campSeason ? (next.springCamp.exhibitionGames ?? []) : [],
     summaryNote: `${location} (${intensity}) 캠프 완료 · 비용 ${cost}억 원${
       standoutNames.length > 0 ? ` · 캠프 MVP/성장: ${standoutNames.slice(0, 4).join(', ')}` : ' · 전원 컨디션 빌드업 완료'
     }`,
@@ -3333,7 +3344,7 @@ export function runSpringCamp(
 
   next.transactionLogs.unshift({
     id: `tx-camp-${Date.now()}`,
-    date: `${next.season}-02-28`,
+    date: `${campSeason}-02-28`,
     type: '육성',
     teamId: next.playerTeamId,
     summary: `스프링캠프 완료: ${location} (${intensity} · ${cost}억 원)`,
@@ -3355,7 +3366,11 @@ export function playExhibitionGames(
   const myTeam = next.teams[next.playerTeamId];
   const myLineup = myTeam.lineupOrder.map((id) => next.players[id]).filter(Boolean);
   const myRotation = myTeam.rotationOrder.map((id) => next.players[id]).filter(Boolean);
-  const existing = next.springCamp?.exhibitionGames ?? [];
+  const campSeason =
+    next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason !== next.season
+      ? next.season + 1
+      : next.season;
+  const existing = next.springCamp?.season === campSeason ? (next.springCamp.exhibitionGames ?? []) : [];
 
   const added: ExhibitionGameRecord[] = [];
   for (let i = 0; i < count; i++) {
@@ -3372,10 +3387,10 @@ export function playExhibitionGames(
     if (hotBat && result === '승') hotBat.form = Math.min(4, hotBat.form + 1);
     if (sp && oppRuns <= 2) sp.form = Math.min(4, sp.form + 1);
 
-    const exhDateObj = new Date(Date.UTC(next.season, 2, 10 + existing.length + i));
+    const exhDateObj = new Date(Date.UTC(campSeason, 2, 10 + existing.length + i));
     const exhDateIso = exhDateObj.toISOString().slice(0, 10);
     added.push({
-      id: `exh-${next.season}-${existing.length + i + 1}`,
+      id: `exh-${campSeason}-${existing.length + i + 1}`,
       gameNo: existing.length + i + 1,
       opponent: opp,
       isHome: i % 2 === 0,
@@ -3389,15 +3404,17 @@ export function playExhibitionGames(
 
   next.rngState = rng.getState();
   next.springCamp = {
-    ...(next.springCamp ?? {
-      season: next.season,
-      location: '국내 제주·거제',
-      intensity: '균형',
-      costBillion: 0,
-      invitedProspectIds: [],
-      campCompleted: true,
-      exhibitionGames: [],
-    }),
+    ...(next.springCamp && next.springCamp.season === campSeason
+      ? next.springCamp
+      : {
+          season: campSeason,
+          location: '국내 제주·거제',
+          intensity: '균형',
+          costBillion: 0,
+          invitedProspectIds: [],
+          campCompleted: true,
+          exhibitionGames: [],
+        }),
     exhibitionGames: [...existing, ...added],
   };
   next.updatedAt = new Date().toISOString();
@@ -4512,12 +4529,26 @@ export function resolveDeepClubEvent(
 
   if (ev.type === '구단주긴급면담') {
     if (choiceId === 'fire_manager') {
+      // FA 코치 풀이 아직 초기화되지 않았으면 실제 FA 시드로 안전 보충
+      if (!next.faCoaches || next.faCoaches.length === 0) {
+        const hiredNames = new Set(
+          TEAM_IDS.flatMap((tid) => (next.coaches[tid] ?? []).map((c) => c.name))
+        );
+        next.faCoaches = REAL_FA_COACH_SEEDS.filter((s) => !hiredNames.has(s.name)).map((s, idx) =>
+          toCoach(s, 'FA', `ev-fa-${idx}`, false, false)
+        );
+      }
       const faMgr = (next.faCoaches ?? [])
         .filter((c) => c.role === '감독' && c.name !== '선동열')
         .sort((a, b) => b.ability - a.ability)[0];
-      const cost = 3;
-      spendClubEventCash(cost, `ob-ev-fire-mgr-${Date.now()}`, '감독 교체 위약금');
       if (faMgr) {
+        const cost = 3;
+        spendClubEventCash(
+          cost,
+          `ob-ev-fire-mgr-${Date.now()}`,
+          '감독 교체 위약금',
+          `감독 교체 위약금(${cost}억 원)이 부족합니다.`
+        );
         const prevStaff = next.coaches[next.playerTeamId] ?? [];
         const firedManagers = prevStaff.filter((c) => c.role === '감독');
         const nextFa = (next.faCoaches ?? []).filter((c) => c.id !== faMgr.id);
@@ -4533,13 +4564,31 @@ export function resolveDeepClubEvent(
           }
         }
         next.coaches[next.playerTeamId] = [
-          { ...faMgr, teamId: next.playerTeamId, confirmed: true },
+          { ...faMgr, teamId: next.playerTeamId, confirmed: true, isActingManager: false },
           ...prevStaff.filter((c) => c.role !== '감독'),
         ];
         next.faCoaches = nextFa;
+        const firedName = firedManagers[0]?.name ?? '기존 감독';
+        const evDateIso = getCurrentCareerDate(next).isoDate;
+        const myRowNow = computeStandings(next.gamesLedger).find((r) => r.teamId === next.playerTeamId);
+        next.managerFirings = next.managerFirings ?? [];
+        next.managerFirings.unshift({
+          id: `fire-ev-${Date.now()}-${next.playerTeamId}`,
+          date: evDateIso,
+          season: next.season,
+          teamId: next.playerTeamId,
+          firedManagerName: firedName,
+          newManagerName: faMgr.name,
+          reason: '구단주 긴급 면담 요구 수용에 따른 사령탑 교체',
+          rankAtFiring: myRowNow?.rank ?? 5,
+          winPctAtFiring: myRowNow?.pct ?? 0.5,
+        });
+        next.firedManagerTeamsThisSeason = Array.from(
+          new Set([...(next.firedManagerTeamsThisSeason ?? []), next.playerTeamId])
+        );
         summary = `구단주 요구를 수용해 사령탑을 교체하고 ${faMgr.name} 신임 감독을 선임했습니다 (위약금 3억).`;
       } else {
-        summary = '감독 교체 위약금(3억)이 반영되었으나 선임 가능한 FA 감독이 없어 현 체제를 유지했습니다.';
+        summary = '현재 선임 가능한 FA 감독이 없어 위약금 차감 없이 현 체제를 유지했습니다.';
       }
       if (next.ownerEval) next.ownerEval.ownerTrust = Math.min(100, next.ownerEval.ownerTrust + 10);
     } else if (choiceId === 'defend_manager') {
@@ -4633,8 +4682,20 @@ export function resolveDeepClubEvent(
       po.outcome = summary;
     }
   } else if (ev.type === '스타이적요청') {
-    const p = ev.targetPlayerId ? next.players[ev.targetPlayerId] : null;
-    if (choiceId === 'extend_star' && p) {
+    const rawStar = ev.targetPlayerId ? next.players[ev.targetPlayerId] : null;
+    const p =
+      rawStar &&
+      rawStar.teamId === next.playerTeamId &&
+      rawStar.rosterTier !== '은퇴' &&
+      rawStar.rosterTier !== '해외이적' &&
+      rawStar.rosterTier !== 'FA' &&
+      rawStar.rosterTier !== '제외후보' &&
+      !isMilitaryServing(rawStar.militaryStatus)
+        ? rawStar
+        : null;
+    if (!p) {
+      summary = '대상 선수가 이미 이적·방출·은퇴·입대 상태여서 비용 차감 없이 이벤트가 자동 종결되었습니다.';
+    } else if (choiceId === 'extend_star') {
       const bonus = ev.metaCostBillion ?? 14;
       spendClubEventCash(
         bonus,
@@ -4664,18 +4725,25 @@ export function resolveDeepClubEvent(
       p.tradeRequested = false;
       next.teams[next.playerTeamId].fanSentiment = Math.min(100, (next.teams[next.playerTeamId].fanSentiment ?? 65) + 8);
       summary = `${p.name} 선수와 4년 장기 연장 계약(계약금 ${bonus}억)을 체결해 팬덤과 선수단을 안정시켰습니다.`;
-    } else if (choiceId === 'trade_block' && p) {
+    } else if (choiceId === 'trade_block') {
       p.morale = '불만';
       p.tradeRequested = true;
       summary = `${p.name} 선수의 트레이드 검토를 수용했습니다. 계약·트레이드 화면에서 타 구단과 협상할 수 있습니다.`;
-    } else if (p) {
+    } else {
       p.morale = '보통';
       p.dissatisfaction = Math.max(15, (p.dissatisfaction ?? 40) - 12);
       syncPlayerMoraleFromDissatisfaction(p);
       summary = `${p.name} 선수와 시즌 종료 후 우선 협상을 약속하고 당장의 이적 요청을 진정시켰습니다.`;
     }
   } else if (ev.type === '핵심해외진출') {
-    const p = ev.targetPlayerId ? next.players[ev.targetPlayerId] : null;
+    const rawOverseasP = ev.targetPlayerId ? next.players[ev.targetPlayerId] : null;
+    const p =
+      rawOverseasP &&
+      rawOverseasP.teamId === next.playerTeamId &&
+      rawOverseasP.rosterTier !== '은퇴' &&
+      rawOverseasP.rosterTier !== '해외이적'
+        ? rawOverseasP
+        : null;
     if (choiceId === 'support_and_scout') {
       const cost = 6;
       spendClubEventCash(
