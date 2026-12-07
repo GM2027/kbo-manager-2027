@@ -139,7 +139,6 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
   const [centerM, setCenterM] = useState(initialStadiumPreset.dimensions.centerM);
   const [rightM, setRightM] = useState(initialStadiumPreset.dimensions.rightM);
   const [fenceHeightM, setFenceHeightM] = useState(initialStadiumPreset.dimensions.fenceHeightM);
-  const [isDome, setIsDome] = useState(initialStadiumPreset.isDome);
 
   const [difficulty, setDifficulty] = useState<GameDifficulty>('어려움');
   const [editorEnabled, setEditorEnabled] = useState(defaultEditorEnabled);
@@ -197,7 +196,6 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
     setCenterM(preset.dimensions.centerM);
     setRightM(preset.dimensions.rightM);
     setFenceHeightM(preset.dimensions.fenceHeightM);
-    setIsDome(preset.isDome);
   };
 
   const draftProfile: ExpansionClubProfile = useMemo(
@@ -223,7 +221,7 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
       stadiumImagePath: selectedStadiumPreset.imagePath,
       stadiumName,
       stadiumCapacity,
-      stadiumDimensions: { leftM, centerM, rightM, fenceHeightM, isDome },
+      stadiumDimensions: { leftM, centerM, rightM, fenceHeightM, isDome: selectedStadiumPreset.isDome },
       clubGoal,
       gmName: gmName.trim() || '창단 단장',
     }),
@@ -249,7 +247,6 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
       centerM,
       rightM,
       fenceHeightM,
-      isDome,
       clubGoal,
       gmName,
     ]
@@ -1267,8 +1264,8 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
               });
               const pf = computeParkFactorsFromSpec(
                 previewDims,
-                isDome ? '돔구장' : '개방형',
-                isDome ? '인조잔디' : '천연잔디'
+                selectedStadiumPreset.stadiumType,
+                '천연잔디'
               );
               const pfLabel =
                 pf.runs >= 104 ? '타자친화 구장' : pf.runs <= 96 ? '투수친화 구장' : '투·타 균형 구장';
@@ -1542,7 +1539,7 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
                 <StadiumImage
                   imagePath={selectedStadiumPreset.imagePath}
                   stadiumName={stadiumName}
-                  stadiumType={isDome ? '돔구장' : selectedStadiumPreset.stadiumType}
+                  stadiumType={selectedStadiumPreset.stadiumType}
                   aspectClassName="h-28"
                 />
                 <div className="text-xs font-bold truncate">홈구장 · {stadiumName}</div>
@@ -1592,8 +1589,28 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
           {stepIdx < 6 ? (
             <button
               type="button"
-              onClick={() => setStepIdx((i) => Math.min(6, i + 1))}
-              className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black inline-flex items-center gap-1.5 shadow"
+              onClick={() => {
+                if (stepIdx === 4) {
+                  const stErrs = validateStadiumSpecRules({
+                    capacity: stadiumCapacity,
+                    capacityRange: KBO_STADIUM_SPEC_LIMITS.expansionCapacity,
+                    leftM,
+                    centerM,
+                    rightM,
+                    fenceHeightM,
+                  });
+                  if (stErrs.length > 0) {
+                    setNotice({
+                      tone: 'err',
+                      text: `홈구장 규격을 먼저 보정해 주세요: ${stErrs[0]}`,
+                    });
+                    return;
+                  }
+                }
+                setNotice(null);
+                setStepIdx((i) => Math.min(6, i + 1));
+              }}
+              className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black inline-flex items-center gap-1.5 shadow cursor-pointer"
             >
               <span>다음 단계</span>
               <ArrowRight className="w-3.5 h-3.5" />

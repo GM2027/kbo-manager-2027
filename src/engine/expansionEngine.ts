@@ -873,6 +873,8 @@ export function createExpansionCareer(
     expStadium.designId = `design-${preset.id}`;
     expStadium.imagePath = chosenImagePath;
     expStadium.facilityGrade = Math.max(expStadium.facilityGrade, preset.facilityGrade);
+    expStadium.aging =
+      preset.id === 'expansion-base-2' ? 32 : preset.id === 'expansion-base-3' ? 18 : 12;
     expStadium.dimensions = {
       ...expStadium.dimensions,
       leftM: safeDims.leftM,

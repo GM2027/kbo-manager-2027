@@ -1,4 +1,5 @@
 import { ALL_TEAM_IDS, getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
+import { syncExpansionClubIdentity } from '../utils/expansionClubSync';
 import { REAL_KBO_HISTORICAL_LEGENDS } from '../data/playerMetadata';
 import {
   buildInitialKboStadiums,
@@ -1692,6 +1693,7 @@ export function requestNewStadiumOwnerApproval(
       ? ops.seasonAttendanceTotal / Math.max(1, ops.seasonHomeGames * curSt.maxCapacity)
       : 0.72;
   const agingScore = curSt.aging * 0.42; // 노후 구장일수록 승인 유리
+  const expansionFirstNewBonus = tid === '신생' && curSt.stadiumId === 'STADIUM_EXPANSION_HOME' ? 8 : 0; // 창단 기본 구장 → 첫 전용 신구장 업그레이드 가산
   const popScore = pop * 0.34;
   const demandScore = Math.min(28, avgOcc * 30);
   const financeScore =
@@ -1704,7 +1706,9 @@ export function requestNewStadiumOwnerApproval(
           : 8;
   const costPenalty = draft.totalCostBillion > 300 ? -8 : draft.totalCostBillion > 240 ? -4 : 0;
 
-  const score = Math.round(clamp(agingScore + popScore + demandScore + financeScore + costPenalty, 20, 100));
+  const score = Math.round(
+    clamp(agingScore + expansionFirstNewBonus + popScore + demandScore + financeScore + costPenalty, 20, 100)
+  );
   const approved = score >= 58;
   const dateIso = getCareerCurrentIsoDate(next);
   const reason = approved
@@ -2085,6 +2089,7 @@ function completeNewStadiumOpeningInPlace(
     parkFactor: Number((newStadium.parkFactors.runs / 100).toFixed(2)),
     lastRemodeledSeason: career.season,
   };
+  syncExpansionProfileStadiumInPlace(career, teamId, newStadium);
 
   // 구단 인기·팬심 상승
   if (career.teams[teamId]) {
@@ -2122,6 +2127,30 @@ function completeNewStadiumOpeningInPlace(
     teamId,
     isHighlight: true,
   });
+}
+
+/**
+ * 신생 제11구단이 신구장 건설·돔구장 신축·증축·담장 개조를 완료했을 때
+ * career.expansion.profile 및 전역 KBO_TEAMS['신생'] 메타를 최신 구장 정보로 동기화합니다.
+ */
+export function syncExpansionProfileStadiumInPlace(
+  career: CareerSave,
+  teamId: TeamId,
+  stadium: StadiumEntity
+): void {
+  if (teamId !== '신생' || !career.expansion?.profile) return;
+  const profile = career.expansion.profile;
+  profile.stadiumName = stadium.name;
+  profile.stadiumImagePath = stadium.imagePath;
+  profile.stadiumCapacity = stadium.maxCapacity;
+  profile.stadiumDimensions = {
+    leftM: stadium.dimensions.leftM,
+    centerM: stadium.dimensions.centerM,
+    rightM: stadium.dimensions.rightM,
+    fenceHeightM: stadium.dimensions.fenceHeightM,
+    isDome: stadium.stadiumType === '돔구장' || stadium.stadiumType === '개폐식돔',
+  };
+  syncExpansionClubIdentity(profile);
 }
 
 /**
@@ -2240,6 +2269,7 @@ export function advanceStadiumSystemOnDateInPlace(
                   parkFactor: Number((targetSt.parkFactors.runs / 100).toFixed(2)),
                   lastRemodeledSeason: career.season,
                 };
+                syncExpansionProfileStadiumInPlace(career, stTid, targetSt);
               }
             }
 

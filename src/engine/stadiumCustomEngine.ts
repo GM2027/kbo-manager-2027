@@ -20,6 +20,7 @@ import {
   ensureStadiumSystemInPlace,
   getStadiumEffectiveCapacity,
   recomputeStadiumCompositeScoresInPlace,
+  syncExpansionProfileStadiumInPlace,
 } from './stadiumManagementEngine';
 
 export interface StadiumFencePreset {
@@ -189,6 +190,7 @@ export function remodelHomeStadiumFence(
     st.parkFactors = computeParkFactorsFromSpec(st.dimensions, st.stadiumType, st.turfType);
     actualParkFactor = Number((st.parkFactors.runs / 100).toFixed(2));
     next.customStadiums[tid].parkFactor = actualParkFactor;
+    syncExpansionProfileStadiumInPlace(next, tid, st);
     for (const coTid of st.homeTeams) {
       if (coTid !== tid && next.customStadiums[coTid]) {
         next.customStadiums[coTid] = {
@@ -440,6 +442,7 @@ export function buildNewDomeStadium(
     ops.pendingOpeningGameStadiumId = newStadiumId;
     ops.lastNewStadiumSeason = next.season;
     ops.activeNewStadiumProject = null;
+    syncExpansionProfileStadiumInPlace(next, tid, newDome);
     const prevStadiumId = oldSt?.stadiumId;
     ops.activeWorks = (ops.activeWorks ?? []).filter(
       (w) => w.stadiumId === newStadiumId || w.status !== '진행중'

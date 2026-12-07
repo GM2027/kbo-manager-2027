@@ -245,14 +245,13 @@ function getClubLiveStadiumPath(career: CareerSave, teamId: TeamId): string {
 }
 
 function getClubLiveStadiumName(career: CareerSave, teamId: TeamId): string {
+  const curId = career.stadiumSystem?.teamOps?.[teamId]?.currentStadiumId;
+  const liveName = curId ? career.stadiumSystem?.stadiums?.[curId]?.name : undefined;
+  if (liveName) return liveName;
   if (teamId === '신생' && career.expansion?.profile?.stadiumName) {
     return career.expansion.profile.stadiumName;
   }
-  const curId = career.stadiumSystem?.teamOps?.[teamId]?.currentStadiumId;
-  return (
-    (curId ? career.stadiumSystem?.stadiums?.[curId]?.name : undefined) ??
-    KBO_TEAMS[teamId].stadium
-  );
+  return KBO_TEAMS[teamId].stadium;
 }
 
 function getClubDisplayColor(career: CareerSave, teamId?: TeamId): { primary: string; secondary?: string } {

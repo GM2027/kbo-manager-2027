@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createNewCareer } from '../../data/newGameTemplate';
-import { TEAM_IDS } from '../../data/kboTeams';
+import { TEAM_IDS, KBO_TEAMS } from '../../data/kboTeams';
 import {
+  EXPANSION_BASE_STADIUM_PRESETS,
   getTeamStadiumDesigns,
   INITIAL_TEAM_STADIUM_ID,
   KBO_STADIUM_SPEC_LIMITS,
@@ -14,7 +15,12 @@ import {
   TEAM_STADIUM_ASSET_CODE,
   validateStadiumSpecRules,
 } from '../../data/stadiumCatalog';
-import { validateExpansionClubProfile } from '../expansionEngine';
+import {
+  createExpansionCareer,
+  evaluateExpansionApproval,
+  validateExpansionClubProfile,
+} from '../expansionEngine';
+import { syncExpansionClubIdentity } from '../../utils/expansionClubSync';
 import { computeSalaryCapSummary, migrateAndValidateCareerSave } from '../salaryCapEngine';
 import { SeededRng } from '../rng';
 import { simulateNextRegularSeries } from '../simulator';
@@ -735,7 +741,75 @@ function runStadiumSystemTests(): void {
   assert.equal(badExpCheck.valid, false, '범위 초과 스타디움 규격은 창단 프로필 검증에서 차단되어야 합니다.');
   assert.ok(badExpCheck.errors.length >= 4);
 
-  console.log(`✅ [12/12] 구 UI 동기화 · 오프시즌 날짜 정합성 · 승인 무효화 · 공동구장 충돌 · 명명권 만료 · 견적/클램핑/만족도/규격제한 회귀 검증 완료 (${Date.now() - startedAt}ms)`);
+  // (n) 신생 제11구단 기본 구장 → 신구장(그랜드 스카이 돔) 업그레이드 완공 시 expansion.profile 및 KBO_TEAMS['신생'] 동기화 검증
+  const base2 = EXPANSION_BASE_STADIUM_PRESETS.find((s) => s.id === 'expansion-base-2')!;
+  const expProfUpgrade = {
+    franchiseId: 'TEST-EXP-UPGRADE',
+    teamId: '신생' as const,
+    foundedYear: 2027,
+    name: '춘천 스카이호크스',
+    englishName: 'CHUNCHEON SKYHAWKS',
+    shortName: '춘천',
+    regionId: '춘천' as const,
+    cityLabel: '강원 춘천시',
+    parentCompanyName: '테스트홀딩스',
+    parentCompanyTier: '대기업' as const,
+    primaryColor: '#0EA5E9',
+    secondaryColor: '#0F172A',
+    accentColor: '#F59E0B',
+    assets: {},
+    stadiumPresetId: base2.id,
+    stadiumImagePath: base2.imagePath,
+    stadiumName: '춘천 시민 야구장',
+    stadiumCapacity: base2.recommendedCapacity,
+    stadiumDimensions: { ...base2.dimensions, isDome: false },
+    clubGoal: '유망주 중심 리빌딩' as const,
+    gmName: '단장',
+  };
+  const expApprUpg = evaluateExpansionApproval(expProfUpgrade, {
+    corporateCapitalBillion: 120,
+    hasOperatingPlan: true,
+    hasTrainingFacility: true,
+    foundingFundCommittedBillion: 500,
+  });
+  assert.equal(expApprUpg.approved, true);
+  let expUpg = createExpansionCareer(expProfUpgrade, expApprUpg, { seed: 20270999 });
+  expUpg.phase = 'REGULAR_SEASON';
+  expUpg.finances.cashBalanceBillion = 120;
+  assert.equal(getTeamStadium(expUpg, '신생').aging, 32, '클래식 시민 야구장 초기 노후도는 32점이어야 합니다.');
+  const expDesigns = getTeamStadiumDesigns('신생');
+  assert.equal(expDesigns.length, 3, '신생 구단 업그레이드용 신구장 디자인 3종이 존재해야 합니다.');
+  const domeDesign = expDesigns.find((d) => d.designId === 'design-expansion-new-3')!;
+  expUpg = saveNewStadiumDraft(
+    expUpg,
+    {
+      designId: domeDesign.designId,
+      stadiumName: '춘천 그랜드 스카이 돔',
+      stadiumType: domeDesign.stadiumType,
+      maxCapacity: 30000,
+    },
+    'OWNER_APPROVAL'
+  ).nextCareer;
+  const ownerResExp = requestNewStadiumOwnerApproval(expUpg);
+  assert.equal(ownerResExp.approved, true, `신생 구단 첫 전용 신구장 업그레이드는 구단주 승인을 통과해야 합니다 (score=${ownerResExp.score}).`);
+  expUpg = ownerResExp.nextCareer;
+  expUpg = requestNewStadiumMunicipalReview(expUpg).nextCareer;
+  expUpg = updateNewStadiumFundingPlan(expUpg, 25, 15).nextCareer;
+  expUpg = confirmAndStartNewStadiumConstruction(expUpg).nextCareer;
+  const projExp = expUpg.stadiumSystem!.teamOps['신생'].activeNewStadiumProject!;
+  const openDate = addDaysIso(projExp.startDate!, projExp.totalBuildDays + 5);
+  advanceStadiumSystemOnDateInPlace(expUpg, openDate, new SeededRng(991));
+  assert.equal(expUpg.expansion!.profile.stadiumName, '춘천 그랜드 스카이 돔');
+  assert.equal(expUpg.expansion!.profile.stadiumImagePath, '/stadiums/expansion/new-3.webp');
+  assert.equal(expUpg.expansion!.profile.stadiumCapacity, 30000);
+  assert.equal(expUpg.expansion!.profile.stadiumDimensions.isDome, true);
+  // 세이브 재로드 시뮬레이션: syncExpansionClubIdentity 재호출 후에도 신구장 정보 유지 확인
+  syncExpansionClubIdentity(expUpg.expansion!.profile);
+  assert.equal(KBO_TEAMS['신생'].stadium, '춘천 그랜드 스카이 돔');
+  assert.equal(KBO_TEAMS['신생'].capacity, 30000);
+  syncExpansionClubIdentity(null);
+
+  console.log(`✅ [12/12] 구 UI 동기화 · 오프시즌 날짜 정합성 · 승인 무효화 · 공동구장 충돌 · 명명권 만료 · 견적/클램핑/만족도/규격제한/신생구단 업그레이드 회귀 검증 완료 (${Date.now() - startedAt}ms)`);
 }
 
 runStadiumSystemTests();
