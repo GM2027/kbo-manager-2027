@@ -280,6 +280,7 @@ export function getPlayerFaCountdownInfo(
   const yearsRem = Math.max(0, player.contract.yearsRemaining ?? (player.contract.status === '만료' ? 0 : 1));
   const explicitEndSeason = Math.max(
     player.contract.endSeason ?? 0,
+    player.contract.pendingExtension?.endSeason ?? 0,
     typeof player.contract.startSeason === 'number' && player.contract.startSeason > 0
       ? player.contract.startSeason + contractYears - 1
       : 0,

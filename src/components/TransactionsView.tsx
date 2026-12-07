@@ -723,6 +723,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     const yrs = Math.max(1, p.contract.years ?? 1);
     return Math.max(
       p.contract.endSeason ?? 0,
+      p.contract.pendingExtension?.endSeason ?? 0,
       typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
         ? p.contract.startSeason + yrs - 1
         : 0,
@@ -2336,10 +2337,10 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="text-sm font-extrabold text-amber-800 dark:text-amber-300">
-                        비FA 다년계약 · 프랜차이즈 장기 연장 (전체 국내 선수 2~6년 · 만 35세+ 베테랑 1~2년)
+                        비FA 다년계약 · 프랜차이즈 장기 연장 (계약금 없음 · 연봉 + 옵션 · 전체 국내 선수 2~6년 · 만 35세+ 베테랑 1~2년)
                       </div>
                       <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-                        프랜차이즈 스타뿐 아니라 구단 소속 1군·2군 전체 국내 선수에게 비FA 다년계약을 제안할 수 있습니다. 프랜차이즈 스타는 원클럽 충성 할인 및 팬 지지율·구단 평판 보너스가 적용되며, 이미 잔여 2년 이상 다년계약이 유지 중인 선수는 자동 제외됩니다.
+                        KBO 규정에 따라 비FA 다년계약은 계약금 없이 보장 연봉 + 옵션(인센티브, 시즌 조건 달성 시 지급)으로 구성됩니다. 시즌 중이거나 당해 연봉 계약이 완료된 선수는 당해 연봉·경쟁균형세를 유지한 채 차기 시즌(FA 예정 해)부터 발효되며, 이미 잔여 2년 이상 다년계약·연장계약이 확정된 선수는 자동 제외됩니다.
                       </p>
                     </div>
                     <span className="font-mono-stats text-[11px] text-amber-800 dark:text-amber-200 font-bold px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30">
@@ -2414,12 +2415,14 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         (_, i) => yearRange.minYears + i
                       );
                       const defaultAnnual = quote.suggestedAnnualBillion;
-                      const defaultBonus = quote.suggestedBonusBillion;
+                      const defaultOption = quote.suggestedOptionBillion;
                       const annualVal = Number(franAnnualMap[p.id] ?? defaultAnnual);
-                      const bonusVal = Number(franBonusMap[p.id] ?? defaultBonus);
+                      const optionVal = Number(franBonusMap[p.id] ?? defaultOption);
                       const safeAnnual = Number.isFinite(annualVal) && annualVal > 0 ? annualVal : defaultAnnual;
-                      const safeBonus = Number.isFinite(bonusVal) && bonusVal >= 0 ? bonusVal : defaultBonus;
-                      const estTotal = Number((safeAnnual * years + safeBonus).toFixed(1));
+                      const safeOption = Number.isFinite(optionVal) && optionVal >= 0 ? optionVal : defaultOption;
+                      const annualOptionCap = safeOption > 0 ? Number((safeOption / years).toFixed(2)) : 0;
+                      const estTotal = Number((safeAnnual * years + safeOption).toFixed(1));
+                      const contractTiming = quote.timing;
                       const contractKindLabel = isFranchise
                         ? yearRange.isVeteranShortTerm
                           ? '베테랑 재계약'
@@ -2463,6 +2466,21 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                   베테랑 1~2년
                                 </span>
                               )}
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 border ${
+                                  contractTiming.isDeferredExtension
+                                    ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
+                                    : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                }`}
+                                title={
+                                  contractTiming.isDeferredExtension
+                                    ? `당해 ${career.season}시즌 기존 연봉 유지 · ${contractTiming.startSeason}시즌부터 연장 발효`
+                                    : `${contractTiming.startSeason}시즌부터 즉시 발효`
+                                }
+                              >
+                                {contractTiming.startSeason}~{contractTiming.endSeason}
+                                {contractTiming.isDeferredExtension ? ' 발효' : ' 즉시'}
+                              </span>
                             </div>
                             <div className="pl-7 text-[11px] text-slate-500 font-mono-stats">
                               현재 계약:{' '}
@@ -2471,6 +2489,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 totalBillion: p.contract.totalValue,
                                 annualSalaryBillion: p.contract.annualSalary,
                                 signingBonusBillion: p.contract.signingBonus,
+                                incentiveTotalBillion: p.contract.incentiveTotalBillion,
                                 startSeason: p.contract.startSeason,
                               })}{' '}
                               · 희망 총액 약 {quote.minAcceptedTotalBillion.toFixed(1)}억+
@@ -2491,7 +2510,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 }));
                                 setFranBonusMap((prev) => ({
                                   ...prev,
-                                  [p.id]: String(nextQ.suggestedBonusBillion),
+                                  [p.id]: String(nextQ.suggestedOptionBillion),
                                 }));
                               }}
                               className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
@@ -2514,19 +2533,32 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               }
                               className="w-16 px-1.5 py-1 text-right font-mono-stats rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                             />
-                            <span className="text-slate-500">계약금</span>
+                            <span
+                              className="text-slate-500"
+                              title="KBO 비FA 다년계약은 계약금이 없으며, 옵션(인센티브)은 시즌 조건 달성 시 연간 분할 지급됩니다."
+                            >
+                              옵션
+                            </span>
                             <input
                               type="number"
                               step="0.5"
                               min="0"
                               max="100"
-                              value={franBonusMap[p.id] ?? String(defaultBonus)}
+                              title={`계약 기간 전체 옵션 총액 (연 최대 ${annualOptionCap}억 · 계약금 0억)`}
+                              value={franBonusMap[p.id] ?? String(defaultOption)}
                               onChange={(e) =>
                                 setFranBonusMap((prev) => ({ ...prev, [p.id]: e.target.value }))
                               }
                               className="w-16 px-1.5 py-1 text-right font-mono-stats rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                             />
-                            <span className="font-mono-stats font-bold text-slate-700 dark:text-slate-200">
+                            <span
+                              className="font-mono-stats font-bold text-slate-700 dark:text-slate-200"
+                              title={
+                                safeOption > 0
+                                  ? `보장 연봉 ${(safeAnnual * years).toFixed(1)}억 + 옵션 ${safeOption.toFixed(1)}억(연 최대 ${annualOptionCap}억)`
+                                  : `보장 연봉 ${(safeAnnual * years).toFixed(1)}억 (옵션 없음)`
+                              }
+                            >
                               총 {estTotal}억
                             </span>
                             <button
@@ -2534,8 +2566,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               onClick={() => {
                                 const preview = previewContractSalaryCapImpact(career, {
                                   title: isFranchise
-                                    ? `${p.name}(${star.tier}) 프랜차이즈 ${contractKindLabel} (${years}년 총 ${estTotal}억)`
-                                    : `${p.name} 비FA 다년계약 (${years}년 총 ${estTotal}억)`,
+                                    ? `${p.name}(${star.tier}) 프랜차이즈 ${contractKindLabel} (${contractTiming.startSeason}~${contractTiming.endSeason} · ${years}년 총 ${estTotal}억 · 옵션 ${safeOption}억)`
+                                    : `${p.name} 비FA 다년계약 (${contractTiming.startSeason}~${contractTiming.endSeason} · ${years}년 총 ${estTotal}억 · 옵션 ${safeOption}억)`,
                                   items: [
                                     {
                                       existingPlayerId: p.id,
@@ -2543,8 +2575,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                       category: '국내',
                                       years,
                                       annualSalaryBillion: safeAnnual,
-                                      signingBonusBillion: safeBonus,
-                                      cashRequiredNowBillion: safeBonus,
+                                      signingBonusBillion: 0,
+                                      incentiveTotalBillion: safeOption,
+                                      cashRequiredNowBillion: 0,
+                                      startsNextSeason: contractTiming.isDeferredExtension,
+                                      effectiveStartSeason: contractTiming.startSeason,
                                     },
                                   ],
                                 });
@@ -2552,7 +2587,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                   preview,
                                   confirmLabel: isFranchise
                                     ? `단장 승인 · 프랜차이즈 ${contractKindLabel} 체결`
-                                    : `단장 승인 · 비FA 다년계약 (${years}년) 체결`,
+                                    : `단장 승인 · 비FA 다년계약 (${contractTiming.startSeason}~${contractTiming.endSeason}) 체결`,
                                   execute: () => {
                                     try {
                                       setNotice(null);
@@ -2561,7 +2596,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                         p.id,
                                         years,
                                         safeAnnual,
-                                        safeBonus
+                                        safeOption
                                       );
                                       onUpdateCareer(res.nextCareer, res.backupSnapshot);
                                       setFranYearsMap((prev) => {
@@ -2710,9 +2745,10 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       quote.signingBonusBillion > cashBalance;
                     const contractYrs = Math.max(1, p.contract.years ?? 1);
                     const effEndSeason = getEffEndSeason(p);
+                    const hasPendingExt = Boolean(p.contract.pendingExtension);
                     const isLockedMultiYear =
-                      p.contract.status === '확정' &&
-                      (contractYrs >= 2 || typeof p.signedAsFaSeason === 'number') &&
+                      (p.contract.status === '확정' || hasPendingExt) &&
+                      (contractYrs >= 2 || typeof p.signedAsFaSeason === 'number' || hasPendingExt) &&
                       effEndSeason >= targetSeasonForDomestic;
                     const isAlreadyConfirmedForTarget =
                       !isLockedMultiYear &&
@@ -2766,6 +2802,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 Math.max(0, p.contract.years - 1)}
                             시즌
                           </div>
+                          {p.contract.pendingExtension && (
+                            <div className="text-[10px] font-mono-stats text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5">
+                              연장 확정: {p.contract.pendingExtension.startSeason}~
+                              {p.contract.pendingExtension.endSeason} ({p.contract.pendingExtension.years}년{' '}
+                              {p.contract.pendingExtension.totalValue}억)
+                            </div>
+                          )}
                         </td>
                         <td className="py-2 px-2">
                           <div className="font-mono-stats font-bold text-slate-900 dark:text-white">

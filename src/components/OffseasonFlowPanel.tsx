@@ -195,6 +195,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
       const yrs = Math.max(1, pl.contract.years ?? 1);
       return Math.max(
         pl.contract.endSeason ?? 0,
+        pl.contract.pendingExtension?.endSeason ?? 0,
         typeof pl.contract.startSeason === 'number' && pl.contract.startSeason > 0
           ? pl.contract.startSeason + yrs - 1
           : 0,
@@ -205,6 +206,9 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     };
 
     const isGuaranteedMultiYear = (pl: Player) => {
+      if (pl.contract.pendingExtension && pl.contract.pendingExtension.endSeason >= targetSeason) {
+        return true;
+      }
       if (pl.contract.status !== '확정') return false;
       const yrs = Math.max(1, pl.contract.years ?? 1);
       const effEnd = getEffectiveEnd(pl);

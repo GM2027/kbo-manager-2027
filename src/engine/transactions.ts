@@ -1063,6 +1063,7 @@ function resolveDomesticEffectiveEndSeason(p: Player): number {
   const contractYrs = Math.max(1, p.contract.years ?? 1);
   return Math.max(
     p.contract.endSeason ?? 0,
+    p.contract.pendingExtension?.endSeason ?? 0,
     typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
       ? p.contract.startSeason + contractYrs - 1
       : 0,
@@ -7215,6 +7216,49 @@ export function advanceToNextSeason(
       continue;
     }
 
+    const pendingExt = p.contract.pendingExtension;
+    if (pendingExt && pendingExt.startSeason <= nextSeasonNum) {
+      // 시즌 중·계약 확정 상태에서 예약 체결한 차기 시즌 비FA 다년계약을 정식 발효
+      if (p.contract.currency === 'KRW' && (p.contract.annualSalary ?? 0) > 0) {
+        p.previousAnnualSalary = p.contract.annualSalary;
+      }
+      const extEndSeason = Math.max(
+        pendingExt.endSeason,
+        pendingExt.startSeason + Math.max(1, pendingExt.years) - 1
+      );
+      p.contract = {
+        ...p.contract,
+        status: '확정',
+        currency: 'KRW',
+        years: pendingExt.years,
+        yearsRemaining: Math.max(1, extEndSeason - nextSeasonNum + 1),
+        annualSalary: pendingExt.annualSalary,
+        signingBonus: pendingExt.signingBonus ?? 0,
+        totalValue: pendingExt.totalValue,
+        startSeason: pendingExt.startSeason,
+        endSeason: extEndSeason,
+        isFAEligible: false,
+        faGrade: null,
+        optionType: '없음',
+        optionYearSalary: undefined,
+        incentiveTarget: pendingExt.incentiveTarget,
+        incentiveTotalBillion: pendingExt.incentiveTotalBillion,
+        incentiveBonusBillion: pendingExt.incentiveBonusBillion,
+        incentivePaid: false,
+        optionBonusPaidBillion: 0,
+        note: pendingExt.note,
+        pendingExtension: undefined,
+      };
+      p.salaryNegotiationStatus = '협상완료';
+      p.demandedSalaryBillion = undefined;
+      p.lastDemotedRound = undefined;
+      p.pendingMeetingFollowUp = undefined;
+      const faQualExt = computeFaQualification(next, p);
+      p.contract.isFAEligible = faQualExt.isFaEligible;
+      p.contract.faGrade = faQualExt.grade;
+      continue;
+    }
+
     const contractYears = Math.max(1, p.contract.years ?? 1);
     const effectiveEndSeason = Math.max(
       p.contract.endSeason ?? 0,
@@ -8430,6 +8474,7 @@ export function releaseExpiredFaPlayersToMarket(
     const contractYears = Math.max(1, p.contract.years ?? 1);
     const effectiveEndSeason = Math.max(
       p.contract.endSeason ?? 0,
+      p.contract.pendingExtension?.endSeason ?? 0,
       typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
         ? p.contract.startSeason + contractYears - 1
         : 0,
@@ -8437,8 +8482,11 @@ export function releaseExpiredFaPlayersToMarket(
         ? p.signedAsFaSeason + contractYears - 1
         : 0
     );
-    if (p.contract.status === '확정' && effectiveEndSeason >= activeContractMinEndSeason) {
-      if ((p.contract.endSeason ?? 0) < effectiveEndSeason) {
+    if (
+      (p.contract.status === '확정' || Boolean(p.contract.pendingExtension)) &&
+      effectiveEndSeason >= activeContractMinEndSeason
+    ) {
+      if (!p.contract.pendingExtension && (p.contract.endSeason ?? 0) < effectiveEndSeason) {
         p.contract.endSeason = effectiveEndSeason;
       }
       continue;

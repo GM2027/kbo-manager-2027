@@ -191,6 +191,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           totalBillion: player.contract.totalValue,
           annualSalaryBillion: player.contract.annualSalary,
           signingBonusBillion: player.contract.signingBonus,
+          incentiveTotalBillion: player.contract.incentiveTotalBillion,
           startSeason: player.contract.startSeason ?? career.season,
         });
 
@@ -1416,9 +1417,27 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 옵션: {player.contract.optionType} (+1년 {player.contract.optionYearSalary ?? 0}억)
               </div>
             )}
+            {player.contract.pendingExtension && (
+              <div className="text-[11px] font-mono-stats text-indigo-700 dark:text-indigo-300 font-semibold bg-indigo-500/10 border border-indigo-500/30 rounded px-2 py-1">
+                차기 연장 확정:{' '}
+                {formatKrwContractSummary({
+                  years: player.contract.pendingExtension.years,
+                  totalBillion: player.contract.pendingExtension.totalValue,
+                  annualSalaryBillion: player.contract.pendingExtension.annualSalary,
+                  signingBonusBillion: player.contract.pendingExtension.signingBonus,
+                  incentiveTotalBillion: player.contract.pendingExtension.incentiveTotalBillion,
+                  startSeason: player.contract.pendingExtension.startSeason,
+                })}
+                {' · '}당해 {career.season}시즌 연봉 유지 후 {player.contract.pendingExtension.startSeason}시즌 발효
+              </div>
+            )}
             {player.contract.incentiveTarget && (
               <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                인센티브: {player.contract.incentiveTarget} (+{player.contract.incentiveBonusBillion ?? 0}억)
+                옵션(인센티브): {player.contract.incentiveTarget} (연 +{player.contract.incentiveBonusBillion ?? 0}억
+                {player.contract.incentiveTotalBillion
+                  ? ` · 총 ${player.contract.incentiveTotalBillion}억`
+                  : ''}
+                )
               </div>
             )}
             {player.injury && (

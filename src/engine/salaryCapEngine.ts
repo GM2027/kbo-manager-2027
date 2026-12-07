@@ -274,8 +274,11 @@ export function computeOfficialContractCountedBillion(player: Player): {
       : Number((c.signingBonus || 0).toFixed(4));
   const optionPaidBillion = Number(
     (
-      c.optionBonusPaidBillion ??
-      (c.incentivePaid ? c.incentiveBonusBillion ?? 0 : 0)
+      (c.optionBonusPaidBillion && c.optionBonusPaidBillion > 0
+        ? c.optionBonusPaidBillion
+        : c.incentivePaid
+        ? c.incentiveBonusBillion ?? 0
+        : 0)
     ).toFixed(4)
   );
 
@@ -289,9 +292,17 @@ export function computeOfficialContractCountedBillion(player: Player): {
 
   const formulaLabel =
     years > 1
-      ? `(${(rawAnnualBillion * years).toFixed(2)}억 + 계약금 ${signingBonusBillion.toFixed(2)}억) ÷ ${years}년${
-          optionPaidBillion > 0 ? ` + 옵션 ${optionPaidBillion.toFixed(2)}억` : ''
-        }`
+      ? signingBonusBillion > 0
+        ? `(${(rawAnnualBillion * years).toFixed(2)}억 + 계약금 ${signingBonusBillion.toFixed(2)}억) ÷ ${years}년${
+            optionPaidBillion > 0 ? ` + 옵션 ${optionPaidBillion.toFixed(2)}억` : ''
+          }`
+        : `연봉 ${rawAnnualBillion.toFixed(2)}억 (계약금 없음${
+            optionPaidBillion > 0
+              ? ` · 지급 옵션 +${optionPaidBillion.toFixed(2)}억`
+              : c.incentiveBonusBillion
+              ? ` · 옵션 연 최대 ${c.incentiveBonusBillion.toFixed(2)}억 달성 시 합산`
+              : ''
+          })`
       : `단년 ${rawAnnualBillion.toFixed(2)}억${signingBonusBillion > 0 ? ` + 계약금 ${signingBonusBillion.toFixed(2)}억` : ''}${
           optionPaidBillion > 0 ? ` + 옵션 ${optionPaidBillion.toFixed(2)}억` : ''
         }`;
@@ -1064,10 +1075,15 @@ export interface ContractCapPreviewItem {
   years: number;
   annualSalaryBillion: number;
   signingBonusBillion: number;
+  /** 비FA 다년계약 등 계약 전체 기간 옵션(인센티브) 총액 (억 원, 달성 시 지급) */
+  incentiveTotalBillion?: number;
   optionBonusExpectedBillion?: number;
   cashRequiredNowBillion: number;
   extraCompensationBillion?: number;
   isNewIncomingPlayer?: boolean;
+  /** true면 당해 시즌 연봉/샐러리캡을 변경하지 않고 차기 시즌부터 발효되는 예약 연장 */
+  startsNextSeason?: boolean;
+  effectiveStartSeason?: number;
 }
 
 export interface ContractCapPreviewResult {
@@ -1079,6 +1095,7 @@ export interface ContractCapPreviewResult {
     totalBillion: number;
     countedAavBillion: number;
     includedInDomesticCap: boolean;
+    startsNextSeason?: boolean;
     formulaNote: string;
   }[];
   before: SalaryCapSummary;
@@ -1135,7 +1152,10 @@ export function previewContractSalaryCapImpact(
   for (let i = 0; i < params.items.length; i++) {
     const it = params.items[i];
     const years = Math.max(1, Math.round(it.years));
-    const totalBillion = Number((it.annualSalaryBillion * years + it.signingBonusBillion).toFixed(4));
+    const incentiveTotal = Number((it.incentiveTotalBillion ?? 0).toFixed(4));
+    const totalBillion = Number(
+      (it.annualSalaryBillion * years + it.signingBonusBillion + incentiveTotal).toFixed(4)
+    );
     const optionExpected = Number((it.optionBonusExpectedBillion ?? 0).toFixed(4));
     const countedAav =
       years > 1
@@ -1145,6 +1165,30 @@ export function previewContractSalaryCapImpact(
     const includedInDomesticCap = it.category === '국내';
     totalCashRequired += it.cashRequiredNowBillion + (it.extraCompensationBillion ?? 0);
 
+    const annualOptionCap = incentiveTotal > 0 ? Number((incentiveTotal / years).toFixed(2)) : 0;
+    const optionNoteSuffix =
+      incentiveTotal > 0
+        ? ` · 옵션 총 ${incentiveTotal.toFixed(1)}억(연 최대 ${annualOptionCap.toFixed(2)}억, 달성 시 합산)`
+        : optionExpected > 0
+        ? ` + 옵션 ${optionExpected.toFixed(2)}억`
+        : '';
+
+    const formulaNote = !includedInDomesticCap
+      ? '외국인·아시아쿼터 별도 한도 적용 (국내 상위 40인 경쟁균형세 제외)'
+      : it.startsNextSeason
+      ? `${it.effectiveStartSeason ?? career.season + 1}~${
+          (it.effectiveStartSeason ?? career.season + 1) + years - 1
+        }시즌 발효 예정 · 당해 ${career.season}시즌 연봉·경쟁균형세 변동 없음 · 발효 후 연 ${it.annualSalaryBillion.toFixed(
+          2
+        )}억${optionNoteSuffix}`
+      : years > 1
+      ? it.signingBonusBillion > 0
+        ? `다년 공식 산정: (${(it.annualSalaryBillion * years).toFixed(2)}억 + 계약금 ${it.signingBonusBillion.toFixed(2)}억) ÷ ${years}년${optionNoteSuffix}`
+        : `비FA 다년 공식 산정: 연봉 ${it.annualSalaryBillion.toFixed(2)}억 (계약금 없음${optionNoteSuffix})`
+      : `단년 산정: 연봉 ${it.annualSalaryBillion.toFixed(2)}억${
+          it.signingBonusBillion > 0 ? ` + 계약금 ${it.signingBonusBillion.toFixed(2)}억` : ''
+        }${optionNoteSuffix}`;
+
     itemsSummary.push({
       playerName: it.playerName,
       category: it.category,
@@ -1152,18 +1196,13 @@ export function previewContractSalaryCapImpact(
       totalBillion,
       countedAavBillion: countedAav,
       includedInDomesticCap,
-      formulaNote: includedInDomesticCap
-        ? years > 1
-          ? `다년 공식 산정: (${(it.annualSalaryBillion * years).toFixed(2)}억 + 계약금 ${it.signingBonusBillion.toFixed(2)}억) ÷ ${years}년${
-              optionExpected > 0 ? ` + 옵션 ${optionExpected.toFixed(2)}억` : ''
-            }`
-          : `단년 산정: 연봉 ${it.annualSalaryBillion.toFixed(2)}억${
-              it.signingBonusBillion > 0 ? ` + 계약금 ${it.signingBonusBillion.toFixed(2)}억` : ''
-            }`
-        : '외국인·아시아쿼터 별도 한도 적용 (국내 상위 40인 경쟁균형세 제외)',
+      startsNextSeason: it.startsNextSeason,
+      formulaNote,
     });
 
     if (!includedInDomesticCap) continue;
+    // 차기 시즌 발효 예약 연장계약은 당해 시즌 경쟁균형세 상위 40인 보수를 덮어쓰지 않음
+    if (it.startsNextSeason) continue;
 
     const existingOrig = it.existingPlayerId ? career.players[it.existingPlayerId] : undefined;
     if (it.existingPlayerId && existingOrig) {

@@ -2607,6 +2607,7 @@ export function getPlayerContractExpiryAlert(
   const contractYears = Math.max(1, p.contract.years ?? 1);
   const rawEndSeason = Math.max(
     p.contract.endSeason ?? 0,
+    p.contract.pendingExtension?.endSeason ?? 0,
     typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
       ? p.contract.startSeason + contractYears - 1
       : 0,

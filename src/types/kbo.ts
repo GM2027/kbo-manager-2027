@@ -137,6 +137,24 @@ export interface PitcherStats {
   isSynthetic?: boolean;
 }
 
+export interface PendingContractExtension {
+  years: number;
+  annualSalary: number; // in 억 KRW
+  signingBonus: number; // 비FA 다년계약은 항상 0
+  /** 계약 기간 전체 옵션(인센티브) 총액 (억 원) */
+  incentiveTotalBillion?: number;
+  /** 시즌당 옵션(인센티브) 상한액 (억 원) */
+  incentiveBonusBillion?: number;
+  incentiveTarget?: string;
+  totalValue: number; // annualSalary * years + (incentiveTotalBillion ?? 0) + signingBonus
+  startSeason: number;
+  endSeason: number;
+  signedSeason: number;
+  signedDate: string;
+  isFranchiseSpecial?: boolean;
+  note: string;
+}
+
 export interface PlayerContract {
   status: '확정' | '미확인' | '만료' | 'FA';
   currency: 'KRW' | 'USD';
@@ -151,12 +169,17 @@ export interface PlayerContract {
   optionType?: '없음' | '구단옵션' | '선수옵션';
   optionYearSalary?: number;
   incentiveTarget?: string;
+  /** 시즌당 옵션(인센티브) 지급 상한액 (억 원) */
   incentiveBonusBillion?: number;
+  /** 계약 전체 기간 옵션(인센티브) 총액 (억 원, 비FA 다년계약 등 표시용) */
+  incentiveTotalBillion?: number;
   incentivePaid?: boolean;
   /** 해당 시즌 확정·지급된 옵션 금액 (억 원, 공식 다년계약 보수 합산용) */
   optionBonusPaidBillion?: number;
   startSeason?: number;
   endSeason?: number;
+  /** 당해 시즌 계약이 이미 완료된 상태에서 체결한 차기 시즌 발효 예정 연장계약 */
+  pendingExtension?: PendingContractExtension;
 }
 
 export interface InjuryRecord {

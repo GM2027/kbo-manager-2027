@@ -401,9 +401,10 @@ export function diagnosePlayerDissatisfaction(
     isCurrentContractFa ? (p.signedAsFaSeason as number) + contractYears - 1 : 0
   );
   const isUnderActiveMultiYearContract =
-    p.contract.status === '확정' &&
-    (contractYears >= 2 || isCurrentContractFa) &&
-    effectiveEndSeason >= career.season;
+    Boolean(p.contract.pendingExtension) ||
+    (p.contract.status === '확정' &&
+      (contractYears >= 2 || isCurrentContractFa) &&
+      effectiveEndSeason >= career.season);
   if (
     p.category === '국내' &&
     p.serviceYears >= 4 &&

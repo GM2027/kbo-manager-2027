@@ -3091,6 +3091,7 @@ export function negotiateDomesticSalary(
     const contractYearsCheck = Math.max(1, p.contract.years ?? 1);
     const effectiveEndCheck = Math.max(
       p.contract.endSeason ?? 0,
+      p.contract.pendingExtension?.endSeason ?? 0,
       typeof p.contract.startSeason === 'number' && p.contract.startSeason > 0
         ? p.contract.startSeason + contractYearsCheck - 1
         : 0,
@@ -3099,13 +3100,13 @@ export function negotiateDomesticSalary(
         : 0
     );
     if (
-      p.contract.status === '확정' &&
-      (contractYearsCheck >= 2 || typeof p.signedAsFaSeason === 'number') &&
+      (p.contract.status === '확정' || Boolean(p.contract.pendingExtension)) &&
+      (contractYearsCheck >= 2 || typeof p.signedAsFaSeason === 'number' || Boolean(p.contract.pendingExtension)) &&
       effectiveEndCheck >= targetStartCheck
     ) {
       p.salaryNegotiationStatus = '협상완료';
       throw new Error(
-        `${p.name} 선수는 ${effectiveEndCheck}시즌까지 확정된 FA·다년 계약(${contractYearsCheck}년)이 유효하므로 별도 연봉 협상 대상이 아닙니다.`
+        `${p.name} 선수는 ${effectiveEndCheck}시즌까지 확정된 FA·다년 계약(${p.contract.pendingExtension?.years ?? contractYearsCheck}년)이 유효하므로 별도 연봉 협상 대상이 아닙니다.`
       );
     }
     const demand = p.demandedSalaryBillion ?? computePlayerSalaryDemand(p);

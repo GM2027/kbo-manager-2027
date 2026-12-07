@@ -3120,9 +3120,18 @@ function runAllTests() {
     assert.equal(isEligibleForFranchiseSpecialResign(fCareer, ojh), true);
     const repBefore = fCareer.teams['LG'].clubReputation ?? 70;
     const fanBefore = fCareer.teams['LG'].fanSentiment ?? 65;
+    const origSalaryOjh = ojh.contract.annualSalary;
     const afterLong = proposeFranchiseLongTermContract(fCareer, ojh.id, 5, 11, 15).nextCareer;
     assert.equal(afterLong.players[ojh.id].franchiseLongTermSigned, true);
-    assert.equal(afterLong.players[ojh.id].contract.years, 5);
+    assert.equal(
+      afterLong.players[ojh.id].contract.annualSalary,
+      origSalaryOjh,
+      'In-season non-FA extension must preserve current-season annual salary without overwriting'
+    );
+    assert.equal(afterLong.players[ojh.id].contract.pendingExtension?.years, 5);
+    assert.equal(afterLong.players[ojh.id].contract.pendingExtension?.signingBonus, 0);
+    assert.equal(afterLong.players[ojh.id].contract.pendingExtension?.incentiveTotalBillion, 15);
+    assert.equal(afterLong.players[ojh.id].contract.pendingExtension?.startSeason, fCareer.season + 1);
     assert.equal(
       isEligibleForFranchiseSpecialResign(afterLong, afterLong.players[ojh.id]),
       false,
@@ -3130,7 +3139,7 @@ function runAllTests() {
     );
     assert.throws(
       () => proposeFranchiseLongTermContract(afterLong, ojh.id, 5, 12, 15),
-      /이미 다년·장기계약|이미 .* 특별 재계약/,
+      /이미 .* 확정되어 있습니다|이미 다년·장기계약|이미 .* 특별 재계약/,
       'Duplicate special re-sign right after signing must be blocked'
     );
     assert.ok((afterLong.teams['LG'].clubReputation ?? 0) > repBefore);
@@ -9112,23 +9121,32 @@ function runAllTests() {
       'Lowball non-FA multi-year offer to general player must be rejected'
     );
 
-    // Fair offer succeeds cleanly for a non-franchise player
+    // Fair offer succeeds cleanly for a non-franchise player (in-season: deferred to next season, 0 signing bonus, option-based)
     const cashBefore = nonFaCareer.finances.cashBalanceBillion!;
+    const origAnnualBefore = regularTarget!.contract.annualSalary;
     const signedRes = proposeNonFaMultiYearContract(
       nonFaCareer,
       regularTarget!.id,
       3,
       quote.suggestedAnnualBillion,
-      quote.suggestedBonusBillion
+      quote.suggestedOptionBillion
     );
     const signedPlayer = signedRes.nextCareer.players[regularTarget!.id];
     assert.equal(signedPlayer.contract.status, '확정');
-    assert.equal(signedPlayer.contract.years, 3);
-    assert.equal(signedPlayer.contract.yearsRemaining, 3);
-    assert.ok((signedPlayer.contract.note ?? '').includes('비FA 다년계약'));
+    assert.equal(
+      signedPlayer.contract.annualSalary,
+      origAnnualBefore,
+      'In-season non-FA multi-year deal must preserve current-season salary'
+    );
+    assert.ok(signedPlayer.contract.pendingExtension, 'In-season non-FA deal must be stored as pendingExtension');
+    assert.equal(signedPlayer.contract.pendingExtension!.years, 3);
+    assert.equal(signedPlayer.contract.pendingExtension!.startSeason, nonFaCareer.season + 1);
+    assert.equal(signedPlayer.contract.pendingExtension!.signingBonus, 0);
+    assert.ok((signedPlayer.contract.pendingExtension!.note ?? '').includes('비FA 다년계약'));
     assert.equal(
       signedRes.nextCareer.finances.cashBalanceBillion,
-      Number((cashBefore - quote.suggestedBonusBillion).toFixed(2))
+      cashBefore,
+      'Non-FA multi-year deal has no signing bonus (option only), so immediate cash balance must remain unchanged'
     );
     assert.equal(
       isEligibleForNonFaMultiYearContract(signedRes.nextCareer, signedPlayer),
@@ -9204,23 +9222,31 @@ function runAllTests() {
       'Overseas training must be blocked during POSTSEASON'
     );
 
-    // (c) Postseason non-FA contract starts in season + 1 & records signingBonusPaidBillion
+    // (c) Postseason non-FA contract starts in season + 1 (pendingExtension) with 0 signing bonus (option only)
     const psQuote = quoteNonFaMultiYearContract(psCareer, anyLgDomestic, 3);
+    const psOptionAmt = Math.max(1, psQuote.suggestedOptionBillion);
+    const psSigningPaidBefore = psCareer.finances.signingBonusPaidBillion ?? 0;
     const afterPsSign = proposeNonFaMultiYearContract(
       psCareer,
       anyLgDomestic.id,
       3,
       psQuote.suggestedAnnualBillion,
-      Math.max(1, psQuote.suggestedBonusBillion)
+      psOptionAmt
     ).nextCareer;
     assert.equal(
-      afterPsSign.players[anyLgDomestic.id].contract.startSeason,
+      afterPsSign.players[anyLgDomestic.id].contract.pendingExtension?.startSeason,
       psCareer.season + 1,
-      'Postseason non-FA contract must start in next season (season + 1)'
+      'Postseason non-FA contract must be scheduled to start in next season (season + 1)'
     );
-    assert.ok(
-      (afterPsSign.finances.signingBonusPaidBillion ?? 0) >= Math.max(1, psQuote.suggestedBonusBillion),
-      'proposeNonFaMultiYearContract must record signingBonusPaidBillion'
+    assert.equal(
+      afterPsSign.players[anyLgDomestic.id].contract.pendingExtension?.signingBonus,
+      0,
+      'Non-FA contract must have 0 signing bonus'
+    );
+    assert.equal(
+      afterPsSign.finances.signingBonusPaidBillion ?? 0,
+      psSigningPaidBefore,
+      'Non-FA multi-year contract uses options rather than upfront signing bonus'
     );
 
     // (d) Pre-rollover offseason next-season 1-year renewal clears expiry alert
@@ -10653,6 +10679,9 @@ function runAllTests() {
   // 114. Eleventh-Pass Audit Regression Tests
   runEleventhPassAuditTests();
 
+  // 115. Non-FA Multi-Year Deferred Extension & Option-Only Regression Tests
+  runNonFaDeferredOptionTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -11403,6 +11432,174 @@ function runEleventhPassAuditTests() {
   const wpctBoard = computeLeaderboards(wpct114, 'WPCT');
   const wpctEntry = wpctBoard.find((r) => r.playerId === wpctPit.id);
   assert.ok(wpctEntry?.qualified, '10-win pitcher must qualify for WPCT at team game 99 (minWins must cap at 10)');
+}
+
+/**
+ * #115: 비FA 다년계약 시즌 중 차기시즌 발효(당해 연봉 보존) + 계약금 없음(옵션 전환) 회귀 테스트
+ */
+function runNonFaDeferredOptionTests() {
+  const c = createNewCareer({ teamId: 'LG', gmName: '비FA검증', seed: 115001 });
+  c.finances.cashBalanceBillion = 200;
+
+  // (a) 정규시즌 중 이미 당해 연봉 계약이 확정된 예비 FA 선수 선정
+  const target = Object.values(c.players).find(
+    (p) =>
+      p.teamId === 'LG' &&
+      p.category === '국내' &&
+      p.rosterTier === '1군' &&
+      isEligibleForNonFaMultiYearContract(c, p)
+  )!;
+  assert.ok(target, 'Must find an eligible domestic player for non-FA multi-year test');
+  target.serviceYears = 8; // 시즌 종료 시 FA 자격 충족
+  target.registrationDays = 8 * 145;
+  target.contract = {
+    ...target.contract,
+    status: '확정',
+    currency: 'KRW',
+    years: 1,
+    yearsRemaining: 1,
+    annualSalary: 2.5,
+    signingBonus: 0,
+    totalValue: 2.5,
+    startSeason: c.season,
+    endSeason: c.season,
+  };
+
+  // 옵션 비중 40% 초과 꼼수 제안 차단
+  assert.throws(
+    () => proposeNonFaMultiYearContract(c, target.id, 4, 2.0, 20.0),
+    /옵션 비중은 총액의 40%를 초과할 수 없습니다/,
+    'Non-FA option exceeding 40% of total value must be rejected'
+  );
+
+  const quote = quoteNonFaMultiYearContract(c, target, 4);
+  assert.equal(quote.timing.isDeferredExtension, true, 'In-season signed player must defer non-FA deal to next season');
+  assert.equal(quote.timing.startSeason, c.season + 1);
+  assert.equal(quote.timing.endSeason, c.season + 4);
+
+  // 당해 시즌 샐러리캡 미리보기: 차기 시즌 발효 예약이므로 당해 변동 0, 현금 필요액 0
+  const capPreview = previewContractSalaryCapImpact(c, {
+    title: '비FA 다년계약 테스트',
+    items: [
+      {
+        existingPlayerId: target.id,
+        playerName: target.name,
+        category: '국내',
+        years: 4,
+        annualSalaryBillion: quote.suggestedAnnualBillion,
+        signingBonusBillion: 0,
+        incentiveTotalBillion: quote.suggestedOptionBillion,
+        cashRequiredNowBillion: 0,
+        startsNextSeason: quote.timing.isDeferredExtension,
+        effectiveStartSeason: quote.timing.startSeason,
+      },
+    ],
+  });
+  assert.equal(capPreview.deltaPayrollBillion, 0, 'Deferred non-FA deal must not alter current-season salary cap');
+  assert.equal(capPreview.financialCheck.cashRequiredBillion, 0, 'Non-FA deal requires 0 upfront cash (no signing bonus)');
+
+  const capBefore = computeSalaryCapSummary(c, 'LG').teamTop40PayrollBillion;
+  const cashBefore = c.finances.cashBalanceBillion!;
+  const afterSign = proposeNonFaMultiYearContract(
+    c,
+    target.id,
+    4,
+    quote.suggestedAnnualBillion,
+    quote.suggestedOptionBillion
+  ).nextCareer;
+  const signedP = afterSign.players[target.id];
+
+  // 당해 시즌 연봉/계약기간 불변 & 현금/당해 캡 불변
+  assert.equal(signedP.contract.annualSalary, 2.5, 'Current season annualSalary must remain 2.5억');
+  assert.equal(signedP.contract.startSeason, c.season, 'Current season startSeason must remain unchanged');
+  assert.equal(signedP.contract.endSeason, c.season, 'Current season endSeason must remain unchanged');
+  assert.equal(afterSign.finances.cashBalanceBillion, cashBefore, 'Cash must not decrease on non-FA option contract');
+  assert.equal(
+    computeSalaryCapSummary(afterSign, 'LG').teamTop40PayrollBillion,
+    capBefore,
+    'Current season top-40 payroll must remain unchanged after in-season non-FA extension'
+  );
+  assert.ok(signedP.contract.pendingExtension, 'pendingExtension must be saved');
+  assert.equal(signedP.contract.pendingExtension!.signingBonus, 0);
+  assert.equal(signedP.contract.pendingExtension!.startSeason, c.season + 1);
+  assert.equal(signedP.contract.pendingExtension!.endSeason, c.season + 4);
+  assert.equal(
+    signedP.contract.pendingExtension!.incentiveTotalBillion ?? 0,
+    quote.suggestedOptionBillion
+  );
+  assert.equal(
+    getPlayerContractExpiryAlert(afterSign, signedP),
+    null,
+    'Pending non-FA extension must clear contract expiry / FA alert immediately'
+  );
+
+  // (b) 시즌 종료 시 FA 자동 방출에서도 pendingExtension 보유 선수는 잔류해야 함
+  const endSeasonCareer = structuredClone(afterSign);
+  releaseExpiredFaPlayersToMarket(endSeasonCareer);
+  assert.notEqual(
+    endSeasonCareer.players[target.id].rosterTier,
+    'FA',
+    'Player with pendingExtension must NOT be released to FA market at season end'
+  );
+
+  // (c) 시즌 롤오버(advanceToNextSeason) 시 pendingExtension이 정식 발효되고 직전 연봉이 previousAnnualSalary로 보존
+  endSeasonCareer.phase = 'OFFSEASON';
+  endSeasonCareer.offseasonRolledOverSeason = undefined;
+  const rolled = advanceToNextSeason(endSeasonCareer).nextCareer;
+  const rolledP = rolled.players[target.id];
+  assert.equal(rolled.season, c.season + 1);
+  assert.equal(rolledP.contract.pendingExtension, undefined, 'pendingExtension must be promoted & cleared on rollover');
+  assert.equal(rolledP.previousAnnualSalary, 2.5, 'Previous season salary (2.5억) must be preserved for YoY comparison');
+  assert.equal(rolledP.contract.startSeason, c.season + 1);
+  assert.equal(rolledP.contract.endSeason, c.season + 4);
+  assert.equal(rolledP.contract.years, 4);
+  assert.equal(rolledP.contract.yearsRemaining, 4);
+  assert.equal(rolledP.contract.annualSalary, quote.suggestedAnnualBillion);
+  assert.equal(rolledP.contract.signingBonus, 0);
+  assert.equal(rolledP.contract.incentiveTotalBillion ?? 0, quote.suggestedOptionBillion);
+  if (quote.suggestedOptionBillion > 0) {
+    assert.equal(
+      rolledP.contract.incentiveBonusBillion,
+      Number((quote.suggestedOptionBillion / 4).toFixed(2)),
+      'Annual option cap must equal optionTotal / years'
+    );
+  }
+
+  // (d) 연도 전환 후 오프시즌에서 계약 만료(미확정) 선수와 비FA 다년계약 체결 시 당해 시즌 즉시 발효 + 계약금 0원
+  const expTarget = Object.values(rolled.players).find(
+    (p) =>
+      p.id !== target.id &&
+      p.teamId === 'LG' &&
+      p.category === '국내' &&
+      (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+      isEligibleForNonFaMultiYearContract(rolled, p)
+  )!;
+  assert.ok(expTarget);
+  expTarget.contract = {
+    ...expTarget.contract,
+    status: '만료',
+    years: 1,
+    yearsRemaining: 0,
+    startSeason: c.season,
+    endSeason: c.season,
+  };
+  const offQuote = quoteNonFaMultiYearContract(rolled, expTarget, 3);
+  assert.equal(offQuote.timing.isDeferredExtension, false, 'Expired player in rolled-over offseason must start immediately');
+  assert.equal(offQuote.timing.startSeason, rolled.season);
+  const offSigned = proposeNonFaMultiYearContract(
+    rolled,
+    expTarget.id,
+    3,
+    offQuote.suggestedAnnualBillion,
+    offQuote.suggestedOptionBillion
+  ).nextCareer;
+  const offP = offSigned.players[expTarget.id];
+  assert.equal(offP.contract.pendingExtension, undefined);
+  assert.equal(offP.contract.status, '확정');
+  assert.equal(offP.contract.startSeason, rolled.season);
+  assert.equal(offP.contract.endSeason, rolled.season + 2);
+  assert.equal(offP.contract.signingBonus, 0);
+  assert.equal(offP.contract.incentiveTotalBillion ?? 0, offQuote.suggestedOptionBillion);
 }
 
 runAllTests();

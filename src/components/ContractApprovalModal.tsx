@@ -82,9 +82,11 @@ export const ContractApprovalModal: React.FC<ContractApprovalModalProps> = ({
                   </div>
                   <div className="text-right font-mono-stats shrink-0">
                     <div className="font-extrabold text-slate-900 dark:text-white">
-                      {item.includedInDomesticCap
-                        ? `산정 ${formatBillionExactKorean(item.countedAavBillion)}`
-                        : '캡 산정 제외'}
+                      {!item.includedInDomesticCap
+                        ? '캡 산정 제외'
+                        : item.startsNextSeason
+                        ? `차기 산정 ${formatBillionExactKorean(item.countedAavBillion)}`
+                        : `산정 ${formatBillionExactKorean(item.countedAavBillion)}`}
                     </div>
                   </div>
                 </div>

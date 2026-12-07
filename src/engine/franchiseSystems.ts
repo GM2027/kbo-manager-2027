@@ -6790,9 +6790,17 @@ export function formatKrwContractSummary(params: {
   totalBillion: number;
   annualSalaryBillion?: number;
   signingBonusBillion?: number;
+  incentiveTotalBillion?: number;
   startSeason?: number;
 }): string {
-  const { years, totalBillion, annualSalaryBillion, signingBonusBillion, startSeason } = params;
+  const {
+    years,
+    totalBillion,
+    annualSalaryBillion,
+    signingBonusBillion,
+    incentiveTotalBillion,
+    startSeason,
+  } = params;
   const totalStr = formatKrwBillionKorean(totalBillion);
   const seasonRange = startSeason
     ? ` (${startSeason}~${startSeason + Math.max(1, years) - 1})`
@@ -6803,6 +6811,9 @@ export function formatKrwContractSummary(params: {
   }
   if (signingBonusBillion && signingBonusBillion > 0) {
     detailParts.push(`계약금 ${formatKrwBillionKorean(signingBonusBillion).replace(' 원', '')}`);
+  }
+  if (incentiveTotalBillion && incentiveTotalBillion > 0) {
+    detailParts.push(`옵션 ${formatKrwBillionKorean(incentiveTotalBillion).replace(' 원', '')}`);
   }
   const detailStr = detailParts.length > 0 ? ` · ${detailParts.join(' + ')}` : '';
   return `${years}년 총액 ${totalStr}${seasonRange}${detailStr}`;

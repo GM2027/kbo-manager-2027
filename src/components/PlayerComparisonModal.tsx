@@ -507,6 +507,7 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
             totalBillion: p.contract.totalValue,
             annualSalaryBillion: p.contract.annualSalary,
             signingBonusBillion: p.contract.signingBonus,
+            incentiveTotalBillion: p.contract.incentiveTotalBillion,
             startSeason: p.contract.startSeason ?? career.season,
           });
 

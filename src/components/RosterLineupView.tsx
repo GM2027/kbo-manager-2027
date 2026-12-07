@@ -4011,6 +4011,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                                 totalBillion: selectedPlayer.contract.totalValue,
                                 annualSalaryBillion: selectedPlayer.contract.annualSalary,
                                 signingBonusBillion: selectedPlayer.contract.signingBonus,
+                                incentiveTotalBillion: selectedPlayer.contract.incentiveTotalBillion,
                                 startSeason: selectedPlayer.contract.startSeason ?? career.season,
                               })
                             : `${selectedPlayer.contract.startSeason ?? career.season}~${
@@ -4021,6 +4022,20 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                       </span>{' '}
                       · {selectedPlayer.contract.note ?? '세부 계약 정보 확인 중'}
                     </div>
+                    {selectedPlayer.contract.pendingExtension && (
+                      <div className="p-1.5 rounded bg-indigo-500/10 border border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-mono-stats text-[11px] font-semibold">
+                        차기 연장 확정:{' '}
+                        {formatKrwContractSummary({
+                          years: selectedPlayer.contract.pendingExtension.years,
+                          totalBillion: selectedPlayer.contract.pendingExtension.totalValue,
+                          annualSalaryBillion: selectedPlayer.contract.pendingExtension.annualSalary,
+                          signingBonusBillion: selectedPlayer.contract.pendingExtension.signingBonus,
+                          incentiveTotalBillion: selectedPlayer.contract.pendingExtension.incentiveTotalBillion,
+                          startSeason: selectedPlayer.contract.pendingExtension.startSeason,
+                        })}
+                        {' '}({selectedPlayer.contract.pendingExtension.startSeason}시즌 발효)
+                      </div>
+                    )}
                     {isPlayerOnNationalTeamDuty(selectedPlayer, career.gamesPlayed) && (
                       <div className="p-2 rounded bg-blue-500/15 border border-blue-500/40 text-blue-800 dark:text-blue-200 font-bold text-[11px] flex items-center gap-1.5">
                         <CountryFlag nationality="한국" size="xs" />

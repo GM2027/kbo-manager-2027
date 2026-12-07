@@ -373,18 +373,96 @@ export function getFranchiseContractYearRange(
   return { minYears: 3, maxYears: 6, defaultYears: 5, isVeteranShortTerm: false };
 }
 
+export interface NonFaContractTiming {
+  startSeason: number;
+  endSeason: number;
+  /** true면 당해 시즌 연봉 계약이 이미 완료되어 차기 시즌(기존 계약 종료 다음 해)부터 발효되는 예약 연장 */
+  isDeferredExtension: boolean;
+  currentContractEndSeason: number;
+}
+
+/**
+ * 비FA 다년계약 체결 시 실제 발효 시작·종료 시즌과 예약 연장 여부를 산출합니다.
+ * - 정규시즌/포스트시즌/연도 전환 전 오프시즌, 또는 이미 당해 시즌 연봉 계약이 '확정'된 선수:
+ *   당해 연봉을 덮어쓰지 않고 기존 계약 종료 다음 해(차기 시즌 / FA 예정 해)부터 발효되는 예약 연장(pendingExtension)
+ * - 연도 전환 완료된 오프시즌에서 당해 시즌 연봉 계약이 아직 미확정(만료/미확인)인 선수:
+ *   당해 시즌부터 즉시 발효
+ */
+export function resolveNonFaContractTiming(
+  career: Pick<CareerSave, 'season' | 'phase' | 'offseasonRolledOverSeason'>,
+  player: Pick<Player, 'contract' | 'signedAsFaSeason'>,
+  years: number
+): NonFaContractTiming {
+  const safeYears = Math.max(1, Math.round(years));
+  const c = player.contract;
+  const currentYears = Math.max(1, c?.years ?? 1);
+  const currentEffEnd = Math.max(
+    c?.endSeason ?? 0,
+    typeof c?.startSeason === 'number' && c.startSeason > 0
+      ? c.startSeason + currentYears - 1
+      : 0,
+    typeof player.signedAsFaSeason === 'number' && player.signedAsFaSeason > 0
+      ? player.signedAsFaSeason + currentYears - 1
+      : 0
+  );
+  const isPreRolloverOffseason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season;
+  const hasConfirmedCurrentSeason =
+    c?.status === '확정' &&
+    (currentEffEnd >= career.season || (currentEffEnd === 0 && (c?.yearsRemaining ?? 0) >= 1));
+
+  const isDeferredExtension =
+    isPreRolloverOffseason || career.phase === 'POSTSEASON' || hasConfirmedCurrentSeason;
+
+  // 차기 시즌 단년 재계약이 이미 확정(startSeason > career.season)된 경우에만 그 다음 해로 이연하고,
+  // 일반적인 당해 시즌(마지막 해, yearsRemaining <= 1) 계약은 정확히 career.season + 1(FA 예정 해)부터 발효
+  const hasFutureSeasonConfirmedSingle =
+    c?.status === '확정' &&
+    typeof c.startSeason === 'number' &&
+    c.startSeason > career.season &&
+    currentEffEnd >= c.startSeason;
+
+  const startSeason = isDeferredExtension
+    ? hasFutureSeasonConfirmedSingle
+      ? currentEffEnd + 1
+      : career.season + 1
+    : career.season;
+
+  return {
+    startSeason,
+    endSeason: startSeason + safeYears - 1,
+    isDeferredExtension,
+    currentContractEndSeason: hasFutureSeasonConfirmedSingle ? currentEffEnd : career.season,
+  };
+}
+
+function buildNonFaOptionTarget(player: Pick<Player, 'role' | 'isTwoWay'>): string {
+  if (player.isTwoWay) {
+    return '시즌 20홈런·80타점·120안타 또는 10승·15홀드/세이브·150이닝 중 달성';
+  }
+  if (player.role === '투수') {
+    return '시즌 10승 · 15세이브/홀드 · 150이닝 중 달성';
+  }
+  return '시즌 20홈런 · 80타점 · 120안타 중 달성';
+}
+
 export interface NonFaContractQuote {
   isFranchiseStar: boolean;
   franchiseTier: FranchiseStarTier;
   yearRange: FranchiseContractYearRange;
   suggestedAnnualBillion: number;
+  /** 비FA 다년계약 권장 옵션(인센티브) 총액 (억 원, 계약금 없음) */
+  suggestedOptionBillion: number;
+  /** @deprecated suggestedOptionBillion 사용 (하위 호환용 별칭) */
   suggestedBonusBillion: number;
   suggestedTotalBillion: number;
   minAcceptedTotalBillion: number;
+  timing: NonFaContractTiming;
 }
 
 /**
  * 프랜차이즈 스타 및 일반 국내 선수 공용 비FA 다년계약 적정 조건 산출
+ * - KBO 규정상 비FA 다년계약은 계약금이 없으며 보장 연봉 + 옵션(인센티브)으로 구성됩니다.
  */
 export function quoteNonFaMultiYearContract(
   career: CareerSave,
@@ -401,7 +479,7 @@ export function quoteNonFaMultiYearContract(
 
   let minAcceptedTotalBillion: number;
   let suggestedAnnualBillion: number;
-  let suggestedBonusBillion: number;
+  let suggestedOptionBillion: number;
 
   if (isFranchiseStar) {
     // 프랜차이즈 스타 원클럽 충성 할인(약 7~14%) 반영
@@ -414,7 +492,7 @@ export function quoteNonFaMultiYearContract(
       years === 1
         ? Number(Math.max(baseSuggestedAnnual, minAcceptedTotalBillion + 0.1).toFixed(1))
         : baseSuggestedAnnual;
-    suggestedBonusBillion =
+    suggestedOptionBillion =
       years === 1
         ? 0
         : Math.max(
@@ -423,7 +501,7 @@ export function quoteNonFaMultiYearContract(
               (
                 suggestedAnnualBillion *
                 years *
-                (yearRange.isVeteranShortTerm ? 0.18 : 0.25)
+                (yearRange.isVeteranShortTerm ? 0.18 : 0.22)
               ).toFixed(1)
             )
           );
@@ -443,26 +521,38 @@ export function quoteNonFaMultiYearContract(
     const longTermPremium = years >= 4 ? 1.05 : 1.0;
     minAcceptedTotalBillion = Number((marketAnnual * years * longTermPremium).toFixed(1));
 
-    const bonusRatio = years <= 1 ? 0 : years >= 4 ? 0.22 : 0.16;
-    suggestedBonusBillion =
-      years <= 1 ? 0 : Number((minAcceptedTotalBillion * bonusRatio).toFixed(1));
+    const optionRatio = years <= 1 ? 0 : years >= 4 ? 0.2 : 0.15;
+    suggestedOptionBillion =
+      years <= 1 ? 0 : Number((minAcceptedTotalBillion * optionRatio).toFixed(1));
     suggestedAnnualBillion = Number(
-      Math.max(0.4, (minAcceptedTotalBillion - suggestedBonusBillion) / Math.max(1, years) + 0.1).toFixed(1)
+      Math.max(0.4, (minAcceptedTotalBillion - suggestedOptionBillion) / Math.max(1, years) + 0.1).toFixed(1)
+    );
+  }
+
+  // 옵션 비중이 40%를 넘지 않도록 보장 연봉/옵션 균형 보정
+  const rawTotal = Number((suggestedAnnualBillion * years + suggestedOptionBillion).toFixed(1));
+  if (rawTotal > 0 && suggestedOptionBillion / rawTotal > 0.35) {
+    suggestedOptionBillion = Number((rawTotal * 0.25).toFixed(1));
+    suggestedAnnualBillion = Number(
+      Math.max(0.4, (Math.max(rawTotal, minAcceptedTotalBillion) - suggestedOptionBillion) / Math.max(1, years)).toFixed(1)
     );
   }
 
   const suggestedTotalBillion = Number(
-    (suggestedAnnualBillion * years + suggestedBonusBillion).toFixed(1)
+    (suggestedAnnualBillion * years + suggestedOptionBillion).toFixed(1)
   );
+  const timing = resolveNonFaContractTiming(career, player, years);
 
   return {
     isFranchiseStar,
     franchiseTier: assessment.tier,
     yearRange,
     suggestedAnnualBillion,
-    suggestedBonusBillion,
+    suggestedOptionBillion,
+    suggestedBonusBillion: suggestedOptionBillion,
     suggestedTotalBillion,
     minAcceptedTotalBillion,
+    timing,
   };
 }
 
@@ -470,7 +560,7 @@ export function quoteNonFaMultiYearContract(
  * 비FA 다년계약 및 프랜차이즈 스타 특별 재계약 대상 여부 판정
  * - 소속 국내 선수(1군·2군, 상무 복무 제외) 전체 대상
  * - 이미 다년·장기계약(잔여 2년 이상)이 유지 중인 선수(FA 다년·비FA 다년·특별 재계약 포함)는 제외
- * - 이미 당해 시즌 비FA 다년계약(또는 프랜차이즈 특별 재계약)을 확정한 선수도 제외
+ * - 이미 차기 시즌 발효 예정 연장계약(pendingExtension) 또는 당해/차기 시즌 비FA 다년계약을 확정한 선수도 제외
  */
 export function isEligibleForFranchiseSpecialResign(
   career: CareerSave,
@@ -481,6 +571,9 @@ export function isEligibleForFranchiseSpecialResign(
   if (player.rosterTier !== '1군' && player.rosterTier !== '2군') return false;
   if (isMilitaryServing(player.militaryStatus)) return false;
 
+  if (player.contract?.pendingExtension) {
+    return false;
+  }
   const yearsRem = player.contract?.yearsRemaining ?? 0;
   if (yearsRem >= 2 && player.contract?.status !== '만료') {
     return false;
@@ -508,7 +601,7 @@ export function proposeFranchiseLongTermContract(
   playerId: string,
   years: number,
   annualSalaryBillion: number,
-  signingBonusBillion: number
+  optionTotalBillion: number
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave; message: string } {
   const target = career.players[playerId];
   if (!target || target.teamId !== career.playerTeamId) {
@@ -522,6 +615,12 @@ export function proposeFranchiseLongTermContract(
   }
   if (isMilitaryServing(target.militaryStatus)) {
     throw new Error('상무·군 복무 중인 선수에게는 비FA 다년계약을 제안할 수 없습니다.');
+  }
+  if (target.contract?.pendingExtension) {
+    const ext = target.contract.pendingExtension;
+    throw new Error(
+      `${target.name} 선수는 이미 ${ext.startSeason}~${ext.endSeason}시즌 비FA 다년·특별 재계약이 확정되어 있습니다.`
+    );
   }
   if ((target.contract?.yearsRemaining ?? 0) >= 2 && target.contract?.status !== '만료') {
     throw new Error(
@@ -548,18 +647,13 @@ export function proposeFranchiseLongTermContract(
   if (!Number.isFinite(years) || !Number.isInteger(years)) {
     throw new Error('계약 기간은 정수 연수로 입력해야 합니다.');
   }
-  const previewStartSeason =
-    (career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season) ||
-    career.phase === 'POSTSEASON' ||
-    (years === 1 && career.phase === 'REGULAR_SEASON')
-      ? career.season + 1
-      : career.season;
-  const minSalBillion = getKboMinSalaryBillion(previewStartSeason);
+  const timing = resolveNonFaContractTiming(career, target, years);
+  const minSalBillion = getKboMinSalaryBillion(timing.startSeason);
   if (!Number.isFinite(annualSalaryBillion) || annualSalaryBillion < minSalBillion) {
     throw new Error(`연봉은 KBO 최저 연봉(${minSalBillion.toFixed(2)}억 원) 이상이어야 합니다.`);
   }
-  if (!Number.isFinite(signingBonusBillion) || signingBonusBillion < 0) {
-    throw new Error('계약금은 0억 원 이상이어야 합니다.');
+  if (!Number.isFinite(optionTotalBillion) || optionTotalBillion < 0) {
+    throw new Error('옵션(인센티브) 금액은 0억 원 이상이어야 합니다.');
   }
   const quote = quoteNonFaMultiYearContract(career, target, years);
   const yearRange = quote.yearRange;
@@ -571,8 +665,19 @@ export function proposeFranchiseLongTermContract(
     );
   }
 
+  const roundedAnnual = Number(annualSalaryBillion.toFixed(2));
+  const roundedOptionTotal = Number(optionTotalBillion.toFixed(2));
+  const annualOptionCap =
+    roundedOptionTotal > 0 ? Number((roundedOptionTotal / years).toFixed(2)) : 0;
   const minAcceptedTotal = quote.minAcceptedTotalBillion;
-  const offeredTotal = Number((annualSalaryBillion * years + signingBonusBillion).toFixed(1));
+  const offeredTotal = Number((roundedAnnual * years + roundedOptionTotal).toFixed(1));
+
+  if (offeredTotal > 0 && roundedOptionTotal / offeredTotal > 0.4001) {
+    const ratioPct = Math.round((roundedOptionTotal / offeredTotal) * 100);
+    throw new Error(
+      `비FA 다년계약의 옵션 비중은 총액의 40%를 초과할 수 없습니다. (현재 옵션 비중 ${ratioPct}% — 보장 연봉 비중을 높여주세요)`
+    );
+  }
 
   if (offeredTotal < minAcceptedTotal) {
     throw new Error(
@@ -593,72 +698,65 @@ export function proposeFranchiseLongTermContract(
     const team = draft.teams[draft.playerTeamId];
     const isoDate = getCurrentCareerDate(draft).isoDate;
 
-    if (signingBonusBillion > 0) {
-      const roundedBonus = Number(signingBonusBillion.toFixed(2));
-      if (draft.finances.cashBalanceBillion !== null) {
-        if (draft.finances.cashBalanceBillion < roundedBonus) {
-          throw new Error(
-            `계약금(${roundedBonus.toFixed(1)}억) 지급에 필요한 보유 자금(${draft.finances.cashBalanceBillion.toFixed(1)}억)이 부족합니다.`
-          );
-        }
-        draft.finances.cashBalanceBillion = Number(
-          (draft.finances.cashBalanceBillion - roundedBonus).toFixed(2)
-        );
-        draft.finances.seasonExpenseBillion = Number(
-          (draft.finances.seasonExpenseBillion + roundedBonus).toFixed(2)
-        );
-        draft.finances.signingBonusPaidBillion = Number(
-          ((draft.finances.signingBonusPaidBillion ?? 0) + roundedBonus).toFixed(2)
-        );
-        draft.finances.krwCashPaidBillion = Number(
-          ((draft.finances.krwCashPaidBillion ?? 0) + roundedBonus).toFixed(2)
-        );
-      } else {
-        draft.finances.krwUnpaidBillion = Number(
-          ((draft.finances.krwUnpaidBillion ?? 0) + roundedBonus).toFixed(2)
-        );
-        draft.finances.obligations = draft.finances.obligations ?? [];
-        draft.finances.obligations.push({
-          id: `ob-nonfa-bonus-${Date.now()}-${p.id}`,
-          label: `${p.name} ${contractKindLabel} 계약금 (${years}년)`,
-          currency: 'KRW',
-          amount: roundedBonus,
-          paidAmount: 0,
-        });
-      }
-    }
+    const draftTiming = resolveNonFaContractTiming(draft, p, years);
+    const contractStartSeason = draftTiming.startSeason;
+    const contractEndSeason = draftTiming.endSeason;
+    const optionTarget = roundedOptionTotal > 0 ? buildNonFaOptionTarget(p) : undefined;
+    const optionDesc =
+      roundedOptionTotal > 0
+        ? `옵션 총 ${roundedOptionTotal}억(연 ${annualOptionCap}억)`
+        : '옵션 없음';
+    const contractNote = isFranchiseStar
+      ? `${contractStartSeason}~${contractEndSeason} 프랜차이즈 스타 ${contractKindLabel}(${years}년 총 ${offeredTotal}억 · ${optionDesc} · ${assessment.tier})`
+      : `${contractStartSeason}~${contractEndSeason} 비FA 다년계약(${years}년 총 ${offeredTotal}억 · ${optionDesc})`;
 
-    // 포스트시즌·연도 전환 전 오프시즌 체결 계약 및 정규시즌 중 1년 베테랑 연장 계약은 차기 시즌부터 효력 시작
-    const contractStartSeason =
-      (draft.phase === 'OFFSEASON' && draft.offseasonRolledOverSeason !== draft.season) ||
-      draft.phase === 'POSTSEASON' ||
-      (years === 1 && draft.phase === 'REGULAR_SEASON')
-        ? draft.season + 1
-        : draft.season;
-    // 기존 성적/기록 보존, 계약 갱신 (샐러리캡 예외 선수 지정과는 독립 유지)
-    p.contract = {
-      ...p.contract,
-      status: '확정',
-      currency: 'KRW',
-      years,
-      yearsRemaining: years,
-      annualSalary: Number(annualSalaryBillion.toFixed(2)),
-      signingBonus: Number(signingBonusBillion.toFixed(2)),
-      totalValue: offeredTotal,
-      startSeason: contractStartSeason,
-      endSeason: contractStartSeason + years - 1,
-      isFAEligible: false,
-      faGrade: null,
-      optionType: '없음',
-      optionYearSalary: undefined,
-      incentiveTarget: undefined,
-      incentiveBonusBillion: undefined,
-      incentivePaid: false,
-      optionBonusPaidBillion: 0,
-      note: isFranchiseStar
-        ? `${contractStartSeason} 프랜차이즈 스타 ${contractKindLabel}(${years}년 ${offeredTotal}억 · ${assessment.tier})`
-        : `${contractStartSeason} 비FA 다년계약(${years}년 ${offeredTotal}억)`,
-    };
+    // KBO 비FA 다년계약은 계약금이 없으므로 체결 시점 현금 선차감 없음 (옵션은 시즌 성적 달성 시 지급)
+    if (draftTiming.isDeferredExtension) {
+      // 당해 시즌 연봉 계약이 이미 완료된 상태: 당해 연봉/샐러리캡을 덮어쓰지 않고 차기 시즌 발효 예약으로 저장
+      p.contract = {
+        ...p.contract,
+        pendingExtension: {
+          years,
+          annualSalary: roundedAnnual,
+          signingBonus: 0,
+          incentiveTotalBillion: roundedOptionTotal > 0 ? roundedOptionTotal : undefined,
+          incentiveBonusBillion: annualOptionCap > 0 ? annualOptionCap : undefined,
+          incentiveTarget: optionTarget,
+          totalValue: offeredTotal,
+          startSeason: contractStartSeason,
+          endSeason: contractEndSeason,
+          signedSeason: draft.season,
+          signedDate: isoDate,
+          isFranchiseSpecial: isFranchiseStar,
+          note: contractNote,
+        },
+      };
+    } else {
+      // 오프시즌 당해 연봉 미확정 상태: 당해 시즌부터 즉시 비FA 다년계약 발효
+      p.contract = {
+        ...p.contract,
+        status: '확정',
+        currency: 'KRW',
+        years,
+        yearsRemaining: years,
+        annualSalary: roundedAnnual,
+        signingBonus: 0,
+        totalValue: offeredTotal,
+        startSeason: contractStartSeason,
+        endSeason: contractEndSeason,
+        isFAEligible: false,
+        faGrade: null,
+        optionType: '없음',
+        optionYearSalary: undefined,
+        incentiveTarget: optionTarget,
+        incentiveTotalBillion: roundedOptionTotal > 0 ? roundedOptionTotal : undefined,
+        incentiveBonusBillion: annualOptionCap > 0 ? annualOptionCap : undefined,
+        incentivePaid: false,
+        optionBonusPaidBillion: 0,
+        note: contractNote,
+        pendingExtension: undefined,
+      };
+    }
     p.franchiseLongTermSigned = true;
     p.morale = '만족';
     p.tradeRequested = false;
@@ -677,17 +775,22 @@ export function proposeFranchiseLongTermContract(
       team.fanSentimentReason = `핵심 전력 ${p.name} ${years}년 비FA 다년계약 체결`;
     }
 
+    const spanText = `${contractStartSeason}~${contractEndSeason}시즌`;
+    const deferredDetailSuffix = draftTiming.isDeferredExtension
+      ? ` · 당해 ${draft.season}시즌 연봉(${p.contract.annualSalary.toFixed(2)}억) 유지 후 ${contractStartSeason}시즌 발효`
+      : ` · ${contractStartSeason}시즌 즉시 발효`;
+
     draft.transactionLogs.unshift({
       id: `tx-fran-ext-${Date.now()}`,
       date: isoDate,
       type: '계약',
       teamId: draft.playerTeamId,
       summary: isFranchiseStar
-        ? `프랜차이즈 스타 ${contractKindLabel}: ${p.name}(${assessment.tier}) ${years}년 총 ${offeredTotal}억 (연봉 ${annualSalaryBillion}억 · 계약금 ${signingBonusBillion}억)`
-        : `비FA 다년계약 체결: ${p.name} ${years}년 총 ${offeredTotal}억 (연봉 ${annualSalaryBillion}억 · 계약금 ${signingBonusBillion}억)`,
+        ? `프랜차이즈 스타 ${contractKindLabel}: ${p.name}(${assessment.tier}) ${spanText} ${years}년 총 ${offeredTotal}억 (연봉 ${roundedAnnual}억 · ${optionDesc} · 계약금 없음)`
+        : `비FA 다년계약 체결: ${p.name} ${spanText} ${years}년 총 ${offeredTotal}억 (연봉 ${roundedAnnual}억 · ${optionDesc} · 계약금 없음)`,
       detail: isFranchiseStar
-        ? '팬 지지율 +6 · 구단 평판 +5 · KBO 경쟁균형세 계약 산정식 반영 (예외 선수 지정은 별도 관리)'
-        : '선수 사기 상승 · KBO 경쟁균형세(샐러리캡) 다년계약 산정식 자동 반영',
+        ? `팬 지지율 +6 · 구단 평판 +5${deferredDetailSuffix} · 옵션은 시즌 달성 시 지급 및 경쟁균형세 합산`
+        : `선수 사기 상승${deferredDetailSuffix} · 옵션은 시즌 달성 시 지급 및 경쟁균형세 합산`,
     });
 
     if (isFranchiseStar || offeredTotal >= 15 || p.ability >= 75) {
@@ -703,12 +806,12 @@ export function proposeFranchiseLongTermContract(
           category: '이적·계약' as const,
           headline: isFranchiseStar
             ? yearRange.isVeteranShortTerm
-              ? `[베테랑 잔류] ${KBO_TEAMS[draft.playerTeamId].shortName}, 레전드 ${p.name}과 ${years}년 ${offeredTotal}억 재계약`
-              : `[종신 선언] ${KBO_TEAMS[draft.playerTeamId].shortName}, 프랜차이즈 스타 ${p.name}과 ${years}년 ${offeredTotal}억 장기 연장`
-            : `[비FA 다년계약] ${KBO_TEAMS[draft.playerTeamId].shortName}, ${p.name}과 ${years}년 ${offeredTotal}억 연장 합의`,
+              ? `[베테랑 잔류] ${KBO_TEAMS[draft.playerTeamId].shortName}, 레전드 ${p.name}과 ${spanText} ${years}년 ${offeredTotal}억 재계약`
+              : `[종신 선언] ${KBO_TEAMS[draft.playerTeamId].shortName}, 프랜차이즈 스타 ${p.name}과 ${spanText} ${years}년 ${offeredTotal}억 장기 연장`
+            : `[비FA 다년계약] ${KBO_TEAMS[draft.playerTeamId].shortName}, ${p.name}과 ${spanText} ${years}년 ${offeredTotal}억 연장 합의`,
           body: isFranchiseStar
-            ? `${KBO_TEAMS[draft.playerTeamId].name}이 구단 상징 ${p.name}(${assessment.tier} · 소속 ${assessment.tenureSeasons}시즌) 선수와 ${years}년 총액 ${offeredTotal}억 원(계약금 ${signingBonusBillion}억 포함)에 ${contractKindLabel}을 체결했습니다. 팬들은 구단의 레전드 예우에 뜨거운 환호를 보내고 있습니다.`
-            : `${KBO_TEAMS[draft.playerTeamId].name}이 ${p.name}(${p.position} · ${p.age}세) 선수와 ${years}년 총액 ${offeredTotal}억 원(연봉 ${annualSalaryBillion}억 · 계약금 ${signingBonusBillion}억) 규모의 비FA 다년계약을 체결하며 장기 전력 확보에 나섰습니다.`,
+            ? `${KBO_TEAMS[draft.playerTeamId].name}이 구단 상징 ${p.name}(${assessment.tier} · 소속 ${assessment.tenureSeasons}시즌) 선수와 ${spanText} ${years}년 총액 ${offeredTotal}억 원(연봉 ${roundedAnnual}억 · ${optionDesc} · 계약금 없음)에 ${contractKindLabel}을 체결했습니다.${draftTiming.isDeferredExtension ? ` 당해 ${draft.season}시즌 기존 연봉은 그대로 유지되며 ${contractStartSeason}시즌부터 연장 계약이 발효됩니다.` : ''} 팬들은 구단의 레전드 예우에 뜨거운 환호를 보내고 있습니다.`
+            : `${KBO_TEAMS[draft.playerTeamId].name}이 ${p.name}(${p.position} · ${p.age}세) 선수와 ${spanText} ${years}년 총액 ${offeredTotal}억 원(연봉 ${roundedAnnual}억 · ${optionDesc} · 계약금 없음) 규모의 비FA 다년계약을 체결했습니다.${draftTiming.isDeferredExtension ? ` 당해 ${draft.season}시즌 기존 연봉은 그대로 유지되며 ${contractStartSeason}시즌부터 발효됩니다.` : ''}`,
           teamId: draft.playerTeamId,
           isHighlight: isFranchiseStar || offeredTotal >= 40,
         },
@@ -718,12 +821,16 @@ export function proposeFranchiseLongTermContract(
     draft.updatedAt = new Date().toISOString();
   });
 
+  const timingNotice = timing.isDeferredExtension
+    ? ` (${timing.startSeason}~${timing.endSeason}시즌 발효 · 당해 ${career.season}시즌 연봉 유지)`
+    : ` (${timing.startSeason}~${timing.endSeason}시즌 즉시 발효)`;
+
   return {
     nextCareer,
     backupSnapshot,
     message: isFranchiseStar
-      ? `${target.name}(${assessment.tier}) 선수와 ${years}년 총 ${offeredTotal}억 원 프랜차이즈 ${contractKindLabel}을 체결했습니다! (팬 지지율 +6 · 구단 평판 +5)`
-      : `${target.name} 선수와 ${years}년 총 ${offeredTotal}억 원 비FA 다년계약을 체결했습니다!`,
+      ? `${target.name}(${assessment.tier}) 선수와 ${years}년 총 ${offeredTotal}억 원(옵션 ${roundedOptionTotal}억 · 계약금 없음) 프랜차이즈 ${contractKindLabel}을 체결했습니다!${timingNotice}`
+      : `${target.name} 선수와 ${years}년 총 ${offeredTotal}억 원(옵션 ${roundedOptionTotal}억 · 계약금 없음) 비FA 다년계약을 체결했습니다!${timingNotice}`,
   };
 }
 

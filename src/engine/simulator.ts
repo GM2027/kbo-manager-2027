@@ -3443,6 +3443,9 @@ function simulateRegularGames(
       }
       if (achieved) {
         p.contract.incentivePaid = true;
+        p.contract.optionBonusPaidBillion = Number(
+          ((p.contract.optionBonusPaidBillion ?? 0) + p.contract.incentiveBonusBillion).toFixed(3)
+        );
         p.morale = '만족';
         incentiveCostBillion = Number((incentiveCostBillion + p.contract.incentiveBonusBillion).toFixed(3));
       }
