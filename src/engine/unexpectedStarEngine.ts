@@ -1,4 +1,4 @@
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   BatterStats,
   BreakoutArchetype,
@@ -599,9 +599,9 @@ export function evaluateUnexpectedStarCheckpointsInPlace(
     return logs;
   }
 
-  // 3) 10개 구단 전체 동일 기준으로 후보 수집 (O(N) 1회 패스)
+  // 3) 전 구단(10/11구단) 동일 기준으로 후보 수집 (O(N) 1회 패스)
   const startingIdsByTeam = new Map<TeamId, Set<string>>();
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const t = career.teams?.[tid];
     const set = new Set<string>();
     if (t) {

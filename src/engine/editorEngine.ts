@@ -1,5 +1,5 @@
 import { DEFAULT_INVESTMENTS } from '../data/financesData';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   enforceOvrPotInvariantInPlace,
   getKboMinSalaryBillion,
@@ -1965,8 +1965,8 @@ export function applyPreGameEditorStoreToNewCareerInPlace(
     enforceOvrPotInvariantInPlace(career.players);
     syncAllAgesToDateInPlace(career);
     syncMlbExportsWithOverseasInPlace(career);
-    // Ensure 10-team orders remain clean without duplicates
-    for (const t of TEAM_IDS) {
+    // Ensure active club orders remain clean without duplicates (10 or 11 clubs)
+    for (const t of getActiveTeamIds(career)) {
       const ts = career.teams[t];
       if (!ts) continue;
       ts.lineupOrder = Array.from(new Set(ts.lineupOrder)).filter((id) => career.players[id]?.teamId === t);

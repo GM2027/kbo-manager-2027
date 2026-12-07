@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -126,6 +126,7 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
   const initialRegion = EXPANSION_REGION_PROFILES['성남'];
   const initialStadiumPreset = EXPANSION_STADIUM_PRESETS[0];
   const [stadiumPresetId, setStadiumPresetId] = useState<string>(initialStadiumPreset.id);
+  const [hasPickedStadiumPreset, setHasPickedStadiumPreset] = useState(false);
   const [stadiumGroupFilter, setStadiumGroupFilter] = useState<'전체' | '기본' | '신구장'>('전체');
   const [stadiumName, setStadiumName] = useState(initialRegion.defaultStadiumName);
   const [stadiumCapacity, setStadiumCapacity] = useState(initialStadiumPreset.recommendedCapacity);
@@ -193,6 +194,7 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
 
   const handleSelectStadiumPreset = (preset: ExpansionStadiumPreset) => {
     setStadiumPresetId(preset.id);
+    setHasPickedStadiumPreset(true);
     setStadiumCapacity(preset.recommendedCapacity);
     setLeftM(preset.dimensions.leftM);
     setCenterM(preset.dimensions.centerM);
@@ -282,13 +284,20 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
     setRegionId(rid);
     const prof = EXPANSION_REGION_PROFILES[rid];
     setStadiumName(prof.defaultStadiumName);
-    setStadiumCapacity(prof.defaultStadiumCapacity);
+    if (!hasPickedStadiumPreset) {
+      setStadiumCapacity(prof.defaultStadiumCapacity);
+    }
     if (rid !== '기타') {
       setShortName(rid);
       setName(`${rid} 웨이브스`);
       setEnglishName(`${rid.toUpperCase()} CLUB`);
     }
   };
+
+  // 심사 대상 조건(구단 정보·자본금·시설·운영계획)이 변경되면 이전 승인 캐시를 무효화해 재심사를 보장
+  useEffect(() => {
+    setApprovalResult(null);
+  }, [draftProfile, corporateCapitalBillion, hasOperatingPlan, hasTrainingFacility]);
 
   const handleAssetUpload = async (
     key: keyof ExpansionClubAssets,
@@ -336,15 +345,13 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
   };
 
   const handleFinalLaunch = () => {
-    const finalEval =
-      approvalResult && approvalResult.approved
-        ? approvalResult
-        : evaluateExpansionApproval(draftProfile, {
-            corporateCapitalBillion,
-            hasOperatingPlan,
-            hasTrainingFacility,
-            foundingFundCommittedBillion: 500,
-          });
+    // 최종 창단 확정 시 캐시된 결과에 의존하지 않고 항상 최신 입력값으로 재심사
+    const finalEval = evaluateExpansionApproval(draftProfile, {
+      corporateCapitalBillion,
+      hasOperatingPlan,
+      hasTrainingFacility,
+      foundingFundCommittedBillion: 500,
+    });
     if (!finalEval.approved) {
       setApprovalResult(finalEval);
       setStepIdx(6);

@@ -198,6 +198,17 @@ export function ensureStadiumSystemInPlace(career: CareerSave): StadiumSystemSta
         career.stadiumSystem.teamOps[tid] = createInitialTeamOps(tid, sid, career.season);
       }
     }
+    // 구버전 창단 세이브의 임시 KT 구장 이미지(/stadiums/kt/existing.webp)를 전용 신생 구장 에셋으로 안전 마이그레이션
+    const expHome = career.stadiumSystem.stadiums?.['STADIUM_EXPANSION_HOME'];
+    if (
+      expHome &&
+      (expHome.imagePath === '/stadiums/kt/existing.webp' || expHome.designId === 'design-kt-existing')
+    ) {
+      expHome.imagePath = career.expansion?.profile?.stadiumImagePath?.trim() || '/stadiums/expansion/base-1.webp';
+      expHome.designId = career.expansion?.profile?.stadiumPresetId
+        ? `design-${career.expansion.profile.stadiumPresetId}`
+        : 'design-expansion-base-1';
+    }
     return career.stadiumSystem;
   }
 

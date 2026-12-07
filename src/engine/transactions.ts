@@ -6585,7 +6585,7 @@ export function openRolledOverRegularSeason(career: CareerSave): {
   next.ownerEval.ownerTrust = Math.max(40, Math.min(95, prevTrust));
 
   // 5) 전 구단 타순·불펜·등번호 및 AI 1군 28인/정식등록 68인 정원 최종 정비 후 정규시즌 개막 전환
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(next)) {
     if (tid !== next.playerTeamId) {
       const t = next.teams[tid];
       const openingCap = 28;
@@ -9254,7 +9254,7 @@ export function releaseExpiredFaPlayersToMarket(
   }
 
   // Ensure each team's lineup & rotation backfill cleanly from remaining 1군/2군 depth
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const ts = career.teams[tid];
     if (!ts) continue;
     if (ts.lineupOrder.length < 9) {

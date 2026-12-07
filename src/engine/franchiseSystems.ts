@@ -256,7 +256,7 @@ export function getTeamRetiredNumbers(career: CareerSave, teamId: TeamId): numbe
 
 export function getRetiredNumbersMap(career: CareerSave): Partial<Record<TeamId, number[]>> {
   const map: Partial<Record<TeamId, number[]>> = {};
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     map[tid] = getTeamRetiredNumbers(career, tid);
   }
   return map;
@@ -738,7 +738,7 @@ export function ensureFranchiseState(career: CareerSave): void {
     career.finances.ticketPricePolicy = '표준';
   }
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const t = career.teams[tid];
     if (t && t.fanSentiment === undefined) {
       t.fanSentiment = Math.max(45, Math.min(82, Math.round(t.popularity * 0.8 + 10)));
@@ -852,7 +852,7 @@ export function ensureFranchiseState(career: CareerSave): void {
       c.resolutionNote = '구단 이탈/이적으로 불만 종료';
     }
   }
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const team = career.teams[tid];
     if (!team) continue;
     const needsRoles = team.bullpenOrder.some((id) => {
@@ -4129,7 +4129,7 @@ function executeNationalTeamTournament(
   }
 
   // 공식 주장이 대표팀 차출된 경우 임시 주장 자동 선임 (#15)
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(next)) {
     syncActingCaptainInPlace(next, tid, true);
   }
 
