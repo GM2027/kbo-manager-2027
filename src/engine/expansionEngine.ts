@@ -117,6 +117,14 @@ export function validateExpansionClubProfile(profile: ExpansionClubProfile): {
   if (profile.regionId === '기타' && !(profile.customRegionName ?? '').trim()) {
     errors.push('사용자 지정 연고지 이름을 입력해 주세요.');
   }
+  if (profile.stadiumPresetId) {
+    const pickedPreset = findExpansionStadiumPreset(profile.stadiumPresetId);
+    if (pickedPreset.id === profile.stadiumPresetId && pickedPreset.group === '신구장') {
+      errors.push(
+        "창단 초기에는 기본 구장만 선택할 수 있습니다. 신구장은 창단 후 '구장 관리 → 신구장 건설'에서 업그레이드해 주세요."
+      );
+    }
+  }
   const stadiumErrors = validateStadiumSpecRules({
     capacity: profile.stadiumCapacity,
     capacityRange: KBO_STADIUM_SPEC_LIMITS.expansionCapacity,
@@ -634,12 +642,16 @@ export function createExpansionCareer(
     ) / 100
   ) * 100;
   const safeDims = sanitizeStadiumDimensionsInput(profile.stadiumDimensions);
+  const chosenBasePreset = findExpansionStadiumPreset(profile.stadiumPresetId, { baseOnly: true });
+  profile.stadiumPresetId = chosenBasePreset.id;
+  profile.stadiumImagePath = chosenBasePreset.imagePath;
   profile.stadiumDimensions = {
     ...profile.stadiumDimensions,
     leftM: safeDims.leftM,
     centerM: safeDims.centerM,
     rightM: safeDims.rightM,
     fenceHeightM: safeDims.fenceHeightM,
+    isDome: false,
   };
   if (!profile.franchiseId) {
     profile.franchiseId = `KBO-EXP-2027-${Date.now().toString(36).toUpperCase()}`;
@@ -844,11 +856,11 @@ export function createExpansionCareer(
   ensureStadiumSystemInPlace(base);
   base.ownerEval = buildInitialOwnerEval('신생', 2027);
 
-  // 창단 구단 홈구장 커스텀 제원 및 선택 스타디움 이미지 동기화
+  // 창단 구단 홈구장 커스텀 제원 및 선택 기본 스타디움 이미지 동기화 (신구장은 운영 중 구장 관리에서 업그레이드)
   const expStadium = base.stadiumSystem?.stadiums?.['STADIUM_EXPANSION_HOME'];
   if (expStadium) {
-    const preset = findExpansionStadiumPreset(profile.stadiumPresetId);
-    const chosenImagePath = profile.stadiumImagePath?.trim() || preset.imagePath;
+    const preset = chosenBasePreset;
+    const chosenImagePath = preset.imagePath;
     expStadium.name = profile.stadiumName;
     expStadium.officialBaseName = profile.stadiumName;
     expStadium.city = profile.cityLabel;
@@ -857,11 +869,7 @@ export function createExpansionCareer(
       KBO_STADIUM_SPEC_LIMITS.leagueCapacity.max,
       Math.max(30000, profile.stadiumCapacity + 6000)
     );
-    expStadium.stadiumType = profile.stadiumDimensions.isDome
-      ? '돔구장'
-      : preset.stadiumType === '개방형'
-      ? '개방형'
-      : '부분지붕형';
+    expStadium.stadiumType = preset.stadiumType === '개방형' ? '개방형' : '부분지붕형';
     expStadium.designId = `design-${preset.id}`;
     expStadium.imagePath = chosenImagePath;
     expStadium.facilityGrade = Math.max(expStadium.facilityGrade, preset.facilityGrade);

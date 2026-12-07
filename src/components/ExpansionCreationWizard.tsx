@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Coins,
   Image as ImageIcon,
+  Lock,
   MapPin,
   Palette,
   ShieldCheck,
@@ -31,7 +32,8 @@ import {
 } from '../data/realParentCompanies';
 import {
   computeParkFactorsFromSpec,
-  EXPANSION_STADIUM_PRESETS,
+  EXPANSION_BASE_STADIUM_PRESETS,
+  EXPANSION_NEW_STADIUM_PRESETS,
   ExpansionStadiumPreset,
   findExpansionStadiumPreset,
   KBO_STADIUM_SPEC_LIMITS,
@@ -128,10 +130,9 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
   const [assets, setAssets] = useState<ExpansionClubAssets>({});
 
   const initialRegion = EXPANSION_REGION_PROFILES['성남'];
-  const initialStadiumPreset = EXPANSION_STADIUM_PRESETS[0];
+  const initialStadiumPreset = EXPANSION_BASE_STADIUM_PRESETS[0];
   const [stadiumPresetId, setStadiumPresetId] = useState<string>(initialStadiumPreset.id);
   const [hasPickedStadiumPreset, setHasPickedStadiumPreset] = useState(false);
-  const [stadiumGroupFilter, setStadiumGroupFilter] = useState<'전체' | '기본' | '신구장'>('전체');
   const [stadiumName, setStadiumName] = useState(initialRegion.defaultStadiumName);
   const [stadiumCapacity, setStadiumCapacity] = useState(initialStadiumPreset.recommendedCapacity);
   const [leftM, setLeftM] = useState(initialStadiumPreset.dimensions.leftM);
@@ -157,7 +158,7 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
     [selectedCompanyPreset]
   );
   const selectedStadiumPreset = useMemo(
-    () => findExpansionStadiumPreset(stadiumPresetId),
+    () => findExpansionStadiumPreset(stadiumPresetId, { baseOnly: true }),
     [stadiumPresetId]
   );
 
@@ -173,14 +174,6 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
       );
     });
   }, [companyTierFilter, companySearch]);
-
-  const filteredStadiumPresets = useMemo(
-    () =>
-      EXPANSION_STADIUM_PRESETS.filter(
-        (s) => stadiumGroupFilter === '전체' || s.group === stadiumGroupFilter
-      ),
-    [stadiumGroupFilter]
-  );
 
   const handleSelectParentCompany = (corp: RealParentCompanyPreset) => {
     setParentCompanyId(corp.id);
@@ -956,38 +949,20 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
           <div className="gm-card p-5 space-y-5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-black">나만의 구단 스타디움 선택 · 규격 및 훈련 시설 설정</h2>
+                <h2 className="text-base font-black">나만의 구단 기본 홈구장 선택 · 규격 및 훈련 시설 설정</h2>
                 <p className="text-slate-500 mt-0.5">
-                  기본 구장 3종과 최신 신구장 3종(총 6종) 중 홈구장 외관을 직접 선택할 수 있습니다. 선택 후 구장명·좌석 수·규격은 자유롭게 미세 조정 가능합니다.
+                  창단 초기에는 기본 구장 3종 중 1곳을 선택해 시즌을 시작합니다. 구단 운영 자금과 팬덤을 키워 추후{' '}
+                  <strong className="text-slate-700 dark:text-slate-200">구장 관리 → 신구장 건설</strong>에서 최신 신구장·돔구장으로 업그레이드할 수 있습니다.
                 </p>
               </div>
-              <div className="flex items-center gap-1.5">
-                {(['전체', '기본', '신구장'] as const).map((grp) => {
-                  const cnt =
-                    grp === '전체'
-                      ? EXPANSION_STADIUM_PRESETS.length
-                      : EXPANSION_STADIUM_PRESETS.filter((s) => s.group === grp).length;
-                  return (
-                    <button
-                      key={grp}
-                      type="button"
-                      onClick={() => setStadiumGroupFilter(grp)}
-                      className={`px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer ${
-                        stadiumGroupFilter === grp
-                          ? 'bg-sky-600 text-white border-sky-600'
-                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {grp === '전체' ? `전체 (${cnt})` : `${grp} 구장 (${cnt})`}
-                    </button>
-                  );
-                })}
-              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300 font-bold text-[11px]">
+                창단 초기 기본 구장 ({EXPANSION_BASE_STADIUM_PRESETS.length}종)
+              </span>
             </div>
 
-            {/* 스타디움 6종 선택 갤러리 */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {filteredStadiumPresets.map((preset) => {
+            {/* 창단 초기 기본 구장 3종 선택 갤러리 */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              {EXPANSION_BASE_STADIUM_PRESETS.map((preset) => {
                 const active = selectedStadiumPreset.id === preset.id;
                 return (
                   <button
@@ -1011,14 +986,8 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
                         <span className="font-black text-sm text-slate-900 dark:text-white truncate">
                           {preset.label}
                         </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${
-                            preset.group === '신구장'
-                              ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
-                              : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                          }`}
-                        >
-                          {preset.group} · {preset.stadiumType}
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                          {preset.stadiumType}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
@@ -1037,6 +1006,51 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
                   </button>
                 );
               })}
+            </div>
+
+            {/* 추후 업그레이드 가능한 신구장 3종 미리보기 (잠금 안내) */}
+            <div className="rounded-xl border border-dashed border-indigo-300/70 dark:border-indigo-800/70 bg-indigo-50/40 dark:bg-indigo-950/20 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-extrabold text-indigo-800 dark:text-indigo-200">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>향후 업그레이드 가능한 신구장 라인업 (창단 후 구장 관리에서 건설)</span>
+                </div>
+                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                  구단 운영 중 신구장 건설 프로젝트로 해금
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {EXPANSION_NEW_STADIUM_PRESETS.map((preset) => (
+                  <div
+                    key={preset.id}
+                    className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 p-2.5 space-y-1.5 opacity-85"
+                  >
+                    <div className="relative">
+                      <StadiumImage
+                        imagePath={preset.imagePath}
+                        stadiumName={preset.label}
+                        stadiumType={preset.stadiumType}
+                        aspectClassName="h-24"
+                      />
+                      <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-bold">
+                        <Lock className="w-2.5 h-2.5" />
+                        신축 업그레이드
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">
+                        {preset.label}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 shrink-0">
+                        {preset.stadiumType}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-mono-stats">
+                      {preset.recommendedCapacity.toLocaleString()}석 · 시설 {preset.facilityGrade}점
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-2 border-t border-slate-200 dark:border-slate-800">
@@ -1097,14 +1111,12 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
               </label>
               <label className="space-y-1">
                 <span className="font-bold">구장 유형</span>
-                <select
-                  value={isDome ? 'dome' : 'open'}
-                  onChange={(e) => setIsDome(e.target.value === 'dome')}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
-                >
-                  <option value="open">개방형 야외구장</option>
-                  <option value="dome">돔구장 (우천취소 없음)</option>
-                </select>
+                <div className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 font-bold text-slate-700 dark:text-slate-200">
+                  {selectedStadiumPreset.stadiumType} (창단 초기 기본 구장)
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  돔구장·신구장 업그레이드는 창단 후 구장 관리에서 진행 가능
+                </p>
               </label>
               <label className="space-y-1">
                 <span className="font-bold flex items-center justify-between">

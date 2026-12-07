@@ -14217,9 +14217,16 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
     assert.ok(logoUrl.startsWith('data:image/svg+xml;charset=utf-8,'), `Valid SVG logo required for ${corp.name}`);
   }
 
-  // (3) 스타디움(신구장 3: 그랜드 스카이 돔) + 실존 모기업(현대자동차) 선택 커리어 생성 검증
+  // (3) 기본 구장(모던 원형 아레나) + 실존 모기업(현대자동차) 선택 커리어 생성 및 신구장 업그레이드 카탈로그 검증
+  for (const stPreset of EXPANSION_STADIUM_PRESETS) {
+    assert.ok(
+      !/^(기본|신구장)\s*\d+/.test(stPreset.label),
+      `Stadium preset label must not have '기본 N' / '신구장 N' prefix: ${stPreset.label}`
+    );
+  }
   const hyundai = REAL_PARENT_COMPANIES.find((c) => c.id === 'corp-hyundai-motor')!;
-  const domePreset = EXPANSION_STADIUM_PRESETS.find((s) => s.id === 'expansion-new-3')!;
+  const basePreset = EXPANSION_STADIUM_PRESETS.find((s) => s.id === 'expansion-base-1')!;
+  const newDomePreset = EXPANSION_STADIUM_PRESETS.find((s) => s.id === 'expansion-new-3')!;
   const expProf = {
     franchiseId: 'KBO-EXP-STADIUM-131',
     teamId: '신생' as const,
@@ -14237,15 +14244,23 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
     secondaryColor: hyundai.brandSecondary,
     accentColor: hyundai.brandAccent,
     assets: {},
-    stadiumPresetId: domePreset.id,
-    stadiumImagePath: domePreset.imagePath,
-    stadiumName: '울산 그랜드 스카이 돔',
-    stadiumCapacity: domePreset.recommendedCapacity,
-    stadiumDimensions: { ...domePreset.dimensions, isDome: domePreset.isDome },
+    stadiumPresetId: basePreset.id,
+    stadiumImagePath: basePreset.imagePath,
+    stadiumName: '울산 모던 원형 아레나',
+    stadiumCapacity: basePreset.recommendedCapacity,
+    stadiumDimensions: { ...basePreset.dimensions, isDome: basePreset.isDome },
     clubGoal: '공격적 투자로 우승 도전' as const,
     gmName: '테스트단장',
     identityHistory: [],
   };
+  // 창단 초기에는 신구장 프리셋 선택 불가 검증
+  const rejectedNewAtFounding = validateExpansionClubProfile({
+    ...expProf,
+    stadiumPresetId: newDomePreset.id,
+    stadiumImagePath: newDomePreset.imagePath,
+  });
+  assert.equal(rejectedNewAtFounding.valid, false, 'New stadium preset must not be selectable at initial club founding');
+
   const expAppr = evaluateExpansionApproval(expProf, {
     corporateCapitalBillion: hyundai.suggestedCapitalBillion,
     hasOperatingPlan: true,
@@ -14256,8 +14271,8 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
   let expCareer = createExpansionCareer(expProf, expAppr, { seed: 131001 });
   const homeStadium = expCareer.stadiumSystem?.stadiums?.['STADIUM_EXPANSION_HOME'];
   assert.ok(homeStadium);
-  assert.equal(homeStadium!.imagePath, '/stadiums/expansion/new-3.webp');
-  assert.equal(homeStadium!.stadiumType, '돔구장');
+  assert.equal(homeStadium!.imagePath, '/stadiums/expansion/base-1.webp');
+  assert.equal(homeStadium!.stadiumType, '부분지붕형');
   assert.equal(expCareer.expansion!.profile.parentCompanyName, '현대자동차');
   assert.ok(expCareer.expansion!.profile.parentCompanyLogoUrl?.startsWith('data:image/svg+xml'));
 

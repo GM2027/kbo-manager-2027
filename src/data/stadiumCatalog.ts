@@ -282,13 +282,13 @@ export interface ExpansionStadiumPreset {
 }
 
 /**
- * 나만의 구단 창단 시 선택 가능한 전용 홈구장 6종 (기본 구장 3종 + 신구장 3종)
+ * 나만의 구단 전용 홈구장 카탈로그 6종 (창단 초기 선택 기본 구장 3종 + 창단 후 신축 업그레이드용 신구장 3종)
  */
 export const EXPANSION_STADIUM_PRESETS: readonly ExpansionStadiumPreset[] = [
   {
     id: 'expansion-base-1',
     group: '기본',
-    label: '기본 1 · 모던 원형 아레나',
+    label: '모던 원형 아레나',
     subtitle: '부분지붕형 · 세련된 실버 캐노피 & 대형 LED 전광판',
     stadiumType: '부분지붕형',
     isDome: false,
@@ -301,7 +301,7 @@ export const EXPANSION_STADIUM_PRESETS: readonly ExpansionStadiumPreset[] = [
   {
     id: 'expansion-base-2',
     group: '기본',
-    label: '기본 2 · 클래식 시민 야구장',
+    label: '클래식 시민 야구장',
     subtitle: '개방형 · 전통 철탑 조명 & 정통 콘크리트 볼파크',
     stadiumType: '개방형',
     isDome: false,
@@ -314,7 +314,7 @@ export const EXPANSION_STADIUM_PRESETS: readonly ExpansionStadiumPreset[] = [
   {
     id: 'expansion-base-3',
     group: '기본',
-    label: '기본 3 · 트래디셔널 블루 볼파크',
+    label: '트래디셔널 블루 볼파크',
     subtitle: '개방형 · 와이드 외야 & 친환경 수목 콘코스',
     stadiumType: '개방형',
     isDome: false,
@@ -327,7 +327,7 @@ export const EXPANSION_STADIUM_PRESETS: readonly ExpansionStadiumPreset[] = [
   {
     id: 'expansion-new-1',
     group: '신구장',
-    label: '신구장 1 · 퓨처리스틱 웨이브 아레나',
+    label: '퓨처리스틱 웨이브 아레나',
     subtitle: '부분지붕형 · 곡선 글래스 캐노피 & 미래지향 파사드',
     stadiumType: '부분지붕형',
     isDome: false,
@@ -340,7 +340,7 @@ export const EXPANSION_STADIUM_PRESETS: readonly ExpansionStadiumPreset[] = [
   {
     id: 'expansion-new-2',
     group: '신구장',
-    label: '신구장 2 · 프리미엄 시그니처 볼파크',
+    label: '프리미엄 시그니처 볼파크',
     subtitle: '부분지붕형 · 대형 윙 캐노피 & 복합 쇼핑·F&B 몰',
     stadiumType: '부분지붕형',
     isDome: false,
@@ -353,7 +353,7 @@ export const EXPANSION_STADIUM_PRESETS: readonly ExpansionStadiumPreset[] = [
   {
     id: 'expansion-new-3',
     group: '신구장',
-    label: '신구장 3 · 그랜드 스카이 돔',
+    label: '그랜드 스카이 돔',
     subtitle: '돔구장 · 전천후 대형 아치 돔 (우천취소 0%)',
     stadiumType: '돔구장',
     isDome: true,
@@ -365,10 +365,20 @@ export const EXPANSION_STADIUM_PRESETS: readonly ExpansionStadiumPreset[] = [
   },
 ];
 
-export function findExpansionStadiumPreset(presetId?: string | null): ExpansionStadiumPreset {
-  return (
-    EXPANSION_STADIUM_PRESETS.find((p) => p.id === presetId) ?? EXPANSION_STADIUM_PRESETS[0]
-  );
+/** 창단 초기 선택 가능한 기본 구장 3종 */
+export const EXPANSION_BASE_STADIUM_PRESETS: readonly ExpansionStadiumPreset[] =
+  EXPANSION_STADIUM_PRESETS.filter((p) => p.group === '기본');
+
+/** 창단 후 '구장 관리 → 신구장 건설'에서 업그레이드 가능한 신구장 3종 */
+export const EXPANSION_NEW_STADIUM_PRESETS: readonly ExpansionStadiumPreset[] =
+  EXPANSION_STADIUM_PRESETS.filter((p) => p.group === '신구장');
+
+export function findExpansionStadiumPreset(
+  presetId?: string | null,
+  options?: { baseOnly?: boolean }
+): ExpansionStadiumPreset {
+  const pool = options?.baseOnly ? EXPANSION_BASE_STADIUM_PRESETS : EXPANSION_STADIUM_PRESETS;
+  return pool.find((p) => p.id === presetId) ?? pool[0];
 }
 
 export const INITIAL_TEAM_STADIUM_ID: Record<TeamId, string> = {
@@ -1295,13 +1305,23 @@ export function buildStadiumDesignCatalog(): StadiumDesignCatalogEntry[] {
       fenceHeightM: 3.6,
     };
 
-    const firstType: StadiumType = isKiwoom ? '부분지붕형' : '개방형';
-    const firstSubtitle = isKiwoom
+    const isExpansionTeam = tid === '신생';
+    const firstType: StadiumType = isKiwoom || isExpansionTeam ? '부분지붕형' : '개방형';
+    const firstSubtitle = isExpansionTeam
+      ? '곡선 글래스 캐노피 & 미래지향 파사드 랜드마크 신축 구장'
+      : isKiwoom
       ? `${teamName} 전용 현대식 캐노피 볼파크 (디자인 A)`
       : `${teamName} 전용 차세대 개방형 볼파크 (디자인 A)`;
 
-    const thirdType: StadiumType = isKiwoom ? '돔구장' : isThirdDomeVisual ? '개폐식돔' : '부분지붕형';
-    const thirdSubtitle = isKiwoom
+    const secondSubtitle = isExpansionTeam
+      ? '대형 윙 캐노피 & 복합 쇼핑·F&B 몰 프리미엄 신축 스타디움'
+      : `${teamName} 전용 프리미엄 복합 스타디움 (디자인 B)`;
+
+    const thirdType: StadiumType =
+      isKiwoom || isExpansionTeam ? '돔구장' : isThirdDomeVisual ? '개폐식돔' : '부분지붕형';
+    const thirdSubtitle = isExpansionTeam
+      ? '전천후 대형 아치 돔구장 (우천취소 0% · 최상급 복합 아레나)'
+      : isKiwoom
       ? `${teamName} 전용 전천후 차세대 스카이돔 (디자인 C)`
       : isThirdDomeVisual
       ? `${teamName} 전용 전천후 개폐식 돔구장 (디자인 C)`
@@ -1337,7 +1357,7 @@ export function buildStadiumDesignCatalog(): StadiumDesignCatalogEntry[] {
         teamId: tid,
         category: 'PREMIUM',
         name: premiumName,
-        subtitle: `${teamName} 전용 프리미엄 복합 스타디움 (디자인 B)`,
+        subtitle: secondSubtitle,
         stadiumType: '부분지붕형',
         imagePath: `/stadiums/${code}/new-2.webp`,
         baseCapacity: 28500,
