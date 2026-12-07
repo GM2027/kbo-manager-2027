@@ -2829,20 +2829,45 @@ function runAllTests() {
   // (10*4 + 12)/4 + 2 = 13 + 2 = 15.0
   assert.equal(aavCalc.countedBillion, 15);
 
-  // (5) Franchise Exception Player (7+ seasons tenure -> 50% excluded, <7 rejected)
-  const youngDomestic = Object.values(capTest.players).find(
+  // (5) Franchise Exception Player (auto-designated on career start; 7+ seasons tenure -> 50% excluded, <7 rejected)
+  const initialLgCap = computeSalaryCapSummary(capTest, 'LG');
+  assert.ok(
+    initialLgCap.franchiseExceptionPlayerId && initialLgCap.franchiseExceptionSavedBillion > 0,
+    'User club must automatically designate optimal 7+ season franchise exception player on career start'
+  );
+  const hanwhaAutoCapCareer = createNewCareer({ teamId: '한화', gmName: '예외자동단장', seed: 36002 });
+  const hanwhaAutoCap = computeSalaryCapSummary(hanwhaAutoCapCareer, '한화');
+  assert.equal(
+    hanwhaAutoCap.franchiseExceptionPlayerName,
+    '노시환',
+    'Hanwha must auto-designate 노시환 (highest counted 7+ yr player) as franchise exception on start'
+  );
+  assert.ok(
+    hanwhaAutoCap.franchiseExceptionSavedBillion >= 13.9,
+    `Hanwha auto-designated 노시환 exception must save ~13.96억 (got ${hanwhaAutoCap.franchiseExceptionSavedBillion})`
+  );
+
+  // Manual clear must persist cleanly without being immediately re-assigned
+  const clearedCapTest = designateFranchiseExceptionPlayer(capTest, null).nextCareer;
+  assert.equal(
+    computeSalaryCapSummary(clearedCapTest, 'LG').franchiseExceptionPlayerId,
+    null,
+    'Explicitly cleared franchise exception must stay null for the season'
+  );
+
+  const youngDomestic = Object.values(clearedCapTest.players).find(
     (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군' && p.id !== multiSample.id
   )!;
   youngDomestic.clubTenureSeasons = 3;
   youngDomestic.serviceYears = 3;
   assert.throws(
-    () => designateFranchiseExceptionPlayer(capTest, youngDomestic.id),
+    () => designateFranchiseExceptionPlayer(clearedCapTest, youngDomestic.id),
     /7시즌 이상/,
     'Franchise exception must reject players with <7 club tenure seasons'
   );
-  multiSample.clubTenureSeasons = 8;
-  const capBeforeEx = computeSalaryCapSummary(capTest, 'LG');
-  const afterEx = designateFranchiseExceptionPlayer(capTest, multiSample.id).nextCareer;
+  clearedCapTest.players[multiSample.id].clubTenureSeasons = 8;
+  const capBeforeEx = computeSalaryCapSummary(clearedCapTest, 'LG');
+  const afterEx = designateFranchiseExceptionPlayer(clearedCapTest, multiSample.id).nextCareer;
   const capAfterEx = computeSalaryCapSummary(afterEx, 'LG');
   assert.equal(capAfterEx.franchiseExceptionPlayerId, multiSample.id);
   assert.equal(capAfterEx.franchiseExceptionSavedBillion, 7.5);
@@ -3191,7 +3216,11 @@ function runAllTests() {
     // (1) Franchise Star tier & strict separation from KBO Salary Cap Exception
     const assess = evaluateFranchiseStar(fCareer, ojh);
     assert.ok(assess.tier === '레전드' || assess.tier === '핵심 프랜차이즈', `Expected high franchise tier, got ${assess.tier}`);
-    assert.equal(assess.isSalaryCapException, false, 'Franchise star status must NOT automatically designate KBO salary cap exception');
+    assert.equal(assess.isSalaryCapException, true, 'Highest counted 7+ yr player 오지환 is auto-designated as initial KBO salary cap exception');
+    const clearedForStarCheck = designateFranchiseExceptionPlayer(fCareer, null).nextCareer;
+    const assessAfterClear = evaluateFranchiseStar(clearedForStarCheck, clearedForStarCheck.players[ojh.id]);
+    assert.equal(assessAfterClear.isSalaryCapException, false, 'Clearing KBO salary cap exception must toggle isSalaryCapException to false independently of Franchise Star tier');
+    assert.ok(assessAfterClear.tier === '레전드' || assessAfterClear.tier === '핵심 프랜차이즈', 'Franchise star tier must remain intact when salary cap exception is cleared');
     assert.ok(assess.annualMerchBillion > 0, 'Franchise star must generate annual merchandise revenue');
 
     // (2) Merchandise revenue aggregation

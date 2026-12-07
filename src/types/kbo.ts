@@ -1440,6 +1440,10 @@ export interface CompetitiveBalanceClubState {
   underFloorStreak: number;
   exceptionPlayerId: string | null;
   exceptionSeason: number;
+  /** 최초 자동 지정(7시즌 이상 최고 산정 보수 선수) 완료 여부 */
+  exceptionAutoInitialized?: boolean;
+  /** 사용자가 명시적으로 예외 선수를 해제한 시즌 (해당 시즌 자동 재지정 방지) */
+  exceptionManuallyClearedSeason?: number | null;
   pendingDraftPenaltyForSeason: number | null;
   appliedDraftPenaltySeasons: number[];
   totalTaxPaidBillion: number;

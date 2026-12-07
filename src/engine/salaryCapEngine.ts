@@ -440,6 +440,8 @@ function createDefaultClubCbState(teamId: TeamId, season: number): CompetitiveBa
     underFloorStreak: 0,
     exceptionPlayerId: null,
     exceptionSeason: season,
+    exceptionAutoInitialized: false,
+    exceptionManuallyClearedSeason: null,
     pendingDraftPenaltyForSeason: null,
     appliedDraftPenaltySeasons: [],
     totalTaxPaidBillion: 0,
@@ -499,11 +501,29 @@ export function ensureCompetitiveBalanceState(career: CareerSave): CompetitiveBa
       }
     }
 
-    // Auto-select optimal franchise exception for AI clubs (or if season rotated)
-    if (tid !== career.playerTeamId && (!club.exceptionPlayerId || club.exceptionSeason !== career.season)) {
-      const eligible = getEligibleFranchiseExceptionPlayers(career, tid);
-      club.exceptionPlayerId = eligible[0]?.id ?? null;
-      club.exceptionSeason = career.season;
+    // Auto-select optimal franchise exception:
+    // - AI clubs: always refresh if empty or season rotated
+    // - User club: automatically designate optimal 7+ season player on initial creation / untouched save / new season rollover
+    //   (respects explicit manual clear in the same season and does NOT auto-replace mid-season if a designated player was traded away)
+    if (tid !== career.playerTeamId) {
+      if (!club.exceptionPlayerId || club.exceptionSeason !== career.season) {
+        const eligible = getEligibleFranchiseExceptionPlayers(career, tid);
+        club.exceptionPlayerId = eligible[0]?.id ?? null;
+        club.exceptionSeason = career.season;
+        club.exceptionAutoInitialized = true;
+      }
+    } else {
+      const manuallyClearedThisSeason = club.exceptionManuallyClearedSeason === career.season;
+      const isInitialUnset = !club.exceptionPlayerId && !club.exceptionAutoInitialized;
+      const isNewSeasonUnset = !club.exceptionPlayerId && club.exceptionSeason !== career.season;
+      if (!manuallyClearedThisSeason && (isInitialUnset || isNewSeasonUnset)) {
+        const eligible = getEligibleFranchiseExceptionPlayers(career, tid);
+        club.exceptionPlayerId = eligible[0]?.id ?? null;
+        club.exceptionSeason = career.season;
+        club.exceptionAutoInitialized = true;
+      } else if (club.exceptionPlayerId && !club.exceptionAutoInitialized) {
+        club.exceptionAutoInitialized = true;
+      }
     }
   }
 
@@ -957,10 +977,18 @@ export function computeSalaryCapSummary(
       exceptionPlayerId = null;
     }
   }
-  // AI clubs automatically pick their highest-paid eligible 7+ year player
-  if (!exceptionPlayerId && teamId !== career.playerTeamId) {
-    const autoBest = getEligibleFranchiseExceptionPlayers(career, teamId, season)[0];
-    exceptionPlayerId = autoBest?.id ?? null;
+  // Automatically pick highest-paid eligible 7+ year player for AI clubs,
+  // or for the user's club when not yet initialized and not manually cleared this season
+  if (!exceptionPlayerId) {
+    const isAiClub = teamId !== career.playerTeamId;
+    const isUserInitialUnset =
+      !isAiClub &&
+      !existingClub?.exceptionAutoInitialized &&
+      existingClub?.exceptionManuallyClearedSeason !== season;
+    if (isAiClub || isUserInitialUnset) {
+      const autoBest = getEligibleFranchiseExceptionPlayers(career, teamId, season)[0];
+      exceptionPlayerId = autoBest?.id ?? null;
+    }
   }
 
   const eligibleRaw = Object.values(career.players)
@@ -1090,6 +1118,8 @@ export function designateFranchiseExceptionPlayer(
     if (playerId === null) {
       club.exceptionPlayerId = null;
       club.exceptionSeason = draft.season;
+      club.exceptionAutoInitialized = true;
+      club.exceptionManuallyClearedSeason = draft.season;
       draft.transactionLogs.unshift({
         id: `tx-cap-ex-clear-${Date.now()}`,
         date: getCurrentCareerDate(draft).isoDate,
@@ -1119,6 +1149,8 @@ export function designateFranchiseExceptionPlayer(
 
     club.exceptionPlayerId = p.id;
     club.exceptionSeason = effCapSeason;
+    club.exceptionAutoInitialized = true;
+    club.exceptionManuallyClearedSeason = null;
     const calc = computeOfficialContractCountedBillion(p, effCapSeason);
     const saved = Number((calc.countedBillion * 0.5).toFixed(2));
     draft.transactionLogs.unshift({

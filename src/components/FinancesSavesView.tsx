@@ -1480,7 +1480,7 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                         -{formatBillionExactKorean(salaryCap.franchiseExceptionSavedBillion)}
                       </strong>{' '}
                       (제외 전 {salaryCap.grossTop40PayrollBillion.toFixed(2)}억 → 반영 후{' '}
-                      {salaryCap.teamTop40PayrollBillion.toFixed(2)}억)
+                      {salaryCap.teamTop40PayrollBillion.toFixed(2)}억 · 최초 자동 지정, 언제든 변경·해제 가능)
                     </>
                   ) : (
                     '지정된 예외 선수가 없습니다. 7시즌 이상 등록된 프랜차이즈 핵심 선수 1명을 선택해 경쟁균형세 부담을 경감하세요.'
