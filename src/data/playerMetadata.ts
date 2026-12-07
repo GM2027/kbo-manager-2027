@@ -1592,7 +1592,7 @@ export function ensurePlayerRichMetadata(player: Player): void {
   // 실존 KBO 타자·투수는 임의 해시보다 공식 검증 테이블을 최우선 적용
   const verifiedBatHand =
     player.role === '타자' && player.originType !== 'virtual'
-      ? REAL_KBO_BATTER_HANDEDNESS[player.name]
+      ? lookupRealKboBatterHandedness(player.name, player.teamId)
       : undefined;
   if (verifiedBatHand) {
     if (!player.bats) player.bats = verifiedBatHand.bats;
@@ -1912,6 +1912,10 @@ export const REAL_KBO_BATTER_HANDEDNESS: Record<
   장준원: { throws: 'R', bats: 'R' },
   허경민: { throws: 'R', bats: 'R' },
   힐리어드: { throws: 'L', bats: 'L' },
+  'KT:김민혁': { throws: 'L', bats: 'L' },
+  '두산:김민혁': { throws: 'R', bats: 'R' },
+  'KT:김민석': { throws: 'R', bats: 'R' },
+  '두산:김민석': { throws: 'R', bats: 'L' },
   김민혁: { throws: 'L', bats: 'L' },
   김현수: { throws: 'R', bats: 'L' },
   배정대: { throws: 'R', bats: 'R' },
@@ -2403,8 +2407,8 @@ export const REAL_KBO_PLAYER_TRAITS: Record<
   디아즈: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
   최형우: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
   강민호: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
-  양현종: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
-  김현수: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  'KIA:양현종': { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
+  'KT:김현수': { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
   박성한: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
   노경은: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
   후라도: { hiddenTrait: '철강왕', growthCurveProfile: '철강왕' },
@@ -2459,7 +2463,7 @@ export const REAL_KBO_PLAYER_TRAITS: Record<
   최민석: { hiddenTrait: '멘탈에이스', growthCurveProfile: '조기개화' },
   최준용: { hiddenTrait: '멘탈에이스' },
   박정민: { hiddenTrait: '멘탈에이스' },
-  이승민: { hiddenTrait: '멘탈에이스' },
+  '삼성:이승민': { hiddenTrait: '멘탈에이스' },
   왕옌청: { hiddenTrait: '멘탈에이스' },
 
   // 유리몸 (부상 이력 주의)
@@ -2525,7 +2529,7 @@ export const REAL_KBO_PLAYER_TRAITS: Record<
   나승엽: { hiddenTrait: '우투킬러' },
   고승민: { hiddenTrait: '우투킬러' },
   안재석: { hiddenTrait: '우투킬러' },
-  김민석: { hiddenTrait: '우투킬러' },
+  '두산:김민석': { hiddenTrait: '우투킬러' },
   류현인: { hiddenTrait: '우투킬러' },
   한준수: { hiddenTrait: '우투킬러' },
   박재현: { hiddenTrait: '우투킬러', growthCurveProfile: '조기개화' },
@@ -2535,9 +2539,10 @@ export const REAL_KBO_PLAYER_TRAITS: Record<
 };
 
 export function lookupRealKboPlayerTrait(
-  player: Pick<Player, 'name' | 'teamId' | 'role' | 'originType'>
+  player: Pick<Player, 'name' | 'teamId' | 'role' | 'originType'> & { id?: string }
 ): { hiddenTrait: HiddenTrait; growthCurveProfile?: PlayerGrowthCurveProfile } | undefined {
   if (player.originType === 'virtual') return undefined;
+  if (player.id?.startsWith('D2027-')) return undefined;
   const spec =
     REAL_KBO_PLAYER_TRAITS[`${player.teamId}:${player.name}`] ??
     REAL_KBO_PLAYER_TRAITS[player.name];
@@ -2547,6 +2552,17 @@ export function lookupRealKboPlayerTrait(
   if (player.role === '투수' && batterOnly.includes(spec.hiddenTrait)) return undefined;
   if (player.role === '타자' && pitcherOnly.includes(spec.hiddenTrait)) return undefined;
   return spec;
+}
+
+export function lookupRealKboBatterHandedness(
+  name: string,
+  teamId?: TeamId
+): { throws: 'L' | 'R'; bats: 'L' | 'R' | 'S' } | undefined {
+  if (teamId) {
+    const byTeam = REAL_KBO_BATTER_HANDEDNESS[`${teamId}:${name}`];
+    if (byTeam) return byTeam;
+  }
+  return REAL_KBO_BATTER_HANDEDNESS[name];
 }
 
 export function lookupRealKboPitcherHandedness(

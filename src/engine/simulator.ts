@@ -3673,8 +3673,12 @@ function simulateRegularGames(
     createdAt: new Date().toISOString(),
   };
 
-  // Transition to POSTSEASON readiness when all 144 games completed
-  if (next.gamesPlayed >= next.totalRegularGames || next.currentSeriesIndex >= next.schedule.length) {
+  // Transition to POSTSEASON readiness when all scheduled regular games (or all 10 teams' 144G) are completed
+  const regStandingsNow = computeStandings(next.gamesLedger);
+  const allTeamsCompletedRegular =
+    regStandingsNow.length >= TEAM_IDS.length &&
+    regStandingsNow.every((r) => r.games >= next.totalRegularGames);
+  if (next.currentSeriesIndex >= next.schedule.length || allTeamsCompletedRegular) {
     // Clear any remaining national team duty before postseason
     next.activeNationalTeamDuty = null;
     for (const pl of Object.values(next.players)) {

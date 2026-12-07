@@ -727,7 +727,15 @@ function openCareerIdb(): Promise<IDBDatabase | null> {
       };
       req.onsuccess = () => {
         idbOpenFailed = false;
-        resolve(req.result);
+        const db = req.result;
+        db.onclose = () => {
+          cachedCareerIdbPromise = null;
+        };
+        db.onversionchange = () => {
+          db.close();
+          cachedCareerIdbPromise = null;
+        };
+        resolve(db);
       };
       req.onerror = () => {
         idbOpenFailed = true;
@@ -1668,7 +1676,8 @@ export function saveAutoCareer(
 
   // Keep backupSnapshot aligned with the auto slot ID if present
   const ok = saveCareer(autoCareer, backupSnapshot, { mode: 'auto' });
-  return { ok, savedCareer: autoCareer };
+  const persisted = ok ? (memoryCareersCache.get(autoCareer.careerId) ?? autoCareer) : autoCareer;
+  return { ok, savedCareer: persisted };
 }
 
 /**
@@ -1694,10 +1703,31 @@ export function renameSavedCareer(careerId: string, newLabel: string): boolean {
   ensureLegacyCareersMigrated();
   const trimmed = newLabel.trim();
   if (!trimmed) return false;
+  const idxMap = readIndexV2();
+  const idxItem = idxMap[careerId];
   const target =
     memoryCareersCache.get(careerId) ?? readSlotCareerFromLocalStorage(careerId) ?? null;
-  if (!target) return false;
-  const idxItem = readIndexV2()[careerId];
+  if (!target) {
+    // 콜드스타트 IDB 하이드레이션 완료 전이라도 인덱스에 슬롯이 존재하면 즉시 인덱스 갱신 + 비동기 IDB 반영
+    if (!idxItem || !isBrowserAsyncIdbMode()) return false;
+    const nowIso = new Date().toISOString();
+    idxMap[careerId] = { ...idxItem, label: trimmed, updatedAt: nowIso };
+    writeIndexV2(idxMap);
+    const renameEpoch = bumpSlotEpoch(careerId);
+    const mode = inferSlotKind(careerId, idxItem.slotKind);
+    void readSingleCareerFromIdbAsync(careerId).then((loaded) => {
+      if (!loaded || (slotMutationEpoch.get(careerId) ?? 0) !== renameEpoch) return;
+      const updatedFromIdb: CareerSave = { ...loaded, label: trimmed, updatedAt: nowIso };
+      memoryCareersCache.set(careerId, updatedFromIdb);
+      void persistTaskToIdbAsync({
+        career: updatedFromIdb,
+        mode,
+        epoch: renameEpoch,
+        skipAutoBackup: true,
+      });
+    });
+    return true;
+  }
   const updated: CareerSave = {
     ...target,
     label: trimmed,
@@ -1751,6 +1781,21 @@ export function archiveExistingCareersBeforeNewGame(): void {
             // ignore
           }
         }
+      } else if (!existing && isBrowserAsyncIdbMode()) {
+        // 콜드스타트 하이드레이션 완료 전 새 게임 시작 시에도 기존 IDB 슬롯에 isArchived=true 반영 및 캐시 보존
+        const slotMode = inferSlotKind(id, idxMap[id].slotKind);
+        void readSingleCareerFromIdbAsync(id).then((loaded) => {
+          if (!loaded || (slotMutationEpoch.get(id) ?? 0) !== archiveEpoch) return;
+          const archived = { ...loaded, isArchived: true };
+          memoryCareersCache.set(id, archived);
+          idbConfirmedCareerIds.add(id);
+          void persistTaskToIdbAsync({
+            career: archived,
+            mode: slotMode,
+            epoch: archiveEpoch,
+            skipAutoBackup: true,
+          });
+        });
       }
     }
   }

@@ -330,7 +330,14 @@ export interface UlsanTransferWindowStatus {
 export function getUlsanTransferWindowStatus(career: CareerSave): UlsanTransferWindowStatus {
   const uw = career.ulsanWhales ?? buildInitialUlsanWhalesState();
   const currentDate = getCurrentInGameDate(career);
-  const used = uw.seasonTransfersUsed;
+  const cycleSeason = getUlsanTransferCycleSeason(career);
+  const historyUsedForCycle = (uw.transferHistory ?? []).filter(
+    (h) => h.method === '시즌이적' && h.season === cycleSeason
+  ).length;
+  const used =
+    cycleSeason !== career.season
+      ? historyUsedForCycle
+      : Math.max(uw.seasonTransfersUsed, historyUsedForCycle);
   const max = uw.maxTransfersPerSeason;
   const remaining = Math.max(0, max - used);
 
@@ -693,7 +700,6 @@ export function transferPlayerFromUlsanWhales(
   up.transferredToTeamId = next.playerTeamId;
   up.transferredSeason = transferCycleSeason;
   up.transferredDate = dateStr;
-  uw.seasonTransfersUsed += 1;
   uw.transferHistory.unshift({
     id: `uw-tx-${Date.now()}-${up.id}`,
     season: transferCycleSeason,
@@ -706,6 +712,9 @@ export function transferPlayerFromUlsanWhales(
     transferFeeBillion: fee,
     method: '시즌이적',
   });
+  uw.seasonTransfersUsed = uw.transferHistory.filter(
+    (h) => h.method === '시즌이적' && h.season === transferCycleSeason
+  ).length;
 
   // Deduct transfer fee from club cash (preserve null cashBalanceBillion invariant; avoid double-counting seasonExpenseBillion on later settlement)
   if (next.finances.cashBalanceBillion !== null) {

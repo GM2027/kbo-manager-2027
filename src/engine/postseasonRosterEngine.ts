@@ -10,6 +10,15 @@ import { getCareerCurrentIsoDate } from './ageEngine';
 import { pushNews } from './franchiseSystems';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { isMilitaryServing } from './militaryEngine';
+import { isTwoWayAutoDual } from './stats';
+
+function isPostseasonStarterCandidate(p: Player): boolean {
+  if (p.role === '투수') return true;
+  return (
+    isTwoWayAutoDual(p) &&
+    (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP' || p.pitchRole === '선발')
+  );
+}
 
 export const POSTSEASON_ROSTER_LIMIT = 30;
 export const POSTSEASON_RECOMMENDED_STARTERS = 4;
@@ -70,6 +79,7 @@ export function buildRecommendedPostseason30(
 ): { playerIds: string[]; starterRotationIds: string[] } {
   const eligible = getTeamPostseasonEligiblePlayers(career, teamId);
   const pitchers = eligible.filter((p) => p.role === '투수');
+  const starterPoolAll = eligible.filter((p) => isPostseasonStarterCandidate(p));
   const batters = eligible.filter((p) => p.role === '타자');
 
   const teamState = career.teams[teamId];
@@ -81,13 +91,13 @@ export function buildRecommendedPostseason30(
       return true;
     })
     .map((id) => career.players[id])
-    .filter((p): p is Player => Boolean(p && p.teamId === teamId && p.role === '투수' && isEligibleForPostseasonRoster(career, p)));
+    .filter((p): p is Player => Boolean(p && p.teamId === teamId && isPostseasonStarterCandidate(p) && isEligibleForPostseasonRoster(career, p)));
 
   // 1) Pick 4 postseason starters (top 4 from rotation / SP pool, with emergency RP fallback if < 4 SPs)
   const spPool = [
     ...curRotation,
-    ...pitchers
-      .filter((p) => (p.position === 'SP' || p.pitchRole === '선발') && !curRotation.some((r) => r.id === p.id))
+    ...starterPoolAll
+      .filter((p) => (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP' || p.pitchRole === '선발') && !curRotation.some((r) => r.id === p.id))
       .sort((a, b) => scorePostseasonPlayer(b) - scorePostseasonPlayer(a)),
   ];
   const spPoolIds = new Set(spPool.map((p) => p.id));
@@ -264,7 +274,7 @@ export function submitPostseasonRoster(
   const chosenSet = new Set(uniqueIds);
   const validStarters = [...new Set(starterRotationIds)].filter((id) => {
     const p = career.players[id];
-    return chosenSet.has(id) && p?.role === '투수';
+    return chosenSet.has(id) && Boolean(p && isPostseasonStarterCandidate(p));
   });
 
   const summary = summarizePostseasonRoster(career, uniqueIds, validStarters);
@@ -300,9 +310,10 @@ export function submitPostseasonRoster(
 
   const teamState = next.teams[tid];
   if (teamState) {
-    // Set postseason 4-man (or custom) rotation & move remaining pitchers to bullpen
+    // Set postseason 4-man (or custom) rotation & reset starter index to Game 1 ace
     const starterSet = new Set(validStarters);
     teamState.rotationOrder = [...validStarters];
+    teamState.nextStarterIdx = 0;
     teamState.bullpenOrder = uniqueIds
       .filter((id) => next.players[id]?.role === '투수' && !starterSet.has(id))
       .sort((a, b) => {
@@ -403,6 +414,7 @@ export function ensureAiPostseason30InPlace(
   const ts = career.teams[teamId];
   if (ts) {
     ts.rotationOrder = [...uniqueStarterIds];
+    ts.nextStarterIdx = 0;
     ts.bullpenOrder = uniquePlayerIds
       .filter((id) => career.players[id]?.role === '투수' && !starterSet.has(id))
       .sort((a, b) => {

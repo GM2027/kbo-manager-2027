@@ -385,7 +385,13 @@ function testTenConsecutiveSeasons2027To2037() {
       `cashBalanceBillion must stay finite in ${nextSeason}`
     );
     assert.equal(career.finances.seasonRevenueBillion, 0, `seasonRevenueBillion must reset in ${nextSeason}`);
-    assert.equal(career.finances.seasonExpenseBillion, 0, `seasonExpenseBillion must reset in ${nextSeason}`);
+    assert.equal(career.finances.operatingExpenseBillion ?? 0, 0, `operatingExpenseBillion must reset in ${nextSeason}`);
+    assert.equal(career.finances.payrollPaidBillion ?? 0, 0, `payrollPaidBillion must reset in ${nextSeason}`);
+    assert.equal(
+      career.finances.seasonExpenseBillion,
+      Number((career.finances.signingBonusPaidBillion ?? 0).toFixed(2)),
+      `seasonExpenseBillion must reset previous-season expenses and retain only new-season signing bonuses in ${nextSeason}`
+    );
 
     // Verify all 10 clubs have complete deduplicated 9-man lineups and >=5-man rotations
     for (const tid of TEAM_IDS) {

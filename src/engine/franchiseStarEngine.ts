@@ -1364,18 +1364,35 @@ export function signRetiredLegendAsStaff(
         subRatings: buildCoachSubRatings(role, coachAbility, retired.name),
       };
       draft.coaches[teamId] = [...staffList.filter((c) => c.role !== role), newCoach];
-      draft.finances.krwUnpaidBillion = Number(
-        ((draft.finances.krwUnpaidBillion ?? 0) + newCoach.totalBillion).toFixed(2)
+      // 동일 레전드가 FA 코치 풀·은퇴 진로 추적기에 중복 잔류해 타 AI 구단에 이중 선임되지 않도록 동기화
+      if (Array.isArray(draft.faCoaches)) {
+        draft.faCoaches = draft.faCoaches.filter(
+          (c) => c.name !== retired.name && !c.id.includes(retired.id)
+        );
+      }
+      const retEntry = draft.retiredCareerTracker?.find(
+        (r) => r.playerId === retired.id || r.playerName === retired.name
       );
-      draft.finances.obligations = draft.finances.obligations ?? [];
-      draft.finances.obligations.push({
-        id: `ob-legend-staff-${newCoach.id}-${Date.now()}`,
-        label: `레전드 지도자 선임 · ${newCoach.role} ${newCoach.name} ${newCoach.contractYears}년 (총 ${newCoach.totalBillion.toFixed(1)}억)`,
-        currency: 'KRW',
-        amount: newCoach.totalBillion,
-        paidAmount: 0,
-      });
-      autoSettleUnpaidObligationsInPlace(draft, { dateIso: isoDate, logSummary: false });
+      if (retEntry) {
+        retEntry.careerPath = '프로야구 코치';
+        retEntry.currentAffiliation = KBO_TEAMS[teamId].name;
+        retEntry.currentRoleLabel = role;
+        retEntry.coachId = newCoach.id;
+      }
+      if (newCoach.signingBonusBillion > 0) {
+        draft.finances.krwUnpaidBillion = Number(
+          ((draft.finances.krwUnpaidBillion ?? 0) + newCoach.signingBonusBillion).toFixed(2)
+        );
+        draft.finances.obligations = draft.finances.obligations ?? [];
+        draft.finances.obligations.push({
+          id: `ob-legend-staff-${newCoach.id}-${Date.now()}`,
+          label: `레전드 지도자 선임 계약금 · ${newCoach.role} ${newCoach.name} ${newCoach.contractYears}년 (총 ${newCoach.totalBillion.toFixed(1)}억 중 계약금 ${newCoach.signingBonusBillion.toFixed(1)}억)`,
+          currency: 'KRW',
+          amount: newCoach.signingBonusBillion,
+          paidAmount: 0,
+        });
+        autoSettleUnpaidObligationsInPlace(draft, { dateIso: isoDate, logSummary: false });
+      }
       team.clubReputation = Math.min(100, (team.clubReputation ?? 70) + 4);
       team.fanSentiment = Math.min(100, (team.fanSentiment ?? 65) + 4);
     }

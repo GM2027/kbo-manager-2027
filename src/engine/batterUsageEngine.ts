@@ -747,8 +747,12 @@ export function buildRealisticGameLineupAndBench(
     isOnNationalDuty,
   });
 
-  // 최종 경기 출전 직전 선발 9명 수비 포지션 중복 0건 보장
-  reconcileGameStarterPositionsInPlace(starters);
+  // 최종 경기 출전 직전 선발 9명 수비 포지션 중복 0건 보장 (당일 선발 투타겸업 투수는 DH 고정)
+  const ownStarterInLineup = Boolean(ownStarter && starters.some((s) => s.player.id === ownStarter.id));
+  reconcileGameStarterPositionsInPlace(
+    starters,
+    ownStarterInLineup && ownStarter ? { lockedPlayerId: ownStarter.id, lockedPosition: 'DH' } : undefined
+  );
 
   // AI 구단만 당일 로테이션/플래툰 교체 반영 후 OOTP 세부 능력치·상대 선발·감독 전술 기준으로 1~9번 타순 현실적 재정렬
   // (사용자가 직접 설정한 우리 구단 타순은 절대 임의로 변경하지 않음)

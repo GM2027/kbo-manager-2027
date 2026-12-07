@@ -44,6 +44,7 @@ export default function App() {
   const [preGameEditorReturnTo, setPreGameEditorReturnTo] = useState<'TITLE' | 'NEW_GAME'>('TITLE');
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [activeCareer, setActiveCareer] = useState<CareerSave | null>(null);
+  const [careerSessionKey, setCareerSessionKey] = useState(0);
   const [previewTeamId, setPreviewTeamId] = useState<TeamId>('LG');
   const [refreshTick, setRefreshTick] = useState(0);
   const [globalError, setGlobalError] = useState<string | null>(null);
@@ -119,6 +120,7 @@ export default function App() {
       const created = createNewCareer({ teamId, gmName, difficulty, editorEnabled });
       const savedOk = saveCareer(created);
       setActiveCareer(created);
+      setCareerSessionKey((k) => k + 1);
       setScreen('CLUB_INTRO');
       setRefreshTick((t) => t + 1);
       if (!savedOk) {
@@ -146,6 +148,12 @@ export default function App() {
     if (!loaded) {
       setGlobalError('선택한 세이브 슬롯을 불러올 수 없습니다.');
       return;
+    }
+    if (
+      !activeCareer ||
+      getBaseCareerId(activeCareer.careerId) !== getBaseCareerId(loaded.careerId)
+    ) {
+      setCareerSessionKey((k) => k + 1);
     }
     setActiveCareer(loaded);
     setScreen('CAREER');
@@ -187,6 +195,7 @@ export default function App() {
   const handleImportJson = (raw: string) => {
     const imported = importCareerJson(raw);
     setActiveCareer(imported);
+    setCareerSessionKey((k) => k + 1);
     setScreen('CAREER');
     setRefreshTick((t) => t + 1);
     setGlobalError(null);
@@ -328,7 +337,7 @@ export default function App() {
 
         {screen === 'CAREER' && activeCareer && (
           <motion.div
-            key={`screen-career-${getBaseCareerId(activeCareer.careerId)}`}
+            key={`screen-career-${careerSessionKey}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

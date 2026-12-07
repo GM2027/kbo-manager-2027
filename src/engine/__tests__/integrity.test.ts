@@ -495,6 +495,7 @@ import { parseOfficialScheduleCsv } from '../scheduleImporter';
 import {
   buildRecommendedPostseason30,
   isEligibleForPostseasonRoster,
+  submitPostseasonRoster,
 } from '../postseasonRosterEngine';
 import { canPlayerAppearInFirstTeam } from '../developmentalEngine';
 import { advanceGameDateByDays } from '../calendarEngine';
@@ -10649,6 +10650,9 @@ function runAllTests() {
   // 113. Tenth-Pass Audit Regression Tests
   runTenthPassAuditTests();
 
+  // 114. Eleventh-Pass Audit Regression Tests
+  runEleventhPassAuditTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -11141,6 +11145,264 @@ function runTenthPassAuditTests() {
   const rolledCamp = advanceToNextSeason(afterCamp, { enterOffseasonFirst: true }).nextCareer;
   assert.equal(rolledCamp.springCamp?.campCompleted, true, 'Pre-run springCamp for next season must survive rollover');
   assert.equal(rolledCamp.players[myHot.id].form, 3, 'Positive spring-camp form must survive rollover');
+}
+
+function runEleventhPassAuditTests() {
+  const c114 = createNewCareer({ teamId: 'LG', gmName: '11차검증', seed: 11114 });
+  c114.phase = 'REGULAR_SEASON';
+
+  // (a) initializeStartingFunds subtracts seasonExpenseBillion when cashBalanceBillion === null (no phantom cash inflation)
+  const fin114 = structuredClone(c114);
+  fin114.finances.cashBalanceBillion = null;
+  fin114.finances.krwCashPaidBillion = 0;
+  fin114.finances.usdCashPaid = 0;
+  fin114.finances.obligations = [];
+  fin114.finances.krwUnpaidBillion = 0;
+  fin114.finances.seasonRevenueBillion = 200;
+  fin114.finances.seasonExpenseBillion = 190;
+  const init114 = initializeStartingFunds(fin114).nextCareer;
+  assert.equal(
+    init114.finances.cashBalanceBillion,
+    Number(((TEAM_STARTING_CASH_BILLION['LG'] ?? 150) + 10).toFixed(2)),
+    'initializeStartingFunds must account for seasonExpenseBillion accumulated while cashBalanceBillion was null'
+  );
+
+  // (b) playExhibitionGames before runSpringCamp must NOT lock out runSpringCamp
+  const exh114 = structuredClone(c114);
+  exh114.phase = 'OFFSEASON';
+  exh114.offseasonRolledOverSeason = undefined;
+  exh114.finances.cashBalanceBillion = 100;
+  const afterExh = playExhibitionGames(exh114, 4).nextCareer;
+  assert.equal(afterExh.springCamp?.campCompleted, false, 'Playing exhibition games first must leave campCompleted = false');
+  const afterCamp114 = runSpringCamp(afterExh, '국내 제주·거제', '균형', []).nextCareer;
+  assert.equal(afterCamp114.springCamp?.campCompleted, true, 'runSpringCamp must still succeed after playing exhibition games');
+  assert.equal(afterCamp114.springCamp?.exhibitionGames.length, 4, 'runSpringCamp must preserve already-played exhibition games');
+
+  // (c) Offseason MLB export for next season preserves full contract years across rollover
+  const mlb114 = structuredClone(c114);
+  mlb114.phase = 'OFFSEASON';
+  mlb114.offseasonRolledOverSeason = undefined;
+  ensureAmateurAndOverseasStateInPlace(mlb114);
+  const mlbStar = Object.values(mlb114.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군' && p.age <= 29
+  )!;
+  mlbStar.ability = 86;
+  mlbStar.potential = 90;
+  mlbStar.rosterTier = '해외이적';
+  recordMlbExportPlayer(
+    mlb114,
+    mlbStar,
+    'LA 다저스',
+    1,
+    12,
+    `${mlb114.season}-12-10`,
+    '포스팅',
+    '메이저계약',
+    mlb114.season + 1
+  );
+  mlb114.season += 1;
+  advanceAmateurAndOverseasSeasonInPlace(mlb114, new SeededRng(11114));
+  const ovStar = mlb114.amateurAndOverseas?.overseasPlayers.find((o) => o.sourceKboPlayerId === mlbStar.id || o.name === mlbStar.name);
+  assert.ok(ovStar, 'Exported star must exist in overseasPlayers');
+  assert.equal(ovStar!.contractYearsRemaining, 1, '1-year offseason MLB signing must NOT lose its contract year before debut');
+  assert.equal(ovStar!.status, '현역', 'Offseason MLB signing must remain active on Jan 1 rollover');
+
+  // (d) Pre-rollover OFFSEASON Ulsan Whales transfer window uses next cycle quota
+  const uw114 = structuredClone(c114);
+  uw114.phase = 'OFFSEASON';
+  uw114.offseasonRolledOverSeason = undefined;
+  if (uw114.ulsanWhales) {
+    uw114.ulsanWhales.seasonTransfersUsed = 5;
+    uw114.ulsanWhales.transferHistory = Array.from({ length: 5 }, (_, i) => ({
+      id: `uw-prev-${i}`,
+      season: uw114.season,
+      date: `${uw114.season}-06-0${i + 1}`,
+      playerId: `p-${i}`,
+      playerName: `선수${i}`,
+      position: 'CF' as const,
+      isForeign: false,
+      toTeamId: 'LG' as const,
+      transferFeeBillion: 1,
+      method: '시즌이적' as const,
+    }));
+  }
+  const uwStatus = getUlsanTransferWindowStatus(uw114);
+  assert.equal(uwStatus.isOpen, true, 'Pre-rollover offseason Ulsan window must be open for next season cycle');
+  assert.equal(uwStatus.remainingTransfers, 5, 'Pre-rollover offseason Ulsan window must have full 5 remaining transfers');
+
+  // (e) Aging real KBO batter speed decline persists across ensurePlayerOotpRatingsInPlace
+  const age114 = structuredClone(c114);
+  const parkHm = Object.values(age114.players).find((p) => p.name === '박해민')!;
+  assert.ok(parkHm, '박해민 must exist');
+  ensurePlayerOotpRatingsInPlace(parkHm);
+  assert.equal(parkHm.ootpRatings?.realToolOverridesApplied, true);
+  const droppedSpd = Math.max(45, (parkHm.ootpRatings?.baserunning.speed ?? 80) - 10);
+  parkHm.ootpRatings!.baserunning.speed = droppedSpd;
+  ensurePlayerOotpRatingsInPlace(parkHm);
+  assert.equal(
+    parkHm.ootpRatings!.baserunning.speed,
+    droppedSpd,
+    'Declined speed on aging real KBO batter must NOT snap back to 2026 floor'
+  );
+
+  // (f) signRetiredLegendAsStaff charges ONLY signingBonusBillion upfront and removes duplicate FA coach
+  const leg114 = structuredClone(c114);
+  leg114.finances.cashBalanceBillion = 100;
+  leg114.finances.obligations = [];
+  leg114.finances.krwUnpaidBillion = 0;
+  const legPl = Object.values(leg114.players).find((p) => p.teamId === 'LG' && p.name === '오지환')!;
+  legPl.rosterTier = '은퇴';
+  legPl.clubTenureSeasons = 16;
+  legPl.careerStats = { seasons: 16, G: 2000, AB: 7000, H: 2200, HR: 220, RBI: 1000, R: 1100, BB: 900, SB: 280 };
+  leg114.faCoaches = [
+    ...(leg114.faCoaches ?? []),
+    {
+      id: `coach-ret-${legPl.id}-dup`,
+      teamId: 'FA',
+      role: '수비코치',
+      name: legPl.name,
+      ability: 78,
+      contractYears: 2,
+      annualSalaryBillion: 1.4,
+      signingBonusBillion: 0.3,
+      totalBillion: 3.1,
+      confirmed: false,
+      isIncumbent: false,
+      careerNote: '테스트 중복 FA 코치',
+      roleSummary: '수비',
+    },
+  ];
+  const afterLeg = signRetiredLegendAsStaff(leg114, legPl.id, '감독').nextCareer;
+  assert.equal(
+    afterLeg.finances.cashBalanceBillion,
+    98.5,
+    'signRetiredLegendAsStaff must charge only 1.5억 signingBonusBillion upfront, not 11.1억 multi-year total'
+  );
+  assert.equal(
+    (afterLeg.faCoaches ?? []).some((c) => c.name === legPl.name),
+    false,
+    'signRetiredLegendAsStaff must remove duplicate legend entry from faCoaches'
+  );
+
+  // (g) acceptGmJobOffer resolves stale old-club events & parses targetRank for non-5강 offers
+  const gm114 = structuredClone(c114);
+  const offers114 = generateGmJobOffers(gm114);
+  gm114.gmJobOffers = offers114;
+  gm114.clubEvents = [
+    {
+      id: 'ev-stale-old-club',
+      date: '2027-08-01',
+      type: '구단주긴급면담',
+      title: '이전 구단 긴급 면담',
+      description: '테스트',
+      choices: [{ id: 'fire_manager', label: '감독 교체', effectPreview: '-3억' }],
+      resolved: false,
+    },
+  ];
+  const rebOffer = offers114.find((o) => o.targetRankLabel.includes('6위')) ?? offers114[1];
+  const moved114 = acceptGmJobOffer(gm114, rebOffer.id).nextCareer;
+  assert.equal(
+    moved114.clubEvents?.find((e) => e.id === 'ev-stale-old-club')?.resolved,
+    true,
+    'acceptGmJobOffer must auto-resolve stale old-club clubEvents'
+  );
+  assert.equal(
+    moved114.ownerEval?.targetRank,
+    6,
+    'acceptGmJobOffer must set targetRank = 6 for 중위권 도약(6위 이상) offer instead of hardcoding 5'
+  );
+
+  // (h) Homonym trait & batter handedness scoping
+  const rookieLeeSm = c114.players['D2027-102'];
+  if (rookieLeeSm) {
+    assert.notEqual(rookieLeeSm.hiddenTrait, '멘탈에이스', '두산 19세 신인 이승민 must not inherit 삼성 이승민 멘탈에이스');
+  }
+  const kiaKimHs = c114.players['v15-0449'];
+  if (kiaKimHs) {
+    assert.notEqual(kiaKimHs.hiddenTrait, '철강왕', 'KIA 투수 김현수 must not inherit KT 타자 김현수 철강왕');
+  }
+  const kiwoomYangHj = c114.players['2026-WO-60'];
+  if (kiwoomYangHj) {
+    assert.notEqual(kiwoomYangHj.hiddenTrait, '철강왕', '키움 1루수 양현종 must not inherit KIA 투수 양현종 철강왕');
+  }
+  const doosanKimMh = c114.players['v15-0541'];
+  if (doosanKimMh) {
+    assert.equal(doosanKimMh.throws, 'R', '두산 김민혁 must be R/R, not KT 김민혁 L/L');
+    assert.equal(doosanKimMh.bats, 'R', '두산 김민혁 must be R/R, not KT 김민혁 L/L');
+  }
+  const ktKimMs = c114.players['v15-0348'];
+  if (ktKimMs) {
+    assert.equal(ktKimMs.throws, 'R', 'KT 포수 김민석 must be R/R');
+    assert.equal(ktKimMs.bats, 'R', 'KT 포수 김민석 must be R/R, not 두산 김민석 R/L');
+    assert.notEqual(ktKimMs.hiddenTrait, '우투킬러', 'KT 포수 김민석 must not inherit 두산 김민석 우투킬러');
+  }
+
+  // (i) submitPostseasonRoster resets nextStarterIdx = 0 so Game 1 starts Ace
+  const ps114 = structuredClone(c114);
+  ps114.phase = 'POSTSEASON';
+  ps114.teams['LG'].nextStarterIdx = 3;
+  const recPs114 = buildRecommendedPostseason30(ps114, 'LG');
+  const submittedPs = submitPostseasonRoster(ps114, 'KOREAN_SERIES', recPs114.playerIds, recPs114.starterRotationIds).nextCareer;
+  assert.equal(submittedPs.teams['LG'].nextStarterIdx, 0, 'submitPostseasonRoster must reset nextStarterIdx to 0');
+
+  // (j) buildPreGameAnalysis under Fog-of-War does not leak exact opponent power scores in text
+  const pgaFog = buildPreGameAnalysis(c114, { fogOfWarScouting: true });
+  assert.ok(pgaFog, 'buildPreGameAnalysis must return analysis');
+  const allAnalysisTexts = [
+    ...pgaFog!.oppStrengths,
+    ...pgaFog!.oppWeaknesses,
+    pgaFog!.coachingReport.defenseAndBaserunningNote,
+  ].join(' | ');
+  assert.equal(
+    /(타격|불펜|수비|주루|선발) \d+점/.test(allAnalysisTexts),
+    false,
+    `Fogged pre-game report must not leak raw numeric power scores: ${allAnalysisTexts}`
+  );
+
+  // (k) submitMlbPosting blocks waived/military players; pre-season onboarding releaseForeignPlayer skips regular quota
+  const post114 = structuredClone(c114);
+  const waivPl = Object.values(post114.players).find((p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군')!;
+  waivPl.serviceYears = 8;
+  waivPl.rosterTier = '제외후보';
+  assert.throws(() => submitMlbPosting(post114, waivPl.id), /웨이버|방출/, 'submitMlbPosting must reject waived players');
+  const onboard114 = structuredClone(c114);
+  onboard114.phase = 'REINFORCEMENT';
+  const onbFor = Object.values(onboard114.players).find((p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군')!;
+  const afterOnbRel = releaseForeignPlayer(onboard114, onbFor.id).nextCareer;
+  const repCountOnb = afterOnbRel.foreignReplacementsUsedByTeam?.[`${onboard114.season}-LG`]?.regular ?? 0;
+  assert.equal(repCountOnb, 0, 'Pre-season onboarding foreign release must NOT consume regular-season 2-replacement quota');
+
+  // (l) WPCT leaderboard at team game 99 caps minWins at 10 (never jumps to 11)
+  const wpct114 = structuredClone(c114);
+  wpct114.gamesPlayed = 99;
+  wpct114.gamesLedger = Array.from({ length: 99 }, (_, i) => ({
+    id: `g-wpct-${i}`,
+    round: i + 1,
+    date: '2027-07-01',
+    awayTeam: 'LG' as const,
+    homeTeam: '두산' as const,
+    awayRuns: 3,
+    homeRuns: 1,
+    awayHits: 7,
+    homeHits: 4,
+    awayErrors: 0,
+    homeErrors: 0,
+    innings: { away: [3, 0, 0, 0, 0, 0, 0, 0, 0], home: [1, 0, 0, 0, 0, 0, 0, 0, 0] },
+    winner: 'LG' as const,
+    loser: '두산' as const,
+    isDraw: false,
+    attendance: 15000,
+    isPostseason: false,
+    source: 'SIMULATED' as const,
+    isSynthetic: false,
+    keyPerformers: [],
+    boxscore: { awayBatters: [], homeBatters: [], awayPitchers: [], homePitchers: [] },
+  }));
+  const wpctPit = Object.values(wpct114.players).find((p) => p.teamId === 'LG' && p.role === '투수' && p.rosterTier === '1군')!;
+  wpctPit.stats = { ...(wpctPit.stats as PitcherStats), G: 20, outs: 300, W: 10, L: 2, ER: 30, H: 80, BB: 20, SO: 90 };
+  const wpctBoard = computeLeaderboards(wpct114, 'WPCT');
+  const wpctEntry = wpctBoard.find((r) => r.playerId === wpctPit.id);
+  assert.ok(wpctEntry?.qualified, '10-win pitcher must qualify for WPCT at team game 99 (minWins must cap at 10)');
 }
 
 runAllTests();

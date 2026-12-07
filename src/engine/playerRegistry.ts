@@ -426,7 +426,7 @@ export function searchAllLeaguePlayers(
       return { ovr: s.ovr, pot: s.pot };
     }
     if (e.source === '울산') {
-      const ulsanId = e.key.replace(/^ulsan:/, '');
+      const ulsanId = e.key.replace(/^ulsan[-:]/, '');
       return {
         ovr: getFoggedRatingBounds(`${career.careerId}:ulsan:${ulsanId}:ovr`, e.ability, 4).midpoint,
         pot: getFoggedRatingBounds(`${career.careerId}:ulsan:${ulsanId}:pot`, e.potential, 5).midpoint,

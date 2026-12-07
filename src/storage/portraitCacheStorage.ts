@@ -62,6 +62,13 @@ function openPortraitDb(): Promise<IDBDatabase | null> {
       };
       req.onsuccess = () => {
         const db = req.result;
+        db.onclose = () => {
+          dbPromise = null;
+        };
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
         pruneLegacyTransferCompositeCacheOnce(db);
         resolve(db);
       };

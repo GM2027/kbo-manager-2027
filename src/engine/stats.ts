@@ -433,7 +433,7 @@ export function computeLeaderboards(
       } else if (category === 'WPCT') {
         const val = calcWPCT(ps.W, ps.L);
         if (val === null) continue;
-        const minWins = teamGames >= 100 ? 10 : Math.max(1, Math.floor(teamGames / 9));
+        const minWins = Math.min(10, Math.max(1, Math.floor(teamGames / 9)));
         const qualified = (ps.W ?? 0) >= minWins;
         list.push({
           player: p,

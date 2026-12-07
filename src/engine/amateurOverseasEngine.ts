@@ -15,6 +15,7 @@ import {
   ensurePlayerUniformNumberUniqueInPlace,
 } from '../data/playerMetadata';
 import { resetPlayerSeasonStatsInPlace } from './departedPlayerCleanup';
+import { getFoggedRatingBounds } from './scoutingFogEngine';
 import {
   AmateurAndOverseasState,
   AmateurProspect,
@@ -872,6 +873,15 @@ export function applyOverseasPlayerForDraft(
       );
       if (!alreadyInPool) {
         const maxId = next.draftState.candidates.reduce((m, c) => Math.max(m, c.id), 150);
+        const ovScoutOvr = Math.round(
+          getFoggedRatingBounds(`${next.careerId}:draft-ov:${ov.permanentId}:ovr`, ov.ability, 4).midpoint
+        );
+        const ovScoutPot = Math.max(
+          ovScoutOvr,
+          Math.round(
+            getFoggedRatingBounds(`${next.careerId}:draft-ov:${ov.permanentId}:pot`, ov.potential, 5).midpoint
+          )
+        );
         const newCand: DraftCandidate = {
           id: maxId + 1,
           permanentId: ov.permanentId,
@@ -885,9 +895,9 @@ export function applyOverseasPlayerForDraft(
           position: ov.position,
           ability: ov.ability,
           potential: ov.potential,
-          scoutedAbility: ov.ability,
-          scoutedPotential: ov.potential,
-          scoutAccuracy: '정밀',
+          scoutedAbility: ovScoutOvr,
+          scoutedPotential: ovScoutPot,
+          scoutAccuracy: '보통',
           scoutGrade: ov.ability >= 76 ? 'S' : ov.ability >= 71 ? 'A+' : 'A',
           scoutTag: '해외파 드래프트 복귀',
           amateurSummary: `해외파 복귀 신청 (${ov.clubName} · ${ov.league}) — KBO 규약 제107조 2년 제한 만료`,
@@ -1961,9 +1971,18 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
       position: ov.position,
       ability: ov.ability,
       potential: ov.potential,
-      scoutedAbility: ov.ability,
-      scoutedPotential: ov.potential,
-      scoutAccuracy: '정밀',
+      scoutedAbility: Math.round(
+        getFoggedRatingBounds(`${career.careerId}:draft-ov:${ov.permanentId}:ovr`, ov.ability, 4).midpoint
+      ),
+      scoutedPotential: Math.max(
+        Math.round(
+          getFoggedRatingBounds(`${career.careerId}:draft-ov:${ov.permanentId}:ovr`, ov.ability, 4).midpoint
+        ),
+        Math.round(
+          getFoggedRatingBounds(`${career.careerId}:draft-ov:${ov.permanentId}:pot`, ov.potential, 5).midpoint
+        )
+      ),
+      scoutAccuracy: '보통',
       scoutGrade: ov.ability >= 76 ? 'S' : ov.ability >= 70 ? 'A+' : 'A',
       scoutTag: '해외파 드래프트 복귀',
       amateurSummary: `해외파 복귀 (${ov.clubName} · ${ov.league}) — KBO 규약 제107조 심사 통과`,
@@ -2028,6 +2047,16 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
         ? 'B'
         : 'C';
 
+    const amaScoutOvr = Math.round(
+      getFoggedRatingBounds(`${career.careerId}:draft-ama:${p.permanentId}:ovr`, p.ability, 4).midpoint
+    );
+    const amaScoutPot = Math.max(
+      amaScoutOvr,
+      Math.round(
+        getFoggedRatingBounds(`${career.careerId}:draft-ama:${p.permanentId}:pot`, p.potential, 5).midpoint
+      )
+    );
+
     merged.push({
       id: nextId++,
       permanentId: p.permanentId,
@@ -2041,8 +2070,8 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
       position: p.position,
       ability: p.ability,
       potential: p.potential,
-      scoutedAbility: p.ability,
-      scoutedPotential: p.potential,
+      scoutedAbility: amaScoutOvr,
+      scoutedPotential: amaScoutPot,
       scoutAccuracy: '보통',
       scoutGrade: grade,
       scoutTag: p.overseasStatus !== '없음' ? `MLB ${p.overseasStatus}` : p.isEarlyDraftEligible ? '대학 얼리' : undefined,
@@ -2245,6 +2274,23 @@ export function advanceAmateurAndOverseasSeasonInPlace(
 
   for (const ov of state.overseasPlayers) {
     if (ov.status === '은퇴' || ov.status === 'KBO복귀완료') continue;
+
+    // 오프시즌(11~12월)에 차기 시즌(newSeason) 시작 계약으로 신규 MLB/해외 진출한 선수는
+    // 데뷔 전 롤오버에서 계약 연수 차감·부진 누적·트레이드·방출을 건너뛰고 새 시즌 출전 준비만 수행
+    const isUpcomingDebutSigning =
+      (ov.contractStartSeason !== undefined && ov.contractStartSeason >= newSeason && (ov.currentSeasonStats?.g ?? 0) === 0) ||
+      (ov.transferHistory?.[0]?.eventType === '계약' &&
+        (ov.transferHistory[0].season ?? 0) >= newSeason &&
+        (ov.currentSeasonStats?.g ?? 0) === 0);
+    if (isUpcomingDebutSigning) {
+      syncEntityAgeInPlace(ov, isoDate);
+      if (ov.currentSeasonStats) {
+        ov.currentSeasonStats.season = newSeason;
+        ov.currentSeasonStats.league = ov.league;
+        ov.currentSeasonStats.clubName = ov.clubName;
+      }
+      continue;
+    }
 
     // 직전 시즌 성적 평가 (아카이브 전에 반드시 측정!)
     const prevEval = evaluateCompletedOverseasSeason(ov);

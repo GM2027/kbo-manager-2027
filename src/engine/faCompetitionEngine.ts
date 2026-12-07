@@ -409,6 +409,7 @@ export function evaluateFaGradeAndComp(
   p: Player
 ): RealisticFaValuation {
   const rawGrade: 'A' | 'B' | 'C' =
+    p.faApproved2027Grade ??
     p.contract.faGrade ??
     (p.ability >= 82 || p.contract.annualSalary >= 5.0
       ? 'A'
@@ -1388,6 +1389,15 @@ export function syncFaCompetitionMarketInPlace(
       neg.mlbOffer = undefined;
       neg.bids = neg.signedTeamId ? neg.bids.filter((b) => b.teamId === neg.signedTeamId).slice(0, 1) : [];
       continue;
+    }
+    if (
+      neg.status === '단장승인대기' &&
+      neg.pendingWinnerTeamId &&
+      neg.pendingWinnerTeamId !== career.playerTeamId
+    ) {
+      // 단장이 타 구단으로 이적한 뒤 이전 구단의 미승인 대기 건이 영구 교착되지 않도록 입찰 재개 전환
+      neg.status = '입찰중';
+      neg.pendingWinnerTeamId = undefined;
     }
     if (neg.status === '계약완료' && p.rosterTier === 'FA') {
       if (neg.mlbStatus === 'MLB진출확정') {

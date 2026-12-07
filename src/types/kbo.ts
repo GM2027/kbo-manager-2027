@@ -817,6 +817,8 @@ export interface OotpPlayerRatings {
   userEdited?: boolean;
   /** 레거시 불펜 체력 상한 보정 1회 적용 완료 여부 (이후 체력 훈련/성장 보존) */
   bullpenStaminaCapApplied?: boolean;
+  /** 실존 KBO 주력/수비 보정 1회 적용 완료 여부 (이후 노쇠화·성장 보존) */
+  realToolOverridesApplied?: boolean;
 }
 
 export type PlayerGrowthCurveProfile = '조기개화' | '표준' | '대기만성' | '철강왕';
@@ -2754,6 +2756,8 @@ export interface OverseasPlayerRecord {
   league: OverseasLeagueLevel;
   clubName: string;
   contractYearsRemaining: number;
+  /** 해외 계약 개시 시즌 (오프시즌 선행 계약 시 롤오버에서 데뷔 전 1년 조기 차감 방지) */
+  contractStartSeason?: number;
   annualSalaryUsdThousands: number;
   signingBonusUsd?: number;
   /** 해외 계약 유형 (메이저 보장 / 스플릿 / 마이너 / 국제 아마추어) */

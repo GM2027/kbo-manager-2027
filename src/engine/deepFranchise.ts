@@ -10,9 +10,9 @@ import {
 } from '../data/kboRealMetrics';
 import {
   getLiveCareerStats,
+  lookupRealKboBatterHandedness,
   lookupRealKboPitcherHandedness,
   lookupRealKboPlayerTrait,
-  REAL_KBO_BATTER_HANDEDNESS,
   REAL_KBO_RETIRED_NUMBERS,
 } from '../data/playerMetadata';
 import { findRealPlayerClubProfile } from '../data/realKboHistories';
@@ -452,7 +452,8 @@ export function buildPitchRepertoire(p: Player): PitchRepertoire {
 export function buildBattingProfile(p: Player): BattingProfile {
   const h = stableHash(`${p.id}-${p.name}-bat`);
   const realBat = REAL_KBO_BATTER_PROFILES[p.name];
-  const verifiedHand = p.originType !== 'virtual' ? REAL_KBO_BATTER_HANDEDNESS[p.name] : undefined;
+  const verifiedHand =
+    p.originType !== 'virtual' ? lookupRealKboBatterHandedness(p.name, p.teamId) : undefined;
 
   const bats: BattingProfile['bats'] = realBat
     ? realBat.bats
@@ -757,7 +758,7 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     if (p.role === '타자') {
       const verifiedHand =
         p.originType !== 'virtual' && !editorTouchedPlayerIds.has(p.id)
-          ? REAL_KBO_BATTER_HANDEDNESS[p.name]
+          ? lookupRealKboBatterHandedness(p.name, p.teamId)
           : undefined;
       if (verifiedHand) {
         p.bats = verifiedHand.bats;
@@ -3408,11 +3409,11 @@ export function playExhibitionGames(
       ? next.springCamp
       : {
           season: campSeason,
-          location: '국내 제주·거제',
+          location: null,
           intensity: '균형',
           costBillion: 0,
           invitedProspectIds: [],
-          campCompleted: true,
+          campCompleted: false,
           exhibitionGames: [],
         }),
     exhibitionGames: [...existing, ...added],
@@ -3470,10 +3471,27 @@ export function acceptGmJobOffer(
   next.pendingFaCompensationPicks = [];
   next.complaints = [];
   next.coachSwapReports = [];
+  for (const ev of next.clubEvents ?? []) {
+    if (!ev.resolved) {
+      ev.resolved = true;
+      ev.resolutionSummary = '단장 구단 이적으로 이전 구단 미처리 사건 자동 종결';
+    }
+  }
+  for (const po of next.staffPoachingOffers ?? []) {
+    if (!po.resolved) {
+      po.resolved = true;
+      po.outcome = '단장 구단 이적으로 이전 구단 코치 제안 자동 종결';
+    }
+  }
   next.label = `${KBO_TEAMS[offer.teamId].name} ${next.season} · 이직 커리어`;
+  const parsedTargetRank = offer.targetRankLabel.includes('6위')
+    ? 6
+    : offer.targetRankLabel.includes('리빌딩')
+    ? 7
+    : 5;
   next.ownerEval = {
     season: next.season,
-    targetRank: 5,
+    targetRank: parsedTargetRank,
     targetRankLabel: offer.targetRankLabel,
     targetProfitNote: '신임 단장 체제 첫 시즌 안정적 재정 운용',
     ownerTrust: 72,

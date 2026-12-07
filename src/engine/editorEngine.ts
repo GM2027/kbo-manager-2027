@@ -1236,12 +1236,20 @@ export function applyOverseasEditToCareer(
   target.originalKboTeamId = draft.originalKboTeamId === '' ? null : draft.originalKboTeamId;
   target.annualSalaryUsdThousands = Math.max(0, Math.round(draft.annualSalaryUsdThousands));
   target.contractYearsRemaining = Math.max(0, Math.round(draft.contractYearsRemaining));
-  target.militaryStatus =
-    draft.militaryStatus === '복무 중' || draft.militaryStatus === '상무복무'
-      ? '복무중'
-      : draft.militaryStatus === '군필' || draft.militaryStatus === '미필' || draft.militaryStatus === '면제'
-      ? draft.militaryStatus
-      : undefined;
+  if (draft.militaryStatus === '예술·체육요원') {
+    target.militaryStatus = '면제';
+    target.militaryNote = '예술·체육요원';
+  } else if (draft.militaryStatus === '입대 예정') {
+    target.militaryStatus = '미필';
+    target.militaryNote = '입대 예정';
+  } else {
+    target.militaryStatus =
+      draft.militaryStatus === '복무 중' || draft.militaryStatus === '상무복무'
+        ? '복무중'
+        : draft.militaryStatus === '군필' || draft.militaryStatus === '미필' || draft.militaryStatus === '면제'
+        ? draft.militaryStatus
+        : undefined;
+  }
   target.returnRestrictionActive = draft.returnRestrictionActive;
   syncMlbExportsWithOverseasInPlace(next);
 
@@ -1446,6 +1454,27 @@ export function undoLastEditorChangeInCareer(career: CareerSave): {
   return { nextCareer: next, undoneEntry: latest };
 }
 
+function cleanupEditorDepartedClubRefsInPlace(
+  career: CareerSave,
+  oldTeamId: TeamId,
+  playerId: string
+): void {
+  const oldTeam = career.teams[oldTeamId];
+  if (oldTeam?.leadership) {
+    if (oldTeam.leadership.captainPlayerId === playerId) oldTeam.leadership.captainPlayerId = null;
+    if (oldTeam.leadership.actingCaptainPlayerId === playerId) oldTeam.leadership.actingCaptainPlayerId = null;
+  }
+  const oldCb = career.competitiveBalance?.clubs?.[oldTeamId];
+  if (oldCb && oldCb.exceptionPlayerId === playerId) oldCb.exceptionPlayerId = null;
+  if (career.pendingFaProtection?.protectedIds?.includes(playerId)) {
+    career.pendingFaProtection.protectedIds = career.pendingFaProtection.protectedIds.filter((id) => id !== playerId);
+  }
+  if (career.tradeBlock?.playerIds?.includes(playerId)) {
+    career.tradeBlock.playerIds = career.tradeBlock.playerIds.filter((id) => id !== playerId);
+  }
+  removePlayerFromTeamOrders(career, oldTeamId, playerId);
+}
+
 /** 특정 선수 1명을 에디터 최초 수정 전 원본으로 복구 */
 export function restoreSinglePlayerOriginalInCareer(
   career: CareerSave,
@@ -1460,12 +1489,12 @@ export function restoreSinglePlayerOriginalInCareer(
   const cur = next.players[playerId];
   if (orig === null) {
     const removedTeamId = cur?.teamId;
-    if (cur) removePlayerFromTeamOrders(next, cur.teamId, cur.id);
+    if (cur) cleanupEditorDepartedClubRefsInPlace(next, cur.teamId, cur.id);
     delete next.players[playerId];
     if (removedTeamId) reconcileTeamLineupPositionsInPlace(next, removedTeamId);
   } else {
     if (cur && cur.teamId !== orig.teamId) {
-      removePlayerFromTeamOrders(next, cur.teamId, cur.id);
+      cleanupEditorDepartedClubRefsInPlace(next, cur.teamId, cur.id);
     }
     next.players[playerId] = cloneObj(orig);
     syncPlayerToTeamOrdersInPlace(next, next.players[playerId], cur?.teamId ?? orig.teamId);
@@ -1487,12 +1516,12 @@ export function restoreAllEditorOriginalsInCareer(career: CareerSave): CareerSav
       const cur = next.players[pid];
       if (origPl === null) {
         const removedTeamId = cur?.teamId;
-        if (cur) removePlayerFromTeamOrders(next, cur.teamId, pid);
+        if (cur) cleanupEditorDepartedClubRefsInPlace(next, cur.teamId, pid);
         delete next.players[pid];
         if (removedTeamId) reconcileTeamLineupPositionsInPlace(next, removedTeamId);
       } else {
         if (cur && cur.teamId !== origPl.teamId) {
-          removePlayerFromTeamOrders(next, cur.teamId, pid);
+          cleanupEditorDepartedClubRefsInPlace(next, cur.teamId, pid);
         }
         next.players[pid] = cloneObj(origPl);
         syncPlayerToTeamOrdersInPlace(next, next.players[pid], cur?.teamId ?? origPl.teamId);
@@ -1533,6 +1562,9 @@ export function applyPreGameEditorStoreToNewCareerInPlace(
     const existing = career.players[pid];
     if (!existing) continue;
     const prevTeam = existing.teamId;
+    if (prevTeam !== patched.teamId) {
+      cleanupEditorDepartedClubRefsInPlace(career, prevTeam, pid);
+    }
     career.players[pid] = cloneObj(patched);
     syncPlayerToTeamOrdersInPlace(career, career.players[pid], prevTeam);
     appliedCount += 1;

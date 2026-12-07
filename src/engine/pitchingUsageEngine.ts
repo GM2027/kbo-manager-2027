@@ -916,10 +916,17 @@ export function simulateInningByInningPitchingBox(params: {
     rng,
   } = params;
 
+  let lastScoringHalfInning = 0;
+  for (let i = oppInningRuns.length - 1; i >= 0; i--) {
+    if ((oppInningRuns[i] ?? 0) > 0) {
+      lastScoringHalfInning = i + 1;
+      break;
+    }
+  }
   const totalHalfInnings = Math.max(
     1,
     Math.ceil(totalOutsNeeded / 3),
-    oppInningRuns.length
+    lastScoringHalfInning
   );
   const hookProfile = getManagerPitchingHookProfile(career, teamId);
 
@@ -1141,7 +1148,7 @@ export function simulateInningByInningPitchingBox(params: {
         });
         if (nextRel) {
           usedRelieverIds.add(nextRel.id);
-          const inSaveSit = inningNo >= 7 && leadAtInningStart >= 1 && leadAtInningStart <= 3;
+          const inSaveSit = leadAtInningStart >= 1 && leadAtInningStart <= 3;
           activeSegment = {
             player: nextRel,
             isStarter: false,
@@ -1209,7 +1216,7 @@ export function simulateInningByInningPitchingBox(params: {
         if (nextRel) {
           activeSegment.exitedLead = leadAtInningStart;
           usedRelieverIds.add(nextRel.id);
-          const inSaveSit = inningNo >= 7 && leadAtInningStart >= 1 && leadAtInningStart <= 3;
+          const inSaveSit = leadAtInningStart >= 1 && leadAtInningStart <= 3;
           activeSegment = {
             player: nextRel,
             isStarter: false,
@@ -1284,7 +1291,7 @@ export function simulateInningByInningPitchingBox(params: {
 
       if (fireman) {
         usedRelieverIds.add(fireman.id);
-        const firemanSaveSit = inningNo >= 7 && midLead >= 1 && midLead <= 3;
+        const firemanSaveSit = midLead >= 1 && midLead <= 3;
         activeSegment = {
           player: fireman,
           isStarter: false,
@@ -1440,12 +1447,18 @@ export function simulateInningByInningPitchingBox(params: {
   if (teamWon) {
     // Check if starter qualifies for win (5+ IP and team held lead upon exit without losing it)
     const stSeg = segments[0];
-    let leadLostAfterStarter = false;
     const stLastInn = stSeg.pitchedInnings[stSeg.pitchedInnings.length - 1] ?? 0;
     const startCheckIdx = Math.max(0, stLastInn - 1);
-    // 원정팀 선발도 강판 이닝(startCheckIdx) 종료 시점의 리드 상실(구원투수 동점·역전 허용)을 반드시 검증
-    for (let i = startCheckIdx; i < totalHalfInnings; i++) {
-      if (isHomeSide && i > startCheckIdx && teamCumBefore(i) - oppCumBefore(i + 1) <= 0) {
+    const starterExitedMidInning =
+      segments.length > 1 && segments[1].pitchedInnings[0] === stLastInn;
+    let leadLostAfterStarter = segments.slice(1).some((s) => s.blewSave);
+    const loopStartIdx = isHomeSide || starterExitedMidInning ? startCheckIdx : startCheckIdx + 1;
+    for (let i = loopStartIdx; !leadLostAfterStarter && i < totalHalfInnings; i++) {
+      if (
+        isHomeSide &&
+        (starterExitedMidInning ? i >= startCheckIdx : i > startCheckIdx) &&
+        teamCumBefore(i) - oppCumBefore(i + 1) <= 0
+      ) {
         leadLostAfterStarter = true;
         break;
       }
@@ -1458,11 +1471,11 @@ export function simulateInningByInningPitchingBox(params: {
     if (stLine.outs >= 15 && stSeg.exitedLead > 0 && !leadLostAfterStarter) {
       stLine.W = 1;
     } else if (lines.length > 1) {
-      // Find reliever on mound when decisive go-ahead lead was taken (or best middle reliever)
+      // Find reliever on mound when decisive go-ahead lead was taken (including closer who blew save before walk-off)
       let winIdx = -1;
       for (let i = lines.length - 1; i >= 1; i--) {
         const seg = segments[i];
-        if (seg.exitedLead > 0 && seg.enteredLead <= 0) {
+        if (seg.exitedLead > 0 && (seg.enteredLead <= 0 || seg.blewSave)) {
           winIdx = i;
           break;
         }

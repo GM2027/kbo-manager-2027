@@ -27,7 +27,7 @@ import {
   reconcileGameStarterPositionsInPlace,
 } from './lineupValidationEngine';
 import { ensureAiPostseason30InPlace } from './postseasonRosterEngine';
-import { getScoutedRatingDisplay } from './scoutingFogEngine';
+import { getScoutedRatingDisplay, getScoutedSortValues } from './scoutingFogEngine';
 import { ensurePlayerOotpRatingsInPlace } from './ootpRatingsEngine';
 import {
   applyOffDayPitcherRecoveryInPlace,
@@ -469,12 +469,17 @@ function buildUserDeterministicLineup(
   }
 
   const benchPool: Player[] = [];
+  reconcileGameStarterPositionsInPlace(starters);
   applyOhtaniTwoWayLineupRuleInPlace(snap, teamId, starters, benchPool, ownStarter, notes, {
     isPostseason,
     isOnNationalDuty: isOnNtDuty,
   });
 
-  reconcileGameStarterPositionsInPlace(starters);
+  const ownStarterInLineup = Boolean(ownStarter && starters.some((s) => s.player.id === ownStarter.id));
+  reconcileGameStarterPositionsInPlace(
+    starters,
+    ownStarterInLineup && ownStarter ? { lockedPlayerId: ownStarter.id, lockedPosition: 'DH' } : undefined
+  );
   starters.forEach((s, idx) => {
     s.battingOrder = idx + 1;
   });
@@ -704,28 +709,37 @@ function computeTeamFivePowers(
   teamId: TeamId,
   lineup: PreGameBatterRow[],
   starter: PreGameStarterComparison,
-  bullpen: OpponentBullpenStatusRow[]
+  bullpen: OpponentBullpenStatusRow[],
+  fogOfWarScouting = false
 ): Record<PowerCategoryKey, number> {
+  const useFogForTeam = fogOfWarScouting && teamId !== snap.playerTeamId;
   // 1. 타격
   const batAvg =
     lineup.length > 0
       ? lineup.reduce((sum, row) => {
-          const ob = ensurePlayerOotpRatingsInPlace(row.player).batting;
+          const sv = useFogForTeam ? getScoutedSortValues(snap, row.player, true) : null;
+          const effOvr = sv?.isFogged ? sv.ovr : row.ability;
+          const ob = !sv?.isFogged ? ensurePlayerOotpRatingsInPlace(row.player).batting : null;
           const skill = ob
             ? ob.babip.cur * 0.28 + ob.hrPower.cur * 0.26 + ob.eye.cur * 0.24 + ob.avoidK.cur * 0.22
-            : row.ability;
+            : effOvr;
           const opsBonus = row.pa >= 35 && row.ops !== null ? clamp((row.ops - 0.74) * 20, -5, 6) : 0;
           const fatiguePen = Math.max(0, row.fatigue - 55) * 0.14;
-          return sum + row.ability * 0.52 + skill * 0.48 + row.form * 1.15 + opsBonus - fatiguePen;
+          return sum + effOvr * 0.52 + skill * 0.48 + row.form * 1.15 + opsBonus - fatiguePen;
         }, 0) / lineup.length
       : 68;
 
   // 2. 선발투수
+  const spSv = useFogForTeam ? getScoutedSortValues(snap, starter.player, true) : null;
+  const effSpOvr = spSv?.isFogged ? spSv.ovr : starter.ability;
+  const spSubMix = spSv?.isFogged
+    ? effSpOvr
+    : starter.stuff * 0.42 + starter.control * 0.42 + starter.staminaRating * 0.16;
   const spEraBonus = starter.era !== null && starter.gamesStarted >= 2 ? clamp((4.2 - starter.era) * 2.2, -6, 6) : 0;
   const spFatiguePen = Math.max(0, starter.fatigue - 30) * 0.22;
   const spScore =
-    starter.ability * 0.55 +
-    (starter.stuff * 0.42 + starter.control * 0.42 + starter.staminaRating * 0.16) * 0.45 +
+    effSpOvr * 0.55 +
+    spSubMix * 0.45 +
     starter.form * 1.2 +
     spEraBonus -
     spFatiguePen;
@@ -735,10 +749,12 @@ function computeTeamFivePowers(
   const bullpenScore =
     topRelievers.length > 0
       ? topRelievers.reduce((sum, r) => {
+          const rSv = useFogForTeam ? getScoutedSortValues(snap, r.player, true) : null;
+          const effRelOvr = rSv?.isFogged ? rSv.ovr : r.ability;
           const availPen =
             r.availability === '휴식권장' ? 8 : r.availability === '주의(연투)' ? 4 : r.availability === '주의(피로)' ? 3 : 0;
           const eraAdj = r.era !== null && ((r.player.stats as PitcherStats)?.outs ?? 0) >= 18 ? clamp((4.1 - r.era) * 1.8, -5, 5) : 0;
-          return sum + r.ability + r.player.form * 0.9 + eraAdj - availPen;
+          return sum + effRelOvr + r.player.form * 0.9 + eraAdj - availPen;
         }, 0) / topRelievers.length
       : 66;
 
@@ -747,8 +763,12 @@ function computeTeamFivePowers(
     lineup.length > 0
       ? lineup.reduce((sum, row) => {
           if (row.position === 'DH') return sum + 72;
-          const eff = computeEffectiveFieldingAtPosition(row.player, row.position);
+          const sv = useFogForTeam ? getScoutedSortValues(snap, row.player, true) : null;
           const posWeight = row.position === 'C' || row.position === 'SS' || row.position === 'CF' ? 1.15 : 0.95;
+          if (sv?.isFogged) {
+            return sum + sv.ovr * posWeight;
+          }
+          const eff = computeEffectiveFieldingAtPosition(row.player, row.position);
           return sum + (eff.effectiveFielding * 0.72 + eff.proficiency * 0.28) * posWeight;
         }, 0) / lineup.length
       : 68;
@@ -757,10 +777,15 @@ function computeTeamFivePowers(
   const baserunningScore =
     lineup.length > 0
       ? lineup.reduce((sum, row) => {
-          const run = ensurePlayerOotpRatingsInPlace(row.player).baserunning;
-          const raw = run
-            ? run.speed * 0.45 + run.baserunning * 0.35 + run.stealAbility * 0.2
-            : getRunnerSpeedScore(row.player);
+          const sv = useFogForTeam ? getScoutedSortValues(snap, row.player, true) : null;
+          const raw = sv?.isFogged
+            ? sv.ovr
+            : (() => {
+                const run = ensurePlayerOotpRatingsInPlace(row.player).baserunning;
+                return run
+                  ? run.speed * 0.45 + run.baserunning * 0.35 + run.stealAbility * 0.2
+                  : getRunnerSpeedScore(row.player);
+              })();
           return sum + raw - Math.max(0, row.fatigue - 55) * 0.12;
         }, 0) / lineup.length
       : 66;
@@ -930,18 +955,38 @@ function buildStrengthsAndWeaknesses(params: {
     const sc = oppPowers[cat];
     const diff = sc - myPowers[cat];
     if (cat === '타격' && (sc >= 74 || diff >= 3)) {
-      const topBat = [...oppLineup].sort((a, b) => b.ability - a.ability)[0];
-      strengths.push(`강력한 타선 화력(타격 ${sc}점) — ${topBat ? `${topBat.player.name} 중심의 장타·출루 생산력 우수` : '상위 타선 집중력 우수'}`);
+      const topBat = [...oppLineup].sort((a, b) =>
+        fogOfWarScouting
+          ? getScoutedSortValues(snap, b.player, true).ovr - getScoutedSortValues(snap, a.player, true).ovr
+          : b.ability - a.ability
+      )[0];
+      strengths.push(
+        fogOfWarScouting
+          ? `강력한 타선 화력(스카우트 추정 상위권) — ${topBat ? `${topBat.player.name} 중심의 장타·출루 생산력 경계` : '상위 타선 집중력 경계'}`
+          : `강력한 타선 화력(타격 ${sc}점) — ${topBat ? `${topBat.player.name} 중심의 장타·출루 생산력 우수` : '상위 타선 집중력 우수'}`
+      );
     } else if (cat === '선발투수' && (sc >= 74 || diff >= 3)) {
       strengths.push(
         `경쟁력 있는 선발 마운드(${oppStarter.player.name} · OVR ${oppStarterOvrText} · ${oppStarterVelText})`
       );
     } else if (cat === '불펜' && (sc >= 73 || diff >= 3)) {
-      strengths.push(`탄탄한 뒷문 계투진(불펜 ${sc}점 · 가용 ${oppBullpenSummary.available}/${oppBullpenSummary.total}명)`);
+      strengths.push(
+        fogOfWarScouting
+          ? `탄탄한 뒷문 계투진(가용 ${oppBullpenSummary.available}/${oppBullpenSummary.total}명)`
+          : `탄탄한 뒷문 계투진(불펜 ${sc}점 · 가용 ${oppBullpenSummary.available}/${oppBullpenSummary.total}명)`
+      );
     } else if (cat === '수비' && (sc >= 74 || diff >= 3)) {
-      strengths.push(`안정적인 센터라인 수비(수비 ${sc}점) — 실책 억제와 병살 처리 능력 우수`);
+      strengths.push(
+        fogOfWarScouting
+          ? `안정적인 센터라인 수비 — 실책 억제와 병살 처리 능력 경계`
+          : `안정적인 센터라인 수비(수비 ${sc}점) — 실책 억제와 병살 처리 능력 우수`
+      );
     } else if (cat === '주루' && (sc >= 73 || diff >= 3)) {
-      strengths.push(`기동력 있는 주루 플레이(주루 ${sc}점) — 도루와 적극적인 추가 진루 주의`);
+      strengths.push(
+        fogOfWarScouting
+          ? `기동력 있는 주루 플레이 — 도루와 적극적인 추가 진루 주의`
+          : `기동력 있는 주루 플레이(주루 ${sc}점) — 도루와 적극적인 추가 진루 주의`
+      );
     }
   }
 
@@ -985,17 +1030,37 @@ function buildStrengthsAndWeaknesses(params: {
     const diff = sc - myPowers[cat];
     if (weaknesses.length >= 4) break;
     if (diff <= -3 || sc <= 67) {
-      if (cat === '타격') weaknesses.push(`타선 응집력 열세(타격 ${sc}점 · 우리 대비 ${diff}) — 정면 승부로 이닝 소화 유리`);
-      else if (cat === '선발투수') {
+      if (cat === '타격') {
         weaknesses.push(
-          oppStarterVelText === '구속 미정찰'
+          fogOfWarScouting
+            ? `타선 응집력 열세 추정 — 정면 승부로 이닝 소화 유리`
+            : `타선 응집력 열세(타격 ${sc}점 · 우리 대비 ${diff}) — 정면 승부로 이닝 소화 유리`
+        );
+      } else if (cat === '선발투수') {
+        weaknesses.push(
+          fogOfWarScouting || oppStarterVelText === '구속 미정찰'
             ? `상대 선발 매치업 공략 가능 — 초반 대량 득점 기회`
             : `선발 매치업 열세(선발 ${sc}점 · 우리 대비 ${diff}) — 초반 대량 득점 기회`
         );
+      } else if (cat === '불펜') {
+        weaknesses.push(
+          fogOfWarScouting
+            ? `계투진 뎁스 취약 추정 — 6회 이후 불펜전 승부 유리`
+            : `계투진 뎁스 취약(불펜 ${sc}점) — 6회 이후 불펜전 승부 유리`
+        );
+      } else if (cat === '수비') {
+        weaknesses.push(
+          fogOfWarScouting
+            ? `수비 안정성 약점 추정 — 적극적인 인플레이 타구·작전 압박 유효`
+            : `수비 안정성 약점(수비 ${sc}점) — 적극적인 인플레이 타구·작전 압박 유효`
+        );
+      } else if (cat === '주루') {
+        weaknesses.push(
+          fogOfWarScouting
+            ? `기동력 부족 추정 — 단타 위주 억제 시 실점 최소화 가능`
+            : `기동력 부족(주루 ${sc}점) — 단타 위주 억제 시 실점 최소화 가능`
+        );
       }
-      else if (cat === '불펜') weaknesses.push(`계투진 뎁스 취약(불펜 ${sc}점) — 6회 이후 불펜전 승부 유리`);
-      else if (cat === '수비') weaknesses.push(`수비 안정성 약점(수비 ${sc}점) — 적극적인 인플레이 타구·작전 압박 유효`);
-      else if (cat === '주루') weaknesses.push(`기동력 부족(주루 ${sc}점) — 단타 위주 억제 시 실점 최소화 가능`);
     }
   }
   if (oppForm.last5Losses >= 4 && weaknesses.length < 4) {
@@ -1003,10 +1068,18 @@ function buildStrengthsAndWeaknesses(params: {
   }
 
   if (strengths.length === 0) {
-    strengths.push(`${oppName} 특유의 균형 잡힌 전력 구성(최고 영역: ${sortedBest[0]} ${oppPowers[sortedBest[0]]}점)`);
+    strengths.push(
+      fogOfWarScouting
+        ? `${oppName} 특유의 균형 잡힌 전력 구성(주목 영역: ${sortedBest[0]})`
+        : `${oppName} 특유의 균형 잡힌 전력 구성(최고 영역: ${sortedBest[0]} ${oppPowers[sortedBest[0]]}점)`
+    );
   }
   if (weaknesses.length === 0) {
-    weaknesses.push(`상대적으로 열세인 ${sortedWorst[0]} 부문(${oppPowers[sortedWorst[0]]}점)을 집중 공략할 필요`);
+    weaknesses.push(
+      fogOfWarScouting
+        ? `상대적으로 열세로 추정되는 ${sortedWorst[0]} 부문을 집중 공략할 필요`
+        : `상대적으로 열세인 ${sortedWorst[0]} 부문(${oppPowers[sortedWorst[0]]}점)을 집중 공략할 필요`
+    );
   }
 
   return {
@@ -1087,11 +1160,7 @@ function buildCoachingReport(params: {
     ? '구속 미정찰'
     : `평균 ${oppStarter.velocityKmh}km/h`;
   const oppStarterControlText = oppStarterScout.isFogged
-    ? oppStarter.control >= 78
-      ? '우수'
-      : oppStarter.control >= 68
-      ? '보통'
-      : '기복'
+    ? '미정찰'
     : String(oppStarter.control);
 
   const pitchingPlan =
@@ -1106,7 +1175,9 @@ function buildCoachingReport(params: {
   const battingPlan =
     `상대 선발 ${oppStarter.player.name}(${oppStarter.throwsLabel} · ${oppStarterVelPlanText} · 제구 ${oppStarterControlText}) 상대로 ` +
     `${
-      oppStarter.control <= 68
+      oppStarterScout.isFogged
+        ? '정밀 스카우팅 리포트가 부족하므로 초반 타석에서 구종과 제구 패턴을 파악하며 대응하겠습니다.'
+        : oppStarter.control <= 68
         ? '유인구를 철저히 참아내며 볼넷과 투구 수 누적을 유도해야 합니다.'
         : oppStarter.stuff >= 78
         ? '구위가 뛰어난 만큼 빠른 카운트 노림수 타격과 컨택 집중이 유효합니다.'
@@ -1119,7 +1190,9 @@ function buildCoachingReport(params: {
       myPowers['주루'] - oppPowers['주루'] >= 3
         ? '주루 우위를 살린 적극적인 도루·히트앤드런으로 상대 내야를 흔들겠습니다.'
         : oppPowers['주루'] >= 75
-        ? `상대 기동력(주루 ${oppPowers['주루']}점)이 위협적이므로 퀵모션과 도루 저지 사인을 강화합니다.`
+        ? fogOfWarScouting
+          ? `상대 기동력이 위협적인 것으로 추정되므로 퀵모션과 도루 저지 사인을 강화합니다.`
+          : `상대 기동력(주루 ${oppPowers['주루']}점)이 위협적이므로 퀵모션과 도루 저지 사인을 강화합니다.`
         : '실책 없는 안정 수비와 볼배합 완성도로 한 점 승부에 대비합니다.'
     }`;
 
@@ -1348,8 +1421,8 @@ export function buildPreGameAnalysis(
   const myForm = computeTeamRecentForm(snap.gamesLedger, myTeamId, oppTeamId);
   const oppForm = computeTeamRecentForm(snap.gamesLedger, oppTeamId, myTeamId);
 
-  const myPowers = computeTeamFivePowers(snap, myTeamId, myLineup, myStarter, myBullpen);
-  const oppPowers = computeTeamFivePowers(snap, oppTeamId, oppLineup, oppStarter, oppBullpen);
+  const myPowers = computeTeamFivePowers(snap, myTeamId, myLineup, myStarter, myBullpen, false);
+  const oppPowers = computeTeamFivePowers(snap, oppTeamId, oppLineup, oppStarter, oppBullpen, fogOfWarScouting);
 
   const categoryDetail = (key: PowerCategoryKey): string => {
     switch (key) {

@@ -1,6 +1,7 @@
 import { getRookieDraftScheduleInfo } from './calendarEngine';
 import { evaluateFuturesCallupCandidate, getActiveKboRuleModifiers } from './franchiseSystems';
 import { isMilitaryServing } from './militaryEngine';
+import { getFoggedRatingBounds } from './scoutingFogEngine';
 import { getTeamSponsorChoices } from '../data/financesData';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { CareerSave, Player, TrainingFocus, VirtualForeignPoolItem } from '../types/kbo';
@@ -330,11 +331,17 @@ export function getRecommendedForeignCandidateId(
     Math.max(1, myFirst.filter((p) => p.role === '타자').length);
   const needRole = pitAvg <= batAvg ? '투수' : '타자';
 
-  const ranked = [...finalPool].sort((a, b) => {
-    const scoreA = a.ability * 1.4 + a.potential * 0.35 + (a.role === needRole ? 4 : 0) - usdToKrwBillion(a.suggestedTotalUsd) * 0.25;
-    const scoreB = b.ability * 1.4 + b.potential * 0.35 + (b.role === needRole ? 4 : 0) - usdToKrwBillion(b.suggestedTotalUsd) * 0.25;
-    return scoreB - scoreA;
-  });
+  const fog = Boolean(options?.fogOfWarScouting);
+  const scoreForeign = (m: VirtualForeignPoolItem) => {
+    const abil = fog
+      ? getFoggedRatingBounds(`${career.careerId}:fpool:${m.id}:ovr`, m.ability, 4).midpoint
+      : m.ability;
+    const pot = fog
+      ? getFoggedRatingBounds(`${career.careerId}:fpool:${m.id}:pot`, m.potential, 5).midpoint
+      : m.potential;
+    return abil * 1.4 + pot * 0.35 + (m.role === needRole ? 4 : 0) - usdToKrwBillion(m.suggestedTotalUsd) * 0.25;
+  };
+  const ranked = [...finalPool].sort((a, b) => scoreForeign(b) - scoreForeign(a));
 
   const best = ranked[0];
   if (!best) return null;

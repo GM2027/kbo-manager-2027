@@ -601,7 +601,17 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
             </div>
             <div className="flex flex-wrap justify-center gap-1 pt-0.5">
               {analysis.winProbability.factors
-                .filter((f) => Math.abs(f.delta) >= 0.4)
+                .filter((f) => {
+                  if (Math.abs(f.delta) < 0.4) return false;
+                  if (
+                    fogOfWarScouting &&
+                    f.label === '선발 매치업' &&
+                    getScoutedRatingDisplay(career, analysis.oppStarter.player, true).isFogged
+                  ) {
+                    return false;
+                  }
+                  return true;
+                })
                 .slice(0, 4)
                 .map((f) => (
                   <span
@@ -709,6 +719,12 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
                 fogOfWarScouting &&
                 cat.key === '선발투수' &&
                 getScoutedRatingDisplay(career, analysis.oppStarter.player, true).isFogged;
+              const isFoggedTeamAxis =
+                fogOfWarScouting &&
+                !isFoggedSpRow &&
+                (cat.key === '불펜'
+                  ? analysis.oppBullpen.slice(0, 6).some((r) => getScoutedRatingDisplay(career, r.player, true).isFogged)
+                  : analysis.oppLineup.some((r) => getScoutedRatingDisplay(career, r.player, true).isFogged));
               const total = Math.max(1, cat.myScore + cat.oppScore);
               const myBarPct = isFoggedSpRow ? 50 : Math.round((cat.myScore / total) * 100);
               return (
@@ -731,10 +747,18 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
                         }`}
                       >
-                        {isFoggedSpRow ? '?' : cat.diff > 0 ? `+${cat.diff}` : cat.diff === 0 ? '동률' : cat.diff}
+                        {isFoggedSpRow
+                          ? '?'
+                          : isFoggedTeamAxis
+                          ? `추정 ${cat.diff > 0 ? `+${cat.diff}` : cat.diff === 0 ? '동률' : cat.diff}`
+                          : cat.diff > 0
+                          ? `+${cat.diff}`
+                          : cat.diff === 0
+                          ? '동률'
+                          : cat.diff}
                       </span>
                       <span className="font-black text-rose-600 dark:text-rose-400">
-                        {isFoggedSpRow ? '미정찰' : cat.oppScore}
+                        {isFoggedSpRow ? '미정찰' : isFoggedTeamAxis ? `~${cat.oppScore}` : cat.oppScore}
                       </span>
                     </div>
                   </div>

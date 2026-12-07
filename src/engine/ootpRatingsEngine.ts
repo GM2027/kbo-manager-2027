@@ -1445,6 +1445,7 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
   if (!p.ootpRatings || p.ootpRatings.version !== 1 || missingTwoWayHalf) {
     p.ootpRatings = buildOotpRatingsForPlayer(p);
     applyRealKboToolOverridesInPlace(p, p.ootpRatings);
+    p.ootpRatings.realToolOverridesApplied = true;
     // 실존 주력·수비 보정 이후에도 표기 OVR/POT와 세부능력치 계산값이 일치하도록 재정렬
     if (p.role === '타자' && p.ootpRatings.batting) {
       const targetOvr = rInt(p.ability, 25, 99);
@@ -1522,10 +1523,11 @@ export function ensurePlayerOotpRatingsInPlace(p: Player): OotpPlayerRatings {
         b[k].cur = rInt(b[k].cur, 1, 100);
         b[k].pot = rInt(Math.max(b[k].cur, b[k].pot), b[k].cur, 100);
       }
-      if (!p.ootpRatings.userEdited) {
+      if (!p.ootpRatings.userEdited && !p.ootpRatings.realToolOverridesApplied) {
         const beforeSpd = p.ootpRatings.baserunning.speed;
         const beforeDef = computeOotpDefenseForPosition(p.ootpRatings.defense, p.position);
         applyRealKboToolOverridesInPlace(p, p.ootpRatings);
+        p.ootpRatings.realToolOverridesApplied = true;
         const afterDef = computeOotpDefenseForPosition(p.ootpRatings.defense, p.position);
         if (p.role === '타자' && (p.ootpRatings.baserunning.speed !== beforeSpd || afterDef !== beforeDef)) {
           const targetOvr = rInt(p.ability, 25, 99);

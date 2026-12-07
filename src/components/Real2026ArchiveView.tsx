@@ -13,11 +13,13 @@ import {
   REAL_2027_FA_APPROVED_22,
 } from '../data/real2026SeasonArchive';
 import { CareerSave, TeamId } from '../types/kbo';
+import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { KoreanSeriesTrophyLogo } from './KoreanSeriesTrophyLogo';
 import { TeamLogo } from './TeamLogo';
 
 interface Real2026ArchiveViewProps {
   career: CareerSave;
+  fogOfWarScouting?: boolean;
   onSelectPlayer?: (playerId: string) => void;
 }
 
@@ -25,6 +27,7 @@ const ORDERED_2026_TEAMS: TeamId[] = REAL_2026_STANDINGS.map((r) => r.teamId);
 
 export const Real2026ArchiveView: React.FC<Real2026ArchiveViewProps> = ({
   career,
+  fogOfWarScouting = false,
   onSelectPlayer,
 }) => {
   const [sectionTab, setSectionTab] = useState<'standings' | 'h2h' | 'awards' | 'offseason'>(
@@ -662,7 +665,14 @@ export const Real2026ArchiveView: React.FC<Real2026ArchiveViewProps> = ({
                         </td>
                         <td className="py-1.5 px-2 font-sans">{p.position}</td>
                         <td className="py-1.5 px-2 text-right">
-                          {p.ability} / <strong className="text-sky-600 dark:text-sky-400">{p.potential}</strong>
+                          {(() => {
+                            const sv = getScoutedRatingDisplay(career, p, fogOfWarScouting);
+                            return (
+                              <>
+                                {sv.ovrText} / <strong className="text-sky-600 dark:text-sky-400">{sv.potText}</strong>
+                              </>
+                            );
+                          })()}
                         </td>
                         <td className="py-1.5 px-2 text-right">{salary2027Text}</td>
                       </tr>

@@ -48,9 +48,9 @@ import {
   TEAM_IDS,
 } from './kboTeams';
 import {
+  lookupRealKboBatterHandedness,
   lookupRealKboPitcherHandedness,
   lookupRealKboPlayerTrait,
-  REAL_KBO_BATTER_HANDEDNESS,
   REAL_KBO_HITTER_POSITIONS,
   REAL_PLAYER_DRAFT_INFO,
   reassignVerifiedUniformNumbersInPlace,
@@ -1310,6 +1310,28 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         if (lgTeam && !lgTeam.bullpenOrder.includes(goPlayer.id) && !lgTeam.rotationOrder.includes(goPlayer.id)) {
           // 유영찬 다음 필승조/마무리 경쟁 슬롯으로 자동 등록
           lgTeam.bullpenOrder.splice(Math.min(1, lgTeam.bullpenOrder.length), 0, goPlayer.id);
+          // KBO 1군 28인 한도 초과 시 최하위 비마무리 불펜 1명 2군 조정
+          const lg1st = Object.values(career.players).filter(
+            (pl) => pl.teamId === 'LG' && pl.rosterTier === '1군' && !isMilitaryServing(pl.militaryStatus)
+          );
+          if (lg1st.length > 28) {
+            const trimRel = lg1st
+              .filter(
+                (pl) =>
+                  pl.id !== goPlayer.id &&
+                  pl.role === '투수' &&
+                  !lgTeam.rotationOrder.includes(pl.id) &&
+                  pl.pitchRole !== '마무리' &&
+                  pl.pitchRole !== '셋업맨' &&
+                  pl.category === '국내'
+              )
+              .sort((a, b) => a.ability - b.ability)[0];
+            if (trimRel) {
+              trimRel.rosterTier = '2군';
+              trimRel.gameDayActive = false;
+              lgTeam.bullpenOrder = lgTeam.bullpenOrder.filter((id) => id !== trimRel.id);
+            }
+          }
         }
       }
 
@@ -1586,11 +1608,36 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
             .sort((a, b) => b.ability - a.ability);
           for (const sp of spCandidates) {
             if (ts.rotationOrder.length >= 5) break;
+            const wasMinor = sp.rosterTier !== '1군';
             sp.rosterTier = '1군';
             sp.gameDayActive = true;
             sp.pitchRole = '선발';
             ts.bullpenOrder = ts.bullpenOrder.filter((id) => id !== sp.id);
             ts.rotationOrder.push(sp.id);
+            // 2군 선발 콜업으로 1군 28인 한도를 초과한 경우 최하위 비핵심 불펜 1명 2군 조정
+            if (wasMinor) {
+              const cur1st = Object.values(career.players).filter(
+                (pl) => pl.teamId === tid && pl.rosterTier === '1군' && !isMilitaryServing(pl.militaryStatus)
+              );
+              if (cur1st.length > 28) {
+                const trimRel = cur1st
+                  .filter(
+                    (pl) =>
+                      pl.id !== sp.id &&
+                      pl.role === '투수' &&
+                      !ts.rotationOrder.includes(pl.id) &&
+                      pl.pitchRole !== '마무리' &&
+                      pl.pitchRole !== '셋업맨' &&
+                      pl.category === '국내'
+                  )
+                  .sort((a, b) => a.ability - b.ability)[0];
+                if (trimRel) {
+                  trimRel.rosterTier = '2군';
+                  trimRel.gameDayActive = false;
+                  ts.bullpenOrder = ts.bullpenOrder.filter((id) => id !== trimRel.id);
+                }
+              }
+            }
           }
         }
       }
@@ -2335,7 +2382,7 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         // 3) 검증된 우투좌투·우타좌타 동기화
         if (p.originType !== 'virtual') {
           if (p.role === '타자') {
-            const batHand = REAL_KBO_BATTER_HANDEDNESS[p.name];
+            const batHand = lookupRealKboBatterHandedness(p.name, p.teamId);
             if (batHand) {
               p.throws = batHand.throws;
               p.bats = batHand.bats;

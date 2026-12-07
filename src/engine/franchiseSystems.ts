@@ -33,6 +33,7 @@ import {
   RETIRED_NUMBER_MIN_CLUB_TENURE,
 } from './franchiseStarEngine';
 import { getRivalryEffectProfile, getTeamRivalries } from './rivalryEngine';
+import { getFoggedRatingBounds } from './scoutingFogEngine';
 import {
   ensurePlayerOotpRatingsInPlace,
   evolvePlayerOotpSubRatingsInPlace,
@@ -3889,6 +3890,19 @@ export function applyToNewTeamAsGm(
   next.ownerEval = buildInitialOwnerEval(newTeamId, next.season);
   next.complaints = [];
   next.coachSwapReports = [];
+  next.gmJobOffers = [];
+  for (const ev of next.clubEvents ?? []) {
+    if (!ev.resolved) {
+      ev.resolved = true;
+      ev.resolutionSummary = '단장 구단 이적으로 이전 구단 미처리 사건 자동 종결';
+    }
+  }
+  for (const po of next.staffPoachingOffers ?? []) {
+    if (!po.resolved) {
+      po.resolved = true;
+      po.outcome = '단장 구단 이적으로 이전 구단 코치 제안 자동 종결';
+    }
+  }
 
   pushNews(next, {
     date: getCareerCurrentIsoDate(next),
@@ -6153,11 +6167,20 @@ export function recordMlbExportPlayer(
       existing.league = startCfg.league;
       existing.clubName = mlbTeam;
       existing.contractYearsRemaining = years;
+      existing.contractStartSeason = exportSeason;
       existing.annualSalaryUsdThousands = annualSalaryUsdThousands;
       existing.contractType = startCfg.contractType;
       existing.minorOptionsRemaining = startCfg.minorOptionsRemaining;
       existing.rosterCompetition = startCfg.rosterCompetition;
       existing.status = '현역';
+      if (startCfg.league === 'MLB' && !existing.mlbDebutSeason) {
+        existing.mlbDebutSeason = exportSeason;
+      }
+      if (existing.currentSeasonStats && (existing.currentSeasonStats.g ?? 0) === 0) {
+        existing.currentSeasonStats.season = exportSeason;
+        existing.currentSeasonStats.league = startCfg.league;
+        existing.currentSeasonStats.clubName = mlbTeam;
+      }
       if (mappedMilitary.militaryStatus) {
         existing.militaryStatus = mappedMilitary.militaryStatus;
       }
@@ -6169,7 +6192,12 @@ export function recordMlbExportPlayer(
         const n = (ev.note ?? '').trim();
         if (/^KBO에서 .+ 진출 \(.+ 시작 · .+\)$/.test(n)) return false;
         // ensureAmateurAndOverseasStateInPlace에서 동일 시즌·동일 구단 계약이 이미 추가된 경우 중복 방지
-        if (ev.season === next.season && ev.eventType === '계약' && ev.toClub === toClubLabel && n === cleanTransferNote) {
+        if (
+          (ev.season === exportSeason || ev.season === next.season) &&
+          ev.eventType === '계약' &&
+          ev.toClub === toClubLabel &&
+          n === cleanTransferNote
+        ) {
           return false;
         }
         return true;
@@ -6177,7 +6205,7 @@ export function recordMlbExportPlayer(
       existing.transferHistory = [
         {
           date: dateStr,
-          season: next.season,
+          season: exportSeason,
           eventType: '계약',
           fromClub: KBO_TEAMS[fromTeamId].name,
           toClub: toClubLabel,
@@ -6186,7 +6214,7 @@ export function recordMlbExportPlayer(
         },
         ...sanitizedPrev,
       ];
-      ensureOverseasProgressionFieldsInPlace(existing, next.season);
+      ensureOverseasProgressionFieldsInPlace(existing, exportSeason);
     } else {
       const createdOv = {
         permanentId: permId,
@@ -6204,6 +6232,7 @@ export function recordMlbExportPlayer(
         league: startCfg.league,
         clubName: mlbTeam,
         contractYearsRemaining: years,
+        contractStartSeason: exportSeason,
         annualSalaryUsdThousands,
         contractType: startCfg.contractType,
         minorOptionsRemaining: startCfg.minorOptionsRemaining,
@@ -6215,7 +6244,7 @@ export function recordMlbExportPlayer(
             ? `KBO 해외 FA MLB 진출 (${KBO_TEAMS[fromTeamId].shortName} 출신) — 국내 복귀 시 KBO FA 규약 적용`
             : `KBO 포스팅 MLB 진출 (${KBO_TEAMS[fromTeamId].shortName} 원소속) — 국내 복귀 시 원소속 구단 복귀 규정 적용`,
         currentSeasonStats: {
-          season: next.season,
+          season: exportSeason,
           league: startCfg.league,
           clubName: mlbTeam,
           g: 0,
@@ -6227,7 +6256,7 @@ export function recordMlbExportPlayer(
         transferHistory: [
           {
             date: dateStr,
-            season: next.season,
+            season: exportSeason,
             eventType: '계약' as const,
             fromClub: KBO_TEAMS[fromTeamId].name,
             toClub: `${mlbTeam} (${startCfg.league})`,
@@ -6235,11 +6264,11 @@ export function recordMlbExportPlayer(
             note: cleanTransferNote,
           },
         ],
-        mlbDebutSeason: startCfg.league === 'MLB' ? next.season : undefined,
+        mlbDebutSeason: startCfg.league === 'MLB' ? exportSeason : undefined,
         militaryStatus: mappedMilitary.militaryStatus,
         militaryNote: mappedMilitary.militaryNote,
       };
-      ensureOverseasProgressionFieldsInPlace(createdOv, next.season);
+      ensureOverseasProgressionFieldsInPlace(createdOv, exportSeason);
       next.amateurAndOverseas.overseasPlayers.unshift(createdOv);
     }
   }
@@ -7279,12 +7308,17 @@ export function getCoachDevelopmentalRecommendations(
   const preferRole = pitcherCount <= hitterCount ? '투수' : '타자';
 
   const fog = Boolean(options?.fogOfWarScouting);
+  const devRecScore = (c: (typeof market)[number]) => {
+    const abil = fog
+      ? getFoggedRatingBounds(`${career.careerId}:dev:${c.id}:ovr`, c.ability, 4).midpoint
+      : c.ability;
+    const pot = fog
+      ? getFoggedRatingBounds(`${career.careerId}:dev:${c.id}:pot`, c.potential, 5).midpoint
+      : c.potential;
+    return pot * 1.4 + abil + (c.role === preferRole ? 6 : 0);
+  };
   const recruitRecommendations = [...market]
-    .sort((a, b) => {
-      const scoreA = a.potential * 1.4 + a.ability + (a.role === preferRole ? 6 : 0);
-      const scoreB = b.potential * 1.4 + b.ability + (b.role === preferRole ? 6 : 0);
-      return scoreB - scoreA;
-    })
+    .sort((a, b) => devRecScore(b) - devRecScore(a))
     .slice(0, 3)
     .map((candidate) => ({
       candidate,

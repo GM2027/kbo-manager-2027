@@ -524,12 +524,24 @@ export function reconcileAllTeamsLineupPositionsInPlace(career: CareerSave): {
  */
 export function reconcileGameStarterPositionsInPlace<
   T extends { player: Player; position: Position }
->(starters: T[]): void {
+>(
+  starters: T[],
+  options?: { lockedPlayerId?: string; lockedPosition?: Position }
+): void {
   if (starters.length === 0) return;
   const seenPos = new Set<Position>();
   let hasDupOrInvalid = false;
   for (const s of starters) {
     if (!ALL_HITTER_LINEUP_POSITIONS.includes(s.position) || seenPos.has(s.position)) {
+      hasDupOrInvalid = true;
+      break;
+    }
+    if (
+      options?.lockedPlayerId &&
+      options?.lockedPosition &&
+      s.player.id === options.lockedPlayerId &&
+      s.position !== options.lockedPosition
+    ) {
       hasDupOrInvalid = true;
       break;
     }
@@ -545,7 +557,8 @@ export function reconcileGameStarterPositionsInPlace<
   }
   const solved = solveUniqueLineupPositions(
     starters.map((s) => s.player),
-    curMap
+    curMap,
+    options
   );
   for (const s of starters) {
     s.position = solved[s.player.id] ?? s.position;
