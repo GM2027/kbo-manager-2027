@@ -188,8 +188,11 @@ export function ensureClubFinancesInPlace(career: CareerSave): void {
     const baseCash = TEAM_STARTING_CASH_BILLION[tid] ?? 150;
     const ownerCap = OWNER_BUDGET_CAP_BY_TEAM[tid] ?? 135;
     const standing = standingsByTeam.get(tid);
-    const played = standing?.games ?? Math.min(144, career.gamesPlayed ?? 0);
-    const progress = Math.min(1, Math.max(0, played / 144));
+    const totalRegGames = Math.max(1, career.totalRegularGames || 144);
+    const homeGamesSeason = Math.max(1, Math.round(totalRegGames / 2));
+    const seriesPerSeason = Math.max(1, Math.round(totalRegGames / 3));
+    const played = standing?.games ?? Math.min(totalRegGames, career.gamesPlayed ?? 0);
+    const progress = Math.min(1, Math.max(0, played / totalRegGames));
     const winPct = standing && standing.games > 0 ? standing.pct : 0.5;
     const pop = teamState?.popularity ?? 70;
     const demand = teamInfo.ticketDemandMultiplier ?? 1.0;
@@ -200,16 +203,16 @@ export function ensureClubFinancesInPlace(career: CareerSave): void {
     const stadiumCap = getEffectiveTeamStadium(career, tid).capacity;
     const estHomeSpectatorsPerGame = stadiumCap * (0.58 + (winPct - 0.5) * 0.28) * demand;
     const estFullTicket =
-      (estHomeSpectatorsPerGame * teamInfo.ticketPriceAvg * 72 * 0.56 * 0.72) / 100_000_000 +
-      (estHomeSpectatorsPerGame * 0.85 * 18000 * 72 * 0.56 * 0.28) / 100_000_000 +
-      (estHomeSpectatorsPerGame * 4500 * 72) / 100_000_000;
+      (estHomeSpectatorsPerGame * teamInfo.ticketPriceAvg * homeGamesSeason * 0.56 * 0.72) / 100_000_000 +
+      (estHomeSpectatorsPerGame * 0.85 * 18000 * homeGamesSeason * 0.56 * 0.28) / 100_000_000 +
+      (estHomeSpectatorsPerGame * 4500 * homeGamesSeason) / 100_000_000;
     const estFullUniform =
-      ((130 + pop * 2.0) * demand * 0.94 * 144 * 135000) / 100_000_000 +
-      computeClubFranchiseMerchandise(career, tid).perSeriesBillion * 0.52 * 48;
+      ((130 + pop * 2.0) * demand * 0.94 * totalRegGames * 135000) / 100_000_000 +
+      computeClubFranchiseMerchandise(career, tid).perSeriesBillion * 0.52 * seriesPerSeason;
     const estFullSponsor =
       sponsor.signingBonusBillion / Math.max(1, sponsor.contractYears || 2) +
-      sponsor.perSeriesBonusBillion * 48 +
-      Math.round(winPct * 144) * sponsor.winBonusBillion +
+      sponsor.perSeriesBonusBillion * seriesPerSeason +
+      Math.round(winPct * totalRegGames) * sponsor.winBonusBillion +
       (sponsor.attendanceBonusBillion ?? 0) * (winPct >= 0.52 ? 22 : 10);
 
     const ticketRev = round2(estFullTicket * progress);
@@ -217,7 +220,9 @@ export function ensureClubFinancesInPlace(career: CareerSave): void {
     const sponsorRev = round2(estFullSponsor * progress);
     const seasonRev = round2(ticketRev + uniformRev + sponsorRev);
 
-    const estFullOp = Math.max(1.35, teamInfo.operatingCostPerSeriesBillion * 1.12) * 48 + 72 * 0.14;
+    const estFullOp =
+      Math.max(1.35, teamInfo.operatingCostPerSeriesBillion * 1.12) * seriesPerSeason +
+      homeGamesSeason * 0.14;
     const operatingExp = round2(estFullOp * progress + uniformRev * 0.56);
     const payrollExp = round2(Math.max(25.6, payroll) * progress);
     const seasonExp = round2(operatingExp + payrollExp);
@@ -328,7 +333,7 @@ export function updateClubFinancesForSeriesInPlace(
     const attBonus = avgHomeOcc >= 0.75 ? (sponsor.attendanceBonusBillion ?? 0) * seriesFraction : 0;
     const annualizedSigningBonus =
       (sponsor.signingBonusBillion / Math.max(1, sponsor.contractYears || 2)) *
-      (seriesFraction / 48);
+      (seriesFraction / totalScheduleSeries);
     const sponsorRev = round3(
       annualizedSigningBonus +
         sponsor.perSeriesBonusBillion * seriesFraction +

@@ -1491,6 +1491,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
     ensureVirtualDraftedRookiePortraitsInPlace(migrated);
     sanitizeDepartedPlayersInPlace(migrated);
     ensureClubFinancesInPlace(migrated);
+    syncExpansionClubIdentity(migrated.expansion?.profile ?? null);
     return migrated;
   }
 
@@ -1522,9 +1523,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
   ensureVirtualDraftedRookiePortraitsInPlace(migrated);
   sanitizeDepartedPlayersInPlace(migrated);
   ensureClubFinancesInPlace(migrated);
-  if (migrated.expansion?.profile) {
-    syncExpansionClubIdentity(migrated.expansion.profile);
-  }
+  syncExpansionClubIdentity(migrated.expansion?.profile ?? null);
   return migrated;
 }
 
@@ -1937,6 +1936,7 @@ function finalizeRestoredBackupCareer(careerId: string, chosen: CareerSave): Car
   ensureVirtualDraftedRookiePortraitsInPlace(restored);
   sanitizeDepartedPlayersInPlace(restored);
   ensureClubFinancesInPlace(restored);
+  syncExpansionClubIdentity(restored.expansion?.profile ?? null);
   saveCareer(restored, undefined, { mode: 'auto', skipAutoBackup: true });
   return restored;
 }
@@ -2331,6 +2331,7 @@ export function importCareerJson(rawJson: string): CareerSave {
   ensureVirtualDraftedRookiePortraitsInPlace(imported);
   sanitizeDepartedPlayersInPlace(imported);
   ensureClubFinancesInPlace(imported);
+  syncExpansionClubIdentity(imported.expansion?.profile ?? null);
   const savedOk = saveCareer(imported, undefined, { mode: 'manual', skipAutoBackup: true });
   if (!savedOk) {
     throw new Error(

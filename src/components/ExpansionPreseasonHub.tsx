@@ -100,16 +100,6 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
   const [coachExtraRole, setCoachExtraRole] = useState<'수석코치' | '배터리코치' | '수비코치'>('수석코치');
   const [localError, setLocalError] = useState<string | null>(null);
 
-  if (!exp) return null;
-
-  const profile = exp.profile;
-  const currentStep = exp.currentStep;
-  const currentStepIdx = Math.max(
-    0,
-    EXPANSION_SETUP_STEPS.findIndex((s) => s.id === currentStep)
-  );
-  const currentStepMeta = EXPANSION_SETUP_STEPS[currentStepIdx] ?? EXPANSION_SETUP_STEPS[0];
-
   const myCoaches = career.coaches['신생'] ?? [];
   const currentManager = myCoaches.find((c) => c.role === '감독');
   const currentPitchCoach = myCoaches.find((c) => c.role === '투수코치');
@@ -186,6 +176,16 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
   const myGeneralForeigns = myPlayers.filter((p) => p.category === '외국인');
   const myAsiaForeigns = myPlayers.filter((p) => p.category === '아시아쿼터');
   const readiness = useMemo(() => validateExpansionRosterReadiness(career), [career]);
+
+  if (!exp) return null;
+
+  const profile = exp.profile;
+  const currentStep = exp.currentStep;
+  const currentStepIdx = Math.max(
+    0,
+    EXPANSION_SETUP_STEPS.findIndex((s) => s.id === currentStep)
+  );
+  const currentStepMeta = EXPANSION_SETUP_STEPS[currentStepIdx] ?? EXPANSION_SETUP_STEPS[0];
 
   const goToStep = (nextId: ExpansionWizardStepId, markDone?: ExpansionWizardStepId) => {
     setLocalError(null);

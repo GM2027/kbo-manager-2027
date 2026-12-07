@@ -1,4 +1,4 @@
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { DEFAULT_INVESTMENTS } from '../data/financesData';
 import {
   computeParkFactorsFromSpec,
@@ -445,7 +445,7 @@ export function buildNewDomeStadium(
       (w) => w.stadiumId === newStadiumId || w.status !== '진행중'
     );
     if (oldSt && !oldSt.isRetired && prevStadiumId) {
-      const remainingSharedWorks = TEAM_IDS.flatMap((teamKey) => sys.teamOps[teamKey]?.activeWorks ?? []).filter(
+      const remainingSharedWorks = getActiveTeamIds(next).flatMap((teamKey) => sys.teamOps[teamKey]?.activeWorks ?? []).filter(
         (w) => w.stadiumId === prevStadiumId && w.status === '진행중'
       );
       oldSt.constructionSeatReduction = remainingSharedWorks.reduce(

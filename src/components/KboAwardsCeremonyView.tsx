@@ -133,7 +133,12 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
             slot.slotType === 'P'
               ? pitchingTitleHolderMap.get(x.player.id) ?? []
               : battingTitleHolderMap.get(x.player.id) ?? [];
-          return checkGoldenGloveEligibility(x.player, slot.slotType, titles).eligible;
+          return checkGoldenGloveEligibility(
+            x.player,
+            slot.slotType,
+            titles,
+            career.totalRegularGames
+          ).eligible;
         });
         const cand = qualifiedCand ?? slotCandidates[0];
         if (!cand) continue;
@@ -142,7 +147,12 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
           slot.slotType === 'P'
             ? pitchingTitleHolderMap.get(cand.player.id) ?? []
             : battingTitleHolderMap.get(cand.player.id) ?? [];
-        const elig = checkGoldenGloveEligibility(cand.player, slot.slotType, titles);
+        const elig = checkGoldenGloveEligibility(
+          cand.player,
+          slot.slotType,
+          titles,
+          career.totalRegularGames
+        );
         ggLeaders.push({
           label: slot.label === '외야수' ? `외야수 ${i + 1}` : slot.label,
           playerId: cand.player.id,

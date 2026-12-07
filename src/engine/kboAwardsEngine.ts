@@ -62,7 +62,7 @@ import {
  */
 
 export const KBO_2026_AWARDS_RULES = {
-  PITCHER_QUALIFIED_OUTS: 432, // 144.0 이닝
+  PITCHER_QUALIFIED_OUTS: 432, // 144.0 이닝 (10구단 144경기 기본값)
   PITCHER_MIN_WINS: 10,
   PITCHER_MIN_SAVES: 30,
   PITCHER_MIN_HOLDS: 30,
@@ -74,6 +74,27 @@ export const KBO_2026_AWARDS_RULES = {
   ROOKIE_MAX_PRIOR_PA: 60, // 이전 시즌까지 1군 통산 60 타석 이하
   ROOKIE_PRESS_VOTER_COUNT: 100, // 한국야구기자회 기자단 AI 100인 투표
 } as const;
+
+/**
+ * 정규시즌 경기 수(10구단 144경기 / 11구단 140경기 등)에 맞춘 KBO 골든글러브 공식 자격 기준 산출
+ */
+export function getSeasonGoldenGloveThresholds(totalRegularGames?: number): {
+  regularGames: number;
+  pitcherQualifiedOuts: number;
+  fielderMinDefensiveInnings: number;
+  dhMinPa: number;
+} {
+  const regularGames = Math.max(1, Math.round(totalRegularGames || 144));
+  return {
+    regularGames,
+    pitcherQualifiedOuts: regularGames * 3,
+    fielderMinDefensiveInnings: regularGames * 5,
+    dhMinPa:
+      regularGames === 144
+        ? KBO_2026_AWARDS_RULES.DH_MIN_PA
+        : Math.floor(regularGames * 3.1 * (2 / 3)),
+  };
+}
 
 /**
  * 실존 KBO 역대 신인왕 기수상자 기준표 (동명이인 오판 방지 위해 출생연도 병기)
@@ -1043,12 +1064,13 @@ export function computeNormalizedBatterScore(player: Player): number {
 /**
  * 정규시즌 투수 기록 기반 0~100 정규화 평가점수 (postseasonStats 절대 미사용)
  */
-export function computeNormalizedPitcherScore(player: Player): number {
+export function computeNormalizedPitcherScore(player: Player, totalRegularGames = 144): number {
   const ps = getRegularPitcherStats(player);
   const outs = ps.outs ?? 0;
   if (outs <= 0) return 0;
 
   const ip = outs / 3;
+  const regGames = Math.max(1, Math.round(totalRegularGames || 144));
   const era = calcERA(ps.ER, ps.outs) ?? 6.5;
   const whip = calcWHIP(ps.H, ps.BB, ps.outs) ?? 1.7;
   const w = ps.W ?? 0;
@@ -1078,7 +1100,7 @@ export function computeNormalizedPitcherScore(player: Player): number {
   const starterSampleRamp = Math.min(1, ip / 65);
   const starterVolume = Math.min(
     1.06,
-    (0.28 + (Math.min(ip, 200) / 144) * 0.72) * (0.2 + 0.8 * Math.pow(starterSampleRamp, 0.85))
+    (0.28 + (Math.min(ip, 200) / regGames) * 0.72) * (0.2 + 0.8 * Math.pow(starterSampleRamp, 0.85))
   );
   const eraPts = Math.max(0, 5.15 - era) * 8.4;
   const whipPts = Math.max(0, 1.58 - whip) * 12;
@@ -1138,7 +1160,7 @@ export function runMvpPressVote(
 
   const rawPool = activeKboPlayers
     .map((p) => {
-      const statScore = computeNormalizedRegularAwardScore(p);
+      const statScore = computeNormalizedRegularAwardScore(p, totalRegGames);
       if (statScore <= 0) return null;
       const war = estimatePlayerSeasonWar(p);
       const titleLabels = p.isTwoWay
@@ -1365,9 +1387,9 @@ export function computeLiveMvpRace(career: CareerSave, limit = 10): LiveAwardCan
 /**
  * 투수·타자 공통 0~100 정규시즌 평가점수 (직접 비교 가능)
  */
-export function computeNormalizedRegularAwardScore(player: Player): number {
+export function computeNormalizedRegularAwardScore(player: Player, totalRegularGames = 144): number {
   if (player.isTwoWay) {
-    const pitScore = computeNormalizedPitcherScore(player);
+    const pitScore = computeNormalizedPitcherScore(player, totalRegularGames);
     const batScore = computeNormalizedBatterScore(player);
     if (pitScore > 0 && batScore > 0) {
       // 투타 겸업 동시 활약 시 주 지표 + 보조 지표 가산 (100점 상한)
@@ -1378,7 +1400,7 @@ export function computeNormalizedRegularAwardScore(player: Player): number {
     return Math.max(pitScore, batScore);
   }
   return player.role === '투수'
-    ? computeNormalizedPitcherScore(player)
+    ? computeNormalizedPitcherScore(player, totalRegularGames)
     : computeNormalizedBatterScore(player);
 }
 
@@ -1467,9 +1489,11 @@ export function computeOfficialRegularTitles(career: CareerSave): {
 export function checkGoldenGloveEligibility(
   player: Player,
   slotType: 'P' | 'FIELDER' | 'DH',
-  titleHolderLabels: string[]
+  titleHolderLabels: string[],
+  totalRegularGames = 144
 ): GoldenGloveEligibilityResult {
   const hasTitle = titleHolderLabels.length > 0;
+  const rules = getSeasonGoldenGloveThresholds(totalRegularGames);
 
   if (slotType === 'P') {
     const ps = getRegularPitcherStats(player);
@@ -1478,10 +1502,10 @@ export function checkGoldenGloveEligibility(
     const sv = ps.SV ?? 0;
     const hld = ps.HLD ?? 0;
 
-    if (outs >= KBO_2026_AWARDS_RULES.PITCHER_QUALIFIED_OUTS) {
+    if (outs >= rules.pitcherQualifiedOuts) {
       return {
         eligible: true,
-        reason: `규정이닝 충족 (${formatIP(outs)}이닝 ≥ 144IP)`,
+        reason: `규정이닝 충족 (${formatIP(outs)}이닝 ≥ ${rules.regularGames}IP)`,
         isTitleHolderException: false,
       };
     }
@@ -1524,10 +1548,10 @@ export function checkGoldenGloveEligibility(
     const b = getRegularBatterStats(player);
     const pa = b.PA ?? 0;
     const isDhEligiblePlayer = player.position === 'DH' || Boolean(player.isTwoWay);
-    if (isDhEligiblePlayer && pa >= KBO_2026_AWARDS_RULES.DH_MIN_PA) {
+    if (isDhEligiblePlayer && pa >= rules.dhMinPa) {
       return {
         eligible: true,
-        reason: `DH 297타석 기준 충족 (${pa}타석)`,
+        reason: `DH ${rules.dhMinPa}타석 기준 충족 (${pa}타석)`,
         isTitleHolderException: false,
       };
     }
@@ -1540,17 +1564,17 @@ export function checkGoldenGloveEligibility(
     }
     return {
       eligible: false,
-      reason: `DH 297타석 미달 (${pa}타석)`,
+      reason: `DH ${rules.dhMinPa}타석 미달 (${pa}타석)`,
       isTitleHolderException: false,
     };
   }
 
   // 포수 및 야수 (C, 1B, 2B, 3B, SS, OF)
   const defInn = getRegularDefensiveInnings(player);
-  if (defInn >= KBO_2026_AWARDS_RULES.FIELDER_MIN_DEFENSIVE_INNINGS) {
+  if (defInn >= rules.fielderMinDefensiveInnings) {
     return {
       eligible: true,
-      reason: `720수비이닝 기준 충족 (${defInn}이닝)`,
+      reason: `${rules.fielderMinDefensiveInnings}수비이닝 기준 충족 (${defInn}이닝)`,
       isTitleHolderException: false,
       defensiveInnings: defInn,
     };
@@ -1565,7 +1589,7 @@ export function checkGoldenGloveEligibility(
   }
   return {
     eligible: false,
-    reason: `720수비이닝 미달 (${defInn}이닝)`,
+    reason: `${rules.fielderMinDefensiveInnings}수비이닝 미달 (${defInn}이닝)`,
     isTitleHolderException: false,
     defensiveInnings: defInn,
   };
@@ -1649,9 +1673,11 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
     computeOfficialRegularTitles(career);
 
   // 2. 투수·타자 0~100 정규화 점수 맵 (정규시즌 성적만 사용)
+  const seasonRegularGames = Math.max(1, career.totalRegularGames || 144);
+  const seasonGgRules = getSeasonGoldenGloveThresholds(seasonRegularGames);
   const scoreMap = new Map<string, number>();
   for (const p of activeKboPlayers) {
-    scoreMap.set(p.id, computeNormalizedRegularAwardScore(p));
+    scoreMap.set(p.id, computeNormalizedRegularAwardScore(p, seasonRegularGames));
   }
   const getScore = (p: Player) => scoreMap.get(p.id) ?? 0;
 
@@ -1706,7 +1732,7 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
 
     const getSlotScore = (p: Player) =>
       slot.slotType === 'P'
-        ? computeNormalizedPitcherScore(p)
+        ? computeNormalizedPitcherScore(p, seasonRegularGames)
         : computeNormalizedBatterScore(p);
 
     const evaluated = posPool.map((p) => {
@@ -1714,7 +1740,7 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
         slot.slotType === 'P'
           ? pitchingTitleHolderMap.get(p.id) ?? []
           : battingTitleHolderMap.get(p.id) ?? [];
-      const elig = checkGoldenGloveEligibility(p, slot.slotType, titles);
+      const elig = checkGoldenGloveEligibility(p, slot.slotType, titles, seasonRegularGames);
       return { player: p, elig, score: getSlotScore(p) };
     });
 
@@ -1730,7 +1756,7 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
       // 예외적 단축/특수 세이브에서 공식 충족자가 0명일 때만 해당 포지션 최우수 성적자 보완
       if (slot.slotType === 'DH') {
         const dhFallbackPool = allBatters
-          .filter((p) => (p.position === 'DH' || !usedNonDhWinners.has(p.id)) && (getRegularBatterStats(p).PA ?? 0) >= 297)
+          .filter((p) => (p.position === 'DH' || !usedNonDhWinners.has(p.id)) && (getRegularBatterStats(p).PA ?? 0) >= seasonGgRules.dhMinPa)
           .sort((a, b) => getSlotScore(b) - getSlotScore(a));
         const fallbackPlayer =
           dhFallbackPool[0] ??
@@ -1744,10 +1770,10 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
             player: fallbackPlayer,
             score: getSlotScore(fallbackPlayer),
             elig: {
-              eligible: pa >= KBO_2026_AWARDS_RULES.DH_MIN_PA,
+              eligible: pa >= seasonGgRules.dhMinPa,
               reason:
-                pa >= KBO_2026_AWARDS_RULES.DH_MIN_PA
-                  ? `DH 부문 297타석 이상 충족 (${pa}타석)`
+                pa >= seasonGgRules.dhMinPa
+                  ? `DH 부문 ${seasonGgRules.dhMinPa}타석 이상 충족 (${pa}타석)`
                   : `DH 포지션 최우수 기록 보완 (${pa}타석)`,
               isTitleHolderException: false,
             },
@@ -1793,7 +1819,9 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
 
   // 6. 최동원상 (선발 최우수 투수)
   const sortChoiCandidates = (a: Player, b: Player): number => {
-    const scoreDiff = computeNormalizedPitcherScore(b) - computeNormalizedPitcherScore(a);
+    const scoreDiff =
+      computeNormalizedPitcherScore(b, seasonRegularGames) -
+      computeNormalizedPitcherScore(a, seasonRegularGames);
     if (Math.abs(scoreDiff) > 1e-6) return scoreDiff;
     const stA = getRegularPitcherStats(a);
     const stB = getRegularPitcherStats(b);
@@ -1806,7 +1834,7 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
       .sort(sortChoiCandidates)[0] ??
     [...allPitchers].sort(sortChoiCandidates)[0] ??
     null;
-  const choiBestScore = choiBest ? computeNormalizedPitcherScore(choiBest) : 0;
+  const choiBestScore = choiBest ? computeNormalizedPitcherScore(choiBest, seasonRegularGames) : 0;
 
   // 7. 한국시리즈 우승·준우승·KS MVP & 올해의 감독상
   const ksHistoryRec = (career.championHistory ?? []).find((c) => c.season === targetSeason);
@@ -1820,7 +1848,7 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
         : ksSeriesRec.higherSeedTeam
       : null);
 
-  const finalStandings = computeStandings(career.gamesLedger);
+  const finalStandings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const managerCandidates = finalStandings
     .map((row) => {
       const mgr = (career.coaches[row.teamId] ?? []).find((c) => c.role === '감독');

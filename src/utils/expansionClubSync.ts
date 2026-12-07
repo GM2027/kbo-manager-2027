@@ -12,16 +12,28 @@ import {
 } from './expansionClubRegistry';
 
 const DEFAULT_EXPANSION_TEAM_INFO = structuredClone(KBO_TEAMS['신생']);
+const DEFAULT_EXPANSION_UI_THEME = structuredClone(TEAM_UI_THEMES['신생']);
+const DEFAULT_EXPANSION_UNIFORM_PALETTE = structuredClone(CLUB_UNIFORM_PALETTES['신생']);
+const DEFAULT_EXPANSION_UNIFORM_SPEC = structuredClone(REAL_KBO_UNIFORM_SPECS['신생']);
+const DEFAULT_EXPANSION_FUTURES_META = structuredClone(FUTURES_TEAMS_META['신생']);
+const DEFAULT_EXPANSION_COORDS: [number, number] = [...TEAM_COORDS['신생']];
+const DEFAULT_EXPANSION_ACCENT_HEX = TEAM_ACCENT_HEX['신생'];
 
 /**
  * 현재 활성 창단 구단 프로필을 전역 KBO_TEAMS['신생'], TEAM_UI_THEMES['신생'],
  * CLUB_UNIFORM_PALETTES['신생'], FUTURES_TEAMS_META['신생'], TEAM_COORDS['신생']에 실시간 동기화합니다.
  * - 구단명, 약칭, 연고지, 모기업, 대표 색상, 로고, 유니폼, 홈구장이 앱 전역 60+ 파일에 즉시 반영됩니다.
- * - 일반 10구단 모드로 전환 시 null을 전달하면 깔끔히 기본값으로 초기화됩니다.
+ * - 일반 10구단 모드로 전환 시 null을 전달하면 전역 테마·유니폼·퓨처스 메타까지 깔끔히 기본값으로 초기화됩니다.
  */
 export function syncExpansionClubIdentity(profile: ExpansionClubProfile | null | undefined): void {
   if (!profile) {
     Object.assign(KBO_TEAMS['신생'], structuredClone(DEFAULT_EXPANSION_TEAM_INFO));
+    Object.assign(TEAM_UI_THEMES['신생'], structuredClone(DEFAULT_EXPANSION_UI_THEME));
+    Object.assign(CLUB_UNIFORM_PALETTES['신생'], structuredClone(DEFAULT_EXPANSION_UNIFORM_PALETTE));
+    Object.assign(REAL_KBO_UNIFORM_SPECS['신생'], structuredClone(DEFAULT_EXPANSION_UNIFORM_SPEC));
+    Object.assign(FUTURES_TEAMS_META['신생'], structuredClone(DEFAULT_EXPANSION_FUTURES_META));
+    TEAM_COORDS['신생'] = [...DEFAULT_EXPANSION_COORDS];
+    TEAM_ACCENT_HEX['신생'] = DEFAULT_EXPANSION_ACCENT_HEX;
     setActiveExpansionProfileInternal(null);
     return;
   }

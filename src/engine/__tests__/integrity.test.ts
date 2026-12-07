@@ -276,9 +276,13 @@ import {
   computeNormalizedRegularAwardScore,
   computeOfficialRegularTitles,
   confirmAwardsCeremonyAndEnterOffseason,
+  getSeasonGoldenGloveThresholds,
   KBO_2026_AWARDS_RULES,
   runOfficialSeasonAwardsCeremonyInPlace,
 } from '../kboAwardsEngine';
+import { syncExpansionClubIdentity } from '../../utils/expansionClubSync';
+import { CLUB_UNIFORM_PALETTES } from '../../data/playerPortraitRegistry';
+import { enlistPlayerToSangmuInternal } from '../franchiseSystems';
 import {
   acknowledgeChampionEvent,
   advanceDraftUntilUserTurn,
@@ -14323,6 +14327,66 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
   assert.equal(migratedYsb.ability, 63);
   assert.equal(migratedYsb.potential, 79);
   assert.equal(migratedYsb.ootpRatings?.pitching?.maxVelocityKmh, 160.0);
+
+  // (6) 15차 심층 점검 회귀 검증: 11구단 140G 골든글러브, 상무 전역, 창단 구단 전역 리셋
+  const rules140 = getSeasonGoldenGloveThresholds(140);
+  assert.equal(rules140.pitcherQualifiedOuts, 420);
+  assert.equal(rules140.fielderMinDefensiveInnings, 700);
+  assert.equal(rules140.dhMinPa, 289);
+  const borderPitcher: typeof migratedYsb = {
+    ...migratedYsb,
+    role: '투수',
+    position: 'SP',
+    stats: {
+      G: 26,
+      GS: 25,
+      W: 8,
+      L: 7,
+      SV: 0,
+      HLD: 0,
+      outs: 423, // 141.0 IP (140G 규정 충족, 144G 미달)
+      R: 52,
+      ER: 48,
+      H: 120,
+      HR: 11,
+      BB: 40,
+      SO: 135,
+      PC: 2150,
+      isPartial: false,
+    },
+  };
+  assert.equal(checkGoldenGloveEligibility(borderPitcher, 'P', [], 144).eligible, false);
+  assert.equal(checkGoldenGloveEligibility(borderPitcher, 'P', [], 140).eligible, true);
+
+  // 상무 입대 140경기 체제(1.5시즌 = 210경기) 전역 시즌·라운드 검증
+  const sangmuExp = structuredClone(expCareer);
+  sangmuExp.season = 2027;
+  sangmuExp.gamesPlayed = 0;
+  sangmuExp.totalRegularGames = 140;
+  const youngDom = Object.values(sangmuExp.players).find(
+    (p) => p.teamId === '신생' && p.category === '국내' && p.age <= 24 && p.militaryStatus === '미필'
+  );
+  if (youngDom) {
+    const enlisted = enlistPlayerToSangmuInternal(sangmuExp, youngDom.id, false, '2027-03-27');
+    assert.ok(enlisted, 'Eligible young player must enlist in Sangmu');
+    assert.equal(enlisted!.militaryReturnSeason, 2028);
+    assert.equal(enlisted!.militaryReturnRound, 70); // 1.5 * 140 = 210 -> +1 season, +70 games
+  }
+
+  // 창단 구단 → 10구단 일반 모드 전환 시 syncExpansionClubIdentity(null) 전역 완전 초기화 검증
+  syncExpansionClubIdentity(null);
+  const defaultThemeLight = TEAM_UI_THEMES['신생'].primaryLight;
+  const defaultPaletteLabel = CLUB_UNIFORM_PALETTES['신생'].label;
+  syncExpansionClubIdentity({
+    ...expCareer.expansion!.profile,
+    primaryColor: '#FF1234',
+    name: '테스트 리셋 구단',
+  });
+  assert.equal(TEAM_UI_THEMES['신생'].primaryLight, '#FF1234');
+  assert.equal(CLUB_UNIFORM_PALETTES['신생'].label, '테스트 리셋 구단');
+  syncExpansionClubIdentity(null);
+  assert.equal(TEAM_UI_THEMES['신생'].primaryLight, defaultThemeLight);
+  assert.equal(CLUB_UNIFORM_PALETTES['신생'].label, defaultPaletteLabel);
 }
 
 runAllTests();

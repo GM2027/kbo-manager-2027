@@ -1197,7 +1197,7 @@ export function reconcileAiForeignSlotsInPlace(
     postseasonStats: role === '투수' ? emptyPitcherStats(false) : emptyBatterStats(false),
   });
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     if (tid === career.playerTeamId) continue;
     const t = career.teams[tid];
     if (!t) continue;

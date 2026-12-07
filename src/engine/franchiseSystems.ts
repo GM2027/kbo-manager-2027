@@ -3079,10 +3079,11 @@ export function enlistPlayerToSangmuInternal(
   }
 
   const t = next.teams[p.teamId];
-  const serviceGames = 216; // 1년 6개월 (1.5시즌 × 144경기)
-  const totalReturnGames = next.season * 144 + next.gamesPlayed + serviceGames;
-  const returnSeason = Math.floor(totalReturnGames / 144);
-  const returnRound = totalReturnGames % 144;
+  const regGames = Math.max(1, next.totalRegularGames || 144);
+  const serviceGames = Math.round(regGames * 1.5); // 1년 6개월 (1.5시즌)
+  const totalReturnGames = next.season * regGames + next.gamesPlayed + serviceGames;
+  const returnSeason = Math.floor(totalReturnGames / regGames);
+  const returnRound = totalReturnGames % regGames;
   const nowDate = dateStr ?? getCareerCurrentIsoDate(next);
   const dischargeDate = returnRound === 0 ? `${returnSeason}-03-15` : `${returnSeason}-06-15`;
   const dischargeMonthLabel = returnRound === 0 ? '3월' : '6월';
@@ -5254,7 +5255,7 @@ export function advanceOffseasonStep(
   if (
     next.postseason?.champion ||
     !next.nextSeasonDraftOrder ||
-    next.nextSeasonDraftOrder.length !== 10
+    next.nextSeasonDraftOrder.length !== getActiveTeamIds(next).length
   ) {
     next.nextSeasonDraftOrder = computeReverseDraftOrder(next);
   }
@@ -5272,7 +5273,11 @@ export function advanceOffseasonStep(
       next.draftState = createFreshDraftState(
         nextDraftSeason,
         next.seed + nextDraftSeason * 13,
-        penaltyRes.baseOrder
+        penaltyRes.baseOrder,
+        {
+          isExpansion11: isExpansionCareer(next),
+          round1OrderOverride: penaltyRes.penaltyNotes.length > 0 ? penaltyRes.round1Order : undefined,
+        }
       );
       if (penaltyRes.penaltyNotes.length > 0) {
         next.draftState.round1DraftOrder = penaltyRes.round1Order;
@@ -5835,7 +5840,7 @@ export function fireAndReplaceClubManager(
   const oldMgr = staff[mgrIdx];
 
   if (!Array.isArray(next.faCoaches)) {
-    const activeNames = new Set(TEAM_IDS.flatMap((tid) => (next.coaches[tid] ?? []).map((c) => c.name)));
+    const activeNames = new Set(getActiveTeamIds(next).flatMap((tid) => (next.coaches[tid] ?? []).map((c) => c.name)));
     next.faCoaches = REAL_FA_COACH_SEEDS.filter((s) => !activeNames.has(s.name)).map((s, idx) => ({
       id: `coach-fa-${s.role}-${idx}-${s.name}`,
       teamId: 'FA',
@@ -6719,7 +6724,7 @@ export function scoutRealCoaches(
   ensureFranchiseState(next);
 
   const existingNames = new Set<string>([
-    ...TEAM_IDS.flatMap((tid) => (next.coaches[tid] ?? []).map((c) => c.name)),
+    ...getActiveTeamIds(next).flatMap((tid) => (next.coaches[tid] ?? []).map((c) => c.name)),
     ...(next.faCoaches ?? []).map((c) => c.name),
   ]);
   const added = scoutAdditionalRealCoaches(

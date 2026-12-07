@@ -558,8 +558,11 @@ export function previewTicketPricingImpact(
   const expectedGameGrossBillion = round3((expectedAttendance * elast.weightedPriceKrw) / 100_000_000);
   // KBO 공식 홈 배분(72%) · 부가세/할인 · 발권/경호/리그 수수료 공제 후 구단 운영 권한 배분율 적용
   const expectedGameClubShareBillion = round3(expectedGameGrossBillion * 0.36 * st.clubRevenueShareRate);
-  // 72홈경기 기준 (평일 55%, 주말 35%, 특별경기 10% 가중)
-  const expectedSeasonTicketRevenueBillion = round2(expectedGameClubShareBillion * 72 * (dayContext === '평일' ? 1.08 : 0.96));
+  // 시즌 홈경기 수 기준 (10구단 72홈 / 11구단 70홈 · 평일 55%, 주말 35%, 특별경기 10% 가중)
+  const seasonHomeGames = Math.max(1, Math.round((career.totalRegularGames || 144) / 2));
+  const expectedSeasonTicketRevenueBillion = round2(
+    expectedGameClubShareBillion * seasonHomeGames * (dayContext === '평일' ? 1.08 : 0.96)
+  );
 
   return {
     weightedAvgPriceKrw: elast.weightedPriceKrw,
@@ -940,10 +943,11 @@ export function settleStadiumGameAttendanceAndFinanceInPlace(
   const merchB = ((spectators * facEff.merchPerFanKrw) / 100_000_000) * 0.42;
   const adBoardFactor = 0.75 + (st.facilities.scoreboard.grade / 100) * 0.55;
   const advertisingB = (KBO_TEAMS[homeTeam].basePopularity / 80) * 0.065 * adBoardFactor;
+  const seasonHomeGames = Math.max(1, Math.round((career.totalRegularGames || 144) / 2));
   const isNamingActive =
     Boolean(st.namingSponsor) &&
     (!st.namingRightsEndSeason || career.season <= st.namingRightsEndSeason);
-  const namingPerGameB = isNamingActive ? (st.namingRightsAnnualBillion ?? 0) / 72 : 0;
+  const namingPerGameB = isNamingActive ? (st.namingRightsAnnualBillion ?? 0) / seasonHomeGames : 0;
   const otherOpsB =
     (st.stadiumType === '돔구장' || st.stadiumType === '개폐식돔' ? 0.048 : 0.018) *
     (st.facilityGrade / 80);
@@ -971,11 +975,11 @@ export function settleStadiumGameAttendanceAndFinanceInPlace(
   // 경기당 구장 운영비·유지보수비·냉난방비·임대료 분할 기장
   const exp = ops.seasonFinance.expense;
   const opCost = round3(0.055 + (spectators / 25000) * 0.035);
-  const maintCost = round3((st.annualMaintenanceBillion / 72) * (1 + st.aging * 0.004));
+  const maintCost = round3((st.annualMaintenanceBillion / seasonHomeGames) * (1 + st.aging * 0.004));
   const utilBase = st.stadiumType === '돔구장' || st.stadiumType === '개폐식돔' ? 0.065 : 0.032;
   const utilEff = 1.12 - (st.facilities.lighting.grade + st.facilities.hvac.grade) / 400;
   const utilCost = round3(utilBase * utilEff);
-  const rentCost = round3(st.annualRentBillion / 72);
+  const rentCost = round3(st.annualRentBillion / seasonHomeGames);
 
   exp.operationsBillion = round3(exp.operationsBillion + opCost);
   exp.maintenanceBillion = round3(exp.maintenanceBillion + maintCost);
