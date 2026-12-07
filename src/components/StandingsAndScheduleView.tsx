@@ -427,7 +427,7 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-bold">
             <Trophy className="w-4 h-4 team-accent-text" />
-            <span>{career.season} KBO 정규시즌 10개 구단 순위표</span>
+            <span>{career.season} KBO 정규시즌 {activeTeams.length}개 구단 순위표</span>
           </div>
           <span className="text-xs text-slate-500 font-mono-stats">
             총 {career.gamesLedger.filter((g) => !g.isPostseason).length} 팀경기(원장 기록 기준) · 상위 5팀 포스트시즌 진출

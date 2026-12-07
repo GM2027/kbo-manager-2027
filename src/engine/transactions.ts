@@ -2114,9 +2114,11 @@ export function evaluateTradeProposal(
   draftPickRound?: 1 | 2 | 3 | null,
   extras?: TradeExtraAssets
 ): TradeEvaluationResult {
-  const standings = computeStandings(career.gamesLedger);
-  const aiRank = standings.find((r) => r.teamId === targetTeamId)?.rank ?? KBO_TEAMS[targetTeamId].prevRank2025;
-  const myRank = standings.find((r) => r.teamId === career.playerTeamId)?.rank ?? KBO_TEAMS[career.playerTeamId].prevRank2025;
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
+  const aiRow = standings.find((r) => r.teamId === targetTeamId);
+  const myRow = standings.find((r) => r.teamId === career.playerTeamId);
+  const aiRank = aiRow && aiRow.games > 0 ? aiRow.rank : KBO_TEAMS[targetTeamId].prevRank2025;
+  const myRank = myRow && myRow.games > 0 ? myRow.rank : KBO_TEAMS[career.playerTeamId].prevRank2025;
   const isContender = aiRank <= 4;
   const isUserContender = myRank <= 5;
   const preferYouth = aiRank >= 7;
@@ -6733,7 +6735,7 @@ export function advanceToNextSeason(
   const rng = new SeededRng(next.rngState + next.season * 31);
 
   // 연도 전환 직전 완료된 시즌 결산 스냅샷을 보존 (오프시즌 단장실 1단계 표시용)
-  const preRolloverStandings = computeStandings(next.gamesLedger);
+  const preRolloverStandings = computeStandings(next.gamesLedger, getActiveTeamIds(next));
   const myPreStanding = preRolloverStandings.find((s) => s.teamId === next.playerTeamId);
   const preTopBatters = Object.values(next.players)
     .filter((p) => p.teamId === next.playerTeamId && p.role === '타자' && ((p.stats as BatterStats)?.PA ?? 0) > 0)

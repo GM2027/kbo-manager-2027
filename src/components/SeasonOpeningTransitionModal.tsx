@@ -9,6 +9,7 @@ interface SeasonOpeningTransitionModalProps {
   fromSeason: number;
   toSeason: number;
   teamId: TeamId;
+  totalRegularGames?: number;
   onComplete: () => void;
 }
 
@@ -21,6 +22,7 @@ export const SeasonOpeningTransitionModal: React.FC<SeasonOpeningTransitionModal
   fromSeason,
   toSeason,
   teamId,
+  totalRegularGames = 144,
   onComplete,
 }) => {
   const team = KBO_TEAMS[teamId];
@@ -123,7 +125,7 @@ export const SeasonOpeningTransitionModal: React.FC<SeasonOpeningTransitionModal
               {toSeason} KBO 정규시즌 개막
             </div>
             <p className="text-xs sm:text-sm text-slate-300">
-              {team.name} · 단장 최종 승인으로 새 시즌 144경기 대장정을 시작합니다
+              {team.name} · 단장 최종 승인으로 새 시즌 {totalRegularGames}경기 대장정을 시작합니다
             </p>
           </div>
 

@@ -1488,7 +1488,7 @@ export function buildPreGameAnalysis(
     .sort((a, b) => (b.isCore ? 1 : 0) - (a.isCore ? 1 : 0) || b._sortOvr - a._sortOvr)
     .map(({ _sortOvr: _, ...rest }) => rest);
 
-  const standings = computeStandings(snap.gamesLedger);
+  const standings = computeStandings(snap.gamesLedger, getActiveTeamIds(snap));
   const defaultStanding = (tid: TeamId): StandingsRow => ({
     rank: 1,
     isTied: false,

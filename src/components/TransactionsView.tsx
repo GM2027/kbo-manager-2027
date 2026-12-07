@@ -1345,20 +1345,22 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           }
           return true;
         });
+        const leagueClubCount = getActiveTeamIds(career).length;
+        const aiClubCount = Math.max(1, leagueClubCount - 1);
         return (
         <div className="space-y-4 text-xs">
-          {/* 10개 구단 FA 영입 경쟁 컨트롤 & 외부 FA 한도 현황 */}
+          {/* 리그 전체 구단 FA 영입 경쟁 컨트롤 & 외부 FA 한도 현황 */}
           <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-sm font-extrabold flex items-center gap-2 flex-wrap">
-                  <span>{faCycleSeason} KBO 10개 구단 FA 자동 입찰 · 경쟁 현황 (라운드 {faComp?.round ?? 1})</span>
+                  <span>{faCycleSeason} KBO {leagueClubCount}개 구단 FA 자동 입찰 · 경쟁 현황 (라운드 {faComp?.round ?? 1})</span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono-stats">
-                    {activeBiddingClubCount}/10개 구단 입찰 중 · 총 {totalOpenBids}건
+                    {activeBiddingClubCount}/{leagueClubCount}개 구단 입찰 중 · 총 {totalOpenBids}건
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  KBO 전체 10개 구단이 예산·샐러리캡·포지션 필요도·능력치를 평가해 FA 선수에게 자동으로 입찰합니다. 우리 구단 자동 입찰이 낙찰되어도 단장 최종 승인 전에는 계약이 자동 체결되지 않습니다.
+                  KBO 전체 {leagueClubCount}개 구단이 예산·샐러리캡·포지션 필요도·능력치를 평가해 FA 선수에게 자동으로 입찰합니다. 우리 구단 자동 입찰이 낙찰되어도 단장 최종 승인 전에는 계약이 자동 체결되지 않습니다.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1375,8 +1377,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       setNotice({
                         type: 'ok',
                         text: nextEnabled
-                          ? '우리 구단 FA 자동 입찰을 활성화했습니다. (10개 구단 전원 자동 입찰 참여 · 최종 체결은 단장 승인 필수)'
-                          : '우리 구단 FA 자동 입찰을 해제했습니다. (수동 입찰 유지 · AI 9개 구단 자동 입찰은 계속 작동)',
+                          ? `우리 구단 FA 자동 입찰을 활성화했습니다. (${leagueClubCount}개 구단 전원 자동 입찰 참여 · 최종 체결은 단장 승인 필수)`
+                          : `우리 구단 FA 자동 입찰을 해제했습니다. (수동 입찰 유지 · AI ${aiClubCount}개 구단 자동 입찰은 계속 작동)`,
                       });
                     } catch (err) {
                       setNotice({ type: 'err', text: err instanceof Error ? err.message : '자동 입찰 설정 오류' });
@@ -1387,7 +1389,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
                       : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
-                  title="우리 구단도 AI 9개 구단과 함께 자동 입찰에 참여할지 전환합니다"
+                  title={`우리 구단도 AI ${aiClubCount}개 구단과 함께 자동 입찰에 참여할지 전환합니다`}
                 >
                   우리 구단 자동 입찰 {userAutoBidOn ? 'ON' : 'OFF'}
                 </button>
@@ -1418,7 +1420,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         text:
                           parts.length > 0
                             ? `FA 협상 라운드 진행 완료 — ${parts.join(' · ')}`
-                            : 'FA 협상 라운드 진행 완료 — 10개 구단 입찰 조건이 갱신되었습니다.',
+                            : `FA 협상 라운드 진행 완료 — ${leagueClubCount}개 구단 입찰 조건이 갱신되었습니다.`,
                       });
                     } catch (err) {
                       setNotice({ type: 'err', text: err instanceof Error ? err.message : 'FA 협상 진행 오류' });
@@ -1427,13 +1429,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   className="px-3 py-1.5 rounded team-accent-btn font-bold text-[11px] flex items-center gap-1"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>10구단 FA 입찰 1라운드 진행</span>
+                  <span>{leagueClubCount}구단 FA 입찰 1라운드 진행</span>
                 </button>
               </div>
             </div>
 
-            {/* 10개 구단 실시간 자동 입찰 참여 현황판 */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-1.5 pt-1">
+            {/* 리그 전체 구단 실시간 자동 입찰 참여 현황판 */}
+            <div className={`grid grid-cols-2 sm:grid-cols-5 ${leagueClubCount >= 11 ? 'lg:grid-cols-11' : 'lg:grid-cols-10'} gap-1.5 pt-1`}>
               {clubBidSummaries.map((c) => (
                 <div
                   key={c.teamId}

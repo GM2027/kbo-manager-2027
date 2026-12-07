@@ -1365,7 +1365,7 @@ export function syncFaCompetitionMarketInPlace(
   if (state.autoBidForUserClub === undefined) {
     state.autoBidForUserClub = true;
   }
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const rankByTeam = new Map<TeamId, number>();
   standings.forEach((row, idx) => rankByTeam.set(row.teamId, idx + 1));
 
@@ -2534,7 +2534,7 @@ export function submitUserClubFaBid(
     throw new Error(`예상 계약금${cComp > 0 ? '+C등급 보상금' : ''}(${requiredCash}억)이 현재 보유 자금을 초과합니다.`);
   }
 
-  const standings = computeStandings(next.gamesLedger);
+  const standings = computeStandings(next.gamesLedger, getActiveTeamIds(next));
   const rankByTeam = new Map<TeamId, number>();
   standings.forEach((row, idx) => rankByTeam.set(row.teamId, idx + 1));
 
@@ -2668,7 +2668,7 @@ export function advanceFaCompetitionRoundInPlace(
   const state = syncFaCompetitionMarketInPlace(next, dateStr);
   state.round += 1;
 
-  const standings = computeStandings(next.gamesLedger);
+  const standings = computeStandings(next.gamesLedger, getActiveTeamIds(next));
   const rankByTeam = new Map<TeamId, number>();
   standings.forEach((row, idx) => rankByTeam.set(row.teamId, idx + 1));
   const rng = new SeededRng((next.season * 19997 + state.round * 419) >>> 0);
@@ -2895,7 +2895,7 @@ export function resolveRemainingAiFaCompetitionInPlace(
   dateStr = `${career.season}-12-10`
 ): string[] {
   const state = syncFaCompetitionMarketInPlace(career, dateStr);
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const rankByTeam = new Map<TeamId, number>();
   standings.forEach((row, idx) => rankByTeam.set(row.teamId, idx + 1));
   const rng = new SeededRng((career.season * 61333 + 19) >>> 0);

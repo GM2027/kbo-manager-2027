@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Activity, AlertTriangle, BarChart3, Crosshair, Flame, Shield, Target } from 'lucide-react';
-import { KBO_TEAMS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { buildAnalyticsReport, computeSalaryCapSummary, getTradeWindowStatus } from '../engine/deepFranchise';
 import { formatCompactPlayerPosition } from '../engine/positionEngine';
 import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
@@ -407,7 +407,7 @@ export const AnalyticsCenterView: React.FC<AnalyticsCenterViewProps> = ({
                       style={{ width: `${barPct}%` }}
                     />
                     <div
-                      title={`KBO 10구단 평균 (${ps.leagueAvgOvr.toFixed(1)})`}
+                      title={`KBO ${getActiveTeamIds(career).length}구단 평균 (${ps.leagueAvgOvr.toFixed(1)})`}
                       className="absolute -top-0.5 bottom-0 w-0.5 h-3 bg-slate-900/70 dark:bg-white/80 rounded-full"
                       style={{ left: `${leagueMarkerPct}%` }}
                     />
@@ -529,7 +529,7 @@ export const AnalyticsCenterView: React.FC<AnalyticsCenterViewProps> = ({
                 </span>
               </div>
               <span className="text-[10px] text-slate-400">
-                * 막대 위 세로선은 KBO 10개 구단 평균 기준선 · 선수명 클릭 시 상세 확인
+                * 막대 위 세로선은 KBO {getActiveTeamIds(career).length}개 구단 평균 기준선 · 선수명 클릭 시 상세 확인
               </span>
             </div>
 

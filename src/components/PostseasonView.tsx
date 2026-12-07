@@ -166,7 +166,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
         <Trophy className="w-10 h-10 text-amber-400 mx-auto mb-3" />
         <h2 className="text-xl font-black tracking-tight">{career.season} KBO 포스트시즌 대기 중</h2>
         <p className="text-xs text-slate-400 mt-2 max-w-md mx-auto">
-          정규시즌 144경기가 모두 종료되면 상위 5개 구단이 참가하는 가을야구 전용 토너먼트 대진표와 방송 중계실이 개방됩니다.
+          정규시즌 {career.totalRegularGames || 144}경기가 모두 종료되면 상위 5개 구단이 참가하는 가을야구 전용 토너먼트 대진표와 방송 중계실이 개방됩니다.
         </p>
       </div>
     );

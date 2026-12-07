@@ -2395,7 +2395,7 @@ export function evaluatePlayerContractAcceptance(
   ensureDeepFranchiseState(career);
   const diff = DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움'];
   const agent = player.agent ?? buildPlayerAgent(player);
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const myRank = standings.find((r) => r.teamId === career.playerTeamId)?.rank ?? 5;
   const bigMarkets: TeamId[] = ['LG', '두산', '삼성', '롯데', 'KIA', '한화', 'SSG'];
   const isMyBigMarket = bigMarkets.includes(career.playerTeamId);
@@ -3580,7 +3580,7 @@ export function playExhibitionGames(
 // 14. GM DISMISSAL & OTHER CLUB JOB OFFERS (#18)
 // =============================================================================
 export function generateGmJobOffers(career: CareerSave): GmJobOffer[] {
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const candidates = getActiveTeamIds(career).filter((t) => t !== career.playerTeamId)
     .sort((a, b) => {
       const ra = standings.find((s) => s.teamId === a)?.rank ?? 5;
@@ -4516,7 +4516,7 @@ export function maybeTriggerDeepFrontOfficeEvent(
   const unresolvedCount = career.clubEvents.filter((e) => !e.resolved).length;
   if (unresolvedCount >= 2) return; // Avoid spamming multiple unresolved emergencies at once
 
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const myRow = standings.find((r) => r.teamId === career.playerTeamId);
   const myRank = myRow?.rank ?? 5;
 
@@ -4743,7 +4743,7 @@ export function resolveDeepClubEvent(
         next.faCoaches = nextFa;
         const firedName = firedManagers[0]?.name ?? '기존 감독';
         const evDateIso = getCurrentCareerDate(next).isoDate;
-        const myRowNow = computeStandings(next.gamesLedger).find((r) => r.teamId === next.playerTeamId);
+        const myRowNow = computeStandings(next.gamesLedger, getActiveTeamIds(next)).find((r) => r.teamId === next.playerTeamId);
         next.managerFirings = next.managerFirings ?? [];
         next.managerFirings.unshift({
           id: `fire-ev-${Date.now()}-${next.playerTeamId}`,
@@ -5609,7 +5609,7 @@ export function buildAnalyticsReport(
   // - 소속팀 포지션 중복(백업/2군 대기), 계약 만료(예비 FA), 순위(셀러/바이어), 멀티포지션 숙련도, 구단 자금 반영
   // =========================================================================
   const tradeWindow = getTradeWindowStatus(career);
-  const standingsRows = computeStandings(career.gamesLedger);
+  const standingsRows = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const teamRankMap = new Map<TeamId, number>();
   standingsRows.forEach((row, idx) => teamRankMap.set(row.teamId, idx + 1));
 

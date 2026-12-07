@@ -453,7 +453,7 @@ export function diagnosePlayerDissatisfaction(
   }
 
   // 구단 성적·순위·연승/연패 상황 반영 (하위권/연패 시 불만 상승 가속, 상위권/연승 시 완화)
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const teamStanding = standings.find((r) => r.teamId === p.teamId);
   const isStrugglingTeam = Boolean(
     teamStanding && (teamStanding.rank >= 8 || teamStanding.streak.includes('패'))

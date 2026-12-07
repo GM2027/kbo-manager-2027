@@ -2189,7 +2189,7 @@ export function processSeriesEventsAndComplaints(
   ensureFranchiseState(next);
   const myTeam = next.playerTeamId;
   const tState = next.teams[myTeam];
-  const standings = computeStandings(next.gamesLedger);
+  const standings = computeStandings(next.gamesLedger, getActiveTeamIds(next));
   const myRow = standings.find((r) => r.teamId === myTeam);
   const wins = playerTeamGames.filter((g) => g.winner === myTeam).length;
   const losses = playerTeamGames.filter((g) => g.loser === myTeam).length;
@@ -2830,7 +2830,7 @@ export function resolveClubEventChoice(
     }
     summary = '유망주 아카데미 지원금 +6.0억 원 수령 · 유망주 컨디션 +1';
   } else if (choiceId === 'FIRE_MANAGER_NOW') {
-    const standingsNow = computeStandings(next.gamesLedger);
+    const standingsNow = computeStandings(next.gamesLedger, getActiveTeamIds(next));
     const myRow = standingsNow.find((r) => r.teamId === myTeam);
     const firingRec = fireAndReplaceClubManager(
       next,
@@ -4753,7 +4753,7 @@ export function computeLiveOwnerEvaluationReport(career: CareerSave): OwnerEvalu
   const teamId = career.playerTeamId;
   const evalState = career.ownerEval ?? buildInitialOwnerEval(teamId, career.season);
   const team = career.teams[teamId];
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const myRow = standings.find((r) => r.teamId === teamId);
   const finalRank = myRow?.rank ?? Math.min(10, Math.max(1, KBO_TEAMS[teamId].prevRank2025));
   const isChamp = career.postseason?.champion === teamId;
@@ -4907,7 +4907,7 @@ export function computeLiveOwnerEvaluationReport(career: CareerSave): OwnerEvalu
 export function evaluateSeasonOwnerGrade(next: CareerSave): void {
   ensureFranchiseState(next);
   const evalState = next.ownerEval!;
-  const standings = computeStandings(next.gamesLedger);
+  const standings = computeStandings(next.gamesLedger, getActiveTeamIds(next));
   const myRow = standings.find((r) => r.teamId === next.playerTeamId);
   const finalRank = myRow?.rank ?? 5;
   const isChamp = next.postseason.champion === next.playerTeamId;
@@ -6580,7 +6580,7 @@ export function archiveCompletedSeasonRecords(
   awards: SeasonAwards | null
 ): void {
   ensureFranchiseState(next);
-  const standings = computeStandings(next.gamesLedger);
+  const standings = computeStandings(next.gamesLedger, getActiveTeamIds(next));
   if (standings.length === 0) return;
 
   const myRow = standings.find((r) => r.teamId === next.playerTeamId);
@@ -7450,7 +7450,7 @@ export function simulateMlbExportsAndOtherClubNews(
 
   // 1) Other 9 clubs headline news every 2 series (sweep, hot streak, rival star performance, standings shakeup)
   if (seriesNo % 2 === 0 && seriesGames.length > 0) {
-    const standings = computeStandings(next.gamesLedger);
+    const standings = computeStandings(next.gamesLedger, getActiveTeamIds(next));
     const otherClubs = standings.filter((s) => s.teamId !== myTeam);
     // Check if any other club swept this 3-game series
     const seriesWins = new Map<TeamId, number>();

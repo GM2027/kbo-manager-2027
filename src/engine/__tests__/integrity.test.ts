@@ -14388,6 +14388,21 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
   syncExpansionClubIdentity(null);
   assert.equal(TEAM_UI_THEMES['신생'].primaryLight, defaultThemeLight);
   assert.equal(CLUB_UNIFORM_PALETTES['신생'].label, defaultPaletteLabel);
+
+  // 개막 전(0경기) 트레이드 평가에서 전 구단이 1위(우승도전)로 오판되지 않고 직전 순위를 따르는지 검증
+  const preTradeCareer = createNewCareer({ teamId: '한화', gmName: '트레이드성향검증', seed: 132001 });
+  const hwPl = Object.values(preTradeCareer.players).find((p) => p.teamId === '한화' && p.category === '국내' && p.rosterTier === '1군')!;
+  const kwPl = Object.values(preTradeCareer.players).find((p) => p.teamId === '키움' && p.category === '국내' && p.rosterTier === '1군')!;
+  const kwPreEval = evaluateTradeProposal(preTradeCareer, '키움', [hwPl.id], [kwPl.id]);
+  assert.equal(
+    kwPreEval.aiStance,
+    '리빌딩 (유망주·지명권 선호)',
+    'Preseason (0 games) trade evaluation for Kiwoom must use prevRank2025 (리빌딩), not rank=1 (우승도전)'
+  );
+  // 11구단 빈 gamesLedger에서도 getActiveTeamIds 전달 시 11구단 전체 포함 확인
+  const expEmptyStandings = computeStandings([], getActiveTeamIds(expCareer));
+  assert.equal(expEmptyStandings.length, 11);
+  assert.ok(expEmptyStandings.some((r) => r.teamId === '신생'));
 }
 
 runAllTests();

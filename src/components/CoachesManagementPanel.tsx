@@ -848,7 +848,7 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-bold">
             <Users className="w-4 h-4 team-accent-text" />
-            <span>KBO 10개 구단 코칭스태프 현황 ({COACH_ROLES.length}개 보직)</span>
+            <span>KBO {activeTeams.length}개 구단 코칭스태프 현황 ({COACH_ROLES.length}개 보직)</span>
           </div>
           {canRecruitRival ? (
             <span className="text-[11px] font-semibold px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">

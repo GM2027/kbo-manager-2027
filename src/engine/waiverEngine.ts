@@ -133,7 +133,7 @@ export function pickLowestRankedClaimant(
     return sorted[0];
   }
 
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const rankMap = new Map<TeamId, { rank: number; pct: number }>();
   standings.forEach((row, idx) => {
     rankMap.set(row.teamId, { rank: row.rank ?? idx + 1, pct: row.pct });
@@ -689,7 +689,7 @@ export function processWaiverLifecycleInPlace(
   let movedToFaCount = 0;
   let retiredOrIndyCount = 0;
 
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const rankMap = new Map<TeamId, number>();
   standings.forEach((r, idx) => rankMap.set(r.teamId, r.rank ?? idx + 1));
 

@@ -392,7 +392,7 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
           현재 예정된 경기 전 전력 분석 대상이 없습니다
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          정규시즌 144경기가 종료되었거나 오프시즌/타 구단 포스트시즌 단계입니다.
+          정규시즌 {career.totalRegularGames || 144}경기가 종료되었거나 오프시즌/타 구단 포스트시즌 단계입니다.
         </p>
         <button
           type="button"

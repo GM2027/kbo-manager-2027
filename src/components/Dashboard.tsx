@@ -2143,7 +2143,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             {myStanding.gb === 0 ? '선두' : <AnimatedNumber value={myStanding.gb} decimals={1} />}
                           </>
                         ) : (
-                          '0/144경기 (개막 준비)'
+                          `0/${career.totalRegularGames || 144}경기 (개막 준비)`
                         )}
                       </div>
                     </div>
@@ -3112,7 +3112,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                           onClick={() => setActiveTab('standings')}
                           className="text-xs font-semibold team-accent-text hover:underline"
                         >
-                          10구단 전체 보기
+                          {getActiveTeamIds(career).length}구단 전체 보기
                         </button>
                       </div>
                       <div className="overflow-x-auto">
@@ -3691,6 +3691,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           fromSeason={seasonTransition.fromSeason}
           toSeason={seasonTransition.toSeason}
           teamId={career.playerTeamId}
+          totalRegularGames={career.totalRegularGames}
           onComplete={() => setSeasonTransition(null)}
         />
       )}

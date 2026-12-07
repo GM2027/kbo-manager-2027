@@ -492,7 +492,7 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-bold">
               <Trophy className="w-4 h-4 team-accent-text" />
-              <span>2. 전체 10개 구단 순위</span>
+              <span>2. 전체 {getActiveTeamIds(career).length}개 구단 순위</span>
             </div>
             <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-stats">
               {career.gamesPlayed}/{career.totalRegularGames}경기 완료
@@ -680,7 +680,7 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
               className="px-2.5 py-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
             >
               <option value={career.playerTeamId}>우리 구단 ({career.playerTeamId})</option>
-              <option value="ALL">리그 전체 10개 구단</option>
+              <option value="ALL">리그 전체 {getActiveTeamIds(career).length}개 구단</option>
               {getActiveTeamIds(career).filter((t) => t !== career.playerTeamId).map((t) => (
                 <option key={t} value={t}>
                   {KBO_TEAMS[t].name}

@@ -3094,7 +3094,7 @@ function simulateRegularGames(
 
   // 직전 경기/시리즈 시뮬레이션 전 정규시즌 구단별 순위 스냅샷 (순위 상승·하락 ▲▼ 표시용)
   if (next.gamesPlayed > 0 && next.gamesLedger.length > 0) {
-    const prevRows = computeStandings(next.gamesLedger);
+    const prevRows = computeStandings(next.gamesLedger, getActiveTeamIds(next));
     const snap: Partial<Record<TeamId, number>> = {};
     for (const row of prevRows) {
       snap[row.teamId] = row.rank;
@@ -3443,7 +3443,7 @@ function simulateRegularGames(
     next.gamesPlayed += 1;
 
     // Check 10-game growth milestone
-    const standingsNow = computeStandings(next.gamesLedger);
+    const standingsNow = computeStandings(next.gamesLedger, getActiveTeamIds(next));
     const gamesByTeam = new Map<TeamId, number>();
     for (const row of standingsNow) gamesByTeam.set(row.teamId, row.games);
 

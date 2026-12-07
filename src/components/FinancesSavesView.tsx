@@ -14,7 +14,7 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
-import { KBO_TEAMS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   CORPORATE_SPONSORS,
   DEFAULT_INVESTMENTS,
@@ -1097,7 +1097,7 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
               <div>
                 <div className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-orange-600" />
-                  <span>KBO 10개 구단 재정 상태 현황 ({career.season}시즌)</span>
+                  <span>KBO {getActiveTeamIds(career).length}개 구단 재정 상태 현황 ({career.season}시즌)</span>
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono-stats">
                   리그 평균 보유현금 {avgCash.toFixed(1)}억 · 평균 총연봉 {avgPayroll.toFixed(1)}억 · 건전(풍부/안정) {healthyCount}구단 / 주의·긴축 {tightCount}구단 · 구단 클릭 시 수지 상세
@@ -1350,7 +1350,7 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                 {(
                   [
                     { id: 'payroll', label: '공식 보수·예외' },
-                    { id: 'league', label: '10구단 현황' },
+                    { id: 'league', label: `${getActiveTeamIds(career).length}구단 현황` },
                     { id: 'history', label: `시즌별 이력 (${seasonHistory.length})` },
                   ] as const
                 ).map((t) => (
@@ -1642,7 +1642,7 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
             {capCenterTab === 'history' && (
               seasonHistory.length === 0 ? (
                 <div className="p-4 text-center text-slate-500 border border-dashed border-slate-300 dark:border-slate-700 rounded">
-                  아직 확정된 시즌 종료 경쟁균형세 정산 이력이 없습니다. 시즌 종료 시 10개 구단 전체 기록이 이곳에 보존됩니다.
+                  아직 확정된 시즌 종료 경쟁균형세 정산 이력이 없습니다. 시즌 종료 시 {getActiveTeamIds(career).length}개 구단 전체 기록이 이곳에 보존됩니다.
                 </div>
               ) : (
                 <div className="overflow-x-auto max-h-64 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded">

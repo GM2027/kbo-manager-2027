@@ -790,7 +790,7 @@ export function computeDynamicGameAttendance(
   let streakMult = 1.0;
   let raceMult = 1.0;
   if (career.gamesLedger.length >= 15) {
-    const standings = computeStandings(career.gamesLedger);
+    const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
     const myRow = standings.find((r) => r.teamId === homeTeam);
     if (myRow) {
       rankMult = myRow.rank <= 2 ? 1.10 : myRow.rank <= 5 ? 1.04 : myRow.rank <= 7 ? 0.97 : 0.90;

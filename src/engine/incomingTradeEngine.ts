@@ -41,7 +41,7 @@ import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { autoSettleUnpaidObligationsInPlace, getCurrentCareerDate } from './salaryCapEngine';
 
 function getClubStance(career: CareerSave, teamId: TeamId): '우승도전' | '리빌딩' | '균형운영' {
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const row = standings.find((r) => r.teamId === teamId);
   if (!row || career.gamesPlayed < 12) {
     // Early season / offseason heuristic by 1군 average ability

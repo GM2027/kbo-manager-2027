@@ -149,7 +149,7 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
       marginPoints: margins,
       monthSplits: splits,
     };
-  }, [career.gamesLedger, myTeam]);
+  }, [career.gamesLedger, myTeam, activeTeams]);
 
   if (rankCheckpoints.length < 2) {
     return null;
@@ -190,7 +190,7 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
           <div>
             <div className="text-sm font-extrabold">
               {chartMode === 'rank'
-                ? `${career.season} KBO 10구단 순위 변동 추이`
+                ? `${career.season} KBO ${activeTeams.length}구단 순위 변동 추이`
                 : `${KBO_TEAMS[myTeam].shortName} 승패 마진(+/-) · 월별 승률 추이`}
             </div>
             <p className="text-[11px] text-slate-500">
@@ -211,7 +211,7 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
                 : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300'
             }`}
           >
-            10구단 순위 추이
+            {activeTeams.length}구단 순위 추이
           </button>
           <button
             type="button"

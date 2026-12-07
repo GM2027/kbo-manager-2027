@@ -618,7 +618,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
         <div className="space-y-4">
           {/* 10개 구단 구장 전환 바 */}
           <div className="gm-card p-3 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-bold text-slate-500 mr-1">KBO 10개 구단 홈구장 조회:</span>
+            <span className="text-[11px] font-bold text-slate-500 mr-1">KBO {getActiveTeamIds(career).length}개 구단 홈구장 조회:</span>
             {getActiveTeamIds(career).map((tid) => {
               const active = inspectTeamId === tid;
               return (
@@ -906,7 +906,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
             {/* League 10-Club Attendance Leaderboard */}
             <div className="lg:col-span-5 gm-card p-4 space-y-3">
               <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                KBO 10개 구단 시즌 관중 순위 (잠실 LG/두산 분리 집계)
+                KBO {getActiveTeamIds(career).length}개 구단 시즌 관중 순위 (잠실 LG/두산 분리 집계)
               </h3>
               <div className="space-y-2">
                 {[...getActiveTeamIds(career)]
