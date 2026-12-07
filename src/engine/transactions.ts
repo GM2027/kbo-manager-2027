@@ -3390,14 +3390,19 @@ function addDraftedCandidateToCareer(
   }
 
   const notation = notationOverride ?? `${round}R ${pickInRound}순위`;
+  const isSpecialSlot = round <= 0 || round > 11;
+  const draftDate =
+    next.phase === 'EXPANSION_SETUP' ? getCareerCurrentIsoDate(next) : `${next.season}-09-15`;
   cand.draftedBy = teamId;
   cand.pickNotation = notation;
 
   const baseSlotOrder = round === 1 && ds.round1DraftOrder ? ds.round1DraftOrder : ds.draftOrder;
-  const origTeam = baseSlotOrder[pickInRound - 1] ?? teamId;
-  const provSlot = (ds.pickProvenance ?? []).find(
-    (p) => p.round === round && p.originalTeamId === origTeam
-  );
+  const origTeam = isSpecialSlot ? teamId : (baseSlotOrder[pickInRound - 1] ?? teamId);
+  const provSlot = isSpecialSlot
+    ? undefined
+    : (ds.pickProvenance ?? []).find(
+        (p) => p.round === round && p.originalTeamId === origTeam
+      );
 
   ds.picks.push({
     round,
@@ -3430,6 +3435,10 @@ function addDraftedCandidateToCareer(
   const shouldDeferUntilSeasonEnd =
     (next.phase === 'REGULAR_SEASON' || next.phase === 'POSTSEASON') && ds.season > next.season;
 
+  const acquisitionLabel = isSpecialSlot
+    ? `${ds.season} ${notation} (전체 ${overallPick}번)${cand.isOverseasReturnee ? ' · 해외파복귀' : ''}`
+    : `${ds.season} ${round}R 전체 ${overallPick}번 (${notation})${cand.isOverseasReturnee ? ' · 해외파복귀' : ''}`;
+
   const draftedPlayer: Player = {
     id: pid,
     originType: cand.isOverseasReturnee ? 'real' : 'virtual',
@@ -3456,9 +3465,9 @@ function addDraftedCandidateToCareer(
     acquisitionInfo: {
       type: '드래프트',
       draftYear: ds.season,
-      draftRound: round,
+      draftRound: round === 0 ? 1 : round === 101 ? 1 : round,
       draftPick: overallPick,
-      label: `${ds.season} ${round}R 전체 ${overallPick}번 (${notation})${cand.isOverseasReturnee ? ' · 해외파복귀' : ''}`,
+      label: acquisitionLabel,
     },
     role: cand.role,
     position: cand.position,
@@ -3590,16 +3599,16 @@ function addDraftedCandidateToCareer(
     assignUniqueVirtualRookiePortraitInPlace(next, draftedPlayer);
   }
 
-  markUlsanPlayerDrafted(next, cand.name, teamId, `${next.season}-09-15`);
+  markUlsanPlayerDrafted(next, cand.name, teamId, draftDate);
   markAmateurOrOverseasDraftedInPlace(next, permId, teamId, ds.season);
 
-  // 전체 구단 영입 현황 기록 (신인 드래프트 · 10개 구단 자동 기록)
+  // 전체 구단 영입 현황 기록 (신인 드래프트 · 전 구단 자동 기록)
   recordLeagueAcquisitionInPlace(
     next,
     {
       dedupeKey: `draft-${ds.season}-${overallPick}-${cand.id}`,
       season: ds.season,
-      date: `${next.season}-09-15`,
+      date: draftDate,
       category: '신인',
       playerId: pid,
       playerName: cand.name,
@@ -3621,19 +3630,30 @@ function addDraftedCandidateToCareer(
       if (teamId === next.playerTeamId) {
         tState.fanSentimentReason = cand.isTwoWay
           ? `극희귀 투타겸업(이도류) 신인 ${cand.name}(${cand.school}) 지명으로 구단 팬덤 열광`
+          : round === 0
+          ? `창단 우선 지명 특급 신인 ${cand.name}(${cand.school}) 지명으로 팬 기대감 고조`
           : `1라운더 특급 신인 ${cand.name}(${cand.school}) 지명으로 팬 기대감 고조`;
       }
     }
     if (cand.isTwoWay || teamId === next.playerTeamId || pickInRound === 1) {
+      const roundLabel =
+        round === 0
+          ? '특별 우선 지명'
+          : round === 101
+          ? '창단 추가 특별 지명'
+          : `${round}라운드`;
       pushNews(next, {
-        date: `${next.season}-09-15`,
+        date: draftDate,
         category: '이적·계약',
+        eventType: 'ROOKIE_SELECTION',
         headline: cand.isTwoWay
           ? `[역대급 투타겸업 지명] ${KBO_TEAMS[teamId].shortName}, ${notation} 초희귀 이도류 ${cand.school} ${cand.name}(${cand.position}/${cand.twoWaySecondaryPosition ?? 'RF'}) 지명!`
+          : round === 0
+          ? `[창단 우선 지명] ${KBO_TEAMS[teamId].shortName}, ${notation} ${cand.school} ${cand.name}(${cand.position}) 지명!`
           : `[1라운더 탄생] ${KBO_TEAMS[teamId].shortName}, ${notation} ${cand.school} ${cand.name}(${cand.position}) 지명!`,
         body: cand.isTwoWay
-          ? `${KBO_TEAMS[teamId].name}이 ${ds.season} KBO 신인 드래프트 ${round}라운드 전체 ${overallPick}순위로 극히 희귀한 투타겸업(이도류) 유망주 ${cand.school} 출신 ${cand.name}(${cand.position}/${cand.twoWaySecondaryPosition ?? 'RF'} · 능력 ${cand.ability} / 잠재 ${cand.potential} · 계약금 ${cand.signingBonusBillion}억 원)을 지명했습니다.`
-          : `${KBO_TEAMS[teamId].name}이 ${ds.season} KBO 신인 드래프트 1라운드 전체 ${overallPick}순위로 ${cand.school} 출신 ${cand.name}(능력 ${cand.ability} / 잠재 ${cand.potential} · 계약금 ${cand.signingBonusBillion}억 원)을 호명했습니다.`,
+          ? `${KBO_TEAMS[teamId].name}이 ${ds.season} KBO 신인 드래프트 ${roundLabel} 전체 ${overallPick}순위로 극히 희귀한 투타겸업(이도류) 유망주 ${cand.school} 출신 ${cand.name}(${cand.position}/${cand.twoWaySecondaryPosition ?? 'RF'} · 능력 ${cand.ability} / 잠재 ${cand.potential} · 계약금 ${cand.signingBonusBillion}억 원)을 지명했습니다.`
+          : `${KBO_TEAMS[teamId].name}이 ${ds.season} KBO 신인 드래프트 ${roundLabel} 전체 ${overallPick}순위로 ${cand.school} 출신 ${cand.name}(능력 ${cand.ability} / 잠재 ${cand.potential} · 계약금 ${cand.signingBonusBillion}억 원)을 호명했습니다.`,
         teamId,
         isHighlight: true,
       });
@@ -3641,15 +3661,35 @@ function addDraftedCandidateToCareer(
   }
 
   if (teamId === next.playerTeamId) {
-    next.finances.krwUnpaidBillion = Number((next.finances.krwUnpaidBillion + cand.signingBonusBillion).toFixed(2));
-    next.finances.obligations.push({
-      id: `ob-draft-${pid}`,
-      label: `신인 ${cand.name} (${notation}) 계약금`,
-      currency: 'KRW',
-      amount: cand.signingBonusBillion,
-      paidAmount: 0,
-    });
-    autoSettleUnpaidObligationsInPlace(next, { dateIso: `${next.season}-09-15`, logSummary: false });
+    let remainingBonusToSettle = cand.signingBonusBillion;
+    // 창단 모드 초기 신인 드래프트(2027) 계약금은 창단 초기 선수단 구성비(100억)에서 우선 집행 (연간 운영비 분리 원칙)
+    if (next.phase === 'EXPANSION_SETUP' && next.expansion && teamId === '신생') {
+      const expFin = next.expansion.finances;
+      const availInitFund = Math.max(
+        0,
+        expFin.initialRosterFundBillion - expFin.initialRosterFundSpentBillion
+      );
+      const coveredByInitFund = Math.min(availInitFund, remainingBonusToSettle);
+      if (coveredByInitFund > 0) {
+        expFin.initialRosterFundSpentBillion = Number(
+          (expFin.initialRosterFundSpentBillion + coveredByInitFund).toFixed(2)
+        );
+        remainingBonusToSettle = Number((remainingBonusToSettle - coveredByInitFund).toFixed(2));
+      }
+    }
+    if (remainingBonusToSettle > 0) {
+      next.finances.krwUnpaidBillion = Number(
+        (next.finances.krwUnpaidBillion + remainingBonusToSettle).toFixed(2)
+      );
+      next.finances.obligations.push({
+        id: `ob-draft-${pid}`,
+        label: `신인 ${cand.name} (${notation}) 계약금`,
+        currency: 'KRW',
+        amount: remainingBonusToSettle,
+        paidAmount: 0,
+      });
+      autoSettleUnpaidObligationsInPlace(next, { dateIso: draftDate, logSummary: false });
+    }
   }
   return true;
 }
@@ -5863,6 +5903,11 @@ export function syncUpcomingSeasonDraftState(career: CareerSave): {
   nextCareer: CareerSave;
   upgraded: boolean;
 } {
+  // 제11구단 창단 개막 준비 단계(EXPANSION_SETUP)에서는 2027 창단 드래프트 완료 직후 2028 드래프트로 즉시 덮어쓰지 않음
+  // (2027 정규시즌 개막 전환 시 launchExpansion2027RegularSeason에서 2028 드래프트로 전환)
+  if (career.phase === 'EXPANSION_SETUP') {
+    return { nextCareer: career, upgraded: false };
+  }
   const ds = career.draftState;
   const targetDraftClassYear = career.season + 1;
   if (!ds || !ds.completed || ds.season > career.season) {

@@ -87,8 +87,117 @@ export const TEAM_STADIUM_ASSET_CODE: Record<TeamId, string> = {
   롯데: 'lotte',
   NC: 'nc',
   키움: 'kiwoom',
-  신생: 'kt',
+  신생: 'expansion',
 };
+
+export interface ExpansionStadiumPreset {
+  id: string;
+  group: '기본' | '신구장';
+  label: string;
+  subtitle: string;
+  stadiumType: StadiumType;
+  isDome: boolean;
+  imagePath: string;
+  recommendedCapacity: number;
+  dimensions: {
+    leftM: number;
+    centerM: number;
+    rightM: number;
+    fenceHeightM: number;
+  };
+  facilityGrade: number;
+  description: string;
+}
+
+/**
+ * 나만의 구단 창단 시 선택 가능한 전용 홈구장 6종 (기본 구장 3종 + 신구장 3종)
+ */
+export const EXPANSION_STADIUM_PRESETS: readonly ExpansionStadiumPreset[] = [
+  {
+    id: 'expansion-base-1',
+    group: '기본',
+    label: '기본 1 · 모던 원형 아레나',
+    subtitle: '부분지붕형 · 세련된 실버 캐노피 & 대형 LED 전광판',
+    stadiumType: '부분지붕형',
+    isDome: false,
+    imagePath: '/stadiums/expansion/base-1.webp',
+    recommendedCapacity: 22000,
+    dimensions: { leftM: 99, centerM: 122, rightM: 99, fenceHeightM: 3.2 },
+    facilityGrade: 83,
+    description: '전 구역 캐노피 지붕과 2층 스카이박스를 갖춘 균형 잡힌 현대식 기본 구장',
+  },
+  {
+    id: 'expansion-base-2',
+    group: '기본',
+    label: '기본 2 · 클래식 시민 야구장',
+    subtitle: '개방형 · 전통 철탑 조명 & 정통 콘크리트 볼파크',
+    stadiumType: '개방형',
+    isDome: false,
+    imagePath: '/stadiums/expansion/base-2.webp',
+    recommendedCapacity: 16500,
+    dimensions: { leftM: 98, centerM: 120, rightM: 98, fenceHeightM: 3.0 },
+    facilityGrade: 77,
+    description: '기존 시립 야구장을 개보수해 빠르게 창단 시즌을 치르는 전통 지역 밀착형 구장',
+  },
+  {
+    id: 'expansion-base-3',
+    group: '기본',
+    label: '기본 3 · 트래디셔널 블루 볼파크',
+    subtitle: '개방형 · 와이드 외야 & 친환경 수목 콘코스',
+    stadiumType: '개방형',
+    isDome: false,
+    imagePath: '/stadiums/expansion/base-3.webp',
+    recommendedCapacity: 20000,
+    dimensions: { leftM: 99, centerM: 121, rightM: 99, fenceHeightM: 3.1 },
+    facilityGrade: 81,
+    description: '탁 트인 개방형 시야와 넓은 진입 광장을 갖춘 쾌적한 도심형 야외 볼파크',
+  },
+  {
+    id: 'expansion-new-1',
+    group: '신구장',
+    label: '신구장 1 · 퓨처리스틱 웨이브 아레나',
+    subtitle: '부분지붕형 · 곡선 글래스 캐노피 & 미래지향 파사드',
+    stadiumType: '부분지붕형',
+    isDome: false,
+    imagePath: '/stadiums/expansion/new-1.webp',
+    recommendedCapacity: 26000,
+    dimensions: { leftM: 99, centerM: 122, rightM: 99, fenceHeightM: 3.2 },
+    facilityGrade: 92,
+    description: '유선형 유리 지붕과 개방형 상업 콘코스가 어우러진 랜드마크 신축 구장',
+  },
+  {
+    id: 'expansion-new-2',
+    group: '신구장',
+    label: '신구장 2 · 프리미엄 시그니처 볼파크',
+    subtitle: '부분지붕형 · 대형 윙 캐노피 & 복합 쇼핑·F&B 몰',
+    stadiumType: '부분지붕형',
+    isDome: false,
+    imagePath: '/stadiums/expansion/new-2.webp',
+    recommendedCapacity: 28500,
+    dimensions: { leftM: 98, centerM: 121, rightM: 98, fenceHeightM: 2.9 },
+    facilityGrade: 95,
+    description: '스카이박스·테라스·복합 라운지를 극대화한 프리미엄 신축 복합 스타디움',
+  },
+  {
+    id: 'expansion-new-3',
+    group: '신구장',
+    label: '신구장 3 · 그랜드 스카이 돔',
+    subtitle: '돔구장 · 전천후 대형 아치 돔 (우천취소 0%)',
+    stadiumType: '돔구장',
+    isDome: true,
+    imagePath: '/stadiums/expansion/new-3.webp',
+    recommendedCapacity: 30000,
+    dimensions: { leftM: 100, centerM: 122, rightM: 100, fenceHeightM: 3.6 },
+    facilityGrade: 98,
+    description: '우천 취소 없이 사계절 쾌적한 관람과 대형 이벤트를 소화하는 최상급 돔구장',
+  },
+];
+
+export function findExpansionStadiumPreset(presetId?: string | null): ExpansionStadiumPreset {
+  return (
+    EXPANSION_STADIUM_PRESETS.find((p) => p.id === presetId) ?? EXPANSION_STADIUM_PRESETS[0]
+  );
+}
 
 export const INITIAL_TEAM_STADIUM_ID: Record<TeamId, string> = {
   LG: 'STADIUM_JAMSIL',
@@ -912,7 +1021,7 @@ export function buildInitialKboStadiums(): Record<string, StadiumEntity> {
     },
     {
       stadiumId: 'STADIUM_EXPANSION_HOME',
-      designId: 'design-kt-existing',
+      designId: 'design-expansion-base-1',
       name: '제11구단 홈 볼파크',
       officialBaseName: '제11구단 홈 볼파크',
       namingSponsor: null,
@@ -921,30 +1030,30 @@ export function buildInitialKboStadiums(): Record<string, StadiumEntity> {
       city: '대한민국',
       openedYear: 2027,
       stadiumType: '부분지붕형',
-      maxCapacity: 20000,
-      siteMaxCapacity: 28000,
+      maxCapacity: 22000,
+      siteMaxCapacity: 32000,
       canAddRoof: true,
       canExpandSeats: true,
       dimensions: {
-        leftM: 98,
+        leftM: 99,
         leftCenterM: 115,
-        centerM: 121,
+        centerM: 122,
         rightCenterM: 115,
-        rightM: 98,
-        fenceHeightM: 3.0,
+        rightM: 99,
+        fenceHeightM: 3.2,
         asymmetryNote: '2027 제11구단 창단 홈구장 (확장 및 25,000석+ 증축·신축 가능)',
       },
       turfType: '천연잔디',
       ownershipType: '시립 위탁운영',
       clubRevenueShareRate: 0.78,
       annualRentBillion: 1.8,
-      facilityGrade: 80,
+      facilityGrade: 83,
       aging: 5,
-      fanSatisfaction: 82,
+      fanSatisfaction: 84,
       annualMaintenanceBillion: 4.2,
-      imagePath: '/stadiums/kt/existing.webp',
-      facilities: makeFacilities(80, 86),
-      dataSourceNote: '2027 제11구단 창단 시 사용자 설정 규격·수용 인원으로 자동 동기화',
+      imagePath: '/stadiums/expansion/base-1.webp',
+      facilities: makeFacilities(82, 86),
+      dataSourceNote: '2027 제11구단 창단 시 사용자 선택 구장·규격·수용 인원으로 자동 동기화',
     },
   ];
 
@@ -971,11 +1080,11 @@ const TEAM_NEW_STADIUM_NAMES: Record<TeamId, [string, string, string]> = {
   롯데: ['부산 자이언츠 마린 파크', '사직 자이언츠 프레스티지 파크', '부산 오션 시그니처 파크'],
   NC: ['창원 다이노스 베이 파크', 'NC 다이노스 넥스트젠 파크', '창원 다이노스 퓨처 파크'],
   키움: ['서울 히어로즈 메트로 파크', '키움 히어로즈 프리미어 볼파크', '서울 히어로즈 뉴 스카이돔'],
-  신생: ['신생 구단 에코 볼파크', '신생 구단 프리미엄 아레나', '신생 구단 그랜드 돔'],
+  신생: ['퓨처리스틱 웨이브 아레나', '프리미엄 시그니처 볼파크', '그랜드 스카이 돔'],
 };
 
 /** 디자인 C(new-3.webp)가 실제 돔·개폐식돔 외관인 구단 */
-const DOME_VISUAL_THIRD_TEAMS = new Set<TeamId>(['두산', '한화', '삼성', 'SSG', '키움']);
+const DOME_VISUAL_THIRD_TEAMS = new Set<TeamId>(['두산', '한화', '삼성', 'SSG', '키움', '신생']);
 
 /**
  * 10개 구단 × 3종 고유 신구장 디자인 카탈로그 (사용자 제작 정적 WebP 에셋과 designId로 1:1 매핑)

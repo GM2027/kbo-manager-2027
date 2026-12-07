@@ -51,6 +51,26 @@ const GRADE_STYLE: Record<NonNullable<DraftCandidate['scoutGrade']>, string> = {
   C: 'border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400',
 };
 
+type DraftOrderRoundTab = number | 'PRIORITY' | 'EXTRA' | 'ALL';
+
+function formatDraftRoundShort(round: number): string {
+  if (round === 0) return '우선 지명';
+  if (round === 101) return '추가 특별';
+  return `${round}R`;
+}
+
+function formatDraftRoundFull(round: number): string {
+  if (round === 0) return '특별 우선 지명';
+  if (round === 101) return '1R 직후 추가 특별 지명';
+  return `${round}라운드`;
+}
+
+function mapRoundToOrderTab(round: number): DraftOrderRoundTab {
+  if (round === 0) return 'PRIORITY';
+  if (round === 101) return 'EXTRA';
+  return Math.max(1, Math.min(11, round));
+}
+
 export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
   career,
   fogOfWarScouting = false,
@@ -60,12 +80,14 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
   const prefersReducedMotion = useReducedMotion();
   const [roleFilter, setRoleFilter] = useState<'전체' | '투수' | '타자'>('전체');
   const [originFilter, setOriginFilter] = useState<'전체' | '고졸' | '대학' | '독립리그'>('전체');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showAllCandidates, setShowAllCandidates] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [orderViewMode, setOrderViewMode] = useState<'CURRENT' | 'NEXT_PREVIEW'>(() =>
-    career.draftState.completed ? 'NEXT_PREVIEW' : 'CURRENT'
+    career.draftState.completed && career.phase !== 'EXPANSION_SETUP' ? 'NEXT_PREVIEW' : 'CURRENT'
   );
-  const [selectedOrderRound, setSelectedOrderRound] = useState<number | 'ALL'>(() =>
-    career.draftState.completed ? 1 : career.draftState.currentRound
+  const [selectedOrderRound, setSelectedOrderRound] = useState<DraftOrderRoundTab>(() =>
+    career.draftState.completed ? 1 : mapRoundToOrderTab(career.draftState.currentRound)
   );
   const [round1Spotlight, setRound1Spotlight] = useState<{
     pick: DraftPickItem;
@@ -85,7 +107,9 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
   };
 
   // 기존 세이브 보정: 새 시즌(career.season)에 진입했는데 이전 연도 완료 드래프트(ds.season <= career.season)에 머물러 있으면 차기 드래프트 즉시 개설
+  // (단, 제11구단 창단 준비 단계 EXPANSION_SETUP에서는 2027 창단 드래프트 결과를 그대로 유지)
   useEffect(() => {
+    if (career.phase === 'EXPANSION_SETUP') return;
     if (!ds.completed || ds.season > career.season) return;
     const key = `${career.careerId}-${career.season}-${ds.season}`;
     if (autoUpgradedDraftKeyRef.current === key) return;
@@ -98,12 +122,12 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
 
   useEffect(() => {
     if (ds.completed) {
-      setOrderViewMode('NEXT_PREVIEW');
+      setOrderViewMode(career.phase === 'EXPANSION_SETUP' ? 'CURRENT' : 'NEXT_PREVIEW');
     } else {
       setOrderViewMode('CURRENT');
-      setSelectedOrderRound((prev) => (prev === 'ALL' ? 'ALL' : ds.currentRound));
+      setSelectedOrderRound((prev) => (prev === 'ALL' ? 'ALL' : mapRoundToOrderTab(ds.currentRound)));
     }
-  }, [ds.completed, ds.currentRound, ds.season]);
+  }, [career.phase, ds.completed, ds.currentRound, ds.season]);
 
   // 차기 연도 드래프트(ds.season + 1) 예상 순번 및 지명권 트레이드 현황 계산
   const nextYearPreview = useMemo(() => {
@@ -176,7 +200,9 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
       : ds.draftOrder;
   const currentPickingTeam = !ds.completed
     ? currentScheduleSlot
-      ? currentScheduleSlot.teamId
+      ? currentScheduleSlot.kind === 'REGULAR'
+        ? getDraftPickingTeamForSlot(ds, currentScheduleSlot.round, currentScheduleSlot.pickInRound)
+        : currentScheduleSlot.teamId
       : ds.currentRound <= 11
       ? getDraftPickingTeamForSlot(ds, ds.currentRound, ds.currentPickInRound)
       : null
@@ -184,7 +210,7 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
   const isUserTurn = Boolean(isManualRounds && currentPickingTeam === career.playerTeamId);
   const overallPickNo = currentScheduleSlot
     ? currentScheduleSlot.slotIndex
-    : (ds.currentRound - 1) * ds.draftOrder.length + ds.currentPickInRound;
+    : (Math.max(1, ds.currentRound) - 1) * ds.draftOrder.length + ds.currentPickInRound;
 
   useEffect(() => {
     if (!round1Spotlight) return;
@@ -199,9 +225,9 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
 
   const triggerRound1EffectIfApplicable = (prevPickCount: number, nextCareer: CareerSave) => {
     const newPicks = nextCareer.draftState.picks.slice(prevPickCount);
-    // Prefer user's Round 1 pick if multiple picks occurred in one step, else latest Round 1 pick
-    const myR1 = newPicks.find((p) => p.round === 1 && p.teamId === nextCareer.playerTeamId);
-    const anyR1 = [...newPicks].reverse().find((p) => p.round === 1);
+    // Prefer user's Priority / Round 1 pick if multiple picks occurred in one step, else latest Round 1 pick
+    const myR1 = newPicks.find((p) => p.round <= 1 && p.teamId === nextCareer.playerTeamId);
+    const anyR1 = [...newPicks].reverse().find((p) => p.round <= 1);
     const target = myR1 ?? anyR1;
     if (!target) return;
     const cand = nextCareer.draftState.candidates.find((c) => c.id === target.candidateId);
@@ -223,17 +249,23 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
       p.rosterTier !== '제외후보'
   );
   const aiRecommended =
-    !ds.completed && ds.currentRound <= 11
+    !ds.completed && Boolean(currentPickingTeam)
       ? getRecommendedDraftCandidates(ds, myTeamPlayers, 3)
       : [];
   const recommendedIds = new Set(aiRecommended.map((r) => r.candidate.id));
 
+  const normalizedSearch = searchQuery.trim().toLowerCase();
   const availableDraft = ds.candidates
     .filter(
       (c) =>
         !c.draftedBy &&
         (roleFilter === '전체' || c.isTwoWay || c.role === roleFilter) &&
-        (originFilter === '전체' || c.originType === originFilter)
+        (originFilter === '전체' || c.originType === originFilter) &&
+        (!normalizedSearch ||
+          c.name.toLowerCase().includes(normalizedSearch) ||
+          c.school.toLowerCase().includes(normalizedSearch) ||
+          c.position.toLowerCase().includes(normalizedSearch) ||
+          (c.scoutTag ?? '').toLowerCase().includes(normalizedSearch))
     )
     .sort((a, b) => {
       const aAb = a.scoutAccuracy === '정밀' ? a.ability : (a.scoutedAbility ?? a.ability);
@@ -415,7 +447,10 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                     >
                       <Crown className="w-4 h-4 shrink-0" />
                       <span>
-                        {ds.season} KBO DRAFT · 1ST ROUND OVERALL #{round1Spotlight.pick.pickInRound}
+                        {ds.season} KBO DRAFT ·{' '}
+                        {round1Spotlight.pick.round === 0
+                          ? `PRIORITY PICK #${round1Spotlight.pick.pickInRound}`
+                          : `1ST ROUND OVERALL #${round1Spotlight.pick.pickInRound}`}
                       </span>
                     </div>
                     <button
@@ -444,7 +479,10 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                         style={{ color: clubTheme.primaryDark }}
                         className="text-xs font-extrabold"
                       >
-                        {clubInfo.name} 1라운드 {round1Spotlight.pick.pickInRound}순위 지명
+                        {clubInfo.name}{' '}
+                        {round1Spotlight.pick.round === 0
+                          ? `창단 특별 우선 지명 (${round1Spotlight.pick.pickNotation})`
+                          : `1라운드 ${round1Spotlight.pick.pickInRound}순위 지명`}
                         {round1Spotlight.isMyTeam ? ' · 우리 구단 특급 신인!' : ''}
                       </div>
                       <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white mt-0.5 truncate">
@@ -625,12 +663,16 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
             )}
             <div>
               <div className="text-xs font-bold text-orange-600 dark:text-orange-400">
-                {ds.season} KBO 신인 드래프트 (1~11R 전 라운드 직접 지명 · 전체 자동 지명 지원 · {ds.currentRound}R 순서 {activeRoundOrder.join('→')})
+                {ds.season} KBO 신인 드래프트 (전 라운드 직접 지명 · 전체 자동 지명 지원 ·{' '}
+                {currentScheduleSlot && currentScheduleSlot.kind !== 'REGULAR'
+                  ? `${formatDraftRoundFull(ds.currentRound)} (${KBO_TEAMS[currentScheduleSlot.teamId].shortName} 단독 지명)`
+                  : `${formatDraftRoundShort(ds.currentRound)} 순서 ${activeRoundOrder.map((t) => KBO_TEAMS[t].shortName).join('→')}`}
+                )
               </div>
               <div className="text-sm font-extrabold mt-0.5 flex flex-wrap items-center gap-2">
                 {ds.completed ? (
                   <>
-                    <span>드래프트 11라운드 전체 완료 (총 {ds.picks.length}명 지명)</span>
+                    <span>드래프트 전체 완료 (총 {ds.picks.length}명 지명)</span>
                     {(career.pendingDraftedRookies?.length ?? 0) > 0 && (
                       <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/35 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold">
                         {career.season}시즌 종료 후 구단 정식 합류 예정 ({career.pendingDraftedRookies!.length}명 대기)
@@ -659,6 +701,13 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                       {KBO_TEAMS[currentPickingTeam].name} {isUserTurn ? '지명 차례 (직접 선택)' : '지명 대기'}
                     </span>
                     {(() => {
+                      if (currentScheduleSlot && currentScheduleSlot.kind !== 'REGULAR') {
+                        return (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-[10px] font-bold">
+                            {currentScheduleSlot.kind === 'PRIORITY' ? '신생 구단 특별 우선 지명권' : '창단 첫 해 추가 특별 지명권'}
+                          </span>
+                        );
+                      }
                       const origTid = activeRoundOrder[ds.currentPickInRound - 1];
                       const prov = ds.pickProvenance?.find(
                         (pr) => pr.round === ds.currentRound && pr.originalTeamId === origTid
@@ -667,7 +716,7 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                       const isTraded = prov.ownerTeamId !== prov.originalTeamId;
                       return isTraded ? (
                         <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/40 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
-                          트레이드 획득 ({prov.originalTeamId}→{prov.ownerTeamId})
+                          트레이드 획득 ({KBO_TEAMS[prov.originalTeamId].shortName}→{KBO_TEAMS[prov.ownerTeamId].shortName})
                         </span>
                       ) : (
                         <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[10px] font-semibold">
@@ -718,10 +767,10 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                     <FastForward className="w-3.5 h-3.5" />
                     <span>
                       {ds.picks.length === 0
-                        ? '전체 자동 지명 (1~11R)'
-                        : ds.currentRound >= 5
-                        ? '5~11R 자동 지명 완료'
-                        : '잔여 전체 자동 지명 (~11R)'}
+                        ? `전체 자동 지명 (${totalDraftPicksCount}픽)`
+                        : ds.currentRound >= 5 && ds.currentRound <= 11
+                        ? `${ds.currentRound}~11R 자동 지명 완료`
+                        : '잔여 전체 자동 지명 완료'}
                     </span>
                   </button>
                 )}
@@ -786,10 +835,17 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
             tradedCountByRound.set(tr.round, (tradedCountByRound.get(tr.round) ?? 0) + 1);
           }
 
+          const prioritySlots = !isPreview
+            ? (ds.pickSchedule ?? []).filter((s) => s.kind === 'PRIORITY')
+            : [];
+          const extraSlots = !isPreview
+            ? (ds.pickSchedule ?? []).filter((s) => s.kind === 'EXTRA_SPECIAL')
+            : [];
           const viewRoundNum =
-            selectedOrderRound === 'ALL'
-              ? null
-              : Math.max(1, Math.min(11, selectedOrderRound));
+            typeof selectedOrderRound === 'number'
+              ? Math.max(1, Math.min(11, selectedOrderRound))
+              : null;
+          const matrixTeamCount = Math.max(10, getOrderForRound(1).length);
 
           return (
             <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
@@ -822,7 +878,7 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     {isPreview
                       ? nextYearPreview.orderSourceLabel
-                      : `${ds.season} 신인 드래프트 전체 1~11라운드 순번 및 지명권 보유 현황`}
+                      : `${ds.season} 신인 드래프트 전체 순번 (${matrixTeamCount}구단${prioritySlots.length > 0 ? ` · 우선 ${prioritySlots.length}` : ''}${extraSlots.length > 0 ? ` · 추가특별 ${extraSlots.length}` : ''})`}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-[11px]">
@@ -839,40 +895,65 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                 </div>
               </div>
 
-              {/* Round Selector Pills (1R..11R + Full 1~11R Matrix) */}
+              {/* Round Selector Pills (Priority / 1R / Extra / 2R..11R + Full Matrix) */}
               <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                {prioritySlots.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOrderRound('PRIORITY')}
+                    className={`px-2 py-1 rounded font-bold border transition-colors cursor-pointer ${
+                      selectedOrderRound === 'PRIORITY'
+                        ? 'bg-amber-600 text-white border-transparent'
+                        : !ds.completed && ds.currentRound === 0
+                        ? 'border-orange-500 bg-orange-500/15 text-orange-700 dark:text-orange-300'
+                        : 'border-amber-400/50 bg-amber-500/10 text-amber-800 dark:text-amber-200 hover:bg-amber-500/20'
+                    }`}
+                  >
+                    우선({prioritySlots.length})
+                  </button>
+                )}
                 {Array.from({ length: 11 }, (_, idx) => idx + 1).map((r) => {
                   const tradedCnt = tradedCountByRound.get(r) ?? 0;
                   const isActive = selectedOrderRound === r;
                   const isLiveCurrent = !isPreview && !ds.completed && r === ds.currentRound;
                   return (
-                    <button
-                      key={`round-tab-${r}`}
-                      type="button"
-                      onClick={() => setSelectedOrderRound(r)}
-                      className={`px-2 py-1 rounded font-mono-stats font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
-                        isActive
-                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
-                          : isLiveCurrent
-                          ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300'
-                          : tradedCnt > 0
-                          ? 'border-indigo-400/60 bg-indigo-50/60 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 hover:border-indigo-500'
-                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <span>{r}R</span>
-                      {tradedCnt > 0 && (
-                        <span
-                          className={`px-1 rounded text-[9px] font-black ${
-                            isActive
-                              ? 'bg-indigo-500 text-white'
-                              : 'bg-indigo-600 text-white'
+                    <React.Fragment key={`round-tab-${r}`}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrderRound(r)}
+                        className={`px-2 py-1 rounded font-mono-stats font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                          isActive
+                            ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
+                            : isLiveCurrent
+                            ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300'
+                            : tradedCnt > 0
+                            ? 'border-indigo-400/60 bg-indigo-50/60 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 hover:border-indigo-500'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span>{r}R</span>
+                        {tradedCnt > 0 && (
+                          <span className="px-1 rounded text-[9px] font-black bg-indigo-600 text-white">
+                            거래{tradedCnt}
+                          </span>
+                        )}
+                      </button>
+                      {r === 1 && extraSlots.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrderRound('EXTRA')}
+                          className={`px-2 py-1 rounded font-bold border transition-colors cursor-pointer ${
+                            selectedOrderRound === 'EXTRA'
+                              ? 'bg-amber-600 text-white border-transparent'
+                              : !ds.completed && ds.currentRound === 101
+                              ? 'border-orange-500 bg-orange-500/15 text-orange-700 dark:text-orange-300'
+                              : 'border-amber-400/50 bg-amber-500/10 text-amber-800 dark:text-amber-200 hover:bg-amber-500/20'
                           }`}
                         >
-                          거래{tradedCnt}
-                        </span>
+                          특별({extraSlots.length})
+                        </button>
                       )}
-                    </button>
+                    </React.Fragment>
                   );
                 })}
                 <button
@@ -889,12 +970,60 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                 </button>
               </div>
 
-              {/* Single-Round 10-Team Order Grid */}
-              {viewRoundNum !== null ? (
-                <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 text-[11px]">
+              {/* Priority / Extra Special Slots Grid */}
+              {selectedOrderRound === 'PRIORITY' || selectedOrderRound === 'EXTRA' ? (
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
+                  {(selectedOrderRound === 'PRIORITY' ? prioritySlots : extraSlots).map((slot) => {
+                    const existingPick = ds.picks.find(
+                      (pk) => pk.round === slot.round && pk.pickInRound === slot.pickInRound
+                    );
+                    const isCurrent =
+                      !ds.completed &&
+                      !isDraftLocked &&
+                      currentScheduleSlot?.slotIndex === slot.slotIndex;
+                    return (
+                      <div
+                        key={`sp-slot-${slot.slotIndex}`}
+                        className={`px-2.5 py-2 rounded-lg border text-center font-mono-stats ${
+                          isCurrent
+                            ? 'border-orange-600 bg-orange-600/15 font-extrabold text-orange-700 dark:text-orange-300 shadow-sm'
+                            : existingPick
+                            ? 'border-emerald-500/40 bg-emerald-500/10'
+                            : 'border-amber-500/40 bg-amber-500/5'
+                        }`}
+                      >
+                        <div className="text-[10px] text-amber-700 dark:text-amber-300 font-bold">
+                          {slot.pickNotation} (전체 #{slot.slotIndex})
+                        </div>
+                        <div className="font-sans font-extrabold text-slate-900 dark:text-white mt-0.5">
+                          {KBO_TEAMS[slot.teamId].shortName}
+                        </div>
+                        <div className="text-[10px] font-sans text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                          {existingPick ? `${existingPick.playerName} (${existingPick.position})` : '지명 대기'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : viewRoundNum !== null ? (
+                /* Single-Round 10- or 11-Team Order Grid */
+                <div
+                  className={`grid gap-1.5 text-[11px] ${
+                    getOrderForRound(viewRoundNum).length === 11
+                      ? 'grid-cols-4 sm:grid-cols-6 lg:grid-cols-11'
+                      : 'grid-cols-5 sm:grid-cols-10'
+                  }`}
+                >
                   {getOrderForRound(viewRoundNum).map((origTid, idx) => {
+                    const roundOrderLen = getOrderForRound(viewRoundNum).length;
                     const slotNum = idx + 1;
-                    const overallNo = (viewRoundNum - 1) * 10 + slotNum;
+                    const matchedSchedSlot = !isPreview
+                      ? (ds.pickSchedule ?? []).find(
+                          (s) => s.kind === 'REGULAR' && s.round === viewRoundNum && s.pickInRound === slotNum
+                        )
+                      : undefined;
+                    const overallNo =
+                      matchedSchedSlot?.slotIndex ?? (viewRoundNum - 1) * roundOrderLen + slotNum;
                     const prov = activeProvenance.find(
                       (pr) => pr.round === viewRoundNum && pr.originalTeamId === origTid
                     );
@@ -922,8 +1051,8 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                         key={`${displaySeason}-r${viewRoundNum}-${ownerTid}-${slotNum}`}
                         title={
                           isTraded && prov
-                            ? `${displaySeason} ${viewRoundNum}R #${slotNum} (전체 #${overallNo}): ${prov.originalTeamId} 원래 지명권 → 트레이드로 ${prov.ownerTeamId} 획득${prov.acquiredDate ? ` (${prov.acquiredDate})` : ''}`
-                            : `${displaySeason} ${viewRoundNum}R #${slotNum} (전체 #${overallNo}): ${ownerTid} 원래 구단 지명권`
+                            ? `${displaySeason} ${viewRoundNum}R #${slotNum} (전체 #${overallNo}): ${KBO_TEAMS[prov.originalTeamId].shortName} 원래 지명권 → 트레이드로 ${KBO_TEAMS[prov.ownerTeamId].shortName} 획득${prov.acquiredDate ? ` (${prov.acquiredDate})` : ''}`
+                            : `${displaySeason} ${viewRoundNum}R #${slotNum} (전체 #${overallNo}): ${KBO_TEAMS[ownerTid].shortName} 원래 구단 지명권`
                         }
                         animate={
                           isCurrent && !prefersReducedMotion ? { scale: [1, 1.05, 1] } : { scale: 1 }
@@ -965,7 +1094,7 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                   })}
                 </div>
               ) : (
-                /* Full 1~11 Round Matrix Table */
+                /* Full 1~11 Round Matrix Table (10 or 11 clubs dynamic) */
                 <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900">
                   <table className="w-full text-[11px] text-center border-collapse">
                     <thead className="bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300">
@@ -973,7 +1102,7 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                         <th className="py-1.5 px-2 text-left font-bold sticky left-0 bg-slate-100/95 dark:bg-slate-800/95">
                           라운드
                         </th>
-                        {Array.from({ length: 10 }, (_, idx) => (
+                        {Array.from({ length: matrixTeamCount }, (_, idx) => (
                           <th key={`hdr-${idx}`} className="py-1.5 px-1.5 font-mono-stats font-bold">
                             #{idx + 1}
                           </th>
@@ -1016,8 +1145,8 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                                   key={`mat-r${r}-s${slotNum}`}
                                   title={
                                     isTraded && prov
-                                      ? `${r}R #${slotNum}: ${prov.originalTeamId}→${prov.ownerTeamId} 트레이드${prov.acquiredDate ? ` (${prov.acquiredDate})` : ''}`
-                                      : `${r}R #${slotNum}: ${ownerTid} 원래 지명권`
+                                      ? `${r}R #${slotNum}: ${KBO_TEAMS[prov.originalTeamId].shortName}→${KBO_TEAMS[prov.ownerTeamId].shortName} 트레이드${prov.acquiredDate ? ` (${prov.acquiredDate})` : ''}`
+                                      : `${r}R #${slotNum}: ${KBO_TEAMS[ownerTid].shortName} 원래 지명권`
                                   }
                                   className={`py-1 px-1 whitespace-nowrap ${
                                     isTraded
@@ -1147,8 +1276,14 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                   >
                     {isR1Banner && <Crown className="w-3 h-3" />}
                     <span>
-                      {isR1Banner ? '1ST ROUND PICK IS IN' : 'PICK IS IN'} · {latestPick.round}라운드{' '}
-                      {latestPick.pickInRound}순위 (전체 #{(latestPick.round - 1) * 10 + latestPick.pickInRound})
+                      {latestPick.round === 0
+                        ? 'PRIORITY PICK IS IN'
+                        : latestPick.round === 101
+                        ? 'EXPANSION SPECIAL PICK'
+                        : isR1Banner
+                        ? '1ST ROUND PICK IS IN'
+                        : 'PICK IS IN'}{' '}
+                      · {latestPick.pickNotation} (전체 #{ds.picks.length})
                     </span>
                   </div>
                   <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
@@ -1179,7 +1314,7 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
             <div className="flex items-center gap-1.5 text-xs font-extrabold text-orange-700 dark:text-orange-300">
               <Award className="w-4 h-4" />
               <span>
-                스카우트 팀 니즈 맞춤 추천 선수 TOP 3 ({ds.currentRound}R · {KBO_TEAMS[career.playerTeamId].shortName})
+                스카우트 팀 니즈 맞춤 추천 선수 TOP 3 ({formatDraftRoundShort(ds.currentRound)} · {KBO_TEAMS[career.playerTeamId].shortName})
               </span>
             </div>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1297,11 +1432,19 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
               지명 가능 신인 풀 ({availableDraft.length}명)
               {isUserTurn && (
                 <span className="ml-2 text-emerald-700 dark:text-emerald-400">
-                  — {career.playerTeamId} {ds.currentRound}라운드 차례: 아래에서 선수를 지명하세요
+                  — {KBO_TEAMS[career.playerTeamId].shortName}{' '}
+                  {currentScheduleSlot ? currentScheduleSlot.pickNotation : `${ds.currentRound}라운드`} 차례: 아래에서 선수를 지명하세요
                 </span>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="이름·학교·포지션 검색"
+                className="w-36 sm:w-44 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px]"
+              />
               <div className="flex items-center gap-1">
                 {(['전체', '투수', '타자'] as const).map((f) => (
                   <button
@@ -1356,7 +1499,7 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {availableDraft.slice(0, 60).map((c) => {
+                  {(showAllCandidates ? availableDraft : availableDraft.slice(0, 60)).map((c) => {
                     const grade = c.scoutGrade ?? 'B';
                     const isRec = recommendedIds.has(c.id);
                     const acc = c.scoutAccuracy ?? '보통';
@@ -1485,6 +1628,19 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                   })}
                 </tbody>
               </table>
+              {availableDraft.length > 60 && (
+                <div className="p-2 text-center border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllCandidates((v) => !v)}
+                    className="px-3 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    {showAllCandidates
+                      ? '상위 60명만 보기'
+                      : `나머지 ${availableDraft.length - 60}명 포함 전체 보기 (${availableDraft.length}명)`}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1508,17 +1664,19 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className={`font-mono-stats w-9 shrink-0 ${
-                          pk.round === 1 ? 'text-amber-600 dark:text-amber-400 font-extrabold' : 'text-slate-400'
+                        className={`font-mono-stats min-w-11 shrink-0 ${
+                          pk.round <= 1 || pk.round === 101
+                            ? 'text-amber-600 dark:text-amber-400 font-extrabold'
+                            : 'text-slate-400'
                         }`}
                       >
-                        {pk.round}R-{pk.pickInRound}
+                        {pk.pickNotation}
                       </span>
                       <TeamLogo teamId={pk.teamId} size="xs" />
                       <span className="truncate">{pk.playerName}</span>
                       {pk.originalTeamId && pk.originalTeamId !== pk.teamId && (
                         <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-300 shrink-0">
-                          (트레이드←{pk.originalTeamId})
+                          (트레이드←{KBO_TEAMS[pk.originalTeamId].shortName})
                         </span>
                       )}
                     </div>
@@ -1562,7 +1720,7 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                       <span className="font-sans font-semibold">{pk.playerName}</span> ({pk.position})
                       {pk.originalTeamId && pk.originalTeamId !== pk.teamId ? (
                         <span className="ml-1 font-sans text-[10px] text-indigo-600 dark:text-indigo-300 font-bold">
-                          [{pk.originalTeamId} 지명권 트레이드]
+                          [{KBO_TEAMS[pk.originalTeamId].shortName} 지명권 트레이드]
                         </span>
                       ) : (
                         <span className="ml-1 font-sans text-[10px] text-slate-400">[원소속]</span>

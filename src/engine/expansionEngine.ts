@@ -5,6 +5,7 @@ import {
   PARENT_COMPANY_TIER_OPERATING_BUDGET,
 } from '../data/expansionRegionsData';
 import { createFreshDraftState } from '../data/draftPool';
+import { findExpansionStadiumPreset } from '../data/stadiumCatalog';
 import { DEFAULT_INVESTMENTS } from '../data/financesData';
 import {
   ALL_TEAM_IDS,
@@ -806,15 +807,24 @@ export function createExpansionCareer(
   ensureStadiumSystemInPlace(base);
   base.ownerEval = buildInitialOwnerEval('신생', 2027);
 
-  // 창단 구단 홈구장 커스텀 제원 동기화
+  // 창단 구단 홈구장 커스텀 제원 및 선택 스타디움 이미지 동기화
   const expStadium = base.stadiumSystem?.stadiums?.['STADIUM_EXPANSION_HOME'];
   if (expStadium) {
+    const preset = findExpansionStadiumPreset(profile.stadiumPresetId);
+    const chosenImagePath = profile.stadiumImagePath?.trim() || preset.imagePath;
     expStadium.name = profile.stadiumName;
     expStadium.officialBaseName = profile.stadiumName;
     expStadium.city = profile.cityLabel;
     expStadium.maxCapacity = profile.stadiumCapacity;
-    expStadium.siteMaxCapacity = Math.max(28000, profile.stadiumCapacity + 6000);
-    expStadium.stadiumType = profile.stadiumDimensions.isDome ? '돔구장' : '부분지붕형';
+    expStadium.siteMaxCapacity = Math.max(30000, profile.stadiumCapacity + 6000);
+    expStadium.stadiumType = profile.stadiumDimensions.isDome
+      ? '돔구장'
+      : preset.stadiumType === '개방형'
+      ? '개방형'
+      : '부분지붕형';
+    expStadium.designId = `design-${preset.id}`;
+    expStadium.imagePath = chosenImagePath;
+    expStadium.facilityGrade = Math.max(expStadium.facilityGrade, preset.facilityGrade);
     expStadium.dimensions = {
       ...expStadium.dimensions,
       leftM: profile.stadiumDimensions.leftM,

@@ -59,12 +59,16 @@ export interface ExpansionClubProfile {
   regionId: ExpansionRegionId;
   customRegionName?: string;
   cityLabel: string;
+  parentCompanyId?: string;
   parentCompanyName: string;
   parentCompanyTier: ParentCompanyTier;
+  parentCompanyLogoUrl?: string;
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
   assets: ExpansionClubAssets;
+  stadiumPresetId?: string;
+  stadiumImagePath?: string;
   stadiumName: string;
   stadiumCapacity: number;
   stadiumDimensions: {

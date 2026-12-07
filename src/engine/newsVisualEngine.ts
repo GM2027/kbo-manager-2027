@@ -98,7 +98,7 @@ const TEAM_DEFAULT_STADIUM_PATH: Record<TeamId, string> = {
   롯데: '/stadiums/lotte/existing.webp',
   NC: '/stadiums/nc/existing.webp',
   키움: '/stadiums/kiwoom/existing.webp',
-  신생: '/stadiums/kt/existing.webp',
+  신생: '/stadiums/expansion/base-1.webp',
 };
 
 export const TEAM_ACCENT_HEX: Record<TeamId, string> = {

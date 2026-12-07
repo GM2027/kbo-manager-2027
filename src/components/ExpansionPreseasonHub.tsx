@@ -59,6 +59,7 @@ import {
   buildDefaultExpansionUniformDataUrl,
 } from '../utils/expansionClubRegistry';
 import { DraftBoardPanel } from './DraftBoardPanel';
+import { StadiumImage } from './StadiumImage';
 import { TeamLogo } from './TeamLogo';
 
 interface ExpansionPreseasonHubProps {
@@ -471,13 +472,29 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
             </div>
 
             <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-col items-center justify-center gap-3">
+              <StadiumImage
+                imagePath={profile.stadiumImagePath || '/stadiums/expansion/base-1.webp'}
+                stadiumName={profile.stadiumName}
+                teamId="신생"
+                aspectClassName="h-28"
+              />
               <div className="flex items-center gap-3">
-                <img src={homeUniSrc} alt="홈 유니폼" className="w-20 h-20 object-contain rounded-lg bg-white p-1 border border-slate-200" />
-                <img src={awayUniSrc} alt="원정 유니폼" className="w-20 h-20 object-contain rounded-lg bg-white p-1 border border-slate-200" />
+                {profile.parentCompanyLogoUrl && (
+                  <img
+                    src={profile.parentCompanyLogoUrl}
+                    alt={profile.parentCompanyName}
+                    className="w-12 h-12 object-contain rounded-lg bg-white p-1 border border-slate-200"
+                    title={`모기업: ${profile.parentCompanyName}`}
+                  />
+                )}
+                <img src={homeUniSrc} alt="홈 유니폼" className="w-16 h-16 object-contain rounded-lg bg-white p-1 border border-slate-200" />
+                <img src={awayUniSrc} alt="원정 유니폼" className="w-16 h-16 object-contain rounded-lg bg-white p-1 border border-slate-200" />
               </div>
               <div className="text-center">
-                <div className="text-xs font-extrabold text-slate-900 dark:text-white">{profile.name}</div>
-                <div className="text-[11px] text-slate-500">{profile.englishName} · ID {profile.franchiseId}</div>
+                <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                  {profile.name} · {profile.parentCompanyName}
+                </div>
+                <div className="text-[11px] text-slate-500">{profile.stadiumName} · {profile.stadiumCapacity.toLocaleString()}석</div>
               </div>
             </div>
           </div>

@@ -80,6 +80,14 @@ import {
   NEWS_IMAGE_CATALOG,
   SPECIAL_NEWS_EVENT_TYPES,
 } from '../../data/newsImageCatalog';
+import {
+  buildRealCompanyLogoDataUrl,
+  REAL_PARENT_COMPANIES,
+} from '../../data/realParentCompanies';
+import {
+  buildStadiumDesignCatalog,
+  EXPANSION_STADIUM_PRESETS,
+} from '../../data/stadiumCatalog';
 import { getKboFirstTeamRosterLimits } from '../transactions';
 import { isMilitaryServing } from '../militaryEngine';
 import { getMlbClubMeta, MLB_TEAM_META } from '../../components/MlbTeamLogo';
@@ -327,6 +335,7 @@ import {
   submitMlbPosting,
   swapRotationWithBullpen,
   switchTwoWayPlayerRole,
+  syncUpcomingSeasonDraftState,
   terminateCoachContract,
   togglePitcherRotationSpot,
   updateRosterPlacement,
@@ -10815,6 +10824,9 @@ function runAllTests() {
   // 130. Hanwha Eagles Noh Si-hwan 2027-2037 11-Year 307억 Non-FA Multi-Year Contract Reality Reflection & Legacy Migration
   runNohSihwanNonFaMultiYearContractTests();
 
+  // 131. Expansion 6 Stadium Presets, Real Korean Parent Companies & Rookie Draft Bug Fixes
+  runExpansionStadiumCompanyAndDraftFixesTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -14139,6 +14151,123 @@ function runNohSihwanNonFaMultiYearContractTests() {
   const master2026 = createPreservedHanwhaCareer();
   const masterNoh = Object.values(master2026.players).find((p) => p.name === '노시환' && p.teamId === '한화')!;
   assert.equal(getPlayerFaCountdownInfo(master2026, masterNoh)?.label, '올 시즌 후 FA');
+}
+
+/**
+ * #131: 나만의 구단 스타디움 6종(기본 3 · 신구장 3) + 실존 모기업 24곳·로고 + 신인 드래프트 버그 수정 검증
+ */
+function runExpansionStadiumCompanyAndDraftFixesTests() {
+  // (1) 나만의 구단 스타디움 6종 WebP 파일 존재 및 카탈로그 연동 검증
+  assert.equal(EXPANSION_STADIUM_PRESETS.length, 6, 'Expansion must expose 6 stadium presets (3 기본 + 3 신구장)');
+  assert.equal(EXPANSION_STADIUM_PRESETS.filter((s) => s.group === '기본').length, 3);
+  assert.equal(EXPANSION_STADIUM_PRESETS.filter((s) => s.group === '신구장').length, 3);
+  for (const preset of EXPANSION_STADIUM_PRESETS) {
+    const absPath = path.resolve(process.cwd(), 'public', preset.imagePath.replace(/^\/+/, ''));
+    assert.ok(existsSync(absPath), `Expansion stadium asset must exist on disk: ${absPath}`);
+    assert.ok(statSync(absPath).size > 20_000, `Stadium asset must be valid non-empty WebP: ${preset.imagePath}`);
+  }
+  const designCatalog = buildStadiumDesignCatalog().filter((d) => d.teamId === '신생');
+  assert.equal(designCatalog.length, 3, 'Expansion club must have 3 unique new-stadium design entries');
+  assert.ok(designCatalog.every((d) => d.imagePath.startsWith('/stadiums/expansion/new-')));
+
+  // (2) 실존 국내 모기업 24곳 & SVG 브랜드 로고 검증
+  assert.ok(REAL_PARENT_COMPANIES.length >= 20, 'Real parent company catalog must provide >=20 real companies');
+  for (const tier of ['대기업', '중견기업', '중소기업', '시민구단'] as const) {
+    assert.ok(
+      REAL_PARENT_COMPANIES.some((c) => c.tier === tier),
+      `Real parent companies must cover tier ${tier}`
+    );
+  }
+  for (const corp of REAL_PARENT_COMPANIES) {
+    const logoUrl = buildRealCompanyLogoDataUrl(corp);
+    assert.ok(logoUrl.startsWith('data:image/svg+xml;charset=utf-8,'), `Valid SVG logo required for ${corp.name}`);
+  }
+
+  // (3) 스타디움(신구장 3: 그랜드 스카이 돔) + 실존 모기업(현대자동차) 선택 커리어 생성 검증
+  const hyundai = REAL_PARENT_COMPANIES.find((c) => c.id === 'corp-hyundai-motor')!;
+  const domePreset = EXPANSION_STADIUM_PRESETS.find((s) => s.id === 'expansion-new-3')!;
+  const expProf = {
+    franchiseId: 'KBO-EXP-STADIUM-131',
+    teamId: '신생' as const,
+    foundedYear: 2027,
+    name: '울산 모터스',
+    englishName: 'ULSAN MOTORS',
+    shortName: '울산',
+    regionId: '울산' as const,
+    cityLabel: '울산광역시',
+    parentCompanyId: hyundai.id,
+    parentCompanyName: hyundai.name,
+    parentCompanyTier: hyundai.tier,
+    parentCompanyLogoUrl: buildRealCompanyLogoDataUrl(hyundai),
+    primaryColor: hyundai.brandColor,
+    secondaryColor: hyundai.brandSecondary,
+    accentColor: hyundai.brandAccent,
+    assets: {},
+    stadiumPresetId: domePreset.id,
+    stadiumImagePath: domePreset.imagePath,
+    stadiumName: '울산 그랜드 스카이 돔',
+    stadiumCapacity: domePreset.recommendedCapacity,
+    stadiumDimensions: { ...domePreset.dimensions, isDome: domePreset.isDome },
+    clubGoal: '공격적 투자로 우승 도전' as const,
+    gmName: '테스트단장',
+    identityHistory: [],
+  };
+  const expAppr = evaluateExpansionApproval(expProf, {
+    corporateCapitalBillion: hyundai.suggestedCapitalBillion,
+    hasOperatingPlan: true,
+    hasTrainingFacility: true,
+    foundingFundCommittedBillion: 500,
+  });
+  assert.equal(expAppr.approved, true);
+  let expCareer = createExpansionCareer(expProf, expAppr, { seed: 131001 });
+  const homeStadium = expCareer.stadiumSystem?.stadiums?.['STADIUM_EXPANSION_HOME'];
+  assert.ok(homeStadium);
+  assert.equal(homeStadium!.imagePath, '/stadiums/expansion/new-3.webp');
+  assert.equal(homeStadium!.stadiumType, '돔구장');
+  assert.equal(expCareer.expansion!.profile.parentCompanyName, '현대자동차');
+  assert.ok(expCareer.expansion!.profile.parentCompanyLogoUrl?.startsWith('data:image/svg+xml'));
+
+  // (4) 신인 드래프트 버그 수정 검증: 우선/특별 지명 originalTeamId 오염 제거 · 0R/101R 라벨 제거 · 초기 선수단 구성비 우선 집행 · 완료 후 2028 조기 덮어쓰기 방지
+  const cashBeforeDraft = expCareer.finances.cashBalanceBillion!;
+  const initSpentBefore = expCareer.expansion!.finances.initialRosterFundSpentBillion;
+  expCareer = autoCompleteRemainingDraft(expCareer).nextCareer;
+  assert.equal(expCareer.draftState.completed, true);
+  assert.equal(expCareer.draftState.season, 2027);
+  assert.equal(expCareer.draftState.picks.length, 128);
+
+  const priorityAndExtraPicks = expCareer.draftState.picks.filter(
+    (pk) => pk.round === 0 || pk.round === 101
+  );
+  assert.equal(priorityAndExtraPicks.length, 7, '2027 expansion draft must have 2 priority + 5 extra special picks');
+  for (const spk of priorityAndExtraPicks) {
+    assert.equal(spk.teamId, '신생');
+    assert.equal(
+      spk.originalTeamId,
+      '신생',
+      `Special/priority pick ${spk.pickNotation} must keep originalTeamId === '신생' (no fake trade label, got ${spk.originalTeamId})`
+    );
+    const draftedPl = Object.values(expCareer.players).find((p) => p.rookieInfo?.draftId === spk.candidateId);
+    assert.ok(draftedPl, `Drafted special pick ${spk.playerName} must exist in roster`);
+    assert.ok(
+      !draftedPl!.acquisitionInfo?.label?.includes('0R') && !draftedPl!.acquisitionInfo?.label?.includes('101R'),
+      `Drafted special pick label must not contain 0R/101R (got: ${draftedPl!.acquisitionInfo?.label})`
+    );
+  }
+  assert.ok(
+    expCareer.expansion!.finances.initialRosterFundSpentBillion > initSpentBefore,
+    '2027 expansion rookie signing bonuses must draw from initialRosterFundBillion first'
+  );
+  assert.equal(
+    expCareer.finances.cashBalanceBillion,
+    cashBeforeDraft,
+    'Annual operating cash must remain untouched while initialRosterFund covers rookie signing bonuses'
+  );
+
+  // EXPANSION_SETUP 중에는 syncUpcomingSeasonDraftState가 완료된 2027 드래프트를 2028 잠금 화면으로 덮어쓰면 안 됨!
+  const syncAttempt = syncUpcomingSeasonDraftState(expCareer);
+  assert.equal(syncAttempt.upgraded, false, 'syncUpcomingSeasonDraftState must NOT overwrite completed 2027 draft during EXPANSION_SETUP');
+  assert.equal(syncAttempt.nextCareer.draftState.season, 2027);
+  assert.equal(syncAttempt.nextCareer.draftState.completed, true);
 }
 
 runAllTests();

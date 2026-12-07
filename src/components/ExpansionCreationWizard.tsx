@@ -24,6 +24,17 @@ import {
 } from '../data/expansionRegionsData';
 import { KBO_TEAMS } from '../data/kboTeams';
 import {
+  buildRealCompanyLogoDataUrl,
+  findRealParentCompanyById,
+  REAL_PARENT_COMPANIES,
+  RealParentCompanyPreset,
+} from '../data/realParentCompanies';
+import {
+  EXPANSION_STADIUM_PRESETS,
+  ExpansionStadiumPreset,
+  findExpansionStadiumPreset,
+} from '../data/stadiumCatalog';
+import {
   evaluateExpansionApproval,
   validateExpansionClubProfile,
 } from '../engine/expansionEngine';
@@ -41,6 +52,7 @@ import {
   buildDefaultExpansionUniformDataUrl,
   processExpansionAssetFile,
 } from '../utils/expansionClubRegistry';
+import { StadiumImage } from './StadiumImage';
 import { TeamLogo } from './TeamLogo';
 
 interface ExpansionCreationWizardProps {
@@ -91,9 +103,13 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
   const [stepIdx, setStepIdx] = useState(0); // 0..7 -> Wizard steps 2..9
   const [regionId, setRegionId] = useState<ExpansionRegionId>('성남');
   const [customRegionName, setCustomRegionName] = useState('');
-  const [parentCompanyName, setParentCompanyName] = useState('판교 테크놀로지스');
-  const [parentCompanyTier, setParentCompanyTier] = useState<ParentCompanyTier>('중견기업');
-  const [corporateCapitalBillion, setCorporateCapitalBillion] = useState(50);
+  const defaultCorp = REAL_PARENT_COMPANIES.find((c) => c.id === 'corp-naver') ?? REAL_PARENT_COMPANIES[0];
+  const [parentCompanyId, setParentCompanyId] = useState<string | undefined>(defaultCorp.id);
+  const [parentCompanyName, setParentCompanyName] = useState(defaultCorp.name);
+  const [parentCompanyTier, setParentCompanyTier] = useState<ParentCompanyTier>(defaultCorp.tier);
+  const [corporateCapitalBillion, setCorporateCapitalBillion] = useState(defaultCorp.suggestedCapitalBillion);
+  const [companyTierFilter, setCompanyTierFilter] = useState<'전체' | ParentCompanyTier>('전체');
+  const [companySearch, setCompanySearch] = useState('');
   const [hasOperatingPlan, setHasOperatingPlan] = useState(true);
   const [hasTrainingFacility, setHasTrainingFacility] = useState(true);
 
@@ -108,13 +124,16 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
   const [assets, setAssets] = useState<ExpansionClubAssets>({});
 
   const initialRegion = EXPANSION_REGION_PROFILES['성남'];
+  const initialStadiumPreset = EXPANSION_STADIUM_PRESETS[0];
+  const [stadiumPresetId, setStadiumPresetId] = useState<string>(initialStadiumPreset.id);
+  const [stadiumGroupFilter, setStadiumGroupFilter] = useState<'전체' | '기본' | '신구장'>('전체');
   const [stadiumName, setStadiumName] = useState(initialRegion.defaultStadiumName);
-  const [stadiumCapacity, setStadiumCapacity] = useState(initialRegion.defaultStadiumCapacity);
-  const [leftM, setLeftM] = useState(98);
-  const [centerM, setCenterM] = useState(121);
-  const [rightM, setRightM] = useState(98);
-  const [fenceHeightM, setFenceHeightM] = useState(3.0);
-  const [isDome, setIsDome] = useState(false);
+  const [stadiumCapacity, setStadiumCapacity] = useState(initialStadiumPreset.recommendedCapacity);
+  const [leftM, setLeftM] = useState(initialStadiumPreset.dimensions.leftM);
+  const [centerM, setCenterM] = useState(initialStadiumPreset.dimensions.centerM);
+  const [rightM, setRightM] = useState(initialStadiumPreset.dimensions.rightM);
+  const [fenceHeightM, setFenceHeightM] = useState(initialStadiumPreset.dimensions.fenceHeightM);
+  const [isDome, setIsDome] = useState(initialStadiumPreset.isDome);
 
   const [difficulty, setDifficulty] = useState<GameDifficulty>('어려움');
   const [editorEnabled, setEditorEnabled] = useState(defaultEditorEnabled);
@@ -124,6 +143,63 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
 
   const selectedRegion = EXPANSION_REGION_PROFILES[regionId] ?? EXPANSION_REGION_PROFILES['기타'];
   const cityLabel = regionId === '기타' ? customRegionName.trim() || '신규 연고지' : selectedRegion.name;
+  const selectedCompanyPreset = useMemo(
+    () => findRealParentCompanyById(parentCompanyId),
+    [parentCompanyId]
+  );
+  const selectedCompanyLogoUrl = useMemo(
+    () => (selectedCompanyPreset ? buildRealCompanyLogoDataUrl(selectedCompanyPreset) : undefined),
+    [selectedCompanyPreset]
+  );
+  const selectedStadiumPreset = useMemo(
+    () => findExpansionStadiumPreset(stadiumPresetId),
+    [stadiumPresetId]
+  );
+
+  const filteredCompanies = useMemo(() => {
+    const q = companySearch.trim().toLowerCase();
+    return REAL_PARENT_COMPANIES.filter((c) => {
+      if (companyTierFilter !== '전체' && c.tier !== companyTierFilter) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.englishName.toLowerCase().includes(q) ||
+        c.industry.toLowerCase().includes(q)
+      );
+    });
+  }, [companyTierFilter, companySearch]);
+
+  const filteredStadiumPresets = useMemo(
+    () =>
+      EXPANSION_STADIUM_PRESETS.filter(
+        (s) => stadiumGroupFilter === '전체' || s.group === stadiumGroupFilter
+      ),
+    [stadiumGroupFilter]
+  );
+
+  const handleSelectParentCompany = (corp: RealParentCompanyPreset) => {
+    setParentCompanyId(corp.id);
+    setParentCompanyName(corp.name);
+    setParentCompanyTier(corp.tier);
+    setCorporateCapitalBillion(corp.suggestedCapitalBillion);
+  };
+
+  const handleApplyCompanyColors = (corp: RealParentCompanyPreset) => {
+    setPrimaryColor(corp.brandColor);
+    setSecondaryColor(corp.brandSecondary);
+    setAccentColor(corp.brandAccent);
+    setNotice({ tone: 'ok', text: `${corp.name} 브랜드 컬러가 구단 대표 색상에 반영되었습니다.` });
+  };
+
+  const handleSelectStadiumPreset = (preset: ExpansionStadiumPreset) => {
+    setStadiumPresetId(preset.id);
+    setStadiumCapacity(preset.recommendedCapacity);
+    setLeftM(preset.dimensions.leftM);
+    setCenterM(preset.dimensions.centerM);
+    setRightM(preset.dimensions.rightM);
+    setFenceHeightM(preset.dimensions.fenceHeightM);
+    setIsDome(preset.isDome);
+  };
 
   const draftProfile: ExpansionClubProfile = useMemo(
     () => ({
@@ -136,12 +212,16 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
       regionId,
       customRegionName: regionId === '기타' ? customRegionName : undefined,
       cityLabel,
+      parentCompanyId,
       parentCompanyName,
       parentCompanyTier,
+      parentCompanyLogoUrl: selectedCompanyLogoUrl,
       primaryColor,
       secondaryColor,
       accentColor,
       assets,
+      stadiumPresetId: selectedStadiumPreset.id,
+      stadiumImagePath: selectedStadiumPreset.imagePath,
       stadiumName,
       stadiumCapacity,
       stadiumDimensions: { leftM, centerM, rightM, fenceHeightM, isDome },
@@ -155,12 +235,15 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
       regionId,
       customRegionName,
       cityLabel,
+      parentCompanyId,
       parentCompanyName,
       parentCompanyTier,
+      selectedCompanyLogoUrl,
       primaryColor,
       secondaryColor,
       accentColor,
       assets,
+      selectedStadiumPreset,
       stadiumName,
       stadiumCapacity,
       leftM,
@@ -439,24 +522,144 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
         {/* ================= STEP 3: 모기업 및 규모 ================= */}
         {stepIdx === 1 && (
           <div className="gm-card p-5 space-y-5 text-xs">
-            <div>
-              <h2 className="text-base font-black flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-sky-500" />
-                <span>모기업 및 운영 주체 규모 설정</span>
-              </h2>
-              <p className="text-slate-500 mt-0.5">
-                초기 창단 자금 500억 원은 모기업이 별도 부담하며, 연간 운영비(110~180억 원)와 완전 분리 관리됩니다.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-black flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-sky-500" />
+                  <span>실존 모기업 선택 및 운영 주체 규모 설정</span>
+                </h2>
+                <p className="text-slate-500 mt-0.5">
+                  실제 국내 대표 기업·컨소시엄({REAL_PARENT_COMPANIES.length}곳) 중에서 모기업을 선택하거나 직접 기업명을 입력할 수 있습니다. 초기 창단 자금 500억 원은 모기업이 별도 부담하며 연간 운영비(110~180억 원)와 분리 관리됩니다.
+                </p>
+              </div>
+              {selectedCompanyPreset && selectedCompanyLogoUrl && (
+                <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl border border-sky-500/40 bg-sky-500/10">
+                  <img
+                    src={selectedCompanyLogoUrl}
+                    alt={selectedCompanyPreset.name}
+                    className="w-10 h-10 rounded-lg object-contain shadow-xs shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <span>{selectedCompanyPreset.name}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-600 text-white font-bold">
+                        {selectedCompanyPreset.tier}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-600 dark:text-slate-300">
+                      {selectedCompanyPreset.industry}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyCompanyColors(selectedCompanyPreset)}
+                    className="ml-1 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[10px] font-extrabold hover:opacity-90 cursor-pointer shrink-0"
+                  >
+                    브랜드 컬러 적용
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* 실존 기업 필터 & 검색 */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {(['전체', '대기업', '중견기업', '중소기업', '시민구단'] as const).map((tf) => {
+                    const count =
+                      tf === '전체'
+                        ? REAL_PARENT_COMPANIES.length
+                        : REAL_PARENT_COMPANIES.filter((c) => c.tier === tf).length;
+                    return (
+                      <button
+                        key={tf}
+                        type="button"
+                        onClick={() => setCompanyTierFilter(tf)}
+                        className={`px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer ${
+                          companyTierFilter === tf
+                            ? 'bg-sky-600 text-white border-sky-600'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {tf} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="text"
+                  value={companySearch}
+                  onChange={(e) => setCompanySearch(e.target.value)}
+                  placeholder="기업명 · 업종 검색 (예: 현대, 네이버, 카카오, 넥슨)"
+                  className="w-full sm:w-64 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
+                {filteredCompanies.map((corp) => {
+                  const active = parentCompanyId === corp.id && parentCompanyName === corp.name;
+                  const logoUrl = buildRealCompanyLogoDataUrl(corp);
+                  return (
+                    <button
+                      key={corp.id}
+                      type="button"
+                      onClick={() => handleSelectParentCompany(corp)}
+                      className={`p-3 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer ${
+                        active
+                          ? 'border-sky-500 bg-sky-500/10 ring-2 ring-sky-500/25'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 hover:border-slate-400'
+                      }`}
+                    >
+                      <img
+                        src={logoUrl}
+                        alt={corp.name}
+                        className="w-12 h-12 rounded-xl object-contain shrink-0 shadow-xs"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="font-black text-sm text-slate-900 dark:text-white truncate">
+                            {corp.name}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                              corp.tier === '대기업'
+                                ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                                : corp.tier === '중견기업'
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : corp.tier === '중소기업'
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                            }`}
+                          >
+                            {corp.tier}
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                          {corp.englishName} · {corp.industry}
+                        </div>
+                        <p className="text-[10px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                          {corp.summary}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
               <label className="space-y-1">
-                <span className="font-bold">모기업 · 운영 주체명 *</span>
+                <span className="font-bold">모기업 · 운영 주체명 (직접 입력 가능) *</span>
                 <input
                   type="text"
                   value={parentCompanyName}
-                  onChange={(e) => setParentCompanyName(e.target.value)}
-                  placeholder="예: 대한항공, 카카오, HD현대, 성남시민구단 컨소시엄"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setParentCompanyName(val);
+                    const matched = REAL_PARENT_COMPANIES.find((c) => c.name === val.trim());
+                    setParentCompanyId(matched?.id);
+                  }}
+                  placeholder="예: 현대자동차, 네이버, 카카오, HD현대, 대한항공"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-bold"
                 />
               </label>
@@ -739,15 +942,93 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
 
         {/* ================= STEP 6: 홈구장 및 시설 ================= */}
         {stepIdx === 4 && (
-          <div className="gm-card p-5 space-y-4 text-xs">
-            <div>
-              <h2 className="text-base font-black">홈구장 규격 및 훈련 시설 설정</h2>
-              <p className="text-slate-500 mt-0.5">
-                25,000석 이상 구장 확보는 장기 발전 목표로 활용할 수 있으며, 즉시 창단을 막는 절대 제한으로 적용되지 않습니다.
-              </p>
+          <div className="gm-card p-5 space-y-5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-black">나만의 구단 스타디움 선택 · 규격 및 훈련 시설 설정</h2>
+                <p className="text-slate-500 mt-0.5">
+                  기본 구장 3종과 최신 신구장 3종(총 6종) 중 홈구장 외관을 직접 선택할 수 있습니다. 선택 후 구장명·좌석 수·규격은 자유롭게 미세 조정 가능합니다.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {(['전체', '기본', '신구장'] as const).map((grp) => {
+                  const cnt =
+                    grp === '전체'
+                      ? EXPANSION_STADIUM_PRESETS.length
+                      : EXPANSION_STADIUM_PRESETS.filter((s) => s.group === grp).length;
+                  return (
+                    <button
+                      key={grp}
+                      type="button"
+                      onClick={() => setStadiumGroupFilter(grp)}
+                      className={`px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer ${
+                        stadiumGroupFilter === grp
+                          ? 'bg-sky-600 text-white border-sky-600'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {grp === '전체' ? `전체 (${cnt})` : `${grp} 구장 (${cnt})`}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
+            {/* 스타디움 6종 선택 갤러리 */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {filteredStadiumPresets.map((preset) => {
+                const active = selectedStadiumPreset.id === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleSelectStadiumPreset(preset)}
+                    className={`text-left rounded-xl border p-3 transition-all space-y-2.5 cursor-pointer ${
+                      active
+                        ? 'border-sky-500 bg-sky-500/10 ring-2 ring-sky-500/25 shadow-md'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 hover:border-slate-400'
+                    }`}
+                  >
+                    <StadiumImage
+                      imagePath={preset.imagePath}
+                      stadiumName={preset.label}
+                      stadiumType={preset.stadiumType}
+                      aspectClassName="h-36 sm:h-40"
+                    />
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-black text-sm text-slate-900 dark:text-white truncate">
+                          {preset.label}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${
+                            preset.group === '신구장'
+                              ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                              : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          {preset.group} · {preset.stadiumType}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                        {preset.description}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-1 pt-1 border-t border-slate-200/70 dark:border-slate-800 text-[10px] font-mono-stats text-slate-600 dark:text-slate-300">
+                        <span>추천 {preset.recommendedCapacity.toLocaleString()}석</span>
+                        <span>
+                          좌우 {preset.dimensions.leftM}m · 중앙 {preset.dimensions.centerM}m
+                        </span>
+                        <span className="font-bold text-sky-600 dark:text-sky-400">
+                          시설 {preset.facilityGrade}점
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-2 border-t border-slate-200 dark:border-slate-800">
               <label className="space-y-1">
                 <span className="font-bold">홈구장 이름 *</span>
                 <input
@@ -1033,7 +1314,16 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 bg-black/25 rounded-xl p-4">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-black/25 rounded-xl p-4">
+              <div className="text-center space-y-1.5">
+                <StadiumImage
+                  imagePath={selectedStadiumPreset.imagePath}
+                  stadiumName={stadiumName}
+                  stadiumType={isDome ? '돔구장' : selectedStadiumPreset.stadiumType}
+                  aspectClassName="h-28"
+                />
+                <div className="text-xs font-bold truncate">홈구장 · {stadiumName}</div>
+              </div>
               {[
                 ['홈 유니폼', assets.homeUniformUrl || defaultHomeUniform],
                 ['원정 유니폼', assets.awayUniformUrl || defaultAwayUniform],
