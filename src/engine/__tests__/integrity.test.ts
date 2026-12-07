@@ -387,6 +387,7 @@ import {
   computeReverseDraftOrder,
   dispatchOverseasScout,
   enlistPlayerToSangmu,
+  evaluateFuturesCallupCandidate,
   exercisePlayerOption,
   fireAndReplaceClubManager,
   formatKrwBillionKorean,
@@ -10682,6 +10683,9 @@ function runAllTests() {
   // 115. Non-FA Multi-Year Deferred Extension & Option-Only Regression Tests
   runNonFaDeferredOptionTests();
 
+  // 116. Live Coach Condition Report & Swap Recommendation Sanity Tests
+  runCoachSwapSanityTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -11600,6 +11604,136 @@ function runNonFaDeferredOptionTests() {
   assert.equal(offP.contract.endSeason, rolled.season + 2);
   assert.equal(offP.contract.signingBonus, 0);
   assert.equal(offP.contract.incentiveTotalBillion ?? 0, offQuote.suggestedOptionBillion);
+}
+
+/**
+ * #116: 실시간 선수 컨디션 보고 · 교체 추천 현실성/이상치 차단 회귀 테스트
+ */
+function runCoachSwapSanityTests() {
+  const c = createNewCareer({ teamId: 'LG', gmName: '교체추천검증', seed: 116001 });
+  c.gamesPlayed = 25;
+  const tState = c.teams['LG'];
+  const dummyGame: GameRecord = {
+    id: 'g-116',
+    round: 25,
+    date: '2027-05-01',
+    awayTeam: 'LG',
+    homeTeam: '두산',
+    awayRuns: 3,
+    homeRuns: 4,
+    awayHits: 7,
+    homeHits: 8,
+    awayErrors: 0,
+    homeErrors: 0,
+    innings: { away: [1, 0, 0, 1, 0, 0, 1, 0, 0], home: [2, 0, 0, 0, 1, 0, 1, 0, 0] },
+    winner: '두산',
+    loser: 'LG',
+    isDraw: false,
+    attendance: 18000,
+    isPostseason: false,
+    source: 'SIMULATED',
+    isSynthetic: false,
+    keyPerformers: [],
+    boxscore: { awayBatters: [], homeBatters: [], awayPitchers: [], homePitchers: [] },
+  };
+
+  // 모든 LG 선수 기본 안정화
+  for (const p of Object.values(c.players)) {
+    if (p.teamId !== 'LG') continue;
+    p.form = 0;
+    p.fatigue = 20;
+    p.futuresStats = { G: 0, AB: 0, H: 0, HR: 0, RBI: 0, outs: 0, ER: 0, SO: 0, W: 0, L: 0 };
+  }
+
+  // (a) 1군 선발 에이스(OVR 84, 등판 직후 정상 피로 78%, ERA 2.70)는 단순 피로만으로 2군 말소 추천 금지
+  const aceSp = c.players[tState.rotationOrder[0]];
+  aceSp.category = '국내';
+  aceSp.ability = 84;
+  aceSp.fatigue = 78;
+  aceSp.form = -1;
+  aceSp.stats = { ...(aceSp.stats as PitcherStats), G: 8, outs: 150, ER: 15, W: 5, L: 1, H: 40, BB: 10, SO: 50 };
+
+  // (b) 1군 핵심 타자(OVR 84, 폼 -2)에게 OVR 59 2군 5경기 반짝 타자 교체 추천 금지
+  const starBat = c.players[tState.lineupOrder[2]];
+  starBat.ability = 84;
+  starBat.form = -2;
+  starBat.fatigue = 40;
+  const low2gBat = Object.values(c.players).find(
+    (p) => p.teamId === 'LG' && p.role === '타자' && p.rosterTier === '2군'
+  )!;
+  low2gBat.position = tState.lineupPositions[starBat.id] ?? starBat.position;
+  low2gBat.ability = 59;
+  low2gBat.form = 3;
+  low2gBat.futuresStats = { G: 5, AB: 16, H: 6, HR: 1, RBI: 5, outs: 0, ER: 0, SO: 0, W: 0, L: 0 };
+  assert.equal(
+    evaluateFuturesCallupCandidate(low2gBat).isHot,
+    false,
+    'Small 5G/16AB sample or low OVR (59) must NOT trigger isHot callup badge'
+  );
+
+  // (c) 1군 선발 부진 시 2군 불펜 투수는 선발 로테이션 교체 후보로 절대 추천 금지
+  const sp5 = c.players[tState.rotationOrder[4]];
+  sp5.category = '국내';
+  sp5.ability = 71;
+  sp5.form = -3;
+  sp5.stats = { ...(sp5.stats as PitcherStats), G: 6, outs: 60, ER: 16, W: 0, L: 4, H: 30, BB: 12, SO: 14 };
+  for (const p of Object.values(c.players)) {
+    if (p.teamId === 'LG' && p.role === '투수' && p.rosterTier === '2군') {
+      p.pitchRole = '중간';
+      p.position = 'RP';
+      p.ability = 72;
+      p.form = 2;
+      p.fatigue = 10;
+    }
+  }
+
+  const res1 = generatePostSeriesCoachFeedbackAndReports(c, [dummyGame], 0);
+  assert.ok(
+    !res1.reports.some((r) => r.slumpingPlayerId === aceSp.id),
+    'Healthy ace SP with normal post-start fatigue (78%) must NEVER be recommended for demotion'
+  );
+  assert.ok(
+    !res1.reports.some((r) => r.recommendedPlayerId === low2gBat.id),
+    'Low-OVR (59) 2군 batter must NEVER be recommended to replace an OVR 84 starter'
+  );
+  assert.ok(
+    !res1.reports.some((r) => r.slumpingPlayerId === sp5.id),
+    '2군 reliever (RP/불펜) must NEVER be recommended to replace a 1군 rotation starter'
+  );
+
+  // (d) 10일 말소 쿨다운 중인 2군 투수는 콜업 추천 제외
+  const rpWeak = c.players[tState.bullpenOrder[tState.bullpenOrder.length - 1]];
+  rpWeak.category = '국내';
+  rpWeak.ability = 70;
+  rpWeak.form = -3;
+  rpWeak.fatigue = 65;
+  rpWeak.stats = { ...(rpWeak.stats as PitcherStats), G: 12, outs: 36, ER: 10, W: 0, L: 2, H: 18, BB: 8, SO: 9 };
+  const all2gPits = Object.values(c.players).filter(
+    (p) => p.teamId === 'LG' && p.role === '투수' && p.rosterTier === '2군'
+  );
+  for (const p of all2gPits) {
+    p.lastDemotedRound = c.gamesPlayed - 3; // 3일 전 말소 -> 10일 쿨다운 중
+  }
+  const resCooldown = generatePostSeriesCoachFeedbackAndReports(c, [dummyGame], 0);
+  assert.ok(
+    !resCooldown.reports.some((r) => r.slumpingPlayerId === rpWeak.id),
+    '2군 pitchers within 10-day demotion cooldown must NOT be recommended for callup'
+  );
+
+  // (e) 쿨다운 경과 + 보직 일치(불펜↔불펜) + OVR 69 폼 +2 2군 불펜은 합리적 교체 추천으로 정상 생성
+  const valid2gRp = all2gPits[0];
+  valid2gRp.lastDemotedRound = undefined;
+  valid2gRp.pitchRole = '중간';
+  valid2gRp.position = 'RP';
+  valid2gRp.ability = 69;
+  valid2gRp.form = 2;
+  valid2gRp.fatigue = 10;
+  const resValid = generatePostSeriesCoachFeedbackAndReports(c, [dummyGame], 0);
+  const validPitRep = resValid.reports.find(
+    (r) => r.slumpingPlayerId === rpWeak.id && r.recommendedPlayerId === valid2gRp.id
+  );
+  assert.ok(validPitRep, 'Sensible same-role bullpen swap (OVR 70 form -3 <-> 2군 RP OVR 69 form +2) must be generated');
+  assert.ok(validPitRep!.reason.includes('불펜 엔트리 교체'), 'Pitcher swap reason must clearly tag role');
 }
 
 runAllTests();

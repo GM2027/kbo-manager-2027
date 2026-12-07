@@ -1068,7 +1068,7 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
             </h3>
             {(career.coachSwapReports ?? []).length === 0 ? (
               <p className="text-xs text-slate-500 py-4">
-                현재 컨디션 급락(폼 -2 이하) 또는 극심한 피로로 교체가 시급한 주전 선수가 보고되지 않았습니다.
+                현재 실전 성적·컨디션·포지션·기량 기준을 충족하는 합리적인 교체 추천이 없습니다.
               </p>
             ) : (
               <div className="divide-y divide-slate-200 dark:divide-slate-800">

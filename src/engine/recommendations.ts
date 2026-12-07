@@ -93,14 +93,15 @@ export function getClubGmRecommendations(career: CareerSave): GmRecommendationIt
     }
   }
 
-  // 2.5) Hot 2군 Futures League performer callup recommendation
+  // 2.5) Hot 2군 Futures League performer callup recommendation (10-day demotion cooldown respected)
   const hot2g = myPlayers
     .filter(
       (p) =>
         p.rosterTier === '2군' &&
         !p.injury &&
         !isMilitaryServing(p.militaryStatus) &&
-        !p.overseasTrainingLocation
+        !p.overseasTrainingLocation &&
+        !(typeof p.lastDemotedRound === 'number' && career.gamesPlayed - p.lastDemotedRound < 10)
     )
     .map((p) => evaluateFuturesCallupCandidate(p))
     .filter((e) => e.isHot)
