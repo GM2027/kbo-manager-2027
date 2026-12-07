@@ -35,7 +35,9 @@ import {
   saveSettings,
 } from './storage/careerStorage';
 import { cleanupLegacyPortraitCaches } from './storage/portraitCacheStorage';
+import { loadPreGameEditorStore } from './storage/editorStorage';
 import { AppSettings, CareerSave, GameDifficulty, TeamId } from './types/kbo';
+import { setActiveCustomTeamLogos } from './utils/customTeamLogoRegistry';
 
 type ScreenState = 'TITLE' | 'NEW_GAME' | 'PREGAME_EDITOR' | 'CLUB_INTRO' | 'CAREER';
 
@@ -95,6 +97,16 @@ export default function App() {
     root.style.setProperty('--team-on-primary', theme.onPrimary);
     root.dataset.clubTheme = teamId;
   }, [screen, activeCareer?.playerTeamId, previewTeamId, settings.theme]);
+
+  // 활성 화면/세이브에 맞춰 사용자 지정 구단 로고 오버라이드를 전역 TeamLogo에 즉시 동기화
+  useEffect(() => {
+    if ((screen === 'CAREER' || screen === 'CLUB_INTRO') && activeCareer) {
+      setActiveCustomTeamLogos(activeCareer.customTeamLogos);
+    } else {
+      const store = loadPreGameEditorStore();
+      setActiveCustomTeamLogos(store.clubLogoOverrides);
+    }
+  }, [screen, activeCareer?.customTeamLogos, refreshTick]);
 
   const continueOptions = useMemo(() => {
     void refreshTick;

@@ -3216,7 +3216,10 @@ export interface CareerSave {
     players?: Record<string, Player | null>;
     overseas?: Record<string, OverseasPlayerRecord>;
     finances?: CareerSave['finances'];
+    teamLogos?: Partial<Record<TeamId, string | null>>;
   };
+  /** 에디터에서 사용자가 변경한 구단별 커스텀 로고 이미지 URL/Data URL */
+  customTeamLogos?: Partial<Record<TeamId, string>>;
   /** 구단별 홈 구장 리모델링 · 돔구장 신축 · 외야 담장 파크팩터 커스터마이징 상태 */
   customStadiums?: Partial<Record<TeamId, CustomStadiumState>>;
   /** 스타디움 종합 관리·관중·입장권·시설·증축·신구장 건설·구장 역사 시스템 */
@@ -3621,7 +3624,7 @@ export interface EditorChangeLogEntry {
   id: string;
   timestamp: string;
   mode: 'PREGAME' | 'INGAME';
-  targetType: 'PLAYER' | 'NEW_PLAYER' | 'OVERSEAS' | 'FINANCES';
+  targetType: 'PLAYER' | 'NEW_PLAYER' | 'OVERSEAS' | 'FINANCES' | 'TEAM_LOGO';
   targetId: string;
   targetLabel: string;
   summary: string;
@@ -3642,6 +3645,7 @@ export interface PreGameEditorStore {
   clubFacilityOverrides: Partial<Record<TeamId, Partial<ClubInvestments>>>;
   clubTicketPolicyOverrides?: Partial<Record<TeamId, TicketPricePolicy>>;
   clubKrwUnpaidOverrides?: Partial<Record<TeamId, number>>;
+  clubLogoOverrides?: Partial<Record<TeamId, string>>;
   history: EditorChangeLogEntry[];
 }
 

@@ -49,7 +49,9 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = React.memo(({
     isSilhouette ||
     (resolved.sourceType === 'licensed_real' &&
       !imgFailed &&
-      (Boolean(resolved.isTransparent) || /\.png(\?.*)?$/i.test(resolved.src)));
+      (Boolean(resolved.isTransparent) ||
+        /\.(png|webp|svg)(\?.*)?$/i.test(resolved.src) ||
+        /^data:image\/(png|webp|svg\+xml);/i.test(resolved.src)));
 
   const badgeText = imgFailed ? '기본 실루엣' : resolved.badgeLabel;
 

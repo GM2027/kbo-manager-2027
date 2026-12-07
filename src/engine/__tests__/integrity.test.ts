@@ -460,12 +460,28 @@ import {
 } from '../stadiumManagementEngine';
 import {
   applyPlayerEditToCareer,
+  applyTeamLogoEditToCareer,
   createNewPlayerInCareer,
   diffClubFinancesDraft,
   playerToEditorDraft,
+  restoreAllEditorOriginalsInCareer,
+  restoreSinglePlayerOriginalInCareer,
+  restoreSingleTeamLogoOriginalInCareer,
+  undoLastEditorChangeInCareer,
   validateNewPlayerForm,
   validatePlayerEditorDraft,
 } from '../editorEngine';
+import {
+  countPreGameEditorChanges,
+  createEmptyPreGameEditorStore,
+} from '../../storage/editorStorage';
+import {
+  formatEditorImageSummary,
+  getCustomTeamLogo,
+  isValidEditorImageUrl,
+  setActiveCustomTeamLogos,
+  subscribeCustomTeamLogos,
+} from '../../utils/customTeamLogoRegistry';
 import {
   getClubGmRecommendations,
   getRecommendedForeignCandidateId,
@@ -10754,6 +10770,7 @@ function runAllTests() {
 
   // 126. 2027 Real KBO Coaching Staffs, Zero Virtual Coaches & Ability-Descending Replacement Sort
   run2027RealCoachesAndDescendingSortTests();
+  runEditorCustomPortraitAndTeamLogoTests();
 
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
@@ -13281,6 +13298,142 @@ function run2027RealCoachesAndDescendingSortTests() {
   for (let i = 1; i < faAfterScout.length; i++) {
     assert.ok(faAfterScout[i - 1].ability >= faAfterScout[i].ability);
   }
+}
+
+/**
+ * #127: 에디터 선수 프로필 사진 및 구단 로고 이미지 변경 · 복원 · 프리게임 오버라이드 · 반응형 레지스트리 검증
+ */
+function runEditorCustomPortraitAndTeamLogoTests() {
+  const c = createNewCareer({ teamId: 'LG', seed: 2027127 });
+  const targetPlayer = Object.values(c.players).find((p) => p.teamId === 'LG' && p.rosterTier === '1군')!;
+  assert.ok(targetPlayer, 'Expected a 1군 LG player for portrait edit test');
+
+  // (a) 이미지 URL 유효성 및 Diff 요약 검증
+  assert.equal(isValidEditorImageUrl('https://example.com/p.png'), true);
+  assert.equal(isValidEditorImageUrl('/portraits/custom.png'), true);
+  assert.equal(isValidEditorImageUrl('data:image/png;base64,iVBORw0KGgo='), true);
+  assert.equal(isValidEditorImageUrl('javascript:alert(1)'), false);
+  assert.ok(formatEditorImageSummary('data:image/png;base64,iVBORw0KGgo=').startsWith('업로드 이미지'));
+
+  // (b) 기존 선수 프로필 사진 변경 -> 즉시 resolvePlayerPortraitSync 반영 -> Undo & 원본 복구
+  const samplePngDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const draft = playerToEditorDraft(targetPlayer);
+  draft.licensedPhotoUrl = samplePngDataUrl;
+  const check = validatePlayerEditorDraft(c, targetPlayer, draft);
+  assert.equal(check.valid, true, `Portrait edit draft must be valid: ${check.errors.join(', ')}`);
+  const photoDiff = check.diffs.find((d) => d.field === 'licensedPhotoUrl');
+  assert.ok(photoDiff, 'Portrait edit must produce a licensedPhotoUrl diff');
+  assert.ok(!photoDiff.after.includes('base64,'), 'Portrait diff must not dump raw base64 into UI');
+
+  const { nextCareer: withPhoto } = applyPlayerEditToCareer(c, draft, 'INGAME');
+  const editedPl = withPhoto.players[targetPlayer.id];
+  assert.equal(editedPl.licensedPhotoUrl, samplePngDataUrl);
+  const resolved = resolvePlayerPortraitSync(editedPl);
+  assert.equal(resolved.src, samplePngDataUrl);
+  assert.equal(resolved.badgeLabel, '사용자 프로필');
+
+  const restoredPlayerCareer = restoreSinglePlayerOriginalInCareer(withPhoto, targetPlayer.id);
+  assert.equal(restoredPlayerCareer.players[targetPlayer.id].licensedPhotoUrl, targetPlayer.licensedPhotoUrl);
+
+  // (c) 신규 선수 생성 시 프로필 사진 포함 등록 검증
+  const newForm = {
+    name: '커스텀에이스',
+    teamId: 'LG' as const,
+    role: '투수' as const,
+    position: 'SP' as const,
+    secondaryPositions: [],
+    pitchRole: '선발' as const,
+    birthDate: '2003-04-12',
+    nationality: '한국',
+    category: '국내' as const,
+    heightCm: 187,
+    weightKg: 88,
+    throws: 'R' as const,
+    bats: 'R' as const,
+    uniformNumber: 98,
+    ability: 78,
+    potential: 86,
+    contactProxy: 50,
+    powerProxy: 50,
+    eyeProxy: 50,
+    speedProxy: 50,
+    defenseProxy: 50,
+    stuffProxy: 80,
+    controlProxy: 77,
+    movementProxy: 78,
+    staminaProxy: 75,
+    rosterTier: '1군' as const,
+    militaryStatus: '군필' as const,
+    annualSalary: 1.0,
+    years: 2,
+    hiddenTrait: '' as const,
+    school: '서울고',
+    licensedPhotoUrl: 'https://example.com/custom-ace.png',
+  };
+  const newCheck = validateNewPlayerForm(c, newForm);
+  assert.equal(newCheck.valid, true, `New player with portrait must be valid: ${newCheck.errors.join(', ')}`);
+  assert.ok(newCheck.diffs.some((d) => d.field === 'licensedPhotoUrl'));
+  const { createdPlayer } = createNewPlayerInCareer(c, newForm, 'INGAME');
+  assert.equal(createdPlayer.licensedPhotoUrl, 'https://example.com/custom-ace.png');
+
+  // (d) 구단 로고 이미지 변경 -> Undo -> 단일 복원 -> 전체 원본 복구
+  const { nextCareer: withLgLogo, logEntry: logoLog } = applyTeamLogoEditToCareer(
+    c,
+    'LG',
+    samplePngDataUrl,
+    'INGAME'
+  );
+  assert.equal(withLgLogo.customTeamLogos?.['LG'], samplePngDataUrl);
+  assert.equal(logoLog.targetType, 'TEAM_LOGO');
+
+  const { nextCareer: afterUndoLogo } = undoLastEditorChangeInCareer(withLgLogo);
+  assert.equal(afterUndoLogo.customTeamLogos?.['LG'], undefined);
+
+  const { nextCareer: withTwoLogos } = applyTeamLogoEditToCareer(
+    withLgLogo,
+    '한화',
+    'https://example.com/hanwha-logo.png',
+    'INGAME'
+  );
+  const afterSingleRestore = restoreSingleTeamLogoOriginalInCareer(withTwoLogos, 'LG');
+  assert.equal(afterSingleRestore.customTeamLogos?.['LG'], undefined);
+  assert.equal(afterSingleRestore.customTeamLogos?.['한화'], 'https://example.com/hanwha-logo.png');
+
+  const afterAllRestore = restoreAllEditorOriginalsInCareer(withTwoLogos);
+  assert.equal(afterAllRestore.customTeamLogos?.['LG'], undefined);
+  assert.equal(afterAllRestore.customTeamLogos?.['한화'], undefined);
+
+  // (e) 프리게임 에디터 구단 로고 & 선수 사진 오버라이드가 새 게임에 정상 적용
+  const preStore = createEmptyPreGameEditorStore();
+  preStore.clubLogoOverrides = { SSG: 'https://example.com/ssg-custom.png' };
+  preStore.playerPatches[targetPlayer.id] = {
+    ...targetPlayer,
+    licensedPhotoUrl: 'https://example.com/pregame-player.png',
+  };
+  assert.equal(countPreGameEditorChanges(preStore), 2);
+  const fromPreGame = createNewCareer({
+    teamId: 'SSG',
+    seed: 2027128,
+    skipPreGameEditor: false,
+    preGameEditorStoreOverride: preStore,
+  });
+  assert.equal(fromPreGame.customTeamLogos?.['SSG'], 'https://example.com/ssg-custom.png');
+  assert.equal(
+    fromPreGame.players[targetPlayer.id].licensedPhotoUrl,
+    'https://example.com/pregame-player.png'
+  );
+
+  // (f) 전역 반응형 구단 로고 레지스트리 구독·동기화 검증
+  let notifyCount = 0;
+  const unsub = subscribeCustomTeamLogos(() => {
+    notifyCount += 1;
+  });
+  setActiveCustomTeamLogos({ KIA: 'https://example.com/kia-custom.png' });
+  assert.equal(getCustomTeamLogo('KIA'), 'https://example.com/kia-custom.png');
+  assert.equal(notifyCount, 1);
+  setActiveCustomTeamLogos({});
+  assert.equal(getCustomTeamLogo('KIA'), undefined);
+  unsub();
 }
 
 runAllTests();

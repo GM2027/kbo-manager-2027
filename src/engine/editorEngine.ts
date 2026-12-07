@@ -55,6 +55,10 @@ import {
 } from './overseasProgressionEngine';
 import { getCurrentCareerDate } from './salaryCapEngine';
 import { emptyBatterStats, emptyPitcherStats } from './stats';
+import {
+  formatEditorImageSummary,
+  isValidEditorImageUrl,
+} from '../utils/customTeamLogoRegistry';
 
 export const PITCHER_EDITOR_HIDDEN_TRAITS: HiddenTrait[] = [
   '큰경기강세',
@@ -186,6 +190,8 @@ export interface PlayerEditorDraft {
   morale: MoraleState;
   dissatisfaction: number;
   hiddenTrait: HiddenTrait | '';
+  /** 사용자 지정 프로필 사진 URL / Data URL (빈 문자열이면 기본 사진 또는 실루엣) */
+  licensedPhotoUrl: string;
 }
 
 export interface NewPlayerEditorForm {
@@ -220,6 +226,8 @@ export interface NewPlayerEditorForm {
   years: number;
   hiddenTrait: HiddenTrait | '';
   school: string;
+  /** 사용자 지정 프로필 사진 URL / Data URL (선택) */
+  licensedPhotoUrl?: string;
 }
 
 export interface ClubFinancesEditorDraft {
@@ -312,6 +320,7 @@ export function playerToEditorDraft(p: Player): PlayerEditorDraft {
     morale: p.morale ?? '보통',
     dissatisfaction: Math.round(p.dissatisfaction ?? 0),
     hiddenTrait: p.hiddenTrait ?? '',
+    licensedPhotoUrl: p.licensedPhotoUrl ?? '',
   };
 }
 
@@ -383,6 +392,9 @@ export function validatePlayerEditorDraft(
   }
   if (!Number.isFinite(draft.fatigue) || draft.fatigue < 0 || draft.fatigue > 100) errors.push('피로도는 0~100 범위여야 합니다.');
   if (!Number.isFinite(draft.dissatisfaction) || draft.dissatisfaction < 0 || draft.dissatisfaction > 100) errors.push('불만도는 0~100 범위여야 합니다.');
+  if (draft.licensedPhotoUrl && !isValidEditorImageUrl(draft.licensedPhotoUrl)) {
+    errors.push('프로필 사진 URL 형식이 올바르지 않습니다 (이미지 업로드 또는 http(s)://, /경로 입력).');
+  }
   if (!Number.isFinite(draft.form) || draft.form < -5 || draft.form > 5) errors.push('컨디션(폼)은 -5~+5 범위여야 합니다.');
   if (draft.hasInjury && (!Number.isFinite(draft.injuryDaysRemaining) || draft.injuryDaysRemaining < 1 || draft.injuryDaysRemaining > 365)) {
     errors.push('부상 잔여 일수는 1~365일 범위여야 합니다.');
@@ -535,6 +547,14 @@ export function validatePlayerEditorDraft(
   pushDiff('morale', '사기', origDraft.morale, draft.morale);
   pushDiff('dissatisfaction', '불만도', origDraft.dissatisfaction, draft.dissatisfaction);
   pushDiff('hiddenTrait', '선수 특성', origDraft.hiddenTrait || '없음', draft.hiddenTrait || '없음');
+  if ((origDraft.licensedPhotoUrl ?? '').trim() !== (draft.licensedPhotoUrl ?? '').trim()) {
+    diffs.push({
+      field: 'licensedPhotoUrl',
+      label: '프로필 사진',
+      before: formatEditorImageSummary(origDraft.licensedPhotoUrl, '기본 프로필'),
+      after: formatEditorImageSummary(draft.licensedPhotoUrl, '기본 프로필'),
+    });
+  }
 
   // OOTP 세부 능력치 변경 비교
   const oB = origDraft.ootpRatings;
@@ -766,6 +786,8 @@ export function applyPlayerEditToCareer(
     }
   }
   p.uniformNumber = draft.uniformNumber === '' ? undefined : Math.round(Number(draft.uniformNumber));
+  const trimmedPhotoUrl = (draft.licensedPhotoUrl ?? '').trim();
+  p.licensedPhotoUrl = trimmedPhotoUrl.length > 0 ? trimmedPhotoUrl : undefined;
 
   const manualOvrPotChanged =
     Math.round(draft.ability) !== original.ability ||
@@ -1111,6 +1133,9 @@ export function validateNewPlayerForm(
     errors.push(`${career.season}시즌 최저 연봉(${minSal}억 원) 이상으로 입력해 주세요.`);
   }
   if (!Number.isFinite(form.years) || form.years < 1 || form.years > 12) errors.push('계약 기간은 1~12년 범위여야 합니다.');
+  if (form.licensedPhotoUrl && !isValidEditorImageUrl(form.licensedPhotoUrl)) {
+    errors.push('프로필 사진 URL 형식이 올바르지 않습니다 (이미지 업로드 또는 http(s)://, /경로 입력).');
+  }
 
   const normName = trimmedName.replace(/\s+/g, '');
   const dup = Object.values(career.players).find(
@@ -1136,6 +1161,16 @@ export function validateNewPlayerForm(
     { field: 'ratings', label: '능력치 (OVR/POT)', before: '-', after: `${form.ability} / ${form.potential}` },
     { field: 'military', label: '병역 상태', before: '-', after: form.category !== '국내' ? '해당 없음' : form.militaryStatus },
     { field: 'contract', label: '계약 조건', before: '-', after: `${form.years}년 연봉 ${form.annualSalary.toFixed(2)}억` },
+    ...((form.licensedPhotoUrl ?? '').trim()
+      ? [
+          {
+            field: 'licensedPhotoUrl',
+            label: '프로필 사진',
+            before: '기본 실루엣',
+            after: formatEditorImageSummary(form.licensedPhotoUrl, '기본 실루엣'),
+          },
+        ]
+      : []),
   ];
 
   return { valid: errors.length === 0, errors, diffs };
@@ -1230,6 +1265,7 @@ export function createNewPlayerInCareer(
     seasonRatingDelta: 0,
     lastEvaluatedAtTeamGames: next.gamesPlayed,
     hiddenTrait: form.hiddenTrait === '' ? undefined : form.hiddenTrait,
+    licensedPhotoUrl: (form.licensedPhotoUrl ?? '').trim() || undefined,
     stats: form.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false),
     postseasonStats: form.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false),
     careerTeamHistory: [
@@ -1525,6 +1561,89 @@ export function applyClubFinancesEditToCareer(
   return { nextCareer: next, logEntry };
 }
 
+/** 구단 로고 이미지 변경 또는 기본 로고 복원 (빈 문자열 전달 시 기본 로고로 복원) */
+export function applyTeamLogoEditToCareer(
+  career: CareerSave,
+  teamId: TeamId,
+  logoUrl: string,
+  mode: 'PREGAME' | 'INGAME'
+): { nextCareer: CareerSave; logEntry: EditorChangeLogEntry } {
+  const trimmed = logoUrl.trim();
+  if (trimmed && !isValidEditorImageUrl(trimmed)) {
+    throw new Error('구단 로고 이미지 URL 형식이 올바르지 않습니다 (이미지 업로드 또는 http(s)://, /경로 입력).');
+  }
+
+  const prevLogo = career.customTeamLogos?.[teamId] ?? null;
+  const nextLogo = trimmed.length > 0 ? trimmed : null;
+  if (prevLogo === nextLogo) {
+    throw new Error('변경된 구단 로고 이미지가 없습니다.');
+  }
+
+  const next = cloneObj(career);
+  if (!next.editorOriginals) next.editorOriginals = {};
+  if (!next.editorOriginals.teamLogos) next.editorOriginals.teamLogos = {};
+  if (next.editorOriginals.teamLogos[teamId] === undefined) {
+    next.editorOriginals.teamLogos[teamId] = prevLogo;
+  }
+
+  if (!next.customTeamLogos) next.customTeamLogos = {};
+  if (nextLogo) {
+    next.customTeamLogos[teamId] = nextLogo;
+  } else {
+    delete next.customTeamLogos[teamId];
+  }
+
+  const diffs: EditorFieldDiff[] = [
+    {
+      field: 'teamLogo',
+      label: `${KBO_TEAMS[teamId].shortName} 구단 로고`,
+      before: formatEditorImageSummary(prevLogo, '기본 구단 로고'),
+      after: formatEditorImageSummary(nextLogo, '기본 구단 로고'),
+    },
+  ];
+
+  const logEntry: EditorChangeLogEntry = {
+    id: `ed-logo-${teamId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: new Date().toISOString(),
+    mode,
+    targetType: 'TEAM_LOGO',
+    targetId: teamId,
+    targetLabel: `${KBO_TEAMS[teamId].name} 로고`,
+    summary: nextLogo
+      ? `${KBO_TEAMS[teamId].shortName} 구단 로고 변경 (${formatEditorImageSummary(nextLogo)})`
+      : `${KBO_TEAMS[teamId].shortName} 구단 로고 기본 복원`,
+    diffs,
+    prevSnapshot: prevLogo,
+  };
+  next.editorHistory = [logEntry, ...(next.editorHistory ?? [])].slice(0, 120);
+  next.updatedAt = new Date().toISOString();
+
+  return { nextCareer: next, logEntry };
+}
+
+/** 특정 구단 1개의 로고를 에디터 수정 전 원본(기본 로고)으로 복구 */
+export function restoreSingleTeamLogoOriginalInCareer(
+  career: CareerSave,
+  teamId: TeamId
+): CareerSave {
+  const next = cloneObj(career);
+  const orig = next.editorOriginals?.teamLogos?.[teamId];
+  if (!next.customTeamLogos) next.customTeamLogos = {};
+  if (orig) {
+    next.customTeamLogos[teamId] = orig;
+  } else {
+    delete next.customTeamLogos[teamId];
+  }
+  if (next.editorOriginals?.teamLogos) {
+    delete next.editorOriginals.teamLogos[teamId];
+  }
+  next.editorHistory = (next.editorHistory ?? []).filter(
+    (e) => !(e.targetType === 'TEAM_LOGO' && e.targetId === teamId)
+  );
+  next.updatedAt = new Date().toISOString();
+  return next;
+}
+
 /** 직전 에디터 변경 1건 취소 (Undo) */
 export function undoLastEditorChangeInCareer(career: CareerSave): {
   nextCareer: CareerSave;
@@ -1598,6 +1717,21 @@ export function undoLastEditorChangeInCareer(career: CareerSave): {
     const stillTouched = next.editorHistory.some((h) => h.targetType === 'FINANCES');
     if (!stillTouched && next.editorOriginals) {
       delete next.editorOriginals.finances;
+    }
+  } else if (latest.targetType === 'TEAM_LOGO') {
+    const tid = latest.targetId as TeamId;
+    const prevLogo = (latest.prevSnapshot as string | null | undefined) ?? null;
+    if (!next.customTeamLogos) next.customTeamLogos = {};
+    if (prevLogo) {
+      next.customTeamLogos[tid] = prevLogo;
+    } else {
+      delete next.customTeamLogos[tid];
+    }
+    const stillTouched = next.editorHistory.some(
+      (h) => h.targetType === 'TEAM_LOGO' && h.targetId === latest.targetId
+    );
+    if (!stillTouched && next.editorOriginals?.teamLogos) {
+      delete next.editorOriginals.teamLogos[tid];
     }
   }
 
@@ -1694,6 +1828,17 @@ export function restoreAllEditorOriginalsInCareer(career: CareerSave): CareerSav
       next.clubFinances[next.playerTeamId]!.cashBalanceBillion = next.finances.cashBalanceBillion;
     }
   }
+  if (origs.teamLogos) {
+    if (!next.customTeamLogos) next.customTeamLogos = {};
+    for (const [tidKey, origLogo] of Object.entries(origs.teamLogos)) {
+      const tid = tidKey as TeamId;
+      if (origLogo) {
+        next.customTeamLogos[tid] = origLogo;
+      } else {
+        delete next.customTeamLogos[tid];
+      }
+    }
+  }
 
   next.editorOriginals = {};
   next.editorHistory = [];
@@ -1787,6 +1932,16 @@ export function applyPreGameEditorStoreToNewCareerInPlace(
   if (typeof store.clubKrwUnpaidOverrides?.[tid] === 'number') {
     career.finances.krwUnpaidBillion = Number(Math.max(0, store.clubKrwUnpaidOverrides[tid]!).toFixed(2));
     appliedCount += 1;
+  }
+  // 5) 프리게임 구단 커스텀 로고 오버라이드 적용 (10개 구단 전체)
+  if (store.clubLogoOverrides) {
+    for (const [logoTid, logoUrl] of Object.entries(store.clubLogoOverrides)) {
+      if (typeof logoUrl === 'string' && logoUrl.trim().length > 0) {
+        if (!career.customTeamLogos) career.customTeamLogos = {};
+        career.customTeamLogos[logoTid as TeamId] = logoUrl.trim();
+        appliedCount += 1;
+      }
+    }
   }
   const budgetOverridden = typeof store.clubBudgetCapOverrides?.[tid] === 'number';
   if (cashOverridden || budgetOverridden) {

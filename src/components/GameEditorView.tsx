@@ -1,17 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   Coins,
   Globe2,
   History,
+  Image as ImageIcon,
+  Link2,
   Plus,
   RotateCcw,
   Save,
   Search,
   Shield,
   Sliders,
+  Trash2,
   Undo2,
+  Upload,
   UserPlus,
   Users,
   X,
@@ -30,6 +35,7 @@ import {
   applyClubFinancesEditToCareer,
   applyOverseasEditToCareer,
   applyPlayerEditToCareer,
+  applyTeamLogoEditToCareer,
   ClubFinancesEditorDraft,
   createNewPlayerInCareer,
   diffClubFinancesDraft,
@@ -74,7 +80,14 @@ import {
   TeamId,
   TicketPricePolicy,
 } from '../types/kbo';
+import { PlayerPortrait } from './PlayerPortrait';
 import { TeamLogo } from './TeamLogo';
+import {
+  formatEditorImageSummary,
+  isValidEditorImageUrl,
+  processUploadedImageFile,
+  setActiveCustomTeamLogos,
+} from '../utils/customTeamLogoRegistry';
 
 interface GameEditorViewProps {
   mode: 'PREGAME' | 'INGAME';
@@ -85,7 +98,7 @@ interface GameEditorViewProps {
   onPreGameStoreChanged?: (store: PreGameEditorStore) => void;
 }
 
-type EditorSubTab = 'players' | 'create' | 'finances' | 'history';
+type EditorSubTab = 'players' | 'create' | 'logos' | 'finances' | 'history';
 type ScopeFilter = 'ALL' | '1군' | '2군' | '육성' | '상무' | 'FA' | '해외';
 
 interface PendingConfirmState {
@@ -128,6 +141,7 @@ const DEFAULT_NEW_PLAYER_FORM: NewPlayerEditorForm = {
   years: 1,
   hiddenTrait: '',
   school: '',
+  licensedPhotoUrl: '',
 };
 
 const PITCHER_POSITIONS: Position[] = ['SP', 'RP', 'CL'];
@@ -194,6 +208,10 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
 
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmState | null>(null);
   const [localNotice, setLocalNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [playerPhotoUrlInput, setPlayerPhotoUrlInput] = useState('');
+  const [newPlayerPhotoUrlInput, setNewPlayerPhotoUrlInput] = useState('');
+  const [logoUrlInputs, setLogoUrlInputs] = useState<Partial<Record<TeamId, string>>>({});
+  const [uploadingMediaKey, setUploadingMediaKey] = useState<string | null>(null);
 
   const notify = (text: string, tone: 'info' | 'success' | 'error' = 'info') => {
     setLocalNotice({ type: tone === 'error' ? 'err' : 'ok', text });
@@ -319,6 +337,9 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
     setOverseasDraft(null);
     setSelectedPlayerId(p.id);
     setPlayerDraft(playerToEditorDraft(p));
+    setPlayerPhotoUrlInput(
+      p.licensedPhotoUrl && !/^data:image\//i.test(p.licensedPhotoUrl) ? p.licensedPhotoUrl : ''
+    );
     setLocalNotice(null);
   };
 
@@ -350,7 +371,103 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
     savePreGameEditorStore(nextStore);
     setPreGameStore(nextStore);
     setPreGameWorkspace(nextWorkspace);
+    setActiveCustomTeamLogos(nextStore.clubLogoOverrides);
     onPreGameStoreChanged?.(nextStore);
+  };
+
+  // 선수 프로필 이미지 파일 업로드 (투명 PNG/WebP 지원 · 자동 리사이즈)
+  const handlePlayerPhotoFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'edit' | 'create'
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const key = target === 'edit' ? 'player-edit' : 'player-create';
+    setUploadingMediaKey(key);
+    try {
+      const dataUrl = await processUploadedImageFile(file, {
+        maxWidth: 320,
+        maxHeight: 400,
+      });
+      if (target === 'edit') {
+        setPlayerDraft((prev) => (prev ? { ...prev, licensedPhotoUrl: dataUrl } : prev));
+        setPlayerPhotoUrlInput('');
+        notify('프로필 사진이 미리보기에 반영되었습니다. 상단 "변경 전후 비교 · 저장" 버튼을 눌러 확정하세요.', 'success');
+      } else {
+        setNewPlayerForm((prev) => ({ ...prev, licensedPhotoUrl: dataUrl }));
+        setNewPlayerPhotoUrlInput('');
+        notify('신규 선수 프로필 사진이 첨부되었습니다.', 'success');
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '이미지 업로드 오류', 'error');
+    } finally {
+      setUploadingMediaKey(null);
+    }
+  };
+
+  // 구단 로고 저장 (INGAME: 현재 세이브 즉시 반영 / PREGAME: 프리게임 오버라이드 저장)
+  const handleApplyTeamLogo = (teamId: TeamId, nextLogoUrl: string) => {
+    const trimmed = nextLogoUrl.trim();
+    if (trimmed && !isValidEditorImageUrl(trimmed)) {
+      notify('올바른 이미지 URL(https://, /경로) 또는 업로드 이미지를 입력해 주세요.', 'error');
+      return;
+    }
+    try {
+      const { nextCareer, logEntry } = applyTeamLogoEditToCareer(
+        activeCareer,
+        teamId,
+        trimmed,
+        mode
+      );
+      if (mode === 'INGAME') {
+        setActiveCustomTeamLogos(nextCareer.customTeamLogos);
+        onUpdateCareer?.(nextCareer, activeCareer);
+      } else {
+        const nextLogos = { ...(preGameStore.clubLogoOverrides ?? {}) };
+        if (trimmed) nextLogos[teamId] = trimmed;
+        else delete nextLogos[teamId];
+        const nextStore: PreGameEditorStore = {
+          ...preGameStore,
+          updatedAt: new Date().toISOString(),
+          clubLogoOverrides: nextLogos,
+          history: [logEntry, ...preGameStore.history].slice(0, 120),
+        };
+        persistPreGameUpdate(nextCareer, nextStore);
+      }
+      setLogoUrlInputs((prev) => ({ ...prev, [teamId]: '' }));
+      notify(
+        trimmed
+          ? `${KBO_TEAMS[teamId].name} 구단 로고가 변경되었습니다.`
+          : `${KBO_TEAMS[teamId].name} 구단 로고가 기본 로고로 복원되었습니다.`,
+        'success'
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '구단 로고 변경 오류', 'error');
+    }
+  };
+
+  // 구단 로고 파일 업로드
+  const handleTeamLogoFileChange = async (
+    teamId: TeamId,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingMediaKey(`logo-${teamId}`);
+    try {
+      const dataUrl = await processUploadedImageFile(file, {
+        maxWidth: 256,
+        maxHeight: 256,
+        preferPng: true,
+      });
+      handleApplyTeamLogo(teamId, dataUrl);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '로고 이미지 업로드 오류', 'error');
+    } finally {
+      setUploadingMediaKey(null);
+    }
   };
 
   // Validate & open before/after confirm modal for KBO Player edit
@@ -481,6 +598,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
             birthDate: defaultNewBirthDate,
             teamId: newPlayerForm.teamId,
           });
+          setNewPlayerPhotoUrlInput('');
           setSubTab('players');
           handleSelectKboPlayer(createdPlayer);
           notify(`신규 선수 ${createdPlayer.name}(${KBO_TEAMS[createdPlayer.teamId].shortName})이(가) 생성되었습니다.`, 'success');
@@ -606,6 +724,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
           clubFacilityOverrides: { ...preGameStore.clubFacilityOverrides },
           clubTicketPolicyOverrides: { ...(preGameStore.clubTicketPolicyOverrides ?? {}) },
           clubKrwUnpaidOverrides: { ...(preGameStore.clubKrwUnpaidOverrides ?? {}) },
+          clubLogoOverrides: { ...(preGameStore.clubLogoOverrides ?? {}) },
         };
         if (latest.targetType === 'NEW_PLAYER') {
           nextStore.createdPlayers = nextStore.createdPlayers.filter((p) => p.id !== latest.targetId);
@@ -669,6 +788,14 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
             delete nextStore.clubFacilityOverrides[tid];
             delete nextStore.clubTicketPolicyOverrides![tid];
             delete nextStore.clubKrwUnpaidOverrides![tid];
+          }
+        } else if (latest.targetType === 'TEAM_LOGO') {
+          const tid = latest.targetId as TeamId;
+          const prevLogo = (latest.prevSnapshot as string | null | undefined) ?? null;
+          if (prevLogo) {
+            nextStore.clubLogoOverrides![tid] = prevLogo;
+          } else {
+            delete nextStore.clubLogoOverrides![tid];
           }
         }
         const rebuilt = createNewCareer({
@@ -760,7 +887,16 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
       ? countPreGameEditorChanges(preGameStore)
       : Object.keys(activeCareer.editorOriginals?.players ?? {}).length +
         Object.keys(activeCareer.editorOriginals?.overseas ?? {}).length +
+        Object.keys(activeCareer.editorOriginals?.teamLogos ?? {}).length +
         (activeCareer.editorOriginals?.finances ? 1 : 0);
+
+  const activeCustomTeamLogosMap =
+    mode === 'PREGAME'
+      ? preGameStore.clubLogoOverrides ?? {}
+      : activeCareer.customTeamLogos ?? {};
+  const customizedLogoCount = Object.values(activeCustomTeamLogosMap).filter(
+    (v) => typeof v === 'string' && v.trim().length > 0
+  ).length;
 
   const isPlayerEdited = (pid: string) =>
     mode === 'PREGAME'
@@ -806,8 +942,8 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {mode === 'PREGAME'
-                ? '10개 구단·1/2군·상무·FA·해외파·신규 선수·구단 초기 재정을 수정하며, 기존 세이브는 건드리지 않고 새 게임에만 적용됩니다.'
-                : '현재 세이브의 선수 능력치·포지션·보직·병역·계약·재정을 실시간 수정하고 경기·로스터·FA 보상 시스템에 즉시 반영합니다.'}
+                ? '10개 구단·선수 프로필 사진·구단 로고·1/2군·상무·FA·해외파·신규 선수·초기 재정을 수정하며, 기존 세이브는 건드리지 않고 새 게임에만 적용됩니다.'
+                : '현재 세이브의 선수 프로필 사진·구단 로고·능력치·포지션·보직·병역·계약·재정을 실시간 수정하고 모든 화면에 즉시 반영합니다.'}
             </p>
           </div>
         </div>
@@ -849,6 +985,11 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
         {[
           { id: 'players' as const, label: '선수 검색 · 수정', icon: Users },
           { id: 'create' as const, label: '신규 선수 생성', icon: UserPlus },
+          {
+            id: 'logos' as const,
+            label: customizedLogoCount > 0 ? `구단 로고 · 이미지 (${customizedLogoCount})` : '구단 로고 · 이미지',
+            icon: ImageIcon,
+          },
           { id: 'finances' as const, label: '구단 재정 · 예산', icon: Coins },
           { id: 'history' as const, label: `수정 내역 · 복구 (${historyList.length})`, icon: History },
         ].map((t) => {
@@ -996,6 +1137,14 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                                 수정됨
                               </span>
                             )}
+                            {p.licensedPhotoUrl && (
+                              <span
+                                title="사용자 등록 프로필 사진"
+                                className="px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold"
+                              >
+                                사진
+                              </span>
+                            )}
                           </div>
                           <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                             {KBO_TEAMS[p.teamId].shortName} · {formatCompactPlayerPosition(p, 1)}
@@ -1061,9 +1210,33 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
                   <div className="flex items-center gap-3">
-                    <TeamLogo teamId={playerDraft.teamId} size="md" />
+                    {(() => {
+                      const origPl = activeCareer.players[playerDraft.id];
+                      const previewPl: Player = origPl
+                        ? {
+                            ...origPl,
+                            name: playerDraft.name || origPl.name,
+                            teamId: playerDraft.teamId,
+                            rosterTier: playerDraft.rosterTier,
+                            militaryStatus: playerDraft.militaryStatus,
+                            uniformNumber:
+                              playerDraft.uniformNumber === '' ? undefined : Number(playerDraft.uniformNumber),
+                            licensedPhotoUrl: playerDraft.licensedPhotoUrl.trim() || undefined,
+                          }
+                        : activeCareer.players[Object.keys(activeCareer.players)[0]];
+                      return (
+                        <PlayerPortrait
+                          player={previewPl}
+                          season={activeCareer.season}
+                          size="sm"
+                          showTeamBadge={true}
+                          showSourceTag={false}
+                        />
+                      );
+                    })()}
                     <div>
                       <div className="flex items-center gap-2">
+                        <TeamLogo teamId={playerDraft.teamId} size="xs" />
                         <span className="text-base font-black">{playerDraft.name || '(이름 미입력)'}</span>
                         <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono-stats text-xs font-bold">
                           {playerDraft.position}
@@ -1127,9 +1300,122 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                   ))}
                 </div>
 
-                {/* Section 1: Bio & Physical */}
+                {/* Section 1: Bio & Physical + Profile Photo */}
                 {playerEditSection === 'bio' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
+                  <div className="space-y-4">
+                    {/* 선수 프로필 사진 변경 패널 */}
+                    {(() => {
+                      const origPl = activeCareer.players[playerDraft.id];
+                      const previewPl: Player = origPl
+                        ? {
+                            ...origPl,
+                            name: playerDraft.name || origPl.name,
+                            teamId: playerDraft.teamId,
+                            rosterTier: playerDraft.rosterTier,
+                            militaryStatus: playerDraft.militaryStatus,
+                            uniformNumber:
+                              playerDraft.uniformNumber === '' ? undefined : Number(playerDraft.uniformNumber),
+                            licensedPhotoUrl: playerDraft.licensedPhotoUrl.trim() || undefined,
+                          }
+                        : activeCareer.players[Object.keys(activeCareer.players)[0]];
+                      const hasCustomPhoto = playerDraft.licensedPhotoUrl.trim().length > 0;
+                      const isDataUrl = /^data:image\//i.test(playerDraft.licensedPhotoUrl.trim());
+                      return (
+                        <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-col sm:flex-row items-start sm:items-center gap-4 text-xs">
+                          <PlayerPortrait
+                            player={previewPl}
+                            season={activeCareer.season}
+                            size="lg"
+                            showTeamBadge={true}
+                            showSourceTag={true}
+                          />
+                          <div className="flex-1 min-w-0 space-y-2.5 w-full">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <div className="font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                                  <Camera className="w-3.5 h-3.5 team-accent-text" />
+                                  <span>선수 프로필 사진 변경</span>
+                                  {hasCustomPhoto && (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                                      {formatEditorImageSummary(playerDraft.licensedPhotoUrl)}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                  PNG(투명 배경 권장)·JPG·WebP 파일을 업로드하거나 이미지 URL을 입력한 뒤 상단 저장을 누르면 선수단·카드·상세 화면에 즉시 반영됩니다.
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label className="px-3 py-1.5 rounded-lg team-accent-btn font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                                <Upload className="w-3.5 h-3.5" />
+                                <span>
+                                  {uploadingMediaKey === 'player-edit'
+                                    ? '이미지 처리 중...'
+                                    : '이미지 파일 업로드'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                                  disabled={uploadingMediaKey === 'player-edit'}
+                                  onChange={(e) => void handlePlayerPhotoFileChange(e, 'edit')}
+                                  className="hidden"
+                                />
+                              </label>
+                              {hasCustomPhoto && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPlayerDraft({ ...playerDraft, licensedPhotoUrl: '' });
+                                    setPlayerPhotoUrlInput('');
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center gap-1 hover:bg-rose-500/20"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>기본 사진으로 복원</span>
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <div className="relative flex-1 min-w-0">
+                                <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                <input
+                                  type="text"
+                                  value={playerPhotoUrlInput}
+                                  onChange={(e) => setPlayerPhotoUrlInput(e.target.value)}
+                                  placeholder={
+                                    isDataUrl
+                                      ? '업로드된 이미지 적용 중 (URL로 덮어쓰려면 https://... 입력)'
+                                      : '또는 이미지 URL 입력 (예: https://... 또는 /portraits/...)'
+                                  }
+                                  className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px]"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!playerPhotoUrlInput.trim()}
+                                onClick={() => {
+                                  const nextUrl = playerPhotoUrlInput.trim();
+                                  if (!isValidEditorImageUrl(nextUrl)) {
+                                    notify('올바른 이미지 URL(https:// 또는 /경로)을 입력해 주세요.', 'error');
+                                    return;
+                                  }
+                                  setPlayerDraft({ ...playerDraft, licensedPhotoUrl: nextUrl });
+                                  notify('URL 프로필 사진이 미리보기에 반영되었습니다. 상단 저장을 눌러 확정하세요.', 'success');
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 font-bold shrink-0 text-[11px]"
+                              >
+                                URL 적용
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
                     <label className="space-y-1">
                       <span className="font-bold text-slate-600 dark:text-slate-300">선수 이름</span>
                       <input
@@ -1267,6 +1553,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                         <option value="S">양타 (S)</option>
                       </select>
                     </label>
+                    </div>
                   </div>
                 )}
 
@@ -2659,6 +2946,110 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
             </button>
           </div>
 
+          {/* 신규 선수 프로필 사진 (선택) */}
+          {(() => {
+            const samplePl = Object.values(activeCareer.players)[0];
+            const previewNewPl: Player = {
+              ...samplePl,
+              id: 'preview-new-player',
+              permanentId: undefined,
+              kboOfficialId: undefined,
+              v18SourceId: undefined,
+              originType: 'virtual',
+              name: newPlayerForm.name.trim() || '신규 선수',
+              teamId: newPlayerForm.teamId,
+              rosterTier: newPlayerForm.rosterTier,
+              militaryStatus: newPlayerForm.militaryStatus,
+              uniformNumber:
+                newPlayerForm.uniformNumber === '' ? undefined : Number(newPlayerForm.uniformNumber),
+              licensedPhotoUrl: (newPlayerForm.licensedPhotoUrl ?? '').trim() || undefined,
+            };
+            const hasNewPhoto = Boolean((newPlayerForm.licensedPhotoUrl ?? '').trim());
+            const isNewDataUrl = /^data:image\//i.test((newPlayerForm.licensedPhotoUrl ?? '').trim());
+            return (
+              <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-col sm:flex-row items-start sm:items-center gap-3.5">
+                <PlayerPortrait
+                  player={previewNewPl}
+                  season={activeCareer.season}
+                  size="md"
+                  showTeamBadge={true}
+                  showSourceTag={true}
+                />
+                <div className="flex-1 min-w-0 space-y-2 w-full">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-black text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5">
+                      <Camera className="w-3.5 h-3.5 team-accent-text" />
+                      <span>신규 선수 프로필 사진 (선택)</span>
+                    </span>
+                    {hasNewPhoto && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                        {formatEditorImageSummary(newPlayerForm.licensedPhotoUrl)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingMediaKey === 'player-create'
+                          ? '처리 중...'
+                          : '프로필 이미지 업로드'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                        disabled={uploadingMediaKey === 'player-create'}
+                        onChange={(e) => void handlePlayerPhotoFileChange(e, 'create')}
+                        className="hidden"
+                      />
+                    </label>
+                    {hasNewPhoto && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewPlayerForm({ ...newPlayerForm, licensedPhotoUrl: '' });
+                          setNewPlayerPhotoUrlInput('');
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>사진 제거</span>
+                      </button>
+                    )}
+                    <div className="flex items-center gap-1.5 flex-1 min-w-[220px]">
+                      <input
+                        type="text"
+                        value={newPlayerPhotoUrlInput}
+                        onChange={(e) => setNewPlayerPhotoUrlInput(e.target.value)}
+                        placeholder={
+                          isNewDataUrl
+                            ? '업로드된 이미지 적용 중'
+                            : '이미지 URL 입력 (https://...)'
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px]"
+                      />
+                      <button
+                        type="button"
+                        disabled={!newPlayerPhotoUrlInput.trim()}
+                        onClick={() => {
+                          const u = newPlayerPhotoUrlInput.trim();
+                          if (!isValidEditorImageUrl(u)) {
+                            notify('올바른 이미지 URL(https:// 또는 /경로)을 입력해 주세요.', 'error');
+                            return;
+                          }
+                          setNewPlayerForm({ ...newPlayerForm, licensedPhotoUrl: u });
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold text-[11px] shrink-0 disabled:opacity-40"
+                      >
+                        적용
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <label className="space-y-1">
               <span className="font-bold">선수 이름 *</span>
@@ -2880,6 +3271,179 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
             </label>
+          </div>
+        </div>
+      )}
+
+      {/* ================= TAB 2.5: 구단 로고 · 이미지 ================= */}
+      {subTab === 'logos' && (
+        <div className="gm-card p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <h3 className="text-sm font-black flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 team-accent-text" />
+                <span>KBO 10개 구단 로고 이미지 커스터마이징</span>
+                {customizedLogoCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                    사용자 로고 {customizedLogoCount}개 적용 중
+                  </span>
+                )}
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                {mode === 'PREGAME'
+                  ? 'PNG(투명 배경 권장)·SVG·WebP·JPG 파일을 업로드하거나 이미지 URL을 적용하면 새 게임 시작 시 모든 구단 배지·순위표·경기 화면에 반영됩니다.'
+                  : '구단 로고를 업로드하거나 이미지 URL을 적용하면 현재 세이브의 대시보드·순위표·일정·선수단·뉴스 등 모든 화면에 즉시 반영됩니다.'}
+              </p>
+            </div>
+            {customizedLogoCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const targets = TEAM_IDS.filter(
+                    (tid) => Boolean(activeCustomTeamLogosMap[tid]?.trim())
+                  );
+                  if (targets.length === 0) return;
+                  setPendingConfirm({
+                    title: '구단 로고 전체 기본 복원',
+                    subtitle: `사용자 지정 로고가 적용된 ${targets.length}개 구단을 모두 기본 KBO 공식 로고로 되돌립니다.`,
+                    diffs: targets.map((tid) => ({
+                      field: `logo-${tid}`,
+                      label: KBO_TEAMS[tid].name,
+                      before: formatEditorImageSummary(activeCustomTeamLogosMap[tid]),
+                      after: '기본 구단 로고',
+                    })),
+                    onConfirm: () => {
+                      let workingCareer = activeCareer;
+                      const addedLogs = [];
+                      for (const tid of targets) {
+                        const res = applyTeamLogoEditToCareer(workingCareer, tid, '', mode);
+                        workingCareer = res.nextCareer;
+                        addedLogs.unshift(res.logEntry);
+                      }
+                      if (mode === 'INGAME') {
+                        setActiveCustomTeamLogos(workingCareer.customTeamLogos);
+                        onUpdateCareer?.(workingCareer, activeCareer);
+                      } else {
+                        const nextStore: PreGameEditorStore = {
+                          ...preGameStore,
+                          updatedAt: new Date().toISOString(),
+                          clubLogoOverrides: {},
+                          history: [...addedLogs, ...preGameStore.history].slice(0, 120),
+                        };
+                        persistPreGameUpdate(workingCareer, nextStore);
+                      }
+                      setPendingConfirm(null);
+                      notify(`${targets.length}개 구단 로고를 모두 기본 로고로 복원했습니다.`, 'success');
+                    },
+                  });
+                }}
+                className="px-3 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center gap-1.5 hover:bg-rose-500/20"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>전체 기본 로고 복원</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {TEAM_IDS.map((tid) => {
+              const team = KBO_TEAMS[tid];
+              const customUrl = activeCustomTeamLogosMap[tid] ?? '';
+              const hasCustom = customUrl.trim().length > 0;
+              const urlVal = logoUrlInputs[tid] ?? '';
+              const isUploading = uploadingMediaKey === `logo-${tid}`;
+              return (
+                <div
+                  key={tid}
+                  className={`p-3.5 rounded-xl border transition-colors ${
+                    hasCustom
+                      ? 'border-emerald-500/45 bg-emerald-500/[0.04] dark:bg-emerald-500/[0.06]'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50'
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="flex flex-col items-center gap-1.5 shrink-0">
+                      <TeamLogo
+                        teamId={tid}
+                        size="xl"
+                        overrideUrl={hasCustom ? customUrl : null}
+                      />
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold ${
+                          hasCustom
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {hasCustom ? '사용자 로고' : '기본 로고'}
+                      </span>
+                    </div>
+
+                    <div className="flex-1 min-w-0 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div>
+                          <div className="font-black text-sm text-slate-900 dark:text-slate-100">
+                            {team.name}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            {hasCustom
+                              ? formatEditorImageSummary(customUrl)
+                              : `${team.shortName} · 기본 공식 엠블럼`}
+                          </div>
+                        </div>
+                        {hasCustom && (
+                          <button
+                            type="button"
+                            onClick={() => handleApplyTeamLogo(tid, '')}
+                            className="px-2 py-1 rounded-md border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[10px] font-bold inline-flex items-center gap-1 hover:bg-rose-500/20"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>기본 복원</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="px-3 py-1.5 rounded-lg team-accent-btn font-bold inline-flex items-center gap-1.5 cursor-pointer text-[11px]">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>{isUploading ? '업로드 중...' : '로고 파일 업로드'}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                            disabled={isUploading}
+                            onChange={(e) => void handleTeamLogoFileChange(tid, e)}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <div className="relative flex-1 min-w-0">
+                          <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={urlVal}
+                            onChange={(e) =>
+                              setLogoUrlInputs((prev) => ({ ...prev, [tid]: e.target.value }))
+                            }
+                            placeholder="이미지 URL 직접 입력 (https://... 또는 /logos/...)"
+                            className="w-full pl-7 pr-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!urlVal.trim()}
+                          onClick={() => handleApplyTeamLogo(tid, urlVal)}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 font-bold shrink-0 text-[11px]"
+                        >
+                          적용
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

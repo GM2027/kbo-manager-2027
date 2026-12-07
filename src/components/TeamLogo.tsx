@@ -1,7 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { FuturesTeamId, TeamId } from '../types/kbo';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
+import {
+  getCustomTeamLogosSnapshot,
+  subscribeCustomTeamLogos,
+} from '../utils/customTeamLogoRegistry';
 import { preloadAllKboTeamLogos } from '../utils/logoPreloader';
 
 interface TeamLogoProps {
@@ -10,6 +14,8 @@ interface TeamLogoProps {
   wide?: boolean;
   bare?: boolean;
   className?: string;
+  /** 에디터 미리보기용 강제 로고 URL (undefined=활성 커스텀 로고 자동 적용, null=기본 로고 강제 표시) */
+  overrideUrl?: string | null;
 }
 
 const CREST_MOTIFS: Record<
@@ -68,15 +74,30 @@ export const TeamLogo: React.FC<TeamLogoProps> = ({
   wide = false,
   bare = false,
   className = '',
+  overrideUrl,
 }) => {
   const info = KBO_TEAMS[teamId];
   const motif = CREST_MOTIFS[teamId];
+  const customLogos = useSyncExternalStore(
+    subscribeCustomTeamLogos,
+    getCustomTeamLogosSnapshot,
+    getCustomTeamLogosSnapshot
+  );
+  const effectiveCustomUrl =
+    overrideUrl === null
+      ? undefined
+      : typeof overrideUrl === 'string' && overrideUrl.trim().length > 0
+      ? overrideUrl.trim()
+      : customLogos[teamId];
+  const effectiveLogoUrls = effectiveCustomUrl
+    ? [effectiveCustomUrl, ...info.logoUrls]
+    : info.logoUrls;
   const [urlIndex, setUrlIndex] = useState(0);
 
   useEffect(() => {
     preloadAllKboTeamLogos();
     setUrlIndex(0);
-  }, [teamId]);
+  }, [teamId, effectiveCustomUrl]);
 
   const dims = wide
     ? size === 'xl'
@@ -105,7 +126,7 @@ export const TeamLogo: React.FC<TeamLogoProps> = ({
     : size === 'md'
     ? 'p-0.5'
     : 'p-[1px]';
-  const currentUrl = info.logoUrls[urlIndex];
+  const currentUrl = effectiveLogoUrls[urlIndex];
 
   if (currentUrl) {
     return (
