@@ -520,6 +520,11 @@ import { advanceGameDateByDays } from '../calendarEngine';
 import { compressSavePayload, decompressSavePayload } from '../../storage/saveCompression';
 import { simulateRealisticBaseballGame } from '../gamePlayEngine';
 import { resolveLicensedRealPlayerPhoto } from '../../data/playerPortraitRegistry';
+import {
+  buildNewsVisualIndex,
+  NEWS_BACKDROP_PATHS,
+  resolveNewsArticleVisual,
+} from '../newsVisualEngine';
 import { BatterStats, PitcherStats } from '../../types/kbo';
 
 function runAllTests() {
@@ -10731,6 +10736,9 @@ function runAllTests() {
   // 123. 14th-Pass Deep Bug Audit Regression Tests (35 fixes across dead money, MLB posting, FA incentives, 68-cap, postseason foreign limits, complaints, portraits, Sangmu)
   runFourteenthPassAuditFixTests();
 
+  // 124. News Image Assets & Dynamic Editorial Visual Resolver Tests
+  runNewsVisualAssetAndResolverTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -12960,6 +12968,134 @@ function runFourteenthPassAuditFixTests() {
     sumWithoutOpt.teamTop40PayrollBillion,
     'Pre-rollover offseason next-season cap projection must NOT carry over prior season optionBonusPaidBillion'
   );
+}
+
+/**
+ * #124: 뉴스 포토/방송 그래픽 백드롭 에셋 존재 여부 및 동적 뉴스 비주얼 리졸버 검증
+ */
+function runNewsVisualAssetAndResolverTests() {
+  // (a) public/news/*.webp 7종 백드롭 에셋 파일 실존 확인
+  for (const [theme, relPath] of Object.entries(NEWS_BACKDROP_PATHS)) {
+    const absPath = path.resolve(process.cwd(), 'public', relPath.replace(/^\/+/, ''));
+    assert.equal(
+      existsSync(absPath),
+      true,
+      `News backdrop asset for theme "${theme}" must exist at ${absPath}`
+    );
+  }
+
+  const c = createNewCareer({ teamId: 'LG', gmName: '뉴스비주얼', seed: 124001 });
+  const idx = buildNewsVisualIndex(c);
+
+  // (b) 선수 중심 계약/각성 뉴스 -> player_spotlight + 실제 선수 매칭
+  const playerVis = resolveNewsArticleVisual(
+    {
+      id: 'nv-1',
+      date: '2027-06-15',
+      season: 2027,
+      category: '이적·계약',
+      teamId: 'KIA',
+      headline: '[비FA 다년계약] KIA, 간판 스타 김도영과 대형 연장 계약 체결',
+      body: 'KIA 타이거즈가 핵심 내야수 김도영과 장기 계약을 마무리했습니다.',
+    },
+    c,
+    idx
+  );
+  assert.equal(playerVis.layout, 'player_spotlight');
+  assert.equal(playerVis.theme, 'contract');
+  assert.equal(playerVis.matchedPlayer?.name, '김도영');
+
+  // (c) 2개 구단 라이벌/스윕 시리즈 뉴스 -> team_matchup (LG VS 두산)
+  const matchupVis = resolveNewsArticleVisual(
+    {
+      id: 'nv-2',
+      date: '2027-05-10',
+      season: 2027,
+      category: '경기·시리즈',
+      teamId: 'LG',
+      headline: '[잠실 더비 스윕] LG, 숙적 두산 상대 3연전 전승 질주',
+      body: 'LG 트윈스가 잠실 라이벌 두산 베어스와의 3연전을 모두 쓸어 담았습니다.',
+    },
+    c,
+    idx
+  );
+  assert.equal(matchupVis.layout, 'team_matchup');
+  assert.equal(matchupVis.primaryTeamId, 'LG');
+  assert.equal(matchupVis.secondaryTeamId, '두산');
+  assert.equal(matchupVis.matchupConnector, 'VS');
+
+  // (d) 한국시리즈 우승 뉴스 -> award_trophy + awards 테마 + 공식 우승 트로피
+  const ksVis = resolveNewsArticleVisual(
+    {
+      id: 'nv-3',
+      date: '2027-10-30',
+      season: 2027,
+      category: '수상·이달의선수',
+      teamId: 'LG',
+      headline: '[2027 한국시리즈 우승] LG 트윈스, 통합 우승 확정!',
+      body: 'LG 트윈스가 2027 KBO 한국시리즈 정상에 올랐습니다.',
+    },
+    c,
+    idx
+  );
+  assert.equal(ksVis.layout, 'award_trophy');
+  assert.equal(ksVis.theme, 'awards');
+  assert.ok(ksVis.trophyUrl?.includes('kbo_korean_series_trophy.png'));
+
+  // (e) MLB 소식 -> mlb_spotlight + mlb 테마 + MLB 구단 매칭 + 해외파 프로필 매칭
+  const mlbVis = resolveNewsArticleVisual(
+    {
+      id: 'nv-4',
+      date: '2027-07-04',
+      season: 2027,
+      category: 'MLB소식',
+      headline: '[MLB 현지 리포트] 이정후, 샌프란시스코 자이언츠 3안타 맹타',
+      body: '외야수 이정후가 메이저리그 경기에서 결승타를 터뜨렸습니다.',
+    },
+    c,
+    idx
+  );
+  assert.equal(mlbVis.layout, 'mlb_spotlight');
+  assert.equal(mlbVis.theme, 'mlb');
+  assert.equal(mlbVis.mlbTeamName, 'San Francisco Giants');
+  assert.ok(
+    Boolean(mlbVis.externalPortraitUrl || mlbVis.matchedPlayer),
+    'MLB article for 이정후 must resolve a player portrait'
+  );
+
+  // (f) 신축 구장 뉴스 -> stadium_showcase + 구단 실제 3D 구장 경로
+  const stadVis = resolveNewsArticleVisual(
+    {
+      id: 'nv-5',
+      date: '2027-03-28',
+      season: 2027,
+      category: '구단사건',
+      teamId: '한화',
+      headline: '[구장 매진] 한화, 홈 개막전 구장 전석 매진 기록',
+      body: '대전 홈구장이 개막전부터 뜨거운 관중 열기로 가득 찼습니다.',
+    },
+    c,
+    idx
+  );
+  assert.equal(stadVis.layout, 'stadium_showcase');
+  assert.ok(stadVis.stadiumCutoutUrl?.includes('/stadiums/hanwha/'));
+
+  // (g) 상무 입대 뉴스 -> international 테마 + 상무 엠블럼
+  const milVis = resolveNewsArticleVisual(
+    {
+      id: 'nv-6',
+      date: '2027-12-01',
+      season: 2027,
+      category: '국제·병역',
+      teamId: '삼성',
+      headline: '[상무 입대] 삼성 이승현, 상무 피닉스 최종 합격',
+      body: '병역 의무 이행을 위해 상무 피닉스에 합류합니다.',
+    },
+    c,
+    idx
+  );
+  assert.equal(milVis.theme, 'international');
+  assert.ok(milVis.specialEmblemUrl?.includes('/logos/SM.png'));
 }
 
 runAllTests();

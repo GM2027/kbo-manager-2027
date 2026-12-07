@@ -51,7 +51,13 @@ import {
 import { getBreakoutStatusBadge } from '../engine/unexpectedStarEngine';
 import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { MlbTeamLogo } from './MlbTeamLogo';
+import { NewsArticleVisual } from './NewsArticleVisual';
 import { TeamLogo } from './TeamLogo';
+import {
+  buildNewsVisualIndex,
+  resolveNewsArticleVisual,
+} from '../engine/newsVisualEngine';
+import { resolveLicensedPortraitByPermanentId } from '../data/playerPortraitRegistry';
 
 interface NewsAndEventsViewProps {
   career: CareerSave;
@@ -133,6 +139,35 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
     if (newsCategory === 'ALL') return currentSeasonNews;
     return currentSeasonNews.filter((n) => n.category === newsCategory);
   }, [currentSeasonNews, newsCategory]);
+
+  const newsVisualIndex = useMemo(
+    () => buildNewsVisualIndex(career),
+    [career.players, career.amateurAndOverseas, career.mlbExports]
+  );
+
+  const { leadArticle, feedArticles } = useMemo(() => {
+    if (newsList.length === 0) {
+      return { leadArticle: null, feedArticles: [] as NewsArticle[] };
+    }
+    const highlightIdx = newsList.slice(0, 6).findIndex((n) => n.isHighlight);
+    const leadIdx = highlightIdx >= 0 ? highlightIdx : 0;
+    const lead = newsList[leadIdx];
+    const rest = newsList.filter((_, idx) => idx !== leadIdx);
+    return { leadArticle: lead, feedArticles: rest };
+  }, [newsList]);
+
+  const mlbExportPlayerMap = useMemo(() => {
+    const byId = new Map<string, Player>();
+    const byName = new Map<string, Player>();
+    for (const p of Object.values(career.players)) {
+      byId.set(p.id, p);
+      if (p.permanentId) byId.set(p.permanentId, p);
+      if (!byName.has(p.name) || p.rosterTier === '해외이적') {
+        byName.set(p.name, p);
+      }
+    }
+    return { byId, byName };
+  }, [career.players]);
 
   const breakoutSpotlight = useMemo(() => {
     return Object.values(career.players)
@@ -409,93 +444,234 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
             ))}
           </div>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-200 dark:divide-slate-800">
-            {newsList.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
-                표시할 리그 뉴스가 없습니다. 경기를 진행하면 속보와 월간 수상 소식이 기록됩니다.
-              </div>
-            ) : (
-              newsList.map((n) => (
-                <div key={n.id} className="p-4 flex items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex-wrap">
-                      <span className="font-mono-stats">{n.date}</span>
-                      <span>·</span>
-                      <span className={n.isHighlight ? 'team-accent-text' : ''}>
-                        {n.category}
-                      </span>
-                      {n.teamId && (
-                        <>
-                          <span>·</span>
-                          <span>{KBO_TEAMS[n.teamId].shortName}</span>
-                        </>
-                      )}
-                      {n.verifiedStats && (
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                          기록 검증완료
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-1">
-                      {n.headline}
-                    </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-                      {n.body}
-                    </p>
-                    {(n.fanSentimentImpact || n.attendanceImpactPct || n.ownerTrustImpact) && (
-                      <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[10px] font-mono-stats font-bold">
-                        {n.fanSentimentImpact ? (
-                          <span
-                            className={`px-1.5 py-0.5 rounded ${
-                              n.fanSentimentImpact > 0
-                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
-                            }`}
-                          >
-                            팬 여론 {n.fanSentimentImpact > 0 ? `+${n.fanSentimentImpact}` : n.fanSentimentImpact}
-                          </span>
-                        ) : null}
-                        {n.attendanceImpactPct ? (
-                          <span
-                            className={`px-1.5 py-0.5 rounded ${
-                              n.attendanceImpactPct > 0
-                                ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400'
-                                : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
-                            }`}
-                          >
-                            관중 수요 {n.attendanceImpactPct > 0 ? `+${n.attendanceImpactPct}%` : `${n.attendanceImpactPct}%`}
-                          </span>
-                        ) : null}
-                        {n.ownerTrustImpact ? (
-                          <span
-                            className={`px-1.5 py-0.5 rounded ${
-                              n.ownerTrustImpact > 0
-                                ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-400'
-                                : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
-                            }`}
-                          >
-                            구단주 신뢰 {n.ownerTrustImpact > 0 ? `+${n.ownerTrustImpact}` : n.ownerTrustImpact}
-                          </span>
-                        ) : null}
+          {newsList.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-8 text-center text-sm text-slate-500">
+              표시할 리그 뉴스가 없습니다. 경기를 진행하면 속보와 월간 수상 소식이 기록됩니다.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {/* TOP HEADLINE LEAD STORY HERO CARD */}
+              {leadArticle && (() => {
+                const leadVisual = resolveNewsArticleVisual(leadArticle, career, newsVisualIndex);
+                return (
+                  <article className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-4 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
+                    <div className="flex flex-col md:flex-row gap-4">
+                      <NewsArticleVisual
+                        visual={leadVisual}
+                        variant="hero"
+                        onSelectPlayer={onSelectPlayer}
+                      />
+                      <div className="min-w-0 flex-1 flex flex-col justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black tracking-wide">
+                              HEADLINE
+                            </span>
+                            <span className="font-mono-stats">{leadArticle.date}</span>
+                            <span>·</span>
+                            <span className="team-accent-text font-bold">
+                              {leadArticle.category}
+                            </span>
+                            {leadArticle.teamId && (
+                              <>
+                                <span>·</span>
+                                <span className="inline-flex items-center gap-1 font-bold text-slate-700 dark:text-slate-200">
+                                  <TeamLogo teamId={leadArticle.teamId} size="xs" />
+                                  {KBO_TEAMS[leadArticle.teamId].shortName}
+                                </span>
+                              </>
+                            )}
+                            {leadArticle.verifiedStats && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                                기록 검증완료
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-2 leading-snug">
+                            {leadArticle.headline}
+                          </h3>
+                          <p className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
+                            {leadArticle.body}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono-stats font-bold">
+                            {leadArticle.fanSentimentImpact ? (
+                              <span
+                                className={`px-1.5 py-0.5 rounded ${
+                                  leadArticle.fanSentimentImpact > 0
+                                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                                    : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                                }`}
+                              >
+                                팬 여론 {leadArticle.fanSentimentImpact > 0 ? `+${leadArticle.fanSentimentImpact}` : leadArticle.fanSentimentImpact}
+                              </span>
+                            ) : null}
+                            {leadArticle.attendanceImpactPct ? (
+                              <span
+                                className={`px-1.5 py-0.5 rounded ${
+                                  leadArticle.attendanceImpactPct > 0
+                                    ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400'
+                                    : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
+                                }`}
+                              >
+                                관중 수요 {leadArticle.attendanceImpactPct > 0 ? `+${leadArticle.attendanceImpactPct}%` : `${leadArticle.attendanceImpactPct}%`}
+                              </span>
+                            ) : null}
+                            {leadArticle.ownerTrustImpact ? (
+                              <span
+                                className={`px-1.5 py-0.5 rounded ${
+                                  leadArticle.ownerTrustImpact > 0
+                                    ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-400'
+                                    : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                                }`}
+                              >
+                                구단주 신뢰 {leadArticle.ownerTrustImpact > 0 ? `+${leadArticle.ownerTrustImpact}` : leadArticle.ownerTrustImpact}
+                              </span>
+                            ) : null}
+                          </div>
+                          {leadVisual.matchedPlayer && onSelectPlayer && (
+                            <button
+                              type="button"
+                              onClick={() => onSelectPlayer(leadVisual.matchedPlayer!.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:border-slate-400 dark:hover:border-slate-500 text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                            >
+                              <span>{leadVisual.matchedPlayer.name} 프로필 보기</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    )}
-                  </div>
-                  {n.teamId && (
-                    <div className="shrink-0">
-                      <TeamLogo teamId={n.teamId} size="sm" />
                     </div>
-                  )}
+                  </article>
+                );
+              })()}
+
+              {/* PHOTO NEWS FEED LIST */}
+              {feedArticles.length > 0 && (
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden">
+                  {feedArticles.map((n) => {
+                    const visual = resolveNewsArticleVisual(n, career, newsVisualIndex);
+                    return (
+                      <article
+                        key={n.id}
+                        className="p-3.5 sm:p-4 flex flex-col sm:flex-row items-stretch sm:items-start gap-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors"
+                      >
+                        <NewsArticleVisual
+                          visual={visual}
+                          variant="thumb"
+                          onSelectPlayer={onSelectPlayer}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex-wrap">
+                            <span className="font-mono-stats">{n.date}</span>
+                            <span>·</span>
+                            <span className={n.isHighlight ? 'team-accent-text font-bold' : ''}>
+                              {n.category}
+                            </span>
+                            {n.teamId && (
+                              <>
+                                <span>·</span>
+                                <span className="inline-flex items-center gap-1">
+                                  <TeamLogo teamId={n.teamId} size="xs" />
+                                  <span>{KBO_TEAMS[n.teamId].shortName}</span>
+                                </span>
+                              </>
+                            )}
+                            {n.verifiedStats && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                                기록 검증완료
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white mt-1 leading-snug">
+                            {n.headline}
+                          </h3>
+                          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
+                            {n.body}
+                          </p>
+                          {(n.fanSentimentImpact ||
+                            n.attendanceImpactPct ||
+                            n.ownerTrustImpact ||
+                            (visual.matchedPlayer && onSelectPlayer)) && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono-stats font-bold">
+                                {n.fanSentimentImpact ? (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded ${
+                                      n.fanSentimentImpact > 0
+                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                                        : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                                    }`}
+                                  >
+                                    팬 여론 {n.fanSentimentImpact > 0 ? `+${n.fanSentimentImpact}` : n.fanSentimentImpact}
+                                  </span>
+                                ) : null}
+                                {n.attendanceImpactPct ? (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded ${
+                                      n.attendanceImpactPct > 0
+                                        ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400'
+                                        : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
+                                    }`}
+                                  >
+                                    관중 수요 {n.attendanceImpactPct > 0 ? `+${n.attendanceImpactPct}%` : `${n.attendanceImpactPct}%`}
+                                  </span>
+                                ) : null}
+                                {n.ownerTrustImpact ? (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded ${
+                                      n.ownerTrustImpact > 0
+                                        ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-400'
+                                        : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                                    }`}
+                                  >
+                                    구단주 신뢰 {n.ownerTrustImpact > 0 ? `+${n.ownerTrustImpact}` : n.ownerTrustImpact}
+                                  </span>
+                                ) : null}
+                              </div>
+                              {visual.matchedPlayer && onSelectPlayer && (
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectPlayer(visual.matchedPlayer!.id)}
+                                  className="text-[11px] font-bold team-accent-text hover:underline cursor-pointer shrink-0"
+                                >
+                                  {visual.matchedPlayer.name} 상세 →
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
-              ))
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
           {/* MLB · 마이너리그 진출 선수 현황 (한국인 선수 / 외국인 선수 분리) */}
           {(career.mlbExports ?? []).length > 0 && (() => {
-            const renderMlbExportCard = (ex: MlbExportPlayerRecord, isForeign: boolean) => (
+            const renderMlbExportCard = (ex: MlbExportPlayerRecord, isForeign: boolean) => {
+              const matchedRosterPlayer =
+                mlbExportPlayerMap.byId.get(ex.id) ??
+                mlbExportPlayerMap.byName.get(ex.playerName);
+              const licensedPhoto = !matchedRosterPlayer
+                ? resolveLicensedPortraitByPermanentId(ex.id, ex.playerName)
+                : null;
+              return (
               <div
                 key={ex.id}
-                className={`p-3 rounded border space-y-1.5 ${
+                onClick={
+                  matchedRosterPlayer && onSelectPlayer
+                    ? () => onSelectPlayer(matchedRosterPlayer.id)
+                    : undefined
+                }
+                className={`p-3 rounded border space-y-1.5 transition-colors ${
+                  matchedRosterPlayer && onSelectPlayer
+                    ? 'cursor-pointer hover:border-sky-500/60'
+                    : ''
+                } ${
                   isForeign
                     ? 'border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20'
                     : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60'
@@ -503,6 +679,23 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
+                    {matchedRosterPlayer ? (
+                      <PlayerPortrait
+                        player={matchedRosterPlayer}
+                        season={career.season}
+                        size="xs"
+                        showTeamBadge={false}
+                        showSourceTag={false}
+                      />
+                    ) : licensedPhoto ? (
+                      <img
+                        src={licensedPhoto.url}
+                        alt={ex.playerName}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-7 h-8 rounded-md object-contain object-bottom shrink-0"
+                      />
+                    ) : null}
                     <MlbTeamLogo teamName={ex.mlbTeam} size="sm" />
                     <div className="min-w-0">
                       <div className="font-extrabold text-slate-900 dark:text-white truncate flex items-center gap-1">
@@ -548,7 +741,8 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
                   <span className="font-mono-stats shrink-0">{ex.lastUpdatedDate}</span>
                 </div>
               </div>
-            );
+              );
+            };
 
             return (
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-4">

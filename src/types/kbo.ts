@@ -2270,6 +2270,15 @@ export interface SeriesReport {
   createdAt: string;
 }
 
+export type NewsImageTheme =
+  | 'stadium'
+  | 'awards'
+  | 'mlb'
+  | 'press'
+  | 'contract'
+  | 'international'
+  | 'draft';
+
 export interface NewsArticle {
   id: string;
   date: string;
@@ -2286,6 +2295,10 @@ export interface NewsArticle {
   headline: string;
   body: string;
   teamId?: TeamId;
+  secondaryTeamId?: TeamId;
+  playerId?: string;
+  mlbTeamName?: string;
+  imageTheme?: NewsImageTheme;
   isHighlight?: boolean;
   fanSentimentImpact?: number;
   attendanceImpactPct?: number;
