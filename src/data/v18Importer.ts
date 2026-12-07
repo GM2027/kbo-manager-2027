@@ -804,6 +804,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v47_lotte_yoon_sungbin_160km_rebalance':
+      return 47;
     case 'v46_noh_sihwan_non_fa_multiyear_contract':
       return 46;
     case 'v45_homonym_labels_and_hanwha_opening_lineup':
@@ -2576,6 +2578,40 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         };
       }
       career.databaseVersion = 'v46_noh_sihwan_non_fa_multiyear_contract';
+    }
+
+    // v47: 롯데 자이언츠 윤성빈 최고 구속 160km/h · 포심/포크볼/슬라이더 구종 및 OVR 63 / POT 79 현실 반영 (1회 안전 마이그레이션)
+    if (getDatabaseVersionRank(career.databaseVersion) < 47) {
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      for (const p of Object.values(career.players)) {
+        if (editorTouchedIds.has(p.id)) continue;
+        const isYoonSungbin =
+          p.v18SourceId === 'v15-0393' ||
+          p.kboOfficialId === '67588' ||
+          (p.name === '윤성빈' && p.teamId === '롯데' && p.role === '투수');
+        if (!isYoonSungbin) continue;
+        const src = V18_BY_SOURCE_ID.get('v15-0393');
+        if (!src || !src.game_ratings) continue;
+        p.bats = 'R';
+        p.throws = 'R';
+        p.ability = Math.max(p.ability, src.game_ratings.overall);
+        p.potential = Math.max(p.ability, Math.max(p.potential, src.game_ratings.potential));
+        p.v18Ratings = {
+          overall: p.ability,
+          potential: p.potential,
+          batting: null,
+          pitching: src.game_ratings.pitching ? structuredClone(src.game_ratings.pitching) : null,
+        };
+        if (p.v18Evaluation) {
+          p.v18Evaluation.ovr = p.ability;
+          p.v18Evaluation.pot = p.potential;
+          p.v18Evaluation.potential_range = [p.ability, p.potential];
+        }
+        p.pitchRepertoire = undefined;
+        p.ootpRatings = undefined;
+        ensurePlayerOotpRatingsInPlace(p);
+      }
+      career.databaseVersion = 'v47_lotte_yoon_sungbin_160km_rebalance';
     }
 
     // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정

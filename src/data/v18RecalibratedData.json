@@ -100182,26 +100182,26 @@
       "draft_round": null,
       "draft_pick": null,
       "birth_date": "1999-02-26",
-      "bats": null,
-      "throws": null,
+      "bats": "R",
+      "throws": "R",
       "height_cm": 197,
       "weight_kg": 90,
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 47,
-        "potential": 51,
+        "overall": 63,
+        "potential": 79,
         "batting": null,
         "pitching": {
-          "stuff": 58,
-          "control": 41,
-          "hr_prevention": 43,
-          "stamina_proxy": 47,
-          "run_prevention": 43,
-          "traffic_control": 41,
-          "clutch": 43,
-          "injury_resistance": 72,
-          "overall_pitching": 47
+          "stuff": 86,
+          "control": 44,
+          "hr_prevention": 64,
+          "stamina_proxy": 52,
+          "run_prevention": 58,
+          "traffic_control": 48,
+          "clutch": 60,
+          "injury_resistance": 62,
+          "overall_pitching": 63
         },
         "fitness": 100,
         "morale": 70
@@ -100209,23 +100209,23 @@
       "evaluation_v18": {
         "previous_ovr": 51,
         "previous_pot": 54,
-        "ovr": 47,
-        "pot": 51,
+        "ovr": 63,
+        "pot": 79,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "low",
         "age_used": 28,
         "draft_pick_used": null,
         "weighted_exposure": 22.62,
         "metric_ratings": {
-          "stuff": 67,
-          "control": 46,
-          "hr_prevention": 58,
-          "run_prevention": 48,
-          "traffic_control": 50
+          "stuff": 86,
+          "control": 44,
+          "hr_prevention": 64,
+          "run_prevention": 58,
+          "traffic_control": 48
         },
         "potential_range": [
-          48,
-          51
+          63,
+          79
         ],
         "records": [
           {
@@ -100446,15 +100446,15 @@
       "secondary_positions": [],
       "pitch_role": "중간",
       "rebalance_v27": {
-        "prev_ovr": 48,
+        "prev_ovr": 47,
         "prev_pot": 51,
-        "new_ovr": 47,
-        "new_pot": 51,
-        "ovr_delta": -1,
-        "pot_delta": 0,
-        "tier": "2군 육성·신인",
-        "bounce_back_eligible": false,
-        "reason": "2024~2026 성적·통산 경력·표본 신뢰도 종합 재평가 (OVR 48→47, POT 51→51)"
+        "new_ovr": 63,
+        "new_pot": 79,
+        "ovr_delta": 16,
+        "pot_delta": 28,
+        "tier": "lotte_v47_yoon_sungbin_160km",
+        "bounce_back_eligible": true,
+        "reason": "197cm 최고 구속 160km/h 파이어볼러 구위(2025 K/9 14.67)·포크볼·제구 기복 및 1차지명 잠재력 현실 반영 (OVR 47→63, POT 51→79)"
       }
     },
     {

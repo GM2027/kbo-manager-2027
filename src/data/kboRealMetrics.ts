@@ -495,6 +495,18 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
       { name: '커브', grade: 78, usagePct: 14 },
     ],
   },
+  윤성빈: {
+    throws: '우투',
+    avgVelocityKmh: 153.5,
+    maxVelocityKmh: 160.0,
+    command: 46,
+    breakingSharpness: 79,
+    pitches: [
+      { name: '포심', grade: 92, usagePct: 58 },
+      { name: '포크볼', grade: 81, usagePct: 28 },
+      { name: '슬라이더', grade: 72, usagePct: 14 },
+    ],
+  },
   반즈: {
     throws: '좌투',
     avgVelocityKmh: 145.6,

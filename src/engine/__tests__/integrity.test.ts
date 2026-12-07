@@ -14070,7 +14070,7 @@ function runNohSihwanNonFaMultiYearContractTests() {
   // (1) 신규 2027 커리어(한화·타 구단 모두)에서 노시환의 11년 307억 비FA 다년계약 정확 반영 확인
   for (const teamId of ['한화', 'LG'] as const) {
     const c = createNewCareer({ teamId, gmName: '노시환검증', seed: 130001 });
-    assert.equal(c.databaseVersion, 'v46_noh_sihwan_non_fa_multiyear_contract');
+    assert.equal(c.databaseVersion, 'v47_lotte_yoon_sungbin_160km_rebalance');
     const noh = Object.values(c.players).find((p) => p.name === '노시환' && p.teamId === '한화');
     assert.ok(noh, `노시환 must exist on Hanwha in new 2027 career (${teamId})`);
     assert.equal(noh!.contract.status, '확정');
@@ -14123,7 +14123,7 @@ function runNohSihwanNonFaMultiYearContractTests() {
     note: '2027 보류선수 (v18 재보정 DB)',
   };
   sanitizeCareerOvrPotInPlace(legacy2027);
-  assert.equal(legacy2027.databaseVersion, 'v46_noh_sihwan_non_fa_multiyear_contract');
+  assert.equal(legacy2027.databaseVersion, 'v47_lotte_yoon_sungbin_160km_rebalance');
   assert.equal(legacyNoh.contract.years, 11);
   assert.equal(legacyNoh.contract.yearsRemaining, 11);
   assert.equal(legacyNoh.contract.totalValue, 307);
@@ -14297,6 +14297,32 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
   assert.equal(syncAttempt.upgraded, false, 'syncUpcomingSeasonDraftState must NOT overwrite completed 2027 draft during EXPANSION_SETUP');
   assert.equal(syncAttempt.nextCareer.draftState.season, 2027);
   assert.equal(syncAttempt.nextCareer.draftState.completed, true);
+
+  // (5) 롯데 윤성빈 최고 구속 160km/h · 포심/포크볼/슬라이더 · OVR 63 / POT 79 및 구 세이브 마이그레이션 검증
+  const lotteNew = createNewCareer({ teamId: '롯데', gmName: '윤성빈검증', seed: 131005 });
+  const ysb = Object.values(lotteNew.players).find((p) => p.name === '윤성빈' && p.teamId === '롯데');
+  assert.ok(ysb, '윤성빈 must exist on Lotte');
+  assert.equal(ysb!.ability, 63);
+  assert.equal(ysb!.potential, 79);
+  assert.equal(ysb!.ootpRatings?.pitching?.maxVelocityKmh, 160.0);
+  assert.equal(ysb!.ootpRatings?.pitching?.avgVelocityKmh, 153.5);
+  assert.equal(ysb!.pitchRepertoire?.maxVelocityKmh, 160.0);
+  const ysbPitchNames = (ysb!.ootpRatings?.pitching?.pitches ?? []).map((pt) => pt.name);
+  assert.ok(ysbPitchNames.includes('포심') && ysbPitchNames.includes('포크볼') && ysbPitchNames.includes('슬라이더'));
+
+  const legacyYsbSave = structuredClone(lotteNew);
+  legacyYsbSave.databaseVersion = 'v46_noh_sihwan_non_fa_multiyear_contract';
+  const oldYsb = legacyYsbSave.players[ysb!.id];
+  oldYsb.ability = 47;
+  oldYsb.potential = 51;
+  oldYsb.ootpRatings = undefined;
+  oldYsb.pitchRepertoire = undefined;
+  sanitizeCareerOvrPotInPlace(legacyYsbSave);
+  assert.equal(legacyYsbSave.databaseVersion, 'v47_lotte_yoon_sungbin_160km_rebalance');
+  const migratedYsb = legacyYsbSave.players[ysb!.id];
+  assert.equal(migratedYsb.ability, 63);
+  assert.equal(migratedYsb.potential, 79);
+  assert.equal(migratedYsb.ootpRatings?.pitching?.maxVelocityKmh, 160.0);
 }
 
 runAllTests();
