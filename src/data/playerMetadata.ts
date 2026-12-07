@@ -910,15 +910,16 @@ export function sanitizePlayerAgeAndServiceYearsInPlace(
 }
 
 /**
- * 2025 시즌 종료 기준 주요 실존 KBO 스타 선수 통산 기록 기준선
+ * 2026 시즌 종료 기준 주요 실존 KBO 스타·역대 기록 보유자 통산 기록 기준선
  */
 export const REAL_KBO_CAREER_BASELINES: Record<string, CareerBatterStats | CareerPitcherStats> = {
-  // 타자 레전드 & 주축
-  최정: { seasons: 21, G: 2293, AB: 7892, H: 2269, HR: 495, RBI: 1561, R: 1461, BB: 1037, SB: 178 },
-  최형우: { seasons: 19, G: 2181, AB: 7870, H: 2442, HR: 395, RBI: 1651, R: 1291, BB: 1121, SB: 28 },
-  손아섭: { seasons: 19, G: 2077, AB: 7845, H: 2511, HR: 181, RBI: 1036, R: 1361, BB: 924, SB: 232 },
+  // 타자 레전드 & 주축 (2026 시즌 종료 KBO 공식 기록 반영)
+  최정: { seasons: 22, G: 2459, AB: 8487, H: 2430, HR: 538, RBI: 1681, R: 1560, BB: 1125, SB: 182 },
+  최형우: { seasons: 20, G: 2451, AB: 8837, H: 2734, HR: 437, RBI: 1843, R: 1426, BB: 1266, SB: 30 },
+  손아섭: { seasons: 20, G: 2223, AB: 8362, H: 2655, HR: 183, RBI: 1101, R: 1417, BB: 978, SB: 232 },
   김현수: { seasons: 18, G: 2081, AB: 7632, H: 2394, HR: 249, RBI: 1445, R: 1207, BB: 1030, SB: 63 },
-  강민호: { seasons: 22, G: 2369, AB: 7618, H: 2111, HR: 338, RBI: 1242, R: 985, BB: 814, SB: 34 },
+  강민호: { seasons: 23, G: 2607, AB: 8335, H: 2303, HR: 363, RBI: 1371, R: 1043, BB: 875, SB: 34 },
+  박해민: { seasons: 14, G: 1816, AB: 6469, H: 1839, HR: 65, RBI: 678, R: 1115, BB: 660, SB: 502 },
   양의지: { seasons: 18, G: 1832, AB: 6053, H: 1861, HR: 262, RBI: 1106, R: 878, BB: 730, SB: 45 },
   전준우: { seasons: 17, G: 1720, AB: 6412, H: 1924, HR: 213, RBI: 970, R: 1054, BB: 580, SB: 139 },
   나성범: { seasons: 13, G: 1383, AB: 5392, H: 1682, HR: 272, RBI: 1072, R: 991, BB: 538, SB: 100 },
@@ -937,8 +938,9 @@ export const REAL_KBO_CAREER_BASELINES: Record<string, CareerBatterStats | Caree
   김도영: { seasons: 4, G: 365, AB: 1390, H: 433, HR: 48, RBI: 175, R: 252, BB: 142, SB: 78 },
   오스틴: { seasons: 3, G: 279, AB: 1047, H: 331, HR: 55, RBI: 227, R: 186, BB: 114, SB: 19 },
   에레디아: { seasons: 3, G: 258, AB: 1014, H: 348, HR: 33, RBI: 194, R: 158, BB: 64, SB: 16 },
-  // 투수 레전드 & 주축
-  양현종: { seasons: 19, G: 513, outs: 7511, W: 179, L: 118, SV: 0, HLD: 9, SO: 2076, ER: 1068, BB: 846, H: 2436 },
+  // 투수 레전드 & 주축 (2026 시즌 종료 KBO 공식 기록 반영)
+  양현종: { seasons: 20, G: 569, outs: 8344, W: 198, L: 133, SV: 0, HLD: 9, SO: 2270, ER: 1211, BB: 1049, H: 2758 },
+  김진성: { seasons: 14, G: 819, outs: 2434, W: 58, L: 44, SV: 41, HLD: 178, SO: 796, ER: 372, BB: 279, H: 726 },
   류현진: { seasons: 9, G: 218, outs: 4281, W: 108, L: 60, SV: 1, HLD: 0, SO: 1373, ER: 465, BB: 407, H: 1272 },
   노경은: { seasons: 20, G: 556, outs: 4168, W: 86, L: 95, SV: 10, HLD: 86, SO: 1061, ER: 749, BB: 619, H: 1439 },
   임찬규: { seasons: 14, G: 325, outs: 3628, W: 75, L: 78, SV: 8, HLD: 6, SO: 992, ER: 615, BB: 536, H: 1219 },

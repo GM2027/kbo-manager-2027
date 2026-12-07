@@ -429,6 +429,9 @@ import {
   scoutVirtualCoaches,
   sendPlayerToOverseasTraining,
   ensureFranchiseState,
+  KBO_OFFICIAL_ALL_TIME_RECORDS_2026,
+  mergeOfficialAllTimeRecords,
+  checkCareerMilestonesAndRecords,
 } from '../franchiseSystems';
 import {
   computeOotpOverall,
@@ -10739,6 +10742,9 @@ function runAllTests() {
   // 124. News Image Assets & Dynamic Editorial Visual Resolver Tests
   runNewsVisualAssetAndResolverTests();
 
+  // 125. 2026-End Official KBO All-Time & Single-Season Records Archive Verification
+  runOfficialKboRecordsArchive2026Tests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -13096,6 +13102,56 @@ function runNewsVisualAssetAndResolverTests() {
   );
   assert.equal(milVis.theme, 'international');
   assert.ok(milVis.specialEmblemUrl?.includes('/logos/SM.png'));
+}
+
+/**
+ * #125: 2026 시즌 종료 기준 KBO 역대 공식 기록 아카이브 정합성 및 구세이브 마이그레이션 검증
+ */
+function runOfficialKboRecordsArchive2026Tests() {
+  const c = createNewCareer({ teamId: 'LG', gmName: '역대기록검증', seed: 125001 });
+  const recs = c.leagueHistory!.clubRecords;
+  assert.equal(recs.length, KBO_OFFICIAL_ALL_TIME_RECORDS_2026.length);
+
+  const byLabel = new Map(recs.map((r) => [r.label, r]));
+  assert.equal(byLabel.get('KBO 통산 최다 홈런')?.value, '538 HR');
+  assert.equal(byLabel.get('KBO 통산 최다 안타')?.value, '2,734 H');
+  assert.ok(byLabel.get('KBO 통산 최다 안타')?.holder.includes('최형우'));
+  assert.equal(byLabel.get('KBO 통산 최다 타점')?.value, '1,843 RBI');
+  assert.equal(byLabel.get('KBO 통산 최다 득점')?.value, '1,560 R');
+  assert.equal(byLabel.get('KBO 통산 최다 경기')?.value, '2,607 G');
+  assert.equal(byLabel.get('KBO 통산 최다 도루')?.value, '549 SB');
+  assert.equal(byLabel.get('KBO 통산 최다승')?.value, '210 승');
+  assert.equal(byLabel.get('KBO 통산 최다 탈삼진')?.value, '2,270 K');
+  assert.equal(byLabel.get('KBO 통산 최다 세이브')?.value, '427 SV');
+  assert.equal(byLabel.get('KBO 통산 최다 홀드')?.value, '178 HLD');
+  assert.ok(byLabel.get('KBO 통산 최다 홀드')?.holder.includes('김진성'));
+  assert.equal(byLabel.get('한 시즌 최다 타점')?.value, '158 RBI');
+  assert.ok(byLabel.get('한 시즌 최다 타점')?.holder.includes('르윈 디아즈'));
+  assert.equal(byLabel.get('한 시즌 최다 탈삼진')?.value, '252 K');
+  assert.ok(byLabel.get('한 시즌 최다 탈삼진')?.holder.includes('코디 폰세'));
+  assert.equal(byLabel.get('한 시즌 최다 안타')?.value, '211 H');
+  assert.equal(byLabel.get('한 시즌 최다 세이브')?.value, '47 SV');
+  assert.equal(byLabel.get('한 시즌 최다 홀드')?.value, '40 HLD');
+
+  // 구 세이브(495 HR / 2,511 H / 225 K)는 2026 공식 기록으로 자동 승격되되, 이미 경신된 인게임 신기록(560 HR)은 보존됨
+  const merged = mergeOfficialAllTimeRecords([
+    { label: 'KBO 통산 최다 홈런', value: '560 HR', holder: '최정 (SSG)', season: 2029 },
+    { label: 'KBO 통산 최다 안타', value: '2,511 H', holder: '손아섭 (한화 · 현역)', season: 2025 },
+    { label: '한 시즌 최다 탈삼진', value: '225 K', holder: '아리엘 미란다 (두산)', season: 2021 },
+  ]);
+  const mergedMap = new Map(merged.map((r) => [r.label, r]));
+  assert.equal(mergedMap.get('KBO 통산 최다 홈런')?.value, '560 HR', 'In-game future record beating 2026 must be preserved');
+  assert.equal(mergedMap.get('KBO 통산 최다 안타')?.value, '2,734 H', 'Outdated legacy record must upgrade to 2026 official record');
+  assert.equal(mergedMap.get('한 시즌 최다 탈삼진')?.value, '252 K', 'Outdated 225 K record must upgrade to Cody Ponce 252 K');
+
+  // 2027 시즌 중 김진성 홀드 추가 시 실시간 통산 홀드 신기록 갱신 검증
+  const kjs = Object.values(c.players).find((p) => p.name === '김진성' && p.role === '투수');
+  if (kjs) {
+    (kjs.stats as PitcherStats).HLD = 3;
+    checkCareerMilestonesAndRecords(c, '2027-04-20');
+    const updatedHold = c.leagueHistory!.clubRecords.find((r) => r.label === 'KBO 통산 최다 홀드');
+    assert.equal(updatedHold?.value, '181 HLD', 'Live 2027 holds must advance career holds record from 178 to 181');
+  }
 }
 
 runAllTests();

@@ -25,6 +25,7 @@ import {
   getScheduledNationalTournamentsForSeason,
   INITIAL_2026_KBO_RULES,
   isPlayerOnNationalTeamDuty,
+  mergeOfficialAllTimeRecords,
   retirePlayerUniformNumber,
   runNationalTeamTournament,
 } from '../engine/franchiseSystems';
@@ -484,7 +485,10 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
     }
   };
 
-  const clubRecords = career.leagueHistory?.clubRecords ?? [];
+  const clubRecords = useMemo(
+    () => mergeOfficialAllTimeRecords(career.leagueHistory?.clubRecords),
+    [career.leagueHistory?.clubRecords]
+  );
   const activeRules =
     career.activeKboRules && career.activeKboRules.length > 0
       ? career.activeKboRules
@@ -2011,20 +2015,61 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
           {/* KBO All-Time Records & GM Direct Retired Number Designation */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Award className="w-4 h-4 text-orange-500" />
-                KBO 역대 공식 기록 아카이브
-              </h3>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {clubRecords.map((rec, i) => (
-                  <div key={i} className="py-2 flex items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-600 dark:text-slate-400">{rec.label}</span>
-                    <span className="font-mono-stats font-semibold text-slate-900 dark:text-white text-right">
-                      {rec.value} · {rec.holder} ({rec.season})
-                    </span>
-                  </div>
-                ))}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Award className="w-4 h-4 text-orange-500" />
+                  KBO 역대 공식 기록 아카이브
+                </h3>
+                <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                  2026시즌 종료 공식 기록 기준 · 신기록 자동 갱신
+                </span>
               </div>
+              {(() => {
+                const careerRecs = clubRecords.filter((r) => !r.label.startsWith('한 시즌'));
+                const singleRecs = clubRecords.filter((r) => r.label.startsWith('한 시즌'));
+                return (
+                  <div className="space-y-3">
+                    <div>
+                      <div className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">
+                        통산 공식 기록 ({careerRecs.length})
+                      </div>
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800/80 border-t border-slate-100 dark:border-slate-800/80">
+                        {careerRecs.map((rec, i) => (
+                          <div key={`c-${i}`} className="py-1.5 flex items-center justify-between gap-2 text-xs">
+                            <span className="text-slate-600 dark:text-slate-400">{rec.label}</span>
+                            <span className="font-mono-stats font-semibold text-slate-900 dark:text-white text-right">
+                              <span className={rec.season >= 2027 ? 'text-amber-600 dark:text-amber-400 font-extrabold' : ''}>
+                                {rec.value}
+                              </span>{' '}
+                              · {rec.holder} ({rec.season})
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    {singleRecs.length > 0 && (
+                      <div>
+                        <div className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">
+                          단일 시즌 공식 기록 ({singleRecs.length})
+                        </div>
+                        <div className="divide-y divide-slate-100 dark:divide-slate-800/80 border-t border-slate-100 dark:border-slate-800/80">
+                          {singleRecs.map((rec, i) => (
+                            <div key={`s-${i}`} className="py-1.5 flex items-center justify-between gap-2 text-xs">
+                              <span className="text-slate-600 dark:text-slate-400">{rec.label}</span>
+                              <span className="font-mono-stats font-semibold text-slate-900 dark:text-white text-right">
+                                <span className={rec.season >= 2027 ? 'text-amber-600 dark:text-amber-400 font-extrabold' : ''}>
+                                  {rec.value}
+                                </span>{' '}
+                                · {rec.holder} ({rec.season})
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             <form

@@ -321,6 +321,96 @@ export function buildInitialOwnerEval(teamId: TeamId, season: number): OwnerEval
   };
 }
 
+/**
+ * 2026 시즌 종료 기준 KBO 역대 공식 기록 아카이브 (통산 11개 부문 + 단일 시즌 8개 부문)
+ * - 실제 KBO 공식 기록 기준선이며, 2027+ 인게임 시뮬레이션에서 이를 경신하면 자동 업데이트됩니다.
+ */
+export const KBO_OFFICIAL_ALL_TIME_RECORDS_2026: ReadonlyArray<{
+  label: string;
+  value: string;
+  holder: string;
+  season: number;
+  lowerIsBetter?: boolean;
+}> = [
+  // 통산 기록 (11개 부문)
+  { label: 'KBO 통산 최다 홈런', value: '538 HR', holder: '최정 (SSG · 현역)', season: 2026 },
+  { label: 'KBO 통산 최다 안타', value: '2,734 H', holder: '최형우 (삼성 · 현역)', season: 2026 },
+  { label: 'KBO 통산 최다 타점', value: '1,843 RBI', holder: '최형우 (삼성 · 현역)', season: 2026 },
+  { label: 'KBO 통산 최다 득점', value: '1,560 R', holder: '최정 (SSG · 현역)', season: 2026 },
+  { label: 'KBO 통산 최다 경기', value: '2,607 G', holder: '강민호 (삼성 · 현역)', season: 2026 },
+  { label: 'KBO 통산 최다 도루', value: '549 SB', holder: '전준호 (현대·우리 · 은퇴)', season: 2009 },
+  { label: 'KBO 통산 최다승', value: '210 승', holder: '송진우 (한화 · 영구결번)', season: 2009 },
+  { label: 'KBO 통산 최다 탈삼진', value: '2,270 K', holder: '양현종 (KIA · 현역)', season: 2026 },
+  { label: 'KBO 통산 최다 세이브', value: '427 SV', holder: '오승환 (삼성 · 영구결번)', season: 2025 },
+  { label: 'KBO 통산 최다 홀드', value: '178 HLD', holder: '김진성 (LG · 현역)', season: 2026 },
+  { label: 'KBO 통산 최저 ERA (1000IP+)', value: '1.20 ERA', holder: '선동열 (KIA · 영구결번)', season: 1995, lowerIsBetter: true },
+  // 단일 시즌 기록 (8개 부문)
+  { label: '한 시즌 최다 홈런', value: '56 HR', holder: '이승엽 (삼성)', season: 2003 },
+  { label: '한 시즌 최다 안타', value: '211 H', holder: '빅터 레이예스 (롯데)', season: 2026 },
+  { label: '한 시즌 최다 타점', value: '158 RBI', holder: '르윈 디아즈 (삼성)', season: 2025 },
+  { label: '한 시즌 최고 타율', value: '.412', holder: '백인천 (MBC)', season: 1982 },
+  { label: '한 시즌 최다 도루', value: '84 SB', holder: '이종범 (해태)', season: 1994 },
+  { label: '한 시즌 최다 탈삼진', value: '252 K', holder: '코디 폰세 (한화)', season: 2025 },
+  { label: '한 시즌 최다 세이브', value: '47 SV', holder: '오승환 (삼성)', season: 2006 },
+  { label: '한 시즌 최다 홀드', value: '40 HLD', holder: '김상수 (키움)', season: 2019 },
+];
+
+function parseNumericRecordValue(val: string): number {
+  const n = Number(val.replace(/[^0-9.]/g, ''));
+  return Number.isFinite(n) ? n : NaN;
+}
+
+export function mergeOfficialAllTimeRecords(
+  records?: ReadonlyArray<{ label: string; value: string; holder: string; season: number }>
+): { label: string; value: string; holder: string; season: number }[] {
+  const copy = (records ?? []).map((r) => ({ ...r }));
+  syncOfficialAllTimeRecordsInPlace(copy);
+  return copy;
+}
+
+function syncOfficialAllTimeRecordsInPlace(
+  records: { label: string; value: string; holder: string; season: number }[]
+): void {
+  const byLabel = new Map<string, { label: string; value: string; holder: string; season: number }>();
+  for (const r of records) {
+    if (r?.label) byLabel.set(r.label, r);
+  }
+
+  const ordered: { label: string; value: string; holder: string; season: number }[] = [];
+  const canonicalLabels = new Set<string>();
+
+  for (const spec of KBO_OFFICIAL_ALL_TIME_RECORDS_2026) {
+    canonicalLabels.add(spec.label);
+    const existing = byLabel.get(spec.label);
+    if (!existing) {
+      ordered.push({ label: spec.label, value: spec.value, holder: spec.holder, season: spec.season });
+      continue;
+    }
+    const existingNum = parseNumericRecordValue(existing.value);
+    const specNum = parseNumericRecordValue(spec.value);
+    const existingBeatsOfficial =
+      Number.isFinite(existingNum) &&
+      Number.isFinite(specNum) &&
+      (spec.lowerIsBetter ? existingNum < specNum : existingNum > specNum);
+
+    if (existingBeatsOfficial) {
+      // 인게임 시뮬레이션으로 실제 2026 공식 기록을 이미 경신한 신기록은 그대로 보존
+      ordered.push(existing);
+    } else {
+      ordered.push({ label: spec.label, value: spec.value, holder: spec.holder, season: spec.season });
+    }
+  }
+
+  // 혹시 커스텀/기타 라벨 기록이 있다면 하단에 보존
+  for (const r of records) {
+    if (r?.label && !canonicalLabels.has(r.label)) {
+      ordered.push(r);
+    }
+  }
+
+  records.splice(0, records.length, ...ordered);
+}
+
 export function ensureFranchiseState(career: CareerSave): void {
   const isFirstFranchiseInit = !career.newsFeed;
   ensureDeepFranchiseState(career);
@@ -583,20 +673,20 @@ export function ensureFranchiseState(career: CareerSave): void {
         careerSummary: `${l.notableStats} | ${l.careerSummary}`,
       })),
       trophies: [],
-      clubRecords: [
-        { label: 'KBO 통산 최다 홈런', value: '495 HR', holder: '최정 (SSG · 현역)', season: 2025 },
-        { label: 'KBO 통산 최다 안타', value: '2,511 H', holder: '손아섭 (한화 · 현역)', season: 2025 },
-        { label: 'KBO 통산 최다승', value: '210 승', holder: '송진우 (한화 · 영구결번)', season: 2009 },
-        { label: 'KBO 통산 최다 탈삼진', value: '2,076 K', holder: '양현종 (KIA · 현역)', season: 2025 },
-        { label: 'KBO 통산 최다 세이브', value: '427 SV', holder: '오승환 (삼성 · 영구결번)', season: 2025 },
-        { label: 'KBO 통산 최저 ERA (1000IP+)', value: '1.20 ERA', holder: '선동열 (KIA · 영구결번)', season: 1995 },
-        { label: '한 시즌 최다 홈런', value: '56 HR', holder: '이승엽 (삼성)', season: 2003 },
-        { label: '한 시즌 최다 안타', value: '211 H', holder: '빅터 레이예스 (롯데)', season: 2026 },
-        { label: '한 시즌 최다 탈삼진', value: '225 K', holder: '아리엘 미란다 (두산)', season: 2021 },
-      ],
+      clubRecords: KBO_OFFICIAL_ALL_TIME_RECORDS_2026.map((r) => ({
+        label: r.label,
+        value: r.value,
+        holder: r.holder,
+        season: r.season,
+      })),
     };
     career.leagueHistory = baseHistory;
   } else {
+    if (!Array.isArray(career.leagueHistory.clubRecords)) {
+      career.leagueHistory.clubRecords = [];
+    }
+    // 구 세이브의 구버전 KBO 공식 기록(495 HR / 2,511 H / 2,076 K / 225 K 등)을 2026 공식 기록으로 자동 보정 (이미 경신된 인게임 신기록은 보존)
+    syncOfficialAllTimeRecordsInPlace(career.leagueHistory.clubRecords);
     // Backfill complete verified KBO retired legends & Hall of Fame entries for older saves
     for (const l of REAL_KBO_HISTORICAL_LEGENDS) {
       if (!career.leagueHistory.hallOfFame.some((h) => h.playerName === l.playerName)) {
@@ -6491,41 +6581,32 @@ export function archiveCompletedSeasonRecords(
     const parsed = Number(existing.value.replace(/[^0-9.]/g, ''));
     return Number.isFinite(parsed) && parsed > 0 ? Math.max(fallback, parsed) : fallback;
   };
-  if (hrTop && hrTop.value > parseStoredRecordVal('한 시즌 최다 홈런', 56)) {
-    const idx = records.findIndex((r) => r.label === '한 시즌 최다 홈런');
+  const upsertSingleSeasonRecord = (
+    label: string,
+    fallback: number,
+    top: { value: number; playerName: string; teamId: TeamId } | undefined,
+    formatVal: (v: number) => string
+  ) => {
+    if (!top || top.value <= parseStoredRecordVal(label, fallback)) return;
+    const idx = records.findIndex((r) => r.label === label);
     const rec = {
-      label: '한 시즌 최다 홈런',
-      value: `${Math.round(hrTop.value)} HR`,
-      holder: `${hrTop.playerName} (${hrTop.teamId})`,
+      label,
+      value: formatVal(top.value),
+      holder: `${top.playerName} (${top.teamId})`,
       season: next.season,
     };
     if (idx >= 0) records[idx] = rec;
-    else records.unshift(rec);
-  }
-  const hTop = computeLeaderboards(next, 'H')[0];
-  if (hTop && hTop.value > parseStoredRecordVal('한 시즌 최다 안타', 211)) {
-    const idx = records.findIndex((r) => r.label === '한 시즌 최다 안타');
-    const rec = {
-      label: '한 시즌 최다 안타',
-      value: `${Math.round(hTop.value)} H`,
-      holder: `${hTop.playerName} (${hTop.teamId})`,
-      season: next.season,
-    };
-    if (idx >= 0) records[idx] = rec;
-    else records.unshift(rec);
-  }
-  const soTop = computeLeaderboards(next, 'SO')[0];
-  if (soTop && soTop.value > parseStoredRecordVal('한 시즌 최다 탈삼진', 225)) {
-    const idx = records.findIndex((r) => r.label === '한 시즌 최다 탈삼진');
-    const rec = {
-      label: '한 시즌 최다 탈삼진',
-      value: `${Math.round(soTop.value)} K`,
-      holder: `${soTop.playerName} (${soTop.teamId})`,
-      season: next.season,
-    };
-    if (idx >= 0) records[idx] = rec;
-    else records.unshift(rec);
-  }
+    else records.push(rec);
+  };
+
+  upsertSingleSeasonRecord('한 시즌 최다 홈런', 56, hrTop, (v) => `${Math.round(v)} HR`);
+  upsertSingleSeasonRecord('한 시즌 최다 안타', 211, computeLeaderboards(next, 'H')[0], (v) => `${Math.round(v)} H`);
+  upsertSingleSeasonRecord('한 시즌 최다 타점', 158, computeLeaderboards(next, 'RBI')[0], (v) => `${Math.round(v)} RBI`);
+  upsertSingleSeasonRecord('한 시즌 최고 타율', 0.412, avgTop, (v) => v.toFixed(3).replace(/^0/, ''));
+  upsertSingleSeasonRecord('한 시즌 최다 도루', 84, computeLeaderboards(next, 'SB')[0], (v) => `${Math.round(v)} SB`);
+  upsertSingleSeasonRecord('한 시즌 최다 탈삼진', 252, computeLeaderboards(next, 'SO')[0], (v) => `${Math.round(v)} K`);
+  upsertSingleSeasonRecord('한 시즌 최다 세이브', 47, computeLeaderboards(next, 'SV')[0], (v) => `${Math.round(v)} SV`);
+  upsertSingleSeasonRecord('한 시즌 최다 홀드', 40, computeLeaderboards(next, 'HLD')[0], (v) => `${Math.round(v)} HLD`);
 }
 
 // ============================================================================
@@ -7713,10 +7794,16 @@ export function checkCareerMilestonesAndRecords(next: CareerSave, dateStr: strin
     }
   };
 
-  let bestCareerHR = { val: 495, name: '최정', teamId: 'SSG' as TeamId };
-  let bestCareerH = { val: 2511, name: '손아섭', teamId: '한화' as TeamId };
+  let bestCareerHR = { val: 538, name: '최정', teamId: 'SSG' as TeamId };
+  let bestCareerH = { val: 2734, name: '최형우', teamId: '삼성' as TeamId };
+  let bestCareerRBI = { val: 1843, name: '최형우', teamId: '삼성' as TeamId };
+  let bestCareerR = { val: 1560, name: '최정', teamId: 'SSG' as TeamId };
+  let bestCareerG = { val: 2607, name: '강민호', teamId: '삼성' as TeamId };
+  let bestCareerSB = { val: 549, name: '전준호', teamId: '키움' as TeamId };
   let bestCareerW = { val: 210, name: '송진우', teamId: '한화' as TeamId };
-  let bestCareerSO = { val: 2076, name: '양현종', teamId: 'KIA' as TeamId };
+  let bestCareerSO = { val: 2270, name: '양현종', teamId: 'KIA' as TeamId };
+  let bestCareerSV = { val: 427, name: '오승환', teamId: '삼성' as TeamId };
+  let bestCareerHLD = { val: 178, name: '김진성', teamId: 'LG' as TeamId };
 
   for (const p of Object.values(next.players)) {
     if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적') continue;
@@ -7725,18 +7812,27 @@ export function checkCareerMilestonesAndRecords(next: CareerSave, dateStr: strin
       const b = live as CareerBatterStats;
       if (b.HR > bestCareerHR.val) bestCareerHR = { val: b.HR, name: p.name, teamId: p.teamId };
       if (b.H > bestCareerH.val) bestCareerH = { val: b.H, name: p.name, teamId: p.teamId };
+      if (b.RBI > bestCareerRBI.val) bestCareerRBI = { val: b.RBI, name: p.name, teamId: p.teamId };
+      if (b.R > bestCareerR.val) bestCareerR = { val: b.R, name: p.name, teamId: p.teamId };
+      if (b.G > bestCareerG.val) bestCareerG = { val: b.G, name: p.name, teamId: p.teamId };
+      if (b.SB > bestCareerSB.val) bestCareerSB = { val: b.SB, name: p.name, teamId: p.teamId };
     } else {
       const pi = live as CareerPitcherStats;
       if (pi.W > bestCareerW.val) bestCareerW = { val: pi.W, name: p.name, teamId: p.teamId };
       if (pi.SO > bestCareerSO.val) bestCareerSO = { val: pi.SO, name: p.name, teamId: p.teamId };
+      if (pi.SV > bestCareerSV.val) bestCareerSV = { val: pi.SV, name: p.name, teamId: p.teamId };
+      if (pi.HLD > bestCareerHLD.val) bestCareerHLD = { val: pi.HLD, name: p.name, teamId: p.teamId };
     }
   }
 
   const prevHrRec = records.find((r) => r.label === 'KBO 통산 최다 홈런');
-  const prevHrNum = prevHrRec ? Number(prevHrRec.value.replace(/[^\d]/g, '')) : 495;
+  const prevHrNum = prevHrRec ? Number(prevHrRec.value.replace(/[^\d]/g, '')) : 538;
   if (bestCareerHR.val > prevHrNum) {
-    updateAllTimeRecord('KBO 통산 최다 홈런', bestCareerHR.val, `${bestCareerHR.val} HR`, `${bestCareerHR.name} (${bestCareerHR.teamId})`);
-    if (bestCareerHR.val >= 500 && prevHrNum < 500) {
+    updateAllTimeRecord('KBO 통산 최다 홈런', bestCareerHR.val, `${bestCareerHR.val} HR`, `${bestCareerHR.name} (${bestCareerHR.teamId} · 현역)`);
+    if (
+      (bestCareerHR.val >= 550 && prevHrNum < 550) ||
+      (bestCareerHR.val >= 600 && prevHrNum < 600)
+    ) {
       pushNews(next, {
         date: dateStr,
         category: '수상·이달의선수',
@@ -7747,11 +7843,21 @@ export function checkCareerMilestonesAndRecords(next: CareerSave, dateStr: strin
       });
     }
   }
-  updateAllTimeRecord('KBO 통산 최다 안타', bestCareerH.val, `${bestCareerH.val.toLocaleString()} H`, `${bestCareerH.name} (${bestCareerH.teamId})`);
-  updateAllTimeRecord('KBO 통산 최다 탈삼진', bestCareerSO.val, `${bestCareerSO.val.toLocaleString()} K`, `${bestCareerSO.name} (${bestCareerSO.teamId})`);
-  if (bestCareerW.val > 210) {
-    updateAllTimeRecord('KBO 통산 최다승', bestCareerW.val, `${bestCareerW.val} 승`, `${bestCareerW.name} (${bestCareerW.teamId})`);
+  updateAllTimeRecord('KBO 통산 최다 안타', bestCareerH.val, `${bestCareerH.val.toLocaleString()} H`, `${bestCareerH.name} (${bestCareerH.teamId} · 현역)`);
+  updateAllTimeRecord('KBO 통산 최다 타점', bestCareerRBI.val, `${bestCareerRBI.val.toLocaleString()} RBI`, `${bestCareerRBI.name} (${bestCareerRBI.teamId} · 현역)`);
+  updateAllTimeRecord('KBO 통산 최다 득점', bestCareerR.val, `${bestCareerR.val.toLocaleString()} R`, `${bestCareerR.name} (${bestCareerR.teamId} · 현역)`);
+  updateAllTimeRecord('KBO 통산 최다 경기', bestCareerG.val, `${bestCareerG.val.toLocaleString()} G`, `${bestCareerG.name} (${bestCareerG.teamId} · 현역)`);
+  if (bestCareerSB.val > 549) {
+    updateAllTimeRecord('KBO 통산 최다 도루', bestCareerSB.val, `${bestCareerSB.val.toLocaleString()} SB`, `${bestCareerSB.name} (${bestCareerSB.teamId} · 현역)`);
   }
+  if (bestCareerW.val > 210) {
+    updateAllTimeRecord('KBO 통산 최다승', bestCareerW.val, `${bestCareerW.val} 승`, `${bestCareerW.name} (${bestCareerW.teamId} · 현역)`);
+  }
+  updateAllTimeRecord('KBO 통산 최다 탈삼진', bestCareerSO.val, `${bestCareerSO.val.toLocaleString()} K`, `${bestCareerSO.name} (${bestCareerSO.teamId} · 현역)`);
+  if (bestCareerSV.val > 427) {
+    updateAllTimeRecord('KBO 통산 최다 세이브', bestCareerSV.val, `${bestCareerSV.val} SV`, `${bestCareerSV.name} (${bestCareerSV.teamId} · 현역)`);
+  }
+  updateAllTimeRecord('KBO 통산 최다 홀드', bestCareerHLD.val, `${bestCareerHLD.val} HLD`, `${bestCareerHLD.name} (${bestCareerHLD.teamId} · 현역)`);
 }
 
 // ============================================================================

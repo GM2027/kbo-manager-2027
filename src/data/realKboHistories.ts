@@ -123,7 +123,7 @@ export const REAL_KBO_CAREER_HISTORIES: RealPlayerClubProfile[] = [
     history: [
       { teamLabel: '삼성 라이온즈', teamId: '삼성', fromSeason: 2002, toSeason: 2016, note: '2002 2차 6R · 삼성 왕조 4번타자' },
       { teamLabel: 'KIA 타이거즈', teamId: 'KIA', fromSeason: 2017, toSeason: 2025, transferDate: '2016-11-24', moveType: 'FA 이적', note: 'FA 이적 · KIA 통합우승 주역' },
-      { teamLabel: '삼성 라이온즈', teamId: '삼성', fromSeason: 2026, transferDate: '2025-11-25', moveType: 'FA 이적', note: 'FA 2년 계약 친정 삼성 복귀' },
+      { teamLabel: '삼성 라이온즈', teamId: '삼성', fromSeason: 2026, transferDate: '2025-11-25', moveType: 'FA 이적', note: 'FA 2년 계약 친정 삼성 복귀 · KBO 통산 최다 안타·타점' },
     ],
   },
   {
@@ -284,7 +284,7 @@ export const REAL_KBO_CAREER_HISTORIES: RealPlayerClubProfile[] = [
     clubTenure2026: 4,
     franchiseIconBonus: 5,
     history: [
-      { teamLabel: '롯데 자이언츠', teamId: '롯데', fromSeason: 2007, toSeason: 2021, moveType: '입단', note: '2007 2차 4R · KBO 통산 최다 안타' },
+      { teamLabel: '롯데 자이언츠', teamId: '롯데', fromSeason: 2007, toSeason: 2021, moveType: '입단', note: '2007 2차 4R · KBO 통산 2,655안타' },
       { teamLabel: 'NC 다이노스', teamId: 'NC', fromSeason: 2022, toSeason: 2025, transferDate: '2021-12-24', endDate: '2025-07-31', moveType: 'FA 이적', note: 'FA 4년 계약 이적' },
       { teamLabel: '한화 이글스', teamId: '한화', fromSeason: 2025, toSeason: 2026, transferDate: '2025-07-31', endDate: '2026-04-14', moveType: '트레이드', note: '2025-07-31 트레이드 이적 · 2026-02 FA 잔류' },
       { teamLabel: '두산 베어스', teamId: '두산', fromSeason: 2026, toSeason: 2026, transferDate: '2026-04-14', endDate: '2026-10-19', moveType: '트레이드', note: '2026-04-14 트레이드 이적 · 2026-10-19 방출' },
