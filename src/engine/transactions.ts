@@ -3974,7 +3974,7 @@ export function autoCompleteRemainingDraft(career: CareerSave): {
   }
 
   ds.completed = true;
-  if (next.expansion && ds.season === 2027) {
+  if (next.expansion && ds.season <= 2028) {
     next.expansion.initialDraftCompleted = true;
   }
   recordRookieSigningBonusTop10InPlace(next);
@@ -3987,7 +3987,10 @@ export function autoCompleteRemainingDraft(career: CareerSave): {
     type: '드래프트',
     teamId: next.playerTeamId,
     summary: `${ds.season} 신인 드래프트 (${ds.picks.length}픽) 완료 · ${KBO_TEAMS[next.playerTeamId]?.shortName ?? next.playerTeamId} ${myPicks.length}명 지명`,
-    detail: `지명 신인 계약금 합계 ${bonusSum.toFixed(1)}억 원 정산`,
+    detail:
+      (next.phase === 'REGULAR_SEASON' || next.phase === 'POSTSEASON') && ds.season > next.season
+        ? `지명 신인은 ${next.season}시즌 종료(오프시즌 진입) 후 구단 2군에 정식 합류합니다 · 계약금 합계 ${bonusSum.toFixed(1)}억 원 정산`
+        : `지명 신인 계약금 합계 ${bonusSum.toFixed(1)}억 원 정산`,
   });
 
   next.rngState = rng.getState();

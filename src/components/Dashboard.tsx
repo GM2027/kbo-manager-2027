@@ -850,7 +850,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
           !played.has(draftOpenKey)
         ) {
           played.add(draftOpenKey);
-          const firstRoundOrder: TeamId[] = Array.from({ length: 10 }, (_, idx) =>
+          const draftTeamCount = Math.max(
+            10,
+            next.draftState.round1DraftOrder?.length ||
+              next.draftState.draftOrder?.length ||
+              10
+          );
+          const totalPicks =
+            next.draftState.pickSchedule && next.draftState.pickSchedule.length > 0
+              ? next.draftState.pickSchedule.length
+              : draftTeamCount * 11;
+          const firstRoundOrder: TeamId[] = Array.from({ length: draftTeamCount }, (_, idx) =>
             getDraftPickingTeamForSlot(next.draftState, 1, idx + 1)
           );
           const playerFirstRoundPickNo = firstRoundOrder.indexOf(next.playerTeamId) + 1;
@@ -877,6 +887,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             playerTeamId: next.playerTeamId,
             playerFirstRoundPickNo,
             firstRoundOrder,
+            totalPicks,
             topProspects,
           });
         }

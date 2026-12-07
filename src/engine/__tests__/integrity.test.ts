@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import type { GameRecord } from '../../types/kbo';
+import type { GameRecord, Player } from '../../types/kbo';
 import { generateVirtualBirthDate, getCareerCurrentIsoDate, resolveAgeAtDate } from '../ageEngine';
 import { resolvePlayerPortraitSync } from '../playerPortraitEngine';
 import { joinPendingDraftedRookiesInPlace } from '../rookieJoinEngine';
@@ -13700,6 +13700,27 @@ function runExpansion11thClubIntegrationTests() {
     'Attempting expansion rookie draft before 2027-09-15 must be blocked'
   );
 
+  // 아마추어 최대어·해외파 복귀 통합 검증 + 기본 11구단 순번 & 레거시 세이브 특례 오버라이드 검증
+  assert.ok(
+    expCareer.draftState.candidates.some((c) => Boolean(c.permanentId)),
+    'Expansion 2028 draft must integrate amateur/overseas prospects with permanentId'
+  );
+  const default2028ExpDraft = createFreshDraftState(2028, 128028, undefined, { isExpansion11: true });
+  assert.equal(
+    default2028ExpDraft.draftOrder[0],
+    '신생',
+    'Default 11-team 2028 draft order must place expansion club at #1'
+  );
+  const legacy2028SecondYear = createFreshDraftState(2028, 128028, [...ALL_TEAM_IDS], {
+    isExpansion11: true,
+    expansionPrivilegeOverride: 'SECOND_YEAR',
+  });
+  assert.equal(
+    legacy2028SecondYear.pickSchedule?.length,
+    123,
+    'Legacy save SECOND_YEAR override must yield 123 picks (13 for expansion) instead of duplicating 18 picks'
+  );
+
   // 2029(2028-09-15 · 13장 · 123픽) & 2030(2029-09-15 · 11장 · 121픽) 드래프트 스케줄 검증
   const draft2029 = createFreshDraftState(2029, 128029, [...ALL_TEAM_IDS], { isExpansion11: true });
   assert.equal(draft2029.pickSchedule?.length, 123, '2029 expansion draft (2nd year) must have 123 total picks');
@@ -13778,6 +13799,11 @@ function runExpansion11thClubIntegrationTests() {
     if (!ranSep15Draft && getRookieDraftScheduleInfo(expCareer).isOpen) {
       expCareer = autoCompleteRemainingDraft(expCareer).nextCareer;
       assert.equal(expCareer.draftState.completed, true);
+      assert.equal(
+        expCareer.expansion?.initialDraftCompleted,
+        true,
+        'autoCompleteRemainingDraft on 2027-09-15 (2028 class) must mark initialDraftCompleted=true'
+      );
       assert.equal(expCareer.draftState.picks.length, 128);
       assert.equal(expCareer.draftState.picks.filter((pk) => pk.teamId === '신생').length, 18);
       ranSep15Draft = true;
@@ -14309,11 +14335,14 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
       '신생',
       `Special/priority pick ${spk.pickNotation} must keep originalTeamId === '신생' (no fake trade label, got ${spk.originalTeamId})`
     );
-    const draftedPl = Object.values(expCareer.players).find((p) => p.rookieInfo?.draftId === spk.candidateId);
-    assert.ok(draftedPl, `Drafted special pick ${spk.playerName} must exist in roster`);
+    const expectedPid: string = `${spk.teamId}-신인-${expCareer.draftState.season}-${spk.candidateId}`;
+    const pendingEntry = (expCareer.pendingDraftedRookies ?? []).find((e) => e.player.id === expectedPid);
+    const draftedPl: Player | undefined = pendingEntry ? pendingEntry.player : expCareer.players[expectedPid];
+    assert.ok(draftedPl, `Drafted special pick ${spk.playerName} must exist in pendingDraftedRookies/roster`);
+    assert.equal(draftedPl.name, spk.playerName);
     assert.ok(
-      !draftedPl!.acquisitionInfo?.label?.includes('0R') && !draftedPl!.acquisitionInfo?.label?.includes('101R'),
-      `Drafted special pick label must not contain 0R/101R (got: ${draftedPl!.acquisitionInfo?.label})`
+      !draftedPl.acquisitionInfo?.label?.includes('0R') && !draftedPl.acquisitionInfo?.label?.includes('101R'),
+      `Drafted special pick label must not contain 0R/101R (got: ${draftedPl.acquisitionInfo?.label})`
     );
   }
   assert.ok(

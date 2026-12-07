@@ -599,22 +599,27 @@ export function createCompletedHanwhaDraftState(): DraftState {
 }
 
 /**
- * 제11구단 창단 모드 전용 신인 드래프트 전체 지명 슬롯 시퀀스 생성
- * - 2027 창단 첫 드래프트: 우선 지명 2장 -> 일반 1R(11장, 신생 1순위) -> 추가 특별 지명 5장 -> 일반 2~11R(110장) = 128픽 (신생 18장)
- * - 2028 2년 차 드래프트: 우선 지명 2장 -> 일반 1~11R(121장, 전년도 역순) = 123픽 (신생 13장)
- * - 2029+ 이후: 특별 지명 혜택 종료 -> 일반 1~11R(121장) = 121픽 (신생 11장)
+ * 제11구단 창단 모드 전용 신인 드래프트 전체 지명 슬롯 시퀀스 생성 (매년 9월 15일 공식 개최)
+ * - 2027.09.15 (2028 드래프트, 창단 1년차): 우선 지명 2장 -> 일반 1R(11장, 신생 1순위) -> 추가 특별 지명 5장 -> 일반 2~11R(110장) = 128픽 (신생 18장)
+ * - 2028.09.15 (2029 드래프트, 창단 2년차): 우선 지명 2장 -> 일반 1~11R(121장, 전년도 역순) = 123픽 (신생 13장)
+ * - 2029.09.15+ (2030+ 드래프트): 특별 지명 혜택 종료 -> 일반 1~11R(121장) = 121픽 (신생 11장)
  */
 export function buildExpansionDraftPickSchedule(
   season: number,
   regularOrder: TeamId[],
   expansionTeamId: TeamId = '신생',
-  round1OrderOverride?: TeamId[]
+  round1OrderOverride?: TeamId[],
+  privilegeOverride?: 'FIRST_YEAR' | 'SECOND_YEAR' | 'EQUAL'
 ): DraftPickSlot[] {
   const slots: DraftPickSlot[] = [];
   let slotIndex = 1;
 
-  const isFirstExpansionDraft = season <= 2028; // 2027.09.15 개최 2028 신인 드래프트 (창단 1년차 특례 18장 · 총 128픽)
-  const isSecondExpansionDraft = season === 2029; // 2028.09.15 개최 2029 신인 드래프트 (창단 2년차 특례 13장 · 총 123픽)
+  const isFirstExpansionDraft = privilegeOverride
+    ? privilegeOverride === 'FIRST_YEAR'
+    : season <= 2028; // 2027.09.15 개최 2028 신인 드래프트 (창단 1년차 특례 18장 · 총 128픽)
+  const isSecondExpansionDraft = privilegeOverride
+    ? privilegeOverride === 'SECOND_YEAR'
+    : season === 2029; // 2028.09.15 개최 2029 신인 드래프트 (창단 2년차 특례 13장 · 총 123픽)
 
   // 1) 신생 구단 특별 우선 지명 2회 (2027.09.15 / 2028.09.15)
   if (isFirstExpansionDraft || isSecondExpansionDraft) {
@@ -687,15 +692,22 @@ export function createFreshDraftState(
   season: number,
   seed: number,
   customDraftOrder?: TeamId[],
-  options?: { isExpansion11?: boolean; round1OrderOverride?: TeamId[] }
+  options?: {
+    isExpansion11?: boolean;
+    round1OrderOverride?: TeamId[];
+    expansionPrivilegeOverride?: 'FIRST_YEAR' | 'SECOND_YEAR' | 'EQUAL';
+  }
 ): DraftState {
   const rng = new SeededRng(seed + 77);
   const is11 = Boolean(options?.isExpansion11 || (customDraftOrder && customDraftOrder.length === 11));
+  const isFirstExpansionOrder = options?.expansionPrivilegeOverride
+    ? options.expansionPrivilegeOverride === 'FIRST_YEAR'
+    : season <= 2028;
   const order =
     customDraftOrder && (customDraftOrder.length === 10 || customDraftOrder.length === 11)
       ? [...customDraftOrder]
       : is11
-      ? (season <= 2027
+      ? (isFirstExpansionOrder
           ? ['신생' as TeamId, ...INITIAL_VIRTUAL_DRAFT_ORDER_2028]
           : [...INITIAL_VIRTUAL_DRAFT_ORDER_2028, '신생' as TeamId])
       : season >= 2028
@@ -710,7 +722,8 @@ export function createFreshDraftState(
       season,
       order,
       '신생',
-      options?.round1OrderOverride
+      options?.round1OrderOverride,
+      options?.expansionPrivilegeOverride
     );
     const firstSlot = pickSchedule[0];
     return {

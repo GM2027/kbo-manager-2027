@@ -38,8 +38,10 @@ import {
   TeamId,
 } from '../types/kbo';
 import { syncExpansionClubIdentity } from '../utils/expansionClubSync';
+import { integrateAmateurAndOverseasIntoDraftCandidates } from './amateurOverseasEngine';
 import { ensureClubFinancesInPlace, adjustAiClubFinancesInPlace } from './clubFinancesEngine';
 import { ensureDeepFranchiseState } from './deepFranchise';
+import { injectUndraftedUlsanPlayersIntoDraft } from './specialFuturesEngine';
 import {
   KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT,
   KBO_EQUAL_OFFICIAL_ROSTER_LIMIT,
@@ -831,6 +833,12 @@ export function createExpansionCareer(
   base.draftState = createFreshDraftState(2028, seed + 2028, expDraftOrder, {
     isExpansion11: true,
   });
+  base.draftState.candidates = integrateAmateurAndOverseasIntoDraftCandidates(
+    base,
+    base.draftState.candidates,
+    2028
+  );
+  injectUndraftedUlsanPlayersIntoDraft(base, base.draftState);
   ensureDraftPickProvenanceInPlace(base);
 
   // 퓨처스리그 제11구단 2군 등록
@@ -1419,7 +1427,7 @@ export function launchExpansion2027RegularSeason(career: CareerSave): {
   reconcileTeamLineupPositionsInPlace(next, '신생');
   assignTeamBullpenRolesInPlace(next, '신생', { forceReassign: false });
 
-  // 2027 창단 초기 드래프트 완료 상태에서 정규시즌 돌입 시 차기 2028 드래프트(123픽 · 신생 13장, 2027-09-15 개막)로 자동 전환 (중복 실행 차단)
+  // 레거시 세이브 호환: 패치 전 2027 창단 초기 드래프트(18픽)를 이미 완료한 세이브가 정규시즌 돌입 시 차기 2028 드래프트(2년차 특례 123픽 · 신생 13장, 2027-09-15 개막)로 자동 전환 (18픽 중복 지급 차단)
   if (next.draftState?.completed && next.draftState.season === 2027) {
     next.expansion!.initialDraftCompleted = true;
     if (!next.draftCompletedSeasons) next.draftCompletedSeasons = [];
@@ -1428,7 +1436,14 @@ export function launchExpansion2027RegularSeason(career: CareerSave): {
     next.draftClassYear = 2028;
     next.draftState = createFreshDraftState(2028, next.seed + 2028, order2028, {
       isExpansion11: true,
+      expansionPrivilegeOverride: 'SECOND_YEAR',
     });
+    next.draftState.candidates = integrateAmateurAndOverseasIntoDraftCandidates(
+      next,
+      next.draftState.candidates,
+      2028
+    );
+    injectUndraftedUlsanPlayersIntoDraft(next, next.draftState);
     ensureDraftPickProvenanceInPlace(next);
   }
   if (!next.expansion!.completedSteps.includes('OPENING_DAY')) {

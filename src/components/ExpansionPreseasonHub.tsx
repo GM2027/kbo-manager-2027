@@ -341,7 +341,7 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Top Banner + 14-Step Preseason Progress Strip (Steps 10~23) */}
+      {/* Top Banner + 13-Step Preseason Progress Strip (Steps 10~22) */}
       <div className="gm-card overflow-hidden">
         <div
           className="px-5 py-4 text-white flex flex-col md:flex-row md:items-center justify-between gap-3"
@@ -356,7 +356,7 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-white/85">
                 <span className="px-2 py-0.5 rounded-full bg-black/25">
-                  제11구단 창단 준비 · STEP {currentStepMeta.stepNumber} / 23
+                  제11구단 창단 준비 · STEP {currentStepMeta.stepNumber} / {EXPANSION_SETUP_STEPS[EXPANSION_SETUP_STEPS.length - 1].stepNumber}
                 </span>
                 <span>{profile.cityLabel}</span>
                 <span>·</span>
@@ -390,7 +390,7 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
           </div>
         </div>
 
-        {/* Clickable 14-Step Stepper */}
+        {/* Clickable 13-Step Stepper */}
         <div className="px-3 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 overflow-x-auto">
           <div className="flex items-center gap-1 min-w-max">
             {EXPANSION_SETUP_STEPS.map((st) => {
@@ -998,14 +998,14 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
         </div>
       )}
 
-      {/* STEP 16: FOREIGN (4) + ASIAN QUOTA (1) */}
+      {/* STEP 15: FOREIGN (4) + ASIAN QUOTA (1) */}
       {currentStep === 'FOREIGN_PLAYERS' && (
         <div className="gm-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <Globe2 className="w-4 h-4 team-accent-text" />
-                STEP 16 · 외국인 선수({foreignLimits.maxRegular}명) · 아시아쿼터({foreignLimits.maxAsiaQuota}명) 영입
+                STEP 15 · 외국인 선수({foreignLimits.maxRegular}명) · 아시아쿼터({foreignLimits.maxAsiaQuota}명) 영입
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 2027~2028 신생 구단 특별 규정: 일반 외국인 최대 4명(동일 역할 최대 3명) + 아시아쿼터 1명(총 5명, 총액 500만 달러).
@@ -1084,13 +1084,13 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
         </div>
       )}
 
-      {/* STEP 17: POWER ANALYSIS */}
+      {/* STEP 16: POWER ANALYSIS */}
       {currentStep === 'POWER_ANALYSIS' && (
         <div className="gm-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
               <TrendingUp className="w-4 h-4 team-accent-text" />
-              STEP 17 · 창단 선수단 전력 분석 및 개막 최소 요건 점검
+              STEP 16 · 창단 선수단 전력 분석 및 개막 최소 요건 점검
             </h2>
             <span
               className={`px-3 py-1 rounded-full text-xs font-extrabold ${
@@ -1143,12 +1143,12 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
         </div>
       )}
 
-      {/* STEP 18: EXTRA TRADE */}
+      {/* STEP 17: EXTRA TRADE */}
       {currentStep === 'EXTRA_TRADE' && (
         <div className="gm-card p-5 space-y-4">
           <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Sparkles className="w-4 h-4 team-accent-text" />
-            STEP 18 · 추가 트레이드 및 보강
+            STEP 17 · 추가 트레이드 및 보강
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             부족한 포지션이나 즉시전력이 필요하다면 기존 10개 구단과 공식 트레이드를 진행할 수 있습니다.
@@ -1173,14 +1173,14 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
         </div>
       )}
 
-      {/* STEP 19: ROSTER REGISTER (29-MAN EQUAL CAP, NO BONUS) */}
+      {/* STEP 18: ROSTER REGISTER (30-MAN EQUAL CAP, NO BONUS) */}
       {currentStep === 'ROSTER_REGISTER' && (
         <div className="gm-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <Users className="w-4 h-4 team-accent-text" />
-                STEP 19 · 1군({KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT}명) · 2군 엔트리 등록
+                STEP 18 · 1군({KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT}명) · 2군 엔트리 등록
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 신생 구단 1군 엔트리 추가 특례는 적용되지 않습니다. 기존 10개 구단과 동일하게
@@ -1224,13 +1224,13 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
         </div>
       )}
 
-      {/* STEP 20: LINEUP & ROTATION */}
+      {/* STEP 19: LINEUP & ROTATION */}
       {currentStep === 'LINEUP_ROTATION' && (
         <div className="gm-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
               <ClipboardCheck className="w-4 h-4 team-accent-text" />
-              STEP 20 · 주전 라인업 · 5선발 로테이션 최종 확인
+              STEP 19 · 주전 라인업 · 5선발 로테이션 최종 확인
             </h2>
             <div className="flex gap-2">
               <button
@@ -1293,12 +1293,12 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
         </div>
       )}
 
-      {/* STEP 21: SPRING CAMP */}
+      {/* STEP 20: SPRING CAMP */}
       {currentStep === 'SPRING_CAMP' && (
         <div className="gm-card p-5 space-y-4">
           <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Dumbbell className="w-4 h-4 team-accent-text" />
-            STEP 21 · 2027 창단 스프링캠프
+            STEP 20 · 2027 창단 스프링캠프
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             {profile.name} 선수단이 창단 첫 스프링캠프에 돌입합니다. 피로도를 완전히 회복하고 젊은 유망주들의 기량을 끌어올린 뒤 시범경기 체제로 전환합니다.
@@ -1318,12 +1318,12 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
         </div>
       )}
 
-      {/* STEP 22: EXHIBITION SERIES */}
+      {/* STEP 21: EXHIBITION SERIES */}
       {currentStep === 'EXHIBITION' && (
         <div className="gm-card p-5 space-y-4">
           <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Award className="w-4 h-4 team-accent-text" />
-            STEP 22 · 2027 창단 시범경기 (10경기 · 정규시즌 성적 분리)
+            STEP 21 · 2027 창단 시범경기 (10경기 · 정규시즌 성적 분리)
           </h2>
           {exp.exhibitionSummary ? (
             <div className="p-4 rounded-xl border border-emerald-500/35 bg-emerald-500/10 space-y-1 text-xs">
@@ -1351,12 +1351,12 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
         </div>
       )}
 
-      {/* STEP 23: OPENING DAY LAUNCH */}
+      {/* STEP 22: OPENING DAY LAUNCH */}
       {currentStep === 'OPENING_DAY' && (
         <div className="gm-card p-5 space-y-4">
           <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Crown className="w-5 h-5 team-accent-text" />
-            STEP 23 · 2027 KBO 정규시즌 제11구단 개막 승인
+            STEP 22 · 2027 KBO 정규시즌 제11구단 개막 승인
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             모든 창단 준비를 마쳤습니다! 개막을 승인하면 <strong>2027년 3월 27일</strong>부터

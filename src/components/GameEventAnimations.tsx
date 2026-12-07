@@ -18,6 +18,7 @@ export type GameEventAnimationPayload =
       playerTeamId: TeamId;
       playerFirstRoundPickNo: number;
       firstRoundOrder: TeamId[];
+      totalPicks?: number;
       topProspects: { name: string; position: string; school: string; grade: string }[];
     }
   | {
@@ -442,7 +443,8 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
               {event.draftSeason} KBO 신인 드래프트 개막
             </h2>
             <p className="text-xs sm:text-sm text-slate-300">
-              전면 드래프트 1~11라운드 · 10개 구단 110명 지명 무대가 공식 오픈되었습니다
+              전면 드래프트 1~11라운드 · {event.firstRoundOrder.length}개 구단{' '}
+              {event.totalPicks ?? event.firstRoundOrder.length * 11}명 지명 무대가 공식 오픈되었습니다
             </p>
           </div>
 
@@ -475,15 +477,22 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
             </div>
           </div>
 
-          {/* 1라운드 10개 구단 지명 순서 스트립 */}
+          {/* 1라운드 전 구단 지명 순서 스트립 */}
           <div className="space-y-1.5">
             <div className="text-[11px] font-bold text-slate-400 flex items-center justify-between">
               <span>1라운드 전체 지명 순번</span>
-              <span className="font-mono-stats text-amber-300">1R #1 → #10</span>
+              <span className="font-mono-stats text-amber-300">
+                1R #1 → #{event.firstRoundOrder.length}
+              </span>
             </div>
-            <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 text-[11px] font-mono-stats">
+            <div
+              className={`grid grid-cols-5 ${
+                event.firstRoundOrder.length >= 11 ? 'sm:grid-cols-11' : 'sm:grid-cols-10'
+              } gap-1.5 text-[11px] font-mono-stats`}
+            >
               {event.firstRoundOrder.map((tid, i) => {
                 const isMine = tid === event.playerTeamId;
+                const shortLabel = KBO_TEAMS[tid]?.shortName ?? tid;
                 return (
                   <div
                     key={`${tid}-${i}`}
@@ -494,7 +503,7 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
                     }`}
                   >
                     <div className="text-[10px] opacity-75">#{i + 1}</div>
-                    <div className="font-sans font-bold truncate">{tid}</div>
+                    <div className="font-sans font-bold truncate">{shortLabel}</div>
                   </div>
                 );
               })}
