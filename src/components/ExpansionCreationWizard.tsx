@@ -1187,7 +1187,7 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
                 <div className="font-black text-slate-800 dark:text-slate-100">제11구단 2027시즌 핵심 규정</div>
                 <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
                   <li>• <strong>2027시즌 즉시 1군 참가</strong> (퓨처스 의무 대기 기간 없음 · 11구단 팀당 140경기 / 총 770경기)</li>
-                  <li>• <strong>1군 엔트리 추가 특례 없음</strong> — 기존 구단과 동일하게 <strong>소속 68명 · 1군 기본 등록 29명</strong> 적용</li>
+                  <li>• <strong>1군 엔트리 추가 특례 없음</strong> — 기존 구단과 동일하게 <strong>소속 68명 · 1군 기본 등록 30명</strong> 적용</li>
                   <li>• <strong>외국인 특례</strong> — 2027~2028 일반 외국인 4명 + 아시아쿼터 1명 (2029년부터 3+1)</li>
                   <li>• <strong>신인 드래프트 특례</strong> — 2027 총 18장(우선 2 + 추가 특별 5 + 일반 11), 2028 총 13장(우선 2 + 일반 11), 2029년 종료</li>
                 </ul>

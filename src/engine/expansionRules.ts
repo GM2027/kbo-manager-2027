@@ -15,7 +15,7 @@ export interface TeamForeignQuotaLimits {
  * 구단별 외국인 선수 · 아시아쿼터 보유 한도 조회
  * - 신생 제11구단은 2027~2028시즌 일반 외국인 4명 + 아시아쿼터 1명 (총 5명) 특례 적용
  * - 2029시즌부터는 기존 10개 구단과 동일하게 일반 외국인 3명 + 아시아쿼터 1명 (총 4명) 적용
- * - 단, 외국인 추가 슬롯이 있더라도 1군 엔트리 정원(29명 등록 / 28명 출장)은 절대 확대하지 않음
+ * - 단, 외국인 추가 슬롯이 있더라도 1군 엔트리 정원(30명 등록 / 28명 출장)은 절대 확대하지 않음
  */
 export function getTeamForeignQuotaLimits(
   career: CareerSave | null | undefined,
@@ -56,8 +56,8 @@ export function getTeamForeignQuotaLimits(
 /** KBO 소속선수 보유 한도 (기존 10구단 · 신생 제11구단 완전 동일: 68명) */
 export const KBO_EQUAL_OFFICIAL_ROSTER_LIMIT = 68;
 
-/** KBO 정규 1군 기본 등록 인원 (기존 10구단 · 신생 제11구단 완전 동일: 29명, 엔트리 추가 특례 없음) */
-export const KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT = 29;
+/** KBO 정규 1군 기본 등록 인원 (기존 10구단 · 신생 제11구단 완전 동일: 30명, 엔트리 추가 특례 없음) */
+export const KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT = 30;
 
 /** KBO 정규 1군 경기 출장 인원 (기존 10구단 · 신생 제11구단 완전 동일: 28명) */
 export const KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT = 28;

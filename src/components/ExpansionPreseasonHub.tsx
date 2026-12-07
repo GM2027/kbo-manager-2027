@@ -302,7 +302,7 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
   const handleAutoOrganize = () => {
     const next = autoOrganizeExpansionRosterAndLineup(career);
     onUpdateCareer(next, career);
-    onNotify('1군(최대 29명 한도)·2군 등록 및 주전 라인업·5선발 로테이션을 자동 편성했습니다.', 'success');
+    onNotify('1군(최대 30명 한도)·2군 등록 및 주전 라인업·5선발 로테이션을 자동 편성했습니다.', 'success');
   };
 
   const handleRunSpringCamp = () => {
@@ -441,7 +441,7 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 KBO 이사회 찬성 <strong>{exp.approval.approveCount}/10표</strong>로 2027시즌 제11구단 1군 즉시 참가가 승인되었습니다.
                 퓨처스리그 대기 기간 없이 바로 <strong>2027 KBO 1군 정규시즌(11구단 140경기 · 총 770경기)</strong>에 출격하며,
-                기존 10개 구단과 완전히 동일한 <strong>소속선수 68명 · 1군 기본 등록 29명(출장 28명)</strong> 규정이 적용됩니다.
+                기존 10개 구단과 완전히 동일한 <strong>소속선수 68명 · 1군 기본 등록 30명(출장 28명)</strong> 규정이 적용됩니다.
               </p>
 
               <div className="grid sm:grid-cols-3 gap-2.5 pt-1 text-xs">
@@ -466,7 +466,7 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
                   <div className="text-base font-black font-mono-stats text-indigo-600 dark:text-indigo-400 mt-0.5">
                     특별지명 10 + 드래프트 18
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">외국인 4+1 (2027~2028) · 1군 29명 동일</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">외국인 4+1 (2027~2028) · 1군 30명 동일</div>
                 </div>
               </div>
             </div>
@@ -1005,7 +1005,7 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 2027~2028 신생 구단 특별 규정: 일반 외국인 최대 4명(동일 역할 최대 3명) + 아시아쿼터 1명(총 5명, 총액 500만 달러).
-                단, 1군 엔트리 29명 한도는 확대되지 않으며 2029시즌부터 일반 3명+아시아쿼터 1명으로 자동 전환됩니다.
+                단, 1군 엔트리 30명 한도는 확대되지 않으며 2029시즌부터 일반 3명+아시아쿼터 1명으로 자동 전환됩니다.
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs font-mono-stats font-bold">
@@ -1132,7 +1132,7 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
                 onClick={handleAutoOrganize}
                 className="px-3.5 py-2 rounded-lg team-accent-bg text-xs font-bold cursor-pointer"
               >
-                1군(29명 한도)·2군 균형 자동 편성
+                1군(30명 한도)·2군 균형 자동 편성
               </button>
             </div>
           )}

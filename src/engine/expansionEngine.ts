@@ -70,7 +70,7 @@ export const EXPANSION_SETUP_STEPS: {
   { id: 'FOREIGN_PLAYERS', stepNumber: 16, label: '외국인(4)·아시아쿼터(1)', shortLabel: '외국인 영입' },
   { id: 'POWER_ANALYSIS', stepNumber: 17, label: '선수단 전력 분석', shortLabel: '전력 분석' },
   { id: 'EXTRA_TRADE', stepNumber: 18, label: '추가 트레이드 · 보강', shortLabel: '트레이드' },
-  { id: 'ROSTER_REGISTER', stepNumber: 19, label: '1군(29명)·2군 등록', shortLabel: '엔트리 등록' },
+  { id: 'ROSTER_REGISTER', stepNumber: 19, label: '1군(30명)·2군 등록', shortLabel: '엔트리 등록' },
   { id: 'LINEUP_ROTATION', stepNumber: 20, label: '라인업 · 선발 로테이션', shortLabel: '라인업/선발' },
   { id: 'SPRING_CAMP', stepNumber: 21, label: '2027 스프링캠프', shortLabel: '스프링캠프' },
   { id: 'EXHIBITION', stepNumber: 22, label: '2027 시범경기', shortLabel: '시범경기' },
@@ -1191,7 +1191,7 @@ export function setExpansionSetupStep(
 }
 
 /**
- * 창단 1군(최대 29명)/2군 자동 편성 및 라인업·로테이션 최적화 도우미 (사용자 클릭 시에만 실행)
+ * 창단 1군(최대 30명)/2군 자동 편성 및 라인업·로테이션 최적화 도우미 (사용자 클릭 시에만 실행)
  */
 export function autoOrganizeExpansionRosterAndLineup(career: CareerSave): CareerSave {
   if (!career.expansion) return career;
@@ -1208,7 +1208,7 @@ export function autoOrganizeExpansionRosterAndLineup(career: CareerSave): Career
   const pitchers = clubPlayers.filter((p) => p.role === '투수');
   const batters = clubPlayers.filter((p) => p.role === '타자');
 
-  // 1군 28명 균형 배치 (투수 14 + 타자 14, 포수 최소 2명 포함, 29명 한도 엄수)
+  // 1군 28명 균형 배치 (투수 14 + 타자 14, 포수 최소 2명 포함, 30명 한도 엄수)
   const firstIds = new Set<string>();
   const catchers = batters.filter((b) => b.position === 'C');
   for (const c of catchers.slice(0, 2)) firstIds.add(c.id);
@@ -1338,7 +1338,7 @@ export function runExpansionExhibitionSeries(career: CareerSave): CareerSave {
 }
 
 /**
- * 23단계: 2027 KBO 정규시즌 즉시 개막 승인 (1군 엔트리 29명 · 보유 68명 · 정상 라인업 최종 검증)
+ * 23단계: 2027 KBO 정규시즌 즉시 개막 승인 (1군 엔트리 30명 · 보유 68명 · 정상 라인업 최종 검증)
  */
 export function launchExpansion2027RegularSeason(career: CareerSave): {
   nextCareer: CareerSave;
@@ -1390,7 +1390,7 @@ export function launchExpansion2027RegularSeason(career: CareerSave): {
     eventType: 'OPENING_DAY',
     importance: 'major',
     headline: `[2027 KBO 개막] 제11구단 ${next.expansion!.profile.name}, 역사적인 첫 1군 정규시즌 출격!`,
-    body: `11구단 140경기(총 770경기) 체제의 2027 KBO 정규시즌이 개막했습니다. ${next.expansion!.profile.name}은 기존 10구단과 동일한 1군 엔트리(29명 등록·28명 출장) 규정으로 당당히 첫 시즌에 도전합니다.`,
+    body: `11구단 140경기(총 770경기) 체제의 2027 KBO 정규시즌이 개막했습니다. ${next.expansion!.profile.name}은 기존 10구단과 동일한 1군 엔트리(30명 등록·28명 출장) 규정으로 당당히 첫 시즌에 도전합니다.`,
     teamId: '신생',
     articleTeamId: '신생',
     recordHighlight: '2027 1군 개막전',

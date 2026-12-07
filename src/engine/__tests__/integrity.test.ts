@@ -13529,7 +13529,7 @@ function runEditorCustomPortraitAndTeamLogoTests() {
  * #128: KBO 제11구단 '나만의 구단 창단' 통합 검증
  * - 기존 10구단 무결성 유지 + 창단 심사/보안 + 11구단 140G(770G) 일정 + 창단 자금 500억/운영비 분리
  * - 창단 특별 지명(20인 보호/10명/100억) + 신인 드래프트(2027 18장/2028 13장/2029+ 11장)
- * - 외국인 4+1 -> 2029 3+1 원복(자동삭제 없음) + 기존 구단 동일 1군 29명(특례 0) + 레거시 세이브 마이그레이션
+ * - 외국인 4+1 -> 2029 3+1 원복(자동삭제 없음) + 기존 구단 동일 1군 30명(특례 0) + 레거시 세이브 마이그레이션
  * - 11구단 풀 시즌(2027 -> 2028 -> 2029 -> 2032 예치금 100억 반환) 완주 검증
  */
 function runExpansion11thClubIntegrationTests() {
@@ -13541,7 +13541,8 @@ function runExpansion11thClubIntegrationTests() {
   assert.equal(stdCheck.valid, true, `Standard 10-team schedule must remain valid: ${stdCheck.issues.join(', ')}`);
   assert.equal(stdCheck.totalLeagueGames, 720, 'Standard 10-team total games must remain 720');
   const stdLimits = getKboFirstTeamRosterLimits(std10);
-  assert.equal(stdLimits.maxRegistered, KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT, 'Standard 1군 cap must be 29');
+  assert.equal(stdLimits.maxRegistered, KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT, 'Standard 1군 cap must be 30');
+  assert.equal(stdLimits.maxRegistered, 30, 'Standard 1군 cap must be 30');
   assert.equal(stdLimits.maxGameDayActive, KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT, 'Standard game-day active cap must be 28');
 
   // (2) 구단 프로필 검증 (중복 구단명 · 스토브리그 드림즈 차단) + SVG XSS 보안 정화
@@ -13709,7 +13710,7 @@ function runExpansion11thClubIntegrationTests() {
   assert.equal(draft2029.pickSchedule?.length, 121, '2029+ expansion draft must return to 121 equal picks');
   assert.equal(draft2029.pickSchedule?.filter((s) => s.teamId === '신생').length, 11, '2029+ expansion club must have 11 equal picks');
 
-  // (7) 외국인 4+1 (2027~2028) & 1군 29명 동일 한도 (특례 0) 검증
+  // (7) 외국인 4+1 (2027~2028) & 1군 30명 동일 한도 (특례 0) 검증
   const expQuota2027 = getTeamForeignQuotaLimits(expCareer, '신생');
   assert.equal(expQuota2027.maxRegular, 4);
   assert.equal(expQuota2027.maxAsiaQuota, 1);
@@ -13719,7 +13720,7 @@ function runExpansion11thClubIntegrationTests() {
   assert.equal(lgQuota2027.maxRegular, 3, 'Existing clubs must remain at 3+1 foreign quota');
 
   const exp1stLimits = getKboFirstTeamRosterLimits(expCareer);
-  assert.equal(exp1stLimits.maxRegistered, 29, 'Expansion club 1군 registration limit must equal existing clubs (29, NO bonus)');
+  assert.equal(exp1stLimits.maxRegistered, 30, 'Expansion club 1군 registration limit must equal existing clubs (30, NO bonus)');
   assert.equal(exp1stLimits.maxGameDayActive, 28, 'Expansion club 1군 game-day active limit must equal existing clubs (28)');
 
   // FA/자유계약 + 외국인 4+1 영입 + 부족 포지션 보충 후 2027 개막 완비
@@ -13851,14 +13852,14 @@ function runExpansion11thClubIntegrationTests() {
   ).length;
   assert.equal(genForeignAfter2029, 4, 'All 4 contracted foreign players must NOT be auto-deleted in 2029');
 
-  // (9) 레거시 30명 1군 세이브 마이그레이션 검증 (자동 삭제 없이 expansionRosterAdjustmentRequired 플래그 설정)
-  const legacy30Save = structuredClone(expCareer);
-  legacy30Save.phase = 'REGULAR_SEASON';
-  legacy30Save.currentDate = '2029-05-10';
-  const myCur1st = Object.values(legacy30Save.players).filter(
+  // (9) 레거시 31명 1군 세이브 마이그레이션 검증 (자동 삭제 없이 expansionRosterAdjustmentRequired 플래그 설정)
+  const legacy31Save = structuredClone(expCareer);
+  legacy31Save.phase = 'REGULAR_SEASON';
+  legacy31Save.currentDate = '2029-05-10';
+  const myCur1st = Object.values(legacy31Save.players).filter(
     (p) => p.teamId === '신생' && p.rosterTier === '1군' && !isMilitaryServing(p.militaryStatus)
   );
-  const myPromotePool = Object.values(legacy30Save.players).filter(
+  const myPromotePool = Object.values(legacy31Save.players).filter(
     (p) =>
       p.teamId === '신생' &&
       (p.rosterTier === '2군' || p.rosterTier === '육성') &&
@@ -13866,26 +13867,26 @@ function runExpansion11thClubIntegrationTests() {
   );
   let promoted = 0;
   for (const cand of myPromotePool) {
-    if (myCur1st.length + promoted >= 30) break;
+    if (myCur1st.length + promoted >= 31) break;
     cand.rosterTier = '1군';
     promoted += 1;
   }
-  while (myCur1st.length + promoted < 30) {
-    const added = createExpansionVirtualFreeAgent(legacy30Save, 'RP', { rosterTier: '1군' });
-    legacy30Save.players[added.createdPlayer.id] = added.createdPlayer;
+  while (myCur1st.length + promoted < 31) {
+    const added = createExpansionVirtualFreeAgent(legacy31Save, 'RP', { rosterTier: '1군' });
+    legacy31Save.players[added.createdPlayer.id] = added.createdPlayer;
     promoted += 1;
   }
-  const beforeMigCount = Object.values(legacy30Save.players).filter(
+  const beforeMigCount = Object.values(legacy31Save.players).filter(
     (p) => p.teamId === '신생' && p.rosterTier === '1군' && !isMilitaryServing(p.militaryStatus)
   ).length;
-  assert.equal(beforeMigCount, 30, 'Legacy 30-man test save must start with 30 non-military 1군 players');
-  migrateAndValidateCareerSave(legacy30Save, { mutateInPlace: true });
+  assert.equal(beforeMigCount, 31, 'Legacy 31-man test save must start with 31 non-military 1군 players');
+  migrateAndValidateCareerSave(legacy31Save, { mutateInPlace: true });
   assert.equal(
-    legacy30Save.expansionRosterAdjustmentRequired,
+    legacy31Save.expansionRosterAdjustmentRequired,
     true,
-    'Legacy expansion save with >29 1군 players outside Sep/PS must set expansionRosterAdjustmentRequired'
+    'Legacy expansion save with >30 1군 players outside Sep/PS must set expansionRosterAdjustmentRequired'
   );
-  const afterMigCount = Object.values(legacy30Save.players).filter(
+  const afterMigCount = Object.values(legacy31Save.players).filter(
     (p) => p.teamId === '신생' && p.rosterTier === '1군' && !isMilitaryServing(p.militaryStatus)
   ).length;
   assert.equal(afterMigCount, beforeMigCount, 'Legacy roster migration must NOT delete or silently drop players');

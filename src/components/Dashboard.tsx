@@ -1910,7 +1910,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>
-                  <strong>1군 엔트리 29명 동일 규정 정비 필요:</strong> 기존 구단과 동일한 1군 기본 등록 한도(29명 · 출장 28명)에 맞춰 초과 인원을 2군으로 조정해 주세요. (자동 삭제 없음)
+                  <strong>1군 엔트리 30명 동일 규정 정비 필요:</strong> 기존 구단과 동일한 1군 기본 등록 한도(30명 · 출장 28명)에 맞춰 초과 인원을 2군으로 조정해 주세요. (자동 삭제 없음)
                 </span>
               </div>
               <button
