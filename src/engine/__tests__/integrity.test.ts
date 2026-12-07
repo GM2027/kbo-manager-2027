@@ -238,6 +238,7 @@ import {
   applyRecommendedTrainingBatch,
   approveAndStartNextSeasonFromOffseason,
   approveBatchContracts,
+  computeSuggestedTradeCashAdjustment,
   autoCompleteRemainingDraft,
   enterNextSeasonOffseason,
   calculateMlbPostingFeeUsd,
@@ -440,6 +441,7 @@ import {
   createNewPlayerInCareer,
   diffClubFinancesDraft,
   playerToEditorDraft,
+  validatePlayerEditorDraft,
 } from '../editorEngine';
 import {
   getClubGmRecommendations,
@@ -462,7 +464,10 @@ import {
   saveCareerAsNewSlot,
 } from '../../storage/careerStorage';
 import { rolloverUnexpectedBreakoutsForNewSeasonInPlace } from '../unexpectedStarEngine';
-import { classifyPlayerFaCompensationStatus } from '../faCompensationEngine';
+import {
+  classifyPlayerFaCompensationStatus,
+  evaluateAiCompensationDecision,
+} from '../faCompensationEngine';
 import { archiveOverseasSeasonByLevelInPlace } from '../overseasProgressionEngine';
 import {
   dispatchScoutForPlayer,
@@ -687,10 +692,11 @@ function runAllTests() {
   assert.equal(afterHire.coaches['LG'].find((c) => c.role === '감독')?.name, '이승엽');
   assert.ok(!getAvailableFaCoaches(afterHire).some((c) => c.name === '이승엽'));
   assert.equal(afterHire.finances.krwUnpaidBillion, 0);
-  assert.equal(afterHire.finances.krwCashPaidBillion, 7);
+  // 코치 영입 시 계약금(1억)만 선지급하고 연봉(연 3억×2년)은 시즌 중 월별 급여 정산으로 이중지급 방지
+  assert.equal(afterHire.finances.krwCashPaidBillion, 1);
   assert.equal(
     afterHire.finances.cashBalanceBillion,
-    Number((TEAM_STARTING_CASH_BILLION['LG'] - 7).toFixed(2))
+    Number((TEAM_STARTING_CASH_BILLION['LG'] - 1).toFixed(2))
   );
 
   // 10. All 10 teams starting cash, corporate sponsor negotiation/expiration/renewal, operating cost & net profit
@@ -10627,7 +10633,248 @@ function runAllTests() {
     }
   }
 
+  // 112. Ninth-Pass Audit Regression Tests
+  runNinthPassAuditTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
+}
+
+function runNinthPassAuditTests() {
+  const c112 = createNewCareer({ teamId: 'LG', gmName: '9차검증', seed: 9112 });
+  c112.phase = 'REGULAR_SEASON';
+
+  // (a) exercisePlayerOption does NOT double-charge option salary upfront; declining on multi-year deal preserves guaranteed years
+  const opt112 = structuredClone(c112);
+  const optPl = Object.values(opt112.players).find((p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군')!;
+  optPl.contract.optionType = '구단옵션';
+  optPl.contract.optionYearSalary = 8.0;
+  optPl.contract.years = 3;
+  optPl.contract.yearsRemaining = 3;
+  const cashBeforeOpt = opt112.finances.cashBalanceBillion!;
+  const exercised = exercisePlayerOption(opt112, optPl.id, true).nextCareer;
+  assert.equal(
+    exercised.finances.cashBalanceBillion,
+    cashBeforeOpt,
+    'Exercising a player option must NOT deduct annual salary upfront (paid via seasonal payroll)'
+  );
+  assert.equal(exercised.players[optPl.id].contract.yearsRemaining, 4, 'Exercised option must add +1 year');
+  const declined = exercisePlayerOption(opt112, optPl.id, false).nextCareer;
+  assert.equal(
+    declined.players[optPl.id].contract.yearsRemaining,
+    3,
+    'Declining an option on a multi-year contract must preserve remaining guaranteed years'
+  );
+  assert.equal(declined.players[optPl.id].contract.status, '확정');
+
+  // (b) Deficit (cashBalanceBillion < 0) still allows 0-signing-bonus domestic renewals via approveBatchContracts
+  const def112 = structuredClone(c112);
+  def112.finances.cashBalanceBillion = -12.5;
+  const renewPl = Object.values(def112.players).find((p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군')!;
+  const batchRes = approveBatchContracts(def112, [
+    {
+      playerId: renewPl.id,
+      years: 1,
+      annualSalaryBillion: 1.5,
+      signingBonusBillion: 0,
+    },
+  ]).nextCareer;
+  assert.equal(batchRes.players[renewPl.id].contract.annualSalary, 1.5, '0-bonus domestic renewal must succeed during deficit');
+
+  // (c) initializeStartingFunds preserves prior cash revenue received while cashBalanceBillion === null
+  const init112 = structuredClone(c112);
+  init112.finances.cashBalanceBillion = null;
+  init112.finances.krwCashPaidBillion = 0;
+  init112.finances.usdCashPaid = 0;
+  init112.finances.obligations = [];
+  init112.finances.krwUnpaidBillion = 0;
+  init112.finances.seasonRevenueBillion = 12.5;
+  const funded112 = initializeStartingFunds(init112).nextCareer;
+  assert.equal(
+    funded112.finances.cashBalanceBillion,
+    Number(((TEAM_STARTING_CASH_BILLION['LG'] ?? 150) + 12.5).toFixed(2)),
+    'initializeStartingFunds must preserve prior seasonRevenueBillion collected before cash init'
+  );
+
+  // (d) acceptGmJobOffer clears previous-club scoped pending FA protection, compensation picks, trade block, trade offers, complaints
+  const gm112 = structuredClone(c112);
+  const gmOffers = generateGmJobOffers(gm112);
+  gm112.gmJobOffers = gmOffers;
+  gm112.tradeBlock = { playerIds: [renewPl.id], preference: '유망주 패키지', updatedDate: '2027-04-01' };
+  gm112.pendingFaProtection = {
+    signedPlayerId: renewPl.id,
+    signedPlayerName: renewPl.name,
+    fromTeamId: '두산',
+    faGrade: 'A',
+    protectionLimit: 20,
+    cashCompBillion: 10,
+    contractApprovedDate: '2027-04-01',
+    submissionDeadlineDate: '2027-04-04',
+    protectedIds: [],
+  };
+  const movedGm = acceptGmJobOffer(gm112, gmOffers[0].id).nextCareer;
+  assert.equal(movedGm.pendingFaProtection, null, 'acceptGmJobOffer must clear previous club pendingFaProtection');
+  assert.equal(movedGm.tradeBlock?.playerIds.length ?? 0, 0, 'acceptGmJobOffer must clear previous club tradeBlock');
+  assert.equal(movedGm.pendingFaCompensationPicks?.length ?? 0, 0, 'acceptGmJobOffer must clear pendingFaCompensationPicks');
+
+  // (e) setTeamCaptain clears stale actingCaptainPlayerId / actingCaptainReason
+  const cap112 = structuredClone(c112);
+  const healthy1st = Object.values(cap112.players).filter((p) => p.teamId === 'LG' && p.rosterTier === '1군' && !p.injury);
+  cap112.teams['LG'].leadership = {
+    captainPlayerId: healthy1st[0].id,
+    actingCaptainPlayerId: healthy1st[1].id,
+    actingCaptainReason: '기존 주장 부상',
+    veteranLeadership: 70,
+    managerRelation: 70,
+    rookieAdaptationBonus: 1,
+  };
+  const afterCap112 = setTeamCaptain(cap112, healthy1st[1].id).nextCareer;
+  assert.equal(afterCap112.teams['LG'].leadership?.captainPlayerId, healthy1st[1].id);
+  assert.equal(
+    afterCap112.teams['LG'].leadership?.actingCaptainPlayerId,
+    undefined,
+    'setTeamCaptain must clear stale actingCaptainPlayerId when appointing a healthy captain'
+  );
+
+  // (f) Uniform #0 legend is eligible and approved by approveRetiredNumberReview, syncing hallOfFame & reassigning active #0 teammate
+  const ret0 = structuredClone(c112);
+  const oh0 = Object.values(ret0.players).find((p) => p.teamId === 'LG' && p.name === '오지환')!;
+  oh0.rosterTier = '은퇴';
+  oh0.uniformNumber = 0;
+  oh0.clubTenureSeasons = 18;
+  oh0.careerStats = { seasons: 18, G: 2200, AB: 7600, H: 2500, HR: 350, RBI: 1400, R: 1400, BB: 1100, SB: 350 };
+  const activeMate = Object.values(ret0.players).find((p) => p.teamId === 'LG' && p.rosterTier === '1군' && p.id !== oh0.id)!;
+  activeMate.uniformNumber = 0;
+  const afterRet0 = approveRetiredNumberReview(ret0, oh0.id).nextCareer;
+  assert.ok(
+    afterRet0.leagueHistory?.retiredNumbers.some((r) => r.teamId === 'LG' && r.number === 0),
+    'Uniform #0 legend must be retired successfully'
+  );
+  assert.ok(
+    afterRet0.leagueHistory?.hallOfFame.some((h) => h.playerId === oh0.id),
+    'approveRetiredNumberReview must also sync leagueHistory.hallOfFame'
+  );
+  assert.notEqual(
+    afterRet0.players[activeMate.id].uniformNumber,
+    0,
+    'approveRetiredNumberReview must reassign active teammate wearing newly retired #0'
+  );
+
+  // (g) buildRecommendedPostseason30 falls back to relievers when < 2 natural SPs are eligible; validateStartingLineup rejects postseasonIneligibleSeason
+  const ps112 = structuredClone(c112);
+  ps112.phase = 'POSTSEASON';
+  for (const p of Object.values(ps112.players)) {
+    if (p.teamId === 'LG' && p.role === '투수' && (p.position === 'SP' || p.pitchRole === '선발')) {
+      p.injury = {
+        id: `inj-sp-${p.id}`,
+        playerId: p.id,
+        playerName: p.name,
+        teamId: 'LG',
+        description: '팔꿈치 피로',
+        daysTotal: 14,
+        daysRemaining: 14,
+        severity: '보통',
+        occurredRound: 140,
+        occurredDate: '2027-10-01',
+      };
+    }
+  }
+  const recPs = buildRecommendedPostseason30(ps112, 'LG');
+  assert.ok(recPs.starterRotationIds.length >= 2, 'buildRecommendedPostseason30 must fall back to relievers when natural SPs are injured');
+  const ineligBatId = ps112.teams['LG'].lineupOrder[0];
+  ps112.players[ineligBatId].postseasonIneligibleSeason = ps112.season;
+  const psVal = validateStartingLineup(ps112, 'LG');
+  assert.equal(psVal.isValid, false, 'validateStartingLineup must flag postseasonIneligibleSeason batter during POSTSEASON');
+
+  // (h) Editor: 'DH' proficiency persists, military-serving non-'대기' rosterTier rejected, new OVR 95 SP gets realistic ace velocity/stamina
+  const ed112 = structuredClone(c112);
+  const edBat = Object.values(ed112.players).find((p) => p.teamId === 'LG' && p.role === '타자' && p.rosterTier === '1군')!;
+  const dhDraft = playerToEditorDraft(edBat);
+  const nextDhVal = (dhDraft.positionProficiency.DH ?? 88) === 96 ? 91 : 96;
+  dhDraft.positionProficiency = { ...dhDraft.positionProficiency, DH: nextDhVal };
+  const dhVal = validatePlayerEditorDraft(ed112, edBat, dhDraft);
+  assert.ok(dhVal.diffs.some((d) => d.field === 'positionProficiency'), 'Editing DH proficiency must produce a diff');
+  const afterDhEdit = applyPlayerEditToCareer(ed112, dhDraft, 'INGAME').nextCareer;
+  assert.equal(afterDhEdit.players[edBat.id].positionProficiency?.DH, nextDhVal, 'DH proficiency must persist on save');
+
+  const milDraft = playerToEditorDraft(edBat);
+  milDraft.militaryStatus = '복무 중';
+  milDraft.rosterTier = '1군';
+  const milVal = validatePlayerEditorDraft(ed112, edBat, milDraft);
+  assert.equal(milVal.valid, false, 'Editor validation must reject non-대기 rosterTier for military-serving player');
+
+  const aceRes = createNewPlayerInCareer(
+    ed112,
+    {
+      name: '가상특급에이스',
+      birthDate: '2003-05-12',
+      teamId: 'LG',
+      category: '국내',
+      nationality: '한국',
+      heightCm: 188,
+      weightKg: 90,
+      school: '서울고',
+      role: '투수',
+      position: 'SP',
+      secondaryPositions: [],
+      pitchRole: '선발',
+      throws: 'R',
+      bats: 'R',
+      rosterTier: '1군',
+      uniformNumber: 77,
+      ability: 95,
+      potential: 99,
+      contactProxy: 65,
+      powerProxy: 65,
+      eyeProxy: 64,
+      speedProxy: 62,
+      defenseProxy: 64,
+      stuffProxy: 68,
+      controlProxy: 64,
+      movementProxy: 65,
+      staminaProxy: 56,
+      annualSalary: 5.0,
+      years: 1,
+      militaryStatus: '군필',
+      hiddenTrait: '',
+    },
+    'INGAME'
+  );
+  assert.ok(
+    (aceRes.createdPlayer.ootpRatings?.pitching?.stamina ?? 0) >= 70,
+    `Created OVR 95 SP must have starter stamina >= 70 (got ${aceRes.createdPlayer.ootpRatings?.pitching?.stamina})`
+  );
+  assert.ok(
+    (aceRes.createdPlayer.ootpRatings?.pitching?.avgVelocityKmh ?? 0) >= 147,
+    `Created OVR 95 SP must have ace velocity >= 147 km/h (got ${aceRes.createdPlayer.ootpRatings?.pitching?.avgVelocityKmh})`
+  );
+
+  // (i) Fog-of-war text masks: developmental coach rec, FA comp AI reason, trade cash auto-adjust, analytics FA/trade cost labels
+  const devFog = getCoachDevelopmentalRecommendations(c112, { fogOfWarScouting: true });
+  for (const r of devFog.recruitRecommendations) {
+    assert.equal(/잠재력 \d+/.test(r.reason), false, `Fogged dev rec must not leak exact potential: ${r.reason}`);
+  }
+  const rivalPool = Object.values(c112.players).filter((p) => p.teamId === '두산' && p.rosterTier === '1군' && p.category === '국내');
+  const compFog = evaluateAiCompensationDecision(c112, 'LG', rivalPool, 5.0, 'A', { fogOfWarScouting: true });
+  if (compFog.bestCandidate && getScoutedRatingDisplay(c112, compFog.bestCandidate, true).isFogged) {
+    assert.equal(
+      compFog.reason.includes(`OVR ${compFog.bestCandidate.ability}/POT ${compFog.bestCandidate.potential}`),
+      false,
+      `Fogged FA comp AI reason must not leak exact OVR/POT: ${compFog.reason}`
+    );
+  }
+  const myLow = Object.values(c112.players).find((p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '2군')!;
+  const rivalTop = [...rivalPool].sort((a, b) => b.ability - a.ability)[0];
+  const cashAdjFog = computeSuggestedTradeCashAdjustment(c112, '두산', [myLow.id], [rivalTop.id], null, null, {
+    fogOfWarScouting: true,
+  });
+  assert.equal(/요구 \d+/.test(cashAdjFog.message), false, `Fogged trade cash adjust must not leak exact receiveScore: ${cashAdjFog.message}`);
+  const fogAn112 = buildAnalyticsReport(c112, 'LG', { fogOfWarScouting: true });
+  for (const rec of fogAn112.recommendedTargets) {
+    if (getScoutedRatingDisplay(c112, rec.player, true).isFogged) {
+      assert.equal(rec.tradeValue, 0, 'Fogged analytics target must mask raw tradeValue');
+      assert.equal(rec.upgradeDelta, 0, 'Fogged analytics target must mask raw upgradeDelta');
+    }
+  }
 }
 
 runAllTests();

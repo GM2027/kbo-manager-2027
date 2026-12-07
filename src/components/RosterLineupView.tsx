@@ -114,6 +114,7 @@ import {
 import { getCurrentCareerDate } from '../engine/salaryCapEngine';
 import {
   formatFoggedRatingRange,
+  getFoggedRatingBounds,
   getScoutedRatingDisplay,
 } from '../engine/scoutingFogEngine';
 import {
@@ -359,7 +360,10 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   const managerPreGameRec = useMemo(() => getManagerPreGameRecommendation(career), [career]);
   const optimizedLineupPreview = useMemo(() => optimizeBattingLineup(career, teamId), [career, teamId]);
   const coachFormRecs = useMemo(() => getCoachFormLineupRecommendations(career), [career]);
-  const coachDevAdvice = useMemo(() => getCoachDevelopmentalRecommendations(career), [career]);
+  const coachDevAdvice = useMemo(
+    () => getCoachDevelopmentalRecommendations(career, { fogOfWarScouting }),
+    [career, fogOfWarScouting]
+  );
 
   const handleRosterAction = (
     playerId: string,
@@ -2265,6 +2269,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
               const recA = coachRecMap.has(a.id) ? 1 : 0;
               const recB = coachRecMap.has(b.id) ? 1 : 0;
               if (recB !== recA) return recB - recA;
+              if (fogOfWarScouting) {
+                const aPot = getFoggedRatingBounds(`${career.careerId}:dev:${a.id}:pot`, a.potential, 5).midpoint;
+                const aOvr = getFoggedRatingBounds(`${career.careerId}:dev:${a.id}:ovr`, a.ability, 4).midpoint;
+                const bPot = getFoggedRatingBounds(`${career.careerId}:dev:${b.id}:pot`, b.potential, 5).midpoint;
+                const bOvr = getFoggedRatingBounds(`${career.careerId}:dev:${b.id}:ovr`, b.ability, 4).midpoint;
+                return bPot * 1.3 + bOvr - (aPot * 1.3 + aOvr) || a.name.localeCompare(b.name, 'ko');
+              }
               return b.potential * 1.3 + b.ability - (a.potential * 1.3 + a.ability);
             });
             const myActiveDevPlayers = myPlayers
@@ -3651,7 +3662,10 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-600 dark:text-slate-300">
-                        근거: {gr.reason}
+                        근거:{' '}
+                        {isRivalFogged
+                          ? '정규시즌 출전 추이 기반 평가 (정밀 스카우팅 후 상세 근거 확인)'
+                          : gr.reason}
                       </div>
                     </div>
                     <div className="text-[11px] font-mono-stats text-slate-500 shrink-0 text-right">

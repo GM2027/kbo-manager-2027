@@ -833,7 +833,11 @@ function buildOpponentSpotlights(
     form: keyPitcherObj.form,
     reason:
       keyPitcherObj.id === oppStarter.player.id
-        ? `오늘 등판 선발 (${oppStarter.throwsLabel} · 구속 ${oppStarter.velocityKmh}km/h)`
+        ? `오늘 등판 선발 (${oppStarter.throwsLabel} · ${
+            fogOfWarScouting && getScoutedRatingDisplay(snap, oppStarter.player, true).isFogged
+              ? '구속 미정찰'
+              : `구속 ${oppStarter.velocityKmh}km/h`
+          })`
         : `뒷문 수호신 (${closer?.availability ?? '가용'})`,
   };
 
@@ -982,7 +986,13 @@ function buildStrengthsAndWeaknesses(params: {
     if (weaknesses.length >= 4) break;
     if (diff <= -3 || sc <= 67) {
       if (cat === '타격') weaknesses.push(`타선 응집력 열세(타격 ${sc}점 · 우리 대비 ${diff}) — 정면 승부로 이닝 소화 유리`);
-      else if (cat === '선발투수') weaknesses.push(`선발 매치업 열세(선발 ${sc}점 · 우리 대비 ${diff}) — 초반 대량 득점 기회`);
+      else if (cat === '선발투수') {
+        weaknesses.push(
+          oppStarterVelText === '구속 미정찰'
+            ? `상대 선발 매치업 공략 가능 — 초반 대량 득점 기회`
+            : `선발 매치업 열세(선발 ${sc}점 · 우리 대비 ${diff}) — 초반 대량 득점 기회`
+        );
+      }
       else if (cat === '불펜') weaknesses.push(`계투진 뎁스 취약(불펜 ${sc}점) — 6회 이후 불펜전 승부 유리`);
       else if (cat === '수비') weaknesses.push(`수비 안정성 약점(수비 ${sc}점) — 적극적인 인플레이 타구·작전 압박 유효`);
       else if (cat === '주루') weaknesses.push(`기동력 부족(주루 ${sc}점) — 단타 위주 억제 시 실점 최소화 가능`);

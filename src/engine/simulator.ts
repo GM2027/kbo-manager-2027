@@ -579,10 +579,29 @@ export function adjustAiLineupsAndRotationByFormInPlace(
 
     const activeLineup = t.lineupOrder
       .map((id) => career.players[id])
-      .filter((p): p is Player => Boolean(p && p.teamId === tid && p.rosterTier === '1군' && !p.injury));
+      .filter((p): p is Player =>
+        Boolean(
+          p &&
+            p.teamId === tid &&
+            p.rosterTier === '1군' &&
+            !p.injury &&
+            canPlayerAppearInFirstTeam(p) &&
+            !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)
+        )
+      );
     const healthyBench = t.benchOrder
       .map((id) => career.players[id])
-      .filter((p): p is Player => Boolean(p && p.teamId === tid && p.rosterTier === '1군' && !p.injury && p.role === '타자'));
+      .filter((p): p is Player =>
+        Boolean(
+          p &&
+            p.teamId === tid &&
+            p.rosterTier === '1군' &&
+            !p.injury &&
+            p.role === '타자' &&
+            canPlayerAppearInFirstTeam(p) &&
+            !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)
+        )
+      );
 
     if (activeLineup.length >= 9 && healthyBench.length > 0) {
       const hottestBench = [...healthyBench].sort((a, b) => scoreBatter(b) - scoreBatter(a))[0];
@@ -646,14 +665,15 @@ export function adjustAiLineupsAndRotationByFormInPlace(
 
     const rotPlayers = t.rotationOrder
       .map((id) => career.players[id])
-      .filter((p): p is Player => Boolean(p && p.teamId === tid && !p.injury));
+      .filter((p): p is Player => Boolean(p && p.teamId === tid && !p.injury && !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)));
     const altStarters = teamPlayers.filter(
       (p) =>
         p.role === '투수' &&
         !p.injury &&
         (p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP')) &&
         !t.rotationOrder.includes(p.id) &&
-        canPlayerAppearInFirstTeam(p)
+        canPlayerAppearInFirstTeam(p) &&
+        !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)
     );
 
     if (rotPlayers.length >= 5 && altStarters.length > 0) {
@@ -752,7 +772,13 @@ function reconcileAiFirstTeamRosterInPlace(
 
   const recallCandidates = allTeamPlayers
     .filter((p) => {
-      if (p.rosterTier !== '2군' || p.injury || !canPlayerAppearInFirstTeam(p)) return false;
+      if (
+        p.rosterTier !== '2군' ||
+        p.injury ||
+        !canPlayerAppearInFirstTeam(p) ||
+        isPlayerOnNationalTeamDuty(p, career.gamesPlayed)
+      )
+        return false;
       const isForeign = p.category !== '국내';
       const minSameRole = p.role === '타자' ? minFirstBatOvr : minFirstPitOvr;
       if (isForeign && p.ability >= 66) return true;
@@ -862,6 +888,7 @@ function reconcileAiFirstTeamRosterInPlace(
             p.rosterTier === '2군' &&
             !p.injury &&
             canPlayerAppearInFirstTeam(p) &&
+            !isPlayerOnNationalTeamDuty(p, career.gamesPlayed) &&
             (p.age <= 25 || p.ability >= 65)
         )
         .sort((a, b) => {
@@ -958,7 +985,8 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
         sp.role === '투수' &&
         sp.rosterTier === '1군' &&
         !sp.injury &&
-        canPlayerAppearInFirstTeam(sp)
+        canPlayerAppearInFirstTeam(sp) &&
+        !isPlayerOnNationalTeamDuty(sp, career.gamesPlayed)
     );
   });
 
@@ -976,7 +1004,8 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
         !p.injury &&
         !currentRotSet.has(p.id) &&
         isNaturalStarterPitcher(p) &&
-        canPlayerAppearInFirstTeam(p)
+        canPlayerAppearInFirstTeam(p) &&
+        !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)
     )
     .sort(
       (a, b) =>
@@ -1014,7 +1043,8 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
           p.rosterTier === '1군' &&
           !p.injury &&
           !t.rotationOrder.includes(p.id) &&
-          canPlayerAppearInFirstTeam(p)
+          canPlayerAppearInFirstTeam(p) &&
+          !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)
       )
       .sort((a, b) => b.ability - a.ability)[0];
     if (idleTwoWaySp) {
@@ -1047,7 +1077,8 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
         !p.injury &&
         !rotSet.has(p.id) &&
         isNaturalStarterPitcher(p) &&
-        canPlayerAppearInFirstTeam(p)
+        canPlayerAppearInFirstTeam(p) &&
+        !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)
     )
     .sort(
       (a, b) =>
@@ -1068,7 +1099,8 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
         p.pitchRole !== '마무리' &&
         p.pitchRole !== '셋업맨' &&
         p.pitchRole !== '필승조' &&
-        canPlayerAppearInFirstTeam(p)
+        canPlayerAppearInFirstTeam(p) &&
+        !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)
     )
     .sort((a, b) => {
       const emergScore = (x: Player): number => {
@@ -1379,15 +1411,20 @@ function applyLockedStarterOverride(
 ): PitcherGamePlan {
   if (plan.starter.id === lockedStarterId) return plan;
   const lockedSp = career.players[lockedStarterId];
+  const canUseLockedTier =
+    lockedSp?.rosterTier === '1군' ||
+    (!isPostseason &&
+      lockedSp?.rosterTier === '2군' &&
+      lockedUsageType !== '정규선발');
   if (
     !lockedSp ||
     lockedSp.teamId !== teamId ||
     (lockedSp.role !== '투수' && !isTwoWayAutoDual(lockedSp)) ||
     lockedSp.injury ||
-    lockedSp.rosterTier !== '1군' ||
+    !canUseLockedTier ||
     isMilitaryServing(lockedSp.militaryStatus) ||
     Boolean(lockedSp.overseasTrainingLocation) ||
-    isPlayerOnNationalTeamDuty(lockedSp, career.gamesPlayed) ||
+    (!isPostseason && isPlayerOnNationalTeamDuty(lockedSp, career.gamesPlayed)) ||
     (isPostseason && lockedSp.postseasonIneligibleSeason === career.season)
   ) {
     return plan;
@@ -1479,8 +1516,7 @@ function simulateSingleGame(
     lockedPlan!.round === round &&
     lockedPlan!.awayTeam === awayTeam &&
     lockedPlan!.homeTeam === homeTeam &&
-    lockedPlan!.isPostseason === isPostseason &&
-    !isDoubleheaderGame2;
+    lockedPlan!.isPostseason === isPostseason;
 
   const prevAwayNextStarterIdx = career.teams[awayTeam]?.nextStarterIdx ?? 0;
   const prevHomeNextStarterIdx = career.teams[homeTeam]?.nextStarterIdx ?? 0;
@@ -2393,7 +2429,14 @@ function runTenGameGrowthEvaluation(
     );
 
     for (const p of Object.values(career.players)) {
-      if (p.teamId !== teamId || p.rosterTier === '은퇴' || p.rosterTier === '해외이적') continue;
+      if (
+        p.teamId !== teamId ||
+        (p.rosterTier !== '1군' && p.rosterTier !== '2군' && p.rosterTier !== '육성') ||
+        isMilitaryServing(p.militaryStatus) ||
+        Boolean(p.overseasTrainingLocation)
+      ) {
+        continue;
+      }
       if (p.lastEvaluatedAtTeamGames >= teamGames) continue;
 
       let qualifiedSample = false;

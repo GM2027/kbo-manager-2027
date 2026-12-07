@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Lock, Plane, Sparkles, Trophy, Wallet } from 'lucide-react';
 import { getRookieDraftScheduleInfo } from '../engine/calendarEngine';
 import { isOverseasFaEligible } from '../engine/faCompetitionEngine';
+import { getScoutedRatingDisplay, getScoutedSortValues } from '../engine/scoutingFogEngine';
 import {
   calculateMlbPostingFeeUsd,
   claimPostingFeeToCash,
@@ -80,11 +81,16 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
           (hasPlayerAttemptedMlbPosting(career, p) || Boolean(clubSeasonPosting && clubSeasonPosting.playerId !== p.id)))
       );
     })
-    .sort(
-      (a, b) =>
-        (a.rosterTier === 'FA' ? 0 : 1) - (b.rosterTier === 'FA' ? 0 : 1) ||
-        b.ability - a.ability
-    )
+    .sort((a, b) => {
+      const faDiff = (a.rosterTier === 'FA' ? 0 : 1) - (b.rosterTier === 'FA' ? 0 : 1);
+      if (faDiff !== 0) return faDiff;
+      if (fogOfWarScouting) {
+        const sa = getScoutedSortValues(career, a, true);
+        const sb = getScoutedSortValues(career, b, true);
+        return sb.ovr - sa.ovr || a.name.localeCompare(b.name, 'ko');
+      }
+      return b.ability - a.ability;
+    })
     .slice(0, 8);
 
   const activePostingPlayerIds = new Set(
@@ -474,7 +480,9 @@ export const DraftPostingAwardsView: React.FC<DraftPostingAwardsViewProps> = ({
                             {fp.name}
                           </button>{' '}
                           <span className="text-[11px] font-mono-stats text-slate-500">
-                            {fp.position} · {fp.age}세 · OVR {fp.ability} · {qual.qualifiedSeasons}시즌
+                            {fp.position} · {fp.age}세 · OVR{' '}
+                            {getScoutedRatingDisplay(career, fp, fogOfWarScouting).ovrText} ·{' '}
+                            {qual.qualifiedSeasons}시즌
                           </span>
                         </div>
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 bg-sky-500/15 text-sky-700 dark:text-sky-300">

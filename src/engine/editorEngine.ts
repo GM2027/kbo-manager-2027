@@ -36,7 +36,7 @@ import { appendPlayerTeamHistoryInPlace } from './leagueLifeEngine';
 import { ensureClubFinancesInPlace } from './clubFinancesEngine';
 import { isMilitaryServing } from './militaryEngine';
 import {
-  ALL_FIELD_POSITIONS,
+  ALL_HITTER_LINEUP_POSITIONS,
   ensurePlayerPositionProficiencyInPlace,
 } from './positionEngine';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
@@ -462,7 +462,7 @@ export function validatePlayerEditorDraft(
       draft.secondaryPositions.filter((s) => s !== draft.position).join(', ')
     );
     const profChanges: string[] = [];
-    for (const pos of ALL_FIELD_POSITIONS) {
+    for (const pos of ALL_HITTER_LINEUP_POSITIONS) {
       const bVal = Math.round(origDraft.positionProficiency[pos] ?? 0);
       const aVal = Math.round(draft.positionProficiency[pos] ?? 0);
       if (bVal !== aVal) profChanges.push(`${pos}:${bVal}→${aVal}`);
@@ -484,6 +484,9 @@ export function validatePlayerEditorDraft(
     pushDiff('pitchRole', '투수 보직', origDraft.pitchRole, draft.pitchRole);
   }
   pushDiff('teamId', '소속 구단', KBO_TEAMS[origDraft.teamId].shortName, KBO_TEAMS[draft.teamId].shortName);
+  if (draft.category === '국내' && isMilitaryServing(draft.militaryStatus) && draft.rosterTier !== '대기') {
+    errors.push('군 복무 중 선수의 로스터 등급은 "대기"로 고정됩니다. 병역 상태를 먼저 변경해 주세요.');
+  }
   pushDiff('rosterTier', '로스터 등급', origDraft.rosterTier, draft.rosterTier);
   pushDiff('militaryStatus', '병역 상태', origDraft.militaryStatus, draft.militaryStatus);
   pushDiff('militaryDischargeDate', '전역 예정일', origDraft.militaryDischargeDate, draft.militaryDischargeDate);
@@ -790,7 +793,7 @@ export function applyPlayerEditToCareer(
       new Set(draft.secondaryPositions.filter((sp) => sp !== draft.position))
     );
     const cleanedProf: Partial<Record<Position, number>> = {};
-    for (const pos of ALL_FIELD_POSITIONS) {
+    for (const pos of ALL_HITTER_LINEUP_POSITIONS) {
       const v = draft.positionProficiency[pos];
       if (typeof v === 'number' && Number.isFinite(v)) {
         cleanedProf[pos] = clamp(Math.round(v), 0, 100);
@@ -1092,40 +1095,6 @@ export function createNewPlayerInCareer(
     hiddenTrait: form.hiddenTrait === '' ? undefined : form.hiddenTrait,
     stats: form.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false),
     postseasonStats: form.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false),
-    v18Ratings: {
-      overall: clamp(Math.round(form.ability), 1, 99),
-      potential: clamp(Math.max(Math.round(form.ability), Math.round(form.potential)), 1, 99),
-      batting:
-        form.role === '타자'
-          ? {
-              contact: clamp(Math.round(form.contactProxy), 1, 99),
-              power: clamp(Math.round(form.powerProxy), 1, 99),
-              discipline: clamp(Math.round(form.eyeProxy), 1, 99),
-              avoid_k: clamp(Math.round(form.contactProxy), 1, 99),
-              steal_production: clamp(Math.round(form.speedProxy), 1, 99),
-              availability: 72,
-              fielding: clamp(Math.round(form.defenseProxy), 1, 99),
-              arm: clamp(Math.round(form.defenseProxy), 1, 99),
-              speed: clamp(Math.round(form.speedProxy), 1, 99),
-              injury_resistance: 70,
-              overall_offense: clamp(Math.round(form.ability), 1, 99),
-            }
-          : null,
-      pitching:
-        form.role === '투수'
-          ? {
-              stuff: clamp(Math.round(form.stuffProxy), 1, 99),
-              control: clamp(Math.round(form.controlProxy), 1, 99),
-              hr_prevention: clamp(Math.round(form.movementProxy), 1, 99),
-              stamina_proxy: clamp(Math.round(form.staminaProxy), 1, 99),
-              run_prevention: clamp(Math.round(form.ability), 1, 99),
-              traffic_control: clamp(Math.round(form.controlProxy), 1, 99),
-              clutch: clamp(Math.round(form.ability), 1, 99),
-              injury_resistance: 70,
-              overall_pitching: clamp(Math.round(form.ability), 1, 99),
-            }
-          : null,
-    },
     careerTeamHistory: [
       {
         teamId: form.teamId,
@@ -1146,7 +1115,9 @@ export function createNewPlayerInCareer(
   if (newPlayer.role === '타자') {
     ensurePlayerPositionProficiencyInPlace(newPlayer);
   }
+  // OVR/POT·포지션·보직에 맞춰 현실적 구속·체력·주력·수비 세부 능력치를 생성한 뒤 레거시 프록시 동기화
   ensurePlayerOotpRatingsInPlace(newPlayer);
+  syncLegacyRatingsFromOotpInPlace(newPlayer, true);
   newPlayer.originType = 'virtual';
 
   next.players[newPlayer.id] = newPlayer;

@@ -36,13 +36,37 @@ export function formatFoggedRatingRange(
   minBound = 25,
   maxBound = 99
 ): string {
+  const { minVal, maxVal } = getFoggedRatingBounds(seedKey, value, halfWidth, minBound, maxBound);
+  return `${minVal}~${maxVal}`;
+}
+
+export function getFoggedRatingBounds(
+  seedKey: string,
+  value: number,
+  halfWidth = 4,
+  minBound = 25,
+  maxBound = 99
+): { minVal: number; maxVal: number; midpoint: number } {
   const exact = Math.round(value);
   const h = stableHashInt(seedKey);
   const jitter = (h % (halfWidth + 1)) - Math.floor(halfWidth / 2);
   const center = Math.max(minBound, Math.min(maxBound, exact + jitter));
   const minVal = Math.max(minBound, Math.min(exact, center - halfWidth));
   const maxVal = Math.min(maxBound, Math.max(exact, center + halfWidth));
-  return `${minVal}~${maxVal}`;
+  return { minVal, maxVal, midpoint: (minVal + maxVal) / 2 };
+}
+
+export function getScoutedSortValues(
+  career: CareerSave,
+  player: Player,
+  fogEnabled: boolean
+): { ovr: number; pot: number; isFogged: boolean } {
+  const view = getScoutedRatingDisplay(career, player, fogEnabled);
+  return {
+    ovr: (view.minOvr + view.maxOvr) / 2,
+    pot: (view.minPot + view.maxPot) / 2,
+    isFogged: view.isFogged,
+  };
 }
 
 /**

@@ -23,7 +23,7 @@ import {
   computeEffectiveFieldingAtPosition,
   formatCompactPlayerPosition,
 } from '../engine/positionEngine';
-import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
+import { getScoutedRatingDisplay, getScoutedSortValues } from '../engine/scoutingFogEngine';
 import {
   calcAVG,
   calcERA,
@@ -159,8 +159,13 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
   const allActivePlayers = useMemo(() => {
     return Object.values(career.players)
       .filter((p) => p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적' && p.rosterTier !== '제외후보')
-      .sort((a, b) => b.ability - a.ability || b.potential - a.potential);
-  }, [career.players]);
+      .sort((a, b) => {
+        if (!fogOfWarScouting) return b.ability - a.ability || b.potential - a.potential;
+        const sa = getScoutedSortValues(career, a, true);
+        const sb = getScoutedSortValues(career, b, true);
+        return sb.ovr - sa.ovr || sb.pot - sa.pot || a.name.localeCompare(b.name, 'ko');
+      });
+  }, [career, fogOfWarScouting]);
 
   const pickSmartOpponent = (basePlayer: Player | undefined): string | null => {
     if (!basePlayer) return allActivePlayers[1]?.id ?? null;
@@ -174,10 +179,13 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
     );
     const pool = samePos.length > 0 ? samePos : allActivePlayers.filter((p) => p.id !== basePlayer.id && p.role === basePlayer.role);
     if (pool.length === 0) return allActivePlayers.find((p) => p.id !== basePlayer.id)?.id ?? null;
-    // Prefer a close-OVR peer (preferring user's team if basePlayer is rival, or top rival peer if basePlayer is user's team)
+    const baseOvr = fogOfWarScouting ? getScoutedSortValues(career, basePlayer, true).ovr : basePlayer.ability;
+    // Prefer a close-OVR peer (using fog-safe midpoint when fogOfWarScouting is ON)
     const sorted = [...pool].sort((a, b) => {
-      const diffA = Math.abs(a.ability - basePlayer.ability);
-      const diffB = Math.abs(b.ability - basePlayer.ability);
+      const aOvr = fogOfWarScouting ? getScoutedSortValues(career, a, true).ovr : a.ability;
+      const bOvr = fogOfWarScouting ? getScoutedSortValues(career, b, true).ovr : b.ability;
+      const diffA = Math.abs(aOvr - baseOvr);
+      const diffB = Math.abs(bOvr - baseOvr);
       const myTeamBonusA = basePlayer.teamId !== career.playerTeamId && a.teamId === career.playerTeamId ? -4 : 0;
       const myTeamBonusB = basePlayer.teamId !== career.playerTeamId && b.teamId === career.playerTeamId ? -4 : 0;
       return diffA + myTeamBonusA - (diffB + myTeamBonusB);
@@ -222,6 +230,7 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
 
   const suggestedPeers = useMemo(() => {
     if (!leftPlayer) return [];
+    const leftOvr = fogOfWarScouting ? getScoutedSortValues(career, leftPlayer, true).ovr : leftPlayer.ability;
     return allActivePlayers
       .filter(
         (p) =>
@@ -232,12 +241,14 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
             (leftPlayer.role === '투수' && (p.pitchRole === '선발') === (leftPlayer.pitchRole === '선발')))
       )
       .sort((a, b) => {
+        const aOvr = fogOfWarScouting ? getScoutedSortValues(career, a, true).ovr : a.ability;
+        const bOvr = fogOfWarScouting ? getScoutedSortValues(career, b, true).ovr : b.ability;
         const myBoostA = a.teamId === career.playerTeamId ? -5 : 0;
         const myBoostB = b.teamId === career.playerTeamId ? -5 : 0;
-        return Math.abs(a.ability - leftPlayer.ability) + myBoostA - (Math.abs(b.ability - leftPlayer.ability) + myBoostB);
+        return Math.abs(aOvr - leftOvr) + myBoostA - (Math.abs(bOvr - leftOvr) + myBoostB);
       })
       .slice(0, 6);
-  }, [allActivePlayers, leftPlayer, rightPlayer?.id, career.playerTeamId]);
+  }, [allActivePlayers, leftPlayer, rightPlayer?.id, career, fogOfWarScouting]);
 
   const filteredPickerPlayers = useMemo(() => {
     if (!pickerSlot) return [];

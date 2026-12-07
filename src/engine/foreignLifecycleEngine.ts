@@ -10,6 +10,7 @@ import {
   ensurePlayerUniformNumberUniqueInPlace,
   REAL_KBO_RETIRED_NUMBERS,
 } from '../data/playerMetadata';
+import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
 import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
 import {
   BatterStats,
@@ -706,6 +707,9 @@ function spawnAiReplacementForeignPlayerInPlace(
   ensurePlayerRichMetadata(repPlayer);
   ensurePlayerOotpRatingsInPlace(repPlayer);
   career.players[repId] = repPlayer;
+  if (bonusUsd > 0) {
+    adjustAiClubFinancesInPlace(career, teamId, -toKrwBillionFromUsd(bonusUsd));
+  }
 
   const t = career.teams[teamId];
   if (t) {
@@ -1098,6 +1102,9 @@ export function processAiClubsOffseasonForeignDecisionsInPlace(
         note: `${nextSeasonNum} ${p.category} 재계약 (${quote.adjustmentLabel})`,
       };
       p.kboAdaptation = Math.min(100, (p.kboAdaptation ?? 78) + 4);
+      if (quote.suggestedSigningBonusUsd > 0) {
+        adjustAiClubFinancesInPlace(career, p.teamId, -toKrwBillionFromUsd(quote.suggestedSigningBonusUsd));
+      }
       renewedCount++;
       if (ev.tier === '부진_교체검토') {
         logs.push(
@@ -1179,8 +1186,7 @@ export function reconcileAiForeignSlotsInPlace(
       .filter((p) => isActiveForeign(p, tid, '외국인'))
       .sort((a, b) => b.ability - a.ability);
 
-    while (foreigns.length > 3) {
-      const cut = foreigns.pop()!;
+    const releaseExcessForeign = (cut: Player) => {
       cut.formerTeamId = tid;
       cut.rosterTier = '제외후보';
       cut.gameDayActive = false;
@@ -1188,6 +1194,35 @@ export function reconcileAiForeignSlotsInPlace(
       cut.contract = { ...cut.contract, status: '만료', yearsRemaining: 0 };
       detachDepartedPlayerFromClubInPlace(career, cut, tid);
       resetPlayerDissatisfactionOnTransferInPlace(career, cut, '방출');
+    };
+
+    while (foreigns.length > 3) {
+      const pCount = foreigns.filter((f) => f.role === '투수').length;
+      const bCount = foreigns.filter((f) => f.role === '타자').length;
+      // 동일 포지션 최대 2명 규정 우선 준수: 3명 이상 초과된 포지션의 최약체부터 정리
+      let cutIdx = foreigns.length - 1;
+      if (pCount > 2) {
+        const idxP = foreigns.map((f, i) => ({ f, i })).filter((x) => x.f.role === '투수').pop()?.i;
+        if (idxP !== undefined) cutIdx = idxP;
+      } else if (bCount > 2) {
+        const idxB = foreigns.map((f, i) => ({ f, i })).filter((x) => x.f.role === '타자').pop()?.i;
+        if (idxB !== undefined) cutIdx = idxB;
+      }
+      const [cut] = foreigns.splice(cutIdx, 1);
+      releaseExcessForeign(cut);
+    }
+
+    // 정확히 3명이라도 동일 포지션(투수 3 또는 타자 3) 편중이면 최약체 1명 정리 후 반대 포지션 보충
+    const curPitcherForeigns = foreigns.filter((f) => f.role === '투수');
+    const curBatterForeigns = foreigns.filter((f) => f.role === '타자');
+    if (curPitcherForeigns.length > 2) {
+      const cut = curPitcherForeigns[curPitcherForeigns.length - 1];
+      foreigns = foreigns.filter((f) => f.id !== cut.id);
+      releaseExcessForeign(cut);
+    } else if (curBatterForeigns.length > 2) {
+      const cut = curBatterForeigns[curBatterForeigns.length - 1];
+      foreigns = foreigns.filter((f) => f.id !== cut.id);
+      releaseExcessForeign(cut);
     }
 
     while (foreigns.length < 3) {
@@ -1380,8 +1415,8 @@ export function renewForeignPlayerContract(
       // 만료 FA 상태의 소속 외국인을 재계약한 경우 1군 정원·등번호·로스터 편성 정합성 보장
       const curIso = getCurrentCareerDate(next).isoDate;
       const isExpanded = next.phase === 'REGULAR_SEASON' && Number(curIso.slice(5, 7)) >= 9;
-      const maxReg = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 28;
-      const maxAct = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 31 : 28;
+      const maxReg = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 30;
+      const maxAct = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 28;
       const cur1st = Object.values(next.players).filter(
         (pl) => pl.teamId === next.playerTeamId && pl.rosterTier === '1군' && pl.id !== p.id
       );

@@ -299,6 +299,28 @@ export function detachDepartedPlayerFromClubInPlace(
     changed = true;
   }
 
+  if (Array.isArray(career.incomingTradeOffers)) {
+    for (const offer of career.incomingTradeOffers) {
+      if (
+        offer.status === '대기' &&
+        (offer.offerPlayerIds.includes(p.id) || offer.requestPlayerIds.includes(p.id))
+      ) {
+        offer.status = '만료';
+        changed = true;
+      }
+    }
+  }
+
+  if (career.secondaryDraft?.protectedByTeam) {
+    for (const teamKey of Object.keys(career.secondaryDraft.protectedByTeam) as TeamId[]) {
+      const list = career.secondaryDraft.protectedByTeam[teamKey];
+      if (Array.isArray(list) && list.includes(p.id)) {
+        career.secondaryDraft.protectedByTeam[teamKey] = list.filter((id) => id !== p.id);
+        changed = true;
+      }
+    }
+  }
+
   return changed;
 }
 

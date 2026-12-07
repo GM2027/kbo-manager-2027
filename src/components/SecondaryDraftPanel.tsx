@@ -19,6 +19,7 @@ import {
 import {
   formatFoggedRatingRange,
   getScoutedRatingDisplay,
+  getScoutedSortValues,
 } from '../engine/scoutingFogEngine';
 import { CareerSave, PlayerRole } from '../types/kbo';
 import { TeamLogo } from './TeamLogo';
@@ -69,7 +70,7 @@ export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
   const unprotectedPool = useMemo(() => {
     if (!sd || sd.stage !== 'DRAFTING') return [];
     const q = searchQuery.trim().toLowerCase();
-    return getUnprotectedSecondaryDraftPool(career, career.playerTeamId).filter((p) => {
+    const filtered = getUnprotectedSecondaryDraftPool(career, career.playerTeamId).filter((p) => {
       if (roleFilter !== '전체' && p.role !== roleFilter) return false;
       if (q) {
         const teamShort = KBO_TEAMS[p.teamId].shortName.toLowerCase();
@@ -81,7 +82,13 @@ export const SecondaryDraftPanel: React.FC<SecondaryDraftPanelProps> = ({
       }
       return true;
     });
-  }, [career, sd, roleFilter, searchQuery]);
+    if (!fogOfWarScouting) return filtered;
+    return [...filtered].sort((a, b) => {
+      const sa = getScoutedSortValues(career, a, true);
+      const sb = getScoutedSortValues(career, b, true);
+      return sb.ovr - sa.ovr || sb.pot - sa.pot || a.age - b.age || a.name.localeCompare(b.name, 'ko');
+    });
+  }, [career, sd, roleFilter, searchQuery, fogOfWarScouting]);
 
   if (!isHeld) {
     return (

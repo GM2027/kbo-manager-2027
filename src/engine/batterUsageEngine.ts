@@ -17,6 +17,7 @@ import {
   getEffectiveHitterPrimaryPosition,
   reconcileGameStarterPositionsInPlace,
 } from './lineupValidationEngine';
+import { isMilitaryServing } from './militaryEngine';
 import { optimizeOrderForFixedNineStarters } from './lineupOptimizer';
 import { SeededRng } from './rng';
 import { calcAVG, calcOPS, getPlayerSeasonBatterStats, isTwoWayAutoDual } from './stats';
@@ -1762,7 +1763,13 @@ export function evaluateBatterCompetitionAndMoraleInPlace(
         p.rosterTier === '1군' &&
         !lineupSet.has(p.id) &&
         !p.injury &&
-        !p.overseasTrainingLocation
+        !p.overseasTrainingLocation &&
+        !isMilitaryServing(p.militaryStatus) &&
+        !(
+          p.nationalTeamDuty != null &&
+          career.gamesPlayed >= p.nationalTeamDuty.startRound &&
+          career.gamesPlayed < p.nationalTeamDuty.endRound
+        )
     );
     const regularHitters = team.lineupOrder
       .map((id, idx) => ({ p: career.players[id], idx }))

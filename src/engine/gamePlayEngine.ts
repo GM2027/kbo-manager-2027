@@ -1619,7 +1619,11 @@ export function simulateRealisticBaseballGame(
             base1 = null;
             // 무사 1·3루 병살 시 3루 주자 득점 (타점 미인정 공식 야구 규정)
             if (outs < 3 && base3) {
-              recordRunScored(batSide, defSide, isHomeBatting, base3, batterLine, false);
+              const runnerScore =
+                errorOccurredThisInning && virtualOutsWithoutError >= 3
+                  ? { ...base3, isEarned: false }
+                  : base3;
+              recordRunScored(batSide, defSide, isHomeBatting, runnerScore, batterLine, false);
               inningRuns += 1;
               base3 = base2;
               base2 = null;
@@ -1634,7 +1638,11 @@ export function simulateRealisticBaseballGame(
         pitcherLine.outs += 1;
         if (outs < 3) {
           if (base3 && rng.next() < clamp(0.34 + (base3.baserunning - 64) * 0.004, 0.22, 0.5)) {
-            recordRunScored(batSide, defSide, isHomeBatting, base3, batterLine, true);
+            const runnerScore =
+              errorOccurredThisInning && virtualOutsWithoutError >= 3
+                ? { ...base3, isEarned: false }
+                : base3;
+            recordRunScored(batSide, defSide, isHomeBatting, runnerScore, batterLine, true);
             inningRuns += 1;
             base3 = null;
             if (checkWalkOff()) break;
@@ -1654,7 +1662,11 @@ export function simulateRealisticBaseballGame(
           outs += 1;
           virtualOutsWithoutError += 1;
           pitcherLine.outs += 1;
-          recordRunScored(batSide, defSide, isHomeBatting, base3, batterLine, true);
+          const runnerScore =
+            errorOccurredThisInning && virtualOutsWithoutError >= 3
+              ? { ...base3, isEarned: false }
+              : base3;
+          recordRunScored(batSide, defSide, isHomeBatting, runnerScore, batterLine, true);
           inningRuns += 1;
           base3 = null;
           if (checkWalkOff()) break;

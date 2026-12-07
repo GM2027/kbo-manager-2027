@@ -250,6 +250,12 @@ export function buildNewDomeStadium(
   if (cur.isDome) {
     throw new Error(`${cur.stadiumName}은(는) 이미 돔구장입니다.`);
   }
+  const existingNewBuild = career.stadiumSystem?.teamOps?.[tid]?.activeNewStadiumProject;
+  if (existingNewBuild && existingNewBuild.step === 'UNDER_CONSTRUCTION') {
+    throw new Error(
+      `이미 '${existingNewBuild.spec.stadiumName}' 신구장 건설 프로젝트가 진행 중입니다. 완공 후 이용해 주세요.`
+    );
+  }
   if (career.finances.cashBalanceBillion === null) {
     throw new Error('먼저 재정 탭에서 구단 기본 운영자금을 편성하세요. (돔구장 신축 비용은 보유 현금에서 차감됩니다.)');
   }
@@ -361,8 +367,15 @@ export function buildNewDomeStadium(
       oldSt.homeTeams = oldSt.homeTeams.filter((t) => t !== tid);
       if (oldSt.homeTeams.length === 0) {
         oldSt.isRetired = true;
-      } else if (oldSt.homeTeams.length === 1 && oldSt.ownershipType === '공동 위탁운영') {
-        oldSt.ownershipType = '시립 위탁운영';
+      } else if (oldSt.homeTeams.length === 1) {
+        if (oldSt.ownershipType === '공동 위탁운영') {
+          oldSt.ownershipType = '시립 위탁운영';
+        }
+        const remainingTid = oldSt.homeTeams[0];
+        const remainingOps = sys.teamOps[remainingTid];
+        if (remainingOps && typeof remainingOps.ticketPricingFanShift === 'number') {
+          oldSt.ticketPricingFanShift = remainingOps.ticketPricingFanShift;
+        }
       }
       const oldHist = sys.histories[oldSt.stadiumId];
       if (oldHist) {

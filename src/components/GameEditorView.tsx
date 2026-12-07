@@ -2130,11 +2130,19 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                         </select>
                       </label>
                       <label className="space-y-1">
-                        <span className="font-bold">로스터 등급</span>
+                        <span className="font-bold">
+                          로스터 등급
+                          {playerDraft.category === '국내' && isMilitaryServing(playerDraft.militaryStatus) && (
+                            <span className="ml-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                              (군 복무 중 대기 고정)
+                            </span>
+                          )}
+                        </span>
                         <select
                           value={playerDraft.rosterTier}
+                          disabled={playerDraft.category === '국내' && isMilitaryServing(playerDraft.militaryStatus)}
                           onChange={(e) => setPlayerDraft({ ...playerDraft, rosterTier: e.target.value as RosterTier })}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold disabled:opacity-50"
                         >
                           {ALL_ROSTER_TIERS.map((tier) => (
                             <option key={tier} value={tier}>

@@ -2941,7 +2941,13 @@ export function getOffseason8StepReadiness(career: CareerSave): Offseason8Readin
  * - 기존 선수·계약·누적 기록은 절대 파괴하지 않음
  */
 export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRng): string[] {
-  if (career.aiOffseasonProcessedSeason === career.season) {
+  const isRolledOverOff =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
+  const targetSeasonForAi = isRolledOverOff ? career.season : career.season + 1;
+  if (
+    career.aiOffseasonProcessedSeason === career.season ||
+    (isRolledOverOff && career.aiOffseasonProcessedSeason === career.season - 1)
+  ) {
     return career.aiOffseasonLogSummary ?? [];
   }
 
@@ -2982,26 +2988,31 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
       p.rosterTier === '제외후보'
     )
       continue;
-    const isRolledOverOff =
-      career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason === career.season;
-    const targetSeasonForAi = isRolledOverOff ? career.season : career.season + 1;
     if (
       p.category === '국내' &&
       (p.contract.status === '만료' ||
         p.contract.yearsRemaining <= 0 ||
         (!isRolledOverOff && p.contract.yearsRemaining <= 1))
     ) {
+      // FA 자격을 충족한 선수는 FA 시장으로 진출해야 하므로 자동 연장 대상에서 제외
+      const reqFaSeasons = p.rookieInfo?.originType === '대학' ? 7 : 8;
+      const effRegDays = p.registrationDays ?? p.serviceYears * 145 + (p.nationalTeamBonusDays ?? 0);
+      const isAlreadyFaEligible =
+        p.contract.isFAEligible ||
+        p.serviceYears >= reqFaSeasons ||
+        effRegDays >= 145 * reqFaSeasons;
+      if (isAlreadyFaEligible) continue;
+
       if (p.ability >= 74 && p.age <= 36) {
-        const renewYears = p.ability >= 82 ? 3 : 2;
-        const minSal = getKboMinSalaryBillion(targetSeasonForAi);
-        const annual = Number(Math.max(minSal, p.contract.annualSalary || minSal).toFixed(2));
-        p.contract.years = renewYears;
-        p.contract.yearsRemaining = renewYears;
+        // 비FA 보류선수는 현실 KBO 규정에 맞춰 1년 연봉 재계약 (FA 임박 스타를 저연봉 다년 묶기 방지)
+        const annual = estimateFallbackSalaryDemand(p, targetSeasonForAi);
+        p.contract.years = 1;
+        p.contract.yearsRemaining = 1;
         p.contract.startSeason = targetSeasonForAi;
-        p.contract.endSeason = targetSeasonForAi + renewYears - 1;
+        p.contract.endSeason = targetSeasonForAi;
         p.contract.annualSalary = annual;
         p.contract.signingBonus = 0;
-        p.contract.totalValue = Number((annual * renewYears).toFixed(2));
+        p.contract.totalValue = annual;
         p.contract.status = '확정';
         aiRenewals++;
       }

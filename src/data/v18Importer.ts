@@ -2376,7 +2376,8 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
     }
 
     // v45: 동일 구단 동명이인 4쌍 표기 구분(김민준(2004)·김선빈(2008)·이호민(2008)·김현수(2007)) 및 한화 개막 라인업 동기화
-    if (getDatabaseVersionRank(career.databaseVersion) < 45) {
+    const isLegacyPreV45Save = getDatabaseVersionRank(career.databaseVersion) < 45;
+    if (isLegacyPreV45Save) {
       const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
       const homonymNameBySourceId: Record<string, string> = {
         '2026-SSG-5': '김민준(2004)',
@@ -2399,7 +2400,9 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
     }
 
     // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
+    // (이미 v45+ 이상인 진행 중 세이브에서 사용자가 의도적으로 주전 포수를 1루수로 배치한 라인업은 리로드 시 덮어쓰지 않음)
     for (const tid of TEAM_IDS) {
+      if (!isLegacyPreV45Save && tid === career.playerTeamId && career.gamesPlayed > 0) continue;
       const ts = career.teams[tid];
       if (!ts || !ts.lineupOrder || !ts.lineupPositions) continue;
       const catcherAt1BId = ts.lineupOrder.find((pid) => {

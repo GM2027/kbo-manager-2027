@@ -7,11 +7,13 @@ import {
   TeamId,
 } from '../types/kbo';
 import { getCareerCurrentIsoDate } from './ageEngine';
+import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
 import { reassignNonConflictingUniformNumber } from './deepFranchise';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { pushNews } from './franchiseSystems';
 import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
-import { appendPlayerTeamHistoryInPlace } from './leagueLifeEngine';
+import { appendPlayerTeamHistoryInPlace, syncActingCaptainInPlace } from './leagueLifeEngine';
+import { prunePlayerFromPendingFaCompensationPicksInPlace } from './departedPlayerCleanup';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { computeStandings } from './stats';
@@ -263,8 +265,20 @@ function executeSingleSecondaryPickInPlace(
   p.teamId = pickingTeamId;
   p.clubTenureSeasons = 1;
   p.acquiredSeason = draftSeasonForHistory;
-  p.rosterTier = '1군';
-  p.gameDayActive = !p.injury;
+  const sdDateIso = getCareerCurrentIsoDate(career);
+  const sdIsExpanded = career.phase === 'REGULAR_SEASON' && Number(sdDateIso.slice(5, 7)) >= 9;
+  const sdMaxReg = career.phase === 'POSTSEASON' ? 30 : sdIsExpanded ? 33 : 30;
+  const sdMaxAct = career.phase === 'POSTSEASON' ? 30 : sdIsExpanded ? 33 : 28;
+  const dest1st = Object.values(career.players).filter(
+    (pl) => pl.teamId === pickingTeamId && pl.rosterTier === '1군' && pl.id !== p.id
+  );
+  if (dest1st.length < sdMaxReg) {
+    p.rosterTier = '1군';
+    p.gameDayActive = !p.injury && dest1st.filter((pl) => pl.gameDayActive).length < sdMaxAct;
+  } else {
+    p.rosterTier = '2군';
+    p.gameDayActive = false;
+  }
   reassignNonConflictingUniformNumber(career, p, pickingTeamId);
   resetPlayerDissatisfactionOnTransferInPlace(career, p, '트레이드');
   appendPlayerTeamHistoryInPlace(
@@ -279,7 +293,7 @@ function executeSingleSecondaryPickInPlace(
     }
   );
 
-  // Remove from old club's lineup/rotation/bullpen/leadership/tradeBlock & reconcile if a starter was drafted
+  // Remove from old club's lineup/rotation/bullpen/leadership/tradeBlock/cap/FA/trade offers & reconcile
   const oldTeam = career.teams[fromTeamId];
   if (oldTeam) {
     const wasInLineup = oldTeam.lineupOrder.includes(p.id);
@@ -292,17 +306,39 @@ function executeSingleSecondaryPickInPlace(
       if (oldTeam.leadership.captainPlayerId === p.id) oldTeam.leadership.captainPlayerId = null;
       if (oldTeam.leadership.actingCaptainPlayerId === p.id) oldTeam.leadership.actingCaptainPlayerId = null;
     }
+    syncActingCaptainInPlace(career, fromTeamId);
     if (wasInLineup) {
       reconcileTeamLineupPositionsInPlace(career, fromTeamId);
+    }
+  }
+  if (career.competitiveBalance?.clubs?.[fromTeamId]?.exceptionPlayerId === p.id) {
+    career.competitiveBalance.clubs[fromTeamId].exceptionPlayerId = null;
+  }
+  if (career.pendingFaProtection?.protectedIds?.includes(p.id)) {
+    career.pendingFaProtection.protectedIds = career.pendingFaProtection.protectedIds.filter((id) => id !== p.id);
+  }
+  prunePlayerFromPendingFaCompensationPicksInPlace(career, p.id);
+  if (Array.isArray(career.incomingTradeOffers)) {
+    for (const offer of career.incomingTradeOffers) {
+      if (
+        offer.status === '대기' &&
+        (offer.offerPlayerIds.includes(p.id) || offer.requestPlayerIds.includes(p.id))
+      ) {
+        offer.status = '만료';
+      }
     }
   }
   if (career.tradeBlock?.playerIds?.includes(p.id)) {
     career.tradeBlock.playerIds = career.tradeBlock.playerIds.filter((id) => id !== p.id);
   }
+  if (career.legendTradeBlockPlayerIds?.includes(p.id)) {
+    career.legendTradeBlockPlayerIds = career.legendTradeBlockPlayerIds.filter((id) => id !== p.id);
+  }
+  p.userTradeBlocked = undefined;
 
   // Register drafted 1군 player into destination club's roster arrays
   const destTeam = career.teams[pickingTeamId];
-  if (destTeam) {
+  if (destTeam && p.rosterTier === '1군') {
     if (p.role === '투수') {
       if ((p.position === 'SP' || p.pitchRole === '선발') && destTeam.rotationOrder.length < 5) {
         p.pitchRole = '선발';
@@ -354,19 +390,9 @@ function executeSingleSecondaryPickInPlace(
       ((career.finances.compensationReceivedBillion ?? 0) + fee).toFixed(2)
     );
   }
-  // Sync AI club finances snapshots for 2차 드래프트 transfer fees
-  if (career.clubFinances) {
-    const pickFin = career.clubFinances[pickingTeamId];
-    if (pickFin && pickingTeamId !== career.playerTeamId) {
-      pickFin.cashBalanceBillion = Number((pickFin.cashBalanceBillion - fee).toFixed(2));
-      pickFin.seasonExpenseBillion = Number((pickFin.seasonExpenseBillion + fee).toFixed(2));
-    }
-    const fromFin = career.clubFinances[fromTeamId];
-    if (fromFin && fromTeamId !== career.playerTeamId) {
-      fromFin.cashBalanceBillion = Number((fromFin.cashBalanceBillion + fee).toFixed(2));
-      fromFin.seasonRevenueBillion = Number((fromFin.seasonRevenueBillion + fee).toFixed(2));
-    }
-  }
+  // Sync AI club finances snapshots for 2차 드래프트 transfer fees (seasonNetBillion 포함 일관 갱신)
+  adjustAiClubFinancesInPlace(career, pickingTeamId, -fee);
+  adjustAiClubFinancesInPlace(career, fromTeamId, fee);
 
   sd.lostCountByTeam[fromTeamId] = (sd.lostCountByTeam[fromTeamId] ?? 0) + 1;
 

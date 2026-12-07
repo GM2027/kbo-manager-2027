@@ -145,17 +145,20 @@ export function resolveNextOpponentStarter(
     return !onNt;
   };
 
+  const availableRotation = oppState.rotationOrder
+    .map((pid) => career.players[pid])
+    .filter((cand): cand is Player => isStarterAvailable(cand));
+  if (availableRotation.length === 0) return null;
+
+  const effectiveRotation =
+    career.phase === 'POSTSEASON'
+      ? availableRotation.slice(0, Math.min(4, Math.max(3, availableRotation.length)))
+      : availableRotation;
   const idx =
-    ((oppState.nextStarterIdx ?? 0) % oppState.rotationOrder.length +
-      oppState.rotationOrder.length) %
-    oppState.rotationOrder.length;
-  const sp = career.players[oppState.rotationOrder[idx]];
-  if (isStarterAvailable(sp)) return sp;
-  for (const pid of oppState.rotationOrder) {
-    const cand = career.players[pid];
-    if (isStarterAvailable(cand)) return cand;
-  }
-  return null;
+    ((oppState.nextStarterIdx ?? 0) % effectiveRotation.length +
+      effectiveRotation.length) %
+    effectiveRotation.length;
+  return effectiveRotation[idx] ?? availableRotation[0] ?? null;
 }
 
 function isHitterAvailableForLineup(career: CareerSave, p: Player, teamId: TeamId): boolean {

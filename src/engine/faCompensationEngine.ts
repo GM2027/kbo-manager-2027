@@ -2,6 +2,7 @@ import { KBO_TEAMS } from '../data/kboTeams';
 import { BatterStats, CareerSave, PitcherStats, Player, TeamId } from '../types/kbo';
 import { evaluateFranchiseStar } from './franchiseStarEngine';
 import { isMilitaryServing } from './militaryEngine';
+import { getScoutedRatingDisplay } from './scoutingFogEngine';
 import { calcAVG, calcERA, calcOPS } from './stats';
 
 /**
@@ -505,7 +506,8 @@ export function evaluateAiCompensationDecision(
   pickingTeamId: TeamId,
   unprotectedEligible: Player[],
   previousAnnualSalaryBillion: number,
-  grade: 'A' | 'B'
+  grade: 'A' | 'B',
+  options?: { fogOfWarScouting?: boolean }
 ): {
   mode: 'PLAYER' | 'CASH_ONLY';
   chosenPlayer: Player | null;
@@ -553,11 +555,18 @@ export function evaluateAiCompensationDecision(
     };
   }
 
+  const scoutView = options?.fogOfWarScouting
+    ? getScoutedRatingDisplay(career, best, true)
+    : null;
+  const ratingSnippet = scoutView?.isFogged
+    ? `OVR ${scoutView.ovrText}/POT ${scoutView.potText}`
+    : `OVR ${best.ability}/POT ${best.potential}`;
+
   return {
     mode: 'PLAYER',
     chosenPlayer: best,
     bestCandidate: best,
-    reason: `보상선수 지명 (${best.name} · ${best.position} · ${best.age}세 · OVR ${best.ability}/POT ${best.potential}) + ${grade === 'A' ? '연봉 200%' : '연봉 100%'} 보상금`,
+    reason: `보상선수 지명 (${best.name} · ${best.position} · ${best.age}세 · ${ratingSnippet}) + ${grade === 'A' ? '연봉 200%' : '연봉 100%'} 보상금`,
   };
 }
 

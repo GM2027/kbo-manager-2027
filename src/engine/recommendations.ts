@@ -293,7 +293,8 @@ export function getRecommendedDomesticContractIds(career: CareerSave): string[] 
  */
 export function getRecommendedForeignCandidateId(
   career: CareerSave,
-  market: VirtualForeignPoolItem[]
+  market: VirtualForeignPoolItem[],
+  options?: { fogOfWarScouting?: boolean }
 ): { candidateId: string; reason: string } | null {
   if (market.length === 0) return null;
   const slots = getForeignSlotCounts(career, career.playerTeamId);
@@ -341,7 +342,9 @@ export function getRecommendedForeignCandidateId(
   return {
     candidateId: best.id,
     reason: preferAsian
-      ? `아시아쿼터 공석 보강 최적 자원 (${best.position} · 능력치 ${best.ability}/${best.potential})`
+      ? options?.fogOfWarScouting
+        ? `아시아쿼터 공석 보강 최적 자원 (${best.position} · 가성비 환산 ${usdToKrwBillion(best.suggestedTotalUsd).toFixed(1)}억)`
+        : `아시아쿼터 공석 보강 최적 자원 (${best.position} · 능력치 ${best.ability}/${best.potential})`
       : `${needRole}진 전력 보강 최우선 후보 (${best.position} · 가성비 환산 ${usdToKrwBillion(best.suggestedTotalUsd).toFixed(1)}억)`,
   };
 }

@@ -820,14 +820,28 @@ export function acceptIncomingTradeOffer(
     );
 
     if (p.rosterTier === '1군') {
-      if (p.role === '투수') {
-        if (p.pitchRole === '선발' && next.teams[fromTeamId].rotationOrder.length < 5) {
-          next.teams[fromTeamId].rotationOrder.push(pid);
-        } else {
-          next.teams[fromTeamId].bullpenOrder.push(pid);
-        }
+      const curIso = getCurrentCareerDate(next).isoDate;
+      const isExpanded = next.phase === 'REGULAR_SEASON' && Number(curIso.slice(5, 7)) >= 9;
+      const maxReg = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 30;
+      const maxAct = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 28;
+      const dest1st = Object.values(next.players).filter(
+        (pl) => pl.teamId === fromTeamId && pl.rosterTier === '1군' && pl.id !== pid
+      );
+      if (dest1st.length >= maxReg) {
+        p.rosterTier = '2군';
+        p.gameDayActive = false;
       } else {
-        next.teams[fromTeamId].benchOrder.push(pid);
+        const destActive = dest1st.filter((pl) => pl.gameDayActive).length;
+        p.gameDayActive = !p.injury && destActive < maxAct;
+        if (p.role === '투수') {
+          if (p.pitchRole === '선발' && next.teams[fromTeamId].rotationOrder.length < 5) {
+            next.teams[fromTeamId].rotationOrder.push(pid);
+          } else {
+            next.teams[fromTeamId].bullpenOrder.push(pid);
+          }
+        } else {
+          next.teams[fromTeamId].benchOrder.push(pid);
+        }
       }
     }
   }
@@ -894,8 +908,8 @@ export function acceptIncomingTradeOffer(
     if (p.rosterTier === '1군') {
       const curIso = getCurrentCareerDate(next).isoDate;
       const isExpanded = next.phase === 'REGULAR_SEASON' && Number(curIso.slice(5, 7)) >= 9;
-      const maxReg = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 28;
-      const maxAct = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 31 : 28;
+      const maxReg = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 30;
+      const maxAct = next.phase === 'POSTSEASON' ? 30 : isExpanded ? 33 : 28;
       const my1st = Object.values(next.players).filter(
         (pl) => pl.teamId === myTeamId && pl.rosterTier === '1군' && pl.id !== pid
       );

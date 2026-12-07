@@ -1,9 +1,11 @@
 import { isMilitaryServing } from './militaryEngine';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import {
+  allocateTeamUniformNumber,
   getLiveCareerStats,
   getTwoWayLiveCareerStats,
   REAL_KBO_HISTORICAL_LEGENDS,
+  REAL_KBO_RETIRED_NUMBERS,
 } from '../data/playerMetadata';
 import {
   BatterStats,
@@ -1014,8 +1016,10 @@ export function evaluateRetiredNumberReview(
     );
   }
 
+  const hasValidUniformNum =
+    typeof player.uniformNumber === 'number' && Number.isInteger(player.uniformNumber) && player.uniformNumber >= 0;
   const alreadyRetiredNum =
-    (player.uniformNumber ?? 0) > 0 &&
+    hasValidUniformNum &&
     Boolean(
       career.leagueHistory?.retiredNumbers?.some(
         (r) => r.teamId === player.teamId && r.number === player.uniformNumber
@@ -1049,7 +1053,7 @@ export function evaluateRetiredNumberReview(
       !alreadyRetiredNum &&
       oneClub.isOneClubMan &&
       verdict !== '보류' &&
-      (player.uniformNumber ?? 0) > 0,
+      hasValidUniformNum,
     reasons,
   };
 }
@@ -1121,8 +1125,10 @@ export function approveRetiredNumberReview(
     throw new Error('심사 대상 구단 선수를 찾을 수 없습니다.');
   }
   const review = evaluateRetiredNumberReview(career, player);
+  const hasValidNum =
+    typeof player.uniformNumber === 'number' && Number.isInteger(player.uniformNumber) && player.uniformNumber >= 0;
   const alreadyRetiredCheck =
-    (player.uniformNumber ?? 0) > 0 &&
+    hasValidNum &&
     Boolean(
       career.leagueHistory?.retiredNumbers?.some(
         (r) => r.teamId === career.playerTeamId && r.number === player.uniformNumber
@@ -1149,23 +1155,73 @@ export function approveRetiredNumberReview(
     const p = draft.players[playerId];
     const team = draft.teams[draft.playerTeamId];
     const isoDate = getCurrentCareerDate(draft).isoDate;
-    const num = p.uniformNumber ?? 0;
+    const num = p.uniformNumber;
 
     if (!draft.leagueHistory) {
       draft.leagueHistory = { retiredNumbers: [], hallOfFame: [], trophies: [], clubRecords: [] };
     }
-    const alreadyRetired = draft.leagueHistory.retiredNumbers.some(
-      (r) => r.teamId === draft.playerTeamId && r.number === num
-    );
-    if (!alreadyRetired && num > 0) {
+    const alreadyRetired =
+      typeof num === 'number' &&
+      draft.leagueHistory.retiredNumbers.some(
+        (r) => r.teamId === draft.playerTeamId && r.number === num
+      );
+    const summaryText = `${review.verdict} (${review.totalScore}점 · 소속 ${getPlayerClubTenureSeasons(p)}시즌)`;
+    if (!alreadyRetired && typeof num === 'number' && num >= 0) {
       draft.leagueHistory.retiredNumbers.unshift({
         teamId: draft.playerTeamId,
         number: num,
         playerName: p.name,
         position: p.position,
         retiredSeason: draft.season,
-        careerSummary: `${review.verdict} (${review.totalScore}점 · 소속 ${getPlayerClubTenureSeasons(p)}시즌)`,
+        careerSummary: summaryText,
       });
+    }
+
+    // 리그 명예의 전당(hallOfFame)도 함께 동기화
+    const inLeagueHof = draft.leagueHistory.hallOfFame.some(
+      (h) => h.playerId === p.id || (h.playerName === p.name && h.teamId === draft.playerTeamId)
+    );
+    if (!inLeagueHof) {
+      draft.leagueHistory.hallOfFame.push({
+        playerId: p.id,
+        playerName: p.name,
+        teamId: draft.playerTeamId,
+        position: p.position,
+        inductedSeason: draft.season,
+        careerSummary: summaryText,
+      });
+    }
+
+    // 동일 구단 현역 선수 중 방금 영구결번 지정된 등번호 착용자 즉시 재배정
+    if (typeof num === 'number' && num >= 0) {
+      const extraRetired = [
+        ...(REAL_KBO_RETIRED_NUMBERS[draft.playerTeamId] ?? []),
+        ...draft.leagueHistory.retiredNumbers
+          .filter((r) => r.teamId === draft.playerTeamId)
+          .map((r) => r.number),
+        ...(draft.retirementCeremonies ?? [])
+          .filter((c) => c.teamId === draft.playerTeamId && c.numberRetired && typeof c.uniformNumber === 'number')
+          .map((c) => c.uniformNumber!),
+      ];
+      for (const pl of Object.values(draft.players)) {
+        if (
+          pl.teamId === draft.playerTeamId &&
+          pl.id !== p.id &&
+          pl.uniformNumber === num &&
+          (pl.rosterTier === '1군' || pl.rosterTier === '2군' || pl.rosterTier === '육성' || pl.rosterTier === '대기')
+        ) {
+          pl.uniformNumber = undefined;
+          const reassigned = allocateTeamUniformNumber(
+            draft.players,
+            draft.playerTeamId,
+            pl.rosterTier === '육성',
+            undefined,
+            extraRetired
+          );
+          pl.uniformNumber = reassigned;
+          pl.uniformChangeNote = `#${num} 영구결번 지정 → #${reassigned} 자동 재배정`;
+        }
+      }
     }
 
     // 구단 명예의 전당 기록 업데이트

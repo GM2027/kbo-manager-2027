@@ -39,6 +39,7 @@ import {
   TicketSeatTierKey,
 } from '../types/kbo';
 import { getCareerCurrentIsoDate } from './ageEngine';
+import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
 import { pushNews } from './franchiseSystems';
 import { getRivalryEffectProfile } from './rivalryEngine';
 import { SeededRng } from './rng';
@@ -1904,8 +1905,17 @@ function completeNewStadiumOpeningInPlace(
     oldStadium.homeTeams = oldStadium.homeTeams.filter((t) => t !== teamId);
     if (oldStadium.homeTeams.length === 0) {
       oldStadium.isRetired = true;
-    } else if (oldStadium.homeTeams.length === 1 && oldStadium.ownershipType === '공동 위탁운영') {
-      oldStadium.ownershipType = '시립 위탁운영';
+    } else if (oldStadium.homeTeams.length === 1) {
+      if (oldStadium.ownershipType === '공동 위탁운영') {
+        oldStadium.ownershipType = '시립 위탁운영';
+      }
+      // 공동 구장에서 단독 구장으로 전환 시 잔류 구단의 티켓 가격 팬만족도 보정을 구장에 이관
+      const remainingTid = oldStadium.homeTeams[0];
+      const remainingOps = sys.teamOps[remainingTid];
+      if (remainingOps && typeof remainingOps.ticketPricingFanShift === 'number') {
+        oldStadium.ticketPricingFanShift = remainingOps.ticketPricingFanShift;
+        recomputeStadiumCompositeScoresInPlace(oldStadium);
+      }
     }
     const oldHist = sys.histories[oldStadium.stadiumId];
     if (oldHist) {
@@ -2344,8 +2354,28 @@ function runAiClubStadiumDecisionInPlace(
     };
     const econ = calculateNewStadiumEconomics(tid, spec);
     const fp = buildDefaultFundingPlan(econ.totalCostBillion, round2(econ.totalCostBillion * 0.25), 30);
+    const aiProjId = `ai-newstad-${tid}-${career.season}`;
+    if (fp.clubCashBillion > 0) {
+      adjustAiClubFinancesInPlace(career, tid, -fp.clubCashBillion);
+      ops.seasonFinance.expense.newStadiumBuildBillion = round2(
+        ops.seasonFinance.expense.newStadiumBuildBillion + fp.clubCashBillion
+      );
+    }
+    if (fp.loanAmountBillion > 0) {
+      ops.loans.push({
+        id: `loan-${aiProjId}`,
+        teamId: tid,
+        stadiumId: aiProjId,
+        label: `${spec.stadiumName} 신구장 건설 대출`,
+        principalBillion: fp.loanAmountBillion,
+        remainingBillion: fp.loanAmountBillion,
+        annualPaymentBillion: fp.annualLoanPaymentBillion,
+        yearsRemaining: fp.loanYears,
+        interestRatePct: fp.loanInterestRatePct,
+      });
+    }
     ops.activeNewStadiumProject = {
-      id: `ai-newstad-${tid}-${career.season}`,
+      id: aiProjId,
       teamId: tid,
       step: 'UNDER_CONSTRUCTION',
       isConfirmed: true,

@@ -9,6 +9,7 @@ import {
   Position,
   TeamId,
 } from '../types/kbo';
+import { getFoggedRatingBounds, getScoutedSortValues } from './scoutingFogEngine';
 import { calcAVG, calcERA, calcOPS } from './stats';
 
 // =============================================================================
@@ -217,6 +218,7 @@ export interface GlobalPlayerSearchFilter {
   positionFilter: '전체' | Position;
   tierFilter: '전체' | '1군' | '2군' | '육성' | '상무복무' | '해외파' | '은퇴';
   sortBy: 'ability' | 'potential' | 'age' | 'salary' | 'name';
+  fogOfWarScouting?: boolean;
 }
 
 export function searchAllLeaguePlayers(
@@ -416,10 +418,32 @@ export function searchAllLeaguePlayers(
     }
   }
 
+  const fog = Boolean(filter.fogOfWarScouting);
+  const sortRatings = (e: GlobalPlayerSearchEntry): { ovr: number; pot: number } => {
+    if (!fog) return { ovr: e.ability, pot: e.potential };
+    if (e.playerRef) {
+      const s = getScoutedSortValues(career, e.playerRef, true);
+      return { ovr: s.ovr, pot: s.pot };
+    }
+    if (e.source === '울산') {
+      const ulsanId = e.key.replace(/^ulsan:/, '');
+      return {
+        ovr: getFoggedRatingBounds(`${career.careerId}:ulsan:${ulsanId}:ovr`, e.ability, 4).midpoint,
+        pot: getFoggedRatingBounds(`${career.careerId}:ulsan:${ulsanId}:pot`, e.potential, 5).midpoint,
+      };
+    }
+    return {
+      ovr: getFoggedRatingBounds(`${career.careerId}:global:${e.key}:ovr`, e.ability, 4).midpoint,
+      pot: getFoggedRatingBounds(`${career.careerId}:global:${e.key}:pot`, e.potential, 5).midpoint,
+    };
+  };
+
   results.sort((a, b) => {
-    if (filter.sortBy === 'ability') return b.ability - a.ability || b.potential - a.potential;
-    if (filter.sortBy === 'potential') return b.potential - a.potential || b.ability - a.ability;
-    if (filter.sortBy === 'age') return a.age - b.age || b.ability - a.ability;
+    const ra = sortRatings(a);
+    const rb = sortRatings(b);
+    if (filter.sortBy === 'ability') return rb.ovr - ra.ovr || rb.pot - ra.pot || a.name.localeCompare(b.name, 'ko');
+    if (filter.sortBy === 'potential') return rb.pot - ra.pot || rb.ovr - ra.ovr || a.name.localeCompare(b.name, 'ko');
+    if (filter.sortBy === 'age') return a.age - b.age || rb.ovr - ra.ovr || a.name.localeCompare(b.name, 'ko');
     if (filter.sortBy === 'salary') return b.salarySortValue - a.salarySortValue;
     return a.name.localeCompare(b.name, 'ko');
   });

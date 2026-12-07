@@ -128,6 +128,7 @@ import { isMilitaryServing } from '../engine/militaryEngine';
 import {
   formatFoggedRatingRange,
   getScoutedRatingDisplay,
+  getScoutedSortValues,
 } from '../engine/scoutingFogEngine';
 import { CareerSave, Player, ScoutDispatchMission, TeamId, VirtualForeignPoolItem } from '../types/kbo';
 import { CoachesManagementPanel } from './CoachesManagementPanel';
@@ -620,7 +621,10 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     [career]
   );
   const myDepartedFa = useMemo(() => getMyDepartedFaPlayers(career), [career]);
-  const externalFaMarket = useMemo(() => getExternalFaMarket(career), [career]);
+  const externalFaMarket = useMemo(
+    () => getExternalFaMarket(career, { fogOfWarScouting }),
+    [career, fogOfWarScouting]
+  );
   const faFranchiseStarIds = useMemo(() => {
     const ids = new Set<string>();
     for (const item of myDepartedFa) {
@@ -754,8 +758,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
             p.rosterTier !== '해외이적' &&
             p.rosterTier !== '제외후보'
         )
-        .sort((a, b) => b.ability - a.ability),
-    [career.players, targetTeam]
+        .sort((a, b) => {
+          if (!fogOfWarScouting) return b.ability - a.ability;
+          const sa = getScoutedSortValues(career, a, true);
+          const sb = getScoutedSortValues(career, b, true);
+          return sb.ovr - sa.ovr || sb.pot - sa.pot || a.name.localeCompare(b.name, 'ko');
+        }),
+    [career, targetTeam, fogOfWarScouting]
   );
 
   const foreignSlots = useMemo(
@@ -770,7 +779,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const visibleForeignMarket = fullForeignMarket.filter(
     (c) => foreignMarketFilter === '전체' || c.category === foreignMarketFilter
   );
-  const recommendedForeign = getRecommendedForeignCandidateId(career, fullForeignMarket);
+  const recommendedForeign = getRecommendedForeignCandidateId(career, fullForeignMarket, {
+    fogOfWarScouting,
+  });
 
   const handleOneClickDomesticSign = (playerId: string) => {
     const target = career.players[playerId];
@@ -1040,7 +1051,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       giveIds,
       receiveIds,
       draftPickRound,
-      receiveDraftPickRound
+      receiveDraftPickRound,
+      { fogOfWarScouting }
     );
     setCashInclude(adj.giveCashBillion);
     setReceiveCashInclude(adj.receiveCashBillion);
@@ -1842,17 +1854,24 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     (p): p is NonNullable<typeof p> =>
                       Boolean(p && p.teamId === pickCase.acquiringTeamId)
                   )
-                  .sort(
-                    (a, b) =>
-                      scoreCompensationCandidateForTeam(career, b, career.playerTeamId) -
-                      scoreCompensationCandidateForTeam(career, a, career.playerTeamId)
-                  );
+                  .sort((a, b) => {
+                    if (!fogOfWarScouting) {
+                      return (
+                        scoreCompensationCandidateForTeam(career, b, career.playerTeamId) -
+                        scoreCompensationCandidateForTeam(career, a, career.playerTeamId)
+                      );
+                    }
+                    const sa = getScoutedSortValues(career, a, true);
+                    const sb = getScoutedSortValues(career, b, true);
+                    return sb.ovr - sa.ovr || sb.pot - sa.pot || a.age - b.age;
+                  });
                 const aiEval = evaluateAiCompensationDecision(
                   career,
                   career.playerTeamId,
                   candidates,
                   pickCase.previousAnnualSalaryBillion,
-                  pickCase.faGrade
+                  pickCase.faGrade,
+                  { fogOfWarScouting }
                 );
                 return (
                   <div

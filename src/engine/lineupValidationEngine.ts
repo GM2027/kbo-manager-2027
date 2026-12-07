@@ -77,6 +77,7 @@ function isLineupEligibleBatter(career: CareerSave, p: Player | undefined, teamI
   if (p.injury) return false;
   if (isMilitaryServing(p.militaryStatus)) return false;
   if (p.overseasTrainingLocation) return false;
+  if (career.phase === 'POSTSEASON' && p.postseasonIneligibleSeason === career.season) return false;
   const onNt =
     p.nationalTeamDuty != null &&
     career.gamesPlayed >= p.nationalTeamDuty.startRound &&
@@ -144,6 +145,8 @@ export function validateStartingLineup(
       invalidPlayerIssues.push({ playerId: pid, playerName: p.name, reason: `해외연수 파견 중 (${p.overseasTrainingLocation})` });
     } else if (onNtDuty) {
       invalidPlayerIssues.push({ playerId: pid, playerName: p.name, reason: '국가대표 차출 중' });
+    } else if (career.phase === 'POSTSEASON' && p.postseasonIneligibleSeason === career.season) {
+      invalidPlayerIssues.push({ playerId: pid, playerName: p.name, reason: '포스트시즌 출장 불가 선수' });
     }
 
     const assignedPos = (posMap[pid] ?? getEffectiveHitterPrimaryPosition(p)) as Position;
@@ -460,6 +463,7 @@ export function reconcileTeamLineupPositionsInPlace(
       .filter((p) => {
         if (p.teamId !== teamId || !isTwoWayHitterEligible(p) || p.rosterTier !== '1군') return false;
         if (isMilitaryServing(p.militaryStatus) || p.overseasTrainingLocation || seen.has(p.id)) return false;
+        if (career.phase === 'POSTSEASON' && p.postseasonIneligibleSeason === career.season) return false;
         const onNt =
           p.nationalTeamDuty != null &&
           career.gamesPlayed >= p.nationalTeamDuty.startRound &&

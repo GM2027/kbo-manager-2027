@@ -2111,7 +2111,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       <span className="font-mono-stats text-[10px] text-slate-400 mr-1.5">
                         {log.date}
                       </span>
-                      <span className="text-slate-700 dark:text-slate-300">{log.reason}</span>
+                      <span className="text-slate-700 dark:text-slate-300">
+                        {scoutView.isFogged
+                          ? '실전 출전·훈련 추이 기반 기량 변화 (정밀 스카우팅 후 상세 근거 확인)'
+                          : log.reason}
+                      </span>
                     </div>
                     <span
                       className={`font-mono-stats font-bold shrink-0 ${

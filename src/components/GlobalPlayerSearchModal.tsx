@@ -80,8 +80,9 @@ export const GlobalPlayerSearchModal: React.FC<GlobalPlayerSearchModalProps> = (
       positionFilter,
       tierFilter,
       sortBy,
+      fogOfWarScouting,
     });
-  }, [open, career, query, teamFilter, roleFilter, positionFilter, tierFilter, sortBy]);
+  }, [open, career, query, teamFilter, roleFilter, positionFilter, tierFilter, sortBy, fogOfWarScouting]);
 
   const counts = useMemo(() => {
     let kbo = 0;

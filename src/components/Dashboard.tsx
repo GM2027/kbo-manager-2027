@@ -1344,9 +1344,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const coachDevAdvice = useMemo(
     () =>
       isHomeTab && !isOnboarding && (career.gamesPlayed <= 12 || career.phase === 'OFFSEASON')
-        ? getCoachDevelopmentalRecommendations(career)
+        ? getCoachDevelopmentalRecommendations(career, {
+            fogOfWarScouting: settings.fogOfWarScouting,
+          })
         : null,
-    [career, isHomeTab, isOnboarding]
+    [career, isHomeTab, isOnboarding, settings.fogOfWarScouting]
   );
   const championHistory = useMemo(
     () => normalizeChampionHistory(career.championHistory),

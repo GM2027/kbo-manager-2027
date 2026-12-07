@@ -705,8 +705,12 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
 
           <div className="space-y-3">
             {analysis.powerComparison.map((cat) => {
+              const isFoggedSpRow =
+                fogOfWarScouting &&
+                cat.key === '선발투수' &&
+                getScoutedRatingDisplay(career, analysis.oppStarter.player, true).isFogged;
               const total = Math.max(1, cat.myScore + cat.oppScore);
-              const myBarPct = Math.round((cat.myScore / total) * 100);
+              const myBarPct = isFoggedSpRow ? 50 : Math.round((cat.myScore / total) * 100);
               return (
                 <div key={cat.key} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
@@ -718,16 +722,20 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
                       <span className="font-black text-sky-600 dark:text-sky-400">{cat.myScore}</span>
                       <span
                         className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
-                          cat.advantage === 'MY'
+                          isFoggedSpRow
+                            ? 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                            : cat.advantage === 'MY'
                             ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
                             : cat.advantage === 'OPP'
                             ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
                         }`}
                       >
-                        {cat.diff > 0 ? `+${cat.diff}` : cat.diff === 0 ? '동률' : cat.diff}
+                        {isFoggedSpRow ? '?' : cat.diff > 0 ? `+${cat.diff}` : cat.diff === 0 ? '동률' : cat.diff}
                       </span>
-                      <span className="font-black text-rose-600 dark:text-rose-400">{cat.oppScore}</span>
+                      <span className="font-black text-rose-600 dark:text-rose-400">
+                        {isFoggedSpRow ? '미정찰' : cat.oppScore}
+                      </span>
                     </div>
                   </div>
                   <div className="h-2 rounded-full bg-rose-500/75 overflow-hidden flex">

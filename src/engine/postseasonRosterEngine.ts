@@ -73,17 +73,40 @@ export function buildRecommendedPostseason30(
   const batters = eligible.filter((p) => p.role === '타자');
 
   const teamState = career.teams[teamId];
+  const seenCurRot = new Set<string>();
   const curRotation = (teamState?.rotationOrder ?? [])
+    .filter((id) => {
+      if (seenCurRot.has(id)) return false;
+      seenCurRot.add(id);
+      return true;
+    })
     .map((id) => career.players[id])
-    .filter((p): p is Player => Boolean(p && p.teamId === teamId && isEligibleForPostseasonRoster(career, p)));
+    .filter((p): p is Player => Boolean(p && p.teamId === teamId && p.role === '투수' && isEligibleForPostseasonRoster(career, p)));
 
-  // 1) Pick 4 postseason starters (top 4 from rotation / SP pool)
+  // 1) Pick 4 postseason starters (top 4 from rotation / SP pool, with emergency RP fallback if < 4 SPs)
   const spPool = [
     ...curRotation,
     ...pitchers
       .filter((p) => (p.position === 'SP' || p.pitchRole === '선발') && !curRotation.some((r) => r.id === p.id))
       .sort((a, b) => scorePostseasonPlayer(b) - scorePostseasonPlayer(a)),
   ];
+  const spPoolIds = new Set(spPool.map((p) => p.id));
+  if (spPool.length < POSTSEASON_RECOMMENDED_STARTERS) {
+    const emergencySps = pitchers
+      .filter((p) => !spPoolIds.has(p.id))
+      .sort((a, b) => {
+        const clPenA = a.pitchRole === '마무리' || a.position === 'CL' ? -15 : 0;
+        const clPenB = b.pitchRole === '마무리' || b.position === 'CL' ? -15 : 0;
+        const longA = a.pitchRole === '롱릴리프' ? 8 : 0;
+        const longB = b.pitchRole === '롱릴리프' ? 8 : 0;
+        return scorePostseasonPlayer(b) + clPenB + longB - (scorePostseasonPlayer(a) + clPenA + longA);
+      });
+    for (const ep of emergencySps) {
+      if (spPool.length >= POSTSEASON_RECOMMENDED_STARTERS) break;
+      spPool.push(ep);
+      spPoolIds.add(ep.id);
+    }
+  }
   const starterRotationIds = spPool
     .sort((a, b) => scorePostseasonPlayer(b) - scorePostseasonPlayer(a))
     .slice(0, POSTSEASON_RECOMMENDED_STARTERS)

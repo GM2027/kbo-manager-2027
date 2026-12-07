@@ -375,10 +375,10 @@ export function advanceGameDateByDays(
     (p) => p.rosterTier === 'FA' || p.contract.status === 'FA'
   );
 
-  if (isFaWindow && next.lastAutoFaDate !== endIso) {
+  if (effectiveDays > 0 && isFaWindow && next.lastAutoFaDate !== endIso) {
     if (hasFreeAgents) {
       // 1~3일 경과당 FA 1라운드 자동 진행 (사용자 구단 계약은 최종 승인 대기 상태 유지)
-      const roundsToRun = Math.max(1, Math.min(3, Math.ceil(safeDays / 3)));
+      const roundsToRun = Math.max(1, Math.min(3, Math.ceil(effectiveDays / 3)));
       syncFaCompetitionMarketInPlace(next, endIso);
       for (let r = 0; r < roundsToRun; r++) {
         const stillActive =
@@ -390,12 +390,6 @@ export function advanceGameDateByDays(
         const faRes = advanceFaCompetitionRound(next);
         next = faRes.nextCareer;
         next.currentDate = endIso;
-  if (effectiveDays > 0) {
-    syncAllAgesToDateInPlace(next, endIso);
-    const calRng = new SeededRng((next.rngState + effectiveDays * 17 + next.season * 13) >>> 0);
-    advanceStadiumSystemOnDateInPlace(next, endIso, calRng);
-    next.rngState = calRng.getState();
-  }
         if (faRes.signedSummaries.length > 0) {
           eventsTriggered.push(`FA 자동 계약 체결: ${faRes.signedSummaries.join(', ')}`);
         }

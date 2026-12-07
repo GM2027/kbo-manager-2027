@@ -55,6 +55,7 @@ import {
 import { computeFaQualification } from '../engine/deepFranchise';
 import {
   formatFoggedRatingRange,
+  getFoggedRatingBounds,
   getScoutedRatingDisplay,
 } from '../engine/scoutingFogEngine';
 import { AllStarGamePanel } from './AllStarGamePanel';
@@ -375,8 +376,15 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
         if (ulsanFilter === 'UNDRAFTED') return !p.isForeign && !p.hasKboDraftHistory;
         return true;
       })
-      .sort((a, b) => b.ability - a.ability || b.potential - a.potential);
-  }, [ulsanActiveRoster, ulsanFilter]);
+      .sort((a, b) => {
+        if (!fogOfWarScouting) return b.ability - a.ability || b.potential - a.potential;
+        const aOvr = getFoggedRatingBounds(`${career.careerId}:ulsan:${a.id}:ovr`, a.ability, 4).midpoint;
+        const aPot = getFoggedRatingBounds(`${career.careerId}:ulsan:${a.id}:pot`, a.potential, 5).midpoint;
+        const bOvr = getFoggedRatingBounds(`${career.careerId}:ulsan:${b.id}:ovr`, b.ability, 4).midpoint;
+        const bPot = getFoggedRatingBounds(`${career.careerId}:ulsan:${b.id}:pot`, b.potential, 5).midpoint;
+        return bOvr - aOvr || bPot - aPot || a.name.localeCompare(b.name, 'ko');
+      });
+  }, [ulsanActiveRoster, ulsanFilter, fogOfWarScouting, career.careerId]);
 
   const scheduledSeasonTournaments = useMemo(
     () => getScheduledNationalTournamentsForSeason(career.season),

@@ -1878,10 +1878,17 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                 </span>
               </div>
               <span className="font-mono-stats text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                세이브 {formatStorageBytes(storageUsage.indexedDbBytes)}
+                세이브{' '}
+                {formatStorageBytes(
+                  storageUsage.indexedDbAvailable
+                    ? storageUsage.indexedDbBytes
+                    : storageUsage.localStorageBytes
+                )}
                 {storageUsage.browserQuotaBytes
                   ? ` / 할당 ${formatStorageBytes(storageUsage.browserQuotaBytes)}`
-                  : ''}
+                  : !storageUsage.indexedDbAvailable
+                    ? ` / 예상 한도 ${formatStorageBytes(storageUsage.localStorageEstimatedLimitBytes)}`
+                    : ''}
               </span>
             </div>
             <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">

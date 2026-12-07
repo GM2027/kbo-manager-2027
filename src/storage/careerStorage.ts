@@ -120,6 +120,7 @@ let legacyMigrated = false;
 let lastSaveErrorMessage: string | null = null;
 let cachedCareerIdbPromise: Promise<IDBDatabase | null> | null = null;
 let idbHydrationPromise: Promise<number> | null = null;
+const idbConfirmedCareerIds = new Set<string>();
 const slotMutationEpoch = new Map<string, number>();
 
 function bumpSlotEpoch(careerId: string): number {
@@ -132,6 +133,7 @@ interface PendingIdbSaveTask {
   career: CareerSave;
   mode: SaveSlotKind;
   epoch: number;
+  isNewSlot?: boolean;
   backupSnapshot?: CareerSave;
   skipAutoBackup?: boolean;
 }
@@ -264,7 +266,8 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
           fallbackOk = writeCompressedPayloadToLocalStorageSafe(
             `${SLOT_V2_PREFIX}${cid}`,
             packedFallback.compressed,
-            cid
+            cid,
+            false
           );
         } catch {
           fallbackOk = false;
@@ -273,6 +276,14 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
       if (!fallbackOk) {
         lastSaveErrorMessage =
           'IndexedDB 및 브라우저 저장공간 쓰기에 실패했습니다. JSON 내보내기로 백업해 주세요.';
+        // 신규 슬롯인데 IDB·localStorage 모두 실패했다면 로드 불가 유령 인덱스 제거
+        if (task.isNewSlot && slotMutationEpoch.get(cid) === task.epoch) {
+          const idxRollback = readIndexV2();
+          if (idxRollback[cid]) {
+            delete idxRollback[cid];
+            writeIndexV2(idxRollback);
+          }
+        }
       }
       return;
     }
@@ -296,11 +307,19 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
           const ok = writeCompressedPayloadToLocalStorageSafe(
             `${SLOT_V2_PREFIX}${cid}`,
             packedFallback.compressed,
-            cid
+            cid,
+            false
           );
           if (!ok) {
             lastSaveErrorMessage =
               '브라우저 저장 중 오류가 발생했습니다. JSON 내보내기로 백업해 주세요.';
+            if (task.isNewSlot) {
+              const idxRollback = readIndexV2();
+              if (idxRollback[cid]) {
+                delete idxRollback[cid];
+                writeIndexV2(idxRollback);
+              }
+            }
           }
         }
       } catch {
@@ -311,7 +330,7 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
   }
 }
 
-function flushPendingIdbSavesNow(): void {
+function flushPendingIdbSavesNow(syncFallbackForUnload = false): void {
   if (pendingIdbFlushTimer !== null) {
     clearTimeout(pendingIdbFlushTimer);
     pendingIdbFlushTimer = null;
@@ -320,6 +339,20 @@ function flushPendingIdbSavesNow(): void {
   const batch = Array.from(pendingIdbSaveTasks.values());
   pendingIdbSaveTasks.clear();
   for (const task of batch) {
+    if (syncFallbackForUnload && hasLocalStorage()) {
+      // 페이지 종료/새로고침 직전 비동기 IDB 완료 전 강제 종료 대비 동기 localStorage 백업 기록
+      try {
+        const packed = serializeAndCompressCareerChecked(task.career);
+        writeCompressedPayloadToLocalStorageSafe(
+          `${SLOT_V2_PREFIX}${task.career.careerId}`,
+          packed.compressed,
+          task.career.careerId,
+          false
+        );
+      } catch {
+        // best-effort unload safeguard
+      }
+    }
     void persistTaskToIdbAsync(task);
   }
 }
@@ -327,14 +360,14 @@ function flushPendingIdbSavesNow(): void {
 function installLifecycleFlushHooksOnce(): void {
   if (lifecycleFlushHooksInstalled || typeof window === 'undefined') return;
   lifecycleFlushHooksInstalled = true;
-  const flushHandler = () => {
-    flushPendingIdbSavesNow();
+  const unloadFlushHandler = () => {
+    flushPendingIdbSavesNow(true);
   };
-  window.addEventListener('pagehide', flushHandler);
-  window.addEventListener('beforeunload', flushHandler);
+  window.addEventListener('pagehide', unloadFlushHandler);
+  window.addEventListener('beforeunload', unloadFlushHandler);
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flushPendingIdbSavesNow();
+      if (document.visibilityState === 'hidden') flushPendingIdbSavesNow(true);
     });
   }
 }
@@ -689,7 +722,10 @@ function writeCompressedCareerToIdb(record: IdbCompressedCareerRecord): Promise<
           }
           try {
             const tx = db.transaction(IDB_STORE_CAREERS, 'readwrite');
-            tx.oncomplete = () => resolve(true);
+            tx.oncomplete = () => {
+              idbConfirmedCareerIds.add(record.careerId);
+              resolve(true);
+            };
             tx.onerror = () => resolve(false);
             tx.onabort = () => resolve(false);
             tx.objectStore(IDB_STORE_CAREERS).put(record);
@@ -709,17 +745,30 @@ function syncAutoBackupsToIdb(careerId: string, latestRecords: AutoBackupRecord[
       const tx = db.transaction(IDB_STORE_AUTO_BACKUPS, 'readwrite');
       const store = tx.objectStore(IDB_STORE_AUTO_BACKUPS);
       const index = store.index('by_careerId');
-      const getKeysReq = index.getAllKeys(IDBKeyRange.only(careerId));
-      getKeysReq.onsuccess = () => {
-        const keepKeys = new Set(latestRecords.map((r) => r.backupKey));
-        for (const existingKey of getKeysReq.result ?? []) {
-          if (!keepKeys.has(String(existingKey))) {
-            store.delete(existingKey);
-          }
+      // 콜드 스타트 하이드레이션 완료 전 자동저장 시 기존 IDB 백업이 전량 삭제되지 않도록 기존 레코드와 병합 후 최신 N개만 유지
+      const getAllReq = index.getAll(IDBKeyRange.only(careerId));
+      getAllReq.onsuccess = () => {
+        const existingRows = (getAllReq.result ?? []) as AutoBackupRecord[];
+        const mergedByKey = new Map<string, AutoBackupRecord>();
+        for (const rec of existingRows) {
+          if (rec?.backupKey) mergedByKey.set(rec.backupKey, rec);
         }
         for (const rec of latestRecords) {
+          if (rec?.backupKey) mergedByKey.set(rec.backupKey, rec);
+        }
+        const mergedSorted = Array.from(mergedByKey.values())
+          .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
+          .slice(0, MAX_AUTO_SAVE_BACKUPS);
+        const keepKeys = new Set(mergedSorted.map((r) => r.backupKey));
+        for (const rec of existingRows) {
+          if (rec?.backupKey && !keepKeys.has(rec.backupKey)) {
+            store.delete(rec.backupKey);
+          }
+        }
+        for (const rec of mergedSorted) {
           store.put(rec);
         }
+        memoryAutoBackupsCache.set(careerId, mergedSorted);
       };
     } catch {
       // ignore idb backup write error without harming primary save
@@ -796,6 +845,7 @@ export function hydrateCareersFromIndexedDb(): Promise<number> {
           let added = 0;
           const lastId = getLastPlayedCareerId();
           for (const { career: c, slotKind, compBytes } of decodedEntries) {
+            idbConfirmedCareerIds.add(c.careerId);
             const beforeEpoch = initialEpochs.get(c.careerId) ?? 0;
             const currentEpoch = slotMutationEpoch.get(c.careerId) ?? 0;
             if (currentEpoch !== beforeEpoch) continue;
@@ -982,34 +1032,15 @@ function evictOtherLocalStorageSlotsWhenIdbSafe(excludeCareerId: string): boolea
   try {
     const idxMap = readIndexV2();
     const candidates = Object.values(idxMap)
-      .filter((item) => item.careerId !== excludeCareerId)
+      .filter((item) => item.careerId !== excludeCareerId && idbConfirmedCareerIds.has(item.careerId))
       .sort((a, b) => {
         if (a.isArchived !== b.isArchived) return a.isArchived ? -1 : 1;
         return (a.updatedAt ?? '').localeCompare(b.updatedAt ?? '');
       });
+    // IndexedDB에 이미 커밋 완료가 확인된 슬롯만 localStorage에서 안전하게 정리 (미확인 슬롯 영구 삭제 원천 차단)
     for (const cand of candidates) {
       const slotKey = `${SLOT_V2_PREFIX}${cand.careerId}`;
       if (localStorage.getItem(slotKey) !== null) {
-        const existing = readSlotCareerFromLocalStorage(cand.careerId);
-        if (existing) {
-          memoryCareersCache.set(cand.careerId, existing);
-          if (hasIndexedDb()) {
-            try {
-              const packed = serializeAndCompressCareerChecked(existing);
-              writeCompressedCareerToIdb({
-                careerId: existing.careerId,
-                storageFormat: 'compressed_v2',
-                slotKind: inferSlotKind(existing.careerId, cand.slotKind),
-                payload: packed.compressed,
-                updatedAt: existing.updatedAt,
-                rawBytes: packed.rawBytes,
-                compressedBytes: packed.compressedBytes,
-              });
-            } catch {
-              // ignore
-            }
-          }
-        }
         localStorage.removeItem(slotKey);
         return true;
       }
@@ -1026,7 +1057,8 @@ function evictOtherLocalStorageSlotsWhenIdbSafe(excludeCareerId: string): boolea
 function writeCompressedPayloadToLocalStorageSafe(
   key: string,
   compressedPayload: string,
-  protectCareerId: string
+  protectCareerId: string,
+  allowIdbEviction = true
 ): boolean {
   if (!hasLocalStorage()) return false;
   const previousRaw = localStorage.getItem(key);
@@ -1046,8 +1078,8 @@ function writeCompressedPayloadToLocalStorageSafe(
       localStorage.setItem(key, compressedPayload);
       return true;
     } catch {
-      // Step 2: Only evict OTHER slots if IndexedDB is available to preserve them safely
-      if (hasIndexedDb()) {
+      // Step 2: Only evict OTHER slots that are ALREADY confirmed committed in IndexedDB
+      if (allowIdbEviction && hasIndexedDb() && idbConfirmedCareerIds.size > 0) {
         for (let attempt = 0; attempt < 10; attempt++) {
           const evicted = evictOtherLocalStorageSlotsWhenIdbSafe(protectCareerId);
           if (!evicted) break;
@@ -1413,6 +1445,7 @@ export function saveCareer(
       ? getLastPlayedCareerId()
       : stamped.careerId;
     const idxMap = readIndexV2();
+    const isNewSlot = !idxMap[stamped.careerId];
     idxMap[stamped.careerId] = buildCareerSummary(
       stamped,
       effectiveLastPlayedId,
@@ -1429,10 +1462,11 @@ export function saveCareer(
         career: stamped,
         mode,
         epoch,
+        isNewSlot,
         backupSnapshot,
         skipAutoBackup: options?.skipAutoBackup,
       },
-      mode === 'manual'
+      mode === 'manual' || isNewSlot
     );
     return true;
   }
@@ -2039,6 +2073,7 @@ export function __resetStorageMemoryCacheForTests(): void {
   }
   pendingIdbSaveTasks.clear();
   slotMutationEpoch.clear();
+  idbConfirmedCareerIds.clear();
   memoryCareersCache.clear();
   memoryAutoBackupsCache.clear();
   memoryAutoBackupSnapshotsCache.clear();

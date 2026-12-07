@@ -494,6 +494,8 @@ export function moveUnclaimedWaiverToFreeAgentInPlace(
     masterP.uniformNumber = undefined;
     masterP.releaseDate = resolveDateIso;
     masterP.releaseNote = '웨이버 미클레임 방출 (자유계약)';
+    masterP.contract.status = masterP.category === '국내' ? 'FA' : '만료';
+    masterP.contract.yearsRemaining = 0;
     masterP.contract.isFAEligible = false;
   }
 
@@ -754,7 +756,10 @@ export function processWaiverLifecycleInPlace(
         fa.statusUpdatedDate = currentDateIso;
         fa.statusNote = `장기 미계약(${unemployedDays}일) 및 연령(${p.age}세)·전력 평가에 따라 현역 은퇴 결정`;
         p.rosterTier = '은퇴';
-        if (career.players[p.id]) career.players[p.id].rosterTier = '은퇴';
+        if (career.players[p.id]) {
+          career.players[p.id].rosterTier = '은퇴';
+          detachDepartedPlayerFromClubInPlace(career, career.players[p.id], fa.formerTeamId);
+        }
         retiredOrIndyCount++;
 
         career.newsFeed!.unshift({
@@ -861,6 +866,7 @@ export function unlockUnclaimedFreeAgentsForNewSeasonInPlace(
       fa.player.rosterTier = '은퇴';
       if (career.players[fa.player.id]) {
         career.players[fa.player.id].rosterTier = '은퇴';
+        detachDepartedPlayerFromClubInPlace(career, career.players[fa.player.id], fa.formerTeamId);
       }
     } else if (
       fa.status === '계약가능' &&

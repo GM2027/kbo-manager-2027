@@ -4290,6 +4290,7 @@ export function ensurePlayerUniformNumberUniqueInPlace(
     ...(extraRetiredNumbers ?? []),
   ]);
   const cur = player.uniformNumber;
+  const missingNumber = cur === undefined;
   const hasRetiredConflict = cur !== undefined && retired.has(cur);
   const hasTeammateConflict =
     cur !== undefined &&
@@ -4303,7 +4304,7 @@ export function ensurePlayerUniformNumberUniqueInPlace(
         other.rosterTier !== '제외후보' &&
         other.uniformNumber === cur
     );
-  if (!hasRetiredConflict && !hasTeammateConflict) return false;
+  if (!missingNumber && !hasRetiredConflict && !hasTeammateConflict) return false;
 
   const prevNum = cur;
   player.uniformNumber = undefined;
