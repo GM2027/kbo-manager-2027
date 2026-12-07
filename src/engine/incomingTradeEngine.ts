@@ -5,6 +5,7 @@ import {
   ensureDeepFranchiseState,
   getScheduleTradeDeadlineRound,
   getTradeWindowStatus,
+  isCurrentSeasonRookieTradeProtected,
   reassignNonConflictingUniformNumber,
   validateTradeCompliance,
 } from './deepFranchise';
@@ -83,13 +84,7 @@ export function getTradeBlockIneligibilityReason(career: CareerSave, p: Player):
   if (typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason >= career.season) {
     return `${p.name} 선수는 당해·신규 FA 계약 선수로 KBO 규정상 1년간 트레이드가 제한됩니다.`;
   }
-  if (
-    p.rookieInfo &&
-    p.serviceYears === 0 &&
-    p.age <= 20 &&
-    career.phase === 'REGULAR_SEASON' &&
-    career.gamesPlayed < 30
-  ) {
+  if (isCurrentSeasonRookieTradeProtected(career, p)) {
     return `${p.name} 선수는 당해 연도 신인 등록 보호 기간 중이라 트레이드가 제한됩니다.`;
   }
   if (p.injury) {

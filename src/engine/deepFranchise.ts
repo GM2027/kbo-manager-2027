@@ -2909,6 +2909,47 @@ export function notifyTradeMarketReopenedAfterKoreanSeriesInPlace(
   return reopenDate;
 }
 
+/**
+ * 당해 연도 신인 등록 보호 기간(정규시즌 30경기 미만) 여부 판정
+ * - 반드시 입단/지명 연도(acquisitionInfo.draftYear ?? draftYear)가 당해 시즌(career.season) 이상인
+ *   실제 해당 연도 입단 신인에게만 적용 (2군 체류 다년차 드래프트 선수의 오탐 차단)
+ */
+export function isCurrentSeasonRookieTradeProtected(
+  career: Pick<CareerSave, 'season' | 'phase' | 'gamesPlayed'>,
+  p: Pick<
+    Player,
+    | 'rookieInfo'
+    | 'acquisitionInfo'
+    | 'draftYear'
+    | 'serviceYears'
+    | 'v18SourceId'
+    | 'historicalSeasons'
+  >
+): boolean {
+  if (career.phase !== 'REGULAR_SEASON' || career.gamesPlayed >= 30) {
+    return false;
+  }
+  if ((p.serviceYears ?? 0) > 0) {
+    return false;
+  }
+  const draftYear = p.acquisitionInfo?.draftYear ?? p.draftYear;
+  if (typeof draftYear === 'number' && draftYear > 0) {
+    return draftYear >= career.season && Boolean(p.rookieInfo || p.acquisitionInfo?.type === '드래프트');
+  }
+  // 레거시 세이브(draftYear 누락) 폴백: 이전 시즌 1군 기록이 있으면 해당 연도 신인이 아님
+  if (
+    (p.historicalSeasons ?? []).some(
+      (h) => typeof h.season === 'number' && h.season < career.season
+    )
+  ) {
+    return false;
+  }
+  if (p.v18SourceId?.startsWith('D2027-')) {
+    return career.season <= 2027;
+  }
+  return Boolean(p.rookieInfo);
+}
+
 export function validateTradeCompliance(
   career: CareerSave,
   params: {
@@ -2983,7 +3024,7 @@ export function validateTradeCompliance(
     if (typeof p.signedAsFaSeason === 'number' && p.signedAsFaSeason >= career.season) {
       return { valid: false, reason: `${p.name} 선수는 당해·신규 FA 계약 선수로 KBO 규정상 1년간 트레이드가 제한됩니다.` };
     }
-    if (p.rookieInfo && p.serviceYears === 0 && p.age <= 20 && career.phase === 'REGULAR_SEASON' && career.gamesPlayed < 30) {
+    if (isCurrentSeasonRookieTradeProtected(career, p)) {
       return { valid: false, reason: `${p.name} 선수는 당해 연도 신인 등록 보호 기간 중이라 트레이드가 제한됩니다.` };
     }
     if (p.category !== '국내') {

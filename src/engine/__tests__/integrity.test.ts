@@ -10686,6 +10686,9 @@ function runAllTests() {
   // 116. Live Coach Condition Report & Swap Recommendation Sanity Tests
   runCoachSwapSanityTests();
 
+  // 117. Current-Season Rookie Trade Protection Draft-Year Accuracy Tests
+  runRookieTradeProtectionTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -11734,6 +11737,80 @@ function runCoachSwapSanityTests() {
   );
   assert.ok(validPitRep, 'Sensible same-role bullpen swap (OVR 70 form -3 <-> 2군 RP OVR 69 form +2) must be generated');
   assert.ok(validPitRep!.reason.includes('불펜 엔트리 교체'), 'Pitcher swap reason must clearly tag role');
+}
+
+/**
+ * #117: 당해 연도 신인 트레이드 보호 — 입단 연도(draftYear) 기준 정확 판정 회귀 테스트
+ */
+function runRookieTradeProtectionTests() {
+  const c = createNewCareer({ teamId: 'LG', gmName: '신인보호검증', seed: 117001 });
+  c.season = 2028;
+  c.phase = 'REGULAR_SEASON';
+  c.gamesPlayed = 10;
+
+  const myDomestic = Object.values(c.players).find(
+    (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '2군' && !p.injury
+  )!;
+  const theirDomestic = Object.values(c.players).find(
+    (p) => p.teamId === '두산' && p.category === '국내' && p.rosterTier === '2군' && !p.injury
+  )!;
+  assert.ok(myDomestic && theirDomestic);
+  theirDomestic.rookieInfo = undefined;
+  theirDomestic.acquisitionInfo = { type: '드래프트', draftYear: 2024, label: '2024 3R' };
+  theirDomestic.serviceYears = 3;
+
+  // (a) 이전 연도(2027) 입단 고졸 2년차(2군 체류로 serviceYears=0, age=20, rookieInfo 잔존)는 2028시즌 당해 신인 보호 비대상
+  myDomestic.age = 20;
+  myDomestic.serviceYears = 0;
+  myDomestic.draftYear = 2027;
+  myDomestic.acquisitionInfo = { type: '드래프트', draftYear: 2027, draftRound: 2, draftPick: 15, label: '2027 2R' };
+  myDomestic.rookieInfo = {
+    draftId: 15,
+    pickNotation: '2R 5순위',
+    round: 2,
+    pickInRound: 5,
+    originType: '고졸',
+    school: '테스트고',
+    signingBonusBillion: 1.5,
+    amateurSummary: '2027 신인',
+  };
+  const checkPrior = validateTradeCompliance(c, {
+    targetTeamId: '두산',
+    myPlayerIds: [myDomestic.id],
+    theirPlayerIds: [theirDomestic.id],
+  });
+  assert.equal(
+    checkPrior.valid,
+    true,
+    `Prior-year (2027) draftee in 2028 season must NOT be blocked by current-season rookie protection (got: ${checkPrior.reason})`
+  );
+  assert.equal(
+    getTradeBlockIneligibilityReason(c, myDomestic),
+    null,
+    'Prior-year draftee must be eligible for trade block in subsequent seasons'
+  );
+
+  // (b) 실제 당해 연도(2028) 입단 대졸 신인(age=22, draftYear=2028)은 30경기 미만에서 정상 보호
+  myDomestic.age = 22;
+  myDomestic.draftYear = 2028;
+  myDomestic.acquisitionInfo = { type: '드래프트', draftYear: 2028, draftRound: 1, draftPick: 5, label: '2028 1R' };
+  const checkCurrent = validateTradeCompliance(c, {
+    targetTeamId: '두산',
+    myPlayerIds: [myDomestic.id],
+    theirPlayerIds: [theirDomestic.id],
+  });
+  assert.equal(checkCurrent.valid, false, 'Actual 2028 draft rookie (even college age 22) must be protected before game 30');
+  assert.match(checkCurrent.reason ?? '', /당해 연도 신인 등록 보호/);
+  assert.match(getTradeBlockIneligibilityReason(c, myDomestic) ?? '', /당해 연도 신인 등록 보호/);
+
+  // (c) 30경기 이후에는 당해 연도 신인도 보호 해제
+  c.gamesPlayed = 30;
+  const checkAfter30 = validateTradeCompliance(c, {
+    targetTeamId: '두산',
+    myPlayerIds: [myDomestic.id],
+    theirPlayerIds: [theirDomestic.id],
+  });
+  assert.equal(checkAfter30.valid, true, 'Current-season rookie trade protection must lift at game 30');
 }
 
 runAllTests();

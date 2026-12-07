@@ -166,6 +166,7 @@ import {
   DIFFICULTY_CONFIG,
   ensureDeepFranchiseState,
   evaluatePlayerContractAcceptance,
+  isCurrentSeasonRookieTradeProtected,
   processExpiredFaCompensationDeadlinesInPlace,
   reassignNonConflictingUniformNumber,
   runAiClubsOverseasReturneeMarketInPlace,
@@ -2567,13 +2568,7 @@ export function evaluateTradeProposal(
                 (p.signedAsFaSeason ?? 0) < career.season &&
                 !evaluateLegendTradeAvailability(career, p).isLegend &&
                 !(p.nationalTeamDuty && career.gamesPlayed <= p.nationalTeamDuty.endRound) &&
-                !(
-                  p.rookieInfo &&
-                  p.serviceYears === 0 &&
-                  p.age <= 20 &&
-                  career.phase === 'REGULAR_SEASON' &&
-                  career.gamesPlayed < 30
-                ) &&
+                !isCurrentSeasonRookieTradeProtected(career, p) &&
                 p.age <= 24 &&
                 p.potential >= 76 &&
                 (p.rosterTier === '2군' || p.rosterTier === '1군')
@@ -3172,6 +3167,7 @@ function addDraftedCandidateToCareer(
     teamId,
     category: '국내',
     nationality: '한국',
+    draftYear: ds.season,
     acquisitionInfo: {
       type: '드래프트',
       draftYear: ds.season,
