@@ -464,9 +464,9 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
                 <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
                   <div className="text-[11px] text-slate-500">창단 특별 지원</div>
                   <div className="text-base font-black font-mono-stats text-indigo-600 dark:text-indigo-400 mt-0.5">
-                    특별지명 10 + 드래프트 18
+                    특별지명 10 · 9/15 드래프트 18
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">외국인 4+1 (2027~2028) · 1군 30명 동일</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">외국인 4+1 (2027~2028) · 신인 드래프트 매년 9월 15일 개최</div>
                 </div>
               </div>
             </div>
@@ -871,27 +871,25 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
         </div>
       )}
 
-      {/* STEP 14: 2027 ROOKIE DRAFT (18 PICKS FOR EXPANSION) */}
+      {/* LEGACY STEP FALLBACK: ROOKIE_DRAFT (신인 드래프트는 실제 KBO 공식 개최일인 매년 9월 15일에 진행) */}
       {currentStep === 'ROOKIE_DRAFT' && (
         <div className="space-y-3">
           <div className="gm-card p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
               <strong className="text-slate-900 dark:text-white">
-                2027 창단 첫 신인 드래프트 (총 18장 지명권):
+                2028 KBO 신인 드래프트 (창단 특례 18장 · 2027년 9월 15일 공식 개최):
               </strong>{' '}
               <span className="text-slate-600 dark:text-slate-300">
-                특별 우선 지명 2장 → 일반 1라운드(전체 1순위) → 추가 특별 지명 5장 → 일반 2~11라운드 순으로 진행됩니다.
+                실제 KBO 일정에 맞춰 정규시즌 중 9월 15일에 열립니다. 지금은 유망주 스카우팅만 미리 확인하고 다음 단계로 넘어가세요.
               </span>
             </div>
-            {career.draftState.completed && (
-              <button
-                type="button"
-                onClick={() => goToStep('FA_FREE_AGENTS', 'ROOKIE_DRAFT')}
-                className="px-3.5 py-1.5 rounded-lg team-accent-bg font-extrabold cursor-pointer"
-              >
-                신인 드래프트 완료 · FA/자유계약 단계로 →
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => goToStep('FA_FREE_AGENTS')}
+              className="px-3.5 py-1.5 rounded-lg team-accent-bg font-extrabold cursor-pointer"
+            >
+              FA · 방출·미계약 영입 단계로 →
+            </button>
           </div>
           <DraftBoardPanel
             career={career}
@@ -901,14 +899,20 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
         </div>
       )}
 
-      {/* STEP 15: FA & RELEASED / UNCONTRACTED DOMESTIC PLAYERS */}
+      {/* STEP 14: FA & RELEASED / UNCONTRACTED DOMESTIC PLAYERS */}
       {currentStep === 'FA_FREE_AGENTS' && (
         <div className="gm-card p-5 space-y-4">
+          <div className="px-3 py-2 rounded-lg border border-sky-500/30 bg-sky-500/10 text-[11px] text-sky-800 dark:text-sky-200 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>신인 드래프트 일정 안내:</strong> 2028 KBO 신인 드래프트(창단 18장 특례)는 실제 KBO 공식 개최일인{' '}
+              <strong className="font-mono-stats">2027년 9월 15일</strong>에 정규시즌 중 진행됩니다. 개막 로스터는 특별 지명·FA/방출 영입·외국인 영입으로 먼저 구성합니다.
+            </span>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <UserPlus className="w-4 h-4 team-accent-text" />
-                STEP 15 · FA · 방출·미계약 국내 선수 영입
+                STEP 14 · FA · 방출·미계약 국내 선수 영입
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 기존 구단 선수를 임의 삭제하지 않고, 실제 FA·방출·미계약 자원을 우선 영입합니다. 계약금은 초기 선수단 구성비(100억)에서 우선 집행됩니다.

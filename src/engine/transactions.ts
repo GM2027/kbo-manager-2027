@@ -3393,8 +3393,7 @@ function addDraftedCandidateToCareer(
 
   const notation = notationOverride ?? `${round}R ${pickInRound}순위`;
   const isSpecialSlot = round <= 0 || round > 11;
-  const draftDate =
-    next.phase === 'EXPANSION_SETUP' ? getCareerCurrentIsoDate(next) : `${next.season}-09-15`;
+  const draftDate = `${next.season}-09-15`;
   cand.draftedBy = teamId;
   cand.pickNotation = notation;
 
@@ -3664,8 +3663,13 @@ function addDraftedCandidateToCareer(
 
   if (teamId === next.playerTeamId) {
     let remainingBonusToSettle = cand.signingBonusBillion;
-    // 창단 모드 초기 신인 드래프트(2027) 계약금은 창단 초기 선수단 구성비(100억)에서 우선 집행 (연간 운영비 분리 원칙)
-    if (next.phase === 'EXPANSION_SETUP' && next.expansion && teamId === '신생') {
+    // 창단 모드 첫 공식 신인 드래프트(2027.09.15 · 2028 드래프트) 계약금은 잔여 초기 선수단 구성비(100억)에서 우선 집행
+    if (
+      next.expansion &&
+      teamId === '신생' &&
+      ds.season <= 2028 &&
+      !next.expansion.initialDraftCompleted
+    ) {
       const expFin = next.expansion.finances;
       const availInitFund = Math.max(
         0,
@@ -3708,7 +3712,7 @@ function finalizeDraftIfDoneInPlace(next: CareerSave): void {
   if (isDone) {
     if (!ds.completed) {
       ds.completed = true;
-      if (next.expansion && ds.season === 2027) {
+      if (next.expansion && ds.season <= 2028) {
         next.expansion.initialDraftCompleted = true;
       }
       recordRookieSigningBonusTop10InPlace(next);
@@ -3768,8 +3772,8 @@ function selectAiDraftCandidate(ds: CareerSave['draftState'], rng: SeededRng) {
 }
 
 function assertRookieDraftDateOpen(career: CareerSave): void {
-  // 기존 단위테스트(INTRO 초기 상태) 및 제11구단 창단 개막 준비(EXPANSION_SETUP) 최초 드래프트 허용
-  if (career.phase === 'INTRO' || career.phase === 'EXPANSION_SETUP') return;
+  // 기존 단위테스트(INTRO 초기 상태)만 예외 허용 — 일반·창단 모드 모두 공식 개최일(매년 9월 15일) 준수
+  if (career.phase === 'INTRO') return;
   const info = getRookieDraftScheduleInfo(career);
   if (info.isLockedBeforeDate) {
     throw new Error(

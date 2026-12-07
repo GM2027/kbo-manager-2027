@@ -613,10 +613,10 @@ export function buildExpansionDraftPickSchedule(
   const slots: DraftPickSlot[] = [];
   let slotIndex = 1;
 
-  const isFirstExpansionDraft = season <= 2027;
-  const isSecondExpansionDraft = season === 2028;
+  const isFirstExpansionDraft = season <= 2028; // 2027.09.15 개최 2028 신인 드래프트 (창단 1년차 특례 18장 · 총 128픽)
+  const isSecondExpansionDraft = season === 2029; // 2028.09.15 개최 2029 신인 드래프트 (창단 2년차 특례 13장 · 총 123픽)
 
-  // 1) 신생 구단 특별 우선 지명 2회 (2027, 2028)
+  // 1) 신생 구단 특별 우선 지명 2회 (2027.09.15 / 2028.09.15)
   if (isFirstExpansionDraft || isSecondExpansionDraft) {
     for (let p = 1; p <= 2; p++) {
       slots.push({

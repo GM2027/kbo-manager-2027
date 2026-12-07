@@ -13676,39 +13676,37 @@ function runExpansion11thClubIntegrationTests() {
     'Special expansion draft must be strictly one-time'
   );
 
-  // (6) 2027 신인 드래프트 (128픽 · 신생 18장: 우선 2 + 1R 1순위 + 추가 특별 5 + 2~11R, 후보 >= 150명)
+  // (6) 실제 KBO 공식 일정(2027-09-15) 2028 신인 드래프트 (128픽 · 신생 18장: 우선 2 + 1R 1순위 + 추가 특별 5 + 2~11R, 후보 >= 150명)
   assert.ok(expCareer.draftState.candidates.length >= 150, 'Expansion draft must have >= 150 candidates');
-  assert.equal(expCareer.draftState.pickSchedule?.length, 128, '2027 expansion rookie draft must have 128 total picks');
+  assert.equal(expCareer.draftState.season, 2028, 'Expansion club initial draft class must be 2028 (held 2027-09-15)');
+  assert.equal(expCareer.draftState.pickSchedule?.length, 128, 'First expansion rookie draft (2028 class) must have 128 total picks');
   assert.equal(
     expCareer.draftState.pickSchedule?.filter((s) => s.teamId === '신생').length,
     18,
-    '2027 expansion club must receive exactly 18 rookie draft picks'
+    'First expansion rookie draft (2028 class) must give expansion club 18 picks'
   );
   assert.equal(expCareer.draftState.pickSchedule?.[0].kind, 'PRIORITY');
   assert.equal(expCareer.draftState.pickSchedule?.[0].teamId, '신생');
   assert.equal(expCareer.draftState.pickSchedule?.[2].round, 1);
   assert.equal(expCareer.draftState.pickSchedule?.[2].teamId, '신생', 'Expansion club must pick #1 overall in Round 1');
   assert.equal(
-    getRookieDraftScheduleInfo(expCareer).isOpen,
+    getRookieDraftScheduleInfo(expCareer).isLockedBeforeDate,
     true,
-    '2027 expansion initial rookie draft must be unlocked during EXPANSION_SETUP'
+    'Expansion rookie draft must stay locked until real KBO date (2027-09-15)'
   );
-  expCareer = autoCompleteRemainingDraft(expCareer).nextCareer;
-  assert.equal(expCareer.draftState.completed, true);
-  assert.equal(expCareer.draftState.picks.length, 128);
-  assert.equal(
-    expCareer.draftState.picks.filter((pk) => pk.teamId === '신생').length,
-    18,
-    'Expansion club must have drafted 18 rookies in 2027'
+  assert.throws(
+    () => autoCompleteRemainingDraft(expCareer),
+    /9월 15일/,
+    'Attempting expansion rookie draft before 2027-09-15 must be blocked'
   );
 
-  // 2028(13장 · 123픽) & 2029(11장 · 121픽) 드래프트 스케줄 검증
-  const draft2028 = createFreshDraftState(2028, 128028, [...ALL_TEAM_IDS], { isExpansion11: true });
-  assert.equal(draft2028.pickSchedule?.length, 123, '2028 expansion draft must have 123 total picks');
-  assert.equal(draft2028.pickSchedule?.filter((s) => s.teamId === '신생').length, 13, '2028 expansion club must have 13 picks');
+  // 2029(2028-09-15 · 13장 · 123픽) & 2030(2029-09-15 · 11장 · 121픽) 드래프트 스케줄 검증
   const draft2029 = createFreshDraftState(2029, 128029, [...ALL_TEAM_IDS], { isExpansion11: true });
-  assert.equal(draft2029.pickSchedule?.length, 121, '2029+ expansion draft must return to 121 equal picks');
-  assert.equal(draft2029.pickSchedule?.filter((s) => s.teamId === '신생').length, 11, '2029+ expansion club must have 11 equal picks');
+  assert.equal(draft2029.pickSchedule?.length, 123, '2029 expansion draft (2nd year) must have 123 total picks');
+  assert.equal(draft2029.pickSchedule?.filter((s) => s.teamId === '신생').length, 13, '2029 expansion club must have 13 picks');
+  const draft2030 = createFreshDraftState(2030, 128030, [...ALL_TEAM_IDS], { isExpansion11: true });
+  assert.equal(draft2030.pickSchedule?.length, 121, '2030+ expansion draft must return to 121 equal picks');
+  assert.equal(draft2030.pickSchedule?.filter((s) => s.teamId === '신생').length, 11, '2030+ expansion club must have 11 equal picks');
 
   // (7) 외국인 4+1 (2027~2028) & 1군 30명 동일 한도 (특례 0) 검증
   const expQuota2027 = getTeamForeignQuotaLimits(expCareer, '신생');
@@ -13762,23 +13760,32 @@ function runExpansion11thClubIntegrationTests() {
   assert.ok(expCareer.expansion?.exhibitionSummary, 'Exhibition summary must be recorded separately from regular season');
   assert.equal(validateExpansionRosterReadiness(expCareer).ready, true, 'Expansion club must pass all opening readiness checks');
   assert.ok(
-    validateExpansionRosterReadiness(expCareer).firstTeamCount <= 29,
-    'Expansion 1군 roster must not exceed 29'
+    validateExpansionRosterReadiness(expCareer).firstTeamCount <= 30,
+    'Expansion 1군 roster must not exceed 30'
   );
 
-  // (8) 2027 11구단 140경기 정규시즌 개막 및 완주 -> 포스트시즌 -> 시상식 -> 다시즌(2028/2029/2032) 전환 검증
+  // (8) 2027 11구단 140경기 정규시즌 개막 및 2027-09-15 공식 신인 드래프트 개막 -> 완주 -> 포스트시즌 -> 다시즌 전환 검증
   expCareer = launchExpansion2027RegularSeason(expCareer).nextCareer;
   assert.equal(expCareer.phase, 'REGULAR_SEASON');
-  assert.equal(expCareer.draftState.season, 2028, 'After 2027 initial draft completes, 2028 draft must queue for Sep 2027 without duplicating 2027');
-  assert.equal(expCareer.draftState.pickSchedule?.length, 123, 'Queued 2028 draft must have 123 picks (13 for expansion)');
-  assert.equal(getRookieDraftScheduleInfo(expCareer).isLockedBeforeDate, true, 'Queued 2028 draft must stay locked until 2027-09-15');
+  assert.equal(expCareer.draftState.season, 2028, 'Queued 2028 draft must remain ready for 2027-09-15');
+  assert.equal(expCareer.draftState.pickSchedule?.length, 128, 'First official expansion draft (2027-09-15) must have 128 picks (18 for expansion)');
+  assert.equal(getRookieDraftScheduleInfo(expCareer).isLockedBeforeDate, true, '2028 draft must stay locked until 2027-09-15');
 
-  // 66시리즈 완주 (11구단 770경기)
+  // 66시리즈 완주 (11구단 770경기) + 2027-09-15 도달 시 실제 공식 드래프트 실행 검증
   let guard = 0;
+  let ranSep15Draft = false;
   while (expCareer.phase === 'REGULAR_SEASON' && guard < 120) {
+    if (!ranSep15Draft && getRookieDraftScheduleInfo(expCareer).isOpen) {
+      expCareer = autoCompleteRemainingDraft(expCareer).nextCareer;
+      assert.equal(expCareer.draftState.completed, true);
+      assert.equal(expCareer.draftState.picks.length, 128);
+      assert.equal(expCareer.draftState.picks.filter((pk) => pk.teamId === '신생').length, 18);
+      ranSep15Draft = true;
+    }
     expCareer = simulateNextRegularSeries(expCareer).nextCareer;
     guard += 1;
   }
+  assert.equal(ranSep15Draft, true, '2028 expansion draft must automatically unlock on 2027-09-15 during regular season');
   assert.equal(expCareer.phase, 'POSTSEASON', '11-team regular season must finish cleanly into POSTSEASON');
   const reg2027Games = expCareer.gamesLedger.filter((g) => !g.isPostseason);
   assert.equal(reg2027Games.length, 770, `11-team 2027 season must log exactly 770 regular games (got ${reg2027Games.length})`);
@@ -14276,18 +14283,25 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
   assert.equal(expCareer.expansion!.profile.parentCompanyName, '현대자동차');
   assert.ok(expCareer.expansion!.profile.parentCompanyLogoUrl?.startsWith('data:image/svg+xml'));
 
-  // (4) 신인 드래프트 버그 수정 검증: 우선/특별 지명 originalTeamId 오염 제거 · 0R/101R 라벨 제거 · 초기 선수단 구성비 우선 집행 · 완료 후 2028 조기 덮어쓰기 방지
+  // (4) 신인 드래프트 현실 날짜(9월 15일) 잠금/해금 + 우선/특별 지명 originalTeamId 오염 제거 · 0R/101R 라벨 제거 · 초기 선수단 구성비 우선 집행 검증
+  assert.equal(getRookieDraftScheduleInfo(expCareer).isLockedBeforeDate, true, 'Expansion draft must stay locked before 2027-09-15');
+  assert.throws(() => autoCompleteRemainingDraft(expCareer), /9월 15일/);
+
+  // 2027년 9월 15일 도달 시 2028 신인 드래프트(128픽 · 신생 18장) 정상 개막 및 계약금 초기 선수단 구성비 우선 집행
+  expCareer.phase = 'REGULAR_SEASON';
+  expCareer.currentDate = '2027-09-15';
+  assert.equal(getRookieDraftScheduleInfo(expCareer).isOpen, true, 'Expansion draft must unlock on 2027-09-15');
   const cashBeforeDraft = expCareer.finances.cashBalanceBillion!;
   const initSpentBefore = expCareer.expansion!.finances.initialRosterFundSpentBillion;
   expCareer = autoCompleteRemainingDraft(expCareer).nextCareer;
   assert.equal(expCareer.draftState.completed, true);
-  assert.equal(expCareer.draftState.season, 2027);
+  assert.equal(expCareer.draftState.season, 2028);
   assert.equal(expCareer.draftState.picks.length, 128);
 
   const priorityAndExtraPicks = expCareer.draftState.picks.filter(
     (pk) => pk.round === 0 || pk.round === 101
   );
-  assert.equal(priorityAndExtraPicks.length, 7, '2027 expansion draft must have 2 priority + 5 extra special picks');
+  assert.equal(priorityAndExtraPicks.length, 7, 'First expansion draft must have 2 priority + 5 extra special picks');
   for (const spk of priorityAndExtraPicks) {
     assert.equal(spk.teamId, '신생');
     assert.equal(
@@ -14304,7 +14318,7 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
   }
   assert.ok(
     expCareer.expansion!.finances.initialRosterFundSpentBillion > initSpentBefore,
-    '2027 expansion rookie signing bonuses must draw from initialRosterFundBillion first'
+    'First official expansion rookie draft signing bonuses must draw from initialRosterFundBillion first'
   );
   assert.equal(
     expCareer.finances.cashBalanceBillion,
@@ -14312,10 +14326,10 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
     'Annual operating cash must remain untouched while initialRosterFund covers rookie signing bonuses'
   );
 
-  // EXPANSION_SETUP 중에는 syncUpcomingSeasonDraftState가 완료된 2027 드래프트를 2028 잠금 화면으로 덮어쓰면 안 됨!
+  // 완료된 2028 드래프트는 당해(2027) 시즌 중 syncUpcomingSeasonDraftState가 덮어쓰면 안 됨!
   const syncAttempt = syncUpcomingSeasonDraftState(expCareer);
-  assert.equal(syncAttempt.upgraded, false, 'syncUpcomingSeasonDraftState must NOT overwrite completed 2027 draft during EXPANSION_SETUP');
-  assert.equal(syncAttempt.nextCareer.draftState.season, 2027);
+  assert.equal(syncAttempt.upgraded, false, 'syncUpcomingSeasonDraftState must NOT overwrite completed 2028 draft during 2027 season');
+  assert.equal(syncAttempt.nextCareer.draftState.season, 2028);
   assert.equal(syncAttempt.nextCareer.draftState.completed, true);
 
   // (5) 롯데 윤성빈 최고 구속 160km/h · 포심/포크볼/슬라이더 · OVR 63 / POT 79 및 구 세이브 마이그레이션 검증

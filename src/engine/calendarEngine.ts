@@ -59,10 +59,7 @@ export function getRookieDraftScheduleInfo(career: CareerSave): RookieDraftSched
   const draftClassYear = career.draftState?.season ?? career.draftClassYear ?? (season >= 2027 ? season + 1 : season);
   const isCompleted = Boolean(career.draftState?.completed);
   const isSpecialOnboardingDraft =
-    (career.phase === 'SPECIAL_DRAFT' && !career.draftCompletedSeasons?.includes(season)) ||
-    (career.phase === 'EXPANSION_SETUP' &&
-      Boolean(career.expansion) &&
-      !career.expansion?.initialDraftCompleted);
+    career.phase === 'SPECIAL_DRAFT' && !career.draftCompletedSeasons?.includes(season);
   // 새 시즌으로 연도가 넘어온 겨울 오프시즌(1~3월)에는 차기 드래프트가 9월 15일까지 잠금 유지되어야 함
   const isRolledOverPreSeasonOffseason =
     career.phase === 'OFFSEASON' &&

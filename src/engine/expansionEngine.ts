@@ -71,16 +71,15 @@ export const EXPANSION_SETUP_STEPS: {
   { id: 'MANAGER', stepNumber: 11, label: '초대 감독 선임', shortLabel: '감독 선임' },
   { id: 'COACHES', stepNumber: 12, label: '투수·타격 코치 선임', shortLabel: '코치 선임' },
   { id: 'SPECIAL_DRAFT', stepNumber: 13, label: '창단 특별 지명 (10명)', shortLabel: '특별 지명' },
-  { id: 'ROOKIE_DRAFT', stepNumber: 14, label: '2027 신인 드래프트 (18장)', shortLabel: '신인 드래프트' },
-  { id: 'FA_FREE_AGENTS', stepNumber: 15, label: 'FA · 방출·미계약 영입', shortLabel: 'FA/자유계약' },
-  { id: 'FOREIGN_PLAYERS', stepNumber: 16, label: '외국인(4)·아시아쿼터(1)', shortLabel: '외국인 영입' },
-  { id: 'POWER_ANALYSIS', stepNumber: 17, label: '선수단 전력 분석', shortLabel: '전력 분석' },
-  { id: 'EXTRA_TRADE', stepNumber: 18, label: '추가 트레이드 · 보강', shortLabel: '트레이드' },
-  { id: 'ROSTER_REGISTER', stepNumber: 19, label: '1군(30명)·2군 등록', shortLabel: '엔트리 등록' },
-  { id: 'LINEUP_ROTATION', stepNumber: 20, label: '라인업 · 선발 로테이션', shortLabel: '라인업/선발' },
-  { id: 'SPRING_CAMP', stepNumber: 21, label: '2027 스프링캠프', shortLabel: '스프링캠프' },
-  { id: 'EXHIBITION', stepNumber: 22, label: '2027 시범경기', shortLabel: '시범경기' },
-  { id: 'OPENING_DAY', stepNumber: 23, label: '2027 KBO 정규시즌 개막', shortLabel: '정규 개막' },
+  { id: 'FA_FREE_AGENTS', stepNumber: 14, label: 'FA · 방출·미계약 영입', shortLabel: 'FA/자유계약' },
+  { id: 'FOREIGN_PLAYERS', stepNumber: 15, label: '외국인(4)·아시아쿼터(1)', shortLabel: '외국인 영입' },
+  { id: 'POWER_ANALYSIS', stepNumber: 16, label: '선수단 전력 분석', shortLabel: '전력 분석' },
+  { id: 'EXTRA_TRADE', stepNumber: 17, label: '추가 트레이드 · 보강', shortLabel: '트레이드' },
+  { id: 'ROSTER_REGISTER', stepNumber: 18, label: '1군(30명)·2군 등록', shortLabel: '엔트리 등록' },
+  { id: 'LINEUP_ROTATION', stepNumber: 19, label: '라인업 · 선발 로테이션', shortLabel: '라인업/선발' },
+  { id: 'SPRING_CAMP', stepNumber: 20, label: '2027 스프링캠프', shortLabel: '스프링캠프' },
+  { id: 'EXHIBITION', stepNumber: 21, label: '2027 시범경기', shortLabel: '시범경기' },
+  { id: 'OPENING_DAY', stepNumber: 22, label: '2027 KBO 정규시즌 개막', shortLabel: '정규 개막' },
 ];
 
 const FORBIDDEN_CLUB_KEYWORDS = ['드림즈', '재송드림즈', '스토브리그'];
@@ -579,7 +578,7 @@ export function confirmExpansionSpecialDraft(
   if (!exp.completedSteps.includes('SPECIAL_DRAFT')) {
     exp.completedSteps.push('SPECIAL_DRAFT');
   }
-  exp.currentStep = 'ROOKIE_DRAFT';
+  exp.currentStep = 'FA_FREE_AGENTS';
 
   recordExpansionMilestoneInPlace(
     next,
@@ -825,11 +824,11 @@ export function createExpansionCareer(
   // 11구단 140경기 (총 770경기) 2027 정규시즌 일정 생성
   base.schedule = generateRegularSeasonSchedule(seed + 2027, '2027-03-27', undefined, ALL_TEAM_IDS);
 
-  // 2027 창단 첫 신인 드래프트 (128픽: 우선 2 + 1R[신생 1순위] + 추가 특별 5 + 2~11R = 신생 18장)
+  // 실제 KBO 공식 일정(매년 9월 15일) 준수: 2027시즌 중 2027년 9월 15일 개최되는 2028 신인 드래프트(128픽: 우선 2 + 1R 1순위 + 추가 특별 5 + 2~11R = 신생 18장) 사전 편성
   const expDraftOrder: TeamId[] = ['신생', ...INITIAL_VIRTUAL_DRAFT_ORDER_2028];
-  base.draftClassYear = 2027;
-  base.draftCompletedSeasons = (base.draftCompletedSeasons ?? []).filter((y) => y !== 2027);
-  base.draftState = createFreshDraftState(2027, seed + 2027, expDraftOrder, {
+  base.draftClassYear = 2028;
+  base.draftCompletedSeasons = [2027];
+  base.draftState = createFreshDraftState(2028, seed + 2028, expDraftOrder, {
     isExpansion11: true,
   });
   ensureDraftPickProvenanceInPlace(base);
