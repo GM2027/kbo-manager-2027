@@ -1667,27 +1667,63 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                     </div>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400">{ev.summary}</p>
+                  {ev.rosterBreakdownSummary && (
+                    <div className="text-[11px] font-mono-stats font-semibold text-slate-700 dark:text-slate-200 bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded px-2.5 py-1.5">
+                      포지션별 차출 구성: {ev.rosterBreakdownSummary}
+                    </div>
+                  )}
                   {ev.compensationRuleLabel && (
                     <div className="text-[11px] font-mono-stats text-indigo-700 dark:text-indigo-300 bg-indigo-500/10 border border-indigo-500/25 rounded px-2.5 py-1.5">
                       보상일수 적용 내역: {ev.compensationRuleLabel} (대표팀 엔트리 {ev.selectedPlayers.length}명 전원 가산)
                     </div>
                   )}
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {ev.selectedPlayers.map((sp) => (
-                      <button
-                        key={sp.playerId}
-                        type="button"
-                        onClick={() => onSelectPlayer?.(sp.playerId)}
-                        className={`px-2 py-0.5 rounded text-[11px] border hover:border-orange-500 ${
-                          sp.teamId === myTeam
-                            ? 'border-orange-500 text-orange-700 dark:text-orange-300 font-bold'
-                            : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-                        }`}
-                      >
-                        {sp.playerName} ({sp.teamId}·{sp.position})
-                      </button>
-                    ))}
-                  </div>
+                  {(() => {
+                    type GroupKey = '선발투수' | '불펜투수' | '포수' | '내야수' | '외야수';
+                    const groupOrder: GroupKey[] = ['선발투수', '불펜투수', '포수', '내야수', '외야수'];
+                    const inferGroup = (sp: (typeof ev.selectedPlayers)[number]): GroupKey => {
+                      if (sp.rosterGroup) return sp.rosterGroup;
+                      if (sp.position === 'SP') return '선발투수';
+                      if (sp.position === 'RP' || sp.position === 'CL') return '불펜투수';
+                      if (sp.position === 'C') return '포수';
+                      if (sp.position === 'LF' || sp.position === 'CF' || sp.position === 'RF') return '외야수';
+                      return '내야수';
+                    };
+                    const grouped = new Map<GroupKey, (typeof ev.selectedPlayers)[number][]>();
+                    for (const g of groupOrder) grouped.set(g, []);
+                    for (const sp of ev.selectedPlayers) {
+                      grouped.get(inferGroup(sp))!.push(sp);
+                    }
+                    return (
+                      <div className="space-y-2 pt-1">
+                        {groupOrder.map((g) => {
+                          const list = grouped.get(g) ?? [];
+                          if (list.length === 0) return null;
+                          return (
+                            <div key={g} className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 bg-slate-200/70 dark:bg-slate-800 px-2 py-0.5 rounded w-[74px] text-center shrink-0">
+                                {g} ({list.length})
+                              </span>
+                              {list.map((sp) => (
+                                <button
+                                  key={sp.playerId}
+                                  type="button"
+                                  onClick={() => onSelectPlayer?.(sp.playerId)}
+                                  className={`px-2 py-0.5 rounded text-[11px] border hover:border-orange-500 ${
+                                    sp.teamId === myTeam
+                                      ? 'border-orange-500 text-orange-700 dark:text-orange-300 font-bold'
+                                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {sp.playerName} ({sp.teamId}·{sp.position}
+                                  {sp.isWildcard ? '·WC' : ''})
+                                </button>
+                              ))}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
               ))}
             </div>

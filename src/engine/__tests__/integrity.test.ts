@@ -10696,6 +10696,9 @@ function runAllTests() {
   // 118. Multi-for-One (N:1) Trade Block Package Offers Tests
   runTradeBlockMultiForOneTests();
 
+  // 119. Position-Based National Team Roster Quota Tests
+  runNationalTeamPositionalQuotaTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -11883,6 +11886,78 @@ function runTradeBlockMultiForOneTests() {
       'Traded package players must be removed from trade block'
     );
   }
+}
+
+/**
+ * #119: 국가대표 포지션별 정원 차출 (WBC 30인 · 프리미어12 28인 · 올림픽/아시안게임 24인) 회귀 테스트
+ */
+function runNationalTeamPositionalQuotaTests() {
+  const countGroup = (
+    players: ReadonlyArray<{ rosterGroup?: string }>,
+    group: string
+  ) => players.filter((p) => p.rosterGroup === group).length;
+
+  // (a) 2027 프리미어12: 28인 (선발 6 · 불펜 8 · 포수 2 · 내야 7 · 외야 5)
+  const p12Career = createNewCareer({ teamId: 'LG', gmName: '국대검증', seed: 119001 });
+  p12Career.season = 2027;
+  p12Career.phase = 'REGULAR_SEASON';
+  const afterP12 = runNationalTeamTournament(p12Career).nextCareer;
+  const p12Ev = afterP12.nationalTeamEvents![0];
+  assert.ok(p12Ev.tournamentName.includes('프리미어12'));
+  assert.equal(p12Ev.selectedPlayers.length, 28, 'Premier12 must select 28 players');
+  assert.equal(new Set(p12Ev.selectedPlayers.map((s) => s.playerId)).size, 28, 'No duplicate players in national team');
+  assert.equal(countGroup(p12Ev.selectedPlayers, '선발투수'), 6);
+  assert.equal(countGroup(p12Ev.selectedPlayers, '불펜투수'), 8);
+  assert.equal(countGroup(p12Ev.selectedPlayers, '포수'), 2);
+  assert.equal(countGroup(p12Ev.selectedPlayers, '내야수'), 7);
+  assert.equal(countGroup(p12Ev.selectedPlayers, '외야수'), 5);
+  assert.ok((p12Ev.rosterBreakdownSummary ?? '').includes('총 28명'));
+
+  // (b) 2028 올림픽: 24인 (선발 5 · 불펜 7 · 포수 2 · 내야 6 · 외야 4 · 와일드카드 <= 6명)
+  const olyCareer = createNewCareer({ teamId: 'LG', gmName: '올림픽포지션검증', seed: 119002 });
+  olyCareer.season = 2028;
+  olyCareer.phase = 'REGULAR_SEASON';
+  const afterOly = runNationalTeamTournament(olyCareer).nextCareer;
+  const olyEv = afterOly.nationalTeamEvents![0];
+  assert.ok(olyEv.tournamentName.includes('올림픽'));
+  assert.equal(olyEv.selectedPlayers.length, 24, 'Olympics must select 24 players');
+  assert.equal(countGroup(olyEv.selectedPlayers, '선발투수'), 5);
+  assert.equal(countGroup(olyEv.selectedPlayers, '불펜투수'), 7);
+  assert.equal(countGroup(olyEv.selectedPlayers, '포수'), 2);
+  assert.equal(countGroup(olyEv.selectedPlayers, '내야수'), 6);
+  assert.equal(countGroup(olyEv.selectedPlayers, '외야수'), 4);
+  assert.ok(
+    olyEv.selectedPlayers.filter((s) => s.isWildcard).length <= 6,
+    'Olympics wildcard count must not exceed 6'
+  );
+
+  // (c) 2030 WBC (30인: 선발 6 · 불펜 9 · 포수 3 · 내야 7 · 외야 5) + 2030 아시안게임 (24인 · 와일드카드 <= 3명)
+  const wbcAgCareer = createNewCareer({ teamId: 'LG', gmName: 'WBC아시안검증', seed: 119003 });
+  wbcAgCareer.season = 2030;
+  wbcAgCareer.phase = 'REGULAR_SEASON';
+  const afterWbc = runNationalTeamTournament(wbcAgCareer).nextCareer;
+  const wbcEv = afterWbc.nationalTeamEvents![0];
+  assert.ok(wbcEv.tournamentName.includes('WBC'));
+  assert.equal(wbcEv.selectedPlayers.length, 30, 'WBC must select 30 players');
+  assert.equal(countGroup(wbcEv.selectedPlayers, '선발투수'), 6);
+  assert.equal(countGroup(wbcEv.selectedPlayers, '불펜투수'), 9);
+  assert.equal(countGroup(wbcEv.selectedPlayers, '포수'), 3);
+  assert.equal(countGroup(wbcEv.selectedPlayers, '내야수'), 7);
+  assert.equal(countGroup(wbcEv.selectedPlayers, '외야수'), 5);
+
+  const afterAg = runNationalTeamTournament(afterWbc).nextCareer;
+  const agEv = afterAg.nationalTeamEvents![0];
+  assert.ok(agEv.tournamentName.includes('아시안게임'));
+  assert.equal(agEv.selectedPlayers.length, 24, 'Asian Games must select 24 players');
+  assert.equal(countGroup(agEv.selectedPlayers, '선발투수'), 5);
+  assert.equal(countGroup(agEv.selectedPlayers, '불펜투수'), 7);
+  assert.equal(countGroup(agEv.selectedPlayers, '포수'), 2);
+  assert.equal(countGroup(agEv.selectedPlayers, '내야수'), 6);
+  assert.equal(countGroup(agEv.selectedPlayers, '외야수'), 4);
+  assert.ok(
+    agEv.selectedPlayers.filter((s) => s.isWildcard).length <= 3,
+    'Asian Games wildcard count must not exceed 3'
+  );
 }
 
 runAllTests();

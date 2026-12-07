@@ -2496,12 +2496,23 @@ export interface KboRuleChangeLog {
   detail: string;
 }
 
+export type NationalTeamRosterGroup = '선발투수' | '불펜투수' | '포수' | '내야수' | '외야수';
+
 export interface NationalTeamEvent {
   id: string;
   season: number;
   tournamentName: string; // e.g. '2026 WBC', '2026 아시안게임', '2027 프리미어12', '2028 LA 올림픽'
   date: string;
-  selectedPlayers: { playerId: string; playerName: string; teamId: TeamId; position: Position }[];
+  selectedPlayers: {
+    playerId: string;
+    playerName: string;
+    teamId: TeamId;
+    position: Position;
+    rosterGroup?: NationalTeamRosterGroup;
+    isWildcard?: boolean;
+  }[];
+  /** 포지션별 차출 정원 요약 (예: 총 24명 — 선발 5 · 불펜 7 · 포수 2 · 내야 6 · 외야 4) */
+  rosterBreakdownSummary?: string;
   resultTitle: string; // '우승' | '준우승' | '동메달' | '4강 진출' | '조별리그 탈락'
   mvpName: string;
   summary: string;
