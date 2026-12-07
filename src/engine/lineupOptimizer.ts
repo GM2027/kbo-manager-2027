@@ -18,6 +18,7 @@ import {
   getPositionProficiency,
 } from './positionEngine';
 import { resolveRecordOps } from './ratingEvaluationEngine';
+import { findNextRegularSeriesForTeam } from './schedule';
 import { calcAVG, calcOBP, calcOPS, calcSLG, getPlayerSeasonBatterStats } from './stats';
 
 export function getBattingOrderTier(order: number): BattingOrderTier {
@@ -111,21 +112,13 @@ export function resolveNextOpponentStarter(
       else if (psSeries.lowerSeedTeam === teamId) oppTeamId = psSeries.higherSeedTeam;
     }
   } else {
-    let seriesIdx = career.currentSeriesIndex;
-    let nextSeries = career.schedule?.[seriesIdx];
-    if (
-      nextSeries &&
-      nextSeries.dates &&
-      (nextSeries.completedRounds ?? 0) >= nextSeries.dates.length
-    ) {
-      seriesIdx += 1;
-      nextSeries = career.schedule?.[seriesIdx];
-    }
-    const nextMatch = nextSeries?.matchups.find(
-      (m) => m.away === teamId || m.home === teamId
+    const nextSeriesInfo = findNextRegularSeriesForTeam(
+      career.schedule,
+      career.currentSeriesIndex,
+      teamId
     );
-    if (nextMatch) {
-      oppTeamId = nextMatch.away === teamId ? nextMatch.home : nextMatch.away;
+    if (nextSeriesInfo) {
+      oppTeamId = nextSeriesInfo.opponentTeamId;
     }
   }
   if (!oppTeamId) return null;

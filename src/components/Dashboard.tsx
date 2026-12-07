@@ -75,6 +75,7 @@ import {
 } from '../engine/transactions';
 import { checkDevelopmentalConversionEligibility } from '../engine/developmentalEngine';
 import { getRookieDraftScheduleInfo } from '../engine/calendarEngine';
+import { findNextRegularSeriesForTeam } from '../engine/schedule';
 import { getCurrentCareerDate, getDraftPickingTeamForSlot } from '../engine/salaryCapEngine';
 import { CareerSummaryItem, getLastSaveError, saveManualCareer } from '../storage/careerStorage';
 import { getLiveCareerStats, getTwoWayLiveCareerStats } from '../data/playerMetadata';
@@ -1032,16 +1033,57 @@ export const Dashboard: React.FC<DashboardProps> = ({
     'OPENING_ROSTER',
   ].includes(career.phase);
 
+  const advancePastByeSeriesIfNeeded = useCallback((sourceCareer: CareerSave): {
+    careerAfterBye: CareerSave;
+    didDraftJustOpen: boolean;
+    advancedBye: boolean;
+  } => {
+    let cur = sourceCareer;
+    let advancedBye = false;
+    const wasDraftLocked = getRookieDraftScheduleInfo(sourceCareer).isLockedBeforeDate;
+    let guard = 0;
+    while (cur.phase === 'REGULAR_SEASON' && cur.currentSeriesIndex < cur.schedule.length && guard < 10) {
+      const activeSeries = cur.schedule[cur.currentSeriesIndex];
+      const hasMyMatch = activeSeries?.matchups.some(
+        (m) => m.away === cur.playerTeamId || m.home === cur.playerTeamId
+      );
+      if (hasMyMatch) break;
+      cur = simulateNextRegularSeries(cur).nextCareer;
+      advancedBye = true;
+      guard += 1;
+      if (wasDraftLocked && getRookieDraftScheduleInfo(cur).isOpen) {
+        return { careerAfterBye: cur, didDraftJustOpen: true, advancedBye };
+      }
+    }
+    return {
+      careerAfterBye: cur,
+      didDraftJustOpen: wasDraftLocked && getRookieDraftScheduleInfo(cur).isOpen,
+      advancedBye,
+    };
+  }, []);
+
   const runRegularGameNow = useCallback(
     (sourceCareer: CareerSave, lockedPlan?: LockedGameLineupPlan) => {
       try {
         setActionError(null);
         setReturnToPreGame(false);
         const wasDraftLocked = getRookieDraftScheduleInfo(sourceCareer).isLockedBeforeDate;
-        const { nextCareer, backupSnapshot } = simulateNextRegularGame(sourceCareer, { lockedPlan });
+        const byeRes = advancePastByeSeriesIfNeeded(sourceCareer);
+        if (
+          byeRes.didDraftJustOpen ||
+          byeRes.careerAfterBye.phase !== 'REGULAR_SEASON' ||
+          byeRes.careerAfterBye.currentSeriesIndex >= byeRes.careerAfterBye.schedule.length
+        ) {
+          applyCareerUpdate(byeRes.careerAfterBye, sourceCareer);
+          if (!byeRes.didDraftJustOpen) {
+            setActiveTab('report');
+          }
+          return;
+        }
+        const { nextCareer, backupSnapshot } = simulateNextRegularGame(byeRes.careerAfterBye, { lockedPlan });
         const didDraftJustOpen =
           wasDraftLocked && getRookieDraftScheduleInfo(nextCareer).isOpen;
-        applyCareerUpdate(nextCareer, backupSnapshot);
+        applyCareerUpdate(nextCareer, byeRes.advancedBye ? sourceCareer : backupSnapshot);
         if (!didDraftJustOpen) {
           const newGames = nextCareer.lastSeriesReport?.playerTeamGames ?? [];
           if (newGames.length > 0) {
@@ -1056,7 +1098,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         setActionError(err instanceof Error ? err.message : '1경기 진행 오류');
       }
     },
-    [applyCareerUpdate, setActiveTab]
+    [advancePastByeSeriesIfNeeded, applyCareerUpdate, setActiveTab]
   );
 
   const runRegularSeriesNow = useCallback(
@@ -1065,10 +1107,22 @@ export const Dashboard: React.FC<DashboardProps> = ({
         setActionError(null);
         setReturnToPreGame(false);
         const wasDraftLocked = getRookieDraftScheduleInfo(sourceCareer).isLockedBeforeDate;
-        const { nextCareer, backupSnapshot } = simulateNextRegularSeries(sourceCareer, { lockedPlan });
+        const byeRes = advancePastByeSeriesIfNeeded(sourceCareer);
+        if (
+          byeRes.didDraftJustOpen ||
+          byeRes.careerAfterBye.phase !== 'REGULAR_SEASON' ||
+          byeRes.careerAfterBye.currentSeriesIndex >= byeRes.careerAfterBye.schedule.length
+        ) {
+          applyCareerUpdate(byeRes.careerAfterBye, sourceCareer);
+          if (!byeRes.didDraftJustOpen) {
+            setActiveTab('report');
+          }
+          return;
+        }
+        const { nextCareer, backupSnapshot } = simulateNextRegularSeries(byeRes.careerAfterBye, { lockedPlan });
         const didDraftJustOpen =
           wasDraftLocked && getRookieDraftScheduleInfo(nextCareer).isOpen;
-        applyCareerUpdate(nextCareer, backupSnapshot);
+        applyCareerUpdate(nextCareer, byeRes.advancedBye ? sourceCareer : backupSnapshot);
         if (!didDraftJustOpen) {
           const newGames = nextCareer.lastSeriesReport?.playerTeamGames ?? [];
           if (newGames.length > 0) {
@@ -1083,7 +1137,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         setActionError(err instanceof Error ? err.message : '경기 진행 오류');
       }
     },
-    [applyCareerUpdate, setActiveTab]
+    [advancePastByeSeriesIfNeeded, applyCareerUpdate, setActiveTab]
   );
 
   const openPreGameAnalysis = useCallback(
@@ -1098,15 +1152,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
   );
 
   const handleSimulateNextGame = () => {
-    if (career.phase === 'REGULAR_SEASON' && career.gamesPlayed < career.totalRegularGames) {
+    const hasUpcomingPlayerGame = Boolean(
+      career.phase === 'REGULAR_SEASON' &&
+        findNextRegularSeriesForTeam(career.schedule, career.currentSeriesIndex, career.playerTeamId)
+    );
+    if (hasUpcomingPlayerGame) {
       openPreGameAnalysis('game');
       return;
     }
-    runRegularGameNow(career);
+    runRegularSeriesNow(career);
   };
 
   const handleSimulateNextSeries = () => {
-    if (career.phase === 'REGULAR_SEASON' && career.gamesPlayed < career.totalRegularGames) {
+    const hasUpcomingPlayerGame = Boolean(
+      career.phase === 'REGULAR_SEASON' &&
+        findNextRegularSeriesForTeam(career.schedule, career.currentSeriesIndex, career.playerTeamId)
+    );
+    if (hasUpcomingPlayerGame) {
       openPreGameAnalysis('series');
       return;
     }
@@ -1300,20 +1362,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
     }
   };
 
-  const nextSeries = career.schedule[career.currentSeriesIndex];
-  const nextOpponentMatch = nextSeries?.matchups.find(
-    (m) => m.away === career.playerTeamId || m.home === career.playerTeamId
-  );
-  const nextOpponent = nextOpponentMatch
-    ? nextOpponentMatch.away === career.playerTeamId
-      ? `${nextOpponentMatch.home} (원정)`
-      : `${nextOpponentMatch.away} (홈)`
+  const nextPlayerSeriesInfo =
+    career.phase === 'REGULAR_SEASON'
+      ? findNextRegularSeriesForTeam(career.schedule, career.currentSeriesIndex, career.playerTeamId)
+      : null;
+  const nextSeries = nextPlayerSeriesInfo?.series ?? career.schedule[career.currentSeriesIndex];
+  const nextOpponentTeamId = nextPlayerSeriesInfo?.opponentTeamId ?? null;
+  const nextOpponent = nextPlayerSeriesInfo
+    ? `${KBO_TEAMS[nextPlayerSeriesInfo.opponentTeamId]?.shortName ?? nextPlayerSeriesInfo.opponentTeamId} (${nextPlayerSeriesInfo.isHome ? '홈' : '원정'})`
     : null;
-  const nextOpponentTeamId = nextOpponentMatch
-    ? nextOpponentMatch.away === career.playerTeamId
-      ? nextOpponentMatch.home
-      : nextOpponentMatch.away
-    : null;
+  const isCurrentSeriesBye = Boolean(nextPlayerSeriesInfo?.isPrecededByByeSeries);
   const myNextStarterId =
     teamState.rotationOrder.length > 0
       ? teamState.rotationOrder[teamState.nextStarterIdx % teamState.rotationOrder.length]
@@ -2243,8 +2301,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             ? '시즌 종료 · 시상식/차기시즌 대기'
                             : nextOpponent
                             ? `${nextOpponent} ${nextSeries?.dates.length ?? 3}연전`
+                            : career.phase === 'REGULAR_SEASON' && career.currentSeriesIndex < career.schedule.length
+                            ? '우리 구단 일정 완료 · 타 구단 잔여 경기 대기'
                             : '정규시즌 완료'}
                         </div>
+                        {isCurrentSeriesBye && (
+                          <div className="text-[11px] font-bold text-sky-600 dark:text-sky-400 mt-0.5">
+                            이번 시리즈 순환 휴식 · 휴식 정산 후 바로 위 일정 출격
+                          </div>
+                        )}
                         {career.phase === 'REGULAR_SEASON' && myNextStarter && oppNextStarter && (
                           <div className="text-[11px] text-slate-500 font-mono-stats mt-0.5 truncate">
                             예고 선발: {myNextStarter.name}({myNextStarter.ability}) vs {oppNextStarter.name}(
@@ -2285,6 +2350,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
                           </button>
                         </div>
                       )}
+                      {career.phase === 'REGULAR_SEASON' &&
+                        career.gamesPlayed >= career.totalRegularGames &&
+                        career.currentSeriesIndex < career.schedule.length && (
+                          <button
+                            type="button"
+                            onClick={() => runRegularSeriesNow(career)}
+                            className="mt-2.5 w-full py-1.5 rounded-lg team-accent-btn text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Play className="w-3 h-3" />
+                            <span>타 구단 잔여 일정 완료 · 포스트시즌 진입</span>
+                          </button>
+                        )}
                       {career.phase === 'POSTSEASON' && career.postseason.currentSeries && (
                         <button
                           type="button"

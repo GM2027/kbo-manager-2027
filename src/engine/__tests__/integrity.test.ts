@@ -13792,10 +13792,28 @@ function runExpansion11thClubIntegrationTests() {
   assert.equal(expCareer.draftState.pickSchedule?.length, 128, 'First official expansion draft (2027-09-15) must have 128 picks (18 for expansion)');
   assert.equal(getRookieDraftScheduleInfo(expCareer).isLockedBeforeDate, true, '2028 draft must stay locked until 2027-09-15');
 
-  // 66시리즈 완주 (11구단 770경기) + 2027-09-15 도달 시 실제 공식 드래프트 실행 검증
+  // 66시리즈 완주 (11구단 770경기) + 순환 휴식(BYE) 시리즈 경기 전 전력 분석 회귀 검증 + 2027-09-15 공식 드래프트 검증
   let guard = 0;
   let ranSep15Draft = false;
+  let verifiedByePreGameCount = 0;
   while (expCareer.phase === 'REGULAR_SEASON' && guard < 120) {
+    const curSeries = expCareer.schedule[expCareer.currentSeriesIndex];
+    const hasMyMatchNow = curSeries?.matchups.some(
+      (m) => m.away === expCareer.playerTeamId || m.home === expCareer.playerTeamId
+    );
+    const hasFutureMyMatch = expCareer.schedule
+      .slice(expCareer.currentSeriesIndex + 1)
+      .some((s) => s.matchups.some((m) => m.away === expCareer.playerTeamId || m.home === expCareer.playerTeamId));
+    if (!hasMyMatchNow && hasFutureMyMatch) {
+      const byeAnalysis = buildPreGameAnalysis(expCareer);
+      assert.ok(
+        byeAnalysis,
+        `Pre-game analysis must NOT return null on BYE series #${expCareer.currentSeriesIndex} when future games remain`
+      );
+      assert.equal(byeAnalysis.isPrecededByByeSeries, true, 'BYE-series pre-game analysis must flag isPrecededByByeSeries=true');
+      assert.ok((byeAnalysis.byeSeriesDates?.length ?? 0) > 0, 'BYE-series pre-game analysis must expose byeSeriesDates');
+      verifiedByePreGameCount += 1;
+    }
     if (!ranSep15Draft && getRookieDraftScheduleInfo(expCareer).isOpen) {
       expCareer = autoCompleteRemainingDraft(expCareer).nextCareer;
       assert.equal(expCareer.draftState.completed, true);
@@ -13811,6 +13829,10 @@ function runExpansion11thClubIntegrationTests() {
     expCareer = simulateNextRegularSeries(expCareer).nextCareer;
     guard += 1;
   }
+  assert.ok(
+    verifiedByePreGameCount >= 5,
+    `11-team season must hit & verify pre-game analysis across BYE series (got ${verifiedByePreGameCount})`
+  );
   assert.equal(ranSep15Draft, true, '2028 expansion draft must automatically unlock on 2027-09-15 during regular season');
   assert.equal(expCareer.phase, 'POSTSEASON', '11-team regular season must finish cleanly into POSTSEASON');
   const reg2027Games = expCareer.gamesLedger.filter((g) => !g.isPostseason);

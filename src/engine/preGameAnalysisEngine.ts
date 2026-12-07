@@ -44,7 +44,7 @@ import { computeEffectiveFieldingAtPosition } from './positionEngine';
 import { getEffectiveTeamStadium } from './stadiumCustomEngine';
 import { getRivalryEffectProfile } from './rivalryEngine';
 import { SeededRng } from './rng';
-import { addDaysIso } from './schedule';
+import { addDaysIso, findNextRegularSeriesForTeam } from './schedule';
 import {
   calcAVG,
   calcERA,
@@ -199,6 +199,10 @@ export interface PreGameAnalysisReport {
   displayDate: string;
   isPostseason: boolean;
   postseasonLabel?: string;
+  /** 11구단 순환 휴식(BYE) 시리즈 직후 예정된 경기 분석인지 여부 */
+  isPrecededByByeSeries?: boolean;
+  /** 직전 휴식(BYE) 시리즈 날짜 목록 */
+  byeSeriesDates?: string[];
   seriesGameNumber: number;
   remainingSeriesGames: number;
   stadium: string;
@@ -1305,33 +1309,33 @@ export function buildPreGameAnalysis(
   let hasMondayRestBefore = false;
   let isAllStarBreakBefore = false;
   let isDoubleheaderGame2 = false;
+  let isPrecededByByeSeries = false;
+  let byeSeriesDates: string[] = [];
 
   if (career.phase === 'REGULAR_SEASON') {
-    if (career.gamesPlayed >= career.totalRegularGames || career.currentSeriesIndex >= career.schedule.length) {
+    if (career.currentSeriesIndex >= career.schedule.length) {
       return null;
     }
-    let seriesIdx = career.currentSeriesIndex;
-    let series = career.schedule[seriesIdx];
-    if (
-      series &&
-      series.completedRounds >= Math.max(1, series.dates.length) &&
-      seriesIdx + 1 < career.schedule.length
-    ) {
-      seriesIdx += 1;
-      series = career.schedule[seriesIdx];
-    }
-    if (!series) return null;
+    const nextSeriesInfo = findNextRegularSeriesForTeam(
+      career.schedule,
+      career.currentSeriesIndex,
+      myTeamId
+    );
+    if (!nextSeriesInfo) return null;
+    const { series, matchup } = nextSeriesInfo;
+    isPrecededByByeSeries = nextSeriesInfo.isPrecededByByeSeries;
+    byeSeriesDates = nextSeriesInfo.byeSeriesDates;
     const seriesLength = Math.max(1, series.dates.length);
-    startOffset = Math.min(seriesLength - 1, Math.max(0, series.completedRounds));
-    const matchup = series.matchups.find((m) => m.away === myTeamId || m.home === myTeamId);
-    if (!matchup) return null;
+    startOffset = isPrecededByByeSeries
+      ? 0
+      : Math.min(seriesLength - 1, Math.max(0, series.completedRounds));
     awayTeam = matchup.away;
     homeTeam = matchup.home;
     round = series.startRound + startOffset;
     date = series.dates[startOffset] ?? series.dates[series.dates.length - 1] ?? date;
     seriesGameNumber = startOffset + 1;
     remainingSeriesGames = Math.max(1, seriesLength - startOffset);
-    hasMondayRestBefore = Boolean(series.hasMondayRestBefore);
+    hasMondayRestBefore = Boolean(series.hasMondayRestBefore) || isPrecededByByeSeries;
     isAllStarBreakBefore = Boolean(series.isAllStarBreakBefore);
     const mKey = `${awayTeam}-${homeTeam}`;
     isDoubleheaderGame2 =
@@ -1646,6 +1650,8 @@ export function buildPreGameAnalysis(
     displayDate: formatKoreanMatchDate(date),
     isPostseason,
     postseasonLabel,
+    isPrecededByByeSeries: isPrecededByByeSeries || undefined,
+    byeSeriesDates: byeSeriesDates.length > 0 ? byeSeriesDates : undefined,
     seriesGameNumber,
     remainingSeriesGames,
     stadium: effectiveHomeStadium.stadiumName,

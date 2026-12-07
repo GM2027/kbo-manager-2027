@@ -472,6 +472,64 @@ export function findNextMakeupDate(
   return addDaysIso(lastRegularDate, 1);
 }
 
+export interface NextTeamRegularSeriesInfo {
+  /** schedule 배열 내 0-based 인덱스 */
+  seriesIdx: number;
+  series: ScheduledSeries;
+  matchup: ScheduledSeries['matchups'][number];
+  opponentTeamId: TeamId;
+  isHome: boolean;
+  /** 현재 진행 차례 시리즈(currentSeriesIndex)가 해당 구단의 휴식(BYE) 시리즈인지 여부 */
+  isPrecededByByeSeries: boolean;
+  /** 현재 시점부터 다음 예정 시리즈 사이에 놓인 휴식(BYE) 시리즈 개수 */
+  byeSeriesCount: number;
+  /** 직전 휴식(BYE) 시리즈 날짜 목록 */
+  byeSeriesDates: string[];
+}
+
+/**
+ * 현재 진행 중인 시리즈(currentSeriesIndex) 기준으로 특정 구단의 다음 예정 정규시즌 매치업을 조회한다.
+ * - 11구단 순환 휴식(BYE) 시리즈에 걸린 경우, 휴식 시리즈를 건너뛰어 실제 다음 예정 매치업을 반환한다.
+ * - 잔여 일정에 해당 구단 경기가 더 이상 없을 때만 null을 반환한다.
+ */
+export function findNextRegularSeriesForTeam(
+  schedule: ScheduledSeries[] | undefined,
+  currentSeriesIndex: number,
+  teamId: TeamId
+): NextTeamRegularSeriesInfo | null {
+  if (!schedule || schedule.length === 0) return null;
+  let startIdx = Math.max(0, currentSeriesIndex);
+  while (
+    startIdx < schedule.length &&
+    schedule[startIdx].completedRounds >= Math.max(1, schedule[startIdx].dates.length)
+  ) {
+    startIdx += 1;
+  }
+  if (startIdx >= schedule.length) return null;
+
+  const byeSeriesDates: string[] = [];
+  for (let i = startIdx; i < schedule.length; i += 1) {
+    const s = schedule[i];
+    const matchup = s.matchups.find((m) => m.away === teamId || m.home === teamId);
+    if (matchup) {
+      return {
+        seriesIdx: i,
+        series: s,
+        matchup,
+        opponentTeamId: matchup.away === teamId ? matchup.home : matchup.away,
+        isHome: matchup.home === teamId,
+        isPrecededByByeSeries: i > startIdx,
+        byeSeriesCount: i - startIdx,
+        byeSeriesDates,
+      };
+    }
+    if (Array.isArray(s.dates) && s.dates.length > 0) {
+      byeSeriesDates.push(...s.dates);
+    }
+  }
+  return null;
+}
+
 /**
  * 기존 2026 보존 세이브(lockedFirstThreeSeries) 하위 호환용 생성기
  */

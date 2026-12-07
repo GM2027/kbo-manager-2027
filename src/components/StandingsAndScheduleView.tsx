@@ -12,6 +12,7 @@ import {
   toggleUserFocusRivalry,
 } from '../engine/rivalryEngine';
 import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
+import { findNextRegularSeriesForTeam } from '../engine/schedule';
 import { getEffectiveTeamStadium } from '../engine/stadiumCustomEngine';
 import { computeStandings } from '../engine/stats';
 import { CareerSave, PostseasonRound, TeamId } from '../types/kbo';
@@ -77,11 +78,15 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
     }
   };
 
-  const nextSeries = career.schedule[career.currentSeriesIndex];
+  const nextPlayerSeriesInfo =
+    career.phase === 'REGULAR_SEASON'
+      ? findNextRegularSeriesForTeam(career.schedule, career.currentSeriesIndex, career.playerTeamId)
+      : null;
+  const nextSeries = nextPlayerSeriesInfo?.series ?? career.schedule[career.currentSeriesIndex];
   const ps = career.postseason;
   const championHistory = normalizeChampionHistory(career.championHistory);
 
-  const myNextMatchup = nextSeries?.matchups.find(
+  const myNextMatchup = nextPlayerSeriesInfo?.matchup ?? nextSeries?.matchups.find(
     (m) => m.away === career.playerTeamId || m.home === career.playerTeamId
   );
 
@@ -294,6 +299,11 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
                 <span>
                   다음 예정 {nextSeries.dates.length}연전 프리뷰 · 제{nextSeries.seriesIndex}시리즈 ({nextSeries.startRound}~{nextSeries.endRound}G · {nextSeries.dates[0]}~{nextSeries.dates[nextSeries.dates.length - 1]})
                 </span>
+                {nextPlayerSeriesInfo?.isPrecededByByeSeries && (
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
+                    이번 시리즈 순환 휴식 후 개시
+                  </span>
+                )}
                 {nextSeries.hasMondayRestBefore && (
                   <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
                     월요일 휴식일 후 개시
@@ -386,12 +396,11 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
             >
               <Play className="w-3.5 h-3.5" />
               <span>
-                정규시즌{' '}
-                {Math.max(
-                  1,
-                  nextSeries.endRound - Math.max(career.gamesPlayed, nextSeries.startRound - 1)
-                )}
-                경기(1시리즈) 진행
+                {nextPlayerSeriesInfo?.isPrecededByByeSeries
+                  ? `휴식 정산 후 ${nextSeries.dates.length}연전 진행`
+                  : !nextPlayerSeriesInfo
+                  ? '타 구단 잔여 일정 완료'
+                  : `정규시즌 ${Math.max(1, nextSeries.dates.length - (nextSeries.completedRounds ?? 0))}경기(1시리즈) 진행`}
               </span>
             </button>
           </div>

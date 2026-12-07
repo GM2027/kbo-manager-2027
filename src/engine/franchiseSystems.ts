@@ -39,6 +39,7 @@ import {
   RETIRED_NUMBER_MIN_CLUB_TENURE,
 } from './franchiseStarEngine';
 import { getRivalryEffectProfile, getTeamRivalries } from './rivalryEngine';
+import { findNextRegularSeriesForTeam } from './schedule';
 import { getFoggedRatingBounds } from './scoutingFogEngine';
 import {
   ensurePlayerOotpRatingsInPlace,
@@ -8815,15 +8816,12 @@ export function getManagerPreGameRecommendation(
   const manager = staff.find((c) => c.role === '감독');
   const managerName = manager?.name ?? `${KBO_TEAMS[myTeam].shortName} 감독`;
 
-  const nextSeries = career.schedule[career.currentSeriesIndex];
-  const nextMatch = nextSeries?.matchups.find(
-    (m) => m.away === myTeam || m.home === myTeam
+  const nextSeriesInfo = findNextRegularSeriesForTeam(
+    career.schedule,
+    career.currentSeriesIndex,
+    myTeam
   );
-  const opponentTeamId: TeamId | null = nextMatch
-    ? nextMatch.away === myTeam
-      ? nextMatch.home
-      : nextMatch.away
-    : null;
+  const opponentTeamId: TeamId | null = nextSeriesInfo ? nextSeriesInfo.opponentTeamId : null;
 
   const isEligible = (p: Player) =>
     p.teamId === myTeam &&

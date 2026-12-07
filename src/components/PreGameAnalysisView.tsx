@@ -36,9 +36,9 @@ interface PreGameAnalysisViewProps {
   career: CareerSave;
   pendingMode: 'game' | 'series' | 'postseason';
   fogOfWarScouting?: boolean;
-  onStartSingleGame: (lockedPlan: LockedGameLineupPlan) => void;
-  onStartSeries: (lockedPlan: LockedGameLineupPlan) => void;
-  onSkipAnalysis: (lockedPlan: LockedGameLineupPlan) => void;
+  onStartSingleGame: (lockedPlan?: LockedGameLineupPlan) => void;
+  onStartSeries: (lockedPlan?: LockedGameLineupPlan) => void;
+  onSkipAnalysis: (lockedPlan?: LockedGameLineupPlan) => void;
   onEditMyLineup: () => void;
   onSelectPlayer: (playerId: string) => void;
   onBackToHome: () => void;
@@ -385,22 +385,44 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
   );
 
   if (!analysis) {
+    const hasRemainingOtherClubGames =
+      career.phase === 'REGULAR_SEASON' && career.currentSeriesIndex < career.schedule.length;
     return (
       <div className="gm-card p-8 text-center space-y-3">
         <Trophy className="w-8 h-8 mx-auto team-accent-text" />
         <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-          현재 예정된 경기 전 전력 분석 대상이 없습니다
+          {hasRemainingOtherClubGames
+            ? `우리 구단 정규시즌 ${career.totalRegularGames || 140}경기가 모두 완료되었습니다`
+            : '현재 예정된 경기 전 전력 분석 대상이 없습니다'}
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          정규시즌 {career.totalRegularGames || 144}경기가 종료되었거나 오프시즌/타 구단 포스트시즌 단계입니다.
+          {hasRemainingOtherClubGames
+            ? '타 구단의 최종 잔여 일정만 남아 있습니다. 아래 버튼으로 잔여 일정을 마감하고 포스트시즌으로 진입하세요.'
+            : `정규시즌 ${career.totalRegularGames || 144}경기가 종료되었거나 오프시즌/타 구단 포스트시즌 단계입니다.`}
         </p>
-        <button
-          type="button"
-          onClick={onBackToHome}
-          className="px-4 py-2 rounded-lg team-accent-btn text-xs font-bold"
-        >
-          구단 홈으로 돌아가기
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {hasRemainingOtherClubGames && (
+            <button
+              type="button"
+              onClick={() => onStartSeries()}
+              className="px-4 py-2 rounded-lg team-accent-btn text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>타 구단 잔여 일정 완료 · 포스트시즌 진입</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onBackToHome}
+            className={`px-4 py-2 rounded-lg text-xs font-bold cursor-pointer ${
+              hasRemainingOtherClubGames
+                ? 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                : 'team-accent-btn'
+            }`}
+          >
+            구단 홈으로 돌아가기
+          </button>
+        </div>
       </div>
     );
   }
@@ -434,6 +456,21 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
 
   return (
     <div className="space-y-4" data-testid="pregame-analysis-screen">
+      {/* 11구단 순환 휴식(BYE) 시리즈 안내 배너 */}
+      {analysis.isPrecededByByeSeries && (
+        <div className="gm-card px-4 py-3 border-l-4 border-sky-500 bg-sky-500/10 text-xs text-sky-900 dark:text-sky-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <strong className="font-extrabold">11구단 순환 휴식 시리즈 안내:</strong>{' '}
+            이번 일정
+            {analysis.byeSeriesDates && analysis.byeSeriesDates.length > 0
+              ? ` (${analysis.byeSeriesDates[0]} ~ ${analysis.byeSeriesDates[analysis.byeSeriesDates.length - 1]})`
+              : ''}
+            은 우리 구단 휴식 기간입니다. 아래는 휴식 직후 맞붙는 <strong>다음 예정 상대 전력 분석</strong>이며,{' '}
+            <strong>경기 시작 / 시리즈 진행</strong>을 누르면 휴식 기간 타 구단 일정을 자동 정산한 뒤 바로 출격합니다.
+          </div>
+        </div>
+      )}
+
       {/* Top Action & Approval Control Bar */}
       <div className="gm-card p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-l-4 team-accent-border">
         <div className="space-y-0.5 min-w-0">
