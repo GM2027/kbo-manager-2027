@@ -93,6 +93,9 @@ import {
   FUTURES_SOUTH_TEAMS,
   FUTURES_TEAM_IDS,
   FUTURES_TEAMS_META,
+  getActiveFuturesTeamIds,
+  getActiveTeamIds,
+  isExpansionCareer,
   generateVirtualForeignMarket,
   KBO_TEAMS,
   MLB_CLUBS,
@@ -518,9 +521,10 @@ export function ensureFranchiseState(career: CareerSave): void {
     }
   }
 
+  const activeTeamsFr = getActiveTeamIds(career);
   if (!career.otherClubSponsors) {
     const sponsorsMap: Partial<Record<TeamId, string>> = {};
-    for (const tid of TEAM_IDS) {
+    for (const tid of activeTeamsFr) {
       const choices = getTeamSponsorChoices(tid);
       sponsorsMap[tid] = choices[0]?.name ?? `${KBO_TEAMS[tid].shortName} 공식 스폰서`;
     }
@@ -528,7 +532,7 @@ export function ensureFranchiseState(career: CareerSave): void {
   }
   ensureClubFinancesInPlace(career);
 
-  // Ensure all 10 clubs have all 5 coaching roles (감독/투수/타격/배터리/수비) + detailed subRatings
+  // Ensure all active clubs have coaching metadata + subRatings
   const ensureCoachMetadata = (c: Coach) => {
     if (!c.nationality) c.nationality = '한국';
     if (!c.roleSummary) c.roleSummary = COACH_ROLE_METADATA[c.role]?.duties ?? '';
@@ -537,14 +541,12 @@ export function ensureFranchiseState(career: CareerSave): void {
     }
   };
   const activeCoachNamesLeague = new Set<string>(
-    TEAM_IDS.flatMap((tid) => (career.coaches[tid] ?? []).map((c) => c.name))
+    activeTeamsFr.flatMap((tid) => (career.coaches[tid] ?? []).map((c) => c.name))
   );
-  for (const tid of TEAM_IDS) {
+  for (const tid of activeTeamsFr) {
     if (!career.coaches[tid]) career.coaches[tid] = [];
     for (const c of career.coaches[tid]) ensureCoachMetadata(c);
-    // 초기 세이브 구성(또는 코치 배열이 완전히 비어 있는 구 세이브)에만 누락 역할 시드 보충
-    // 이미 감독대행 승격·해임 등으로 공석이 된 수석코치 등에는 원본 시드를 재삽입(분신 복제)하지 않음
-    if (isFirstFranchiseInit || career.coaches[tid].length === 0) {
+    if (tid !== '신생' && (isFirstFranchiseInit || career.coaches[tid].length === 0)) {
       const seedList = REAL_2026_TEAM_COACHES[tid] ?? [];
       for (const role of COACH_ROLES) {
         if (!career.coaches[tid].some((c) => c.role === role)) {
@@ -600,11 +602,11 @@ export function ensureFranchiseState(career: CareerSave): void {
   // Ensure season-start developmental player recruitment market (#9)
   ensureSeasonDevelopmentalMarket(career);
 
-  // Ensure all 12 real Futures League teams (North 6 + South 6 incl. 상무 피닉스, 울산 웨일스) exist
+  // Ensure all active Futures League teams (12 standard / 13 expansion incl. 신생 2군) exist
   if (!career.futuresStandings) {
     career.futuresStandings = {};
   }
-  for (const fid of FUTURES_TEAM_IDS) {
+  for (const fid of getActiveFuturesTeamIds(career)) {
     const meta = FUTURES_TEAMS_META[fid];
     const existing = career.futuresStandings[fid];
     if (!existing) {
@@ -941,9 +943,12 @@ export function unlockTrophy(
  * - 정규시즌 경기 미진행 시: 2026시즌 최종 순위 기준(삼성 → KT → KIA → LG → 두산 → SSG → 롯데 → NC → 한화 → 키움)
  */
 export function computeFinalSeasonStandingsOrder(career: CareerSave): TeamId[] {
-  const standings = computeStandings(career.gamesLedger);
-  if (standings.length !== 10 || !standings.some((r) => r.games > 0)) {
-    return [...FINAL_STANDINGS_2026_ORDER];
+  const activeTeams = getActiveTeamIds(career);
+  const standings = computeStandings(career.gamesLedger, activeTeams);
+  if (standings.length !== activeTeams.length || !standings.some((r) => r.games > 0)) {
+    return isExpansionCareer(career)
+      ? [...FINAL_STANDINGS_2026_ORDER, '신생']
+      : [...FINAL_STANDINGS_2026_ORDER];
   }
 
   const regOrder = standings.map((r) => r.teamId);
@@ -1008,17 +1013,23 @@ export function simulateFuturesSeriesAndRehab(
   const isInterleague = next.currentSeriesIndex % 4 === 0;
 
   const matchups: [FuturesTeamId, FuturesTeamId][] = [];
+  const activeSouth: FuturesTeamId[] = isExpansionCareer(next)
+    ? [...FUTURES_SOUTH_TEAMS, '신생']
+    : [...FUTURES_SOUTH_TEAMS];
   if (isInterleague) {
     const northShuf = rng.shuffle([...FUTURES_NORTH_TEAMS]);
-    const southShuf = rng.shuffle([...FUTURES_SOUTH_TEAMS]);
-    for (let i = 0; i < 6; i++) {
+    const southShuf = rng.shuffle(activeSouth);
+    const pairCount = Math.min(northShuf.length, southShuf.length);
+    for (let i = 0; i < pairCount; i++) {
       matchups.push([northShuf[i], southShuf[i]]);
     }
   } else {
     const northShuf = rng.shuffle([...FUTURES_NORTH_TEAMS]);
-    const southShuf = rng.shuffle([...FUTURES_SOUTH_TEAMS]);
-    for (let i = 0; i < 6; i += 2) {
+    const southShuf = rng.shuffle(activeSouth);
+    for (let i = 0; i + 1 < northShuf.length; i += 2) {
       matchups.push([northShuf[i], northShuf[i + 1]]);
+    }
+    for (let i = 0; i + 1 < southShuf.length; i += 2) {
       matchups.push([southShuf[i], southShuf[i + 1]]);
     }
   }
@@ -5936,8 +5947,9 @@ export function processLeagueManagerFiringsAndOtherClubGms(
   processAiClubsDevelopmentalRules(next, getTeamRetiredNumbers);
   if (next.gamesPlayed < 18 || next.gamesPlayed % 18 !== 0) return;
 
-  const standings = computeStandings(next.gamesLedger);
-  if (standings.length < 10) return;
+  const activeTeamsMgr = getActiveTeamIds(next);
+  const standings = computeStandings(next.gamesLedger, activeTeamsMgr);
+  if (standings.length < activeTeamsMgr.length) return;
   const myTeam = next.playerTeamId;
 
   // 1. Mid-season Manager Firing Checks (#3) after 36+ games

@@ -11,7 +11,7 @@ import {
   Sparkles,
   UserCheck,
 } from 'lucide-react';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { REAL_2026_STANDINGS } from '../data/real2026SeasonArchive';
 import { PlayerPortrait } from './PlayerPortrait';
 import {
@@ -192,7 +192,10 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
       .slice(0, 6);
   }, [career.players, career.season, fogOfWarScouting]);
 
-  const standings = useMemo(() => computeStandings(career.gamesLedger), [career.gamesLedger]);
+  const standings = useMemo(
+    () => computeStandings(career.gamesLedger, getActiveTeamIds(career)),
+    [career]
+  );
   const myRow = standings.find((r) => r.teamId === career.playerTeamId);
   const ownerEval = career.ownerEval ?? buildInitialOwnerEval(career.playerTeamId, career.season);
   const liveOwnerReport = useMemo(() => computeLiveOwnerEvaluationReport(career), [career]);
@@ -847,7 +850,7 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-[11px]">
-                {TEAM_IDS.filter((tid) => tid !== career.playerTeamId).map((tid) => {
+                {getActiveTeamIds(career).filter((tid) => tid !== career.playerTeamId).map((tid) => {
                   const mgr = (career.coaches[tid] ?? []).find((c) => c.role === '감독');
                   return (
                     <div
@@ -1495,7 +1498,7 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
               해임 통보를 받았거나 새로운 도전(리빌딩/우승 청부사)을 원할 때 다른 구단 단장직으로 즉시 이적할 수 있습니다.
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-              {TEAM_IDS.filter((tid) => tid !== career.playerTeamId).map((tid) => {
+              {getActiveTeamIds(career).filter((tid) => tid !== career.playerTeamId).map((tid) => {
                 const tInfo = KBO_TEAMS[tid];
                 const row = standings.find((r) => r.teamId === tid);
                 return (

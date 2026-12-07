@@ -1,4 +1,5 @@
-import { KBO_TEAMS } from '../data/kboTeams';
+import { isExpansionCareer, KBO_TEAMS } from '../data/kboTeams';
+import { recordExpansionMilestoneInPlace } from './expansionRules';
 import {
   AllStarGameRecord,
   AllStarSelectionEntry,
@@ -155,8 +156,15 @@ function scoreFirstHalfPitcher(p: Player, roleSlot: 'SP' | 'RP' | 'CL'): { score
   return { score, brief };
 }
 
+function getSideTeamsForCareer(career: CareerSave, side: AllStarSide): TeamId[] {
+  if (side === '드림') return [...DREAM_ALL_STAR_TEAMS];
+  return isExpansionCareer(career)
+    ? [...NANUM_ALL_STAR_TEAMS, '신생']
+    : [...NANUM_ALL_STAR_TEAMS];
+}
+
 function pickBest12ForSide(career: CareerSave, side: AllStarSide): AllStarSelectionEntry[] {
-  const teamSet = new Set<TeamId>(side === '드림' ? DREAM_ALL_STAR_TEAMS : NANUM_ALL_STAR_TEAMS);
+  const teamSet = new Set<TeamId>(getSideTeamsForCareer(career, side));
   const pool = Object.values(career.players).filter(
     (p) => teamSet.has(p.teamId) && p.rosterTier === '1군' && !p.injury
   );
@@ -269,11 +277,21 @@ export function runKboAllStarEventInPlace(
     p.form = Math.min(4, p.form + 1);
     p.dissatisfaction = Math.max(0, Math.round((p.dissatisfaction ?? 15) - 6));
     if (p.teamId === career.playerTeamId) myClubSelectedCount += 1;
+    if (p.teamId === '신생' && career.expansion) {
+      recordExpansionMilestoneInPlace(
+        career,
+        'FIRST_ALL_STAR',
+        '창단 첫 올스타 선정',
+        `${p.name}(${p.position}) 선수가 ${career.season} KBO 올스타전 베스트12에 선정되었습니다.`,
+        dateStr,
+        p.name
+      );
+    }
   }
 
   // Home Run Derby (4 sluggers from Dream + 4 from Nanum · 투타겸업 거포 포함)
   const pickSluggers = (side: AllStarSide): Player[] => {
-    const teamSet = new Set<TeamId>(side === '드림' ? DREAM_ALL_STAR_TEAMS : NANUM_ALL_STAR_TEAMS);
+    const teamSet = new Set<TeamId>(getSideTeamsForCareer(career, side));
     return Object.values(career.players)
       .filter(
         (p) =>

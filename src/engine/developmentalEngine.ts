@@ -2,7 +2,7 @@ import { isMilitaryServing } from './militaryEngine';
 import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { recordPlayerReleaseHistoryInPlace } from './leagueLifeEngine';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { allocateTeamUniformNumber } from '../data/playerMetadata';
 import { CareerSave, Player, TeamId } from '../types/kbo';
 import { getCurrentCareerDate } from './salaryCapEngine';
@@ -322,7 +322,7 @@ export function processCoachDevelopmentalDecisionsInPlace(
     next.phase === 'OFFSEASON' ||
     (next.gamesPlayed >= 36 && next.gamesPlayed % 12 === 0);
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(next)) {
     // 1. 1군 로스터/라인업에 육성선수가 잘못 포함되지 않도록 전 10개 구단 동일 차단
     const t = next.teams[tid];
     const devIds = new Set(

@@ -1,5 +1,5 @@
 import { isMilitaryServing } from './militaryEngine';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   CareerSave,
   IncomingTradeOffer,
@@ -409,7 +409,7 @@ function craftSingleIncomingOffer(
   if (myPool.length === 0) return null;
 
   const rivalTeams = shuffleWithRng(
-    TEAM_IDS.filter((t) => t !== career.playerTeamId && !excludeTeamIds.has(t)),
+    getActiveTeamIds(career).filter((t) => t !== career.playerTeamId && !excludeTeamIds.has(t)),
     rng
   );
   if (rivalTeams.length === 0) return null;
@@ -744,7 +744,7 @@ export function solicitIncomingTradeOffers(career: CareerSave): {
   if (tradeableCount === 0) {
     throw new Error('현재 트레이드 가능한 소속 선수가 없습니다. 트레이드 불가 설정을 일부 해제한 뒤 다시 시도해 주세요.');
   }
-  if (existingTeams.size >= TEAM_IDS.length - 1) {
+  if (existingTeams.size >= getActiveTeamIds(career).length - 1) {
     throw new Error('전 구단(9개 구단)으로부터 이미 트레이드 제안이 도착해 있습니다. 기존 대기 제안을 먼저 처리하세요.');
   }
 
@@ -1390,7 +1390,7 @@ export function solicitTradeBlockCompetingOffers(
     (next.seed ^ (next.gamesPlayed * 2654435761) ^ Date.now()) >>> 0
   );
 
-  const rivals = TEAM_IDS.filter((t) => t !== next.playerTeamId).sort(() => rng.next() - 0.5);
+  const rivals = getActiveTeamIds(next).filter((t) => t !== next.playerTeamId).sort(() => rng.next() - 0.5);
   const usedTeams = new Set<TeamId>(
     (next.incomingTradeOffers ?? [])
       .filter((o) => o.status === '대기')

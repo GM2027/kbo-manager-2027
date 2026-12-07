@@ -1,7 +1,7 @@
 import { buildCoachSubRatings } from '../data/coachesData';
 import { calculateKoreanFullAge, parseIsoDate } from './ageEngine';
 import { computeLiveMvpRace, computeLiveRookieRace } from './kboAwardsEngine';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   BASELINE_2026_ROOKIE_BONUS_TOP10,
   BASELINE_2027_ROOKIE_BONUS_TOP10,
@@ -743,7 +743,7 @@ export function ensureLeagueLifeStateInPlace(career: CareerSave): void {
   }
 
   // 2. 구단별 매년 신규 유니폼 에디션 초기화 (#17)
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const team = career.teams[tid];
     if (!team) continue;
     const info = KBO_TEAMS[tid];
@@ -792,7 +792,7 @@ export function ensureLeagueLifeStateInPlace(career: CareerSave): void {
   }
 
   // 5. 임시 주장 동기화 (#15)
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     syncActingCaptainInPlace(career, tid, false);
   }
 
@@ -806,7 +806,7 @@ export function ensureLeagueLifeStateInPlace(career: CareerSave): void {
 export function ensureDraftPickProvenanceInPlace(career: CareerSave): void {
   const ds = career.draftState;
   if (!ds) return;
-  const baseOrder = ds.draftOrder ?? TEAM_IDS;
+  const baseOrder = ds.draftOrder ?? getActiveTeamIds(career);
   if (!ds.pickProvenance || ds.pickProvenance.length === 0) {
     const prov: DraftPickProvenance[] = [];
     for (let round = 1; round <= 11; round += 1) {
@@ -1746,7 +1746,7 @@ export function processOffseasonRetiredCareersInPlace(career: CareerSave, rng: S
       // 이미 AI 구단에 소속된 경우: 감독 승격 / 고령 은퇴 체크
       let employedTeam: TeamId | null = null;
       let employedCoach: Coach | null = null;
-      for (const tid of TEAM_IDS) {
+      for (const tid of getActiveTeamIds(career)) {
         const found = (career.coaches[tid] ?? []).find((c) => c.id === rec.coachId);
         if (found) {
           employedTeam = tid;
@@ -1779,7 +1779,7 @@ export function processOffseasonRetiredCareersInPlace(career: CareerSave, rng: S
           rec.age >= 40 &&
           rng.next() < 0.08
         ) {
-          const targetAiTeam = rng.pick(TEAM_IDS.filter((t) => t !== career.playerTeamId));
+          const targetAiTeam = rng.pick(getActiveTeamIds(career).filter((t) => t !== career.playerTeamId));
           const oldMgr = (career.coaches[targetAiTeam] ?? []).find((c) => c.role === '감독');
           if (!oldMgr || oldMgr.ability < employedCoach.ability + 2) {
             // 기존 소속에서 제거 후 타 AI 구단 감독 부임
@@ -1828,7 +1828,7 @@ export function processOffseasonRetiredCareersInPlace(career: CareerSave, rng: S
         // FA 시장 대기중인 은퇴 코치 → AI 구단 결원 또는 업그레이드 시 자동 영입 (사용자 구단 제외)
         const faCoach = (career.faCoaches ?? []).find((c) => c.id === rec.coachId);
         if (faCoach && rng.next() < 0.35) {
-          const aiTeams = TEAM_IDS.filter((t) => t !== career.playerTeamId);
+          const aiTeams = getActiveTeamIds(career).filter((t) => t !== career.playerTeamId);
           const candidateTeam = aiTeams.find((tid) => {
             const existingRole = (career.coaches[tid] ?? []).find((c) => c.role === faCoach.role);
             return !existingRole || existingRole.ability + 2 < faCoach.ability;
@@ -2200,7 +2200,7 @@ export function applyKoreanSeriesChampionshipRewardsInPlace(
       if (topCoach) {
         if (!career.staffPoachingOffers) career.staffPoachingOffers = [];
         if (!career.clubEvents) career.clubEvents = [];
-        const rivalTeam = TEAM_IDS.find((t) => t !== championTeamId) ?? 'LG';
+        const rivalTeam = getActiveTeamIds(career).find((t) => t !== championTeamId) ?? 'LG';
         const retainCost = Number(Math.max(1.2, topCoach.annualSalaryBillion * 0.55).toFixed(2));
         career.staffPoachingOffers.unshift({
           id: `poach-champ-${career.season}-${topCoach.id}`,
@@ -2279,7 +2279,7 @@ export function applyKoreanSeriesChampionshipRewardsInPlace(
  */
 export function unveilAnnualClubUniformsInPlace(career: CareerSave): void {
   const season = career.season;
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const team = career.teams[tid];
     if (!team) continue;
     if (team.currentUniform?.season === season) continue;
@@ -2978,7 +2978,7 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
   let aiFaSignings = 0;
 
   // 1. AI 구단 감독/코치 공석 보강
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     if (tid === career.playerTeamId) continue;
     const staff = career.coaches[tid] ?? [];
     const hasMgr = staff.some((c) => c.role === '감독');

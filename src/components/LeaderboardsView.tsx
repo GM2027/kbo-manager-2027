@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Award, History } from 'lucide-react';
-import { KBO_TEAMS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { getLiveCareerStats, getNationalityDisplay, getTwoWayLiveCareerStats } from '../data/playerMetadata';
 import {
   BatterTitleKey,
@@ -89,7 +89,7 @@ export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({ career, onSe
   const activeCategory = group === 'batter' ? batterCat : pitcherCat;
   const activeCareerCat = group === 'batter' ? careerBatCat : careerPitCat;
   const entries = computeLeaderboards(career, activeCategory);
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const myTeamGames = standings.find((r) => r.teamId === career.playerTeamId)?.games ?? career.gamesPlayed;
 
   const careerLeaders = useMemo<CareerLeaderRow[]>(() => {

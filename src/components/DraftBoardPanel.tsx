@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../audio/audioManager';
 import { getRecommendedDraftCandidates } from '../data/draftPool';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { TEAM_UI_THEMES } from '../data/realKboHistories';
 import { getRookieDraftScheduleInfo } from '../engine/calendarEngine';
 import { computeReverseDraftOrder } from '../engine/franchiseSystems';
@@ -107,15 +107,17 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
 
   // 차기 연도 드래프트(ds.season + 1) 예상 순번 및 지명권 트레이드 현황 계산
   const nextYearPreview = useMemo(() => {
+    const activeTeams = getActiveTeamIds(career);
+    const expectedCount = activeTeams.length;
     const previewSeason = ds.season + 1;
     const baseOrder: TeamId[] =
-      career.nextSeasonDraftOrder && career.nextSeasonDraftOrder.length === 10
+      career.nextSeasonDraftOrder && career.nextSeasonDraftOrder.length === expectedCount
         ? [...career.nextSeasonDraftOrder]
         : career.gamesLedger.length > 0
         ? computeReverseDraftOrder(career)
-        : ds.draftOrder && ds.draftOrder.length === 10
+        : ds.draftOrder && ds.draftOrder.length === expectedCount
         ? [...ds.draftOrder]
-        : [...TEAM_IDS];
+        : [...activeTeams];
 
     const relevantTrades = (career.tradedDraftPicks ?? []).filter((t) => {
       if (t.targetDraftSeason !== undefined) {
@@ -145,7 +147,7 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
         ? career.season - 1
         : career.season;
     const orderSourceLabel =
-      career.nextSeasonDraftOrder && career.nextSeasonDraftOrder.length === 10
+      career.nextSeasonDraftOrder && career.nextSeasonDraftOrder.length === expectedCount
         ? `${standingSeasonLabel}시즌 최종 순위 역순 확정`
         : career.gamesLedger.length > 0
         ? `현재 ${career.season} 정규시즌 순위 역순 기준 (실시간 변동)`
@@ -159,18 +161,30 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
     };
   }, [career, ds.season, ds.completed, ds.draftOrder]);
   const isDraftLocked = draftSchedule.isLockedBeforeDate;
-  // Expanded manual picking to ALL 1~11 rounds (110 picks total), unlocked strictly from official draft date
-  const isManualRounds = !ds.completed && !isDraftLocked && ds.currentRound <= 11;
+  const hasPickSchedule = Boolean(ds.pickSchedule && ds.pickSchedule.length > 0);
+  const currentScheduleSlot = hasPickSchedule
+    ? ds.pickSchedule![ds.currentSlotIndex ?? ds.picks.length] ?? null
+    : null;
+  const totalDraftPicksCount = hasPickSchedule
+    ? ds.pickSchedule!.length
+    : ds.draftOrder.length * 11;
+  // Expanded manual picking to ALL rounds (110 picks for 10 clubs; 128/123/121 picks for 11 clubs), unlocked strictly from official draft date
+  const isManualRounds = !ds.completed && !isDraftLocked && (hasPickSchedule ? Boolean(currentScheduleSlot) : ds.currentRound <= 11);
   const activeRoundOrder =
     ds.currentRound === 1 && ds.round1DraftOrder && ds.round1DraftOrder.length === ds.draftOrder.length
       ? ds.round1DraftOrder
       : ds.draftOrder;
-  const currentPickingTeam =
-    !ds.completed && ds.currentRound <= 11
+  const currentPickingTeam = !ds.completed
+    ? currentScheduleSlot
+      ? currentScheduleSlot.teamId
+      : ds.currentRound <= 11
       ? getDraftPickingTeamForSlot(ds, ds.currentRound, ds.currentPickInRound)
-      : null;
+      : null
+    : null;
   const isUserTurn = Boolean(isManualRounds && currentPickingTeam === career.playerTeamId);
-  const overallPickNo = (ds.currentRound - 1) * 10 + ds.currentPickInRound;
+  const overallPickNo = currentScheduleSlot
+    ? currentScheduleSlot.slotIndex
+    : (ds.currentRound - 1) * ds.draftOrder.length + ds.currentPickInRound;
 
   useEffect(() => {
     if (!round1Spotlight) return;
@@ -636,7 +650,9 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
                 ) : currentPickingTeam ? (
                   <>
                     <span className="font-mono-stats">
-                      {ds.currentRound}R {ds.currentPickInRound}순위 (전체 #{overallPickNo} / 110)
+                      {currentScheduleSlot
+                        ? `${currentScheduleSlot.pickNotation} (전체 #${overallPickNo} / ${totalDraftPicksCount})`
+                        : `${ds.currentRound}R ${ds.currentPickInRound}순위 (전체 #${overallPickNo} / ${totalDraftPicksCount})`}
                     </span>
                     <span>·</span>
                     <span className={isUserTurn ? 'text-emerald-700 dark:text-emerald-400' : ''}>

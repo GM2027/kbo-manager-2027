@@ -2,7 +2,7 @@ import { isMilitaryServing } from './militaryEngine';
 import { adjustAiClubFinancesInPlace, transferPlayerClubFinancesInPlace } from './clubFinancesEngine';
 import { reconcileSecondaryDraftOnTeamChangeInPlace } from './secondaryDraftEngine';
 import { buildCoachSubRatings, REAL_FA_COACH_SEEDS, toCoach } from '../data/coachesData';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   lookupRealKboPitcherProfile,
   REAL_KBO_BATTER_PROFILES,
@@ -686,6 +686,7 @@ export function getTeamOwnerBudgetCapBillion(teamId: TeamId): number {
     KT: 132,
     NC: 124,
     키움: 105,
+    신생: 150,
   };
   return map[teamId] ?? 135;
 }
@@ -698,7 +699,7 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
   if (career.faCoaches) {
     career.faCoaches = career.faCoaches.filter((c) => c.name !== '선동열');
   }
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     if (career.coaches[tid]) {
       career.coaches[tid] = career.coaches[tid].filter((c) => c.name !== '선동열');
     }
@@ -1009,7 +1010,7 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
   }
 
   // #3: Hydrate team leadership, captains & club reputation
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const ts = career.teams[tid];
     if (!ts) continue;
     if (ts.clubReputation === undefined) {
@@ -2469,7 +2470,7 @@ export function evaluatePlayerContractAcceptance(
 
   // Deterministic rival bidding competition for star players (#6)
   const h = stableHash(`${career.season}-${player.id}-${Math.round(offerTotalBillion * 10)}-${offerYears}`);
-  const rivalCandidates = TEAM_IDS.filter((t) => t !== career.playerTeamId);
+  const rivalCandidates = getActiveTeamIds(career).filter((t) => t !== career.playerTeamId);
   const rivalTeamId = rivalCandidates[h % rivalCandidates.length];
   const rivalOutbid =
     player.ability >= 81 && diff.rivalAggressiveness >= 1.1 && (h % 100) < Math.round(28 * diff.rivalAggressiveness);
@@ -3516,7 +3517,7 @@ export function playExhibitionGames(
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
   const rng = new SeededRng((next.rngState + 31337) >>> 0);
-  const opponents = TEAM_IDS.filter((t) => t !== next.playerTeamId);
+  const opponents = getActiveTeamIds(next).filter((t) => t !== next.playerTeamId);
   const myTeam = next.teams[next.playerTeamId];
   const myLineup = myTeam.lineupOrder.map((id) => next.players[id]).filter(Boolean);
   const myRotation = myTeam.rotationOrder.map((id) => next.players[id]).filter(Boolean);
@@ -3580,7 +3581,7 @@ export function playExhibitionGames(
 // =============================================================================
 export function generateGmJobOffers(career: CareerSave): GmJobOffer[] {
   const standings = computeStandings(career.gamesLedger);
-  const candidates = TEAM_IDS.filter((t) => t !== career.playerTeamId)
+  const candidates = getActiveTeamIds(career).filter((t) => t !== career.playerTeamId)
     .sort((a, b) => {
       const ra = standings.find((s) => s.teamId === a)?.rank ?? 5;
       const rb = standings.find((s) => s.teamId === b)?.rank ?? 5;
@@ -4405,7 +4406,7 @@ export function runAiClubsOverseasReturneeMarketInPlace(
 
   const signedSummaries: string[] = [];
   const unsigned = (career.overseasReturnPool ?? []).filter((c) => !c.signed);
-  const aiTeams = TEAM_IDS.filter((tid) => tid !== career.playerTeamId);
+  const aiTeams = getActiveTeamIds(career).filter((tid) => tid !== career.playerTeamId);
 
   for (const cand of unsigned) {
     if (signedSummaries.length >= maxSignings) break;
@@ -4704,7 +4705,7 @@ export function resolveDeepClubEvent(
       // FA 코치 풀이 아직 초기화되지 않았으면 실제 FA 시드로 안전 보충
       if (!next.faCoaches || next.faCoaches.length === 0) {
         const hiredNames = new Set(
-          TEAM_IDS.flatMap((tid) => (next.coaches[tid] ?? []).map((c) => c.name))
+          getActiveTeamIds(next).flatMap((tid) => (next.coaches[tid] ?? []).map((c) => c.name))
         );
         next.faCoaches = REAL_FA_COACH_SEEDS.filter((s) => !hiredNames.has(s.name)).map((s, idx) =>
           toCoach(s, 'FA', `ev-fa-${idx}`, false, false)
@@ -5468,14 +5469,14 @@ export function buildAnalyticsReport(
   // 10개 구단 전체 포지션 전력 평가 -> 리그 평균 및 순위(1~10위) 정확 산출
   const fieldPositions: Position[] = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH', 'SP', 'RP', 'CL'];
   const allTeamsEval = {} as Record<TeamId, Record<Position, RawPositionEvaluation>>;
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     allTeamsEval[tid] = evaluateSingleTeamPositions(career, tid);
   }
   const myEval = allTeamsEval[teamId];
 
   const positionStrength: PositionStrengthItem[] = fieldPositions.map((pos) => {
     const mine = myEval[pos];
-    const allScores = TEAM_IDS.map((tid) => ({ tid, score: allTeamsEval[tid][pos].score })).sort(
+    const allScores = getActiveTeamIds(career).map((tid) => ({ tid, score: allTeamsEval[tid][pos].score })).sort(
       (a, b) => b.score - a.score
     );
     const leagueAvgOvr = Number(
@@ -5564,7 +5565,7 @@ export function buildAnalyticsReport(
 
   // 구단 종합/타선/선발/불펜 리그 순위 산출
   const hitPositions: Position[] = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'];
-  const teamComposite = TEAM_IDS.map((tid) => {
+  const teamComposite = getActiveTeamIds(career).map((tid) => {
     const ev = allTeamsEval[tid];
     const offense = hitPositions.reduce((s, p) => s + ev[p].score, 0) / hitPositions.length;
     const rotation = ev.SP.score;

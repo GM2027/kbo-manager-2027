@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Globe2, Search, Shield, Users, X } from 'lucide-react';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   GlobalPlayerSearchEntry,
   GlobalPlayerSearchFilter,
@@ -172,7 +172,7 @@ export const GlobalPlayerSearchModal: React.FC<GlobalPlayerSearchModalProps> = (
                 className="px-2.5 py-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
                 <option value="전체">전체 구단</option>
-                {TEAM_IDS.map((tid) => (
+                {getActiveTeamIds(career).map((tid) => (
                   <option key={tid} value={tid}>
                     {KBO_TEAMS[tid].name}
                   </option>

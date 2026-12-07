@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, Filter, Search, Users } from 'lucide-react';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   LEAGUE_ACQUISITION_CATEGORIES,
   queryLeagueAcquisitions,
@@ -127,7 +127,7 @@ export const LeagueAcquisitionsView: React.FC<LeagueAcquisitionsViewProps> = ({
             className="px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
           >
             <option value="ALL">전체 10개 구단</option>
-            {TEAM_IDS.map((tid) => (
+            {getActiveTeamIds(career).map((tid) => (
               <option key={tid} value={tid}>
                 {KBO_TEAMS[tid].name}
                 {tid === career.playerTeamId ? ' (우리 구단)' : ''}

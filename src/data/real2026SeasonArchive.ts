@@ -232,6 +232,7 @@ export const REAL_2026_HEAD_TO_HEAD: Record<
     NC: {},
     한화: {},
     키움: {},
+    신생: {},
   };
   for (const [a, b, wA, d, lA] of VERIFIED_H2H_PAIRS) {
     matrix[a][b] = { wins: wA, draws: d, losses: lA };

@@ -1,4 +1,4 @@
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   buildInitialUlsanWhalesState,
   REAL_2026_SANGMU_PHOENIX_ROSTER,
@@ -849,7 +849,7 @@ export function simulateUlsanWhalesFuturesStats(
     );
     if (eligibleTargets.length > 0) {
       const picked = eligibleTargets[rng.int(0, eligibleTargets.length - 1)];
-      const rivalCandidates = TEAM_IDS.filter((tid) => tid !== next.playerTeamId);
+      const rivalCandidates = getActiveTeamIds(next).filter((tid) => tid !== next.playerTeamId);
       const rivalTeam = rivalCandidates[rng.int(0, rivalCandidates.length - 1)];
       const check = evaluateUlsanTransferEligibility(next, picked.id, rivalTeam);
       if (check.eligible) {

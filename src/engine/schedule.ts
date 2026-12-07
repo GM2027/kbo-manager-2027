@@ -1,4 +1,4 @@
-import { computeTravelDistanceKm, TEAM_IDS } from '../data/kboTeams';
+import { ALL_TEAM_IDS, computeTravelDistanceKm, TEAM_IDS } from '../data/kboTeams';
 import { ScheduledSeries, TeamId } from '../types/kbo';
 import { SeededRng } from './rng';
 
@@ -46,14 +46,28 @@ export interface ScheduleValidationReport {
  * - 월요일 원칙적 휴식일 준수
  * - 동일 날짜 중복 경기 방지
  */
-export function validateScheduleIntegrity(schedule: ScheduledSeries[]): ScheduleValidationReport {
+export function validateScheduleIntegrity(
+  schedule: ScheduledSeries[],
+  activeTeams?: TeamId[]
+): ScheduleValidationReport {
+  const hasExpansionTeam =
+    (activeTeams && activeTeams.length === 11) ||
+    schedule.some((s) => s.matchups.some((m) => m.away === '신생' || m.home === '신생'));
+  const teams = activeTeams ?? (hasExpansionTeam ? ALL_TEAM_IDS : TEAM_IDS);
+  const is11Teams = teams.length === 11;
+  const expectedLeagueGames = is11Teams ? 770 : 720;
+  const expectedGamesPerTeam = is11Teams ? 140 : 144;
+  const expectedHomeAway = is11Teams ? 70 : 72;
+  const expectedOpponentGames = is11Teams ? 14 : 16;
+
   const gamesPerTeam = {} as Record<TeamId, number>;
   const homeGamesPerTeam = {} as Record<TeamId, number>;
   const awayGamesPerTeam = {} as Record<TeamId, number>;
   const pairCounts: Record<string, number> = {};
+  const pairHomeCounts: Record<string, number> = {};
   const teamDateSeen = new Set<string>();
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of teams) {
     gamesPerTeam[tid] = 0;
     homeGamesPerTeam[tid] = 0;
     awayGamesPerTeam[tid] = 0;
@@ -78,6 +92,8 @@ export function validateScheduleIntegrity(schedule: ScheduledSeries[]): Schedule
 
         const key = [m.away, m.home].sort().join('__');
         pairCounts[key] = (pairCounts[key] ?? 0) + 1;
+        const dirKey = `${m.home}::${m.away}`;
+        pairHomeCounts[dirKey] = (pairHomeCounts[dirKey] ?? 0) + 1;
 
         const aKey = `${dt}::${m.away}`;
         const hKey = `${dt}::${m.home}`;
@@ -93,11 +109,30 @@ export function validateScheduleIntegrity(schedule: ScheduledSeries[]): Schedule
   const minOpponentGames = pairVals.length > 0 ? Math.min(...pairVals) : 0;
   const maxOpponentGames = pairVals.length > 0 ? Math.max(...pairVals) : 0;
 
-  if (totalLeagueGames !== 720) {
-    issues.push(`리그 전체 경기 수 불일치: ${totalLeagueGames}경기 (기준 720경기)`);
+  if (totalLeagueGames !== expectedLeagueGames) {
+    issues.push(`리그 전체 경기 수 불일치: ${totalLeagueGames}경기 (기준 ${expectedLeagueGames}경기)`);
   }
-  if (minOpponentGames !== 16 || maxOpponentGames !== 16) {
-    issues.push(`상대 구단별 경기 수 불균형: ${minOpponentGames}~${maxOpponentGames}경기 (기준 16경기)`);
+  for (const tid of teams) {
+    if ((gamesPerTeam[tid] ?? 0) !== expectedGamesPerTeam) {
+      issues.push(`${tid} 경기 수 불일치: ${gamesPerTeam[tid]}경기 (기준 ${expectedGamesPerTeam}경기)`);
+    }
+    if ((homeGamesPerTeam[tid] ?? 0) !== expectedHomeAway || (awayGamesPerTeam[tid] ?? 0) !== expectedHomeAway) {
+      issues.push(`${tid} 홈·원정 불균형: 홈 ${homeGamesPerTeam[tid]} / 원정 ${awayGamesPerTeam[tid]} (기준 ${expectedHomeAway}/${expectedHomeAway})`);
+    }
+  }
+  if (minOpponentGames !== expectedOpponentGames || maxOpponentGames !== expectedOpponentGames) {
+    issues.push(`상대 구단별 경기 수 불균형: ${minOpponentGames}~${maxOpponentGames}경기 (기준 ${expectedOpponentGames}경기)`);
+  }
+  if (is11Teams) {
+    for (const a of teams) {
+      for (const b of teams) {
+        if (a === b) continue;
+        const hCount = pairHomeCounts[`${a}::${b}`] ?? 0;
+        if (hCount !== 7) {
+          issues.push(`${a} vs ${b} 홈 경기 수 불일치: ${hCount}경기 (기준 7경기)`);
+        }
+      }
+    }
   }
   if (duplicateDateConflicts > 0) {
     issues.push(`동일 날짜 중복 경기 충돌 ${duplicateDateConflicts}건`);
@@ -134,85 +169,155 @@ export function validateScheduleIntegrity(schedule: ScheduledSeries[]): Schedule
 export function generateRegularSeasonSchedule(
   seed: number,
   startDate = '2027-03-27',
-  lockedFirstThreeSeries?: ScheduledSeries[]
+  lockedFirstThreeSeries?: ScheduledSeries[],
+  activeTeams: TeamId[] = TEAM_IDS
 ): ScheduledSeries[] {
   const rng = new SeededRng(seed + 303);
 
   // 기존 보존 세이브(lockedFirstThreeSeries 존재)는 하위 호환성 유지
-  if (lockedFirstThreeSeries && lockedFirstThreeSeries.length > 0) {
+  if (lockedFirstThreeSeries && lockedFirstThreeSeries.length > 0 && activeTeams.length === 10) {
     return generateLegacyLockedSchedule(rng, startDate, lockedFirstThreeSeries);
   }
 
-  const baseOrder = rng.shuffle(TEAM_IDS);
-  const cycleRounds: { away: TeamId; home: TeamId }[][] = [];
+  const is11TeamExpansion = activeTeams.length === 11;
 
-  const fixed = baseOrder[0];
-  const rotating = baseOrder.slice(1); // 9 teams
-
-  for (let r = 0; r < 9; r++) {
-    const arr = [fixed, ...rotating];
-    const pairings: { away: TeamId; home: TeamId }[] = [];
-    for (let i = 0; i < 5; i++) {
-      const a = arr[i];
-      const b = arr[9 - i];
-      const flipHome = (r + i) % 2 === 1;
-      pairings.push(flipHome ? { away: b, home: a } : { away: a, home: b });
-    }
-    // 잠실 공동 홈구장(LG·두산) 동시 홈경기 충돌 원천 차단:
-    // 맞대결이 아닌 라운드에서 LG와 두산 중 정확히 1팀만 홈이 되도록 보정하면
-    // 정방향/역방향 순환 모두 잠실 동시 홈 충돌 0건 + 상대별 8H/8A(72H/72A) 완벽 균형 유지
-    const lgIdx = pairings.findIndex((p) => p.home === 'LG' || p.away === 'LG');
-    const dsIdx = pairings.findIndex((p) => p.home === '두산' || p.away === '두산');
-    if (lgIdx >= 0 && dsIdx >= 0 && lgIdx !== dsIdx) {
-      const lgHome = pairings[lgIdx].home === 'LG';
-      const dsHome = pairings[dsIdx].home === '두산';
-      if (lgHome === dsHome) {
-        const swapIdx = r % 2 === 0 ? dsIdx : lgIdx;
-        pairings[swapIdx] = { away: pairings[swapIdx].home, home: pairings[swapIdx].away };
-      }
-    }
-    cycleRounds.push(pairings);
-    const last = rotating.pop()!;
-    rotating.unshift(last);
-  }
-
-  // 54개 시리즈 슬롯 구성:
-  // - 2연전 18시리즈 (Cycle 4 정방향 9 + Cycle 5 역방향 9 = 2H/2A per opponent)
-  // - 3연전 36시리즈 (Cycle 0 정, Cycle 1 역, Cycle 2 정, Cycle 3 역 = 6H/6A per opponent)
-  // 개막전 주말(토·일)은 2연전으로 배치해 월요일 경기를 원천 차단하고, 나머지는 시즌 후반(8~9월) 잔여/2연전 주간에 배치!
   interface SeriesBlueprint {
     games: 2 | 3;
     matchups: { away: TeamId; home: TeamId }[];
     isMakeupWindow: boolean;
   }
 
-  const twoGameSeries: SeriesBlueprint[] = [];
-  for (let cycle = 0; cycle < 2; cycle++) {
-    for (let r = 0; r < 9; r++) {
-      const matchups = cycleRounds[r].map((m) =>
-        cycle % 2 === 1 ? { away: m.home, home: m.away } : { ...m }
-      );
-      twoGameSeries.push({ games: 2, matchups, isMakeupWindow: cycle === 1 });
-    }
-  }
+  let orderedBlueprints: SeriesBlueprint[];
 
-  const threeGameSeries: SeriesBlueprint[] = [];
-  for (let cycle = 0; cycle < 4; cycle++) {
-    for (let r = 0; r < 9; r++) {
-      const matchups = cycleRounds[r].map((m) =>
-        cycle % 2 === 1 ? { away: m.home, home: m.away } : { ...m }
-      );
-      threeGameSeries.push({ games: 3, matchups, isMakeupWindow: false });
-    }
-  }
+  if (is11TeamExpansion) {
+    // 11구단 확장 리그 일정 (팀당 140경기 · 홈 70 / 원정 70 · 상대 구단별 14경기 [7H/7A] · 리그 전체 770경기):
+    // - 11구단 + 1 BYE(휴식 슬롯) = 12슬롯 버거 라운드로빈 -> 11라운드 (라운드당 5경기 + 1팀 순환 휴식)
+    // - 3연전 2순환 (22시리즈 = 66라운드, 상대별 3H + 3A = 6G)
+    // - 2연전 4순환 (44시리즈 = 88라운드, 상대별 4H + 4A = 8G)
+    // - 합계: 66시리즈 · 상대별 정확히 7H / 7A (14G) · 팀당 70H / 70A (140G) · 전체 770G · 구단별 균등 6시리즈 휴식
+    const BYE = '__BYE__' as unknown as TeamId;
+    const slots: TeamId[] = [...rng.shuffle(activeTeams), BYE];
+    const fixed = slots[0];
+    const rotating = slots.slice(1); // 11 slots
+    const cycleRounds11: { away: TeamId; home: TeamId }[][] = [];
 
-  // 개막전 2연전(r0) -> 정규 3연전 36개(r1 시작해 개막 5연전 동일 상대 방지) -> 후반기 2연전 17개
-  const orderedBlueprints: SeriesBlueprint[] = [
-    twoGameSeries[0],
-    ...threeGameSeries.slice(1),
-    threeGameSeries[0],
-    ...twoGameSeries.slice(1),
-  ];
+    for (let r = 0; r < 11; r++) {
+      const arr = [fixed, ...rotating];
+      const pairings: { away: TeamId; home: TeamId }[] = [];
+      for (let i = 0; i < 6; i++) {
+        const a = arr[i];
+        const b = arr[11 - i];
+        if (a === BYE || b === BYE) continue;
+        const flipHome = (r + i) % 2 === 1;
+        pairings.push(flipHome ? { away: b, home: a } : { away: a, home: b });
+      }
+      // 잠실 공동 홈구장(LG·두산) 동시 홈 충돌 방지
+      const lgIdx = pairings.findIndex((p) => p.home === 'LG' || p.away === 'LG');
+      const dsIdx = pairings.findIndex((p) => p.home === '두산' || p.away === '두산');
+      if (lgIdx >= 0 && dsIdx >= 0 && lgIdx !== dsIdx) {
+        const lgHome = pairings[lgIdx].home === 'LG';
+        const dsHome = pairings[dsIdx].home === '두산';
+        if (lgHome === dsHome) {
+          const swapIdx = r % 2 === 0 ? dsIdx : lgIdx;
+          pairings[swapIdx] = { away: pairings[swapIdx].home, home: pairings[swapIdx].away };
+        }
+      }
+      cycleRounds11.push(pairings);
+      const last = rotating.pop()!;
+      rotating.unshift(last);
+    }
+
+    const threeGameSeries: SeriesBlueprint[] = [];
+    for (let cycle = 0; cycle < 2; cycle++) {
+      for (let r = 0; r < 11; r++) {
+        const matchups = cycleRounds11[r].map((m) =>
+          cycle % 2 === 1 ? { away: m.home, home: m.away } : { ...m }
+        );
+        threeGameSeries.push({ games: 3, matchups, isMakeupWindow: false });
+      }
+    }
+
+    const twoGameSeries: SeriesBlueprint[] = [];
+    for (let cycle = 0; cycle < 4; cycle++) {
+      for (let r = 0; r < 11; r++) {
+        const matchups = cycleRounds11[r].map((m) =>
+          cycle % 2 === 1 ? { away: m.home, home: m.away } : { ...m }
+        );
+        twoGameSeries.push({ games: 2, matchups, isMakeupWindow: cycle === 3 && r >= 5 });
+      }
+    }
+
+    // 개막 주말 2연전(r0) -> 3연전 1순환(r1..10, r0) -> 2연전 1순환(r1..10) -> 3연전 2순환 -> 잔여 2연전
+    // 동일 상대 연속 5연전 방지 + 시즌 전역에 균등한 3연전/2연전 & 순환 휴식일 배치
+    orderedBlueprints = [
+      twoGameSeries[0],
+      ...threeGameSeries.slice(1, 11),
+      threeGameSeries[0],
+      ...twoGameSeries.slice(1, 11),
+      ...threeGameSeries.slice(12, 22),
+      threeGameSeries[11],
+      ...twoGameSeries.slice(11),
+    ];
+  } else {
+    const baseOrder = rng.shuffle(activeTeams);
+    const cycleRounds: { away: TeamId; home: TeamId }[][] = [];
+
+    const fixed = baseOrder[0];
+    const rotating = baseOrder.slice(1); // 9 teams
+
+    for (let r = 0; r < 9; r++) {
+      const arr = [fixed, ...rotating];
+      const pairings: { away: TeamId; home: TeamId }[] = [];
+      for (let i = 0; i < 5; i++) {
+        const a = arr[i];
+        const b = arr[9 - i];
+        const flipHome = (r + i) % 2 === 1;
+        pairings.push(flipHome ? { away: b, home: a } : { away: a, home: b });
+      }
+      // 잠실 공동 홈구장(LG·두산) 동시 홈경기 충돌 원천 차단
+      const lgIdx = pairings.findIndex((p) => p.home === 'LG' || p.away === 'LG');
+      const dsIdx = pairings.findIndex((p) => p.home === '두산' || p.away === '두산');
+      if (lgIdx >= 0 && dsIdx >= 0 && lgIdx !== dsIdx) {
+        const lgHome = pairings[lgIdx].home === 'LG';
+        const dsHome = pairings[dsIdx].home === '두산';
+        if (lgHome === dsHome) {
+          const swapIdx = r % 2 === 0 ? dsIdx : lgIdx;
+          pairings[swapIdx] = { away: pairings[swapIdx].home, home: pairings[swapIdx].away };
+        }
+      }
+      cycleRounds.push(pairings);
+      const last = rotating.pop()!;
+      rotating.unshift(last);
+    }
+
+    const twoGameSeries: SeriesBlueprint[] = [];
+    for (let cycle = 0; cycle < 2; cycle++) {
+      for (let r = 0; r < 9; r++) {
+        const matchups = cycleRounds[r].map((m) =>
+          cycle % 2 === 1 ? { away: m.home, home: m.away } : { ...m }
+        );
+        twoGameSeries.push({ games: 2, matchups, isMakeupWindow: cycle === 1 });
+      }
+    }
+
+    const threeGameSeries: SeriesBlueprint[] = [];
+    for (let cycle = 0; cycle < 4; cycle++) {
+      for (let r = 0; r < 9; r++) {
+        const matchups = cycleRounds[r].map((m) =>
+          cycle % 2 === 1 ? { away: m.home, home: m.away } : { ...m }
+        );
+        threeGameSeries.push({ games: 3, matchups, isMakeupWindow: false });
+      }
+    }
+
+    // 개막전 2연전(r0) -> 정규 3연전 36개(r1 시작해 개막 5연전 동일 상대 방지) -> 후반기 2연전 17개
+    orderedBlueprints = [
+      twoGameSeries[0],
+      ...threeGameSeries.slice(1),
+      threeGameSeries[0],
+      ...twoGameSeries.slice(1),
+    ];
+  }
 
   const seasonYear = Number(startDate.slice(0, 4)) || 2027;
   const childrenDayIso = `${seasonYear}-05-05`;
@@ -315,7 +420,11 @@ export function generateRegularSeasonSchedule(
     let nextDate = addDaysIso(lastDate, 1);
     if (getDayOfWeekUtc(nextDate) === 1) {
       nextDate = addDaysIso(nextDate, 1);
-    } else if (bp.games === 2 && idx > 0 && idx >= orderedBlueprints.length - 14) {
+    } else if (
+      bp.games === 2 &&
+      idx > 0 &&
+      idx >= orderedBlueprints.length - (is11TeamExpansion ? 6 : 14)
+    ) {
       // 잔여 경기 편성 주간: 2연전 사이 이동 휴식일 반영
       nextDate = addDaysIso(nextDate, 1);
       if (getDayOfWeekUtc(nextDate) === 1) {

@@ -1,4 +1,4 @@
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   CareerSave,
   Player,
@@ -80,17 +80,17 @@ export function buildRecommendedProtectionIds(career: CareerSave, teamId: TeamId
 }
 
 export function computeSecondaryDraftOrder(career: CareerSave): TeamId[] {
+  const activeTeams = getActiveTeamIds(career);
   if ((career.gamesLedger?.length ?? 0) > 0) {
-    const standings = computeStandings(career.gamesLedger);
-    if (standings.length === TEAM_IDS.length) {
-      // 10위 → 1위 역순
+    const standings = computeStandings(career.gamesLedger, activeTeams);
+    if (standings.length === activeTeams.length) {
       return [...standings].reverse().map((r) => r.teamId);
     }
   }
-  if (Array.isArray(career.nextSeasonDraftOrder) && career.nextSeasonDraftOrder.length === TEAM_IDS.length) {
+  if (Array.isArray(career.nextSeasonDraftOrder) && career.nextSeasonDraftOrder.length === activeTeams.length) {
     return [...career.nextSeasonDraftOrder];
   }
-  return [...TEAM_IDS].reverse();
+  return [...activeTeams].reverse();
 }
 
 /**
@@ -138,7 +138,7 @@ export function initSecondaryDraftState(career: CareerSave): CareerSave {
   const next = structuredClone(career);
   const draftOrder = computeSecondaryDraftOrder(next);
   const protectedByTeam: Partial<Record<TeamId, string[]>> = {};
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     protectedByTeam[tid] = buildRecommendedProtectionIds(next, tid);
   }
 
@@ -537,7 +537,7 @@ export function startSecondaryDraft(career: CareerSave): {
     myTid,
     next.secondaryDraft!.protectedByTeam[myTid] ?? []
   );
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     if (tid === myTid) continue;
     next.secondaryDraft!.protectedByTeam[tid] = buildRecommendedProtectionIds(next, tid);
   }

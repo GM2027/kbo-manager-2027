@@ -16,6 +16,9 @@ const GameEditorView = lazy(() =>
 const NewGameWizard = lazy(() =>
   import('./components/NewGameWizard').then((m) => ({ default: m.NewGameWizard }))
 );
+const ExpansionCreationWizard = lazy(() =>
+  import('./components/ExpansionCreationWizard').then((m) => ({ default: m.ExpansionCreationWizard }))
+);
 import { TEAM_UI_THEMES } from './data/realKboHistories';
 import {
   archiveExistingCareersBeforeNewGame,
@@ -36,10 +39,18 @@ import {
 } from './storage/careerStorage';
 import { cleanupLegacyPortraitCaches } from './storage/portraitCacheStorage';
 import { loadPreGameEditorStore } from './storage/editorStorage';
-import { AppSettings, CareerSave, GameDifficulty, TeamId } from './types/kbo';
+import {
+  AppSettings,
+  CareerSave,
+  ExpansionApprovalEvaluation,
+  ExpansionClubProfile,
+  GameDifficulty,
+  TeamId,
+} from './types/kbo';
 import { setActiveCustomTeamLogos } from './utils/customTeamLogoRegistry';
+import { syncExpansionClubIdentity } from './utils/expansionClubSync';
 
-type ScreenState = 'TITLE' | 'NEW_GAME' | 'PREGAME_EDITOR' | 'CLUB_INTRO' | 'CAREER';
+type ScreenState = 'TITLE' | 'NEW_GAME' | 'EXPANSION_CREATE' | 'PREGAME_EDITOR' | 'CLUB_INTRO' | 'CAREER';
 
 export default function App() {
   const [screen, setScreen] = useState<ScreenState>('TITLE');
@@ -79,6 +90,9 @@ export default function App() {
 
   // Dynamic club color UI theme (#4): updates immediately on club selection & during gameplay
   useEffect(() => {
+    if ((screen === 'CAREER' || screen === 'CLUB_INTRO') && activeCareer) {
+      syncExpansionClubIdentity(activeCareer.expansion?.profile ?? null);
+    }
     const root = document.documentElement;
     const teamId: TeamId =
       (screen === 'CAREER' || screen === 'CLUB_INTRO') && activeCareer
@@ -96,7 +110,7 @@ export default function App() {
     root.style.setProperty('--team-banner-to', theme.bannerTo);
     root.style.setProperty('--team-on-primary', theme.onPrimary);
     root.dataset.clubTheme = teamId;
-  }, [screen, activeCareer?.playerTeamId, previewTeamId, settings.theme]);
+  }, [screen, activeCareer?.playerTeamId, activeCareer?.expansion?.profile, previewTeamId, settings.theme]);
 
   // 활성 화면/세이브에 맞춰 사용자 지정 구단 로고 오버라이드를 전역 TeamLogo에 즉시 동기화
   useEffect(() => {
@@ -144,6 +158,37 @@ export default function App() {
       }
     } catch (err) {
       setGlobalError(err instanceof Error ? err.message : '새 게임 생성 중 오류가 발생했습니다.');
+    } finally {
+      creatingCareerRef.current = false;
+    }
+  };
+
+  const handleConfirmExpansionClub = async (
+    profile: ExpansionClubProfile,
+    approval: ExpansionApprovalEvaluation,
+    options: { difficulty: GameDifficulty; editorEnabled: boolean }
+  ) => {
+    if (creatingCareerRef.current) return;
+    creatingCareerRef.current = true;
+    try {
+      archiveExistingCareersBeforeNewGame();
+      syncExpansionClubIdentity(profile);
+      const { createExpansionCareer } = await import('./engine/expansionEngine');
+      const created = createExpansionCareer(profile, approval, options);
+      const savedOk = saveCareer(created);
+      setActiveCareer(created);
+      setCareerSessionKey((k) => k + 1);
+      setScreen('CLUB_INTRO');
+      setRefreshTick((t) => t + 1);
+      if (!savedOk) {
+        setGlobalError(
+          getLastSaveError() || '제11구단 창단 커리어 저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.'
+        );
+      } else {
+        setGlobalError(null);
+      }
+    } catch (err) {
+      setGlobalError(err instanceof Error ? err.message : '제11구단 창단 처리 중 오류가 발생했습니다.');
     } finally {
       creatingCareerRef.current = false;
     }
@@ -257,6 +302,7 @@ export default function App() {
               lastPlayedCareer={continueOptions.lastPlayedCareer}
               settings={settings}
               onStartNewGame={() => setScreen('NEW_GAME')}
+              onStartExpansionClub={() => setScreen('EXPANSION_CREATE')}
               onOpenPreGameEditor={() => handleOpenPreGameEditor('TITLE')}
               onContinueCareer={handleContinueCareer}
               onDeleteCareer={handleDeleteCareer}
@@ -288,6 +334,30 @@ export default function App() {
                 onOpenPreGameEditor={() => handleOpenPreGameEditor('NEW_GAME')}
                 onConfirmStart={handleConfirmNewGame}
                 onPreviewTeamColor={setPreviewTeamId}
+              />
+            </Suspense>
+          </motion.div>
+        )}
+
+        {screen === 'EXPANSION_CREATE' && (
+          <motion.div
+            key="screen-expansion-create"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2 }}
+          >
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center text-xs font-semibold text-slate-500">
+                  제11구단 창단 마법사 불러오는 중...
+                </div>
+              }
+            >
+              <ExpansionCreationWizard
+                defaultEditorEnabled={settings.editorDefaultEnabled ?? false}
+                onCancel={() => setScreen('TITLE')}
+                onConfirmExpansion={handleConfirmExpansionClub}
               />
             </Suspense>
           </motion.div>

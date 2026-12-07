@@ -1,7 +1,7 @@
 import { calculateKoreanFullAge, generateVirtualBirthDate } from '../engine/ageEngine';
 import { evaluateUnifiedRookieDraftRatings } from '../engine/ratingEvaluationEngine';
 import { SeededRng } from '../engine/rng';
-import { DraftCandidate, DraftState, Position, TeamId } from '../types/kbo';
+import { DraftCandidate, DraftPickSlot, DraftState, Position, TeamId } from '../types/kbo';
 import { DRAFT_ORDER_2026, INITIAL_VIRTUAL_DRAFT_ORDER_2028 } from './kboTeams';
 
 /** 신인 드래프트 기수당 극희귀 투타겸업(이도류) 신인 등장 확률 (6% — 평균 약 16~17시즌당 1명, 기수당 최대 1명) */
@@ -238,7 +238,8 @@ const POSITIONS_POOL: { role: '투수' | '타자'; pos: Position }[] = [
 export function generate150DraftCandidates(
   seed: number,
   includeConfirmedHanwha = false,
-  draftSeason = 2028
+  draftSeason = 2028,
+  candidateCount = 150
 ): DraftCandidate[] {
   const rng = new SeededRng(seed);
   const confirmedById = new Map<number, ConfirmedHanwhaRookieRaw>();
@@ -254,7 +255,8 @@ export function generate150DraftCandidates(
 
   const candidates: DraftCandidate[] = [];
   let elite90PotCount = 0;
-  for (let id = 1; id <= 150; id++) {
+  const totalCandidates = Math.max(150, candidateCount);
+  for (let id = 1; id <= totalCandidates; id++) {
     const fixed = confirmedById.get(id);
     if (fixed) {
       candidates.push({
@@ -596,19 +598,134 @@ export function createCompletedHanwhaDraftState(): DraftState {
   };
 }
 
+/**
+ * 제11구단 창단 모드 전용 신인 드래프트 전체 지명 슬롯 시퀀스 생성
+ * - 2027 창단 첫 드래프트: 우선 지명 2장 -> 일반 1R(11장, 신생 1순위) -> 추가 특별 지명 5장 -> 일반 2~11R(110장) = 128픽 (신생 18장)
+ * - 2028 2년 차 드래프트: 우선 지명 2장 -> 일반 1~11R(121장, 전년도 역순) = 123픽 (신생 13장)
+ * - 2029+ 이후: 특별 지명 혜택 종료 -> 일반 1~11R(121장) = 121픽 (신생 11장)
+ */
+export function buildExpansionDraftPickSchedule(
+  season: number,
+  regularOrder: TeamId[],
+  expansionTeamId: TeamId = '신생',
+  round1OrderOverride?: TeamId[]
+): DraftPickSlot[] {
+  const slots: DraftPickSlot[] = [];
+  let slotIndex = 1;
+
+  const isFirstExpansionDraft = season <= 2027;
+  const isSecondExpansionDraft = season === 2028;
+
+  // 1) 신생 구단 특별 우선 지명 2회 (2027, 2028)
+  if (isFirstExpansionDraft || isSecondExpansionDraft) {
+    for (let p = 1; p <= 2; p++) {
+      slots.push({
+        slotIndex: slotIndex++,
+        round: 0,
+        pickInRound: p,
+        pickNotation: `우선-${p}`,
+        teamId: expansionTeamId,
+        kind: 'PRIORITY',
+      });
+    }
+  }
+
+  // 2) 일반 1라운드 (창단 첫 해는 신생 구단 전체 1순위 보장)
+  const r1Base =
+    round1OrderOverride && round1OrderOverride.length === regularOrder.length
+      ? round1OrderOverride
+      : regularOrder;
+  const r1Order = isFirstExpansionDraft
+    ? [expansionTeamId, ...r1Base.filter((t) => t !== expansionTeamId)]
+    : r1Base;
+  for (let i = 0; i < r1Order.length; i++) {
+    slots.push({
+      slotIndex: slotIndex++,
+      round: 1,
+      pickInRound: i + 1,
+      pickNotation: `1R-${i + 1}`,
+      teamId: r1Order[i],
+      kind: 'REGULAR',
+    });
+  }
+
+  // 3) 창단 첫 해(2027) 한정: 1라운드 종료 직후 신생 구단 추가 특별 지명 5회
+  if (isFirstExpansionDraft) {
+    for (let s = 1; s <= 5; s++) {
+      slots.push({
+        slotIndex: slotIndex++,
+        round: 101,
+        pickInRound: s,
+        pickNotation: `특별-${s}`,
+        teamId: expansionTeamId,
+        kind: 'EXTRA_SPECIAL',
+      });
+    }
+  }
+
+  // 4) 일반 2~11라운드
+  const r2To11Order = isFirstExpansionDraft
+    ? [expansionTeamId, ...regularOrder.filter((t) => t !== expansionTeamId)]
+    : regularOrder;
+  for (let r = 2; r <= 11; r++) {
+    for (let i = 0; i < r2To11Order.length; i++) {
+      slots.push({
+        slotIndex: slotIndex++,
+        round: r,
+        pickInRound: i + 1,
+        pickNotation: `${r}R-${i + 1}`,
+        teamId: r2To11Order[i],
+        kind: 'REGULAR',
+      });
+    }
+  }
+
+  return slots;
+}
+
 export function createFreshDraftState(
   season: number,
   seed: number,
-  customDraftOrder?: TeamId[]
+  customDraftOrder?: TeamId[],
+  options?: { isExpansion11?: boolean; round1OrderOverride?: TeamId[] }
 ): DraftState {
   const rng = new SeededRng(seed + 77);
+  const is11 = Boolean(options?.isExpansion11 || (customDraftOrder && customDraftOrder.length === 11));
   const order =
-    customDraftOrder && customDraftOrder.length === 10
+    customDraftOrder && (customDraftOrder.length === 10 || customDraftOrder.length === 11)
       ? [...customDraftOrder]
+      : is11
+      ? (season <= 2027
+          ? ['신생' as TeamId, ...INITIAL_VIRTUAL_DRAFT_ORDER_2028]
+          : [...INITIAL_VIRTUAL_DRAFT_ORDER_2028, '신생' as TeamId])
       : season >= 2028
-        ? [...INITIAL_VIRTUAL_DRAFT_ORDER_2028]
-        : [...DRAFT_ORDER_2026];
-  const candidates = generate150DraftCandidates(rng.int(1000, 99999), false, season);
+      ? [...INITIAL_VIRTUAL_DRAFT_ORDER_2028]
+      : [...DRAFT_ORDER_2026];
+
+  const candidateCount = is11 ? 175 : 150;
+  const candidates = generate150DraftCandidates(rng.int(1000, 99999), false, season, candidateCount);
+
+  if (is11) {
+    const pickSchedule = buildExpansionDraftPickSchedule(
+      season,
+      order,
+      '신생',
+      options?.round1OrderOverride
+    );
+    const firstSlot = pickSchedule[0];
+    return {
+      season,
+      completed: false,
+      currentRound: firstSlot?.round ?? 1,
+      currentPickInRound: firstSlot?.pickInRound ?? 1,
+      draftOrder: order,
+      pickSchedule,
+      currentSlotIndex: 0,
+      unusedPickCount: 0,
+      candidates,
+      picks: [],
+    };
+  }
 
   return {
     season,

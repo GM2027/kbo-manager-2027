@@ -6,10 +6,12 @@ import { DEFAULT_INVESTMENTS, TICKET_PRICE_CONFIG } from '../data/financesData';
 import { getV18EngineSkillBonus } from '../data/kboRealMetrics';
 import {
   computeTravelDistanceKm,
+  getActiveTeamIds,
   KBO_TEAMS,
   TEAM_IDS,
   upsertChampionRecord,
 } from '../data/kboTeams';
+import { getTeamForeignQuotaLimits, recordExpansionMilestoneInPlace } from './expansionRules';
 import { archiveCareerSeasonStatsToHistoricalInPlace } from '../data/playerMetadata';
 import { joinPendingDraftedRookiesInPlace } from './rookieJoinEngine';
 import { enforceOvrPotInvariantInPlace } from '../data/v18Importer';
@@ -301,7 +303,7 @@ export function ensureSeasonPlayerArcsInPlace(career: CareerSave): void {
       syncSeasonRookieEligibilityInPlace(career);
     }
 
-    const validTeams = new Set<TeamId>(TEAM_IDS);
+    const validTeams = new Set<TeamId>(getActiveTeamIds(career));
     const eligibleRookies = Object.values(career.players).filter(
       (p) =>
         validTeams.has(p.teamId) &&
@@ -544,14 +546,15 @@ export function adjustAiLineupsAndRotationByFormInPlace(
   roundOverride?: number
 ): void {
   const round = roundOverride ?? career.gamesPlayed;
-  for (const tid of TEAM_IDS) {
+  const halfPoint = Math.round((career.totalRegularGames || 144) / 2);
+  for (const tid of getActiveTeamIds(career)) {
     if (tid === career.playerTeamId) continue;
     const t = career.teams[tid];
     const teamPlayers = Object.values(career.players).filter((p) => p.teamId === tid);
 
     const scoreBatter = (p: Player): number => {
       const arc = p.seasonArc && p.seasonArc.season === career.season
-        ? (round <= 72 ? p.seasonArc.firstHalfDelta : p.seasonArc.secondHalfDelta)
+        ? (round <= halfPoint ? p.seasonArc.firstHalfDelta : p.seasonArc.secondHalfDelta)
         : 0;
       const bs = getPlayerSeasonBatterStats(p);
       const ops = bs && (bs.PA ?? 0) >= 45 ? calcOPS(bs) : null;
@@ -653,7 +656,7 @@ export function adjustAiLineupsAndRotationByFormInPlace(
     // 3) 부진 선발 로테이션 조정 (ERA > 5.85 또는 컨디션 -2 이하 선발과 대기 SP 교체)
     const scorePitcher = (p: Player): number => {
       const arc = p.seasonArc && p.seasonArc.season === career.season
-        ? (round <= 72 ? p.seasonArc.firstHalfDelta : p.seasonArc.secondHalfDelta)
+        ? (round <= halfPoint ? p.seasonArc.firstHalfDelta : p.seasonArc.secondHalfDelta)
         : 0;
       const ps = getPlayerSeasonPitcherStats(p);
       const era = ps && (ps.outs ?? 0) >= 60 ? calcERA(ps.ER, ps.outs) : null;
@@ -665,20 +668,25 @@ export function adjustAiLineupsAndRotationByFormInPlace(
     ensureAiFiveManRotationInPlace(career, tid);
 
     const asiaCapForForm = getActiveKboRuleModifiers(career).asiaQuotaLimit;
+    const foreignLimForm = getTeamForeignQuotaLimits(career, tid, asiaCapForForm);
     const canPromoteSpToFirst = (cand: Player): boolean => {
       if (cand.rosterTier === '1군' || cand.category === '국내') return true;
       const firstForeigns = teamPlayers.filter(
         (x) => x.rosterTier === '1군' && x.category === '외국인'
       );
       if (cand.category === '외국인') {
-        if (firstForeigns.length >= 3) return false;
-        return firstForeigns.filter((x) => x.role === cand.role).length < (cand.role === '투수' ? 2 : 1);
+        if (firstForeigns.length >= foreignLimForm.maxRegular) return false;
+        const roleLimit =
+          foreignLimForm.maxRegular >= 4
+            ? cand.role === '투수' ? 3 : 2
+            : cand.role === '투수' ? 2 : 1;
+        return firstForeigns.filter((x) => x.role === cand.role).length < roleLimit;
       }
       if (cand.category === '아시아쿼터') {
         const firstAsia = teamPlayers.filter(
           (x) => x.rosterTier === '1군' && x.category === '아시아쿼터'
         ).length;
-        return firstAsia < asiaCapForForm;
+        return firstAsia < foreignLimForm.maxAsiaQuota;
       }
       return true;
     };
@@ -794,21 +802,26 @@ function reconcileAiFirstTeamRosterInPlace(
   };
 
   const asiaQuotaLimit = getActiveKboRuleModifiers(career).asiaQuotaLimit;
+  const foreignLimReconcile = getTeamForeignQuotaLimits(career, tid, asiaQuotaLimit);
   const canCallupByForeignCap = (c: Player): boolean => {
     if (c.category === '국내') return true;
     const firstForeigns = allTeamPlayers.filter(
       (x) => x.rosterTier === '1군' && x.category === '외국인'
     );
     if (c.category === '외국인') {
-      if (firstForeigns.length >= 3) return false;
+      if (firstForeigns.length >= foreignLimReconcile.maxRegular) return false;
       const sameRoleCount = firstForeigns.filter((x) => x.role === c.role).length;
-      return sameRoleCount < (c.role === '투수' ? 2 : 1);
+      const roleLimit =
+        foreignLimReconcile.maxRegular >= 4
+          ? c.role === '투수' ? 3 : 2
+          : c.role === '투수' ? 2 : 1;
+      return sameRoleCount < roleLimit;
     }
     if (c.category === '아시아쿼터') {
       const firstAsia = allTeamPlayers.filter(
         (x) => x.rosterTier === '1군' && x.category === '아시아쿼터'
       ).length;
-      return firstAsia < asiaQuotaLimit;
+      return firstAsia < foreignLimReconcile.maxAsiaQuota;
     }
     return true;
   };
@@ -1038,6 +1051,7 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
     p.position === 'SP' || (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP');
 
   const asiaCapRot = getActiveKboRuleModifiers(career).asiaQuotaLimit;
+  const foreignLimRot = getTeamForeignQuotaLimits(career, tid, asiaCapRot);
   const canPromoteRotCandidate = (cand: Player): boolean => {
     if (cand.rosterTier === '1군' || cand.category === '국내') return true;
     const teamFirst = Object.values(career.players).filter(
@@ -1045,11 +1059,15 @@ function ensureAiFiveManRotationInPlace(career: CareerSave, tid: TeamId): void {
     );
     if (cand.category === '외국인') {
       const firstForeigns = teamFirst.filter((x) => x.category === '외국인');
-      if (firstForeigns.length >= 3) return false;
-      return firstForeigns.filter((x) => x.role === cand.role).length < (cand.role === '투수' ? 2 : 1);
+      if (firstForeigns.length >= foreignLimRot.maxRegular) return false;
+      const roleLimit =
+        foreignLimRot.maxRegular >= 4
+          ? cand.role === '투수' ? 3 : 2
+          : cand.role === '투수' ? 2 : 1;
+      return firstForeigns.filter((x) => x.role === cand.role).length < roleLimit;
     }
     if (cand.category === '아시아쿼터') {
-      return teamFirst.filter((x) => x.category === '아시아쿼터').length < asiaCapRot;
+      return teamFirst.filter((x) => x.category === '아시아쿼터').length < foreignLimRot.maxAsiaQuota;
     }
     return true;
   };
@@ -2526,7 +2544,7 @@ function runTenGameGrowthEvaluation(
 ): GrowthLog[] {
   const logs: GrowthLog[] = [];
 
-  for (const teamId of TEAM_IDS) {
+  for (const teamId of getActiveTeamIds(career)) {
     const teamGames = teamGamesAfterRound.get(teamId) ?? 0;
     if (teamGames === 0 || teamGames % 10 !== 0) continue;
 
@@ -3189,9 +3207,10 @@ function simulateRegularGames(
     advanceDailyRecoveryAndInjuries(next, dhGame2Teams.size > 0 ? dhGame2Teams : undefined);
 
     // Other clubs automatically call up healthy 2군 depth when 1군 players suffer medium/long injuries
-    for (const tid of TEAM_IDS) {
+    for (const tid of getActiveTeamIds(next)) {
       if (tid === next.playerTeamId) continue;
       const t = next.teams[tid];
+      if (!t) continue;
       const teamPlayers = Object.values(next.players).filter((p) => p.teamId === tid);
       const injuredFirst = teamPlayers.filter(
         (p) => p.rosterTier === '1군' && p.injury && p.injury.daysRemaining >= 7
@@ -3207,21 +3226,26 @@ function simulateRegularGames(
 
         const needsSp = injP.role === '투수' && t.rotationOrder.length < 5;
         const asiaCapForInj = getActiveKboRuleModifiers(next).asiaQuotaLimit;
+        const foreignLimInj = getTeamForeignQuotaLimits(next, tid, asiaCapForInj);
         const canCallupInjRep = (c: Player): boolean => {
           if (c.category === '국내') return true;
           const firstForeigns = teamPlayers.filter(
             (x) => x.rosterTier === '1군' && x.category === '외국인'
           );
           if (c.category === '외국인') {
-            if (firstForeigns.length >= 3) return false;
+            if (firstForeigns.length >= foreignLimInj.maxRegular) return false;
             const sameRoleCount = firstForeigns.filter((x) => x.role === c.role).length;
-            return sameRoleCount < (c.role === '투수' ? 2 : 1);
+            const roleLimit =
+              foreignLimInj.maxRegular >= 4
+                ? c.role === '투수' ? 3 : 2
+                : c.role === '투수' ? 2 : 1;
+            return sameRoleCount < roleLimit;
           }
           if (c.category === '아시아쿼터') {
             const firstAsia = teamPlayers.filter(
               (x) => x.rosterTier === '1군' && x.category === '아시아쿼터'
             ).length;
-            return firstAsia < asiaCapForInj;
+            return firstAsia < foreignLimInj.maxAsiaQuota;
           }
           return true;
         };
@@ -3440,8 +3464,59 @@ function simulateRegularGames(
   if (completedWholeSeries) {
     next.currentSeriesIndex += 1;
   }
-  const playerStandings = computeStandings(next.gamesLedger).find((r) => r.teamId === next.playerTeamId);
+  const activeTeamsNow = getActiveTeamIds(next);
+  const playerStandings = computeStandings(next.gamesLedger, activeTeamsNow).find((r) => r.teamId === next.playerTeamId);
   next.gamesPlayed = playerStandings?.games ?? next.gamesPlayed;
+
+  // 창단 제11구단 최초 경기·승리·홈런·완봉승 기록 자동 감지 (중복 발생 금지)
+  if (next.expansion && playerTeamGames.length > 0) {
+    for (const pg of playerTeamGames) {
+      const opp = pg.awayTeam === '신생' ? pg.homeTeam : pg.awayTeam;
+      const oppName = KBO_TEAMS[opp]?.shortName ?? opp;
+      recordExpansionMilestoneInPlace(
+        next,
+        'FIRST_OPENING_DAY',
+        '역사적인 창단 첫 개막전',
+        `${next.expansion.profile.name}이(가) ${oppName} 상대로 역사적인 KBO 1군 첫 경기를 치렀습니다 (${pg.awayRuns}:${pg.homeRuns}).`,
+        pg.date
+      );
+      if (pg.winner === '신생') {
+        recordExpansionMilestoneInPlace(
+          next,
+          'FIRST_WIN',
+          '창단 역사상 첫 승리',
+          `${oppName}을(를) 꺾고 구단 역사상 첫 KBO 1군 승리를 거뒀습니다 (${pg.awayRuns}:${pg.homeRuns}).`,
+          pg.date
+        );
+      }
+      const myBatBox = pg.awayTeam === '신생' ? (pg.boxscore?.awayBatters ?? []) : (pg.boxscore?.homeBatters ?? []);
+      const hrBatter = myBatBox.find((b) => b.HR > 0);
+      if (hrBatter) {
+        recordExpansionMilestoneInPlace(
+          next,
+          'FIRST_HR',
+          '창단 첫 홈런',
+          `${hrBatter.name} 선수가 ${oppName}전에서 구단 역사상 첫 홈런을 터뜨렸습니다.`,
+          pg.date,
+          hrBatter.name
+        );
+      }
+      const myPitBox = pg.awayTeam === '신생' ? (pg.boxscore?.awayPitchers ?? []) : (pg.boxscore?.homePitchers ?? []);
+      const oppRuns = pg.awayTeam === '신생' ? pg.homeRuns : pg.awayRuns;
+      const shutoutStarter =
+        oppRuns === 0 && myPitBox.length === 1 && myPitBox[0].outs >= 27 ? myPitBox[0] : null;
+      if (shutoutStarter) {
+        recordExpansionMilestoneInPlace(
+          next,
+          'FIRST_SHUTOUT',
+          '창단 첫 완봉승',
+          `${shutoutStarter.name} 투수가 ${oppName} 타선을 무실점으로 봉쇄하며 구단 첫 완봉승을 달성했습니다.`,
+          pg.date,
+          shutoutStarter.name
+        );
+      }
+    }
+  }
   const scheduledSeriesDate =
     series.dates[Math.min(series.completedRounds - 1, series.dates.length - 1)] ?? `${next.season}-05-01`;
   const seriesDate = playerTeamGames.reduce(
@@ -3824,11 +3899,16 @@ function simulateRegularGames(
   const fullSeriesDraws = seriesGamesSoFar.filter((g) => g.isDraw).length;
   const fullSeriesRec = `${fullSeriesWins}승 ${fullSeriesLosses}패${fullSeriesDraws > 0 ? ` ${fullSeriesDraws}무` : ''}`;
   const isSplitCompletedSeries = completedWholeSeries && seriesGamesSoFar.length > playerTeamGames.length;
-  const modeLabel =
-    gamesToRunNow === 1
-      ? `${opponentTeam ?? '리그'}전 ${series.completedRounds}차전 종료`
-      : `${opponentTeam ?? '리그'} ${gamesToRunNow}연전 종료`;
-  const titleRecordChunk = isSplitCompletedSeries
+  const isUserByeSeries = playerTeamGames.length === 0;
+  const oppLabel = opponentTeam ? KBO_TEAMS[opponentTeam]?.shortName ?? opponentTeam : '리그';
+  const modeLabel = isUserByeSeries
+    ? '순환 휴식 시리즈 · 타 구단 경기 완료'
+    : gamesToRunNow === 1
+    ? `${oppLabel}전 ${series.completedRounds}차전 종료`
+    : `${oppLabel} ${gamesToRunNow}연전 종료`;
+  const titleRecordChunk = isUserByeSeries
+    ? `시즌 ${playerStandings?.wins ?? 0}승 ${playerStandings?.losses ?? 0}패`
+    : isSplitCompletedSeries
     ? `시리즈 ${fullSeriesRec} · 시즌 ${playerStandings?.wins ?? 0}승 ${playerStandings?.losses ?? 0}패`
     : `${seriesRec} · 시즌 ${playerStandings?.wins ?? 0}승 ${playerStandings?.losses ?? 0}패`;
   next.lastSeriesReport = {
@@ -3845,10 +3925,10 @@ function simulateRegularGames(
     createdAt: new Date().toISOString(),
   };
 
-  // Transition to POSTSEASON readiness when all scheduled regular games (or all 10 teams' 144G) are completed
-  const regStandingsNow = computeStandings(next.gamesLedger);
+  // Transition to POSTSEASON readiness when all scheduled regular games (or all active teams' full season) are completed
+  const regStandingsNow = computeStandings(next.gamesLedger, activeTeamsNow);
   const allTeamsCompletedRegular =
-    regStandingsNow.length >= TEAM_IDS.length &&
+    regStandingsNow.length >= activeTeamsNow.length &&
     regStandingsNow.every((r) => r.games >= next.totalRegularGames);
   if (next.currentSeriesIndex >= next.schedule.length || allTeamsCompletedRegular) {
     // Clear any remaining national team duty and force-complete remaining overseas training before postseason
@@ -3857,8 +3937,27 @@ function simulateRegularGames(
       pl.nationalTeamDuty = null;
     }
     processOverseasTrainingReturns(next, rng, seriesDate, true);
-    const finalStandings = computeStandings(next.gamesLedger);
+    const finalStandings = computeStandings(next.gamesLedger, activeTeamsNow);
     const top5 = finalStandings.slice(0, 5).map((r) => r.teamId);
+    if (next.expansion && top5.includes('신생')) {
+      const expRank = finalStandings.findIndex((r) => r.teamId === '신생') + 1;
+      recordExpansionMilestoneInPlace(
+        next,
+        'FIRST_POSTSEASON',
+        '창단 첫 포스트시즌 진출',
+        `${next.expansion.profile.name}이(가) 정규시즌 ${expRank}위로 구단 역사상 첫 가을야구에 진출했습니다.`,
+        seriesDate
+      );
+      if (expRank === 1) {
+        recordExpansionMilestoneInPlace(
+          next,
+          'FIRST_KS_APPEARANCE',
+          '창단 첫 한국시리즈 진출',
+          `정규시즌 1위로 구단 역사상 첫 한국시리즈에 직행했습니다.`,
+          seriesDate
+        );
+      }
+    }
     // Lock reverse standings draft order for next season (#36)
     next.nextSeasonDraftOrder = computeReverseDraftOrder(next);
     if (finalStandings[0]?.teamId === next.playerTeamId) {
@@ -4419,8 +4518,29 @@ export function simulateNextPostseasonGame(
       });
 
       // 임시 주장 동기화 (#15)
-      for (const tid of TEAM_IDS) {
+      for (const tid of getActiveTeamIds(next)) {
         syncActingCaptainInPlace(next, tid, false);
+      }
+      if (next.expansion) {
+        if (winner === '신생' || runnerUp === '신생') {
+          recordExpansionMilestoneInPlace(
+            next,
+            'FIRST_KS_APPEARANCE',
+            '창단 첫 한국시리즈 진출',
+            `${next.expansion.profile.name}이(가) 구단 역사상 첫 한국시리즈 무대에 올랐습니다.`,
+            dateStr
+          );
+        }
+        if (winner === '신생') {
+          recordExpansionMilestoneInPlace(
+            next,
+            'FIRST_KS_TITLE',
+            '창단 첫 한국시리즈 우승',
+            `${next.expansion.profile.name}이(가) ${KBO_TEAMS[runnerUp].name}을(를) 꺾고 창단 역사상 첫 한국시리즈 정상에 올랐습니다!`,
+            dateStr,
+            ksMvp.playerName
+          );
+        }
       }
 
       // #26, #32, #35, #36: 한국시리즈 최종 순위 확정 직후 차기 신인 드래프트 순서 자동 갱신 (KS 우승팀 = 마지막 기본 순번)

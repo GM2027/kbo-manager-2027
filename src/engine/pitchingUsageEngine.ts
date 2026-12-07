@@ -1,6 +1,7 @@
 import { isMilitaryServing } from './militaryEngine';
 import { syncPlayerMoraleFromDissatisfaction } from './dissatisfactionEngine';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
+import { getTeamForeignQuotaLimits } from './expansionRules';
 import {
   BoxscorePitcherLine,
   CareerSave,
@@ -451,14 +452,16 @@ export function buildRealisticPitchingPlan(
           1,
           ...(career.activeKboRules ?? []).map((r) => r.asiaQuotaLimit ?? 1)
         );
+        const fLimSp = getTeamForeignQuotaLimits(career, teamId, asiaQuotaLimit);
         const canUse2ndForeignSp = (cand: Player): boolean => {
           if (cand.rosterTier !== '2군' || cand.category === '국내') return true;
           if (cand.category === '외국인') {
-            if (firstForeignList.length >= 3) return false;
-            return firstForeignList.filter((x) => x.role === cand.role).length < (cand.role === '투수' ? 2 : 1);
+            if (firstForeignList.length >= fLimSp.maxRegular) return false;
+            const roleLim = fLimSp.maxRegular >= 4 ? (cand.role === '투수' ? 3 : 2) : (cand.role === '투수' ? 2 : 1);
+            return firstForeignList.filter((x) => x.role === cand.role).length < roleLim;
           }
           if (cand.category === '아시아쿼터') {
-            return firstAsiaCount < asiaQuotaLimit;
+            return firstAsiaCount < fLimSp.maxAsiaQuota;
           }
           return true;
         };
@@ -589,14 +592,16 @@ export function buildRealisticPitchingPlan(
       1,
       ...(career.activeKboRules ?? []).map((r) => r.asiaQuotaLimit ?? 1)
     );
+    const fLimEm = getTeamForeignQuotaLimits(career, teamId, emAsiaCap);
     const canUseEm2ndForeign = (cand: Player): boolean => {
       if (cand.rosterTier !== '2군' || cand.category === '국내') return true;
       if (cand.category === '외국인') {
-        if (emFirstForeigns.length >= 3) return false;
-        return emFirstForeigns.filter((x) => x.role === cand.role).length < (cand.role === '투수' ? 2 : 1);
+        if (emFirstForeigns.length >= fLimEm.maxRegular) return false;
+        const roleLim = fLimEm.maxRegular >= 4 ? (cand.role === '투수' ? 3 : 2) : (cand.role === '투수' ? 2 : 1);
+        return emFirstForeigns.filter((x) => x.role === cand.role).length < roleLim;
       }
       if (cand.category === '아시아쿼터') {
-        return emFirstAsia < emAsiaCap;
+        return emFirstAsia < fLimEm.maxAsiaQuota;
       }
       return true;
     };
@@ -1725,7 +1730,7 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
       : []
   );
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const team = career.teams[tid];
     if (!team) continue;
     const isUser = tid === career.playerTeamId;

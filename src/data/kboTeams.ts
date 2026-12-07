@@ -1,11 +1,11 @@
 import { SeededRng } from '../engine/rng';
-import { ChampionRecord, TeamId, TeamInfo, VirtualForeignPoolItem } from '../types/kbo';
+import { CareerSave, ChampionRecord, FuturesTeamId, TeamId, TeamInfo, VirtualForeignPoolItem } from '../types/kbo';
 import {
   allocateUniqueVirtualForeignPortraitUrl,
   pickNationalityWithAvailablePortrait,
 } from './virtualForeignPortraits';
 
-export const TEAM_IDS: TeamId[] = [
+export const STANDARD_TEAM_IDS: TeamId[] = [
   'LG',
   '한화',
   'SSG',
@@ -17,6 +17,42 @@ export const TEAM_IDS: TeamId[] = [
   '두산',
   '키움',
 ];
+
+/** 기존 10구단 표준 목록 (하위 호환 유지 — 동적 10/11구단 조회는 getActiveTeamIds(career) 사용) */
+export const TEAM_IDS: TeamId[] = [...STANDARD_TEAM_IDS];
+
+/** 제11구단 창단 모드 포함 전체 구단 ID 목록 */
+export const ALL_TEAM_IDS: TeamId[] = [...STANDARD_TEAM_IDS, '신생'];
+
+export function isExpansionCareer(career?: Pick<CareerSave, 'leagueMode' | 'expansion' | 'activeTeamIds' | 'teams'> | null): boolean {
+  if (!career) return false;
+  if (career.leagueMode === 'EXPANSION_11') return true;
+  if (career.expansion) return true;
+  if (Array.isArray(career.activeTeamIds) && career.activeTeamIds.includes('신생')) return true;
+  if (career.teams && '신생' in career.teams && Boolean(career.teams['신생'])) return true;
+  return false;
+}
+
+/**
+ * 현재 세이브의 활성 참가 구단 목록 반환 (일반 모드 10구단 / 창단 모드 11구단)
+ */
+export function getActiveTeamIds(
+  career?: Pick<CareerSave, 'leagueMode' | 'expansion' | 'activeTeamIds' | 'teams'> | null
+): TeamId[] {
+  if (!career) return STANDARD_TEAM_IDS;
+  if (Array.isArray(career.activeTeamIds) && career.activeTeamIds.length >= 10) {
+    return career.activeTeamIds;
+  }
+  return isExpansionCareer(career) ? ALL_TEAM_IDS : STANDARD_TEAM_IDS;
+}
+
+export function getActiveFuturesTeamIds(
+  career?: Pick<CareerSave, 'leagueMode' | 'expansion' | 'activeTeamIds' | 'teams'> | null
+): FuturesTeamId[] {
+  return isExpansionCareer(career)
+    ? [...FUTURES_NORTH_TEAMS, ...FUTURES_SOUTH_TEAMS, '신생']
+    : [...FUTURES_TEAM_IDS];
+}
 
 // 2026시즌 최종 순위 (1위 삼성 한국시리즈 우승 ~ 10위 키움 · 새 게임 구단 선택 화면 정렬 기준)
 export const FINAL_STANDINGS_2026_ORDER: TeamId[] = [
@@ -43,6 +79,7 @@ export const FINAL_RANK_2026: Record<TeamId, number> = {
   NC: 8,
   한화: 9,
   키움: 10,
+  신생: 11,
 };
 
 // 최초 가상 신인 드래프트 기본 지명 순서 (2026시즌 최종 순위 역순: 키움 → 한화 → NC → 롯데 → SSG → 두산 → LG → KIA → KT → 삼성)
@@ -364,6 +401,25 @@ export const KBO_TEAMS: Record<TeamId, TeamInfo> = {
       'https://6ptotvmi5753.edge.naverncp.com/KBO_IMAGE/emblem/regular/2026/emblem_WO.png',
     ],
     prevRank2025: 10,
+  },
+  신생: {
+    id: '신생',
+    name: '제11구단 신생 클럽',
+    shortName: '신생',
+    city: '성남',
+    stadium: '성남 탄천 야구장',
+    capacity: 20000,
+    parkFactor: 1.0,
+    basePopularity: 70,
+    ticketDemandMultiplier: 1.0,
+    ticketPriceAvg: 18500,
+    operatingCostPerSeriesBillion: 1.75,
+    primaryColor: '#0EA5E9',
+    secondaryColor: '#0F172A',
+    accentColor: '#F59E0B',
+    emblemCode: 'EXP',
+    logoUrls: [],
+    prevRank2025: 11,
   },
 };
 
@@ -868,6 +924,16 @@ export const FUTURES_TEAMS_META: Record<TeamId | '상무' | '울산', FuturesTea
     badgeCode: 'SS',
     badgeColor: '#074CA1',
   },
+  신생: {
+    teamId: '신생',
+    division: '남부리그',
+    officialName: '신생 구단 2군',
+    homeCity: '성남',
+    stadium: '신생 구단 2군 훈련장',
+    parentTeamId: '신생',
+    badgeCode: 'EX',
+    badgeColor: '#0EA5E9',
+  },
 };
 
 export const FUTURES_NORTH_TEAMS: (TeamId | '상무' | '울산')[] = [
@@ -894,7 +960,7 @@ export const FUTURES_TEAM_IDS: (TeamId | '상무' | '울산')[] = [
 ];
 
 // Approximate stadium coordinates (lat, lng) for realistic KBO home/away travel distance (km)
-const TEAM_COORDS: Record<TeamId, [number, number]> = {
+export const TEAM_COORDS: Record<TeamId, [number, number]> = {
   LG: [37.5122, 127.0719], // 잠실
   두산: [37.5122, 127.0719], // 잠실
   키움: [37.4982, 126.8671], // 고척
@@ -905,12 +971,13 @@ const TEAM_COORDS: Record<TeamId, [number, number]> = {
   삼성: [35.8411, 128.6815], // 대구
   NC: [35.2225, 128.5823], // 창원
   롯데: [35.194, 129.0615], // 부산 사직
+  신생: [37.4201, 127.1265], // 창단 연고지 좌표 (syncExpansionClubIdentity에서 자동 갱신)
 };
 
 export function computeTravelDistanceKm(fromHome: TeamId, toHome: TeamId): number {
   if (fromHome === toHome) return 0;
-  const [lat1, lon1] = TEAM_COORDS[fromHome];
-  const [lat2, lon2] = TEAM_COORDS[toHome];
+  const [lat1, lon1] = TEAM_COORDS[fromHome] ?? [36.5, 127.5];
+  const [lat2, lon2] = TEAM_COORDS[toHome] ?? [36.5, 127.5];
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;

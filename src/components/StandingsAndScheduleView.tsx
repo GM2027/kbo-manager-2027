@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Award, Calendar, Crown, Flame, Play, Trophy } from 'lucide-react';
-import { KBO_TEAMS, normalizeChampionHistory, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS, normalizeChampionHistory } from '../data/kboTeams';
 import {
   ensureRivalryState,
   getRivalryEffectProfile,
@@ -54,10 +54,11 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
   }, [initialSubTab]);
   const [filterTeam, setFilterTeam] = useState<TeamId | 'ALL'>(career.playerTeamId);
   const [rivalryScope, setRivalryScope] = useState<'MY' | 'ALL'>('MY');
+  const activeTeams = getActiveTeamIds(career);
   const [customRivalTarget, setCustomRivalTarget] = useState<TeamId>(
-    TEAM_IDS.find((t) => t !== career.playerTeamId) ?? 'LG'
+    activeTeams.find((t) => t !== career.playerTeamId) ?? 'LG'
   );
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, activeTeams);
   const standingsMap = Object.fromEntries(standings.map((r) => [r.teamId, r]));
   const allRivalries = [...ensureRivalryState(career)].sort(
     (a, b) => (b.userFocused ? 1 : 0) - (a.userFocused ? 1 : 0) || b.intensity - a.intensity
@@ -564,7 +565,7 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
                   onChange={(e) => setCustomRivalTarget(e.target.value as TeamId)}
                   className="px-2 py-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
                 >
-                  {TEAM_IDS.filter((t) => t !== career.playerTeamId).map((t) => (
+                  {activeTeams.filter((t) => t !== career.playerTeamId).map((t) => (
                     <option key={t} value={t}>
                       {KBO_TEAMS[t].shortName}
                     </option>
@@ -749,7 +750,7 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
           >
             <option value={career.playerTeamId}>우리 구단 ({career.playerTeamId})</option>
             <option value="ALL">전체 구단 경기</option>
-            {TEAM_IDS.filter((t) => t !== career.playerTeamId).map((t) => (
+            {activeTeams.filter((t) => t !== career.playerTeamId).map((t) => (
               <option key={t} value={t}>
                 {KBO_TEAMS[t].name}
               </option>

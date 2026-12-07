@@ -5,7 +5,7 @@ import {
   getTeamSponsorChoices,
   TEAM_STARTING_CASH_BILLION,
 } from '../data/financesData';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   CareerSave,
   ClubFinancialHealthGrade,
@@ -33,6 +33,7 @@ const OWNER_BUDGET_CAP_BY_TEAM: Record<TeamId, number> = {
   KT: 132,
   NC: 124,
   키움: 105,
+  신생: 150,
 };
 
 export interface ClubFinancialStatusRow {
@@ -166,10 +167,10 @@ export function ensureClubFinancesInPlace(career: CareerSave): void {
   // 사용자 구단은 항상 career.finances와 정확히 동기화
   career.clubFinances[career.playerTeamId] = buildUserClubMirrorSnapshot(career);
 
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const standingsByTeam = new Map(standings.map((row) => [row.teamId, row]));
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     if (tid === career.playerTeamId) continue;
     const existing = career.clubFinances[tid];
     if (existing) {
@@ -266,7 +267,7 @@ export function updateClubFinancesForSeriesInPlace(
   const payrollInstallmentsPerSeason = Math.max(8, Math.floor(totalScheduleSeries / 6));
   const isPayrollMonth = completedWholeSeries && career.currentSeriesIndex % 6 === 0;
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     if (tid === career.playerTeamId) continue;
     const snap = career.clubFinances![tid];
     if (!snap) continue;
@@ -383,7 +384,7 @@ export function resetClubFinancesForNewSeasonInPlace(
   nextSeasonNum: number
 ): void {
   ensureClubFinancesInPlace(career);
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     if (tid === career.playerTeamId) {
       career.clubFinances![tid] = buildUserClubMirrorSnapshot(career);
       career.clubFinances![tid]!.lastUpdatedSeason = nextSeasonNum;
@@ -562,10 +563,10 @@ export function transferPlayerClubFinancesInPlace(
  * KBO 10개 구단 전체의 실시간 재정 현황 집계 (재정 화면 · 리그 비교용)
  */
 export function computeAllClubsFinancialStatus(career: CareerSave): ClubFinancialStatusRow[] {
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const standingMap = new Map(standings.map((r) => [r.teamId, r]));
 
-  const rows: ClubFinancialStatusRow[] = TEAM_IDS.map((tid) => {
+  const rows: ClubFinancialStatusRow[] = getActiveTeamIds(career).map((tid) => {
     const isPlayerTeam = tid === career.playerTeamId;
     const cashUnallocated = isPlayerTeam && career.finances.cashBalanceBillion === null;
     const snap = isPlayerTeam

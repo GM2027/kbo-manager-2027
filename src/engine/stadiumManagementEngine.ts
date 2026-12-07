@@ -1,4 +1,4 @@
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { ALL_TEAM_IDS, getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { REAL_KBO_HISTORICAL_LEGENDS } from '../data/playerMetadata';
 import {
   buildInitialKboStadiums,
@@ -192,7 +192,7 @@ export function ensureStadiumSystemInPlace(career: CareerSave): StadiumSystemSta
   const dateIso = getCareerCurrentIsoDate(career);
   if (career.stadiumSystem && career.stadiumSystem.schemaVersion >= STADIUM_SYSTEM_SCHEMA_VERSION) {
     // 모든 구단 키와 구장 엔티티 누락 여부만 빠르게 보정
-    for (const tid of TEAM_IDS) {
+    for (const tid of getActiveTeamIds(career)) {
       if (!career.stadiumSystem.teamOps[tid]) {
         const sid = INITIAL_TEAM_STADIUM_ID[tid];
         career.stadiumSystem.teamOps[tid] = createInitialTeamOps(tid, sid, career.season);
@@ -236,7 +236,7 @@ export function ensureStadiumSystemInPlace(career: CareerSave): StadiumSystemSta
   }
 
   // 기존 세이브에 customStadiums가 있었다면 무손실 동기화
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const sid = INITIAL_TEAM_STADIUM_ID[tid];
     const custom = career.customStadiums?.[tid];
     if (custom) {
@@ -2037,7 +2037,7 @@ function completeNewStadiumOpeningInPlace(
     (w) => w.stadiumId === newStadiumId || w.status !== '진행중'
   );
   if (oldStadium && !oldStadium.isRetired && previousStadiumId) {
-    const remainingSharedWorks = TEAM_IDS.flatMap((tid) => sys.teamOps[tid]?.activeWorks ?? []).filter(
+    const remainingSharedWorks = ALL_TEAM_IDS.flatMap((tid) => sys.teamOps[tid]?.activeWorks ?? []).filter(
       (w) => w.stadiumId === previousStadiumId && w.status === '진행중'
     );
     oldStadium.constructionSeatReduction = remainingSharedWorks.reduce(
@@ -2138,7 +2138,7 @@ export function advanceStadiumSystemOnDateInPlace(
   sys.lastUpdatedDate = currentIsoDate;
 
   // 1) 모든 구단의 진행 중 공사(시설·증축·신구장) 날짜 기반 진행
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const ops = sys.teamOps[tid];
     const st = ops ? sys.stadiums[ops.currentStadiumId] : undefined;
     if (!ops || !st) continue;
@@ -2289,7 +2289,7 @@ export function advanceStadiumSystemOnDateInPlace(
   // 2) AI 구단 스타디움 자동 운영 (사용자 구단은 절대 자동 확정하지 않음!)
   //    매 약 15~20일 주기 경과 시 가볍게 점검
   if (deltaDays >= 2) {
-    for (const tid of TEAM_IDS) {
+    for (const tid of getActiveTeamIds(career)) {
       if (tid === career.playerTeamId) continue;
       if (rng.next() > Math.min(0.35, deltaDays * 0.025)) continue;
       runAiClubStadiumDecisionInPlace(career, sys, tid, currentIsoDate, rng);
@@ -2376,7 +2376,7 @@ function runAiClubStadiumDecisionInPlace(
   }
 
   // 4) AI 구단 신구장 건설 검토 (극히 드물게: 노후도 >= 62, 최근 12시즌 내 미신축, 리그 동시 건설 최대 2구단)
-  const activeBuildsInLeague = TEAM_IDS.filter(
+  const activeBuildsInLeague = ALL_TEAM_IDS.filter(
     (t) => sys.teamOps[t]?.activeNewStadiumProject && sys.teamOps[t].activeNewStadiumProject!.step !== 'OPENED'
   ).length;
   const canConsiderNewBuild =
@@ -2514,7 +2514,7 @@ export function processStadiumOffseasonRolloverInPlace(
     recomputeStadiumCompositeScoresInPlace(st);
   }
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const ops = sys.teamOps[tid];
     if (!ops) continue;
 

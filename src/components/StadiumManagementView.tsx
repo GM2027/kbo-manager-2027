@@ -18,7 +18,7 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   computeParkFactorsFromSpec,
   findStadiumDesignById,
@@ -619,7 +619,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
           {/* 10개 구단 구장 전환 바 */}
           <div className="gm-card p-3 flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-bold text-slate-500 mr-1">KBO 10개 구단 홈구장 조회:</span>
-            {TEAM_IDS.map((tid) => {
+            {getActiveTeamIds(career).map((tid) => {
               const active = inspectTeamId === tid;
               return (
                 <button
@@ -909,7 +909,7 @@ const StadiumManagementViewInner: React.FC<StadiumManagementViewProps> = ({
                 KBO 10개 구단 시즌 관중 순위 (잠실 LG/두산 분리 집계)
               </h3>
               <div className="space-y-2">
-                {[...TEAM_IDS]
+                {[...getActiveTeamIds(career)]
                   .sort(
                     (a, b) =>
                       (stadiumSys.teamOps[b]?.seasonAttendanceTotal ?? 0) -

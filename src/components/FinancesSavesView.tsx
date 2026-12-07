@@ -594,6 +594,76 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
           );
         })()}
 
+        {/* 제11구단 창단 전용 자금 · 가입 예치금 · 구단 최초 기록 요약 */}
+        {career.expansion && (() => {
+          const ef = career.expansion.finances;
+          const ep = career.expansion.profile;
+          const milestones = Object.values(career.expansion.milestones ?? {}).filter(Boolean);
+          const curSupport = ef.specialSupportBySeason?.[career.season] ?? 0;
+          return (
+            <div className="p-4 rounded-lg border border-indigo-500/35 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-extrabold text-indigo-900 dark:text-indigo-200">
+                  제11구단 창단 재정 분리 현황 — {ep.name} ({ep.parentCompanyName} · {ep.parentCompanyTier})
+                </div>
+                <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-mono-stats font-bold text-[11px]">
+                  고유 구단 ID: {ep.franchiseId}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 font-mono-stats">
+                <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80">
+                  <div className="text-[10px] font-sans text-slate-500">창단 전용 자금 (운영비 분리)</div>
+                  <div className="text-sm font-black mt-0.5">{ef.totalFoundingFundBillion}억 원</div>
+                  <div className="text-[10px] font-sans text-slate-500">가입 30 · 발전 100 · 시설 70</div>
+                </div>
+                <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80">
+                  <div className="text-[10px] font-sans text-slate-500">KBO 가입 예치금 (제한 자금)</div>
+                  <div className="text-sm font-black mt-0.5 text-amber-700 dark:text-amber-300">
+                    {ef.securityDepositRefunded ? '100억 반환 완료' : `${ef.securityDepositBillion}억 예치 중`}
+                  </div>
+                  <div className="text-[10px] font-sans text-slate-500">
+                    {ef.securityDepositRefunded ? '5년 참가 요건 충족' : `${ef.securityDepositRefundSeason}시즌 반환 예정`}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80">
+                  <div className="text-[10px] font-sans text-slate-500">특별지명 보상 / 초기선수단금</div>
+                  <div className="text-sm font-black mt-0.5">
+                    {ef.specialDraftCompSpentBillion}/{ef.specialDraftCompBudgetBillion}억 · {ef.initialRosterFundSpentBillion.toFixed(1)}/{ef.initialRosterFundBillion}억
+                  </div>
+                  <div className="text-[10px] font-sans text-slate-500">연간 운영비 중복 차감 금지</div>
+                </div>
+                <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80">
+                  <div className="text-[10px] font-sans text-slate-500">{career.season} 연간 운영비 / 특별지원</div>
+                  <div className="text-sm font-black mt-0.5 text-emerald-700 dark:text-emerald-300">
+                    기본 {ef.baseAnnualOperatingBudgetBillion}억 + 지원 {curSupport}억
+                  </div>
+                  <div className="text-[10px] font-sans text-slate-500">연간 상한 최대 180억 준수</div>
+                </div>
+              </div>
+              {milestones.length > 0 && (
+                <div className="pt-2 border-t border-indigo-500/20 space-y-1.5">
+                  <div className="text-[11px] font-extrabold text-indigo-800 dark:text-indigo-300">
+                    구단 창단 공식 역사 및 최초 기록 ({milestones.length}건 달성)
+                  </div>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                    {milestones.map((m) => (
+                      <div key={m!.key} className="px-2.5 py-1.5 rounded bg-white/80 dark:bg-slate-900/70 border border-indigo-500/20 text-[11px]">
+                        <div className="font-bold text-slate-900 dark:text-white flex items-center justify-between gap-1">
+                          <span>{m!.label}</span>
+                          <span className="font-mono-stats text-[10px] text-slate-500">{m!.date}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-600 dark:text-slate-400 truncate" title={m!.detail}>
+                          {m!.detail}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
         {/* Corporate Sponsor Negotiation & Comparison Panel */}
         {showSponsorPicker && (
           <div className="border border-orange-500/30 bg-orange-50/40 dark:bg-orange-950/10 rounded-md p-4 space-y-4">

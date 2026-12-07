@@ -1,5 +1,5 @@
 import { isMilitaryServing } from './militaryEngine';
-import { KBO_TEAMS, MLB_CLUBS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS, MLB_CLUBS } from '../data/kboTeams';
 import { ensurePlayerUniformNumberUniqueInPlace } from '../data/playerMetadata';
 import {
   BatterStats,
@@ -773,7 +773,7 @@ function buildFaMarketPassContext(
   rankByTeam: Map<TeamId, number>
 ): FaMarketPassContext {
   const activeRosterByTeam = new Map<TeamId, Player[]>();
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     activeRosterByTeam.set(tid, []);
   }
 
@@ -793,7 +793,7 @@ function buildFaMarketPassContext(
   }
 
   const clubProfileByTeam = new Map<TeamId, ClubMarketProfileResult>();
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     clubProfileByTeam.set(
       tid,
       getClubMarketProfile(career, tid, rankByTeam)
@@ -1694,7 +1694,7 @@ function evaluateAiClubBidsForPlayerInPlace(
   const existingTopTotal = neg.bids.reduce((m, b) => Math.max(m, b.totalBillion), 0);
   const userAutoEnabled = state.autoBidForUserClub !== false;
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const isUserClub = tid === career.playerTeamId;
     const isOriginalClub = tid === neg.formerTeamId;
     if (lifetimeRetention.isLifetimeAnchor && !isOriginalClub) continue;
@@ -1910,7 +1910,7 @@ function ensureBroadClubFaParticipationInPlace(
   const userAutoEnabled = state.autoBidForUserClub !== false;
 
   // (A) 구단별 최소 입찰 참여 보장 (예산·외부FA 한도 허용 범위 내 가장 필요한 FA 타깃에 자동 입찰)
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const isUserClub = tid === career.playerTeamId;
     if (isUserClub && !userAutoEnabled) continue;
 
@@ -1998,7 +1998,7 @@ function ensureBroadClubFaParticipationInPlace(
       }
       continue;
     }
-    const suitors = TEAM_IDS.filter((tid) => {
+    const suitors = getActiveTeamIds(career).filter((tid) => {
       const isUserClub = tid === career.playerTeamId;
       if (isUserClub && !userAutoEnabled) return false;
       const isOrig = tid === neg.formerTeamId;
@@ -3060,7 +3060,7 @@ export function getClubFaBidSummary(career: CareerSave): ClubFaBidSummaryItem[] 
   const state = career.faCompetition?.season === faCycleSeason ? career.faCompetition : undefined;
   const userAuto = state?.autoBidForUserClub !== false;
 
-  return TEAM_IDS.map((tid) => {
+  return getActiveTeamIds(career).map((tid) => {
     let activeBidCount = 0;
     if (state) {
       for (const neg of Object.values(state.negotiations)) {

@@ -35,6 +35,7 @@ export const VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = 
   두산: buildTeamRookiePortraitUrls('ob', 36),
   키움: buildTeamRookiePortraitUrls('wo', 35),
   NC: buildTeamRookiePortraitUrls('nc', 35),
+  신생: [],
 };
 
 const ALL_VIRTUAL_ROOKIE_PORTRAIT_SET = new Set<string>(

@@ -37,11 +37,20 @@ import {
   FUTURES_TEAM_IDS,
   FUTURES_TEAMS_META,
   generateVirtualForeignMarket,
+  getActiveFuturesTeamIds,
+  getActiveTeamIds,
   HISTORICAL_BASELINE_CHAMPIONS,
+  isExpansionCareer,
   KBO_TEAMS,
   MLB_CLUBS,
   TEAM_IDS,
 } from '../data/kboTeams';
+import { computeExpansionSpecialSupportForSeason } from '../data/expansionRegionsData';
+import {
+  getTeamForeignQuotaLimits,
+  KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT,
+  KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT,
+} from './expansionRules';
 import {
   allocateUniqueVirtualForeignPortraitUrl,
   collectUsedVirtualPortraitUrls,
@@ -309,7 +318,7 @@ export function getAvailableFaCoaches(career: CareerSave): Coach[] {
     return sortDesc([...career.faCoaches]);
   }
   const activeNames = new Set<string>();
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     for (const c of career.coaches[tid] ?? []) {
       activeNames.add(c.name);
     }
@@ -1645,16 +1654,19 @@ export function signForeignCandidate(
 
     const slots = getForeignSlotCounts(next, teamId);
     const ruleMods = getActiveKboRuleModifiers(next);
-    if (candidate.category === '외국인' && slots.regularCount >= 3) {
-      throw new Error('[공식 KBO 규정] 일반 외국인 슬롯(최대 3명)이 모두 찼습니다. 기존 외국인 선수를 계약 해지하거나 교체 지정하세요.');
-    }
-    if (candidate.category === '아시아쿼터' && slots.asianCount >= ruleMods.asiaQuotaLimit) {
+    const foreignQuota = getTeamForeignQuotaLimits(next, teamId, ruleMods.asiaQuotaLimit);
+    if (candidate.category === '외국인' && slots.regularCount >= foreignQuota.maxRegular) {
       throw new Error(
-        `[공식 KBO 규정] 아시아쿼터 슬롯(최대 ${ruleMods.asiaQuotaLimit}명)이 이미 찼습니다. 기존 선수를 계약 해지하거나 교체 지정하세요.`
+        `[공식 KBO 규정] 일반 외국인 슬롯(최대 ${foreignQuota.maxRegular}명)이 모두 찼습니다. 기존 외국인 선수를 계약 해지하거나 교체 지정하세요.`
+      );
+    }
+    if (candidate.category === '아시아쿼터' && slots.asianCount >= foreignQuota.maxAsiaQuota) {
+      throw new Error(
+        `[공식 KBO 규정] 아시아쿼터 슬롯(최대 ${foreignQuota.maxAsiaQuota}명)이 이미 찼습니다. 기존 선수를 계약 해지하거나 교체 지정하세요.`
       );
     }
 
-    // KBO 공식 일반 외국인 투타 구성 규정 (투수 3명 또는 타자 3명 편성 금지 — 최대 투수 2명 / 타자 2명)
+    // KBO 공식 일반 외국인 투타 구성 규정 (기존 3명: 동일 보직 최대 2명 / 신생 2027~2028 4명 특례: 동일 보직 최대 3명)
     if (candidate.category === '외국인') {
       const activeRegulars = Object.values(next.players).filter(
         (p) =>
@@ -1666,12 +1678,12 @@ export function signForeignCandidate(
           p.rosterTier !== 'FA'
       );
       const sameRoleCount = activeRegulars.filter((p) => p.role === candidate.role).length;
-      if (sameRoleCount >= 2) {
+      if (sameRoleCount >= foreignQuota.maxSameRole) {
         throw new Error(
-          `[공식 KBO 규정] 일반 외국인 3명은 모두 동일 포지션(투수 3명 또는 타자 3명)으로 구성할 수 없습니다. (현재 ${candidate.role} ${sameRoleCount}명 보유)`
+          `[공식 KBO 규정] 일반 외국인 ${foreignQuota.maxRegular}명은 모두 동일 포지션으로 구성할 수 없습니다. (동일 보직 최대 ${foreignQuota.maxSameRole}명 · 현재 ${candidate.role} ${sameRoleCount}명 보유)`
         );
       }
-      // 구단 외국인 3명 합계 총액 $4,000,000 상한 검사 (재계약 연차당 +$100,000 가산 · 롤오버 전 이미 차기 시즌 재계약 완료한 기존 외국인 연차 반영)
+      // 구단 외국인 총액 상한 검사 (기존 3명 $4,000,000 / 신생 4명 특례 $5,000,000 + 재계약 연차당 +$100,000 가산)
       const isPreRolloverOffForCap =
         next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason !== next.season;
       const reSignBonusCap = activeRegulars.reduce((s, p) => {
@@ -1683,7 +1695,7 @@ export function signForeignCandidate(
         const effTenure = alreadyRenewedNext ? baseTenure + 1 : baseTenure;
         return s + Math.max(0, effTenure - 1) * 100000;
       }, 0);
-      const clubForeignCapUsd = 4_000_000 + reSignBonusCap;
+      const clubForeignCapUsd = foreignQuota.baseSalaryCapUsd + reSignBonusCap;
       const existingUsd = activeRegulars.reduce((s, p) => s + (p.contract.totalValue || 0), 0);
       if (existingUsd + candidate.suggestedTotalUsd > clubForeignCapUsd) {
         throw new Error(
@@ -3302,12 +3314,52 @@ export function executeTradeProposal(
   return { nextCareer: next, backupSnapshot };
 }
 
+function getActiveDraftSlot(ds: CareerSave['draftState']): {
+  teamId: TeamId;
+  round: number;
+  pickInRound: number;
+  notation: string;
+  slotIndex: number;
+  totalSlots: number;
+} | null {
+  if (ds.completed) return null;
+  if (Array.isArray(ds.pickSchedule) && ds.pickSchedule.length > 0) {
+    const idx = ds.currentSlotIndex ?? ds.picks.length + (ds.unusedPickCount ?? 0);
+    if (idx >= ds.pickSchedule.length) return null;
+    const slot = ds.pickSchedule[idx];
+    const teamId =
+      slot.kind === 'REGULAR'
+        ? getDraftPickingTeamForSlot(ds, slot.round, slot.pickInRound)
+        : slot.teamId;
+    return {
+      teamId,
+      round: slot.round,
+      pickInRound: slot.pickInRound,
+      notation: slot.pickNotation,
+      slotIndex: slot.slotIndex,
+      totalSlots: ds.pickSchedule.length,
+    };
+  }
+  const teamCount = Math.max(10, ds.draftOrder?.length || 10);
+  if (ds.currentRound > 11) return null;
+  const teamId = getDraftPickingTeamForSlot(ds, ds.currentRound, ds.currentPickInRound);
+  return {
+    teamId,
+    round: ds.currentRound,
+    pickInRound: ds.currentPickInRound,
+    notation: `${ds.currentRound}R ${ds.currentPickInRound}순위`,
+    slotIndex: (ds.currentRound - 1) * teamCount + ds.currentPickInRound,
+    totalSlots: 11 * teamCount,
+  };
+}
+
 function addDraftedCandidateToCareer(
   next: CareerSave,
   teamId: TeamId,
   candId: number,
   round: number,
-  pickInRound: number
+  pickInRound: number,
+  notationOverride?: string
 ): boolean {
   const ds = next.draftState;
   const cand = ds.candidates.find((c) => c.id === candId && !c.draftedBy);
@@ -3324,7 +3376,7 @@ function addDraftedCandidateToCareer(
     return false;
   }
 
-  const notation = `${round}R ${pickInRound}순위`;
+  const notation = notationOverride ?? `${round}R ${pickInRound}순위`;
   cand.draftedBy = teamId;
   cand.pickNotation = notation;
 
@@ -3350,8 +3402,12 @@ function addDraftedCandidateToCareer(
   });
 
   const pid = `${teamId}-신인-${ds.season}-${cand.id}`;
-  const overallPick = (round - 1) * 10 + pickInRound;
-  const isFirstRounder = round === 1;
+  const draftTeamCount = Math.max(10, ds.draftOrder?.length || 10);
+  const overallPick =
+    Array.isArray(ds.pickSchedule) && ds.pickSchedule.length > 0
+      ? ds.picks.length
+      : (Math.max(1, round) - 1) * draftTeamCount + pickInRound;
+  const isFirstRounder = round <= 1;
   const candBirthYear = cand.birthYear ?? ds.season - cand.age;
   const candBirthDate = cand.birthDate ?? null;
   const candResolvedAge = resolveAgeAtDate(
@@ -3587,9 +3643,19 @@ function addDraftedCandidateToCareer(
 
 function finalizeDraftIfDoneInPlace(next: CareerSave): void {
   const ds = next.draftState;
-  if (ds.currentRound > 11 || ds.picks.length >= 110) {
+  const teamCount = Math.max(10, ds.draftOrder?.length || 10);
+  const hasSchedule = Array.isArray(ds.pickSchedule) && ds.pickSchedule.length > 0;
+  const totalSlots = hasSchedule ? ds.pickSchedule!.length : 11 * teamCount;
+  const isDone = hasSchedule
+    ? (ds.currentSlotIndex ?? 0) >= totalSlots || ds.picks.length + (ds.unusedPickCount ?? 0) >= totalSlots
+    : ds.currentRound > 11 || ds.picks.length >= totalSlots;
+
+  if (isDone) {
     if (!ds.completed) {
       ds.completed = true;
+      if (next.expansion && ds.season === 2027) {
+        next.expansion.initialDraftCompleted = true;
+      }
       recordRookieSigningBonusTop10InPlace(next);
       const myPicks = ds.picks.filter((p) => p.teamId === next.playerTeamId);
       const bonusSum = myPicks.reduce((s, p) => s + p.signingBonusBillion, 0);
@@ -3598,7 +3664,7 @@ function finalizeDraftIfDoneInPlace(next: CareerSave): void {
         date: getCareerCurrentIsoDate(next),
         type: '드래프트',
         teamId: next.playerTeamId,
-        summary: `${ds.season} 신인 드래프트 11라운드(${ds.picks.length}픽) 완료 · ${next.playerTeamId} ${myPicks.length}명 지명`,
+        summary: `${ds.season} 신인 드래프트 (${ds.picks.length}픽) 완료 · ${KBO_TEAMS[next.playerTeamId]?.shortName ?? next.playerTeamId} ${myPicks.length}명 지명`,
         detail:
           (next.phase === 'REGULAR_SEASON' || next.phase === 'POSTSEASON') && ds.season > next.season
             ? `지명 신인은 ${next.season}시즌 종료(오프시즌 진입) 후 구단 2군에 정식 합류합니다 · 계약금 합계 ${bonusSum.toFixed(1)}억 원 자동 정산`
@@ -3609,7 +3675,21 @@ function finalizeDraftIfDoneInPlace(next: CareerSave): void {
 }
 
 function advanceDraftPointer(ds: CareerSave['draftState']): void {
-  if (ds.currentPickInRound < 10) {
+  if (Array.isArray(ds.pickSchedule) && ds.pickSchedule.length > 0) {
+    const nextIdx = (ds.currentSlotIndex ?? 0) + 1;
+    ds.currentSlotIndex = nextIdx;
+    if (nextIdx < ds.pickSchedule.length) {
+      const slot = ds.pickSchedule[nextIdx];
+      ds.currentRound = slot.round;
+      ds.currentPickInRound = slot.pickInRound;
+    } else {
+      ds.currentRound = 12;
+      ds.currentPickInRound = 1;
+    }
+    return;
+  }
+  const teamCount = Math.max(10, ds.draftOrder?.length || 10);
+  if (ds.currentPickInRound < teamCount) {
     ds.currentPickInRound += 1;
   } else if (ds.currentRound < 11) {
     ds.currentRound += 1;
@@ -3617,7 +3697,6 @@ function advanceDraftPointer(ds: CareerSave['draftState']): void {
   } else {
     ds.currentRound = 12;
     ds.currentPickInRound = 1;
-    // 완료 플래그는 직후 호출되는 finalizeDraftIfDoneInPlace가 정산/로그 기록과 함께 설정
   }
 }
 
@@ -3634,9 +3713,8 @@ function selectAiDraftCandidate(ds: CareerSave['draftState'], rng: SeededRng) {
 }
 
 function assertRookieDraftDateOpen(career: CareerSave): void {
-  // 기존 단위테스트(INTRO 초기 상태) 호환은 유지하되, 실제 게임 진행(정규시즌 및 온보딩 진행 단계)에서는
-  // 공식 신인 드래프트 날짜(9월 15일) 이전 픽 진행을 엔진 레벨에서 원천 차단한다.
-  if (career.phase === 'INTRO') return;
+  // 기존 단위테스트(INTRO 초기 상태) 및 제11구단 창단 개막 준비(EXPANSION_SETUP) 최초 드래프트 허용
+  if (career.phase === 'INTRO' || career.phase === 'EXPANSION_SETUP') return;
   const info = getRookieDraftScheduleInfo(career);
   if (info.isLockedBeforeDate) {
     throw new Error(
@@ -3646,19 +3724,18 @@ function assertRookieDraftDateOpen(career: CareerSave): void {
 }
 
 /**
- * Advances exactly ONE AI draft pick across ALL rounds (1R~11R).
+ * Advances exactly ONE AI draft pick across ALL rounds (including expansion priority/special slots).
  * Stops and throws if it is currently the user's pick.
  */
 export function stepNextDraftPick(
   career: CareerSave
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
   assertRookieDraftDateOpen(career);
-  const dsCur = career.draftState;
-  if (dsCur.completed || dsCur.currentRound > 11) {
-    throw new Error('1~11라운드 신인 드래프트가 모두 종료되었습니다.');
+  const slotCur = getActiveDraftSlot(career.draftState);
+  if (!slotCur) {
+    throw new Error('신인 드래프트가 모두 종료되었습니다.');
   }
-  const currentTeam = getDraftPickingTeamForSlot(dsCur, dsCur.currentRound, dsCur.currentPickInRound);
-  if (currentTeam === career.playerTeamId) {
+  if (slotCur.teamId === career.playerTeamId) {
     throw new Error('현재 내 구단 지명 차례입니다. 아래 드래프트 풀에서 선수를 직접 지명하세요.');
   }
 
@@ -3673,7 +3750,14 @@ export function stepNextDraftPick(
     if (!chosen) {
       throw new Error('지명 가능한 드래프트 후보가 없습니다.');
     }
-    drafted = addDraftedCandidateToCareer(next, currentTeam, chosen.id, ds.currentRound, ds.currentPickInRound);
+    drafted = addDraftedCandidateToCareer(
+      next,
+      slotCur.teamId,
+      chosen.id,
+      slotCur.round,
+      slotCur.pickInRound,
+      slotCur.notation
+    );
   }
   advanceDraftPointer(ds);
   finalizeDraftIfDoneInPlace(next);
@@ -3685,7 +3769,7 @@ export function stepNextDraftPick(
 }
 
 /**
- * Advances AI picks one by one until the user's club is on the clock (across full 1R~11R).
+ * Advances AI picks one by one until the user's club is on the clock.
  */
 export function advanceDraftUntilUserTurn(
   career: CareerSave
@@ -3694,17 +3778,25 @@ export function advanceDraftUntilUserTurn(
   const backupSnapshot = cloneCareer(career);
   const next = cloneCareer(career);
   const ds = next.draftState;
-  if (ds.completed || ds.currentRound > 11) {
+  if (!getActiveDraftSlot(ds)) {
     return { nextCareer: next, backupSnapshot };
   }
 
   const rng = new SeededRng(next.rngState);
-  while (!ds.completed && ds.currentRound <= 11) {
-    const pickingTeam = getDraftPickingTeamForSlot(ds, ds.currentRound, ds.currentPickInRound);
-    if (pickingTeam === next.playerTeamId) break;
+  while (true) {
+    const slot = getActiveDraftSlot(ds);
+    if (!slot) break;
+    if (slot.teamId === next.playerTeamId) break;
     const chosen = selectAiDraftCandidate(ds, rng);
     if (!chosen) break;
-    const ok = addDraftedCandidateToCareer(next, pickingTeam, chosen.id, ds.currentRound, ds.currentPickInRound);
+    const ok = addDraftedCandidateToCareer(
+      next,
+      slot.teamId,
+      chosen.id,
+      slot.round,
+      slot.pickInRound,
+      slot.notation
+    );
     if (ok) advanceDraftPointer(ds);
   }
   finalizeDraftIfDoneInPlace(next);
@@ -3716,7 +3808,7 @@ export function advanceDraftUntilUserTurn(
 }
 
 /**
- * Picks a candidate for the user's team across ANY round (1R~11R), advancing by exactly 1 pick.
+ * Picks a candidate for the user's team across ANY slot (priority / special / 1R~11R), advancing by exactly 1 pick.
  */
 export function pickDraftCandidateForUser(
   career: CareerSave,
@@ -3726,23 +3818,32 @@ export function pickDraftCandidateForUser(
   const backupSnapshot = cloneCareer(career);
   const next = cloneCareer(career);
   const ds = next.draftState;
-  if (ds.completed || ds.currentRound > 11) {
-    throw new Error('이미 1~11라운드 드래프트가 완료되었습니다.');
+  if (!getActiveDraftSlot(ds)) {
+    throw new Error('이미 드래프트가 완료되었습니다.');
   }
 
   const rng = new SeededRng(next.rngState);
 
   // If AI picks precede the user's current pick, step up to the user's clock first
-  while (!ds.completed && ds.currentRound <= 11) {
-    const pickingTeam = getDraftPickingTeamForSlot(ds, ds.currentRound, ds.currentPickInRound);
-    if (pickingTeam === next.playerTeamId) break;
+  while (true) {
+    const slot = getActiveDraftSlot(ds);
+    if (!slot) break;
+    if (slot.teamId === next.playerTeamId) break;
     const chosen = selectAiDraftCandidate(ds, rng);
     if (!chosen) break;
-    const ok = addDraftedCandidateToCareer(next, pickingTeam, chosen.id, ds.currentRound, ds.currentPickInRound);
+    const ok = addDraftedCandidateToCareer(
+      next,
+      slot.teamId,
+      chosen.id,
+      slot.round,
+      slot.pickInRound,
+      slot.notation
+    );
     if (ok) advanceDraftPointer(ds);
   }
 
-  if (ds.completed || ds.currentRound > 11) {
+  const userSlot = getActiveDraftSlot(ds);
+  if (!userSlot) {
     finalizeDraftIfDoneInPlace(next);
     next.rngState = rng.getState();
     next.version = bumpVersion(next.version);
@@ -3750,14 +3851,20 @@ export function pickDraftCandidateForUser(
     return { nextCareer: next, backupSnapshot };
   }
 
-  const pickingTeam = getDraftPickingTeamForSlot(ds, ds.currentRound, ds.currentPickInRound);
-  if (pickingTeam !== next.playerTeamId) {
+  if (userSlot.teamId !== next.playerTeamId) {
     throw new Error('현재 내 구단 지명 차례가 아닙니다.');
   }
 
   const target = ds.candidates.find((c) => c.id === candidateId && !c.draftedBy);
   if (!target) throw new Error('선택할 수 없는 드래프트 후보입니다.');
-  const userDrafted = addDraftedCandidateToCareer(next, pickingTeam, target.id, ds.currentRound, ds.currentPickInRound);
+  const userDrafted = addDraftedCandidateToCareer(
+    next,
+    userSlot.teamId,
+    target.id,
+    userSlot.round,
+    userSlot.pickInRound,
+    userSlot.notation
+  );
   if (!userDrafted) {
     throw new Error(`${target.name} 선수는 이미 리그에 등록된 동일 선수로 지명할 수 없습니다. 다른 후보를 선택해 주세요.`);
   }
@@ -3771,13 +3878,13 @@ export function pickDraftCandidateForUser(
 }
 
 /**
- * Full or remaining auto-draft completion (1R~11R 전체 자동 지명 및 잔여 자동 완료)
+ * Full or remaining auto-draft completion (사용자 승인 후 잔여 지명 자동 완료)
  */
 export function autoCompleteRemainingDraft(career: CareerSave): {
   nextCareer: CareerSave;
   backupSnapshot: CareerSave;
 } {
-  if (career.draftState.completed || career.draftState.currentRound > 11) {
+  if (!getActiveDraftSlot(career.draftState)) {
     return { nextCareer: career, backupSnapshot: career };
   }
   assertRookieDraftDateOpen(career);
@@ -3786,29 +3893,31 @@ export function autoCompleteRemainingDraft(career: CareerSave): {
   const ds = next.draftState;
   const rng = new SeededRng(next.rngState);
 
-  while (!ds.completed && ds.currentRound <= 11) {
-    const teamId = getDraftPickingTeamForSlot(ds, ds.currentRound, ds.currentPickInRound);
+  while (true) {
+    const slot = getActiveDraftSlot(ds);
+    if (!slot) break;
     const available = ds.candidates
       .filter((c) => !c.draftedBy)
       .sort((a, b) => b.potential * 0.6 + b.ability - (a.potential * 0.6 + a.ability));
 
     if (available.length === 0) break;
     const pickIdx = Math.min(available.length - 1, rng.int(0, Math.min(5, available.length - 1)));
-    const ok = addDraftedCandidateToCareer(next, teamId, available[pickIdx].id, ds.currentRound, ds.currentPickInRound);
+    const ok = addDraftedCandidateToCareer(
+      next,
+      slot.teamId,
+      available[pickIdx].id,
+      slot.round,
+      slot.pickInRound,
+      slot.notation
+    );
     if (!ok) continue;
-
-    if (ds.currentPickInRound < 10) {
-      ds.currentPickInRound += 1;
-    } else if (ds.currentRound < 11) {
-      ds.currentRound += 1;
-      ds.currentPickInRound = 1;
-    } else {
-      ds.completed = true;
-      break;
-    }
+    advanceDraftPointer(ds);
   }
 
   ds.completed = true;
+  if (next.expansion && ds.season === 2027) {
+    next.expansion.initialDraftCompleted = true;
+  }
   recordRookieSigningBonusTop10InPlace(next);
   const myPicks = ds.picks.filter((p) => p.teamId === next.playerTeamId);
   const bonusSum = myPicks.reduce((s, p) => s + p.signingBonusBillion, 0);
@@ -3818,8 +3927,8 @@ export function autoCompleteRemainingDraft(career: CareerSave): {
     date: getCareerCurrentIsoDate(next),
     type: '드래프트',
     teamId: next.playerTeamId,
-    summary: `특별 신인 드래프트 11라운드(110픽) 완료 · ${next.playerTeamId} ${myPicks.length}명 지명`,
-    detail: `지명 신인 계약금 합계 ${bonusSum.toFixed(1)}억 원 미지급 기장`,
+    summary: `${ds.season} 신인 드래프트 (${ds.picks.length}픽) 완료 · ${KBO_TEAMS[next.playerTeamId]?.shortName ?? next.playerTeamId} ${myPicks.length}명 지명`,
+    detail: `지명 신인 계약금 합계 ${bonusSum.toFixed(1)}억 원 정산`,
   });
 
   next.rngState = rng.getState();
@@ -3865,10 +3974,10 @@ export function getKboFirstTeamRosterLimits(career: CareerSave): FirstTeamRoster
   }
   return {
     isExpandedPeriod: false,
-    maxRegistered: 30,
-    maxGameDayActive: 28,
-    targetStandardCap: 28,
-    label: '정규 엔트리 (등록 30명 · 출장 28명)',
+    maxRegistered: KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT,
+    maxGameDayActive: KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT,
+    targetStandardCap: KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT,
+    label: `정규 엔트리 (등록 ${KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT}명 · 출장 ${KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT}명)`,
   };
 }
 
@@ -5747,14 +5856,15 @@ export function syncUpcomingSeasonDraftState(career: CareerSave): {
     return { nextCareer: career, upgraded: false };
   }
   const next = cloneCareer(career);
+  const activeTeams = getActiveTeamIds(next);
   const baseOrder =
-    next.nextSeasonDraftOrder && next.nextSeasonDraftOrder.length === 10
+    next.nextSeasonDraftOrder && next.nextSeasonDraftOrder.length === activeTeams.length
       ? [...next.nextSeasonDraftOrder]
       : next.gamesLedger.length > 0
       ? computeReverseDraftOrder(next)
-      : ds.draftOrder && ds.draftOrder.length === 10
+      : ds.draftOrder && ds.draftOrder.length === activeTeams.length
       ? [...ds.draftOrder]
-      : [...TEAM_IDS];
+      : [...activeTeams];
 
   if (Array.isArray(next.tradedDraftPicks)) {
     next.tradedDraftPicks = next.tradedDraftPicks.filter(
@@ -5767,7 +5877,11 @@ export function syncUpcomingSeasonDraftState(career: CareerSave): {
   next.draftState = createFreshDraftState(
     targetDraftClassYear,
     next.seed + targetDraftClassYear,
-    penaltyRes.baseOrder
+    penaltyRes.baseOrder,
+    {
+      isExpansion11: isExpansionCareer(next),
+      round1OrderOverride: penaltyRes.penaltyNotes.length > 0 ? penaltyRes.round1Order : undefined,
+    }
   );
   if (penaltyRes.penaltyNotes.length > 0) {
     next.draftState.round1DraftOrder = penaltyRes.round1Order;
@@ -6202,7 +6316,7 @@ export function openRolledOverRegularSeason(career: CareerSave): {
       }
       const originTeam = p.formerTeamId ?? p.teamId;
       const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, originTeam);
-      const aiCandidates = TEAM_IDS.filter((t) => t !== next.playerTeamId);
+      const aiCandidates = getActiveTeamIds(next).filter((t) => t !== next.playerTeamId);
       const destTeam = lifetimeRetention.isLifetimeAnchor
         ? originTeam
         : aiCandidates
@@ -6625,11 +6739,12 @@ export function advanceToNextSeason(
     ? structuredClone(next.ownerEval)
     : null;
 
+  const activeTeams = getActiveTeamIds(next);
   // #36: Compute reverse draft order from finished season final standings (incl. Korean Series) BEFORE clearing gamesLedger
   const reverseOrder =
     next.postseason?.champion
       ? computeReverseDraftOrder(next)
-      : next.nextSeasonDraftOrder && next.nextSeasonDraftOrder.length === 10
+      : next.nextSeasonDraftOrder && next.nextSeasonDraftOrder.length === activeTeams.length
         ? [...next.nextSeasonDraftOrder]
         : computeReverseDraftOrder(next);
 
@@ -6640,9 +6755,9 @@ export function advanceToNextSeason(
   }
 
   // #3: End-of-season automatic firing for bottom-2 underperforming other clubs if not already replaced
-  const finishedStandings = computeStandings(next.gamesLedger);
-  if (finishedStandings.length === 10) {
-    for (const row of finishedStandings.slice(8)) {
+  const finishedStandings = computeStandings(next.gamesLedger, activeTeams);
+  if (finishedStandings.length === activeTeams.length) {
+    for (const row of finishedStandings.slice(-2)) {
       if (
         row.teamId !== next.playerTeamId &&
         !(next.firedManagerTeamsThisSeason ?? []).includes(row.teamId) &&
@@ -6734,7 +6849,7 @@ export function advanceToNextSeason(
   next.faReleasedSeason = enterOffseasonFirst ? finishedSeasonNum : undefined;
   next.incomingTradeOffers = [];
   next.nextSeasonDraftOrder =
-    enterOffseasonFirst && finishedStandings.length === TEAM_IDS.length
+    enterOffseasonFirst && finishedStandings.length === activeTeams.length
       ? [...finishedStandings].reverse().map((r) => r.teamId)
       : undefined;
   next.rainoutCount = 0;
@@ -6802,7 +6917,129 @@ export function advanceToNextSeason(
   next.finances.seasonRevenueBillion = 0;
   next.finances.seasonExpenseBillion = 0;
   resetClubFinancesForNewSeasonInPlace(next, nextSeasonNum);
-  next.schedule = generateRegularSeasonSchedule(next.seed + next.season, `${next.season}-03-28`);
+  next.totalRegularGames = activeTeams.length === 11 ? 140 : 144;
+  next.schedule = generateRegularSeasonSchedule(
+    next.seed + next.season,
+    `${next.season}-03-28`,
+    undefined,
+    activeTeams
+  );
+
+  // 제11구단 창단 모드 시즌 전환 처리 (구단 역사 기록 · 2028 특별 지원금 · 2029 특례 종료 · 5년 예치금 반환 · 엔트리 특례 종료 이벤트 없음)
+  if (next.expansion) {
+    const expRow = finishedStandings.find((r) => r.teamId === '신생');
+    if (expRow && !next.expansion.clubSeasonRecords.some((r) => r.season === finishedSeasonNum)) {
+      const mgr = (next.coaches['신생'] ?? []).find((c) => c.role === '감독')?.name ?? '미선임';
+      const capId = next.teams['신생']?.leadership?.captainPlayerId;
+      const captainName = capId ? next.players[capId]?.name : undefined;
+      const isChamp = next.postseason?.champion === '신생';
+      next.expansion.clubSeasonRecords.push({
+        season: finishedSeasonNum,
+        rank: expRow.rank,
+        wins: expRow.wins,
+        losses: expRow.losses,
+        draws: expRow.draws,
+        winPct: expRow.pct,
+        managerName: mgr,
+        captainName,
+        postseasonResult: isChamp
+          ? '한국시리즈 우승'
+          : (next.postseason?.standingsSeed ?? []).includes('신생')
+          ? '포스트시즌 진출'
+          : '정규시즌 마감',
+        championship: isChamp,
+        highlights: [
+          `${finishedSeasonNum}시즌 정규 ${expRow.rank}위 (${expRow.wins}승 ${expRow.losses}패 ${expRow.draws}무)`,
+        ],
+      });
+    }
+
+    // 특별 지원금 지급 (2028 최대 15억 · 2029+ 종료 · 총 연간 운영비 최대 180억 제한 · 중복 지급 방지)
+    const expFin = next.expansion.finances;
+    if (expFin.specialSupportBySeason[nextSeasonNum] === undefined) {
+      const { supportBillion, effectiveBudgetBillion } = computeExpansionSpecialSupportForSeason(
+        nextSeasonNum,
+        expFin.baseAnnualOperatingBudgetBillion
+      );
+      expFin.specialSupportBySeason[nextSeasonNum] = supportBillion;
+      expFin.effectiveAnnualOperatingBudgetBillion = effectiveBudgetBillion;
+      next.finances.ownerBudgetCapBillion = effectiveBudgetBillion;
+      if (supportBillion > 0 && next.finances.cashBalanceBillion !== null) {
+        next.finances.cashBalanceBillion = Number(
+          (next.finances.cashBalanceBillion + supportBillion).toFixed(2)
+        );
+        pushNews(next, {
+          date: `${nextSeasonNum}-01-10`,
+          category: '구단사건',
+          headline: `[신생 구단 지원] ${nextSeasonNum}시즌 KBO 신생 구단 특별 지원금 ${supportBillion.toFixed(1)}억 원 지급`,
+          body: `${next.expansion.profile.name}에 ${nextSeasonNum}시즌 특별 지원금 ${supportBillion.toFixed(1)}억 원이 지급되어 연간 운영 예산 ${effectiveBudgetBillion.toFixed(1)}억 원(상한 180억)이 확정되었습니다.`,
+          teamId: '신생',
+          isHighlight: true,
+        });
+      }
+    }
+
+    // 2028시즌 진입 시: 2029시즌 외국인 추가 슬롯·신인 특별 지명권·특별 지원금 종료 사전 안내 (엔트리 특례 없음)
+    if (nextSeasonNum === 2028 && next.expansion.expirationNoticeSentSeason !== 2028) {
+      next.expansion.expirationNoticeSentSeason = 2028;
+      pushNews(next, {
+        date: `${nextSeasonNum}-02-01`,
+        category: '규정·웨이버',
+        headline: `[사전 안내] 2029시즌 신생 구단 외국인 추가 슬롯 · 신인 우선 지명 · 특별 지원 종료 예정`,
+        body: `2028시즌은 신생 구단 특례 마지막 해(일반 외국인 4명+아시아쿼터 1명 · 신인 우선 지명 2장 · 특별 지원금 최대 15억)입니다. 2029시즌부터는 기존 구단과 동일하게 일반 외국인 3명+아시아쿼터 1명 및 일반 드래프트 규정이 적용됩니다.`,
+        teamId: '신생',
+        isHighlight: true,
+      });
+    }
+
+    // 2029시즌 진입 시: 일반 외국인 4명 특례 종료 -> 4명 이상 보유 시 선수 삭제 없이 사용자 정리 대기 플래그 설정
+    if (nextSeasonNum >= next.expansion.foreignExtraSlotEndSeason) {
+      const currentRegularForeigns = Object.values(next.players).filter(
+        (p) =>
+          p.teamId === '신생' &&
+          p.category === '외국인' &&
+          p.rosterTier !== '은퇴' &&
+          p.rosterTier !== '해외이적' &&
+          p.rosterTier !== 'FA' &&
+          p.rosterTier !== '제외후보'
+      );
+      if (currentRegularForeigns.length > 3) {
+        next.expansion.foreignQuotaTrimRequired = true;
+        pushNews(next, {
+          date: `${nextSeasonNum}-01-12`,
+          category: '이적·계약',
+          headline: `[외국인 특례 종료] ${nextSeasonNum}시즌 일반 외국인 한도 3명 적용 — 보유 선수 정리 필요`,
+          body: `현재 일반 외국인 선수 ${currentRegularForeigns.length}명을 보유 중입니다. 기존 계약 선수는 임의 삭제되지 않으며, 외국인 관리 화면에서 재계약 포기 또는 방출 대상을 직접 결정해 주세요.`,
+          teamId: '신생',
+          isHighlight: true,
+        });
+      } else {
+        next.expansion.foreignQuotaTrimRequired = false;
+      }
+    }
+
+    // 5년간 참가 자격 유지 완료 (2027~2031 완주 -> 2032시즌 개막) 시 가입 예치금 100억 반환
+    if (
+      !expFin.securityDepositRefunded &&
+      nextSeasonNum >= expFin.securityDepositRefundSeason
+    ) {
+      expFin.securityDepositRefunded = true;
+      expFin.securityDepositRestricted = false;
+      if (next.finances.cashBalanceBillion !== null) {
+        next.finances.cashBalanceBillion = Number(
+          (next.finances.cashBalanceBillion + expFin.securityDepositBillion).toFixed(2)
+        );
+      }
+      pushNews(next, {
+        date: `${nextSeasonNum}-01-15`,
+        category: '구단사건',
+        headline: `[예치금 반환] KBO 5년 참가 자격 충족 — 가입 예치금 ${expFin.securityDepositBillion}억 원 반환 완료`,
+        body: `${next.expansion.profile.name}이(가) 5시즌 연속 정상 참가 자격을 충족하여 제한 자금으로 보관되던 KBO 가입 예치금 ${expFin.securityDepositBillion}억 원이 구단 계좌로 반환되었습니다.`,
+        teamId: '신생',
+        isHighlight: true,
+      });
+    }
+  }
 
   // Complete any in-progress overseas trainings & national team duties before opening day
   processOverseasTrainingReturns(next, rng, `${next.season}-02-20`, true);
@@ -6876,7 +7113,15 @@ export function advanceToNextSeason(
       });
     }
     const penaltyRes = applyCompetitiveBalanceDraftPenalties(next, nextDraftClassYear, reverseOrder);
-    next.draftState = createFreshDraftState(nextDraftClassYear, next.seed + nextDraftClassYear, penaltyRes.baseOrder);
+    next.draftState = createFreshDraftState(
+      nextDraftClassYear,
+      next.seed + nextDraftClassYear,
+      penaltyRes.baseOrder,
+      {
+        isExpansion11: isExpansionCareer(next),
+        round1OrderOverride: penaltyRes.penaltyNotes.length > 0 ? penaltyRes.round1Order : undefined,
+      }
+    );
     if (penaltyRes.penaltyNotes.length > 0) {
       next.draftState.round1DraftOrder = penaltyRes.round1Order;
       next.draftState.round1PenaltyNotes = penaltyRes.penaltyNotes;
@@ -6899,7 +7144,7 @@ export function advanceToNextSeason(
       (next.finances.ownerBudgetCapBillion * (1 + myBoostPct / 100)).toFixed(1)
     );
   }
-  for (const tid of TEAM_IDS) {
+  for (const tid of activeTeams) {
     if (next.teams[tid]) next.teams[tid].championshipBudgetBoostPct = 0;
   }
   next.virtualForeignMarket = generateVirtualForeignMarket(
@@ -6911,8 +7156,8 @@ export function advanceToNextSeason(
     next.championHistory = HISTORICAL_BASELINE_CHAMPIONS.map((c) => ({ ...c }));
   }
 
-  // Reset all 12 Futures League standings (North 6 + South 6 incl. 상무·울산) for new season
-  for (const fid of FUTURES_TEAM_IDS) {
+  // Reset all active Futures League standings (12 teams standard / 13 teams expansion)
+  for (const fid of getActiveFuturesTeamIds(next)) {
     const meta = FUTURES_TEAMS_META[fid];
     next.futuresStandings![fid] = {
       teamId: fid,
@@ -6928,7 +7173,7 @@ export function advanceToNextSeason(
 
   // Refresh other 9 clubs' sponsors autonomously for the new season (#10)
   if (!next.otherClubSponsors) next.otherClubSponsors = {};
-  for (const tid of TEAM_IDS) {
+  for (const tid of activeTeams) {
     if (tid === next.playerTeamId) continue;
     const choices = getTeamSponsorChoices(tid);
     const chosen = rng.pick(choices);
@@ -7397,7 +7642,7 @@ export function advanceToNextSeason(
       }
       const originTeam = p.formerTeamId ?? p.teamId;
       const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, originTeam);
-      const aiCandidates = TEAM_IDS.filter((t) => t !== next.playerTeamId);
+      const aiCandidates = activeTeams.filter((t) => t !== next.playerTeamId);
       const countActiveClubRoster = (tid: TeamId): number =>
         Object.values(next.players).filter(
           (pl) =>
@@ -7424,7 +7669,7 @@ export function advanceToNextSeason(
       // 김광현·류현진·양현종·최정·오지환 등 원클럽맨 상징 프랜차이즈 레전드는 타 구단 이적 없이 원소속팀 잔류 재계약
       const destTeam = lifetimeRetention.isLifetimeAnchor
         ? originTeam
-        : scoredClubs[0]?.tid ?? TEAM_IDS.find((t) => t !== next.playerTeamId) ?? originTeam;
+        : scoredClubs[0]?.tid ?? activeTeams.find((t) => t !== next.playerTeamId) ?? originTeam;
       const stayedOriginal = destTeam === originTeam;
       p.previousAnnualSalary = p.contract.annualSalary;
       p.teamId = destTeam;
@@ -7753,7 +7998,7 @@ export function advanceToNextSeason(
   }
   const existingCoachNames = new Set<string>([
     ...next.faCoaches.map((c) => c.name),
-    ...TEAM_IDS.flatMap((tid) => (next.coaches[tid] ?? []).map((c) => c.name)),
+    ...activeTeams.flatMap((tid) => (next.coaches[tid] ?? []).map((c) => c.name)),
   ]);
 
   // (A) Notable retired real players become FA Pitching/Hitting Coaches
@@ -7820,7 +8065,7 @@ export function advanceToNextSeason(
     .sort((a, b) => b.ability - a.ability);
 
   const promotableClubCoaches: { teamId: TeamId; coach: Coach }[] = [];
-  for (const tid of TEAM_IDS) {
+  for (const tid of activeTeams) {
     if (tid === next.playerTeamId) continue; // never strip player's active staff involuntarily
     for (const c of next.coaches[tid] ?? []) {
       if (c.role !== '감독' && c.ability >= 79) {
@@ -7927,9 +8172,9 @@ export function advanceToNextSeason(
 
   // 새 시즌 개막 전 공석 코칭 보직(시즌 중 감독대행 내부 승격으로 빈 수석코치 등)을 중복 없는 FA·신임 코치로 보충
   const leagueCoachNames = new Set<string>(
-    TEAM_IDS.flatMap((t) => (next.coaches[t] ?? []).map((c) => c.name))
+    activeTeams.flatMap((t) => (next.coaches[t] ?? []).map((c) => c.name))
   );
-  for (const tid of TEAM_IDS) {
+  for (const tid of activeTeams) {
     if (!next.coaches[tid]) next.coaches[tid] = [];
     for (const role of COACH_ROLES) {
       if (next.coaches[tid].some((c) => c.role === role)) continue;
@@ -8006,8 +8251,9 @@ export function advanceToNextSeason(
   // Ensure every team starts the new season with a complete 9-man lineup, 5-man rotation, and healthy bullpen (deduplicated)
   const fallbackHitterPositions: Position[] = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'];
   const minSalForRepl = getKboMinSalaryBillion(nextSeasonNum);
-  for (const tid of TEAM_IDS) {
+  for (const tid of activeTeams) {
     const t = next.teams[tid];
+    if (!t) continue;
     t.nextStarterIdx = 0;
 
     // Deduplicate existing roster order arrays & remove retired/invalid player IDs
@@ -8552,8 +8798,8 @@ export function advanceToNextSeason(
     }
   }
 
-  // 전 10개 구단 개막전 등번호 중복 일괄 정리 (프랜차이즈 1군 주전 기존 번호 우선 유지, 영구결번 회피, 육성 100번대 준수)
-  for (const tid of TEAM_IDS) {
+  // 전 활성 구단 개막전 등번호 중복 일괄 정리 (프랜차이즈 1군 주전 기존 번호 우선 유지, 영구결번 회피, 육성 100번대 준수)
+  for (const tid of activeTeams) {
     const retiredNums = getTeamRetiredNumbers(next, tid);
     const usedNums = new Set<number>(retiredNums);
     const activeRoster = Object.values(next.players)
@@ -8707,7 +8953,7 @@ export function advanceToNextSeason(
         : `전년도 성적 역순(${reverseOrder[0]} 1순위) 드래프트 및 신규 해외 마켓 갱신 완료`,
   });
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of activeTeams) {
     assignTeamBullpenRolesInPlace(next, tid);
     // AI 구단은 새 시즌 개막 시 OOTP 세부 능력치·감독 성향 기반 현실적 1~9번 타순 재편성 (사용자 수동 타순은 보존)
     if (tid !== next.playerTeamId) {

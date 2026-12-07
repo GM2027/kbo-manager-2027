@@ -1,4 +1,5 @@
 import { KBO_TEAMS } from '../data/kboTeams';
+import { getTeamForeignQuotaLimits } from './expansionRules';
 import {
   CareerSave,
   Player,
@@ -99,14 +100,21 @@ function canAddPlayerUnderPostseasonForeignCaps(
       asianTotal += 1;
     }
   }
+  const psForeignQuota = getTeamForeignQuotaLimits(
+    career,
+    candidate.teamId,
+    getPostseasonAsiaQuotaLimit(career)
+  );
   if (candidate.category === '외국인') {
-    if (foreignTotal >= 3) return false;
-    if (candidate.role === '투수' && foreignPitchers >= 2) return false;
-    if (candidate.role === '타자' && foreignBatters >= 1) return false;
+    if (foreignTotal >= psForeignQuota.maxRegular) return false;
+    const maxPsP = psForeignQuota.maxRegular >= 4 ? 3 : 2;
+    const maxPsB = psForeignQuota.maxRegular >= 4 ? 2 : 1;
+    if (candidate.role === '투수' && foreignPitchers >= maxPsP) return false;
+    if (candidate.role === '타자' && foreignBatters >= maxPsB) return false;
     return true;
   }
   if (candidate.category === '아시아쿼터') {
-    return asianTotal < getPostseasonAsiaQuotaLimit(career);
+    return asianTotal < psForeignQuota.maxAsiaQuota;
   }
   return true;
 }
@@ -350,14 +358,21 @@ export function submitPostseasonRoster(
   const psForeignBatters = psForeigns.filter((p) => p.role === '타자').length;
   const psAsians = selectedPlayers.filter((p) => p.category === '아시아쿼터').length;
   const psAsiaCap = getPostseasonAsiaQuotaLimit(career);
-  if (psForeigns.length > 3 || psForeignPitchers > 2 || psForeignBatters > 1) {
+  const psForeignQuota = getTeamForeignQuotaLimits(career, tid, getPostseasonAsiaQuotaLimit(career));
+  const maxPsP = psForeignQuota.maxRegular >= 4 ? 3 : 2;
+  const maxPsB = psForeignQuota.maxRegular >= 4 ? 2 : 1;
+  if (
+    psForeigns.length > psForeignQuota.maxRegular ||
+    psForeignPitchers > maxPsP ||
+    psForeignBatters > maxPsB
+  ) {
     throw new Error(
-      `[공식 KBO 규정] 포스트시즌 30인 엔트리 일반 외국인은 최대 3명(투수 2·타자 1)까지만 등록할 수 있습니다. (현재 ${psForeigns.length}명: 투수 ${psForeignPitchers}·타자 ${psForeignBatters})`
+      `[공식 KBO 규정] 포스트시즌 30인 엔트리 일반 외국인은 최대 ${psForeignQuota.maxRegular}명(투수 ${maxPsP}·타자 ${maxPsB})까지만 등록할 수 있습니다. (현재 ${psForeigns.length}명: 투수 ${psForeignPitchers}·타자 ${psForeignBatters})`
     );
   }
-  if (psAsians > psAsiaCap) {
+  if (psAsians > psForeignQuota.maxAsiaQuota) {
     throw new Error(
-      `[공식 KBO 규정] 포스트시즌 30인 엔트리 아시아쿼터는 최대 ${psAsiaCap}명까지만 등록할 수 있습니다. (현재 ${psAsians}명)`
+      `[공식 KBO 규정] 포스트시즌 30인 엔트리 아시아쿼터는 최대 ${psForeignQuota.maxAsiaQuota}명까지만 등록할 수 있습니다. (현재 ${psAsians}명)`
     );
   }
 

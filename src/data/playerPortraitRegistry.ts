@@ -216,6 +216,20 @@ export const CLUB_UNIFORM_PALETTES: Record<PortraitUniformKey, ClubUniformPalett
     bgTo: '#0c0a09',
     accent: '#d97706',
   },
+  신생: {
+    key: '신생',
+    label: '제11구단 신생 클럽',
+    capCrown: '#0f172a',
+    capBrim: '#0ea5e9',
+    capLogoText: 'EX',
+    capLogoColor: '#f59e0b',
+    jerseyBase: '#f8fafc',
+    jerseyPiping: '#0ea5e9',
+    undershirt: '#0f172a',
+    bgFrom: '#0c4a6e',
+    bgTo: '#0f172a',
+    accent: '#0ea5e9',
+  },
 };
 
 export interface LicensedRealPortraitEntry {
@@ -259,6 +273,7 @@ const TEAM_ID_TO_PORTRAIT_FOLDER: Record<TeamId, string> = {
   KIA: 'KIA',
   두산: 'OB',
   키움: 'WO',
+  신생: 'EXP',
 };
 
 interface PortraitNameIndex {

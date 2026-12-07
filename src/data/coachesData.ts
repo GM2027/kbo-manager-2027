@@ -663,6 +663,7 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
       careerNote: '2027 키움 1군 수비·작전·주루코치',
     },
   ],
+  신생: [],
 };
 
 // v4.60.30 마스터 세이브 보존용 한화 코칭스태프 (류지현·양상문·장종훈 + 배터리·수비코치)

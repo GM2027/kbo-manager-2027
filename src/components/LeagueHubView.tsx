@@ -17,7 +17,7 @@ import {
   FUTURES_TEAMS_META,
   KBO_TEAMS,
   normalizeChampionHistory,
-  TEAM_IDS,
+  getActiveTeamIds,
 } from '../data/kboTeams';
 import {
   buildRealisticRetirementAchievement,
@@ -1828,7 +1828,7 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                   </span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                  {TEAM_IDS.map((tid) => {
+                  {getActiveTeamIds(career).map((tid) => {
                     const ed = career.teams[tid]?.currentUniform;
                     if (!ed) return null;
                     return <ClubUniformCard key={tid} edition={ed} />;

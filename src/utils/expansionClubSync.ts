@@ -1,0 +1,119 @@
+import { EXPANSION_REGION_PROFILES } from '../data/expansionRegionsData';
+import { FUTURES_TEAMS_META, KBO_TEAMS, TEAM_COORDS } from '../data/kboTeams';
+import { CLUB_UNIFORM_PALETTES } from '../data/playerPortraitRegistry';
+import { REAL_KBO_UNIFORM_SPECS, TEAM_UI_THEMES } from '../data/realKboHistories';
+import { TEAM_ACCENT_HEX } from '../engine/newsVisualEngine';
+import { ExpansionClubProfile } from '../types/kbo';
+import {
+  buildDefaultExpansionLogoDataUrl,
+  getContrastTextHex,
+  hexToRgbTriplet,
+  setActiveExpansionProfileInternal,
+} from './expansionClubRegistry';
+
+const DEFAULT_EXPANSION_TEAM_INFO = structuredClone(KBO_TEAMS['신생']);
+
+/**
+ * 현재 활성 창단 구단 프로필을 전역 KBO_TEAMS['신생'], TEAM_UI_THEMES['신생'],
+ * CLUB_UNIFORM_PALETTES['신생'], FUTURES_TEAMS_META['신생'], TEAM_COORDS['신생']에 실시간 동기화합니다.
+ * - 구단명, 약칭, 연고지, 모기업, 대표 색상, 로고, 유니폼, 홈구장이 앱 전역 60+ 파일에 즉시 반영됩니다.
+ * - 일반 10구단 모드로 전환 시 null을 전달하면 깔끔히 기본값으로 초기화됩니다.
+ */
+export function syncExpansionClubIdentity(profile: ExpansionClubProfile | null | undefined): void {
+  if (!profile) {
+    Object.assign(KBO_TEAMS['신생'], structuredClone(DEFAULT_EXPANSION_TEAM_INFO));
+    setActiveExpansionProfileInternal(null);
+    return;
+  }
+
+  const region = EXPANSION_REGION_PROFILES[profile.regionId] ?? EXPANSION_REGION_PROFILES['기타'];
+  const primary = profile.primaryColor || '#0EA5E9';
+  const secondary = profile.secondaryColor || '#0F172A';
+  const accent = profile.accentColor || '#F59E0B';
+  const rgbComma = hexToRgbTriplet(primary, '14 165 233').replace(/\s+/g, ', ');
+  const accentRgbComma = hexToRgbTriplet(accent, '245 158 11').replace(/\s+/g, ', ');
+  const defaultMainLogo = buildDefaultExpansionLogoDataUrl(profile, 'main');
+  const mainLogo = profile.assets?.mainLogoUrl?.trim() || defaultMainLogo;
+
+  // 1. KBO_TEAMS['신생'] 실시간 동기화
+  const dims = profile.stadiumDimensions;
+  const avgDist = ((dims?.leftM ?? 98) + (dims?.centerM ?? 121) + (dims?.rightM ?? 98)) / 3;
+  const computedParkFactor = Number(
+    Math.max(0.88, Math.min(1.14, 1.0 + (106 - avgDist) * 0.015 - ((dims?.fenceHeightM ?? 3) - 3) * 0.015)).toFixed(2)
+  );
+  Object.assign(KBO_TEAMS['신생'], {
+    id: '신생',
+    name: profile.name.trim() || '제11구단 신생 클럽',
+    shortName: profile.shortName.trim() || '신생',
+    city: profile.cityLabel || region.name,
+    stadium: profile.stadiumName.trim() || region.defaultStadiumName,
+    capacity: Math.max(8000, Math.min(45000, Math.round(profile.stadiumCapacity || region.defaultStadiumCapacity))),
+    parkFactor: computedParkFactor,
+    basePopularity: Math.round(region.potentialFandomScore * 0.85),
+    ticketDemandMultiplier: region.ticketRevenueMult,
+    ticketPriceAvg: Math.round(17000 + region.marketSizeScore * 35),
+    operatingCostPerSeriesBillion: 1.75,
+    primaryColor: primary,
+    secondaryColor: secondary,
+    accentColor: accent,
+    emblemCode: (profile.shortName || 'EX').slice(0, 3).toUpperCase(),
+    logoUrls: [mainLogo],
+    prevRank2025: 11,
+  });
+
+  // 2. TEAM_UI_THEMES['신생'] 실시간 동기화
+  Object.assign(TEAM_UI_THEMES['신생'], {
+    teamId: '신생',
+    primaryLight: primary,
+    primaryDark: accent || primary,
+    secondary,
+    onPrimary: getContrastTextHex(primary),
+    rgbLight: rgbComma,
+    rgbDark: accentRgbComma,
+    bannerFrom: primary,
+    bannerTo: secondary,
+  });
+
+  // 3. CLUB_UNIFORM_PALETTES['신생'] (선수 프로필 실루엣 모자·유니폼 연동)
+  Object.assign(CLUB_UNIFORM_PALETTES['신생'], {
+    key: '신생',
+    label: profile.name.trim() || '제11구단',
+    capCrown: secondary,
+    capBrim: primary,
+    capLogoText: (profile.shortName || 'EX').slice(0, 2).toUpperCase(),
+    capLogoColor: accent,
+    jerseyBase: '#f8fafc',
+    jerseyPiping: primary,
+    undershirt: secondary,
+    bgFrom: primary,
+    bgTo: secondary,
+    accent,
+  });
+
+  // 4. REAL_KBO_UNIFORM_SPECS['신생']
+  Object.assign(REAL_KBO_UNIFORM_SPECS['신생'], {
+    homeBodyHex: '#F8FAFC',
+    awayBodyHex: secondary,
+    altBodyHex: primary,
+    homeTrimHex: primary,
+    homeStripeHex: primary,
+    awayTrimHex: accent,
+    altTrimHex: '#FFFFFF',
+    homeWordmark: (profile.englishName || profile.shortName || 'EXPANSION').slice(0, 12).toUpperCase(),
+    awayWordmark: (profile.shortName || 'KBO11').slice(0, 10).toUpperCase(),
+    altWordmark: String(profile.foundedYear || 2027),
+  });
+
+  // 5. FUTURES_TEAMS_META['신생'], TEAM_COORDS['신생'], TEAM_ACCENT_HEX['신생']
+  Object.assign(FUTURES_TEAMS_META['신생'], {
+    officialName: `${profile.name.trim() || '신생 구단'} 2군`,
+    homeCity: profile.cityLabel || region.name,
+    stadium: `${profile.shortName.trim() || '신생'} 퓨처스 볼파크`,
+    badgeCode: (profile.shortName || 'EX').slice(0, 2).toUpperCase(),
+    badgeColor: primary,
+  });
+  TEAM_COORDS['신생'] = [...region.coords];
+  TEAM_ACCENT_HEX['신생'] = primary;
+
+  setActiveExpansionProfileInternal(profile);
+}

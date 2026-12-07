@@ -12,7 +12,7 @@ import {
   TicketPricingConfig,
   TicketSeatTierKey,
 } from '../types/kbo';
-import { KBO_TEAMS, TEAM_IDS } from './kboTeams';
+import { ALL_TEAM_IDS, KBO_TEAMS } from './kboTeams';
 
 export interface StadiumDesignCatalogEntry {
   designId: string;
@@ -87,6 +87,7 @@ export const TEAM_STADIUM_ASSET_CODE: Record<TeamId, string> = {
   롯데: 'lotte',
   NC: 'nc',
   키움: 'kiwoom',
+  신생: 'kt',
 };
 
 export const INITIAL_TEAM_STADIUM_ID: Record<TeamId, string> = {
@@ -100,6 +101,7 @@ export const INITIAL_TEAM_STADIUM_ID: Record<TeamId, string> = {
   롯데: 'STADIUM_BUSAN_SAJIK',
   NC: 'STADIUM_CHANGWON_NCPARK',
   키움: 'STADIUM_SEOUL_GOCHEOK',
+  신생: 'STADIUM_EXPANSION_HOME',
 };
 
 export const STADIUM_FACILITY_CATALOG: StadiumFacilityCatalogMeta[] = [
@@ -908,6 +910,42 @@ export function buildInitialKboStadiums(): Record<string, StadiumEntity> {
       }),
       dataSourceNote: '개장(2015)·좌석(16,000석)·돔구장/인조잔디/규격(99/114/122m·4m 펜스) 공식 제원 기준, 세부 운영 수치는 추정값',
     },
+    {
+      stadiumId: 'STADIUM_EXPANSION_HOME',
+      designId: 'design-kt-existing',
+      name: '제11구단 홈 볼파크',
+      officialBaseName: '제11구단 홈 볼파크',
+      namingSponsor: null,
+      namingRightsAnnualBillion: 0,
+      homeTeams: ['신생'],
+      city: '대한민국',
+      openedYear: 2027,
+      stadiumType: '부분지붕형',
+      maxCapacity: 20000,
+      siteMaxCapacity: 28000,
+      canAddRoof: true,
+      canExpandSeats: true,
+      dimensions: {
+        leftM: 98,
+        leftCenterM: 115,
+        centerM: 121,
+        rightCenterM: 115,
+        rightM: 98,
+        fenceHeightM: 3.0,
+        asymmetryNote: '2027 제11구단 창단 홈구장 (확장 및 25,000석+ 증축·신축 가능)',
+      },
+      turfType: '천연잔디',
+      ownershipType: '시립 위탁운영',
+      clubRevenueShareRate: 0.78,
+      annualRentBillion: 1.8,
+      facilityGrade: 80,
+      aging: 5,
+      fanSatisfaction: 82,
+      annualMaintenanceBillion: 4.2,
+      imagePath: '/stadiums/kt/existing.webp',
+      facilities: makeFacilities(80, 86),
+      dataSourceNote: '2027 제11구단 창단 시 사용자 설정 규격·수용 인원으로 자동 동기화',
+    },
   ];
 
   const result: Record<string, StadiumEntity> = {};
@@ -933,6 +971,7 @@ const TEAM_NEW_STADIUM_NAMES: Record<TeamId, [string, string, string]> = {
   롯데: ['부산 자이언츠 마린 파크', '사직 자이언츠 프레스티지 파크', '부산 오션 시그니처 파크'],
   NC: ['창원 다이노스 베이 파크', 'NC 다이노스 넥스트젠 파크', '창원 다이노스 퓨처 파크'],
   키움: ['서울 히어로즈 메트로 파크', '키움 히어로즈 프리미어 볼파크', '서울 히어로즈 뉴 스카이돔'],
+  신생: ['신생 구단 에코 볼파크', '신생 구단 프리미엄 아레나', '신생 구단 그랜드 돔'],
 };
 
 /** 디자인 C(new-3.webp)가 실제 돔·개폐식돔 외관인 구단 */
@@ -943,7 +982,7 @@ const DOME_VISUAL_THIRD_TEAMS = new Set<TeamId>(['두산', '한화', '삼성', '
  */
 export function buildStadiumDesignCatalog(): StadiumDesignCatalogEntry[] {
   const catalog: StadiumDesignCatalogEntry[] = [];
-  for (const tid of TEAM_IDS) {
+  for (const tid of ALL_TEAM_IDS) {
     const code = TEAM_STADIUM_ASSET_CODE[tid];
     const teamName = KBO_TEAMS[tid].shortName;
     const [openName, premiumName, flagshipName] = TEAM_NEW_STADIUM_NAMES[tid];

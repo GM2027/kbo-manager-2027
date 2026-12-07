@@ -20,6 +20,7 @@ const TEAM_FOLDER_MAP: Record<TeamId, string> = {
   KIA: 'KIA',
   두산: 'OB',
   키움: 'WO',
+  신생: 'EXP',
 };
 
 const TEAM_KEYWORDS: Record<TeamId, string[]> = {
@@ -33,6 +34,7 @@ const TEAM_KEYWORDS: Record<TeamId, string[]> = {
   KIA: ['KIA', '기아', '타이거즈', '해태'],
   두산: ['두산', '베어스', 'OB'],
   키움: ['키움', '히어로즈', '넥센', '우리 히어로즈'],
+  신생: ['신생'],
 };
 
 const FOREIGN_WIKI_MAP: Record<string, { en?: string; ja?: string; ko?: string }> = {

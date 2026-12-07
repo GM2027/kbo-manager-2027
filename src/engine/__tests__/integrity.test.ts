@@ -40,14 +40,43 @@ import {
 import { getTeamSponsorChoices, TEAM_STARTING_CASH_BILLION } from '../../data/financesData';
 import { DRAFT_TWO_WAY_CLASS_PROBABILITY, getRecommendedDraftCandidates } from '../../data/draftPool';
 import {
+  ALL_TEAM_IDS,
   FUTURES_NORTH_TEAMS,
   FUTURES_SOUTH_TEAMS,
   FUTURES_TEAMS_META,
+  getActiveTeamIds,
   HISTORICAL_BASELINE_CHAMPIONS,
   KBO_TEAMS,
   MLB_CLUBS,
+  STANDARD_TEAM_IDS,
   TEAM_IDS,
 } from '../../data/kboTeams';
+import {
+  autoOrganizeExpansionRosterAndLineup,
+  confirmExpansionSpecialDraft,
+  createExpansionCareer,
+  createExpansionVirtualFreeAgent,
+  evaluateExpansionApproval,
+  getExpansionFreeAndReleasedPool,
+  getExpansionSpecialDraftPool,
+  launchExpansion2027RegularSeason,
+  runExpansionExhibitionSeries,
+  runExpansionSpringCamp,
+  signExpansionFreeAgent,
+  validateExpansionClubProfile,
+  validateExpansionRosterReadiness,
+} from '../expansionEngine';
+import {
+  getTeamForeignQuotaLimits,
+  KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT,
+  KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT,
+  KBO_EQUAL_OFFICIAL_ROSTER_LIMIT,
+} from '../expansionRules';
+import { computeExpansionSpecialSupportForSeason } from '../../data/expansionRegionsData';
+import { sanitizeSvgMarkup } from '../../utils/expansionClubRegistry';
+import { createFreshDraftState } from '../../data/draftPool';
+import { getKboFirstTeamRosterLimits } from '../transactions';
+import { isMilitaryServing } from '../militaryEngine';
 import { getMlbClubMeta, MLB_TEAM_META } from '../../components/MlbTeamLogo';
 import { getPlayerFaCountdownInfo } from '../../components/PlayerStatusCompact';
 import { COACH_ROLES, ensureBenchCoachesInPlace } from '../../data/coachesData';
@@ -10772,6 +10801,9 @@ function runAllTests() {
   run2027RealCoachesAndDescendingSortTests();
   runEditorCustomPortraitAndTeamLogoTests();
 
+  // 128. 11th Expansion Franchise System Full Integration Tests (Schedule, Finances, Special Draft, Rookie Draft, Foreign 4+1->3+1, Equal 29-Man Cap, Multi-Season Rollover)
+  runExpansion11thClubIntegrationTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -11032,18 +11064,19 @@ function runTenthPassAuditTests() {
     'Promoting bench coach must only charge upfront signingBonusBillion, not total multi-year salary'
   );
 
-  // (b) 1-for-1 trade at full 30-man 1군 capacity preserves 1군 tier on both sides
+  // (b) 1-for-1 trade at full 29-man 1군 capacity preserves 1군 tier on both sides
   const tr113 = structuredClone(c113);
-  const padTeamTo30 = (teamId: 'LG' | '두산') => {
+  const regular1stCap = getKboFirstTeamRosterLimits(tr113).maxRegistered;
+  const padTeamToCap = (teamId: 'LG' | '두산') => {
     const first = Object.values(tr113.players).filter((p) => p.teamId === teamId && p.rosterTier === '1군');
     const second = Object.values(tr113.players).filter((p) => p.teamId === teamId && p.rosterTier === '2군');
-    for (let i = 0; first.length + i < 30 && i < second.length; i++) {
+    for (let i = 0; first.length + i < regular1stCap && i < second.length; i++) {
       second[i].rosterTier = '1군';
       second[i].gameDayActive = false;
     }
   };
-  padTeamTo30('LG');
-  padTeamTo30('두산');
+  padTeamToCap('LG');
+  padTeamToCap('두산');
   const myGive = Object.values(tr113.players).find(
     (p) =>
       p.teamId === 'LG' &&
@@ -11072,12 +11105,12 @@ function runTenthPassAuditTests() {
   assert.equal(
     afterTr.players[oppRecv.id].rosterTier,
     '1군',
-    'Incoming 1군 player in 1-for-1 trade at 30-man cap must stay in 1군'
+    'Incoming 1군 player in 1-for-1 trade at 29-man cap must stay in 1군'
   );
   assert.equal(
     afterTr.players[myGive.id].rosterTier,
     '1군',
-    'Outgoing 1군 player in 1-for-1 trade at 30-man cap must stay in 1군 on destination club'
+    'Outgoing 1군 player in 1-for-1 trade at 29-man cap must stay in 1군 on destination club'
   );
 
   // (c) Pre-rollover renewed Year-1 foreign player increments clubTenureSeasons to 2 on advanceToNextSeason
@@ -13434,6 +13467,385 @@ function runEditorCustomPortraitAndTeamLogoTests() {
   setActiveCustomTeamLogos({});
   assert.equal(getCustomTeamLogo('KIA'), undefined);
   unsub();
+}
+
+/**
+ * #128: KBO 제11구단 '나만의 구단 창단' 통합 검증
+ * - 기존 10구단 무결성 유지 + 창단 심사/보안 + 11구단 140G(770G) 일정 + 창단 자금 500억/운영비 분리
+ * - 창단 특별 지명(20인 보호/10명/100억) + 신인 드래프트(2027 18장/2028 13장/2029+ 11장)
+ * - 외국인 4+1 -> 2029 3+1 원복(자동삭제 없음) + 기존 구단 동일 1군 29명(특례 0) + 레거시 세이브 마이그레이션
+ * - 11구단 풀 시즌(2027 -> 2028 -> 2029 -> 2032 예치금 100억 반환) 완주 검증
+ */
+function runExpansion11thClubIntegrationTests() {
+  // (1) 기존 10구단 일반 모드 완전 보존 확인
+  const std10 = createNewCareer({ teamId: 'LG', gmName: '일반단장', seed: 128001 });
+  assert.equal(getActiveTeamIds(std10).length, 10, 'Standard mode must keep 10 clubs');
+  assert.equal(std10.totalRegularGames, 144, 'Standard mode must remain 144 games/team');
+  const stdCheck = validateScheduleIntegrity(std10.schedule, STANDARD_TEAM_IDS);
+  assert.equal(stdCheck.valid, true, `Standard 10-team schedule must remain valid: ${stdCheck.issues.join(', ')}`);
+  assert.equal(stdCheck.totalLeagueGames, 720, 'Standard 10-team total games must remain 720');
+  const stdLimits = getKboFirstTeamRosterLimits(std10);
+  assert.equal(stdLimits.maxRegistered, KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT, 'Standard 1군 cap must be 29');
+  assert.equal(stdLimits.maxGameDayActive, KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT, 'Standard game-day active cap must be 28');
+
+  // (2) 구단 프로필 검증 (중복 구단명 · 스토브리그 드림즈 차단) + SVG XSS 보안 정화
+  const validProfile = {
+    franchiseId: 'KBO-EXP-TEST-2027',
+    teamId: '신생' as const,
+    foundedYear: 2027,
+    name: '울산 웨일즈',
+    englishName: 'ULSAN WHALES',
+    shortName: '울산',
+    regionId: '울산' as const,
+    cityLabel: '울산광역시',
+    parentCompanyName: '태화중공업',
+    parentCompanyTier: '중견기업' as const,
+    primaryColor: '#0284C7',
+    secondaryColor: '#0F172A',
+    accentColor: '#38BDF8',
+    stadiumName: '울산 문수 신구장',
+    stadiumCapacity: 22000,
+    stadiumDimensions: { leftM: 99, centerM: 122, rightM: 99, fenceHeightM: 3.4, isDome: false },
+    clubGoal: '가을야구 조기 진출' as const,
+    gmName: '창단테스트단장',
+    assets: {},
+    identityHistory: [],
+  };
+  assert.equal(validateExpansionClubProfile(validProfile).valid, true);
+  assert.equal(
+    validateExpansionClubProfile({ ...validProfile, name: 'LG 트윈스' }).valid,
+    false,
+    'Duplicate existing KBO club name must be rejected'
+  );
+  assert.equal(
+    validateExpansionClubProfile({ ...validProfile, name: '재송 드림즈' }).valid,
+    false,
+    'Stove League Dreams name must be rejected'
+  );
+  const cleanSvg = sanitizeSvgMarkup('<svg><script>alert(1)</script><circle onload="hack()" r="10"/></svg>');
+  assert.ok(!cleanSvg.includes('<script') && !cleanSvg.includes('onload='), 'SVG sanitizer must strip XSS payloads');
+
+  // (3) KBO 창단 이사회 심사 (조건 충족 시 확정 승인 >= 7표 · 미충족 시 안내)
+  const failedEval = evaluateExpansionApproval(validProfile, {
+    corporateCapitalBillion: 5,
+    hasOperatingPlan: false,
+    hasTrainingFacility: false,
+    foundingFundCommittedBillion: 200,
+  });
+  assert.equal(failedEval.approved, false, 'Unmet criteria must fail KBO approval');
+  assert.ok(failedEval.missingGuides.length >= 3, 'Failed approval must provide actionable missing guides');
+
+  const passedEval = evaluateExpansionApproval(validProfile, {
+    corporateCapitalBillion: 100,
+    hasOperatingPlan: true,
+    hasTrainingFacility: true,
+    foundingFundCommittedBillion: 500,
+  });
+  assert.equal(passedEval.approved, true, 'All criteria met must deterministically pass KBO approval');
+  assert.ok(passedEval.approveCount >= 7, `Board approval must be >= 7/10 votes (got ${passedEval.approveCount})`);
+
+  // (4) 제11구단 커리어 생성 & 재정 분리 (창단 자금 500억 vs 연간 운영비 150+30=180억) & 11구단 140G(770G) 일정
+  let expCareer = createExpansionCareer(validProfile, passedEval, {
+    seed: 128002,
+    difficulty: '어려움',
+    editorEnabled: false,
+  });
+  assert.equal(expCareer.leagueMode, 'EXPANSION_11');
+  assert.equal(expCareer.phase, 'EXPANSION_SETUP');
+  assert.equal(expCareer.playerTeamId, '신생');
+  assert.equal(getActiveTeamIds(expCareer).length, 11);
+  assert.equal(expCareer.totalRegularGames, 140);
+
+  const sched11 = validateScheduleIntegrity(expCareer.schedule, ALL_TEAM_IDS);
+  assert.equal(sched11.valid, true, `11-team schedule must be valid: ${sched11.issues.join(', ')}`);
+  assert.equal(sched11.totalLeagueGames, 770, '11-team regular season must have 770 total league games');
+  for (const tid of ALL_TEAM_IDS) {
+    assert.equal(sched11.gamesPerTeam[tid], 140, `${tid} must play exactly 140 games`);
+    assert.equal(sched11.homeGamesPerTeam[tid], 70, `${tid} must play exactly 70 home games`);
+    assert.equal(sched11.awayGamesPerTeam[tid], 70, `${tid} must play exactly 70 away games`);
+  }
+
+  // 창단 재정 분리 & 특별 지원금 상한 검증
+  assert.equal(expCareer.expansion!.finances.totalFoundingFundBillion, 500);
+  assert.equal(expCareer.expansion!.finances.securityDepositBillion, 100);
+  assert.equal(expCareer.expansion!.finances.securityDepositRestricted, true);
+  assert.equal(expCareer.expansion!.finances.baseAnnualOperatingBudgetBillion, 150);
+  assert.equal(expCareer.expansion!.finances.specialSupportBySeason[2027], 30);
+  assert.equal(expCareer.expansion!.finances.effectiveAnnualOperatingBudgetBillion, 180);
+  assert.equal(expCareer.finances.cashBalanceBillion, 180, 'Founding 500억 must NOT be deducted from operating budget');
+  // 대기업(180억)은 특별 지원 포함해도 180억 상한 초과 불가
+  assert.equal(computeExpansionSpecialSupportForSeason(2027, 180).effectiveBudgetBillion, 180);
+  assert.equal(computeExpansionSpecialSupportForSeason(2027, 180).supportBillion, 0);
+  assert.equal(computeExpansionSpecialSupportForSeason(2028, 150).supportBillion, 15);
+  assert.equal(computeExpansionSpecialSupportForSeason(2029, 150).supportBillion, 0);
+
+  // (5) 창단 특별 지명: 기존 10구단별 20인 보호 + 10명 일괄 지명 + 100억 창단 자금 정산(운영비 무차감) + 1회 제한
+  for (const tid of STANDARD_TEAM_IDS) {
+    const prot = expCareer.expansion!.specialDraft.protectedByTeam[tid] ?? [];
+    assert.equal(prot.length, 20, `${tid} must protect exactly 20 domestic players`);
+  }
+  const lgProtId = expCareer.expansion!.specialDraft.protectedByTeam['LG']![0];
+  assert.throws(
+    () =>
+      confirmExpansionSpecialDraft(
+        expCareer,
+        STANDARD_TEAM_IDS.map((tid) => ({
+          fromTeamId: tid,
+          playerId: tid === 'LG' ? lgProtId : getExpansionSpecialDraftPool(expCareer, tid)[0].id,
+        }))
+      ),
+    /보호선수/,
+    'Protected player must be blocked from special draft'
+  );
+
+  const cashBeforeSpecial = expCareer.finances.cashBalanceBillion!;
+  const specialSelections = STANDARD_TEAM_IDS.map((tid) => {
+    const pool = getExpansionSpecialDraftPool(expCareer, tid);
+    assert.ok(pool.length >= 1, `${tid} must have unprotected domestic players available`);
+    return { fromTeamId: tid, playerId: pool[0].id };
+  });
+  expCareer = confirmExpansionSpecialDraft(expCareer, specialSelections).nextCareer;
+  assert.equal(expCareer.expansion!.specialDraft.completed, true);
+  assert.equal(expCareer.expansion!.specialDraft.picks.length, 10);
+  assert.equal(expCareer.expansion!.finances.specialDraftCompSpentBillion, 100);
+  assert.equal(
+    expCareer.finances.cashBalanceBillion,
+    cashBeforeSpecial,
+    'Special draft 100억 compensation must be paid strictly from expansion fund, NOT operating cash'
+  );
+  assert.throws(
+    () => confirmExpansionSpecialDraft(expCareer, specialSelections),
+    /1회만/,
+    'Special expansion draft must be strictly one-time'
+  );
+
+  // (6) 2027 신인 드래프트 (128픽 · 신생 18장: 우선 2 + 1R 1순위 + 추가 특별 5 + 2~11R, 후보 >= 150명)
+  assert.ok(expCareer.draftState.candidates.length >= 150, 'Expansion draft must have >= 150 candidates');
+  assert.equal(expCareer.draftState.pickSchedule?.length, 128, '2027 expansion rookie draft must have 128 total picks');
+  assert.equal(
+    expCareer.draftState.pickSchedule?.filter((s) => s.teamId === '신생').length,
+    18,
+    '2027 expansion club must receive exactly 18 rookie draft picks'
+  );
+  assert.equal(expCareer.draftState.pickSchedule?.[0].kind, 'PRIORITY');
+  assert.equal(expCareer.draftState.pickSchedule?.[0].teamId, '신생');
+  assert.equal(expCareer.draftState.pickSchedule?.[2].round, 1);
+  assert.equal(expCareer.draftState.pickSchedule?.[2].teamId, '신생', 'Expansion club must pick #1 overall in Round 1');
+  assert.equal(
+    getRookieDraftScheduleInfo(expCareer).isOpen,
+    true,
+    '2027 expansion initial rookie draft must be unlocked during EXPANSION_SETUP'
+  );
+  expCareer = autoCompleteRemainingDraft(expCareer).nextCareer;
+  assert.equal(expCareer.draftState.completed, true);
+  assert.equal(expCareer.draftState.picks.length, 128);
+  assert.equal(
+    expCareer.draftState.picks.filter((pk) => pk.teamId === '신생').length,
+    18,
+    'Expansion club must have drafted 18 rookies in 2027'
+  );
+
+  // 2028(13장 · 123픽) & 2029(11장 · 121픽) 드래프트 스케줄 검증
+  const draft2028 = createFreshDraftState(2028, 128028, [...ALL_TEAM_IDS], { isExpansion11: true });
+  assert.equal(draft2028.pickSchedule?.length, 123, '2028 expansion draft must have 123 total picks');
+  assert.equal(draft2028.pickSchedule?.filter((s) => s.teamId === '신생').length, 13, '2028 expansion club must have 13 picks');
+  const draft2029 = createFreshDraftState(2029, 128029, [...ALL_TEAM_IDS], { isExpansion11: true });
+  assert.equal(draft2029.pickSchedule?.length, 121, '2029+ expansion draft must return to 121 equal picks');
+  assert.equal(draft2029.pickSchedule?.filter((s) => s.teamId === '신생').length, 11, '2029+ expansion club must have 11 equal picks');
+
+  // (7) 외국인 4+1 (2027~2028) & 1군 29명 동일 한도 (특례 0) 검증
+  const expQuota2027 = getTeamForeignQuotaLimits(expCareer, '신생');
+  assert.equal(expQuota2027.maxRegular, 4);
+  assert.equal(expQuota2027.maxAsiaQuota, 1);
+  assert.equal(expQuota2027.totalMax, 5);
+  assert.equal(expQuota2027.baseSalaryCapUsd, 5_000_000);
+  const lgQuota2027 = getTeamForeignQuotaLimits(expCareer, 'LG');
+  assert.equal(lgQuota2027.maxRegular, 3, 'Existing clubs must remain at 3+1 foreign quota');
+
+  const exp1stLimits = getKboFirstTeamRosterLimits(expCareer);
+  assert.equal(exp1stLimits.maxRegistered, 29, 'Expansion club 1군 registration limit must equal existing clubs (29, NO bonus)');
+  assert.equal(exp1stLimits.maxGameDayActive, 28, 'Expansion club 1군 game-day active limit must equal existing clubs (28)');
+
+  // FA/자유계약 + 외국인 4+1 영입 + 부족 포지션 보충 후 2027 개막 완비
+  const marketFor = getForeignScoutMarket(expCareer);
+  const genP = marketFor.filter((c) => c.category === '외국인' && c.role === '투수').slice(0, 2);
+  const genB = marketFor.filter((c) => c.category === '외국인' && c.role === '타자').slice(0, 2);
+  const asiaOne = marketFor.find((c) => c.category === '아시아쿼터')!;
+  for (const cand of [...genP, ...genB, asiaOne]) {
+    expCareer = signForeignCandidate(expCareer, cand).nextCareer;
+  }
+  const signedGenForeigns = Object.values(expCareer.players).filter(
+    (p) => p.teamId === '신생' && p.category === '외국인' && p.rosterTier !== 'FA'
+  );
+  const signedAsiaForeigns = Object.values(expCareer.players).filter(
+    (p) => p.teamId === '신생' && p.category === '아시아쿼터' && p.rosterTier !== 'FA'
+  );
+  assert.equal(signedGenForeigns.length, 4, 'Expansion club must be able to sign 4 general foreign players in 2027');
+  assert.equal(signedAsiaForeigns.length, 1, 'Expansion club must be able to sign 1 Asian quota player in 2027');
+
+  const faList = getExpansionFreeAndReleasedPool(expCareer).slice(0, 4);
+  for (const fa of faList) {
+    expCareer = signExpansionFreeAgent(expCareer, fa.id).nextCareer;
+  }
+  // 최소 포지션 요건 자동 충족 보충
+  const ensureNeededPos: ('C' | '1B' | '2B' | '3B' | 'SS' | 'LF' | 'CF' | 'RF' | 'SP' | 'RP')[] = [
+    'C', 'C', '1B', '2B', '3B', 'SS', '1B', 'LF', 'CF', 'RF', 'CF', 'SP', 'SP', 'SP', 'SP', 'SP', 'RP', 'RP', 'RP', 'RP', 'RP', 'RP',
+  ];
+  for (const pos of ensureNeededPos) {
+    if (validateExpansionRosterReadiness(expCareer).ready) break;
+    const myCount = Object.values(expCareer.players).filter(
+      (p) => p.teamId === '신생' && (p.rosterTier === '1군' || p.rosterTier === '2군')
+    ).length;
+    if (myCount >= KBO_EQUAL_OFFICIAL_ROSTER_LIMIT - 2) break;
+    expCareer = createExpansionVirtualFreeAgent(expCareer, pos, { rosterTier: '2군' }).nextCareer;
+  }
+  expCareer = autoOrganizeExpansionRosterAndLineup(expCareer);
+  expCareer = runExpansionSpringCamp(expCareer);
+  expCareer = runExpansionExhibitionSeries(expCareer);
+  assert.ok(expCareer.expansion?.exhibitionSummary, 'Exhibition summary must be recorded separately from regular season');
+  assert.equal(validateExpansionRosterReadiness(expCareer).ready, true, 'Expansion club must pass all opening readiness checks');
+  assert.ok(
+    validateExpansionRosterReadiness(expCareer).firstTeamCount <= 29,
+    'Expansion 1군 roster must not exceed 29'
+  );
+
+  // (8) 2027 11구단 140경기 정규시즌 개막 및 완주 -> 포스트시즌 -> 시상식 -> 다시즌(2028/2029/2032) 전환 검증
+  expCareer = launchExpansion2027RegularSeason(expCareer).nextCareer;
+  assert.equal(expCareer.phase, 'REGULAR_SEASON');
+  assert.equal(expCareer.draftState.season, 2028, 'After 2027 initial draft completes, 2028 draft must queue for Sep 2027 without duplicating 2027');
+  assert.equal(expCareer.draftState.pickSchedule?.length, 123, 'Queued 2028 draft must have 123 picks (13 for expansion)');
+  assert.equal(getRookieDraftScheduleInfo(expCareer).isLockedBeforeDate, true, 'Queued 2028 draft must stay locked until 2027-09-15');
+
+  // 66시리즈 완주 (11구단 770경기)
+  let guard = 0;
+  while (expCareer.phase === 'REGULAR_SEASON' && guard < 120) {
+    expCareer = simulateNextRegularSeries(expCareer).nextCareer;
+    guard += 1;
+  }
+  assert.equal(expCareer.phase, 'POSTSEASON', '11-team regular season must finish cleanly into POSTSEASON');
+  const reg2027Games = expCareer.gamesLedger.filter((g) => !g.isPostseason);
+  assert.equal(reg2027Games.length, 770, `11-team 2027 season must log exactly 770 regular games (got ${reg2027Games.length})`);
+  const st2027 = computeStandings(expCareer.gamesLedger, ALL_TEAM_IDS);
+  assert.equal(st2027.length, 11, 'Standings must contain all 11 clubs');
+  for (const row of st2027) {
+    assert.equal(row.games, 140, `${row.teamId} must finish with exactly 140 games played`);
+  }
+  assert.ok(expCareer.expansion?.milestones?.FIRST_OPENING_DAY, 'First opening day milestone must be recorded');
+  assert.ok(expCareer.expansion?.milestones?.FIRST_WIN, 'First win milestone must be recorded');
+  assert.ok((expCareer.allStarHistory?.length ?? 0) >= 1, '2027 11-team All-Star game must be played');
+
+  // 포스트시즌 완주
+  let psGuard = 0;
+  while (expCareer.phase === 'POSTSEASON' && psGuard < 40) {
+    expCareer = simulateNextPostseasonGame(expCareer).nextCareer;
+    psGuard += 1;
+  }
+  assert.ok(expCareer.postseason.champion, '2027 11-team Korean Series champion must be crowned');
+
+  // 2028 시즌 전환 검증 (특별 지원금 15억 · 2028 드래프트 13장 · 2029 외국인 3+1 사전 안내)
+  expCareer = enterNextSeasonOffseason(expCareer).nextCareer;
+  assert.equal(expCareer.season, 2028);
+  assert.equal(expCareer.expansion!.finances.specialSupportBySeason[2028], 15);
+  assert.equal(expCareer.expansion!.foreignQuotaTrimRequired, false, '2028 must still allow 4+1 foreign quota');
+  assert.equal(
+    expCareer.expansion!.clubSeasonRecords.some((r) => r.season === 2027),
+    true,
+    '2027 club season record must be archived'
+  );
+
+  // 2029 시즌 전환 검증 (특별 지원 종료 · 외국인 3+1 원복 + 4명 보유 시 자동 삭제 없이 trimRequired 플래그)
+  // 2028년 기준 4명 일반 외국인 계약이 2029년까지 유효하도록 보장해 자동 삭제 금지 및 trimRequired 동작을 엄격히 검증
+  const market2028 = getForeignScoutMarket(expCareer);
+  let activeGen2028 = Object.values(expCareer.players).filter(
+    (p) => p.teamId === '신생' && p.category === '외국인' && (p.rosterTier === '1군' || p.rosterTier === '2군')
+  );
+  for (const cand of market2028.filter((c) => c.category === '외국인')) {
+    if (activeGen2028.length >= 4) break;
+    try {
+      expCareer = signForeignCandidate(expCareer, cand).nextCareer;
+      activeGen2028 = Object.values(expCareer.players).filter(
+        (p) => p.teamId === '신생' && p.category === '외국인' && (p.rosterTier === '1군' || p.rosterTier === '2군')
+      );
+    } catch {
+      // skip role-cap mismatch candidate and try next
+    }
+  }
+  for (const p of Object.values(expCareer.players)) {
+    if (p.teamId === '신생' && p.category === '외국인' && (p.rosterTier === '1군' || p.rosterTier === '2군')) {
+      p.contract.yearsRemaining = 2;
+      p.contract.endSeason = 2029;
+    }
+  }
+  const genForeignCountBefore2029 = Object.values(expCareer.players).filter(
+    (p) => p.teamId === '신생' && p.category === '외국인' && (p.rosterTier === '1군' || p.rosterTier === '2군')
+  ).length;
+  assert.equal(genForeignCountBefore2029, 4, 'Test setup must hold 4 active general foreigns heading into 2029');
+  expCareer.offseasonRolledOverSeason = undefined;
+  expCareer = enterNextSeasonOffseason(expCareer).nextCareer;
+  assert.equal(expCareer.season, 2029);
+  assert.equal(expCareer.expansion!.finances.specialSupportBySeason[2029], 0, 'Special support must end in 2029');
+  assert.equal(getTeamForeignQuotaLimits(expCareer, '신생').maxRegular, 3, '2029 foreign limit must return to 3+1');
+  assert.equal(
+    expCareer.expansion!.foreignQuotaTrimRequired,
+    true,
+    'Holding 4 general foreigns in 2029 must set foreignQuotaTrimRequired without auto-deleting contracted players'
+  );
+  const genForeignAfter2029 = Object.values(expCareer.players).filter(
+    (p) => p.teamId === '신생' && p.category === '외국인' && (p.rosterTier === '1군' || p.rosterTier === '2군')
+  ).length;
+  assert.equal(genForeignAfter2029, 4, 'All 4 contracted foreign players must NOT be auto-deleted in 2029');
+
+  // (9) 레거시 30명 1군 세이브 마이그레이션 검증 (자동 삭제 없이 expansionRosterAdjustmentRequired 플래그 설정)
+  const legacy30Save = structuredClone(expCareer);
+  legacy30Save.phase = 'REGULAR_SEASON';
+  legacy30Save.currentDate = '2029-05-10';
+  const myCur1st = Object.values(legacy30Save.players).filter(
+    (p) => p.teamId === '신생' && p.rosterTier === '1군' && !isMilitaryServing(p.militaryStatus)
+  );
+  const myPromotePool = Object.values(legacy30Save.players).filter(
+    (p) =>
+      p.teamId === '신생' &&
+      (p.rosterTier === '2군' || p.rosterTier === '육성') &&
+      !isMilitaryServing(p.militaryStatus)
+  );
+  let promoted = 0;
+  for (const cand of myPromotePool) {
+    if (myCur1st.length + promoted >= 30) break;
+    cand.rosterTier = '1군';
+    promoted += 1;
+  }
+  while (myCur1st.length + promoted < 30) {
+    const added = createExpansionVirtualFreeAgent(legacy30Save, 'RP', { rosterTier: '1군' });
+    legacy30Save.players[added.createdPlayer.id] = added.createdPlayer;
+    promoted += 1;
+  }
+  const beforeMigCount = Object.values(legacy30Save.players).filter(
+    (p) => p.teamId === '신생' && p.rosterTier === '1군' && !isMilitaryServing(p.militaryStatus)
+  ).length;
+  assert.equal(beforeMigCount, 30, 'Legacy 30-man test save must start with 30 non-military 1군 players');
+  migrateAndValidateCareerSave(legacy30Save, { mutateInPlace: true });
+  assert.equal(
+    legacy30Save.expansionRosterAdjustmentRequired,
+    true,
+    'Legacy expansion save with >29 1군 players outside Sep/PS must set expansionRosterAdjustmentRequired'
+  );
+  const afterMigCount = Object.values(legacy30Save.players).filter(
+    (p) => p.teamId === '신생' && p.rosterTier === '1군' && !isMilitaryServing(p.militaryStatus)
+  ).length;
+  assert.equal(afterMigCount, beforeMigCount, 'Legacy roster migration must NOT delete or silently drop players');
+
+  // (10) 2032시즌 5년 참가 요건 충족 시 가입 예치금 100억 원 반환 (중복 반환 없음)
+  expCareer.season = 2031;
+  expCareer.offseasonRolledOverSeason = undefined;
+  const cashBefore2032 = expCareer.finances.cashBalanceBillion ?? 0;
+  expCareer = enterNextSeasonOffseason(expCareer).nextCareer;
+  assert.equal(expCareer.season, 2032);
+  assert.equal(expCareer.expansion!.finances.securityDepositRefunded, true, '100억 KBO security deposit must refund in 2032');
+  assert.equal(expCareer.expansion!.finances.securityDepositRestricted, false);
+  assert.ok(
+    (expCareer.finances.cashBalanceBillion ?? 0) >= cashBefore2032,
+    'Refunding 100억 security deposit must credit club operating cash'
+  );
 }
 
 runAllTests();

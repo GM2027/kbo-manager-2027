@@ -1,4 +1,5 @@
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { ALL_TEAM_IDS, getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
+import { recordExpansionMilestoneInPlace } from './expansionRules';
 import { archiveCareerSeasonStatsToHistoricalInPlace } from '../data/playerMetadata';
 import {
   AwardEntry,
@@ -158,7 +159,7 @@ export function hasOverseasProBaseballCareer(player: Player): boolean {
   if (/MLB|NPB|CPBL|ABL|AAA|AA|마이너|메이저|일본\s*프로|대만\s*프로|미국\s*프로|해외\s*프로|호주\s*프로/i.test(prev)) {
     return true;
   }
-  const kboTeamSet = new Set<string>(TEAM_IDS);
+  const kboTeamSet = new Set<string>(ALL_TEAM_IDS);
   const hist = player.careerTeamHistory ?? [];
   for (const h of hist) {
     if ((h.league && h.league !== 'KBO') || h.mlbTeamName) return true;
@@ -781,12 +782,13 @@ export function runRookieOfYearPressVote(
 } {
   const season = options?.season ?? career.season;
   const voterCount = options?.voterCount ?? KBO_2026_AWARDS_RULES.ROOKIE_PRESS_VOTER_COUNT;
-  const validTeamSet = new Set<string>(TEAM_IDS);
+  const validTeamSet = new Set<string>(getActiveTeamIds(career));
   // 시즌 진행률 (정규시즌 완료 또는 수동 픽스처(gamesPlayed=0)에서는 1.0 기준 적용)
+  const totalRegGames = Math.max(1, career.totalRegularGames || 144);
   const seasonProgress =
-    career.gamesPlayed <= 0 ? 1 : Math.max(0.18, Math.min(1, career.gamesPlayed / 144));
+    career.gamesPlayed <= 0 ? 1 : Math.max(0.18, Math.min(1, career.gamesPlayed / totalRegGames));
 
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const standingByTeam = new Map<TeamId, { rank: number; pct: number }>();
   standings.forEach((row, idx) => {
     standingByTeam.set(row.teamId, { rank: idx + 1, pct: row.pct });
@@ -1106,11 +1108,12 @@ export function runMvpPressVote(
 } {
   const season = options?.season ?? career.season;
   const voterCount = options?.voterCount ?? 100;
-  const validTeamSet = new Set<string>(TEAM_IDS);
+  const validTeamSet = new Set<string>(getActiveTeamIds(career));
+  const totalRegGames = Math.max(1, career.totalRegularGames || 144);
   const seasonProgress =
-    career.gamesPlayed <= 0 ? 1 : Math.max(0.18, Math.min(1, career.gamesPlayed / 144));
+    career.gamesPlayed <= 0 ? 1 : Math.max(0.18, Math.min(1, career.gamesPlayed / totalRegGames));
 
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const standingByTeam = new Map<TeamId, { rank: number; pct: number }>();
   standings.forEach((row, idx) => {
     standingByTeam.set(row.teamId, { rank: idx + 1, pct: row.pct });
@@ -1624,8 +1627,8 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
     return { awards: resolved, alreadyComputed: true };
   }
 
-  // 모든 10개 KBO 구단 소속 선수 동일 평가 (은퇴·해외이적·제외후보·FA 미소속 배제, 정규시즌 소속 선수 대상)
-  const validTeamSet = new Set<string>(TEAM_IDS);
+  // 모든 활성 KBO 구단(10구단 일반 / 11구단 창단) 소속 선수 동일 평가
+  const validTeamSet = new Set<string>(getActiveTeamIds(career));
   const activeKboPlayers = Object.values(career.players).filter(
     (p) =>
       validTeamSet.has(p.teamId) &&
@@ -1990,6 +1993,42 @@ export function runOfficialSeasonAwardsCeremonyInPlace(
     summary: `[${targetSeason} KBO 공식 시상식] ${mvpText} · ${royText} · 골든글러브 ${goldenGloves.length}명 확정`,
     detail: '2026 KBO 공식 정규시즌 성적 기준(투·타 0~100 정규화, 720수비이닝·DH 297타석·신인 5년/30IP/60PA 기준 적용)',
   });
+
+  // 제11구단 창단 전용 최초 개인 수상 이벤트 기록 (중복 방지)
+  if (career.expansion) {
+    const awardDate = `${targetSeason}-11-15`;
+    if (awardSeason.rookieOfYear?.teamId === '신생') {
+      recordExpansionMilestoneInPlace(
+        career,
+        'FIRST_ROY',
+        '창단 첫 신인왕 배출',
+        `${awardSeason.rookieOfYear.playerName} 선수가 ${targetSeason} KBO 신인왕에 등극했습니다.`,
+        awardDate,
+        awardSeason.rookieOfYear.playerName
+      );
+    }
+    const expGg = goldenGloves.find((g) => g.teamId === '신생');
+    if (expGg) {
+      recordExpansionMilestoneInPlace(
+        career,
+        'FIRST_GG',
+        '창단 첫 골든글러브 수상',
+        `${expGg.playerName}(${expGg.category}) 선수가 구단 역사상 첫 골든글러브를 수상했습니다.`,
+        awardDate,
+        expGg.playerName
+      );
+    }
+    if (awardSeason.mvp?.teamId === '신생') {
+      recordExpansionMilestoneInPlace(
+        career,
+        'FIRST_MVP',
+        '창단 첫 정규시즌 MVP 배출',
+        `${awardSeason.mvp.playerName} 선수가 ${targetSeason} KBO 정규시즌 MVP를 수상했습니다.`,
+        awardDate,
+        awardSeason.mvp.playerName
+      );
+    }
+  }
 
   return { awards: awardSeason, alreadyComputed: false };
 }

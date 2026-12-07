@@ -1,4 +1,4 @@
-import { TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds } from '../data/kboTeams';
 import { CareerSave, Player, Position, TeamId } from '../types/kbo';
 import { isMilitaryServing } from './militaryEngine';
 import {
@@ -510,7 +510,7 @@ export function reconcileAllTeamsLineupPositionsInPlace(career: CareerSave): {
 } {
   const fixedTeams: TeamId[] = [];
   const reports = {} as Record<TeamId, StartingLineupValidationReport>;
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const res = reconcileTeamLineupPositionsInPlace(career, tid);
     if (res.changed) fixedTeams.push(tid);
     reports[tid] = res.report;

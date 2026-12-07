@@ -15,7 +15,7 @@ import {
   UserMinus,
   Users,
 } from 'lucide-react';
-import { KBO_TEAMS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   evaluateRetiredNumberReview,
   RETIRED_NUMBER_MIN_CAREER_WAR,
@@ -101,7 +101,10 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     execute: () => void;
   } | null>(null);
 
-  const standings = useMemo(() => computeStandings(career.gamesLedger), [career.gamesLedger]);
+  const standings = useMemo(
+    () => computeStandings(career.gamesLedger, getActiveTeamIds(career)),
+    [career]
+  );
   const myStanding = standings.find((s) => s.teamId === career.playerTeamId);
   const cap = useMemo(() => computeSalaryCapSummary(career, career.playerTeamId), [career]);
   const analytics = useMemo(() => buildAnalyticsReport(career, career.playerTeamId), [career]);

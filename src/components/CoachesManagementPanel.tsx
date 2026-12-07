@@ -18,7 +18,7 @@ import {
   COACH_ROLE_METADATA,
   COACH_ROLES,
 } from '../data/coachesData';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { getNationalityDisplay } from '../data/playerMetadata';
 import { getCareerCurrentIsoDate } from '../engine/ageEngine';
 import {
@@ -118,7 +118,8 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
   const myBenchReports = (career.benchCoachReports ?? [])
     .filter((r) => r.teamId === myTeam)
     .slice(0, 4);
-  const standings = computeStandings(career.gamesLedger);
+  const activeTeams = useMemo(() => getActiveTeamIds(career), [career]);
+  const standings = computeStandings(career.gamesLedger, activeTeams);
   const myRow = standings.find((r) => r.teamId === myTeam);
   const isManagerHotSeat = Boolean(currentManager && myRow && myRow.games >= 24 && myRow.pct < 0.42);
   const managerFirings = career.managerFirings ?? [];
@@ -150,7 +151,7 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
         sourceTeamId: undefined as TeamId | undefined,
       }));
     const rivalList = canRecruitRival
-      ? TEAM_IDS.filter((tid) => tid !== myTeam).flatMap((tid) =>
+      ? activeTeams.filter((tid) => tid !== myTeam).flatMap((tid) =>
           (career.coaches[tid] ?? [])
             .filter((c) => {
               if (c.role === '감독') return false;
@@ -873,7 +874,7 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {TEAM_IDS.map((tid) => {
+              {activeTeams.map((tid) => {
                 const staff = career.coaches[tid] ?? [];
                 const isMine = tid === myTeam;
                 return (

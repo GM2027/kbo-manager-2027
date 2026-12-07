@@ -43,7 +43,7 @@ import {
 } from 'lucide-react';
 import { audioManager, AudioSettings } from '../audio/audioManager';
 import { COACH_ROLES } from '../data/coachesData';
-import { KBO_TEAMS, normalizeChampionHistory } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS, normalizeChampionHistory } from '../data/kboTeams';
 import {
   advanceOffseasonStep,
   applyAllCoachFormRecommendations,
@@ -84,6 +84,7 @@ import { GameEventAnimationPayload, GameEventAnimations } from './GameEventAnima
 import { SeasonOpeningTransitionModal } from './SeasonOpeningTransitionModal';
 import { getPendingIncomingTradeOffers } from '../engine/incomingTradeEngine';
 import { OnboardingFlow } from './OnboardingFlow';
+import { ExpansionPreseasonHub } from './ExpansionPreseasonHub';
 import {
   FranchiseStarIcon,
   isFranchiseStarPlayer,
@@ -674,7 +675,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         }
 
         // 7. 감독 경질 애니메이션 (어느 구단이든 기존 감독이 해임/제거된 경우 1회)
-        for (const tid of Object.keys(KBO_TEAMS) as TeamId[]) {
+        for (const tid of getActiveTeamIds(next)) {
           const prevMgr = (prev.coaches?.[tid] ?? []).find(
             (c) => c.role === '감독' && !c.isActingManager
           );
@@ -971,7 +972,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const fanSentiment = career.teams[career.playerTeamId]?.fanSentiment ?? 65;
 
   const teamInfo = KBO_TEAMS[career.playerTeamId];
-  const standings = useMemo(() => computeStandings(career.gamesLedger), [career.gamesLedger]);
+  const standings = useMemo(
+    () => computeStandings(career.gamesLedger, getActiveTeamIds(career)),
+    [career]
+  );
   const myStanding = useMemo(
     () => standings.find((r) => r.teamId === career.playerTeamId),
     [standings, career.playerTeamId]
@@ -1007,6 +1011,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
     return { firstCount: first, futuresCount: futures, activeCount: active, injuredList: injured };
   }, [myPlayers]);
 
+  const isExpansionSetup = career.phase === 'EXPANSION_SETUP' && Boolean(career.expansion);
   const isOnboarding = [
     'INTRO',
     'STAFF',
@@ -1900,6 +1905,45 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           )}
 
+          {career.expansionRosterAdjustmentRequired && (
+            <div className="px-3.5 py-2.5 rounded border border-amber-500/50 bg-amber-50/80 dark:bg-amber-950/35 text-xs flex flex-wrap items-center justify-between gap-2 text-amber-900 dark:text-amber-200">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  <strong>1군 엔트리 29명 동일 규정 정비 필요:</strong> 기존 구단과 동일한 1군 기본 등록 한도(29명 · 출장 28명)에 맞춰 초과 인원을 2군으로 조정해 주세요. (자동 삭제 없음)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('roster')}
+                className="px-3 py-1 rounded bg-amber-600 text-white font-bold whitespace-nowrap cursor-pointer"
+              >
+                선수단 관리 이동 →
+              </button>
+            </div>
+          )}
+
+          {career.expansion?.foreignQuotaTrimRequired && (
+            <div className="px-3.5 py-2.5 rounded border border-indigo-500/50 bg-indigo-50/80 dark:bg-indigo-950/35 text-xs flex flex-wrap items-center justify-between gap-2 text-indigo-900 dark:text-indigo-200">
+              <div className="flex items-center gap-2">
+                <Globe2 className="w-4 h-4 shrink-0" />
+                <span>
+                  <strong>2029시즌 외국인 3+1 기본 규정 전환 안내:</strong> 신생 구단 4+1 특별 규정이 종료되었습니다. 초과 보유 중인 외국인 선수의 재계약 제외·방출·트레이드를 직접 선택해 주세요.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setContractsSubTab('foreign');
+                  setActiveTab('contracts');
+                }}
+                className="px-3 py-1 rounded bg-indigo-600 text-white font-bold whitespace-nowrap cursor-pointer"
+              >
+                외국인 선수 관리 →
+              </button>
+            </div>
+          )}
+
           {actionError && (
             <div className="p-3 rounded border border-red-500/40 bg-red-500/10 text-xs font-medium text-red-600 dark:text-red-400">
               {actionError}
@@ -1993,7 +2037,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
             >
           {activeTab === 'home' && (
             <div className="space-y-4">
-              {isOnboarding ? (
+              {isExpansionSetup ? (
+                <ExpansionPreseasonHub
+                  career={career}
+                  fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
+                  onUpdateCareer={applyCareerUpdate}
+                  onOpenSectionTab={(t) => {
+                    if (t === 'contracts') setContractsSubTab('trade');
+                    setActiveTab(t);
+                  }}
+                  onNotify={handleNotify}
+                />
+              ) : isOnboarding ? (
                 <OnboardingFlow
                   career={career}
                   fogOfWarScouting={Boolean(settings.fogOfWarScouting)}

@@ -1495,6 +1495,7 @@ export const CLUB_CHAMPIONSHIP_BASELINE_2025: Record<
   NC: { titlesBefore2026: 1, lastTitleYear: 2020, foundingYear: 2011 },
   KT: { titlesBefore2026: 1, lastTitleYear: 2021, foundingYear: 2013 },
   키움: { titlesBefore2026: 0, lastTitleYear: null, foundingYear: 2008 },
+  신생: { titlesBefore2026: 0, lastTitleYear: null, foundingYear: 2027 },
 };
 
 /**
@@ -1630,6 +1631,17 @@ export const TEAM_UI_THEMES: Record<TeamId, TeamUiThemeTokens> = {
     rgbDark: '251, 113, 133',
     bannerFrom: '#820024',
     bannerTo: '#3B0718',
+  },
+  신생: {
+    teamId: '신생',
+    primaryLight: '#0EA5E9',
+    primaryDark: '#38BDF8',
+    secondary: '#0F172A',
+    onPrimary: '#FFFFFF',
+    rgbLight: '14, 165, 233',
+    rgbDark: '56, 189, 248',
+    bannerFrom: '#0EA5E9',
+    bannerTo: '#0F172A',
   },
 };
 
@@ -1868,6 +1880,27 @@ export const REAL_KBO_UNIFORM_SPECS: Record<TeamId, RealKboClubUniformSpec> = {
     altWordmark: 'HEROES',
     iconicNumber: '51',
     seasonSeriesNames: ['히어로즈 버건디 미니멀', '고척 나이키 프로', '서울 영웅 에디션'],
+  },
+  신생: {
+    kitSupplier: 'CUSTOM',
+    homeTheme: '창단 클래식 화이트 홈',
+    awayTheme: '창단 시그니처 어웨이',
+    altTheme: '창단 스페셜 에디션',
+    homePattern: 'classic',
+    awayPattern: 'classic',
+    altPattern: 'v-collar',
+    homeBodyHex: '#F8FAFC',
+    awayBodyHex: '#0F172A',
+    altBodyHex: '#0EA5E9',
+    homeTrimHex: '#0EA5E9',
+    homeStripeHex: '#0EA5E9',
+    awayTrimHex: '#F59E0B',
+    altTrimHex: '#FFFFFF',
+    homeWordmark: 'EXPANSION',
+    awayWordmark: 'KBO 11TH',
+    altWordmark: '2027',
+    iconicNumber: '27',
+    seasonSeriesNames: ['창단 오리지널 클래식', '제11구단 시그니처 프로', '2027 창단 스페셜 에디션'],
   },
 };
 

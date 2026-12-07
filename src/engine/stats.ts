@@ -1,4 +1,4 @@
-import { TEAM_IDS } from '../data/kboTeams';
+import { ALL_TEAM_IDS, getActiveTeamIds, TEAM_IDS } from '../data/kboTeams';
 import {
   BatterStats,
   CareerSave,
@@ -153,7 +153,17 @@ export function formatRate2(val: number | null): string {
   return val.toFixed(2);
 }
 
-export function computeStandings(gamesLedger: GameRecord[]): StandingsRow[] {
+export function computeStandings(
+  gamesLedger: GameRecord[],
+  activeTeamIds?: TeamId[]
+): StandingsRow[] {
+  const teams: TeamId[] =
+    activeTeamIds && activeTeamIds.length > 0
+      ? activeTeamIds
+      : gamesLedger.some((g) => g.awayTeam === '신생' || g.homeTeam === '신생')
+      ? ALL_TEAM_IDS
+      : TEAM_IDS;
+
   const acc: Record<
     TeamId,
     {
@@ -167,7 +177,7 @@ export function computeStandings(gamesLedger: GameRecord[]): StandingsRow[] {
     }
   > = {} as never;
 
-  for (const t of TEAM_IDS) {
+  for (const t of teams) {
     acc[t] = { wins: 0, losses: 0, draws: 0, games: 0, rs: 0, ra: 0, results: [] };
   }
 
@@ -205,7 +215,7 @@ export function computeStandings(gamesLedger: GameRecord[]): StandingsRow[] {
     }
   }
 
-  const rows: StandingsRow[] = TEAM_IDS.map((teamId) => {
+  const rows: StandingsRow[] = teams.map((teamId) => {
     const d = acc[teamId];
     const dec = d.wins + d.losses;
     const pct = dec > 0 ? d.wins / dec : 0;
@@ -290,7 +300,7 @@ export function computeLeaderboards(
   career: CareerSave,
   category: BatterTitleKey | PitcherTitleKey
 ): LeaderboardEntry[] {
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
   const gamesByTeam = new Map<TeamId, number>();
   for (const s of standings) gamesByTeam.set(s.teamId, s.games);
 

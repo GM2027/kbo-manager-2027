@@ -59,7 +59,10 @@ export function getRookieDraftScheduleInfo(career: CareerSave): RookieDraftSched
   const draftClassYear = career.draftState?.season ?? career.draftClassYear ?? (season >= 2027 ? season + 1 : season);
   const isCompleted = Boolean(career.draftState?.completed);
   const isSpecialOnboardingDraft =
-    career.phase === 'SPECIAL_DRAFT' && !career.draftCompletedSeasons?.includes(season);
+    (career.phase === 'SPECIAL_DRAFT' && !career.draftCompletedSeasons?.includes(season)) ||
+    (career.phase === 'EXPANSION_SETUP' &&
+      Boolean(career.expansion) &&
+      !career.expansion?.initialDraftCompleted);
   // 새 시즌으로 연도가 넘어온 겨울 오프시즌(1~3월)에는 차기 드래프트가 9월 15일까지 잠금 유지되어야 함
   const isRolledOverPreSeasonOffseason =
     career.phase === 'OFFSEASON' &&
@@ -184,7 +187,10 @@ export function getAnnualKboCalendarEvents(career: CareerSave): AnnualCalendarEv
       date: openingDate,
       month: Number(openingDate.slice(5, 7)),
       title: `${y} KBO 정규시즌 개막 (${career.scheduleSource === 'OFFICIAL' ? '공식 일정' : '예상 일정'})`,
-      description: '팀당 144경기 · 리그 전체 720경기 · 상대 구단별 16경기(홈8/원정8) 대장정 개막.',
+      description:
+        career.leagueMode === 'EXPANSION_11'
+          ? '11구단 체제 팀당 140경기 · 리그 전체 770경기 · 상대 구단별 14경기(홈7/원정7) 대장정 개막.'
+          : '팀당 144경기 · 리그 전체 720경기 · 상대 구단별 16경기(홈8/원정8) 대장정 개막.',
       ruleTag: '공식 KBO 일정',
       category: 'season',
       isMajorDeadline: true,

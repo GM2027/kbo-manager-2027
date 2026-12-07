@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Briefcase, Shield, UserMinus } from 'lucide-react';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { getMilitaryEnlistmentQueue } from '../engine/leagueLifeEngine';
 import {
   formatFoggedRatingRange,
@@ -255,7 +255,7 @@ export const LeagueLifeHubSection: React.FC<LeagueLifeHubSectionProps> = ({
               className="text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-slate-800 dark:text-slate-200"
             >
               <option value="ALL">KBO 전체 구단</option>
-              {TEAM_IDS.map((tid) => (
+              {getActiveTeamIds(career).map((tid) => (
                 <option key={tid} value={tid}>
                   {KBO_TEAMS[tid].name}
                 </option>

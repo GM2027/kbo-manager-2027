@@ -123,6 +123,7 @@ export const REALISTIC_OPENING_LINEUPS_2027: Record<TeamId, OpeningLineupSpecSlo
     { name: '추재현', assignedPos: 'RF' },
     { name: '어준서', assignedPos: 'SS' },
   ],
+  신생: [],
 };
 
 function findAvailableFirstTeamHitterByName(

@@ -219,6 +219,14 @@ const KS_CLUB_VISUALS: Record<TeamId, KsClubVisualSpec> = {
     confettiColors: ['#E2E8F0', '#F8FAFC', '#CBD5E1', '#94A3B8'],
     accentText: '#FECDD3',
   },
+  신생: {
+    background: 'radial-gradient(circle at 50% 42%, rgba(14,165,233,0.56) 0%, rgba(15,23,42,0.96) 56%, #020617 100%)',
+    lightKind: 'goldParticles',
+    lightColor: 'rgba(56,189,248,0.85)',
+    lightSecondary: 'rgba(245,158,11,0.72)',
+    confettiColors: ['#38BDF8', '#F59E0B', '#F8FAFC', '#0EA5E9'],
+    accentText: '#7DD3FC',
+  },
 };
 
 const CONFETTI_SEEDS = Array.from({ length: 28 }, (_, i) => ({

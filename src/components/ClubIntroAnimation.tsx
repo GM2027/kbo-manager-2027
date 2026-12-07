@@ -5,6 +5,10 @@ import { KBO_TEAMS } from '../data/kboTeams';
 import { TEAM_UI_THEMES } from '../data/realKboHistories';
 import { TeamId } from '../types/kbo';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
+import {
+  buildDefaultExpansionLogoDataUrl,
+  getActiveExpansionProfile,
+} from '../utils/expansionClubRegistry';
 import { preloadAllKboTeamLogos } from '../utils/logoPreloader';
 
 interface ClubIntroAnimationProps {
@@ -92,6 +96,13 @@ const CLUB_INTRO_CONFIGS: Record<TeamId, ClubIntroConfig> = {
     accentGlow: 'rgba(130, 0, 36, 0.62)',
     backdrop: 'radial-gradient(circle at 50% 48%, rgba(87,5,20,0.54) 0%, rgba(22,8,14,0.97) 58%, #0a0407 100%)',
   },
+  신생: {
+    tagline: 'KBO 제11구단 · 새로운 역사의 시작',
+    effectClass: 'club-intro-samsung',
+    ringColor: '#0EA5E9',
+    accentGlow: 'rgba(14, 165, 233, 0.58)',
+    backdrop: 'radial-gradient(circle at 50% 48%, rgba(14,165,233,0.42) 0%, rgba(15,23,42,0.96) 58%, #020617 100%)',
+  },
 };
 
 /**
@@ -107,7 +118,17 @@ export const ClubIntroAnimation: React.FC<ClubIntroAnimationProps> = ({
 }) => {
   const info = KBO_TEAMS[teamId];
   const theme = TEAM_UI_THEMES[teamId];
-  const cfg = CLUB_INTRO_CONFIGS[teamId];
+  const baseCfg = CLUB_INTRO_CONFIGS[teamId];
+  const expProfile = teamId === '신생' ? getActiveExpansionProfile() : null;
+  const cfg: ClubIntroConfig = expProfile
+    ? {
+        ...baseCfg,
+        tagline: `${expProfile.cityLabel} · ${expProfile.englishName} · KBO 제11구단`,
+        ringColor: expProfile.primaryColor,
+        accentGlow: `rgba(${theme.rgbDark}, 0.58)`,
+        backdrop: `radial-gradient(circle at 50% 48%, rgba(${theme.rgbDark},0.42) 0%, rgba(15,23,42,0.96) 58%, #020617 100%)`,
+      }
+    : baseCfg;
   const [urlIndex, setUrlIndex] = useState(0);
 
   const onCompleteRef = useRef(onComplete);
@@ -134,7 +155,11 @@ export const ClubIntroAnimation: React.FC<ClubIntroAnimationProps> = ({
     onComplete();
   };
 
-  const currentLogoUrl = info.logoUrls[urlIndex];
+  const expLogoOverride = expProfile
+    ? expProfile.assets?.mainLogoUrl?.trim() || buildDefaultExpansionLogoDataUrl(expProfile, 'main')
+    : undefined;
+  const effectiveUrls = expLogoOverride ? [expLogoOverride, ...info.logoUrls] : info.logoUrls;
+  const currentLogoUrl = effectiveUrls[urlIndex];
   const trimmedGm = gmName?.trim();
   const gmLabel =
     trimmedGm && trimmedGm !== '단장'

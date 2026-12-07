@@ -8,7 +8,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { getLiveCareerStats } from '../data/playerMetadata';
 import { getCareerCurrentIsoDate, resolveAgeAtDate } from '../engine/ageEngine';
 import {
@@ -784,7 +784,7 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
                   className="px-2 py-1 rounded text-xs border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
                 >
                   <option value="ALL">전 10구단</option>
-                  {TEAM_IDS.map((tid) => (
+                  {getActiveTeamIds(career).map((tid) => (
                     <option key={tid} value={tid}>
                       {KBO_TEAMS[tid].shortName}
                     </option>

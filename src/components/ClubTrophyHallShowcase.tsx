@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Award, Crown, Shield, Sparkles, Star, Trophy, UserCheck } from 'lucide-react';
-import { KBO_TEAMS, normalizeChampionHistory, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS, normalizeChampionHistory } from '../data/kboTeams';
 import { getTeamStadium } from '../engine/stadiumManagementEngine';
 import {
   CareerSave,
@@ -34,6 +34,7 @@ const HISTORICAL_KS_YEARS: Record<TeamId, number[]> = {
   NC: [2020],
   KT: [2021],
   키움: [],
+  신생: [],
 };
 
 interface ShowcaseTrophyItem {
@@ -400,7 +401,7 @@ export const ClubTrophyHallShowcase: React.FC<ClubTrophyHallShowcaseProps> = ({
 
             {/* 10-Club Museum Tour Selector */}
             <div className="flex flex-wrap items-center gap-1.5">
-              {TEAM_IDS.map((tid) => {
+              {getActiveTeamIds(career).map((tid) => {
                 const isSelected = tid === selectedTeamId;
                 const isMyClub = tid === career.playerTeamId;
                 return (

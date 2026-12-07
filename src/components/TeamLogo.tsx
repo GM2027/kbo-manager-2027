@@ -6,6 +6,11 @@ import {
   getCustomTeamLogosSnapshot,
   subscribeCustomTeamLogos,
 } from '../utils/customTeamLogoRegistry';
+import {
+  buildDefaultExpansionLogoDataUrl,
+  getActiveExpansionProfile,
+  subscribeExpansionProfile,
+} from '../utils/expansionClubRegistry';
 import { preloadAllKboTeamLogos } from '../utils/logoPreloader';
 
 interface TeamLogoProps {
@@ -32,6 +37,7 @@ const CREST_MOTIFS: Record<
   KIA: { monogram: 'KIA', sub: 'TIGERS' },
   롯데: { monogram: 'G', sub: 'GIANTS' },
   키움: { monogram: 'K', sub: 'HEROES' },
+  신생: { monogram: 'EX', sub: '2027' },
 };
 
 const SPECIAL_FUTURES_LOGOS: Record<
@@ -83,12 +89,22 @@ export const TeamLogo: React.FC<TeamLogoProps> = ({
     getCustomTeamLogosSnapshot,
     getCustomTeamLogosSnapshot
   );
+  const expansionProfile = useSyncExternalStore(
+    subscribeExpansionProfile,
+    getActiveExpansionProfile,
+    getActiveExpansionProfile
+  );
+  const expansionFallbackUrl =
+    teamId === '신생' && expansionProfile
+      ? expansionProfile.assets?.mainLogoUrl?.trim() ||
+        buildDefaultExpansionLogoDataUrl(expansionProfile, 'main')
+      : undefined;
   const effectiveCustomUrl =
     overrideUrl === null
       ? undefined
       : typeof overrideUrl === 'string' && overrideUrl.trim().length > 0
       ? overrideUrl.trim()
-      : customLogos[teamId];
+      : customLogos[teamId] ?? expansionFallbackUrl;
   const effectiveLogoUrls = effectiveCustomUrl
     ? [effectiveCustomUrl, ...info.logoUrls]
     : info.logoUrls;

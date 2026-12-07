@@ -10,7 +10,7 @@ import {
   Star,
   Trophy,
 } from 'lucide-react';
-import { KBO_TEAMS, normalizeChampionHistory, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS, normalizeChampionHistory } from '../data/kboTeams';
 import {
   checkGoldenGloveEligibility,
   computeNormalizedRegularAwardScore,
@@ -87,7 +87,7 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
 
   // 시즌 진행 중(시상식 집계 전) 실시간 정규시즌 예상 판세 계산 (postseasonStats 배제)
   const liveProjection = useMemo(() => {
-    const validTeams = new Set<string>(TEAM_IDS);
+    const validTeams = new Set<string>(getActiveTeamIds(career));
     const active = Object.values(career.players).filter(
       (p) =>
         validTeams.has(p.teamId) &&

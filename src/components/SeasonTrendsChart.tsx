@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3, TrendingUp } from 'lucide-react';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { CareerSave, TeamId } from '../types/kbo';
 
 interface SeasonTrendsChartProps {
@@ -35,6 +35,8 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
   const [focusedTeam, setFocusedTeam] = useState<TeamId | null>(null);
 
   const myTeam = career.playerTeamId;
+  const activeTeams = useMemo(() => getActiveTeamIds(career), [career]);
+  const rankSpan = Math.max(1, activeTeams.length - 1);
 
   const { rankCheckpoints, marginPoints, monthSplits } = useMemo(() => {
     const regGames = career.gamesLedger.filter((g) => !g.isPostseason);
@@ -59,7 +61,7 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
       TeamId,
       { w: number; l: number; d: number }
     >;
-    for (const tid of TEAM_IDS) rec[tid] = { w: 0, l: 0, d: 0 };
+    for (const tid of activeTeams) rec[tid] = { w: 0, l: 0, d: 0 };
 
     const checkpoints: RankCheckpoint[] = [];
     const margins: MarginPoint[] = [];
@@ -104,7 +106,7 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
 
       const isSample = idx === 0 || idx === totalRounds - 1 || (idx + 1) % step === 0;
       if (isSample) {
-        const ordered = [...TEAM_IDS].sort((a, b) => {
+        const ordered = [...activeTeams].sort((a, b) => {
           const da = rec[a].w + rec[a].l;
           const db = rec[b].w + rec[b].l;
           const pa = da > 0 ? rec[a].w / da : 0.5;
@@ -273,7 +275,7 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
               })()}
 
               {/* Team polylines (draw highlighted team last so it sits on top) */}
-              {[...TEAM_IDS]
+              {[...activeTeams]
                 .sort((a, b) => (a === activeHighlight ? 1 : b === activeHighlight ? -1 : 0))
                 .map((tid) => {
                   const isFocus = tid === activeHighlight;
@@ -282,12 +284,12 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
                       const x =
                         padL +
                         (i / Math.max(1, rankCheckpoints.length - 1)) * plotW;
-                      const y = padT + ((cp.ranks[tid] - 1) / 9) * plotH;
+                      const y = padT + (((cp.ranks[tid] ?? activeTeams.length) - 1) / rankSpan) * plotH;
                       return `${x.toFixed(1)},${y.toFixed(1)}`;
                     })
                     .join(' ');
-                  const lastRank = latestCheckpoint.ranks[tid];
-                  const lastY = padT + ((lastRank - 1) / 9) * plotH;
+                  const lastRank = latestCheckpoint.ranks[tid] ?? activeTeams.length;
+                  const lastY = padT + ((lastRank - 1) / rankSpan) * plotH;
                   const color = KBO_TEAMS[tid].primaryColor || '#f97316';
 
                   return (
@@ -351,7 +353,7 @@ export const SeasonTrendsChart: React.FC<SeasonTrendsChartProps> = ({ career }) 
 
           {/* Interactive Team Selector Pills */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {TEAM_IDS.map((tid) => {
+            {activeTeams.map((tid) => {
               const isFocus = tid === activeHighlight;
               const rank = latestCheckpoint.ranks[tid];
               return (

@@ -377,6 +377,7 @@ export const REAL_KBO_HITTER_POSITIONS: Record<
     한태양: { position: '2B', lineupPos: '2B' },
     장두성: { position: 'CF', lineupPos: 'DH' },
   },
+  신생: {},
 };
 
 /**
@@ -2614,6 +2615,7 @@ export const REAL_KBO_RETIRED_NUMBERS: Record<TeamId, number[]> = {
   KIA: [7, 18],
   두산: [21, 54],
   키움: [],
+  신생: [],
 };
 
 /**
@@ -3209,6 +3211,7 @@ export const REAL_KBO_UNIFORM_NUMBERS: Record<TeamId, Record<string, number>> = 
     박정훈: 94,
     윤석원: 95,
   },
+  신생: {},
 };
 
 /**
@@ -4064,6 +4067,7 @@ export const REAL_KBO_PLAYER_AGES: Record<TeamId, Record<string, number>> = {
     정철원: 27,
     윤성빈: 27,
   },
+  신생: {},
 };
 
 export interface RealContractOverride {
@@ -4166,6 +4170,7 @@ export const REAL_KBO_CONTRACTS: Record<TeamId, Record<string, RealContractOverr
     알칸타라: { years: 1, yearsRemaining: 1, annualSalary: 800000, signingBonus: 200000, totalValue: 1000000, currency: 'USD', note: '외국인 1년 계약 ($1,000,000)' },
     와일스: { years: 1, yearsRemaining: 1, annualSalary: 650000, signingBonus: 200000, totalValue: 850000, currency: 'USD', note: '외국인 1년 계약 ($850,000)' },
   },
+  신생: {},
 };
 
 export interface DevelopmentalSeed {
@@ -4243,6 +4248,7 @@ export const DEVELOPMENTAL_PLAYERS_SEED: Record<TeamId, DevelopmentalSeed[]> = {
     { name: '염승원', role: '타자', position: '2B', age: 20, ability: 53, potential: 76, uniformNumber: 103 },
     { name: '손힘찬', role: '투수', position: 'RP', pitchRole: '중간', age: 21, ability: 51, potential: 73, uniformNumber: 104 },
   ],
+  신생: [],
 };
 
 /**

@@ -1,4 +1,4 @@
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   BatterStats,
   BoxscoreBatterLine,
@@ -1755,7 +1755,7 @@ export function evaluateBatterCompetitionAndMoraleInPlace(
 ): void {
   if (career.phase !== 'REGULAR_SEASON' || career.gamesPlayed < 18) return;
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const team = career.teams[tid];
     if (!team) continue;
     const isUser = tid === career.playerTeamId;

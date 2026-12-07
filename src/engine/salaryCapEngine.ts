@@ -1,5 +1,6 @@
 import { isMilitaryServing } from './militaryEngine';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, isExpansionCareer, KBO_TEAMS } from '../data/kboTeams';
+import { KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT } from './expansionRules';
 import { sanitizePlayerCareerStatsInPlace } from '../data/playerMetadata';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { ensureStadiumSystemInPlace } from './stadiumManagementEngine';
@@ -449,7 +450,7 @@ function createDefaultClubCbState(teamId: TeamId, season: number): CompetitiveBa
 export function ensureCompetitiveBalanceState(career: CareerSave): CompetitiveBalanceState {
   if (!career.competitiveBalance) {
     const clubs = {} as Record<TeamId, CompetitiveBalanceClubState>;
-    for (const tid of TEAM_IDS) {
+    for (const tid of getActiveTeamIds(career)) {
       clubs[tid] = createDefaultClubCbState(tid, career.season);
     }
     // Migrate legacy player team exceed streak if present
@@ -473,7 +474,7 @@ export function ensureCompetitiveBalanceState(career: CareerSave): CompetitiveBa
   if (!Array.isArray(cb.seasonHistory)) cb.seasonHistory = [];
   if (!cb.clubs) cb.clubs = {} as Record<TeamId, CompetitiveBalanceClubState>;
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     if (!cb.clubs[tid]) {
       cb.clubs[tid] = createDefaultClubCbState(tid, career.season);
     }
@@ -547,6 +548,25 @@ export function migrateAndValidateCareerSave(
     target.finances.spendingFrozenReason = null;
     target.finances.cumulativeDeficitBillion = 0;
     migrated = true;
+  }
+
+  // 레거시 30인 엔트리 특례 세이브 마이그레이션: 초과 등록 선수를 절대 삭제하지 않고 등록 조정 필요 플래그만 설정
+  if (isExpansionCareer(target) && target.phase === 'REGULAR_SEASON') {
+    const curMonth = Number((target.currentDate ?? `${target.season}-04-01`).slice(5, 7)) || 4;
+    if (curMonth < 9) {
+      const expFirstCount = Object.values(target.players).filter(
+        (p) => p.teamId === '신생' && p.rosterTier === '1군' && !isMilitaryServing(p.militaryStatus)
+      ).length;
+      if (expFirstCount > KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT) {
+        target.expansionRosterAdjustmentRequired = true;
+        warnings.push(
+          `신생 구단 1군 등록 인원(${expFirstCount}명)이 기본 정원(${KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT}명)을 초과했습니다. 선수는 삭제되지 않았으며 로스터 화면에서 2군 이동 조정이 필요합니다.`
+        );
+        migrated = true;
+      } else if (target.expansionRosterAdjustmentRequired) {
+        target.expansionRosterAdjustmentRequired = false;
+      }
+    }
   }
 
   // Ensure all players have valid clubTenureSeasons, numeric contracts, and NaN-free career/season stats
@@ -1049,7 +1069,7 @@ export function computeLeagueSalaryCapTable(career: CareerSave): {
   teamId: TeamId;
   summary: SalaryCapSummary;
 }[] {
-  return TEAM_IDS.map((teamId) => ({
+  return getActiveTeamIds(career).map((teamId) => ({
     teamId,
     summary: computeSalaryCapSummary(career, teamId),
   })).sort((a, b) => b.summary.teamTop40PayrollBillion - a.summary.teamTop40PayrollBillion);
@@ -1433,8 +1453,9 @@ export function settleSeasonCompetitiveBalance(
   const overCapHeadlines: string[] = [];
   const underFloorHeadlines: string[] = [];
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const club = cb.clubs[tid];
+    if (!club) continue;
     // For AI clubs, auto-pick best 7+ year exception player before final audit
     if (tid !== career.playerTeamId) {
       const bestEx = getEligibleFranchiseExceptionPlayers(career, tid)[0];
@@ -1631,8 +1652,9 @@ export function getDraftPickingTeamForSlot(
   round: number,
   pickInRound: number
 ): TeamId {
+  const expectedLen = ds.draftOrder?.length || 10;
   const activeOrder =
-    round === 1 && ds.round1DraftOrder && ds.round1DraftOrder.length === 10
+    round === 1 && ds.round1DraftOrder && ds.round1DraftOrder.length === expectedLen
       ? ds.round1DraftOrder
       : ds.draftOrder;
   const originalTeam = activeOrder[pickInRound - 1] ?? ds.draftOrder[pickInRound - 1];
@@ -1661,8 +1683,9 @@ export function applyCompetitiveBalanceDraftPenalties(
   const round1Order = [...baseReverseOrder];
   const penaltyNotes: { teamId: TeamId; fromPick: number; toPick: number; reason: string }[] = [];
 
-  const penalizedTeams = TEAM_IDS.filter((tid) => {
+  const penalizedTeams = getActiveTeamIds(career).filter((tid) => {
     const club = cb.clubs[tid];
+    if (!club) return false;
     return (
       club.pendingDraftPenaltyForSeason !== null &&
       club.pendingDraftPenaltyForSeason <= draftSeason &&

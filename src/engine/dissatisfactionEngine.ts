@@ -1,5 +1,5 @@
 import { isMilitaryServing } from './militaryEngine';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   BatterStats,
   CareerSave,
@@ -831,7 +831,7 @@ export function evaluateLeagueWeeklyDissatisfactionInPlace(
   let evaluatedPlayers = 0;
   const newTradeRequests: string[] = [];
 
-  for (const teamId of TEAM_IDS) {
+  for (const teamId of getActiveTeamIds(career)) {
     const teamPlayers = Object.values(career.players).filter(
       (p) => p.teamId === teamId && !isInactiveRosterTier(p.rosterTier)
     );

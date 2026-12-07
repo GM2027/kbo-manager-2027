@@ -9,6 +9,7 @@ import {
   Play,
   Plus,
   Settings,
+  ShieldCheck,
   Sliders,
   Sun,
   Trash2,
@@ -33,6 +34,7 @@ interface TitleScreenProps {
   lastPlayedCareer: CareerSummaryItem | null;
   settings: AppSettings;
   onStartNewGame: () => void;
+  onStartExpansionClub?: () => void;
   onOpenPreGameEditor?: () => void;
   onContinueCareer: (careerId: string) => void;
   onDeleteCareer: (careerId: string) => void;
@@ -55,6 +57,8 @@ function formatPhaseLabel(phase: GamePhase): string {
       return '특별 드래프트';
     case 'OPENING_ROSTER':
       return '개막 엔트리 확정';
+    case 'EXPANSION_SETUP':
+      return '창단 개막 준비 중';
     case 'REGULAR_SEASON':
       return '정규시즌 진행 중';
     case 'POSTSEASON':
@@ -69,6 +73,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   lastPlayedCareer,
   settings,
   onStartNewGame,
+  onStartExpansionClub,
   onOpenPreGameEditor,
   onContinueCareer,
   onDeleteCareer,
@@ -263,52 +268,61 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   </h1>
                 </div>
                 <p className="text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-200/90 max-w-lg">
-                  10개 구단 144경기부터 FA·트레이드·드래프트·한국시리즈까지, 구단의 모든 결정을 직접 지휘하세요.
+                  기존 KBO 10구단 일반 단장 모드와 직접 제11구단을 창단해 2027시즌에 뛰어드는 나만의 구단 창단 모드를 모두 즐길 수 있습니다.
                 </p>
               </div>
 
-              {/* 액션 버튼 계층 */}
+              {/* 메인 메뉴 구성: 일반 단장 모드 / 나만의 구단 창단 / 저장된 게임 불러오기 */}
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                {lastPlayedCareer && latestTeam ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onContinueCareer(lastPlayedCareer.careerId)}
-                      className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-orange-950/30 transition-all cursor-pointer whitespace-nowrap"
-                    >
-                      <Play className="w-4 h-4 fill-current" />
-                      <span>{latestTeam.shortName} 이어하기</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onStartNewGame}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white/90 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-white/20 font-bold text-sm transition-colors cursor-pointer whitespace-nowrap backdrop-blur-sm"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>새 게임 시작</span>
-                    </button>
-                  </>
-                ) : (
+                <button
+                  type="button"
+                  onClick={onStartNewGame}
+                  className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-orange-950/30 transition-all cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>일반 단장 모드</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+
+                {onStartExpansionClub && (
                   <button
                     type="button"
-                    onClick={onStartNewGame}
-                    className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-orange-950/30 transition-all cursor-pointer whitespace-nowrap"
+                    onClick={onStartExpansionClub}
+                    className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-sky-950/30 transition-all cursor-pointer whitespace-nowrap"
                   >
-                    <Plus className="w-4 h-4" />
-                    <span>새 게임 시작</span>
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>나만의 구단 창단</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 )}
 
-                {savedCareers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    savedCareers.length > 0
+                      ? setActiveModal('slots')
+                      : lastPlayedCareer
+                      ? onContinueCareer(lastPlayedCareer.careerId)
+                      : setActiveModal('slots')
+                  }
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white/90 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-white/20 font-bold text-sm transition-colors cursor-pointer whitespace-nowrap backdrop-blur-sm"
+                >
+                  <FolderOpen className="w-4 h-4" />
+                  <span>
+                    저장된 게임 불러오기{savedCareers.length > 0 ? ` (${savedCareers.length})` : ''}
+                  </span>
+                </button>
+
+                {lastPlayedCareer && latestTeam && (
                   <button
                     type="button"
-                    onClick={() => setActiveModal('slots')}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-slate-900/10 dark:bg-white/10 hover:bg-slate-900/15 dark:hover:bg-white/15 text-slate-900 dark:text-white border border-slate-900/15 dark:border-white/15 font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap backdrop-blur-sm"
+                    onClick={() => onContinueCareer(lastPlayedCareer.careerId)}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-slate-900/10 dark:bg-white/10 hover:bg-slate-900/15 dark:hover:bg-white/15 text-slate-900 dark:text-white border border-slate-900/15 dark:border-white/15 font-bold text-sm transition-colors cursor-pointer whitespace-nowrap backdrop-blur-sm"
                   >
-                    <FolderOpen className="w-4 h-4" />
-                    <span>저장 슬롯 ({savedCareers.length})</span>
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>
+                      {lastPlayedCareer.customClubShortName || latestTeam.shortName} 이어하기
+                    </span>
                   </button>
                 )}
               </div>
@@ -518,9 +532,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                             <div className="font-bold text-sm text-slate-900 dark:text-white truncate flex items-center gap-1.5">
                               <span
                                 className={`px-1.5 py-px rounded text-[10px] font-bold shrink-0 ${
+                                  slot.leagueMode === 'EXPANSION_11'
+                                    ? 'bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                                    : 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                {slot.leagueMode === 'EXPANSION_11' ? '11구단 창단' : '10구단 일반'}
+                              </span>
+                              <span
+                                className={`px-1.5 py-px rounded text-[10px] font-bold shrink-0 ${
                                   slot.slotKind === 'manual'
                                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                    : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                    : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
                                 }`}
                               >
                                 {slot.slotKind === 'manual' ? '수동' : '자동'}
@@ -534,7 +557,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                             </div>
                           )}
                           <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 font-mono-stats">
-                            <span>{team.name}</span>
+                            <span>{slot.customClubName || team.name}</span>
                             <span>·</span>
                             <span>
                               {slot.season}시즌 {slot.gamesPlayed}G ({slot.wins}승 {slot.losses}패)

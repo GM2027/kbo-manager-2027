@@ -13,7 +13,8 @@ import {
   UserPlus,
   Wallet,
 } from 'lucide-react';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
+import { getTeamForeignQuotaLimits } from '../engine/expansionRules';
 import { getNationalityDisplay } from '../data/playerMetadata';
 import { NationalityBadge } from './CountryFlag';
 import {
@@ -595,7 +596,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const [replaceId, setReplaceId] = useState<string>('');
 
   // 3-step trade state
-  const otherTeams = TEAM_IDS.filter((t) => t !== career.playerTeamId);
+  const myForeignLimits = useMemo(
+    () => getTeamForeignQuotaLimits(career, career.playerTeamId),
+    [career]
+  );
+  const otherTeams = getActiveTeamIds(career).filter((t) => t !== career.playerTeamId);
   const [targetTeam, setTargetTeam] = useState<TeamId>(otherTeams[0]);
   const [giveIds, setGiveIds] = useState<string[]>([]);
   const [receiveIds, setReceiveIds] = useState<string[]>([]);
@@ -924,7 +929,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     }
     if (
       !effectiveReplaceId &&
-      ((cand.category === '외국인' && foreignSlots.regularCount >= 3) ||
+      ((cand.category === '외국인' && foreignSlots.regularCount >= myForeignLimits.maxRegular) ||
         (cand.category === '아시아쿼터' && foreignSlots.asianCount >= asiaQuotaLimit))
     ) {
       extraBlockingChecks.push('보유 슬롯이 만석입니다. 동일 카테고리 기존 선수를 해지하거나 교체 지정하세요.');
@@ -1235,7 +1240,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         <div>
           <h2 className="text-base font-extrabold">계약 · FA · 트레이드 · 웨이버 센터</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            국내·FA·외국인(3+1)·감독·코치 계약, KBO 공식 트레이드 및 웨이버 시장을 한 화면에서 통합 운영합니다.
+            국내·FA·외국인({myForeignLimits.maxRegular}+{asiaQuotaLimit})·감독·코치 계약, KBO 공식 트레이드 및 웨이버 시장을 한 화면에서 통합 운영합니다.
           </p>
         </div>
 
@@ -1243,7 +1248,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           {[
             { id: 'contracts', label: `국내 계약 (${pendingDomestic.length})`, icon: FileSignature },
             { id: 'fa', label: `FA · 해외복귀 (${myDepartedFa.length + externalFaMarket.length})`, icon: Sparkles },
-            { id: 'foreign', label: `외국인(3+1)`, icon: Globe2 },
+            { id: 'foreign', label: `외국인(${myForeignLimits.maxRegular}+${asiaQuotaLimit})`, icon: Globe2 },
             { id: 'coaches', label: '감독 · 코치 (FA)', icon: UserCheck },
             {
               id: 'trade',
@@ -2919,9 +2924,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="text-sm font-bold">보유 외국인 · 아시아쿼터 (3+{asiaQuotaLimit})</div>
+              <div className="text-sm font-bold">
+                보유 외국인 · 아시아쿼터 ({myForeignLimits.maxRegular}+{asiaQuotaLimit})
+              </div>
               <span className="text-xs font-mono-stats font-bold text-indigo-600 dark:text-indigo-400">
-                외인 {foreignSlots.regularCount}/3 · 아쿼 {foreignSlots.asianCount}/{asiaQuotaLimit}
+                외인 {foreignSlots.regularCount}/{myForeignLimits.maxRegular} · 아쿼 {foreignSlots.asianCount}/{asiaQuotaLimit}
               </span>
             </div>
 
@@ -3213,7 +3220,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 );
                 const slotFull =
                   !replaceMatchesCategory &&
-                  ((c.category === '외국인' && foreignSlots.regularCount >= 3) ||
+                  ((c.category === '외국인' && foreignSlots.regularCount >= myForeignLimits.maxRegular) ||
                     (c.category === '아시아쿼터' && foreignSlots.asianCount >= asiaQuotaLimit));
 
                 return (

@@ -10,7 +10,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { applyCoachSwapRecommendation } from '../engine/franchiseSystems';
 import {
   calcAVG,
@@ -64,7 +64,7 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
     setSwapNotice(null);
   }, [report?.id, career.gamesPlayed]);
 
-  const standings = computeStandings(career.gamesLedger);
+  const standings = computeStandings(career.gamesLedger, getActiveTeamIds(career));
 
   // If no lastSeriesReport (e.g. brand new game at 0-0), show a crisp pre-season / opening notice
   if (!report) {
@@ -681,7 +681,7 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
             >
               <option value={career.playerTeamId}>우리 구단 ({career.playerTeamId})</option>
               <option value="ALL">리그 전체 10개 구단</option>
-              {TEAM_IDS.filter((t) => t !== career.playerTeamId).map((t) => (
+              {getActiveTeamIds(career).filter((t) => t !== career.playerTeamId).map((t) => (
                 <option key={t} value={t}>
                   {KBO_TEAMS[t].name}
                 </option>

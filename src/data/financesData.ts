@@ -12,6 +12,7 @@ export const TEAM_STARTING_CASH_BILLION: Record<TeamId, number> = {
   KT: 150,
   NC: 138,
   키움: 118,
+  신생: 150,
 };
 
 export const DEFAULT_INVESTMENTS: ClubInvestments = {
@@ -488,6 +489,26 @@ const TEAM_SPONSOR_CURATIONS: Record<
       sponsorId: 'sp-naver',
       strategyLabel: '젊은 육성팀 디지털 MD형',
       fitReason: '온라인 팬층 확장과 유니폼 매출 +22%로 추가 운영 자금 창출',
+      recommended: false,
+    },
+  ],
+  신생: [
+    {
+      sponsorId: 'sp-kb',
+      strategyLabel: '신생 구단 안정 정착형',
+      fitReason: '창단 초기 안정적인 계약금과 시리즈 고정 후원금으로 재정 기반 강화',
+      recommended: true,
+    },
+    {
+      sponsorId: 'sp-naver',
+      strategyLabel: '디지털 팬덤 · 굿즈 성장형',
+      fitReason: '신생 구단 창단 화제성과 온라인 유니폼·MD 매출 +22% 극대화',
+      recommended: false,
+    },
+    {
+      sponsorId: 'sp-hyundai',
+      strategyLabel: '대형 스폰서 · 승리 보너스형',
+      fitReason: '초기 투자와 경기당 승리 인센티브로 빠른 전력 도약 지원',
       recommended: false,
     },
   ],

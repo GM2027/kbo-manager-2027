@@ -12,7 +12,9 @@ import { ensureLeagueAcquisitionsInPlace } from '../engine/leagueAcquisitionsEng
 import { ensureGlobalPlayerRegistryInPlace } from '../engine/playerRegistry';
 import { migrateAndValidateCareerSave } from '../engine/salaryCapEngine';
 import { computeStandings } from '../engine/stats';
-import { AppSettings, CareerSave, GamePhase, TeamId } from '../types/kbo';
+import { AppSettings, CareerSave, GamePhase, LeagueMode, TeamId } from '../types/kbo';
+import { getActiveTeamIds, isExpansionCareer } from '../data/kboTeams';
+import { syncExpansionClubIdentity } from '../utils/expansionClubSync';
 import { compressSavePayload, decompressSavePayload } from './saveCompression';
 
 const LEGACY_CAREERS_KEY = 'kbo_gm_2026_careers_v1';
@@ -60,6 +62,9 @@ export interface CareerSummaryItem {
   isLastPlayed?: boolean;
   slotKind?: SaveSlotKind;
   compressedBytes?: number;
+  leagueMode?: LeagueMode;
+  customClubName?: string;
+  customClubShortName?: string;
 }
 
 export interface AutoBackupRecord {
@@ -705,8 +710,9 @@ function buildCareerSummary(
   const teamDraws = regGames.filter(
     (g) => g.isDraw && (g.awayTeam === c.playerTeamId || g.homeTeam === c.playerTeamId)
   ).length;
-  const standings = regGames.length > 0 ? computeStandings(c.gamesLedger) : [];
+  const standings = regGames.length > 0 ? computeStandings(c.gamesLedger, getActiveTeamIds(c)) : [];
   const rankRow = standings.find((r) => r.teamId === c.playerTeamId);
+  const expMode: LeagueMode = isExpansionCareer(c) ? 'EXPANSION_11' : 'STANDARD_10';
 
   return {
     careerId: c.careerId,
@@ -729,6 +735,9 @@ function buildCareerSummary(
     isLastPlayed: c.careerId === lastPlayedId,
     slotKind: inferSlotKind(c.careerId, slotKind),
     compressedBytes: compressedBytes ?? memorySlotBytes.get(c.careerId),
+    leagueMode: expMode,
+    customClubName: c.expansion?.profile?.name,
+    customClubShortName: c.expansion?.profile?.shortName,
   };
 }
 
@@ -1513,6 +1522,9 @@ export function loadCareerById(careerId: string): CareerSave | null {
   ensureVirtualDraftedRookiePortraitsInPlace(migrated);
   sanitizeDepartedPlayersInPlace(migrated);
   ensureClubFinancesInPlace(migrated);
+  if (migrated.expansion?.profile) {
+    syncExpansionClubIdentity(migrated.expansion.profile);
+  }
   return migrated;
 }
 

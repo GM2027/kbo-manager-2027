@@ -59,9 +59,10 @@ const TEAM_DEFAULT_STADIUM_PATH: Record<TeamId, string> = {
   롯데: '/stadiums/lotte/existing.webp',
   NC: '/stadiums/nc/existing.webp',
   키움: '/stadiums/kiwoom/existing.webp',
+  신생: '/stadiums/kt/existing.webp',
 };
 
-const TEAM_ACCENT_HEX: Record<TeamId, string> = {
+export const TEAM_ACCENT_HEX: Record<TeamId, string> = {
   LG: '#c30452',
   두산: '#131230',
   한화: '#f37321',
@@ -72,6 +73,7 @@ const TEAM_ACCENT_HEX: Record<TeamId, string> = {
   롯데: '#041e42',
   NC: '#315288',
   키움: '#820024',
+  신생: '#0ea5e9',
 };
 
 const TEAM_SEARCH_TOKENS: Array<{ teamId: TeamId; tokens: string[] }> = TEAM_IDS.map((tid) => {

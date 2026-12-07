@@ -464,6 +464,7 @@ const TEAM_FUTURES_SEEDS: Record<TeamId, FuturesSeed[]> = {
     { name: '장재영', role: '타자', position: 'RF', age: 24, ability: 64, potential: 83 },
     { name: '원성준', role: '타자', position: 'CF', age: 26, ability: 63, potential: 75 },
   ],
+  신생: [],
 };
 
 function appendTeamFuturesSquad(

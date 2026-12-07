@@ -8,7 +8,238 @@ export type TeamId =
   | '롯데'
   | 'KIA'
   | '두산'
-  | '키움';
+  | '키움'
+  | '신생';
+
+export type LeagueMode = 'STANDARD_10' | 'EXPANSION_11';
+
+export type ParentCompanyTier = '대기업' | '중견기업' | '중소기업' | '시민구단';
+
+export type ExpansionRegionId =
+  | '춘천'
+  | '원주'
+  | '강릉'
+  | '청주'
+  | '천안'
+  | '전주'
+  | '군산'
+  | '울산'
+  | '성남'
+  | '용인'
+  | '고양'
+  | '제주'
+  | '기타';
+
+export type ExpansionClubGoal =
+  | '가을야구 조기 진출'
+  | '유망주 중심 리빌딩'
+  | '지역 밀착 팬덤 구축'
+  | '공격적 투자로 우승 도전'
+  | '안정적 흑자·자립 경영';
+
+export interface ExpansionClubAssets {
+  mainLogoUrl?: string;
+  subLogoUrl?: string;
+  wordmarkUrl?: string;
+  capLogoUrl?: string;
+  homeUniformUrl?: string;
+  awayUniformUrl?: string;
+  specialUniformUrl?: string;
+  mascotUrl?: string;
+}
+
+export interface ExpansionClubProfile {
+  /** 창단 시 최초 1회 발급되는 영구 불변 고유 구단 ID (개명·연고지 이전 후에도 역사 유지) */
+  franchiseId: string;
+  teamId: '신생';
+  foundedYear: number; // 2027
+  name: string;
+  englishName: string;
+  shortName: string;
+  regionId: ExpansionRegionId;
+  customRegionName?: string;
+  cityLabel: string;
+  parentCompanyName: string;
+  parentCompanyTier: ParentCompanyTier;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  assets: ExpansionClubAssets;
+  stadiumName: string;
+  stadiumCapacity: number;
+  stadiumDimensions: {
+    leftM: number;
+    centerM: number;
+    rightM: number;
+    fenceHeightM: number;
+    isDome: boolean;
+  };
+  clubGoal: ExpansionClubGoal;
+  gmName: string;
+  /** 구단명·연고지·모기업 변경 이력 (고유 ID 기준 역사 보존) */
+  identityHistory?: {
+    season: number;
+    date: string;
+    name: string;
+    cityLabel: string;
+    parentCompanyName: string;
+    note: string;
+  }[];
+}
+
+export interface ExpansionApprovalVote {
+  teamId: TeamId;
+  approved: boolean;
+  reason: string;
+}
+
+export interface ExpansionApprovalEvaluation {
+  approved: boolean;
+  totalScore: number;
+  scores: {
+    corporateFinance: number; // 0..100
+    regionMarket: number; // 0..100
+    stadiumReadiness: number; // 0..100
+    longTermSustainability: number; // 0..100
+  };
+  checks: {
+    key: string;
+    label: string;
+    passed: boolean;
+    detail: string;
+    remedy?: string;
+  }[];
+  votes: ExpansionApprovalVote[];
+  approveCount: number;
+  requiredApproves: number; // 7
+  missingGuides: string[];
+  evaluatedAt: string;
+}
+
+export interface ExpansionFinancesState {
+  /** 총 창단 자금 500억 원 (모기업 별도 부담 · 연간 운영비와 완전 분리) */
+  totalFoundingFundBillion: number; // 500
+  kboJoinFeeBillion: number; // 30
+  baseballDevelopmentFundBillion: number; // 100
+  /** 가입 예치금 100억 원 (일반 지출 불가 제한 자금 · 5년 참가 자격 유지 시 반환) */
+  securityDepositBillion: number; // 100
+  securityDepositRestricted: boolean;
+  securityDepositRefundSeason: number; // 2032 (5시즌 완주 후)
+  securityDepositRefunded: boolean;
+  /** 창단 특별 지명 보상금 전용 예산 100억 원 (10명 × 10억) */
+  specialDraftCompBudgetBillion: number; // 100
+  specialDraftCompSpentBillion: number;
+  /** 초기 선수단 구성비 전용 예산 100억 원 */
+  initialRosterFundBillion: number; // 100
+  initialRosterFundSpentBillion: number;
+  /** 훈련 시설 및 구장 준비비 70억 원 */
+  facilityPrepFundBillion: number; // 70
+  facilityPrepFundSpentBillion: number;
+  /** 모기업 규모별 기본 연간 운영비 (110~180억) */
+  baseAnnualOperatingBudgetBillion: number;
+  /** 신생 구단 특별 지원금 지급 기록 (시즌별 중복 지급 방지) */
+  specialSupportBySeason: Record<number, number>;
+  /** 2027·2028 특별 지원금 상한 포함 연간 운영비 (최대 180억 제한) */
+  effectiveAnnualOperatingBudgetBillion: number;
+  foundingFeesSettled: boolean;
+}
+
+export interface ExpansionSpecialDraftPick {
+  pickIndex: number; // 1..10
+  fromTeamId: TeamId;
+  playerId: string;
+  playerName: string;
+  position: Position;
+  ability: number;
+  potential: number;
+  compensationBillion: number; // 10
+  pickedAt: string;
+}
+
+export interface ExpansionSpecialDraftState {
+  /** 기존 10개 구단별 20인 보호선수 ID 목록 */
+  protectedByTeam: Partial<Record<TeamId, string[]>>;
+  /** 구단별 1명 지명 완료 내역 (최대 10명) */
+  picks: ExpansionSpecialDraftPick[];
+  /** 지명 확정 완료 여부 (최초 1회만 허용) */
+  completed: boolean;
+  completedAt?: string;
+}
+
+export type ExpansionWizardStepId =
+  | 'INDUCTION' // 10. 신임 단장 취임식
+  | 'MANAGER' // 11. 초대 감독 선임
+  | 'COACHES' // 12. 투수·타격 코치 선임
+  | 'SPECIAL_DRAFT' // 13. 창단 특별 지명
+  | 'ROOKIE_DRAFT' // 14. 신인 우선 지명 및 일반 드래프트
+  | 'FA_FREE_AGENTS' // 15. FA 및 방출·미계약 선수 영입
+  | 'FOREIGN_PLAYERS' // 16. 외국인 및 아시아쿼터 영입
+  | 'POWER_ANALYSIS' // 17. 선수단 전력 분석
+  | 'EXTRA_TRADE' // 18. 추가 트레이드 및 전력 보강
+  | 'ROSTER_REGISTER' // 19. 1군 및 2군 선수단 등록
+  | 'LINEUP_ROTATION' // 20. 라인업 및 선발 로테이션 설정
+  | 'SPRING_CAMP' // 21. 스프링캠프
+  | 'EXHIBITION' // 22. 시범경기
+  | 'OPENING_DAY'; // 23. 2027 KBO 정규시즌 개막
+
+export interface ExpansionMilestoneRecord {
+  key: string;
+  label: string;
+  season: number;
+  date: string;
+  detail: string;
+  playerName?: string;
+}
+
+export interface ExpansionState {
+  profile: ExpansionClubProfile;
+  approval: ExpansionApprovalEvaluation;
+  finances: ExpansionFinancesState;
+  specialDraft: ExpansionSpecialDraftState;
+  /** 창단 후 2027 개막 준비 단계 (10~23단계) */
+  currentStep: ExpansionWizardStepId;
+  completedSteps: ExpansionWizardStepId[];
+  /** 개막 전 최초 2027 드래프트 완료 여부 (정규시즌 중 차기 드래프트와 중복 방지) */
+  initialDraftCompleted: boolean;
+  /** 신생 구단 특별 드래프트 혜택 종료 시즌 (2029) */
+  draftSpecialEndSeason: number; // 2029
+  /** 일반 외국인 4명 특례 종료 시즌 (2029) */
+  foreignExtraSlotEndSeason: number; // 2029
+  /** 특별 지원금 종료 시즌 (2029) */
+  supportEndSeason: number; // 2029
+  /** 2029시즌 외국인 한도 초과 시 사용자 정리 대기 플래그 */
+  foreignQuotaTrimRequired?: boolean;
+  /** 2028시즌 말 특례 종료 사전 안내 완료 여부 */
+  expirationNoticeSentSeason?: number;
+  /** 시범경기 결과 요약 */
+  exhibitionSummary?: {
+    wins: number;
+    losses: number;
+    draws: number;
+    mvpName: string;
+    completedAt: string;
+  };
+  /** 창단 전용 최초 기록 및 이벤트 발생 내역 (중복 발생 방지) */
+  milestones: Record<string, ExpansionMilestoneRecord>;
+  /** 2027~ 역대 시즌 구단 역사 기록 */
+  clubSeasonRecords: {
+    season: number;
+    rank: number;
+    wins: number;
+    losses: number;
+    draws: number;
+    winPct: number;
+    managerName: string;
+    captainName?: string;
+    postseasonResult?: string;
+    championship?: boolean;
+    attendanceAvg?: number;
+    highlights: string[];
+  }[];
+  /** 구단 레전드·프랜차이즈·영구결번 아카이브 */
+  retiredNumbers: { number: number; playerName: string; season: number; note: string }[];
+  legends: { playerId: string; playerName: string; role: string; inductedSeason: number; note: string }[];
+}
 
 export type PlayerCategory = '국내' | '외국인' | '아시아쿼터';
 export type PlayerRole = '투수' | '타자';
@@ -49,6 +280,7 @@ export type GamePhase =
   | 'REINFORCEMENT'
   | 'SPECIAL_DRAFT'
   | 'OPENING_ROSTER'
+  | 'EXPANSION_SETUP'
   | 'REGULAR_SEASON'
   | 'POSTSEASON'
   | 'OFFSEASON';
@@ -1981,12 +2213,27 @@ export interface PendingDraftedRookieEntry {
   player: Player;
 }
 
+export interface DraftPickSlot {
+  slotIndex: number; // 1-based overall slot index
+  round: number; // 0 = 특별 우선 지명, 1..11 = 일반, 101 = 추가 특별 지명
+  pickInRound: number;
+  pickNotation: string; // e.g. "우선-1", "1R-1", "특별-1"
+  teamId: TeamId;
+  kind: 'PRIORITY' | 'EXTRA_SPECIAL' | 'REGULAR';
+}
+
 export interface DraftState {
   season: number;
   completed: boolean;
   currentRound: number; // 1..11
-  currentPickInRound: number; // 1..10
-  draftOrder: TeamId[]; // 10 teams (기본 2~11R 및 정상 1R 순서)
+  currentPickInRound: number; // 1..10 (or 1..11)
+  draftOrder: TeamId[]; // 10 teams (일반) or 11 teams (창단 모드)
+  /** 11구단 창단 모드 전용 전체 지명 슬롯 시퀀스 (우선 2 + 1R + 특별 5 + 2~11R = 128픽 등) */
+  pickSchedule?: DraftPickSlot[];
+  /** pickSchedule 사용 시 현재 슬롯 인덱스 (0-based) */
+  currentSlotIndex?: number;
+  /** 미사용(패스/지명권 포기) 슬롯 수 */
+  unusedPickCount?: number;
   /** 경쟁균형세 3년 연속 초과 제재(1R 9단계 하락)가 반영된 1라운드 전용 순서 */
   round1DraftOrder?: TeamId[];
   round1PenaltyNotes?: { teamId: TeamId; fromPick: number; toPick: number; reason: string }[];
@@ -3238,6 +3485,14 @@ export interface CareerSave {
   secondaryDraft?: SecondaryDraftState;
   /** KBO 공식 올스타전 (드림 vs 나눔 베스트12 · 홈런더비 · 미스터 올스타) 역대 기록 */
   allStarHistory?: AllStarGameRecord[];
+  /** 리그 모드: 기존 10구단 일반 모드 vs 제11구단 나만의 구단 창단 모드 */
+  leagueMode?: LeagueMode;
+  /** 현재 세이브의 활성 참가 구단 목록 (일반 10구단 / 창단 11구단) */
+  activeTeamIds?: TeamId[];
+  /** 나만의 구단 창단(제11구단) 전체 상태 (일반 10구단 모드에서는 undefined) */
+  expansion?: ExpansionState;
+  /** 레거시 30인 엔트리 특례 세이브 마이그레이션 시 29인 초과 조정 필요 안내 플래그 (선수 임의 삭제 금지) */
+  expansionRosterAdjustmentRequired?: boolean;
 }
 
 export type AllStarSide = '드림' | '나눔';

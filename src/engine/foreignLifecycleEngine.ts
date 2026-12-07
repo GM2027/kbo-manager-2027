@@ -1,4 +1,5 @@
-import { KBO_TEAMS, MLB_CLUBS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS, MLB_CLUBS, TEAM_IDS } from '../data/kboTeams';
+import { getTeamForeignQuotaLimits } from './expansionRules';
 import {
   allocateUniqueVirtualForeignPortraitUrl,
   collectUsedVirtualPortraitUrls,
@@ -1328,7 +1329,12 @@ export function renewForeignPlayerContract(
     const p = next.players[playerId];
     if (!p) throw new Error('대상 선수를 찾을 수 없습니다.');
 
-    // 외국인 3명 합계 총액 $4,000,000 + 재계약 연차 보너스 상한 및 슬롯/포지션(최대 투수 2·타자 2) 한도 확인
+    // 구단 외국인 총액 상한 및 슬롯/포지션 한도 확인 (기존 3+1 / 신생 2027~2028 4+1 특례)
+    const renewQuota = getTeamForeignQuotaLimits(
+      next,
+      next.playerTeamId,
+      getActiveKboRuleModifiers(next).asiaQuotaLimit
+    );
     if (p.category === '외국인') {
       const otherRegulars = Object.values(next.players).filter(
         (x) =>
@@ -1340,12 +1346,12 @@ export function renewForeignPlayerContract(
           x.rosterTier !== '은퇴' &&
           x.rosterTier !== '해외이적'
       );
-      if (otherRegulars.length >= 3) {
-        throw new Error('일반 외국인 선수 보유 한도(최대 3명)가 이미 가득 찼습니다.');
+      if (otherRegulars.length >= renewQuota.maxRegular) {
+        throw new Error(`일반 외국인 선수 보유 한도(최대 ${renewQuota.maxRegular}명)가 이미 가득 찼습니다.`);
       }
       const sameRoleCount = otherRegulars.filter((x) => x.role === p.role).length;
-      if (sameRoleCount >= 2) {
-        throw new Error(`일반 외국인 ${p.role} 한도(최대 2명)를 초과하여 재계약할 수 없습니다.`);
+      if (sameRoleCount >= renewQuota.maxSameRole) {
+        throw new Error(`일반 외국인 ${p.role} 한도(최대 ${renewQuota.maxSameRole}명)를 초과하여 재계약할 수 없습니다.`);
       }
       // KBO 규정: 기존 구단 재계약 2년차부터 연차당 +$10만 증액 (롤오버 완료 오프시즌은 이미 연차 +1 반영 상태이므로 중복 가산 방지)
       const isAlreadyRolledOver = next.offseasonRolledOverSeason === next.season;
@@ -1365,11 +1371,11 @@ export function renewForeignPlayerContract(
           return acc + Math.max(0, effTenureX - 1) * 100_000;
         }, 0) +
         pEffectiveTenure * 100_000;
-      const clubForeignCapUsd = 4_000_000 + reSignBonusCap;
+      const clubForeignCapUsd = renewQuota.baseSalaryCapUsd + reSignBonusCap;
       const otherSumUsd = otherRegulars.reduce((sum, x) => sum + (x.contract.totalValue || 0), 0);
       if (otherSumUsd + quote.suggestedTotalUsd > clubForeignCapUsd) {
         throw new Error(
-          `구단 외국인 3명 총액 상한($${clubForeignCapUsd.toLocaleString()})을 초과합니다.`
+          `구단 외국인 총액 상한($${clubForeignCapUsd.toLocaleString()})을 초과합니다.`
         );
       }
     } else if (p.category === '아시아쿼터') {

@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEFAULT_INVESTMENTS, TEAM_STARTING_CASH_BILLION } from '../data/financesData';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import { createNewCareer } from '../data/newGameTemplate';
 import {
   BATTER_EDITOR_HIDDEN_TRAITS,
@@ -186,6 +186,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
   const [ootpEditTab, setOotpEditTab] = useState<'batting' | 'pitching' | 'defense' | 'baserunning' | 'personality'>('batting');
 
   const [playerDraft, setPlayerDraft] = useState<PlayerEditorDraft | null>(null);
+  const editorTeamIds = useMemo(() => getActiveTeamIds(activeCareer), [activeCareer]);
   const [overseasDraft, setOverseasDraft] = useState<OverseasEditorDraft | null>(null);
   const maxEditorBirthYear = Math.max(2015, (activeCareer.season || 2027) - 15);
   const defaultNewBirthDate = `${Math.max(1980, (activeCareer.season || 2027) - 22)}-05-15`;
@@ -1069,7 +1070,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                 className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
               >
                 <option value="ALL">전체 10개 구단</option>
-                {TEAM_IDS.map((tid) => (
+                {editorTeamIds.map((tid) => (
                   <option key={tid} value={tid}>
                     {KBO_TEAMS[tid].name}
                   </option>
@@ -2418,7 +2419,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                           onChange={(e) => setPlayerDraft({ ...playerDraft, teamId: e.target.value as TeamId })}
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
                         >
-                          {TEAM_IDS.map((tid) => (
+                          {editorTeamIds.map((tid) => (
                             <option key={tid} value={tid}>
                               {KBO_TEAMS[tid].name}
                             </option>
@@ -2872,7 +2873,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                     >
                       <option value="">없음 (아마추어 직행)</option>
-                      {TEAM_IDS.map((tid) => (
+                      {editorTeamIds.map((tid) => (
                         <option key={tid} value={tid}>
                           {KBO_TEAMS[tid].name}
                         </option>
@@ -3068,7 +3069,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                 onChange={(e) => setNewPlayerForm({ ...newPlayerForm, teamId: e.target.value as TeamId })}
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
               >
-                {TEAM_IDS.map((tid) => (
+                {editorTeamIds.map((tid) => (
                   <option key={tid} value={tid}>
                     {KBO_TEAMS[tid].name}
                   </option>
@@ -3299,7 +3300,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const targets = TEAM_IDS.filter(
+                  const targets = editorTeamIds.filter(
                     (tid) => Boolean(activeCustomTeamLogosMap[tid]?.trim())
                   );
                   if (targets.length === 0) return;
@@ -3346,7 +3347,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {TEAM_IDS.map((tid) => {
+            {editorTeamIds.map((tid) => {
               const team = KBO_TEAMS[tid];
               const customUrl = activeCustomTeamLogosMap[tid] ?? '';
               const hasCustom = customUrl.trim().length > 0;
@@ -3472,7 +3473,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                   onChange={(e) => setFinanceTargetTeam(e.target.value as TeamId)}
                   className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
                 >
-                  {TEAM_IDS.map((tid) => (
+                  {editorTeamIds.map((tid) => (
                     <option key={tid} value={tid}>
                       {KBO_TEAMS[tid].name}
                     </option>

@@ -1,5 +1,5 @@
 import { isMilitaryServing } from './militaryEngine';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { ALL_TEAM_IDS, getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   allocateTeamUniformNumber,
   getLiveCareerStats,
@@ -972,7 +972,7 @@ export function evaluateKboOneClubManStatus(player: Player): {
         continue;
       }
       if (isMilitaryClubLabel(h.teamLabel)) continue;
-      if (h.teamId && TEAM_IDS.includes(h.teamId)) {
+      if (h.teamId && ALL_TEAM_IDS.includes(h.teamId)) {
         kboClubSet.add(h.teamId);
       }
     }
@@ -980,12 +980,12 @@ export function evaluateKboOneClubManStatus(player: Player): {
 
   collectHistory(player.careerTeamHistory);
 
-  if (TEAM_IDS.includes(player.teamId)) {
+  if (ALL_TEAM_IDS.includes(player.teamId)) {
     kboClubSet.add(player.teamId);
   }
   if (
     player.formerTeamId &&
-    TEAM_IDS.includes(player.formerTeamId) &&
+    ALL_TEAM_IDS.includes(player.formerTeamId) &&
     player.formerTeamId !== player.teamId
   ) {
     kboClubSet.add(player.formerTeamId);
@@ -1412,7 +1412,7 @@ export function signRetiredLegendAsStaff(
   if (p.hiredPostRetirementRole) {
     throw new Error(`${p.name} 레전드는 이미 ${p.hiredPostRetirementRole} 직책으로 재영입되었습니다.`);
   }
-  for (const tid of TEAM_IDS) {
+  for (const tid of getActiveTeamIds(career)) {
     const existingStaff = (career.coaches[tid] ?? []).find(
       (c) => c.id.includes(p.id) || c.name === p.name
     );
@@ -1461,7 +1461,7 @@ export function signRetiredLegendAsStaff(
           nextFa = [...draft.faCoaches];
         } else {
           const activeNames = new Set<string>();
-          for (const tid of TEAM_IDS) {
+          for (const tid of getActiveTeamIds(career)) {
             for (const c of draft.coaches[tid] ?? []) activeNames.add(c.name);
           }
           nextFa = REAL_FA_COACH_SEEDS.filter((s) => !activeNames.has(s.name)).map((s, idx) =>
@@ -2100,7 +2100,7 @@ export function getSeasonLegendTradeBlockIds(career: CareerSave): string[] {
     return career.legendTradeBlockPlayerIds;
   }
 
-  const validTeams = new Set<string>(TEAM_IDS);
+  const validTeams = new Set<string>(getActiveTeamIds(career));
   const isolatedRng = new SeededRng(((career.seed || 2026) ^ (career.season * 10007) ^ 0x51a7c3) >>> 0);
   const unlocked: string[] = [];
 

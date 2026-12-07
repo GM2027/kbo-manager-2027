@@ -1,6 +1,6 @@
 import { syncEntityAgeInPlace } from './ageEngine';
 import { isMilitaryServing } from './militaryEngine';
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   allocateTeamUniformNumber,
   ensurePlayerUniformNumberUniqueInPlace,
@@ -701,7 +701,7 @@ export function processWaiverLifecycleInPlace(
     }
     const p = item.player;
 
-    for (const tid of TEAM_IDS) {
+    for (const tid of getActiveTeamIds(career)) {
       if (tid === career.playerTeamId || tid === item.fromTeamId) continue;
       if (item.claimTeamIds.includes(tid)) continue;
 
@@ -781,7 +781,7 @@ export function processWaiverLifecycleInPlace(
     (career.waiverPool ?? []).length < 3 &&
     rng.next() < 0.24
   ) {
-    const aiTeams = TEAM_IDS.filter((id) => id !== career.playerTeamId);
+    const aiTeams = getActiveTeamIds(career).filter((id) => id !== career.playerTeamId);
     const chosenTeam = rng.pick(aiTeams);
     const candidates = Object.values(career.players).filter((p) => {
       if (
@@ -843,7 +843,7 @@ export function processWaiverLifecycleInPlace(
     // AI 구단 계약 가능 자유계약선수(또는 독립리그 활약 선수) 영입 시도
     if ((fa.status === '계약가능' || fa.status === '독립리그') && career.season >= fa.eligibleSeason) {
       if (p.ability >= 68 && p.age <= 34 && rng.next() < 0.14) {
-        const aiTeams = TEAM_IDS.filter((t) => t !== career.playerTeamId);
+        const aiTeams = getActiveTeamIds(career).filter((t) => t !== career.playerTeamId);
         const buyer = rng.pick(aiTeams);
         signUnclaimedFreeAgentInPlace(
           career,

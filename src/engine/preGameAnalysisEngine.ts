@@ -1,4 +1,5 @@
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
+import { getTeamForeignQuotaLimits } from './expansionRules';
 import {
   BatterStats,
   CareerSave,
@@ -353,7 +354,7 @@ function projectPreGameSnapshot(
 
   // Mirror AI 1군 replacement for medium/long injuries
   if (!params.isPostseason) {
-    for (const tid of TEAM_IDS) {
+    for (const tid of getActiveTeamIds(snap)) {
       if (tid === snap.playerTeamId) continue;
       const t = snap.teams[tid];
       const teamPlayers = Object.values(snap.players).filter((p) => p.teamId === tid);
@@ -370,21 +371,23 @@ function projectPreGameSnapshot(
         t.bullpenOrder = t.bullpenOrder.filter((id) => id !== injP.id);
 
         const asiaCap = getActiveKboRuleModifiers(snap).asiaQuotaLimit;
+        const fLimPre = getTeamForeignQuotaLimits(snap, tid, asiaCap);
         const canPromoteByForeignCap = (c: Player): boolean => {
           if (c.category === '국내') return true;
           const firstForeigns = teamPlayers.filter(
             (x) => x.rosterTier === '1군' && x.category === '외국인'
           );
           if (c.category === '외국인') {
-            if (firstForeigns.length >= 3) return false;
+            if (firstForeigns.length >= fLimPre.maxRegular) return false;
             const sameRoleCount = firstForeigns.filter((x) => x.role === c.role).length;
-            return sameRoleCount < (c.role === '투수' ? 2 : 1);
+            const roleLim = fLimPre.maxRegular >= 4 ? (c.role === '투수' ? 3 : 2) : (c.role === '투수' ? 2 : 1);
+            return sameRoleCount < roleLim;
           }
           if (c.category === '아시아쿼터') {
             const firstAsia = teamPlayers.filter(
               (x) => x.rosterTier === '1군' && x.category === '아시아쿼터'
             ).length;
-            return firstAsia < asiaCap;
+            return firstAsia < fLimPre.maxAsiaQuota;
           }
           return true;
         };
