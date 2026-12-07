@@ -2526,6 +2526,72 @@ export type NewsImageTheme =
   | 'international'
   | 'draft';
 
+export type NewsImportance = 'normal' | 'major' | 'special';
+
+export type NewsEventType =
+  // 01. FA 계약 및 선수 영입 (4)
+  | 'FA_SIGNING'
+  | 'MEGA_DEAL'
+  | 'FOREIGN_SIGNING'
+  | 'CONTRACT_EXTENSION'
+  // 02. 트레이드 (3)
+  | 'TRADE'
+  | 'BLOCKBUSTER_TRADE'
+  | 'TRADE_RUMOR'
+  // 03. 감독 및 코칭스태프 (4)
+  | 'MANAGER_HIRED'
+  | 'MANAGER_FIRED'
+  | 'COACH_HIRED'
+  | 'COACH_FIRED'
+  // 04. 선수 부상 및 재활 (3)
+  | 'PLAYER_INJURY'
+  | 'REHABILITATION'
+  | 'PLAYER_RETURN'
+  // 05. 신인 드래프트 및 유망주 (5)
+  | 'ROOKIE_DRAFT'
+  | 'ROOKIE_SELECTION'
+  | 'TOP_PROSPECT'
+  | 'BREAKOUT_STAR'
+  | 'ROOKIE_DEBUT'
+  // 06. 한국시리즈 및 정규시즌 우승 (4)
+  | 'KOREAN_SERIES_CHAMPION'
+  | 'REGULAR_SEASON_CHAMPION'
+  | 'POSTSEASON_CLINCH'
+  | 'CHAMPIONSHIP_CELEBRATION'
+  // 07. MVP 및 시상식 (5)
+  | 'MVP_AWARD'
+  | 'GOLDEN_GLOVE'
+  | 'ROOKIE_OF_THE_YEAR'
+  | 'MONTHLY_MVP'
+  | 'AWARDS_CEREMONY'
+  // 08. 선수 은퇴 (3)
+  | 'RETIREMENT'
+  | 'FRANCHISE_RETIREMENT'
+  | 'RETIRED_NUMBER'
+  // 09. 시즌 개막 및 종료 (4)
+  | 'OPENING_DAY'
+  | 'SEASON_END'
+  | 'SPRING_CAMP'
+  | 'STOVE_LEAGUE'
+  // 10. 신규 구단 창단 (4)
+  | 'EXPANSION_TEAM'
+  | 'NEW_TEAM_LAUNCH'
+  | 'UNIFORM_REVEAL'
+  | 'NEW_STADIUM'
+  // 11. 일반 뉴스 및 추가 이벤트 (12)
+  | 'MATCH_RESULT'
+  | 'WINNING_STREAK'
+  | 'LOSING_STREAK'
+  | 'MILESTONE'
+  | 'NO_HITTER'
+  | 'PERFECT_GAME'
+  | 'PLAYER_RELEASED'
+  | 'NATIONAL_TEAM'
+  | 'OVERSEAS_TRANSFER'
+  | 'CLUB_FINANCE'
+  | 'PLAYER_UNHAPPY'
+  | 'DEFAULT_NEWS';
+
 export interface NewsArticle {
   id: string;
   date: string;
@@ -2541,9 +2607,25 @@ export interface NewsArticle {
     | '규정·웨이버';
   headline: string;
   body: string;
+  /** 뉴스 발생 이벤트 고유 타입 (실사형 뉴스 이미지 51종 자동 매칭 기준) */
+  eventType?: NewsEventType;
+  /** 뉴스 중요도 (normal: 일반 / major: 주요 / special: 특별 그래픽 연출) */
+  importance?: NewsImportance;
   teamId?: TeamId;
   secondaryTeamId?: TeamId;
+  /** 트레이드·이적 발생 당시 이전 소속 구단 (현재 구단과 엄격히 분리) */
+  fromTeamId?: TeamId;
+  /** 트레이드·이적 발생 당시 새 소속 구단 */
+  toTeamId?: TeamId;
+  /** 뉴스 발생 시점의 선수 소속 구단 스냅샷 (이적 후 과거 기사 구단 혼동 방지) */
+  articleTeamId?: TeamId;
   playerId?: string;
+  /** 계약 금액·기간 요약 배지 (예: "4년 80억 원") */
+  contractSummary?: string;
+  /** 기록·수상 하이라이트 배지 (예: "통산 2,000안타", "시즌 MVP") */
+  recordHighlight?: string;
+  /** 영구결번 지정 등번호 */
+  retiredUniformNumber?: number;
   mlbTeamName?: string;
   imageTheme?: NewsImageTheme;
   isHighlight?: boolean;

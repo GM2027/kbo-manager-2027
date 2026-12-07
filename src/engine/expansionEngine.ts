@@ -563,9 +563,13 @@ export function confirmExpansionSpecialDraft(
   pushNews(next, {
     date: dateStr,
     category: '이적·계약',
+    eventType: 'EXPANSION_TEAM',
+    importance: 'special',
     headline: `[창단 특별 지명] ${exp.profile.name}, 기존 10구단서 10명 지명 완료 (총 보상금 100억 원)`,
     body: `20인 보호명단 외 전력 ${picks.map((pk) => `${pk.playerName}(${pk.position})`).join(', ')} 선수가 ${exp.profile.name}에 합류했습니다. 기존 계약과 기록은 그대로 승계되며 보상금 100억 원은 창단 전용 자금에서 원소속 구단에 지급되었습니다.`,
     teamId: '신생',
+    articleTeamId: '신생',
+    contractSummary: '창단 보상금 100억 원',
     isHighlight: true,
   });
 
@@ -823,9 +827,13 @@ export function createExpansionCareer(
   pushNews(base, {
     date: '2027-01-15',
     category: '구단사건',
+    eventType: 'NEW_TEAM_LAUNCH',
+    importance: 'special',
     headline: `[KBO 제11구단 공식 출범] ${profile.name}, 2027시즌 1군 즉시 참가 확정!`,
     body: `${profile.cityLabel}을 연고로 하는 ${profile.name}(모기업: ${profile.parentCompanyName})이 이사회 찬성 ${approval.approveCount}/10표로 KBO 제11구단 창단을 승인받았습니다. 창단 자금 500억 원과 연간 운영비 ${support2027.effectiveBudgetBillion}억 원(특별 지원 ${support2027.supportBillion}억 포함)을 분리 편성하여 2027 개막 준비에 돌입합니다.`,
     teamId: '신생',
+    articleTeamId: '신생',
+    recordHighlight: 'KBO 제11구단 창단',
     isHighlight: true,
   });
 
@@ -1258,9 +1266,11 @@ export function runExpansionSpringCamp(career: CareerSave): CareerSave {
     pushNews(next, {
       date: '2027-03-05',
       category: '구단사건',
+      eventType: 'SPRING_CAMP',
       headline: `[2027 스프링캠프 종료] ${next.expansion!.profile.name}, 창단 첫 캠프 완주`,
       body: `체력 정비와 팀 전술 호흡 맞추기를 마치고 시범경기 체제에 돌입합니다.`,
       teamId: '신생',
+      articleTeamId: '신생',
       isHighlight: false,
     });
   }
@@ -1367,9 +1377,13 @@ export function launchExpansion2027RegularSeason(career: CareerSave): {
   pushNews(next, {
     date: '2027-03-27',
     category: '경기·시리즈',
+    eventType: 'OPENING_DAY',
+    importance: 'major',
     headline: `[2027 KBO 개막] 제11구단 ${next.expansion!.profile.name}, 역사적인 첫 1군 정규시즌 출격!`,
     body: `11구단 140경기(총 770경기) 체제의 2027 KBO 정규시즌이 개막했습니다. ${next.expansion!.profile.name}은 기존 10구단과 동일한 1군 엔트리(29명 등록·28명 출장) 규정으로 당당히 첫 시즌에 도전합니다.`,
     teamId: '신생',
+    articleTeamId: '신생',
+    recordHighlight: '2027 1군 개막전',
     isHighlight: true,
   });
 

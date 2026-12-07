@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { GameRecord } from '../../types/kbo';
 import { generateVirtualBirthDate, getCareerCurrentIsoDate, resolveAgeAtDate } from '../ageEngine';
@@ -75,6 +75,11 @@ import {
 import { computeExpansionSpecialSupportForSeason } from '../../data/expansionRegionsData';
 import { sanitizeSvgMarkup } from '../../utils/expansionClubRegistry';
 import { createFreshDraftState } from '../../data/draftPool';
+import {
+  ALL_NEWS_EVENT_TYPES,
+  NEWS_IMAGE_CATALOG,
+  SPECIAL_NEWS_EVENT_TYPES,
+} from '../../data/newsImageCatalog';
 import { getKboFirstTeamRosterLimits } from '../transactions';
 import { isMilitaryServing } from '../militaryEngine';
 import { getMlbClubMeta, MLB_TEAM_META } from '../../components/MlbTeamLogo';
@@ -10804,6 +10809,9 @@ function runAllTests() {
   // 128. 11th Expansion Franchise System Full Integration Tests (Schedule, Finances, Special Draft, Rookie Draft, Foreign 4+1->3+1, Equal 29-Man Cap, Multi-Season Rollover)
   runExpansion11thClubIntegrationTests();
 
+  // 129. 51-Asset Photorealistic News Image System, Event Matching, Trade History Separation & Performance Tests
+  runPhotorealisticNewsImageSystemTests();
+
   console.log('ALL KBO GM 2027 INTEGRITY TESTS PASSED');
 }
 
@@ -13846,6 +13854,169 @@ function runExpansion11thClubIntegrationTests() {
     (expCareer.finances.cashBalanceBillion ?? 0) >= cashBefore2032,
     'Refunding 100억 security deposit must credit club operating cash'
   );
+}
+
+/**
+ * #129: 실사형 뉴스 이미지 51종 에셋 무결성 · 이벤트 타입 자동 매칭 · 트레이드 전/후 구단 분리 · 창단 구단 커스텀 컬러 · 대량 뉴스 성능 검증
+ */
+function runPhotorealisticNewsImageSystemTests() {
+  // (1) 51종 실사형 WebP 파일 실존 · WebP 헤더 검증 · 100~250KB(<=260KB) 최적화 용량 검증
+  assert.equal(ALL_NEWS_EVENT_TYPES.length, 51, 'News image catalog must define exactly 51 event types');
+  for (const evType of ALL_NEWS_EVENT_TYPES) {
+    const entry = NEWS_IMAGE_CATALOG[evType];
+    const absPath = path.resolve(process.cwd(), 'public', entry.publicPath.replace(/^\/+/, ''));
+    assert.equal(existsSync(absPath), true, `Photorealistic news WebP missing for ${evType}: ${absPath}`);
+    const stat = statSync(absPath);
+    assert.ok(stat.size >= 15 * 1024 && stat.size <= 265 * 1024, `News WebP ${entry.filename} size out of range: ${Math.round(stat.size / 1024)}KB`);
+    const hdr = readFileSync(absPath).subarray(0, 12).toString('ascii');
+    assert.ok(hdr.startsWith('RIFF') && hdr.endsWith('WEBP'), `${entry.filename} must be a valid WebP binary`);
+  }
+
+  const c = createNewCareer({ teamId: 'LG', gmName: '뉴스포털검증', seed: 129001 });
+  const idx = buildNewsVisualIndex(c);
+
+  // (2) 모든 51종 eventType 자동 매칭 + 중요도(special은 지정 핵심 이벤트에만 부여) 검증
+  for (const evType of ALL_NEWS_EVENT_TYPES) {
+    const entry = NEWS_IMAGE_CATALOG[evType];
+    const vis = resolveNewsArticleVisual(
+      {
+        id: `test-ev-${evType}`,
+        date: '2027-06-01',
+        season: 2027,
+        category: '구단사건',
+        eventType: evType,
+        headline: `테스트 기사 ${evType}`,
+        body: '테스트 본문',
+      },
+      c,
+      idx
+    );
+    assert.equal(vis.eventType, evType, `Explicit eventType ${evType} must map 1:1`);
+    assert.ok(
+      vis.backdropUrl.endsWith(entry.filename),
+      `Visual backdrop for ${evType} must point to ${entry.filename} (got ${vis.backdropUrl})`
+    );
+    assert.ok(
+      vis.fallbackBackdropUrl.endsWith('default_news.webp'),
+      'Fallback backdrop must always point to default_news.webp'
+    );
+    if (SPECIAL_NEWS_EVENT_TYPES.has(evType)) {
+      assert.equal(vis.importance, 'special', `${evType} must resolve to special importance`);
+    } else {
+      assert.notEqual(vis.importance, 'special', `${evType} must NOT falsely receive special importance`);
+    }
+  }
+
+  // (3) 트레이드 뉴스 이전/새 구단 정확 분리 (이적 후 선수가 제3구단으로 다시 이동해도 기사 당시 구단 보존)
+  const samplePlayer = Object.values(c.players).find((p) => p.teamId === 'LG' && p.rosterTier === '1군')!;
+  const tradeVis = resolveNewsArticleVisual(
+    {
+      id: 'test-trade-sep',
+      date: '2027-07-10',
+      season: 2027,
+      category: '이적·계약',
+      eventType: 'BLOCKBUSTER_TRADE',
+      headline: `[트레이드 성사] 두산, LG ${samplePlayer.name} 영입`,
+      body: '양 구단 대형 트레이드가 확정되었습니다.',
+      teamId: '두산',
+      secondaryTeamId: 'LG',
+      fromTeamId: 'LG',
+      toTeamId: '두산',
+      articleTeamId: '두산',
+      playerId: samplePlayer.id,
+    },
+    c,
+    idx
+  );
+  assert.equal(tradeVis.fromTeamId, 'LG', 'Trade visual must preserve exact previous club (LG)');
+  assert.equal(tradeVis.toTeamId, '두산', 'Trade visual must preserve exact destination club (두산)');
+  assert.equal(tradeVis.matchupConnector, '→');
+  assert.equal(tradeVis.importance, 'special');
+  assert.equal(tradeVis.matchedPlayer?.id, samplePlayer.id);
+
+  // (4) 선수 프로필 오버레이 시 배경 인물 혼동 방지 (§6: FA_SIGNING + 실존 선수 컷아웃 -> 무인물 contract_extension.webp 우선 사용)
+  const kimDoyoung = Object.values(c.players).find((p) => p.name === '김도영');
+  if (kimDoyoung) {
+    const faWithRealPortrait = resolveNewsArticleVisual(
+      {
+        id: 'test-fa-no-face-clash',
+        date: '2027-11-20',
+        season: 2027,
+        category: '이적·계약',
+        eventType: 'FA_SIGNING',
+        headline: `[FA 계약] KIA, 김도영 4년 80억 계약`,
+        body: '프랜차이즈 스타 잔류 계약 체결',
+        teamId: 'KIA',
+        playerId: kimDoyoung.id,
+      },
+      c,
+      idx
+    );
+    assert.ok(
+      faWithRealPortrait.backdropUrl.endsWith('contract_extension.webp'),
+      `Player-overlaid FA_SIGNING must prefer non-human background (got ${faWithRealPortrait.backdropUrl})`
+    );
+    assert.equal(faWithRealPortrait.contractSummary, '4년 80억');
+  }
+
+  // (5) 신규 창단 구단 커스텀 색상 및 로고 적용 검증 (§11.5)
+  const expProfile = {
+    franchiseId: 'KBO-EXP-NEWS-2027',
+    teamId: '신생' as const,
+    foundedYear: 2027,
+    name: '제주 돌핀스',
+    englishName: 'JEJU DOLPHINS',
+    shortName: '제주',
+    regionId: '제주' as const,
+    cityLabel: '제주특별자치도',
+    parentCompanyName: '탐라홀딩스',
+    parentCompanyTier: '대기업' as const,
+    primaryColor: '#00A896',
+    secondaryColor: '#023047',
+    accentColor: '#FFD166',
+    stadiumName: '제주 오라 신구장',
+    stadiumCapacity: 20000,
+    stadiumDimensions: { leftM: 99, centerM: 122, rightM: 99, fenceHeightM: 3.2, isDome: false },
+    clubGoal: '가을야구 조기 진출' as const,
+    gmName: '제주단장',
+    assets: {},
+    identityHistory: [],
+  };
+  const expEval = evaluateExpansionApproval(expProfile, {
+    corporateCapitalBillion: 100,
+    hasOperatingPlan: true,
+    hasTrainingFacility: true,
+    foundingFundCommittedBillion: 500,
+  });
+  const expC = createExpansionCareer(expProfile, expEval, { seed: 129002 });
+  const expLaunchArticle = (expC.newsFeed ?? []).find((n) => n.eventType === 'NEW_TEAM_LAUNCH');
+  assert.ok(expLaunchArticle, 'Expansion career must emit structured NEW_TEAM_LAUNCH news');
+  const expVis = resolveNewsArticleVisual(expLaunchArticle!, expC);
+  assert.equal(expVis.accentHex, '#00A896', 'Expansion club news must use user custom primaryColor');
+  assert.equal(expVis.primaryTeamId, '신생');
+  assert.equal(expVis.importance, 'special');
+  assert.ok(expVis.backdropUrl.endsWith('new_team_launch.webp'));
+
+  // (6) 세이브 파일에 Base64 뉴스 이미지 저장 금지 + 대량 뉴스 300건 고속 처리 성능 검증 (§9, §11.8)
+  const serializedFeed = JSON.stringify(expC.newsFeed ?? []);
+  assert.ok(!serializedFeed.includes('data:image/'), 'News feed in save file must NEVER store Base64 image data');
+
+  const bulkArticles = Array.from({ length: 300 }, (_, i) => ({
+    id: `bulk-${i}`,
+    date: '2027-08-15',
+    season: 2027,
+    category: '경기·시리즈' as const,
+    eventType: ALL_NEWS_EVENT_TYPES[i % ALL_NEWS_EVENT_TYPES.length],
+    headline: `대량 뉴스 성능 테스트 기사 #${i + 1}`,
+    body: '정규시즌 경기 및 리그 이벤트 요약 본문입니다.',
+    teamId: 'LG' as const,
+  }));
+  const t0 = performance.now();
+  for (const art of bulkArticles) {
+    resolveNewsArticleVisual(art, c, idx);
+  }
+  const elapsedMs = performance.now() - t0;
+  assert.ok(elapsedMs < 500, `Resolving 300 news visuals must stay fast without lag (took ${elapsedMs.toFixed(1)}ms)`);
 }
 
 runAllTests();

@@ -3300,12 +3300,25 @@ export function executeTradeProposal(
     detail: `${extraSummary || '현금·지명권 이동 없음'} · 기존 계약·기록 100% 승계`,
   });
 
+  const movedPeakOvr = Math.max(
+    recTop,
+    ...givePlayerIds.map((id) => career.players[id]?.ability ?? 70)
+  );
+  const isBlockbusterTrade =
+    movedPeakOvr >= 78 || draftPickRound === 1 || receiveDraftPickRound === 1;
   pushNews(next, {
     date: today,
     category: '이적·계약',
+    eventType: isBlockbusterTrade ? 'BLOCKBUSTER_TRADE' : 'TRADE',
+    importance: isBlockbusterTrade ? 'special' : 'major',
     headline: `[트레이드 성사] ${KBO_TEAMS[myTeam].shortName} ${recNames} 영입 ↔ ${KBO_TEAMS[targetTeamId].shortName} ${giveNames}`,
     body: `양 구단 단장 협상 끝에 빅딜이 타결되었습니다. 이적 선수들의 기존 계약 조건과 통산·시즌 기록은 그대로 승계됩니다.${extraSummary ? ` (추가 조건: ${extraSummary})` : ''}`,
     teamId: myTeam,
+    secondaryTeamId: targetTeamId,
+    fromTeamId: targetTeamId,
+    toTeamId: myTeam,
+    articleTeamId: myTeam,
+    playerId: receivePlayerIds[0] ?? givePlayerIds[0],
     isHighlight: true,
   });
 
@@ -9775,9 +9788,12 @@ export function signExternalFaPlayer(
         ? `보호선수 ${listing.protectionLimit}인 명단 제출 및 보상금 ${listing.cashCompBillion}억 원 정산 필요`
         : `C등급 보상금 ${listing.cashCompBillion}억 원 정산 완료 (보상선수 없음)`,
     });
+    const isMegaDeal = exactBreakdown.totalBillion >= 70;
     pushNews(next, {
       date: today,
       category: '이적·계약',
+      eventType: isMegaDeal ? 'MEGA_DEAL' : 'FA_SIGNING',
+      importance: isMegaDeal ? 'special' : 'major',
       headline: isOwnFormerFa
         ? `[FA 재계약] ${KBO_TEAMS[next.playerTeamId].shortName}, ${p.name}과 ${exactBreakdown.years}년 ${exactBreakdown.totalBillion.toFixed(1)}억 잔류 합의`
         : `[외부 FA 계약] ${KBO_TEAMS[next.playerTeamId].shortName}, ${listing.grade}등급 ${p.name} ${exactBreakdown.years}년 ${exactBreakdown.totalBillion.toFixed(1)}억 영입`,
@@ -9785,6 +9801,11 @@ export function signExternalFaPlayer(
         ? `FA 시장에 나왔던 ${p.name} 선수가 원소속팀 ${KBO_TEAMS[next.playerTeamId].name}와 잔류 계약을 체결했습니다.`
         : `${evalRes.reason} ${listing.compensationRule}`,
       teamId: next.playerTeamId,
+      fromTeamId: p.formerTeamId,
+      toTeamId: next.playerTeamId,
+      articleTeamId: next.playerTeamId,
+      playerId: p.id,
+      contractSummary: `${exactBreakdown.years}년 ${exactBreakdown.totalBillion.toFixed(1)}억 원`,
       isHighlight: true,
     });
 

@@ -1,4 +1,9 @@
 import { getCareerCurrentIsoDate } from './ageEngine';
+import {
+  inferNewsEventType,
+  NEWS_IMAGE_CATALOG,
+  SPECIAL_NEWS_EVENT_TYPES,
+} from '../data/newsImageCatalog';
 import { mapKboPlayerMilitaryToOverseas } from '../data/amateurAndOverseasData';
 import {
   allocateUniqueVirtualForeignPortraitUrl,
@@ -889,10 +894,30 @@ export function prunePreviousSeasonNewsInPlace(career: CareerSave, newSeason: nu
 
 export function pushNews(career: CareerSave, article: Omit<NewsArticle, 'id' | 'season'>): void {
   ensureFranchiseState(career);
+  const resolvedEventType = inferNewsEventType(article);
+  const catEntry = NEWS_IMAGE_CATALOG[resolvedEventType] ?? NEWS_IMAGE_CATALOG.DEFAULT_NEWS;
+  const resolvedImportance =
+    article.importance ??
+    (SPECIAL_NEWS_EVENT_TYPES.has(resolvedEventType)
+      ? 'special'
+      : article.isHighlight && catEntry.defaultImportance === 'normal'
+      ? 'major'
+      : catEntry.defaultImportance);
+  const snapshotTeamId =
+    article.articleTeamId ??
+    article.toTeamId ??
+    article.teamId ??
+    (article.playerId && career.players[article.playerId]
+      ? career.players[article.playerId].teamId
+      : undefined);
+
   const full: NewsArticle = {
     id: `news-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
     season: getNewsArticleSeason(career),
     ...article,
+    eventType: resolvedEventType,
+    importance: resolvedImportance,
+    articleTeamId: snapshotTeamId,
   };
   career.newsFeed!.unshift(full);
   if (career.newsFeed!.length > 60) {

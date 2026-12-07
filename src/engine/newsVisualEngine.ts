@@ -1,8 +1,23 @@
-import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS, ALL_TEAM_IDS } from '../data/kboTeams';
+import {
+  inferNewsEventType,
+  NEWS_IMAGE_CATALOG,
+  NewsPortalFilterGroup,
+  SPECIAL_NEWS_EVENT_TYPES,
+} from '../data/newsImageCatalog';
+export { inferNewsEventType };
 import { resolveLicensedPortraitByPermanentId } from '../data/playerPortraitRegistry';
 import { resolvePlayerPortraitSync } from './playerPortraitEngine';
 import { MLB_TEAM_META } from '../components/MlbTeamLogo';
-import { CareerSave, NewsArticle, NewsImageTheme, Player, TeamId } from '../types/kbo';
+import {
+  CareerSave,
+  NewsArticle,
+  NewsEventType,
+  NewsImageTheme,
+  NewsImportance,
+  Player,
+  TeamId,
+} from '../types/kbo';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
 
 export type NewsVisualLayout =
@@ -14,15 +29,32 @@ export type NewsVisualLayout =
   | 'league_emblem';
 
 export interface ResolvedNewsVisual {
+  /** 51종 실사형 뉴스 이벤트 타입 */
+  eventType: NewsEventType;
+  /** 뉴스 중요도 (normal / major / special) */
+  importance: NewsImportance;
+  /** 스포츠 포털 필터 그룹 */
+  portalGroup: Exclude<NewsPortalFilterGroup, 'ALL'>;
+  /** 기존 7종 레거시 테마 호환 */
   theme: NewsImageTheme;
   layout: NewsVisualLayout;
+  /** 주 실사형 16:9 1280x720 WebP 배경 경로 (public/assets/news/...) */
   backdropUrl: string;
+  /** 기본 폴백 실사형 이미지 경로 (default_news.webp) */
+  fallbackBackdropUrl: string;
+  /** 레거시 7종 폴백 경로 (기존 /news/... 자산 호환) */
+  legacyBackdropUrl: string;
   accentHex: string;
+  secondaryAccentHex?: string;
   badgeLabel: string;
   badgeTone: 'amber' | 'sky' | 'emerald' | 'rose' | 'indigo' | 'slate' | 'team';
   caption: string;
+  /** 기사 발생 당시 주 구단 (이적 후에도 당시 소속 구단 보존) */
   primaryTeamId?: TeamId;
+  /** 기사 발생 당시 상대/이전 구단 (트레이드 시 fromTeamId/toTeamId 정확 보존) */
   secondaryTeamId?: TeamId;
+  fromTeamId?: TeamId;
+  toTeamId?: TeamId;
   matchupConnector?: 'VS' | '→';
   mlbTeamName?: string;
   matchedPlayer?: Player;
@@ -36,8 +68,15 @@ export interface ResolvedNewsVisual {
   /** 리그/특수 구단 엠블럼 URL (KBO, 상무, 울산 웨일즈 등) */
   specialEmblemUrl?: string;
   specialEmblemAlt?: string;
+  /** 계약 금액·기간 요약 배지 */
+  contractSummary?: string;
+  /** 기록·수상 하이라이트 배지 */
+  recordHighlight?: string;
+  /** 영구결번 지정 번호 */
+  retiredUniformNumber?: number;
 }
 
+/** 기존 7종 레거시 백드롭 경로 (기존 테스트 및 구형 폴백 호환 유지) */
 export const NEWS_BACKDROP_PATHS: Record<NewsImageTheme, string> = {
   stadium: '/news/stadium_night.webp',
   awards: '/news/awards_gold.webp',
@@ -76,15 +115,6 @@ export const TEAM_ACCENT_HEX: Record<TeamId, string> = {
   신생: '#0ea5e9',
 };
 
-const TEAM_SEARCH_TOKENS: Array<{ teamId: TeamId; tokens: string[] }> = TEAM_IDS.map((tid) => {
-  const info = KBO_TEAMS[tid];
-  const mascot = info.name.split(' ')[1];
-  const tokens = [info.name, info.shortName, ...(mascot ? [mascot] : [])].filter(
-    (t): t is string => Boolean(t && t.length >= 2)
-  );
-  return { teamId: tid, tokens };
-});
-
 interface IndexedPlayerCandidate {
   name: string;
   players: Player[];
@@ -101,6 +131,7 @@ export interface NewsVisualIndex {
   playersByName: IndexedPlayerCandidate[];
   externalByName: IndexedExternalCandidate[];
   mlbMatchers: Array<{ token: string; key: string; koreanName: string }>;
+  teamSearchTokens: Array<{ teamId: TeamId; tokens: string[] }>;
 }
 
 const KOREAN_BOUNDARY_RE = /[가-힣A-Za-z0-9]/;
@@ -110,9 +141,7 @@ function hasWordBoundaryMatch(haystack: string, needle: string): number {
   while (idx !== -1) {
     const before = idx > 0 ? haystack[idx - 1] : '';
     const after = idx + needle.length < haystack.length ? haystack[idx + needle.length] : '';
-    // 앞 문자는 한글/영문/숫자가 아니어야 함 (다른 이름의 뒷부분 오매칭 차단)
     const beforeOk = !before || !KOREAN_BOUNDARY_RE.test(before);
-    // 뒤 문자는 구두점·공백·괄호·한국어 조사(이/가/은/는/을/를/의/과/와/도/에/로/선/등) 허용
     const afterOk =
       !after ||
       !KOREAN_BOUNDARY_RE.test(after) ||
@@ -125,8 +154,28 @@ function hasWordBoundaryMatch(haystack: string, needle: string): number {
   return -1;
 }
 
+function buildTeamSearchTokens(career?: CareerSave): Array<{ teamId: TeamId; tokens: string[] }> {
+  const activeIds = career ? getActiveTeamIds(career) : ALL_TEAM_IDS;
+  return activeIds.map((tid) => {
+    const info = KBO_TEAMS[tid];
+    const expName = tid === '신생' ? career?.expansion?.profile?.name : undefined;
+    const expShort = tid === '신생' ? career?.expansion?.profile?.shortName : undefined;
+    const fullName = expName || info.name;
+    const shortName = expShort || info.shortName;
+    const mascot = fullName.split(' ')[1];
+    const tokens = Array.from(
+      new Set(
+        [fullName, shortName, ...(mascot ? [mascot] : [])].filter(
+          (t): t is string => Boolean(t && t.length >= 2)
+        )
+      )
+    );
+    return { teamId: tid, tokens };
+  });
+}
+
 /**
- * 뉴스 피드 전체 렌더링 시 재사용하는 선수·해외파·MLB 구단 빠른 매칭 인덱스 생성
+ * 뉴스 피드 전체 렌더링 시 재사용하는 선수·해외파·MLB 구단·활성 구단 빠른 매칭 인덱스 생성
  */
 export function buildNewsVisualIndex(career: CareerSave): NewsVisualIndex {
   const byNameMap = new Map<string, Player[]>();
@@ -138,7 +187,6 @@ export function buildNewsVisualIndex(career: CareerSave): NewsVisualIndex {
     else byNameMap.set(nm, [p]);
   }
 
-  // 긴 이름 우선 정렬 (동명이인/부분일치 오매칭 방지)
   const playersByName: IndexedPlayerCandidate[] = Array.from(byNameMap.entries())
     .map(([name, players]) => ({ name, players }))
     .sort((a, b) => b.name.length - a.name.length);
@@ -177,13 +225,17 @@ export function buildNewsVisualIndex(career: CareerSave): NewsVisualIndex {
     const tokens = [meta.koreanName, meta.englishName, ...(meta.aliases ?? [])];
     for (const tk of tokens) {
       if (!tk || tk.length < 2) continue;
-      // '자이언츠' / '이글스' / '타이거즈' 같은 KBO 구단명과 겹치는 짧은 영문/한글 별칭은 MLB 전용 맥락에서만 사용
       mlbMatchers.push({ token: tk, key, koreanName: meta.koreanName });
     }
   }
   mlbMatchers.sort((a, b) => b.token.length - a.token.length);
 
-  return { playersByName, externalByName, mlbMatchers };
+  return {
+    playersByName,
+    externalByName,
+    mlbMatchers,
+    teamSearchTokens: buildTeamSearchTokens(career),
+  };
 }
 
 function getClubLiveStadiumPath(career: CareerSave, teamId: TeamId): string {
@@ -193,6 +245,9 @@ function getClubLiveStadiumPath(career: CareerSave, teamId: TeamId): string {
 }
 
 function getClubLiveStadiumName(career: CareerSave, teamId: TeamId): string {
+  if (teamId === '신생' && career.expansion?.profile?.stadiumName) {
+    return career.expansion.profile.stadiumName;
+  }
   const curId = career.stadiumSystem?.teamOps?.[teamId]?.currentStadiumId;
   return (
     (curId ? career.stadiumSystem?.stadiums?.[curId]?.name : undefined) ??
@@ -200,14 +255,30 @@ function getClubLiveStadiumName(career: CareerSave, teamId: TeamId): string {
   );
 }
 
-function detectMentionedKboTeams(text: string): TeamId[] {
+function getClubDisplayColor(career: CareerSave, teamId?: TeamId): { primary: string; secondary?: string } {
+  if (!teamId) return { primary: '#0f172a' };
+  if (teamId === '신생' && career.expansion?.profile) {
+    return {
+      primary: career.expansion.profile.primaryColor || TEAM_ACCENT_HEX['신생'],
+      secondary: career.expansion.profile.secondaryColor,
+    };
+  }
+  return {
+    primary: TEAM_ACCENT_HEX[teamId] ?? KBO_TEAMS[teamId]?.primaryColor ?? '#0f172a',
+    secondary: KBO_TEAMS[teamId]?.secondaryColor,
+  };
+}
+
+function detectMentionedKboTeams(
+  text: string,
+  teamSearchTokens: Array<{ teamId: TeamId; tokens: string[] }>
+): TeamId[] {
   const hits: Array<{ teamId: TeamId; pos: number }> = [];
-  for (const entry of TEAM_SEARCH_TOKENS) {
+  for (const entry of teamSearchTokens) {
     let bestPos = Infinity;
     for (const tk of entry.tokens) {
       const idx = text.indexOf(tk);
       if (idx !== -1 && idx < bestPos) {
-        // KBO 구단명 매칭: '샌프란시스코 자이언츠'나 '디트로이트 타이거즈'는 제외
         if (tk === '자이언츠' && text.includes('샌프란시스코')) continue;
         if (tk === '타이거즈' && text.includes('디트로이트')) continue;
         bestPos = idx;
@@ -237,6 +308,7 @@ function detectMlbTeam(
   const combined = `${article.headline} ${article.body}`;
   const isMlbContext =
     article.category === 'MLB소식' ||
+    article.eventType === 'OVERSEAS_TRANSFER' ||
     /(MLB|메이저리그|빅리그|포스팅|마이너리그|AAA|트리플A|윈터미팅|역수출|해외\s*FA|해외\s*직행|미국\s*진출)/i.test(
       combined
     );
@@ -291,7 +363,6 @@ function detectMatchedPlayer(
     return { player: career.players[article.playerId] };
   }
 
-  // 1) 헤드라인 우선 탐색 (가장 높은 정확도)
   for (const cand of index.playersByName) {
     if (hasWordBoundaryMatch(article.headline, cand.name) !== -1) {
       return {
@@ -305,9 +376,8 @@ function detectMatchedPlayer(
     }
   }
 
-  // 2) 본문 보조 탐색 (단, 구단 스폰서/구장/단장 사건 등 팀 단위 기사에서는 본문 오매칭 최소화)
   const isTeamWideHeadline =
-    /(스폰서|티켓|관중|신축|리모델링|구장|트레이드\s*마감|트레이드\s*시장|공식\s*캘린더|스윕|위닝시리즈|루징시리즈|구단주|기자회견|라커룸|감독\s*교체|감독\s*경질)/.test(
+    /(스폰서|티켓|관중|신축|리모델링|구장|트레이드\s*마감|트레이드\s*시장|공식\s*캘린더|스윕|위닝시리즈|루징시리즈|구단주|기자회견|라커룸|감독\s*교체|감독\s*경질|창단\s*승인|공식\s*출범|유니폼\s*공개)/.test(
       article.headline
     );
   if (!isTeamWideHeadline) {
@@ -328,20 +398,44 @@ function detectMatchedPlayer(
   return {};
 }
 
-function detectTrophyAsset(text: string, category: NewsArticle['category']): {
-  url: string;
-  label: string;
-} | null {
-  if (/(한국시리즈\s*우승|통합\s*우승|한국시리즈\s*챔피언|V\d+\s*달성|우승\s*확정)/.test(text)) {
+function extractContractSummary(text: string): string | undefined {
+  const krw = text.match(/(\d+\s*년\s*(?:총액\s*)?\d+(?:\.\d+)?\s*억(?:\s*원)?)/);
+  if (krw) return krw[1].replace(/\s+/g, ' ').trim();
+  const usd = text.match(/(\$\s?\d[\d,]*(?:\.\d+)?\s*(?:M|만\s*달러|달러)?|\d+(?:\.\d+)?\s*만\s*달러)/i);
+  if (usd) return usd[1].replace(/\s+/g, ' ').trim();
+  return undefined;
+}
+
+function extractRecordHighlight(text: string): string | undefined {
+  const m = text.match(
+    /(퍼펙트게임|노히트노런|사이클링\s*히트|통산\s*[\d,]+\s*(?:안타|홈런|승|탈삼진|세이브|홀드|타점|득점)|한\s*시즌\s*[\d,]+\s*(?:홈런|안타|탈삼진|세이브|승)|한국시리즈\s*우승|정규시즌\s*우승|시즌\s*MVP|골든글러브|신인왕|월간\s*MVP|이달의\s*선수)/
+  );
+  return m ? m[1] : undefined;
+}
+
+function detectTrophyAsset(
+  eventType: NewsEventType,
+  text: string,
+  category: NewsArticle['category']
+): { url: string; label: string } | null {
+  if (
+    eventType === 'KOREAN_SERIES_CHAMPION' ||
+    eventType === 'CHAMPIONSHIP_CELEBRATION' ||
+    /(한국시리즈\s*우승|통합\s*우승|한국시리즈\s*챔피언|V\d+\s*달성)/.test(text)
+  ) {
     return { url: resolvePublicAssetUrl('/logos/kbo_korean_series_trophy.png'), label: 'CHAMPION' };
   }
-  if (/골든글러브/.test(text)) {
+  if (eventType === 'GOLDEN_GLOVE' || /골든글러브/.test(text)) {
     return { url: resolvePublicAssetUrl('/logos/kbo_golden_glove.png'), label: 'GOLDEN GLOVE' };
   }
-  if (/(신인왕|신인상)/.test(text)) {
+  if (eventType === 'ROOKIE_OF_THE_YEAR' || /(신인왕|신인상)/.test(text)) {
     return { url: resolvePublicAssetUrl('/logos/kbo_roy_trophy.png'), label: 'ROOKIE OF YEAR' };
   }
   if (
+    eventType === 'MVP_AWARD' ||
+    eventType === 'MONTHLY_MVP' ||
+    eventType === 'AWARDS_CEREMONY' ||
+    eventType === 'RETIRED_NUMBER' ||
     category === '수상·이달의선수' ||
     /(이달의\s*선수|월간\s*MVP|정규시즌\s*MVP|한국시리즈\s*MVP|올스타\s*MVP|시상식|명예의\s*전당|영구결번)/.test(
       text
@@ -353,9 +447,11 @@ function detectTrophyAsset(text: string, category: NewsArticle['category']): {
 }
 
 /**
- * 뉴스 기사 1건에 대한 시각 연출(배경 사진 · 선수 컷아웃 · 구장 3D · 트로피 · 구단 매치업 · 캡션) 자동 해석
- * - 기존 세이브의 과거 뉴스(headline/body/category/teamId만 존재)도 완벽 지원
- * - Fog-of-War 하에서도 숨겨진 능력치(OVR/POT)를 노출하지 않음
+ * 뉴스 기사 1건에 대한 실사형 시각 연출 자동 해석
+ * - 1순위: article.eventType 기반 51종 실사형 WebP 매칭 (/assets/news/<file>.webp)
+ * - 2순위: 선수 프로필 컷아웃 오버레이 시 배경 인물 혼동 방지를 위한 무인물 안전 배경 전환
+ * - 3순위: 트레이드/이적 발생 당시 구단(fromTeamId → toTeamId / articleTeamId) 보존
+ * - 기존 세이브의 레거시 기사(headline/body/category만 존재)도 무손실 완벽 호환
  */
 export function resolveNewsArticleVisual(
   article: NewsArticle,
@@ -367,31 +463,34 @@ export function resolveNewsArticleVisual(
   const body = article.body ?? '';
   const combined = `${headline} ${body}`;
 
-  const mentionedHeadlineTeams = detectMentionedKboTeams(headline);
+  const eventType = inferNewsEventType(article);
+  const catalogEntry = NEWS_IMAGE_CATALOG[eventType] ?? NEWS_IMAGE_CATALOG.DEFAULT_NEWS;
+
+  const mentionedHeadlineTeams = detectMentionedKboTeams(headline, index.teamSearchTokens);
+  const fromTeamId = article.fromTeamId;
+  const toTeamId = article.toTeamId;
+
   const primaryTeamId: TeamId | undefined =
-    article.teamId ?? mentionedHeadlineTeams[0] ?? detectMentionedKboTeams(body)[0];
+    article.articleTeamId ??
+    toTeamId ??
+    article.teamId ??
+    mentionedHeadlineTeams[0] ??
+    detectMentionedKboTeams(body, index.teamSearchTokens)[0];
+
   const secondaryTeamId: TeamId | undefined =
-    article.secondaryTeamId ??
-    mentionedHeadlineTeams.find((tid) => tid !== primaryTeamId);
+    fromTeamId && fromTeamId !== primaryTeamId
+      ? fromTeamId
+      : article.secondaryTeamId ??
+        mentionedHeadlineTeams.find((tid) => tid !== primaryTeamId);
 
   const mlbTeam = detectMlbTeam(article, index);
-  const trophy = detectTrophyAsset(combined, article.category);
+  const trophy = detectTrophyAsset(eventType, combined, article.category);
   const isSangmu = /(상무|입대|전역|제대|병역|군\s*복무)/.test(combined);
-  const isUlsan = /울산\s*웨일즈/.test(combined);
-  const isNationalTeam =
-    /(국가대표|태극마크|WBC|아시안게임|프리미어12|올림픽|대표팀)/.test(combined);
-  const isStadiumNews =
-    /(신축|구장|돔구장|리모델링|관중|매진|홈\s*개막|파크팩터|좌석|시설)/.test(headline);
-  const isDraftNews = /(드래프트|지명|신인|아마추어|고교야구|대학야구|2차\s*드래프트)/.test(combined);
-  const isTradeNews = /(트레이드|이적|보상선수|맞트레이드)/.test(headline);
-  const isFaOrContractNews =
-    article.category === '이적·계약' ||
-    /(FA|계약|재계약|영입|연봉|포스팅|다년계약|옵션)/.test(headline);
-  const isInjuryOrRehab = /(부상|재활|복귀|이탈|수술|컨디션)/.test(headline);
-  const isPressOrFront =
-    article.category === '구단사건' ||
-    /(기자회견|라커룸|감독|경질|선임|스폰서|프런트|구단주|여론)/.test(headline);
-  const isBreakout = /(각성|신데렐라|돌풍|깜짝|급부상|히트상품|주전\s*승격|화제)/.test(headline);
+  const isUlsanFutures =
+    /울산\s*웨일즈/.test(combined) &&
+    career.expansion?.profile?.name !== '울산 웨일즈';
+  const isTradeEvent =
+    eventType === 'TRADE' || eventType === 'BLOCKBUSTER_TRADE' || (Boolean(fromTeamId) && Boolean(toTeamId));
 
   const { player: matchedPlayer, external: matchedExternal } = detectMatchedPlayer(
     article,
@@ -401,80 +500,50 @@ export function resolveNewsArticleVisual(
     secondaryTeamId
   );
 
-  // 1. 배경 테마 결정
-  let theme: NewsImageTheme = article.imageTheme ?? 'stadium';
-  if (!article.imageTheme) {
-    if (trophy) {
-      theme = 'awards';
-    } else if (article.category === 'MLB소식' || mlbTeam || /포스팅/.test(headline)) {
-      theme = 'mlb';
-    } else if (article.category === '국제·병역' || isNationalTeam || isSangmu) {
-      theme = 'international';
-    } else if (isDraftNews || article.category === '규정·웨이버') {
-      theme = 'draft';
-    } else if (isFaOrContractNews) {
-      theme = 'contract';
-    } else if (isPressOrFront && !isStadiumNews) {
-      theme = 'press';
-    } else {
-      theme = 'stadium';
-    }
+  const matchedPlayerPortrait = matchedPlayer ? resolvePlayerPortraitSync(matchedPlayer) : null;
+  const hasRealPlayerCutout =
+    Boolean(matchedExternal?.portraitUrl) ||
+    Boolean(matchedPlayerPortrait && matchedPlayerPortrait.sourceType !== 'silhouette');
+
+  // 중요도 결정 (§7: 특별 뉴스는 지정된 핵심 이벤트에만 부여)
+  let importance: NewsImportance =
+    article.importance ??
+    (SPECIAL_NEWS_EVENT_TYPES.has(eventType)
+      ? 'special'
+      : article.isHighlight && catalogEntry.defaultImportance === 'normal'
+      ? 'major'
+      : catalogEntry.defaultImportance);
+  if (importance === 'special' && !SPECIAL_NEWS_EVENT_TYPES.has(eventType)) {
+    importance = 'major';
   }
 
-  const backdropUrl = resolvePublicAssetUrl(NEWS_BACKDROP_PATHS[theme]);
-  const accentHex = primaryTeamId ? TEAM_ACCENT_HEX[primaryTeamId] : '#0f172a';
+  // 선수 프로필이 이미 전면에 합성되는 경우, 가상 인물 혼동 방지를 위해 무인물/뒷모습 안전 배경 우선 선택 (§6)
+  const effectiveBgEntry =
+    hasRealPlayerCutout &&
+    catalogEntry.containsHumanSilhouette &&
+    catalogEntry.playerOverlaySafeEventType
+      ? NEWS_IMAGE_CATALOG[catalogEntry.playerOverlaySafeEventType]
+      : catalogEntry;
 
-  // 2. 배지 라벨 & 톤 결정
-  let badgeLabel: string = article.category;
-  let badgeTone: ResolvedNewsVisual['badgeTone'] = 'slate';
-  if (trophy) {
-    badgeLabel = trophy.label === 'CHAMPION' ? '한국시리즈 우승' : trophy.label === 'GOLDEN GLOVE' ? '골든글러브' : trophy.label === 'ROOKIE OF YEAR' ? '신인왕' : '수상 · MVP';
-    badgeTone = 'amber';
-  } else if (article.category === 'MLB소식' || mlbTeam) {
-    badgeLabel = /포스팅/.test(headline) ? 'MLB 포스팅' : 'MLB 리포트';
-    badgeTone = 'indigo';
-  } else if (isNationalTeam) {
-    badgeLabel = '국가대표';
-    badgeTone = 'sky';
-  } else if (isSangmu) {
-    badgeLabel = '상무 · 병역';
-    badgeTone = 'sky';
-  } else if (isBreakout) {
-    badgeLabel = '리그 화제';
-    badgeTone = 'amber';
-  } else if (isTradeNews) {
-    badgeLabel = '트레이드';
-    badgeTone = 'emerald';
-  } else if (isFaOrContractNews) {
-    badgeLabel = /FA/.test(headline) ? 'FA 스토브리그' : '계약 · 영입';
-    badgeTone = 'emerald';
-  } else if (isInjuryOrRehab) {
-    badgeLabel = /재활|복귀/.test(headline) ? '복귀 임박' : '부상 속보';
-    badgeTone = 'rose';
-  } else if (isStadiumNews) {
-    badgeLabel = '구장 · 관중';
-    badgeTone = 'team';
-  } else if (isDraftNews) {
-    badgeLabel = '드래프트';
-    badgeTone = 'sky';
-  } else if (article.category === '경기·시리즈') {
-    badgeLabel = /스윕/.test(headline) ? '시리즈 스윕' : /더비|라이벌/.test(headline) ? '라이벌 매치' : '시리즈 리포트';
-    badgeTone = 'team';
-  } else if (article.category === '구단사건') {
-    badgeLabel = '프런트 브리핑';
-    badgeTone = 'rose';
-  } else if (article.category === '규정·웨이버') {
-    badgeLabel = 'KBO 공시';
-    badgeTone = 'slate';
-  }
+  const theme: NewsImageTheme = article.imageTheme ?? catalogEntry.legacyTheme;
+  const backdropUrl = resolvePublicAssetUrl(effectiveBgEntry.publicPath);
+  const fallbackBackdropUrl = resolvePublicAssetUrl(NEWS_IMAGE_CATALOG.DEFAULT_NEWS.publicPath);
+  const legacyBackdropUrl = resolvePublicAssetUrl(NEWS_BACKDROP_PATHS[theme]);
 
-  // 3. 특수 엠블럼
+  const clubColors = getClubDisplayColor(career, primaryTeamId);
+  const accentHex = clubColors.primary;
+  const secondaryAccentHex = clubColors.secondary;
+
+  const badgeLabel = catalogEntry.badgeLabel;
+  const badgeTone = catalogEntry.badgeTone;
+
+  // 특수 엠블럼
   let specialEmblemUrl: string | undefined;
   let specialEmblemAlt: string | undefined;
   if (isSangmu) {
     specialEmblemUrl = resolvePublicAssetUrl('/logos/SM.png');
     specialEmblemAlt = '상무 피닉스';
-  } else if (isUlsan) {
+  } else if (isUlsanFutures) {
     specialEmblemUrl = resolvePublicAssetUrl('/logos/UL.png');
     specialEmblemAlt = '울산 웨일즈';
   } else if (!primaryTeamId && !mlbTeam) {
@@ -482,26 +551,37 @@ export function resolveNewsArticleVisual(
     specialEmblemAlt = 'KBO 리그';
   }
 
-  // 4. 선수 사진 존재 여부 확인
-  const matchedPlayerPortrait = matchedPlayer ? resolvePlayerPortraitSync(matchedPlayer) : null;
-  const hasRealPlayerCutout =
-    Boolean(matchedExternal?.portraitUrl) ||
-    Boolean(matchedPlayerPortrait && matchedPlayerPortrait.sourceType !== 'silhouette');
+  const contractSummary = article.contractSummary ?? extractContractSummary(combined);
+  const recordHighlight = article.recordHighlight ?? extractRecordHighlight(combined);
 
-  // 5. 레이아웃 & 캡션 결정
+  // 레이아웃 & 캡션 결정 (기사 당시 소속팀과 현재 소속팀을 엄격히 구분)
   let layout: NewsVisualLayout = 'league_emblem';
   let stadiumCutoutUrl: string | undefined;
   let matchupConnector: 'VS' | '→' | undefined;
   let caption = `${article.season} KBO 리그`;
 
-  if (trophy) {
+  if (
+    eventType === 'EXPANSION_TEAM' ||
+    eventType === 'NEW_TEAM_LAUNCH' ||
+    eventType === 'UNIFORM_REVEAL'
+  ) {
+    layout = 'league_emblem';
+    caption = primaryTeamId
+      ? `${KBO_TEAMS[primaryTeamId].name} · ${badgeLabel}`
+      : `${article.season} KBO 제11구단 창단`;
+  } else if (trophy) {
     layout = 'award_trophy';
+    const clubNameAtNews = primaryTeamId
+      ? KBO_TEAMS[primaryTeamId].shortName
+      : matchedPlayer
+      ? KBO_TEAMS[matchedPlayer.teamId]?.shortName ?? ''
+      : '';
     caption = matchedPlayer
-      ? `${KBO_TEAMS[matchedPlayer.teamId]?.shortName ?? ''} ${matchedPlayer.name} · ${badgeLabel}`
+      ? `${clubNameAtNews ? `${clubNameAtNews} ` : ''}${matchedPlayer.name} · ${badgeLabel}`
       : primaryTeamId
       ? `${KBO_TEAMS[primaryTeamId].name} · ${badgeLabel}`
       : `${article.season} KBO 공식 시상`;
-  } else if (article.category === 'MLB소식' || mlbTeam) {
+  } else if (eventType === 'OVERSEAS_TRANSFER' || article.category === 'MLB소식' || mlbTeam) {
     layout = 'mlb_spotlight';
     caption = mlbTeam
       ? `MLB · ${mlbTeam.koreanName}${matchedPlayer ? ` · ${matchedPlayer.name}` : matchedExternal ? ` · ${matchedExternal.name}` : ''}`
@@ -510,56 +590,78 @@ export function resolveNewsArticleVisual(
       : matchedPlayer
       ? `MLB 진출 · ${matchedPlayer.name}`
       : 'MLB · 해외파 현지 소식';
-  } else if (isStadiumNews && primaryTeamId) {
+  } else if (
+    (eventType === 'NEW_STADIUM' ||
+      /(신축|구장|돔구장|리모델링|관중|매진|홈\s*개막|파크팩터|좌석|시설)/.test(headline)) &&
+    primaryTeamId
+  ) {
     layout = 'stadium_showcase';
     stadiumCutoutUrl = getClubLiveStadiumPath(career, primaryTeamId);
     caption = `${getClubLiveStadiumName(career, primaryTeamId)} · ${KBO_TEAMS[primaryTeamId].shortName}`;
   } else if (
+    isTradeEvent &&
+    ((fromTeamId && toTeamId) || (primaryTeamId && secondaryTeamId))
+  ) {
+    layout = 'team_matchup';
+    matchupConnector = '→';
+    const leftId = fromTeamId ?? secondaryTeamId!;
+    const rightId = toTeamId ?? primaryTeamId!;
+    caption = `${KBO_TEAMS[leftId].shortName} → ${KBO_TEAMS[rightId].shortName}${matchedPlayer ? ` · ${matchedPlayer.name}` : ' 트레이드'}`;
+  } else if (
     primaryTeamId &&
     secondaryTeamId &&
     (article.category === '경기·시리즈' ||
-      isTradeNews ||
+      eventType === 'MATCH_RESULT' ||
+      eventType === 'WINNING_STREAK' ||
+      eventType === 'LOSING_STREAK' ||
       /(vs|전\s|스윕|위닝|루징|더비|시리즈|포스트시즌)/i.test(headline)) &&
     (!hasRealPlayerCutout || article.category === '경기·시리즈')
   ) {
     layout = 'team_matchup';
-    matchupConnector = isTradeNews ? '→' : 'VS';
-    caption =
-      matchupConnector === '→'
-        ? `${KBO_TEAMS[primaryTeamId].shortName} ↔ ${KBO_TEAMS[secondaryTeamId].shortName} 트레이드`
-        : `${KBO_TEAMS[primaryTeamId].shortName} vs ${KBO_TEAMS[secondaryTeamId].shortName} · ${getClubLiveStadiumName(career, primaryTeamId)}`;
+    matchupConnector = 'VS';
+    caption = `${KBO_TEAMS[primaryTeamId].shortName} vs ${KBO_TEAMS[secondaryTeamId].shortName} · ${getClubLiveStadiumName(career, primaryTeamId)}`;
   } else if (matchedPlayer || matchedExternal) {
     layout = 'player_spotlight';
     if (matchedPlayer) {
-      const clubLabel =
-        matchedPlayer.rosterTier === '해외이적'
-          ? '해외파'
-          : matchedPlayer.rosterTier === 'FA'
-          ? 'FA'
-          : KBO_TEAMS[matchedPlayer.teamId]?.shortName ?? '';
-      caption = `${clubLabel} ${matchedPlayer.name} (${matchedPlayer.position})`;
+      // 기사 발생 당시 구단(articleTeamId / toTeamId / teamId)을 우선 표시해 이적 후 구단 혼동 방지 (§6)
+      const displayTeamId = article.articleTeamId ?? toTeamId ?? article.teamId;
+      const clubLabel = displayTeamId
+        ? KBO_TEAMS[displayTeamId]?.shortName ?? ''
+        : matchedPlayer.rosterTier === '해외이적'
+        ? '해외파'
+        : matchedPlayer.rosterTier === 'FA'
+        ? 'FA'
+        : KBO_TEAMS[matchedPlayer.teamId]?.shortName ?? '';
+      caption = `${clubLabel} ${matchedPlayer.name} (${matchedPlayer.position})${contractSummary ? ` · ${contractSummary}` : ''}`;
     } else if (matchedExternal) {
       caption = `${matchedExternal.clubName ? `${matchedExternal.clubName} · ` : ''}${matchedExternal.name}`;
     }
   } else if (primaryTeamId) {
-    layout = 'stadium_showcase';
-    stadiumCutoutUrl = getClubLiveStadiumPath(career, primaryTeamId);
-    caption = `${KBO_TEAMS[primaryTeamId].name} · ${getClubLiveStadiumName(career, primaryTeamId)}`;
+    layout = 'league_emblem';
+    caption = `${KBO_TEAMS[primaryTeamId].name} · ${badgeLabel}`;
   } else {
     layout = 'league_emblem';
     caption = `${article.season} KBO 리그 공식 소식`;
   }
 
   return {
+    eventType,
+    importance,
+    portalGroup: catalogEntry.portalGroup,
     theme,
     layout,
     backdropUrl,
+    fallbackBackdropUrl,
+    legacyBackdropUrl,
     accentHex,
+    secondaryAccentHex,
     badgeLabel,
     badgeTone,
     caption,
     primaryTeamId,
     secondaryTeamId,
+    fromTeamId: isTradeEvent ? fromTeamId ?? secondaryTeamId : fromTeamId,
+    toTeamId: isTradeEvent ? toTeamId ?? primaryTeamId : toTeamId,
     matchupConnector,
     mlbTeamName: mlbTeam?.key,
     matchedPlayer,
@@ -569,5 +671,8 @@ export function resolveNewsArticleVisual(
     trophyUrl: trophy?.url,
     specialEmblemUrl,
     specialEmblemAlt,
+    contractSummary,
+    recordHighlight,
+    retiredUniformNumber: article.retiredUniformNumber,
   };
 }
