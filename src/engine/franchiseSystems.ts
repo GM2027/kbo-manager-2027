@@ -812,7 +812,7 @@ export function ensureFranchiseState(career: CareerSave): void {
 
   // 구 세이브 정리: 이미 교체/방출('제외후보')·FA·은퇴·해외이적 처리된 선수의 잔여 불만 및 미해결 불만 티켓 자동 해소
   for (const p of Object.values(career.players)) {
-    // 기존 세이브 능력치 보정: 안우진 포텐 현실화(94) 및 라일리 과평가 보정(84/85)
+    // 기존 세이브 능력치 보정: 안우진 포텐 현실화(94), 곽빈 160km/h·2026 최동원상 상향(89/94) 및 라일리 과평가 보정(84/85)
     if (p.name === '안우진' && p.role === '투수' && p.category === '국내' && p.age <= 30 && p.potential < 94) {
       p.potential = 94;
       if (p.ootpRatings?.pitching) {
@@ -822,6 +822,40 @@ export function ensureFranchiseState(career: CareerSave): void {
         pt.hrPrevent.pot = Math.max(pt.hrPrevent.pot, 92);
         pt.hitPrevent.pot = Math.max(pt.hitPrevent.pot, 94);
         pt.stamina = Math.max(pt.stamina, 78);
+      }
+    } else if (
+      p.name === '곽빈' &&
+      p.role === '투수' &&
+      p.category === '국내' &&
+      p.age <= 30 &&
+      (p.ability < 89 ||
+        p.potential < 94 ||
+        (p.ootpRatings?.pitching?.maxVelocityKmh ?? 0) < 160 ||
+        (p.pitchRepertoire?.maxVelocityKmh ?? 0) < 160)
+    ) {
+      p.ability = Math.max(p.ability, 89);
+      p.potential = Math.max(p.potential, 94);
+      if (p.pitchRepertoire) {
+        p.pitchRepertoire.avgVelocityKmh = Math.max(p.pitchRepertoire.avgVelocityKmh, 152.2);
+        p.pitchRepertoire.maxVelocityKmh = Math.max(p.pitchRepertoire.maxVelocityKmh, 160.0);
+        p.pitchRepertoire.command = Math.max(p.pitchRepertoire.command, 83);
+        p.pitchRepertoire.breakingSharpness = Math.max(p.pitchRepertoire.breakingSharpness, 90);
+      }
+      if (p.ootpRatings?.pitching) {
+        const pt = p.ootpRatings.pitching;
+        pt.avgVelocityKmh = Math.max(pt.avgVelocityKmh, 152.2);
+        pt.maxVelocityKmh = Math.max(pt.maxVelocityKmh, 160.0);
+        pt.stuff.cur = Math.max(pt.stuff.cur, 94);
+        pt.stuff.pot = Math.max(pt.stuff.pot, 98);
+        pt.movement.cur = Math.max(pt.movement.cur, 89);
+        pt.movement.pot = Math.max(pt.movement.pot, 94);
+        pt.control.cur = Math.max(pt.control.cur, 86);
+        pt.control.pot = Math.max(pt.control.pot, 92);
+        pt.hrPrevent.cur = Math.max(pt.hrPrevent.cur, 86);
+        pt.hrPrevent.pot = Math.max(pt.hrPrevent.pot, 91);
+        pt.hitPrevent.cur = Math.max(pt.hitPrevent.cur, 93);
+        pt.hitPrevent.pot = Math.max(pt.hitPrevent.pot, 98);
+        pt.stamina = Math.max(pt.stamina, 87);
       }
     } else if (
       p.name === '라일리' &&

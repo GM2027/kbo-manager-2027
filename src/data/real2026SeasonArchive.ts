@@ -342,6 +342,13 @@ export const REAL_2026_MAJOR_AWARDS: Real2026AwardRecord[] = [
     statSummary: '130G 타율 .283 (115안타) 20HR 79RBI 59R · 한화 주전 포수 신인왕',
   },
   {
+    category: '최동원상',
+    status: '확정',
+    playerName: '곽빈',
+    teamId: '두산',
+    statSummary: 'ERA 2.24(1위) · 197탈삼진(1위) · 2026 최동원상 수상 (최고구속 160km/h)',
+  },
+  {
     category: '골든글러브 (10개 부문)',
     status: '미확정',
     pendingNote: '2026년 12월 공식 시상식 발표 전 미확정 상태',

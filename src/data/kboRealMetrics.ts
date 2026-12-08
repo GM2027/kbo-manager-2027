@@ -355,15 +355,15 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // 두산 베어스
   곽빈: {
     throws: '우투',
-    avgVelocityKmh: 150.4,
-    maxVelocityKmh: 156.2,
-    command: 77,
-    breakingSharpness: 87,
+    avgVelocityKmh: 152.2,
+    maxVelocityKmh: 160.0,
+    command: 83,
+    breakingSharpness: 90,
     pitches: [
-      { name: '포심', grade: 91, usagePct: 48 },
-      { name: '커브', grade: 87, usagePct: 22 },
-      { name: '슬라이더', grade: 84, usagePct: 18 },
-      { name: '체인지업', grade: 81, usagePct: 12 },
+      { name: '포심', grade: 94, usagePct: 48 },
+      { name: '커브', grade: 89, usagePct: 22 },
+      { name: '슬라이더', grade: 86, usagePct: 18 },
+      { name: '체인지업', grade: 83, usagePct: 12 },
     ],
   },
   김택연: {

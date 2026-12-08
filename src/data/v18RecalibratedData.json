@@ -129256,19 +129256,19 @@
       "salary_krw": null,
       "contract_end_year": null,
       "game_ratings": {
-        "overall": 86,
-        "potential": 91,
+        "overall": 89,
+        "potential": 94,
         "batting": null,
         "pitching": {
-          "stuff": 91,
-          "control": 84,
-          "hr_prevention": 85,
-          "stamina_proxy": 83,
-          "run_prevention": 90,
-          "traffic_control": 88,
-          "clutch": 84,
-          "injury_resistance": 45,
-          "overall_pitching": 86
+          "stuff": 95,
+          "control": 86,
+          "hr_prevention": 87,
+          "stamina_proxy": 87,
+          "run_prevention": 93,
+          "traffic_control": 90,
+          "clutch": 88,
+          "injury_resistance": 65,
+          "overall_pitching": 89
         },
         "fitness": 100,
         "morale": 70
@@ -129276,8 +129276,8 @@
       "evaluation_v18": {
         "previous_ovr": 74,
         "previous_pot": 80,
-        "ovr": 86,
-        "pot": 91,
+        "ovr": 89,
+        "pot": 94,
         "basis": "recalibrated_v27_unified_rating_engine",
         "confidence": "high",
         "age_used": 27,
@@ -129291,8 +129291,8 @@
           "traffic_control": 79
         },
         "potential_range": [
-          91,
-          93
+          92,
+          95
         ],
         "records": [
           {
