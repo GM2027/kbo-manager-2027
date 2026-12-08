@@ -11,6 +11,7 @@ import {
   buildStoveLeagueReport,
   executeStoveLeagueProgram,
   MAX_STOVE_LEAGUE_PROGRAMS_PER_SEASON,
+  playNextSecondCampMatch,
   runSecondSpringCamp,
 } from '../stoveLeagueSpringCampEngine';
 import { quoteForeignPlayerRenewal } from '../foreignLifecycleEngine';
@@ -15630,34 +15631,62 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
       '1st camp must generate camp event logs'
     );
 
-    // 5) 2차 실전 캠프 (자체 청백전 + NPB 평가전 + KBO 연습경기 3경기 + 중복 차단)
+    // 5) 2차 실전 캠프 1경기씩 진행 (비용 1회 차감 · 경기별 이닝/투타 박스스코어 리포트 생성 · 3차전 완료 + 중복 차단)
     const cashBeforeCamp2 = cStove.finances.cashBalanceBillion!;
-    const camp2 = runSecondSpringCamp(cStove, '일본 오키나와 실전캠프');
-    cStove = camp2.nextCareer;
+    const m1Res = playNextSecondCampMatch(cStove, '일본 오키나와 실전캠프');
+    cStove = m1Res.nextCareer;
+    const cashAfterM1 = cStove.finances.cashBalanceBillion!;
+    assert.ok(cashAfterM1 < cashBeforeCamp2, '1st match of 2nd camp must deduct camp cost once');
+    assert.equal(cStove.springCamp?.secondCampCompleted, false, '2nd camp must remain in progress after 1/3 matches');
+    assert.equal(m1Res.playedMatch.kind, '자체 청백전');
+    assert.ok(m1Res.playedMatch.report, '1st practice match must include full boxscore report');
+    assert.equal(
+      m1Res.playedMatch.report!.inningScoresMy.reduce((a, b) => a + b, 0),
+      m1Res.playedMatch.myRuns,
+      'Inning score sum must match myRuns'
+    );
+    assert.equal(
+      m1Res.playedMatch.report!.inningScoresOpp.reduce((a, b) => a + b, 0),
+      m1Res.playedMatch.oppRuns,
+      'Inning score sum must match oppRuns'
+    );
+
+    const m2Res = playNextSecondCampMatch(cStove, '일본 오키나와 실전캠프');
+    cStove = m2Res.nextCareer;
+    assert.equal(cStove.finances.cashBalanceBillion, cashAfterM1, '2nd match must NOT charge camp cost again');
+    assert.equal(m2Res.playedMatch.kind, 'NPB 평가전');
+
+    const m3Res = playNextSecondCampMatch(cStove, '일본 오키나와 실전캠프');
+    cStove = m3Res.nextCareer;
+    assert.equal(cStove.finances.cashBalanceBillion, cashAfterM1, '3rd match must NOT charge camp cost again');
     assert.equal(cStove.springCamp?.secondCampCompleted, true);
     assert.equal(cStove.springCamp?.secondCampLocation, '일본 오키나와 실전캠프');
-    assert.equal(cStove.springCamp?.practiceMatches?.length, 3, '2nd camp must simulate 3 practice matches');
-    assert.equal(cStove.springCamp?.practiceMatches?.[0].kind, '자체 청백전');
-    assert.equal(cStove.springCamp?.practiceMatches?.[1].kind, 'NPB 평가전');
+    assert.equal(cStove.springCamp?.practiceMatches?.length, 3, '2nd camp must have 3 practice matches');
     assert.equal(cStove.springCamp?.practiceMatches?.[2].kind, 'KBO 연습경기');
     assert.ok(
-      cStove.springCamp!.practiceMatches!.every((m) => Boolean(m.pitcherLine && m.batterLine)),
-      'Every practice match must include pitcherLine and batterLine'
+      cStove.springCamp!.practiceMatches!.every(
+        (m) => Boolean(m.pitcherLine && m.batterLine && m.report && m.report.pitchers.length > 0 && m.report.batters.length > 0)
+      ),
+      'Every practice match must include pitcherLine, batterLine, and full boxscore report'
     );
-    assert.ok((cStove.finances.cashBalanceBillion ?? 0) < cashBeforeCamp2, '2nd camp must deduct cost');
     assert.throws(
       () => runSecondSpringCamp(cStove, '일본 미야자키 구춘리그'),
       /2차 실전 캠프는 이미 완료/,
       'Duplicate 2nd camp run in same season must throw'
     );
 
-    // 6) 시범경기 투타 상세 기록 포함 확인
+    // 6) 시범경기 투타 상세 기록 + 박스스코어 리포트 포함 확인
     const exh = playExhibitionGames(cStove, 4);
     cStove = exh.nextCareer;
     assert.equal(cStove.springCamp?.exhibitionGames.length, 4);
     assert.ok(
-      cStove.springCamp!.exhibitionGames.every((g) => Boolean(g.starterLine && g.batterLine && g.mvpName)),
-      'Exhibition games must populate starterLine, batterLine, and mvpName'
+      cStove.springCamp!.exhibitionGames.every(
+        (g) =>
+          Boolean(g.starterLine && g.batterLine && g.mvpName && g.report) &&
+          g.report!.inningScoresMy.reduce((a, b) => a + b, 0) === g.myRuns &&
+          g.report!.inningScoresOpp.reduce((a, b) => a + b, 0) === g.oppRuns
+      ),
+      'Exhibition games must populate starterLine, batterLine, mvpName, and exact inning-summed boxscore report'
     );
 
     // 7) 12개 공식 NPB 구단 실제 로고 에셋 매핑 및 파일 존재 검증

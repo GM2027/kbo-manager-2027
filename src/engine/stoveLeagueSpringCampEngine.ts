@@ -5,6 +5,7 @@ import {
   SecondSpringCampLocation,
   SpringCampEventLog,
   SpringCampFocusProgram,
+  SpringCampMatchBoxReport,
   SpringCampMvpEntry,
   SpringCampPositionBattle,
   SpringCampPracticeMatch,
@@ -728,59 +729,258 @@ export function buildDetailedSpringCampReport(
   return { pitcherMvp, batterMvp, positionBattles, campEvents };
 }
 
+function distributeInningRuns(totalRuns: number, innings: number, rng: SeededRng): number[] {
+  const arr = Array.from({ length: innings }, () => 0);
+  let rem = Math.max(0, totalRuns);
+  while (rem > 0) {
+    const idx = rng.int(0, innings - 1);
+    const chunk = rem >= 3 && rng.next() < 0.28 ? rng.int(2, Math.min(3, rem)) : 1;
+    arr[idx] += chunk;
+    rem -= chunk;
+  }
+  return arr;
+}
+
 /**
- * 2차 실전 스프링캠프 실행 (자체 청백전 1경기 + NPB/KBO 구단 상대 연습경기 2경기)
+ * 2차 실전 캠프 평가전 · KBO 시범경기 공통 박스스코어/경기 리포트 생성기
  */
-export function runSecondSpringCamp(
+export function buildCampMatchBoxReport(params: {
+  myTeamId: TeamId;
+  opponentLabel: string;
+  stadiumLabel: string;
+  innings: number;
+  myRuns: number;
+  oppRuns: number;
+  result: '승' | '패' | '무';
+  starter?: Player;
+  starterIp: number;
+  starterEr: number;
+  starterK: number;
+  bullpenPool: Player[];
+  battersPool: Player[];
+  hotBatter?: Player;
+  hotBatAb: number;
+  hotBatH: number;
+  hotBatHr: number;
+  hotBatRbi: number;
+  matchKindLabel: string;
+  rng: SeededRng;
+}): SpringCampMatchBoxReport {
+  const {
+    opponentLabel,
+    stadiumLabel,
+    innings,
+    myRuns,
+    oppRuns,
+    result,
+    starter,
+    starterIp,
+    starterEr,
+    starterK,
+    bullpenPool,
+    battersPool,
+    hotBatter,
+    hotBatAb,
+    hotBatH,
+    hotBatHr,
+    hotBatRbi,
+    matchKindLabel,
+    rng,
+  } = params;
+
+  const inningScoresMy = distributeInningRuns(myRuns, innings, rng);
+  const inningScoresOpp = distributeInningRuns(oppRuns, innings, rng);
+  const myHits = Math.max(myRuns, myRuns + rng.int(2, 6));
+  const oppHits = Math.max(oppRuns, oppRuns + rng.int(2, 6));
+  const myErrors = rng.next() < 0.35 ? 1 : 0;
+  const oppErrors = rng.next() < 0.4 ? 1 : 0;
+
+  const getPitcherVelo = (p?: Player): number | undefined => {
+    if (!p) return undefined;
+    const maxV = p.pitchRepertoire?.maxVelocityKmh ?? p.ootpRatings?.pitching?.maxVelocityKmh;
+    if (typeof maxV === 'number' && maxV >= 135) {
+      return Number(Math.max(138, maxV - rng.next() * 1.8).toFixed(1));
+    }
+    return Number((145 + rng.next() * 7).toFixed(1));
+  };
+
+  const pitchers: SpringCampMatchBoxReport['pitchers'] = [];
+  let remInnings = Math.max(0, innings - starterIp);
+  let remRuns = Math.max(0, oppRuns - starterEr);
+  let remHits = Math.max(0, oppHits - Math.min(oppHits, starterEr + rng.int(1, 3)));
+
+  if (starter) {
+    const spH = Math.min(oppHits, Math.max(starterEr, starterEr + rng.int(1, 3)));
+    pitchers.push({
+      playerId: starter.id,
+      name: starter.name,
+      roleLabel: '선발',
+      ip: `${starterIp}.0`,
+      h: spH,
+      r: starterEr,
+      er: starterEr,
+      bb: rng.int(0, 2),
+      so: starterK,
+      maxVeloKmh: getPitcherVelo(starter),
+      decision: result === '승' && starterIp >= 3 ? '승' : result === '패' && starterEr >= 2 ? '패' : undefined,
+    });
+  }
+
+  const relievers = bullpenPool.filter((p) => p.id !== starter?.id).slice(0, 4);
+  let rIdx = 0;
+  while (remInnings > 0 && rIdx < relievers.length) {
+    const rp = relievers[rIdx];
+    const isLast = rIdx === relievers.length - 1 || remInnings <= 1;
+    const ipNum = isLast ? remInnings : Math.min(remInnings, rng.int(1, 2));
+    const rpEr = isLast ? remRuns : Math.min(remRuns, rng.next() < 0.35 ? 1 : 0);
+    const rpH = isLast ? remHits : Math.min(remHits, Math.max(rpEr, rng.int(0, 2)));
+    const isCloserSlot = isLast && remInnings <= 1;
+    pitchers.push({
+      playerId: rp.id,
+      name: rp.name,
+      roleLabel: isCloserSlot ? '마무리' : '중간',
+      ip: `${ipNum}.0`,
+      h: rpH,
+      r: rpEr,
+      er: rpEr,
+      bb: rng.int(0, 1),
+      so: Math.max(0, Math.round(ipNum * (0.8 + rng.next() * 0.9))),
+      maxVeloKmh: getPitcherVelo(rp),
+      decision:
+        isCloserSlot && result === '승' && myRuns - oppRuns <= 3
+          ? '세이브'
+          : !isCloserSlot && result === '승' && rpEr === 0 && rIdx === 0
+          ? '홀드'
+          : result === '패' && rpEr > 0 && !pitchers.some((x) => x.decision === '패')
+          ? '패'
+          : undefined,
+    });
+    remInnings -= ipNum;
+    remRuns -= rpEr;
+    remHits -= rpH;
+    rIdx += 1;
+  }
+
+  const batters: SpringCampMatchBoxReport['batters'] = [];
+  const usedBatIds = new Set<string>();
+  let remRbi = Math.max(0, myRuns - hotBatRbi);
+  if (hotBatter) {
+    usedBatIds.add(hotBatter.id);
+    batters.push({
+      playerId: hotBatter.id,
+      name: hotBatter.name,
+      position: hotBatter.position,
+      ab: hotBatAb,
+      h: hotBatH,
+      hr: hotBatHr,
+      rbi: hotBatRbi,
+      bb: rng.next() < 0.35 ? 1 : 0,
+      so: Math.max(0, hotBatAb - hotBatH - (rng.next() < 0.5 ? 1 : 0)),
+      note: hotBatHr > 0 ? '장타 폭발' : hotBatH >= 2 ? '멀티히트' : '선구안 안정',
+    });
+  }
+  for (const b of battersPool) {
+    if (batters.length >= 6) break;
+    if (usedBatIds.has(b.id)) continue;
+    usedBatIds.add(b.id);
+    const ab = rng.int(2, 4);
+    const h = rng.next() < 0.42 ? rng.int(1, Math.min(2, ab)) : 0;
+    const hr = h >= 1 && remRbi >= 1 && rng.next() < 0.14 ? 1 : 0;
+    const rbi = h >= 1 && remRbi > 0 ? Math.min(remRbi, hr > 0 ? rng.int(1, 2) : 1) : 0;
+    remRbi -= rbi;
+    batters.push({
+      playerId: b.id,
+      name: b.name,
+      position: b.position,
+      ab,
+      h,
+      hr,
+      rbi,
+      bb: rng.next() < 0.25 ? 1 : 0,
+      so: rng.int(0, Math.max(0, ab - h)),
+      note: hr > 0 ? '홈런' : h >= 2 ? '멀티히트' : undefined,
+    });
+  }
+
+  const keyMoments: string[] = [];
+  const bigMyInning = inningScoresMy.findIndex((r) => r >= 2);
+  if (bigMyInning >= 0 && hotBatter) {
+    keyMoments.push(
+      `${bigMyInning + 1}회: ${hotBatter.name}의 ${hotBatHr > 0 ? '호쾌한 홈런 포함' : '적시타로'} ${inningScoresMy[bigMyInning]}득점 빅이닝 창출`
+    );
+  } else if (myRuns > 0 && hotBatter) {
+    const firstScoreInning = inningScoresMy.findIndex((r) => r > 0);
+    keyMoments.push(
+      `${Math.max(1, firstScoreInning + 1)}회: ${hotBatter.name} 중심 타선 연결로 선취·추가 득점 성공`
+    );
+  }
+  if (starter) {
+    keyMoments.push(
+      `선발 ${starter.name}, ${starterIp}.0이닝 ${starterEr}실점 ${starterK}탈삼진${
+        pitchers[0]?.maxVeloKmh ? ` (최고 ${pitchers[0].maxVeloKmh}km/h)` : ''
+      } 투구 점검`
+    );
+  }
+  const bigOppInning = inningScoresOpp.findIndex((r) => r >= 2);
+  if (bigOppInning >= 0) {
+    keyMoments.push(
+      `${bigOppInning + 1}회: ${opponentLabel} 타선에 ${inningScoresOpp[bigOppInning]}실점하며 위기 관리 과제 노출`
+    );
+  } else {
+    keyMoments.push(`후반 불펜진 실전 등판 완료 — ${opponentLabel} 타선을 ${oppRuns}실점으로 묶어내며 안정감 확인`);
+  }
+
+  const coachingNote =
+    result === '승'
+      ? `${matchKindLabel} 승리로 실전 감각과 벤치·불펜 운용 리듬이 확실히 올라왔습니다.`
+      : result === '무'
+      ? `${matchKindLabel} 팽팽한 승부 속에서 선발·불펜 실전 점검과 백업 야수 테스트를 고르게 소화했습니다.`
+      : `${matchKindLabel} 결과와 무관하게 투구 수 빌드업과 약점 보완 포인트를 명확히 점검했습니다.`;
+
+  return {
+    inningScoresMy,
+    inningScoresOpp,
+    myHits,
+    oppHits,
+    myErrors,
+    oppErrors,
+    stadiumLabel,
+    keyMoments,
+    pitchers,
+    batters,
+    coachingNote,
+  };
+}
+
+function getSecondCampMatchSpecs(
   career: CareerSave,
-  secondLocation: SecondSpringCampLocation
-): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
-  const campSeason = resolveOffseasonTargetSeason(career);
-  if (!career.springCamp || career.springCamp.season !== campSeason || !career.springCamp.campCompleted) {
-    throw new Error('먼저 1차 스프링캠프를 완료한 뒤 2차 실전 캠프를 진행하세요.');
-  }
-  if (career.springCamp.secondCampCompleted) {
-    throw new Error(`${campSeason}시즌 2차 실전 캠프는 이미 완료되었습니다.`);
-  }
-  const locMeta = SECOND_SPRING_CAMP_LOCATIONS.find((l) => l.id === secondLocation);
-  if (!locMeta) throw new Error('유효하지 않은 2차 캠프지입니다.');
-  if (career.finances.cashBalanceBillion === null) {
-    throw new Error('먼저 구단 기본 운영자금을 편성하세요.');
-  }
-  if (career.finances.cashBalanceBillion < locMeta.costBillion) {
-    throw new Error(`2차 실전 캠프 예산(${locMeta.costBillion}억 원)이 부족합니다.`);
-  }
-
-  const backupSnapshot = career;
-  const next = structuredClone(career);
-  const myTeam = next.playerTeamId;
-  const rng = new SeededRng(((next.rngState || next.seed) + campSeason * 733) >>> 0);
-
-  next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion! - locMeta.costBillion).toFixed(2));
-  next.finances.krwCashPaidBillion = Number(((next.finances.krwCashPaidBillion ?? 0) + locMeta.costBillion).toFixed(2));
-  next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + locMeta.costBillion).toFixed(2));
-
-  const myLineup = (next.teams[myTeam]?.lineupOrder ?? []).map((id) => next.players[id]).filter(Boolean);
-  const myRotation = (next.teams[myTeam]?.rotationOrder ?? []).map((id) => next.players[id]).filter(Boolean);
-  const fallbackPitchers = Object.values(next.players).filter(
-    (p) => p.teamId === myTeam && p.role === '투수' && p.rosterTier === '1군'
-  );
-  const fallbackBatters = Object.values(next.players).filter(
-    (p) => p.teamId === myTeam && p.role === '타자' && p.rosterTier === '1군'
-  );
-  const activeP = myRotation.length > 0 ? myRotation : fallbackPitchers;
-  const activeB = myLineup.length > 0 ? myLineup : fallbackBatters;
-
-  const kboRivals = getActiveTeamIds(next).filter((t) => t !== myTeam);
-  const matchSpecs: Array<{
+  secondLocation: SecondSpringCampLocation,
+  campSeason: number,
+  seedOffset: number
+): Array<{
+  kind: SpringCampPracticeMatch['kind'];
+  opponentLabel: string;
+  opponentTeamId?: TeamId;
+  stadiumLabel: string;
+  date: string;
+  oppPower: number;
+}> {
+  const myTeam = career.playerTeamId;
+  const rng = new SeededRng(((career.seed || 2027) + campSeason * 733 + seedOffset) >>> 0);
+  const kboRivals = getActiveTeamIds(career).filter((t) => t !== myTeam);
+  const specs: Array<{
     kind: SpringCampPracticeMatch['kind'];
     opponentLabel: string;
+    opponentTeamId?: TeamId;
+    stadiumLabel: string;
     date: string;
     oppPower: number;
   }> = [
     {
       kind: '자체 청백전',
       opponentLabel: `${KBO_TEAMS[myTeam].shortName} 청백전 (청팀 vs 백팀)`,
+      opponentTeamId: myTeam,
+      stadiumLabel: `${secondLocation} 메인구장`,
       date: `${campSeason}-02-26`,
       oppPower: 74,
     },
@@ -789,60 +989,180 @@ export function runSecondSpringCamp(
   if (secondLocation === '일본 미야자키 구춘리그') {
     const npb1 = rng.pick(NPB_CLUBS);
     const npb2 = rng.pick(NPB_CLUBS.filter((c) => c !== npb1));
-    matchSpecs.push(
-      { kind: 'NPB 평가전', opponentLabel: `NPB ${npb1}`, date: `${campSeason}-03-01`, oppPower: 79 },
-      { kind: 'NPB 평가전', opponentLabel: `NPB ${npb2}`, date: `${campSeason}-03-04`, oppPower: 78 }
+    specs.push(
+      {
+        kind: 'NPB 평가전',
+        opponentLabel: `NPB ${npb1}`,
+        stadiumLabel: '미야자키 히나타 선마린 스타디움',
+        date: `${campSeason}-03-01`,
+        oppPower: 79,
+      },
+      {
+        kind: 'NPB 평가전',
+        opponentLabel: `NPB ${npb2}`,
+        stadiumLabel: '미야자키 소켄 스타디움',
+        date: `${campSeason}-03-04`,
+        oppPower: 78,
+      }
     );
   } else if (secondLocation === '일본 오키나와 실전캠프') {
     const npb1 = rng.pick(NPB_CLUBS);
     const kbo1 = rng.pick(kboRivals);
-    matchSpecs.push(
-      { kind: 'NPB 평가전', opponentLabel: `NPB ${npb1}`, date: `${campSeason}-03-01`, oppPower: 78 },
-      { kind: 'KBO 연습경기', opponentLabel: KBO_TEAMS[kbo1].name, date: `${campSeason}-03-04`, oppPower: 75 }
+    specs.push(
+      {
+        kind: 'NPB 평가전',
+        opponentLabel: `NPB ${npb1}`,
+        stadiumLabel: '오키나와 아카마 볼파크',
+        date: `${campSeason}-03-01`,
+        oppPower: 78,
+      },
+      {
+        kind: 'KBO 연습경기',
+        opponentLabel: KBO_TEAMS[kbo1].name,
+        opponentTeamId: kbo1,
+        stadiumLabel: '오키나와 킨 타운 베이스볼 스타디움',
+        date: `${campSeason}-03-04`,
+        oppPower: 75,
+      }
     );
   } else {
     const kbo1 = rng.pick(kboRivals);
     const kbo2 = rng.pick(kboRivals.filter((t) => t !== kbo1));
-    matchSpecs.push(
-      { kind: 'KBO 연습경기', opponentLabel: KBO_TEAMS[kbo1].name, date: `${campSeason}-03-01`, oppPower: 75 },
-      { kind: 'KBO 연습경기', opponentLabel: KBO_TEAMS[kbo2].name, date: `${campSeason}-03-04`, oppPower: 75 }
+    const st1 = secondLocation === '대만 가오슝·타이난' ? '가오슝 청칭후 야구장' : '거제 하청스포츠타운';
+    const st2 = secondLocation === '대만 가오슝·타이난' ? '타이난 시립 야구장' : '창원·마산 연습구장';
+    specs.push(
+      {
+        kind: 'KBO 연습경기',
+        opponentLabel: KBO_TEAMS[kbo1].name,
+        opponentTeamId: kbo1,
+        stadiumLabel: st1,
+        date: `${campSeason}-03-01`,
+        oppPower: 75,
+      },
+      {
+        kind: 'KBO 연습경기',
+        opponentLabel: KBO_TEAMS[kbo2].name,
+        opponentTeamId: kbo2,
+        stadiumLabel: st2,
+        date: `${campSeason}-03-04`,
+        oppPower: 75,
+      }
     );
   }
 
+  return specs;
+}
+
+function executeSecondCampMatchesInternal(
+  career: CareerSave,
+  requestedLocation: SecondSpringCampLocation,
+  matchesToPlay: number
+): { nextCareer: CareerSave; backupSnapshot: CareerSave; playedMatches: SpringCampPracticeMatch[] } {
+  const campSeason = resolveOffseasonTargetSeason(career);
+  if (!career.springCamp || career.springCamp.season !== campSeason || !career.springCamp.campCompleted) {
+    throw new Error('먼저 1차 스프링캠프를 완료한 뒤 2차 실전 캠프를 진행하세요.');
+  }
+  if (career.springCamp.secondCampCompleted) {
+    throw new Error(`${campSeason}시즌 2차 실전 캠프는 이미 완료되었습니다.`);
+  }
+
+  const existingMatches = career.springCamp.practiceMatches ?? [];
+  const secondLocation = career.springCamp.secondCampLocation ?? requestedLocation;
+  const locMeta = SECOND_SPRING_CAMP_LOCATIONS.find((l) => l.id === secondLocation);
+  if (!locMeta) throw new Error('유효하지 않은 2차 캠프지입니다.');
+
+  const needsInitialPayment = existingMatches.length === 0 && !(career.springCamp.secondCampCostBillion ?? 0);
+  if (needsInitialPayment) {
+    if (career.finances.cashBalanceBillion === null) {
+      throw new Error('먼저 구단 기본 운영자금을 편성하세요.');
+    }
+    if (career.finances.cashBalanceBillion < locMeta.costBillion) {
+      throw new Error(`2차 실전 캠프 예산(${locMeta.costBillion}억 원)이 부족합니다.`);
+    }
+  }
+
+  const backupSnapshot = career;
+  const next = structuredClone(career);
+  const myTeam = next.playerTeamId;
+  const rng = new SeededRng(((next.rngState || next.seed) + campSeason * 733 + existingMatches.length * 97) >>> 0);
+
+  if (needsInitialPayment) {
+    next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion! - locMeta.costBillion).toFixed(2));
+    next.finances.krwCashPaidBillion = Number(((next.finances.krwCashPaidBillion ?? 0) + locMeta.costBillion).toFixed(2));
+    next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + locMeta.costBillion).toFixed(2));
+  }
+
+  const myLineup = (next.teams[myTeam]?.lineupOrder ?? []).map((id) => next.players[id]).filter(Boolean);
+  const myRotation = (next.teams[myTeam]?.rotationOrder ?? []).map((id) => next.players[id]).filter(Boolean);
+  const myBullpen = (next.teams[myTeam]?.bullpenOrder ?? []).map((id) => next.players[id]).filter(Boolean);
+  const fallbackPitchers = Object.values(next.players).filter(
+    (p) => p.teamId === myTeam && p.role === '투수' && p.rosterTier === '1군'
+  );
+  const fallbackBatters = Object.values(next.players).filter(
+    (p) => p.teamId === myTeam && p.role === '타자' && p.rosterTier === '1군'
+  );
+  const activeP = myRotation.length > 0 ? myRotation : fallbackPitchers;
+  const bullpenPool = myBullpen.length > 0 ? myBullpen : fallbackPitchers;
+  const activeB = myLineup.length > 0 ? myLineup : fallbackBatters;
+
+  const matchSpecs = getSecondCampMatchSpecs(next, secondLocation, campSeason, 0);
   const myAvgOvr =
     activeB.length > 0 ? activeB.reduce((s, p) => s + p.ability, 0) / activeB.length : 74;
-  const practiceMatches: SpringCampPracticeMatch[] = [];
-  let wins = 0;
-  let losses = 0;
-  let draws = 0;
 
-  for (let i = 0; i < matchSpecs.length; i++) {
+  const startIdx = existingMatches.length;
+  const endIdx = Math.min(matchSpecs.length, startIdx + Math.max(1, matchesToPlay));
+  const playedMatches: SpringCampPracticeMatch[] = [];
+
+  for (let i = startIdx; i < endIdx; i++) {
     const spec = matchSpecs[i];
     const myRuns = Math.max(0, Math.round(4.1 + (myAvgOvr - spec.oppPower) * 0.14 + (rng.next() - 0.45) * 6));
     const oppRuns = Math.max(0, Math.round(4.1 + (spec.oppPower - myAvgOvr) * 0.14 + (rng.next() - 0.45) * 6));
     const result: SpringCampPracticeMatch['result'] =
       myRuns > oppRuns ? '승' : myRuns < oppRuns ? '패' : '무';
-    if (result === '승') wins++;
-    else if (result === '패') losses++;
-    else draws++;
 
     const sp = activeP[i % Math.max(1, activeP.length)];
     const bat = activeB[rng.int(0, Math.max(0, activeB.length - 1))];
+    const innings = spec.kind === '자체 청백전' ? 7 : 9;
     const spInnings = i === 0 ? 2 : 3 + (rng.next() < 0.5 ? 1 : 0);
     const spEr = Math.min(oppRuns, rng.int(0, Math.min(3, oppRuns)));
     const spK = Math.max(1, Math.round(spInnings * (0.9 + rng.next() * 0.7)));
     const batAb = 3;
     const batH = result === '승' ? rng.int(2, 3) : rng.int(1, 2);
-    const batHr = batH >= 2 && rng.next() < 0.35 ? 1 : 0;
+    const batHr = batH >= 2 && myRuns >= 2 && rng.next() < 0.35 ? 1 : 0;
+    const batRbi = Math.min(myRuns, batHr > 0 ? rng.int(1, 3) : rng.int(0, 2));
 
     if (sp && spEr <= 1) sp.form = Math.min(4, sp.form + 1);
     if (bat && batH >= 2) bat.form = Math.min(4, bat.form + 1);
 
-    practiceMatches.push({
+    const report = buildCampMatchBoxReport({
+      myTeamId: myTeam,
+      opponentLabel: spec.opponentLabel,
+      stadiumLabel: spec.stadiumLabel,
+      innings,
+      myRuns,
+      oppRuns,
+      result,
+      starter: sp,
+      starterIp: spInnings,
+      starterEr: spEr,
+      starterK: spK,
+      bullpenPool,
+      battersPool: activeB,
+      hotBatter: bat,
+      hotBatAb: batAb,
+      hotBatH: batH,
+      hotBatHr: batHr,
+      hotBatRbi: batRbi,
+      matchKindLabel: spec.kind,
+      rng,
+    });
+
+    playedMatches.push({
       id: `pm-${campSeason}-${i + 1}`,
       matchNo: i + 1,
       kind: spec.kind,
       opponentLabel: spec.opponentLabel,
+      opponentTeamId: spec.opponentTeamId,
       myRuns,
       oppRuns,
       result,
@@ -857,53 +1177,90 @@ export function runSecondSpringCamp(
           : spec.kind === 'NPB 평가전'
           ? '일본 프로야구 강타선 상대 구위·배터리 호흡 실전 점검'
           : '타 KBO 구단 상대 개막전 가상 리허설',
+      report,
     });
   }
 
-  // 2차 실전 캠프 보너스 (실전 감각 & 외국인 적응)
-  for (const p of Object.values(next.players)) {
-    if (p.teamId !== myTeam || p.rosterTier !== '1군' || p.injury || isMilitaryServing(p.militaryStatus)) continue;
-    if (secondLocation === '국내 남부 자체 청백전') {
-      p.fatigue = Math.max(0, p.fatigue - 4);
-    } else if (secondLocation === '대만 가오슝·타이난' && p.category !== '국내') {
-      p.kboAdaptation = Math.min(100, (p.kboAdaptation ?? 80) + 5);
+  const allMatches = [...existingMatches, ...playedMatches];
+  const isNowCompleted = allMatches.length >= matchSpecs.length;
+  const wins = allMatches.filter((m) => m.result === '승').length;
+  const losses = allMatches.filter((m) => m.result === '패').length;
+  const draws = allMatches.filter((m) => m.result === '무').length;
+  const recordSummary = `${wins}승 ${losses}패${draws > 0 ? ` ${draws}무` : ''}`;
+
+  if (isNowCompleted) {
+    // 2차 실전 캠프 최종 보너스 (실전 감각 & 외국인 적응)
+    for (const p of Object.values(next.players)) {
+      if (p.teamId !== myTeam || p.rosterTier !== '1군' || p.injury || isMilitaryServing(p.militaryStatus)) continue;
+      if (secondLocation === '국내 남부 자체 청백전') {
+        p.fatigue = Math.max(0, p.fatigue - 4);
+      } else if (secondLocation === '대만 가오슝·타이난' && p.category !== '국내') {
+        p.kboAdaptation = Math.min(100, (p.kboAdaptation ?? 80) + 5);
+      }
+      if (p.form < 3 && rng.next() < 0.45) {
+        p.form = Math.min(3, p.form + 1);
+      }
     }
-    if (p.form < 3 && rng.next() < 0.45) {
-      p.form = Math.min(3, p.form + 1);
-    }
+
+    next.transactionLogs.unshift({
+      id: `tx-camp2-${campSeason}-${Date.now()}`,
+      date: `${campSeason}-03-05`,
+      type: '육성',
+      teamId: myTeam,
+      summary: `[2차 실전 캠프] ${secondLocation} 완료 (${recordSummary})`,
+      detail: allMatches.map((m) => `${m.kind} ${m.myRuns}:${m.oppRuns}(${m.result})`).join(' · '),
+    });
+    pushNews(next, {
+      date: `${campSeason}-03-05`,
+      category: '구단사건',
+      eventType: 'SPRING_CAMP',
+      headline: `[2차 실전 캠프 결산] ${KBO_TEAMS[myTeam].shortName}, ${secondLocation} ${recordSummary} 마감`,
+      body: `${KBO_TEAMS[myTeam].name}이(가) ${secondLocation}에서 자체 청백전과 해외 평가전 3경기를 ${recordSummary}로 마치며 시범경기와 개막전 체제에 돌입했습니다.`,
+      teamId: myTeam,
+      isHighlight: false,
+    });
   }
 
-  const recordSummary = `${wins}승 ${losses}패${draws > 0 ? ` ${draws}무` : ''}`;
-  const secondSummary = `${secondLocation} 완료 (${recordSummary} · 비용 ${locMeta.costBillion}억 원)`;
+  const secondSummary = isNowCompleted
+    ? `${secondLocation} 완료 (${recordSummary} · 비용 ${locMeta.costBillion}억 원)`
+    : `${secondLocation} 진행 중 (${allMatches.length}/${matchSpecs.length}G · ${recordSummary})`;
 
   next.springCamp = {
     ...next.springCamp!,
     secondCampLocation: secondLocation,
-    secondCampCompleted: true,
+    secondCampCompleted: isNowCompleted,
     secondCampCostBillion: locMeta.costBillion,
-    practiceMatches,
+    practiceMatches: allMatches,
     secondCampSummaryNote: secondSummary,
   };
 
-  next.transactionLogs.unshift({
-    id: `tx-camp2-${campSeason}-${Date.now()}`,
-    date: `${campSeason}-03-05`,
-    type: '육성',
-    teamId: myTeam,
-    summary: `[2차 실전 캠프] ${secondLocation} 완료 (${recordSummary})`,
-    detail: practiceMatches.map((m) => `${m.kind} ${m.myRuns}:${m.oppRuns}(${m.result})`).join(' · '),
-  });
-  pushNews(next, {
-    date: `${campSeason}-03-05`,
-    category: '구단사건',
-    eventType: 'SPRING_CAMP',
-    headline: `[2차 실전 캠프 결산] ${KBO_TEAMS[myTeam].shortName}, ${secondLocation} ${recordSummary} 마감`,
-    body: `${KBO_TEAMS[myTeam].name}이(가) ${secondLocation}에서 자체 청백전과 해외 평가전 3경기를 ${recordSummary}로 마치며 시범경기와 개막전 체제에 돌입했습니다.`,
-    teamId: myTeam,
-    isHighlight: false,
-  });
-
   next.rngState = rng.getState();
   next.updatedAt = new Date().toISOString();
-  return { nextCareer: next, backupSnapshot };
+  return { nextCareer: next, backupSnapshot, playedMatches };
+}
+
+/**
+ * 2차 실전 스프링캠프 1경기씩 진행 (경기 진행 시 즉시 경기 리포트 출력용)
+ */
+export function playNextSecondCampMatch(
+  career: CareerSave,
+  secondLocation: SecondSpringCampLocation
+): { nextCareer: CareerSave; backupSnapshot: CareerSave; playedMatch: SpringCampPracticeMatch } {
+  const { nextCareer, backupSnapshot, playedMatches } = executeSecondCampMatchesInternal(
+    career,
+    secondLocation,
+    1
+  );
+  return { nextCareer, backupSnapshot, playedMatch: playedMatches[0] };
+}
+
+/**
+ * 2차 실전 스프링캠프 일괄 실행 (자체 청백전 1경기 + NPB/KBO 구단 상대 연습경기 2경기)
+ */
+export function runSecondSpringCamp(
+  career: CareerSave,
+  secondLocation: SecondSpringCampLocation
+): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
+  const { nextCareer, backupSnapshot } = executeSecondCampMatchesInternal(career, secondLocation, 3);
+  return { nextCareer, backupSnapshot };
 }

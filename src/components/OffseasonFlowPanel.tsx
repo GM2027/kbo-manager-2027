@@ -8,9 +8,11 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  FileText,
   Flame,
   MapPin,
   Plane,
+  Play,
   Save,
   ShieldAlert,
   Sparkles,
@@ -65,6 +67,7 @@ import {
 } from '../engine/stats';
 import { formatFoggedRatingRange } from '../engine/scoutingFogEngine';
 import {
+  playNextSecondCampMatch,
   runSecondSpringCamp,
   SECOND_SPRING_CAMP_LOCATIONS,
   SPRING_CAMP_FOCUS_PROGRAMS,
@@ -80,16 +83,19 @@ import {
 import {
   BatterStats,
   CareerSave,
+  ExhibitionGameRecord,
   OffseasonStep8,
   PitcherStats,
   Player,
   SecondSpringCampLocation,
   SpringCampFocusProgram,
+  SpringCampPracticeMatch,
   SpringCampState,
 } from '../types/kbo';
 import { ContractApprovalModal } from './ContractApprovalModal';
 import { CountryFlag, NationalityBadge } from './CountryFlag';
 import { MlbTeamLogo } from './MlbTeamLogo';
+import { CampReportItem, SpringCampGameReportModal } from './SpringCampGameReportModal';
 import { TeamLogo } from './TeamLogo';
 import type { TransactionsSubTab } from './TransactionsView';
 
@@ -121,6 +127,12 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
   const [campFocusProgram, setCampFocusProgram] = useState<SpringCampFocusProgram>('밸런스');
   const [secondCampLocation, setSecondCampLocation] =
     useState<SecondSpringCampLocation>('일본 오키나와 실전캠프');
+  const [campSubTab, setCampSubTab] = useState<'camp1' | 'camp2' | 'exhibition'>('camp1');
+  const [reportModal, setReportModal] = useState<{
+    mode: 'camp2' | 'exhibition';
+    items: CampReportItem[];
+    initialIndex: number;
+  } | null>(null);
   const [showAllExhibitions, setShowAllExhibitions] = useState(false);
   const [selectedProspects, setSelectedProspects] = useState<string[]>([]);
   const [salaryOffers, setSalaryOffers] = useState<Record<string, string>>({});
@@ -375,6 +387,41 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     markAutoSaved(`정리 예정 선수 ${res.releasedNames.length}명 방출 처리 완료: ${res.releasedNames.join(', ')}`);
   };
 
+  const toPracticeReportItem = (m: SpringCampPracticeMatch): CampReportItem => ({
+    id: m.id,
+    titleLabel: `2차 실전 캠프 ${m.matchNo}차전`,
+    kindBadge: m.kind,
+    opponentLabel: m.opponentLabel,
+    opponentTeamId: m.opponentTeamId,
+    isNpbOpponent: m.kind === 'NPB 평가전',
+    myRuns: m.myRuns,
+    oppRuns: m.oppRuns,
+    result: m.result,
+    date: m.date,
+    pitcherSummary: m.pitcherLine,
+    batterSummary: m.batterLine,
+    fallbackNote: m.note,
+    report: m.report,
+  });
+
+  const toExhibitionReportItem = (g: ExhibitionGameRecord): CampReportItem => ({
+    id: g.id,
+    titleLabel: `시범경기 ${g.gameNo}차전`,
+    kindBadge: 'KBO 시범경기',
+    opponentLabel: KBO_TEAMS[g.opponent].name,
+    opponentTeamId: g.opponent,
+    isNpbOpponent: false,
+    myRuns: g.myRuns,
+    oppRuns: g.oppRuns,
+    result: g.result,
+    date: g.date,
+    mvpName: g.mvpName,
+    pitcherSummary: g.starterLine,
+    batterSummary: g.batterLine,
+    fallbackNote: g.standoutNote,
+    report: g.report,
+  });
+
   const handleRunCamp = () => {
     try {
       const { nextCareer, backupSnapshot } = runSpringCamp(
@@ -391,23 +438,60 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     }
   };
 
+  const handlePlayNextSecondCampMatch = () => {
+    try {
+      const chosenLoc = activeCamp?.secondCampLocation ?? secondCampLocation;
+      const { nextCareer, backupSnapshot, playedMatch } = playNextSecondCampMatch(career, chosenLoc);
+      onUpdateCareer(nextCareer, backupSnapshot);
+      markAutoSaved(
+        `${playedMatch.matchNo}차전 (${playedMatch.kind}) ${playedMatch.myRuns}:${playedMatch.oppRuns} (${playedMatch.result}) 완료`
+      );
+      setReportModal({
+        mode: 'camp2',
+        items: [toPracticeReportItem(playedMatch)],
+        initialIndex: 0,
+      });
+    } catch (e) {
+      setFeedback(e instanceof Error ? e.message : '2차 실전 캠프 경기 진행 오류');
+    }
+  };
+
   const handleRunSecondCamp = () => {
     try {
-      const { nextCareer, backupSnapshot } = runSecondSpringCamp(career, secondCampLocation);
+      const chosenLoc = activeCamp?.secondCampLocation ?? secondCampLocation;
+      const prevCount = activeCamp?.practiceMatches?.length ?? 0;
+      const { nextCareer, backupSnapshot } = runSecondSpringCamp(career, chosenLoc);
       onUpdateCareer(nextCareer, backupSnapshot);
       markAutoSaved(nextCareer.springCamp?.secondCampSummaryNote ?? '2차 실전 캠프를 완료했습니다.');
+      const played = (nextCareer.springCamp?.practiceMatches ?? []).slice(prevCount);
+      if (played.length > 0) {
+        setReportModal({
+          mode: 'camp2',
+          items: played.map(toPracticeReportItem),
+          initialIndex: 0,
+        });
+      }
     } catch (e) {
       setFeedback(e instanceof Error ? e.message : '2차 실전 캠프 실행 오류');
     }
   };
 
-  const handleExhibition = () => {
+  const handleExhibition = (requestedCount = 1) => {
     const remaining = Math.max(0, MAX_EXHIBITION_GAMES - exhibitionGamesPlayed);
     if (remaining <= 0) return;
-    const batch = Math.min(4, remaining);
+    const batch = Math.min(requestedCount, remaining);
+    const prevLen = exhibitionGamesPlayed;
     const { nextCareer, backupSnapshot } = playExhibitionGames(career, batch);
     onUpdateCareer(nextCareer, backupSnapshot);
     markAutoSaved(`시범경기 ${batch}경기를 완료했습니다. 공식 ${career.totalRegularGames}경기 기록에는 합산되지 않습니다.`);
+    const newlyPlayed = (nextCareer.springCamp?.exhibitionGames ?? []).slice(prevLen);
+    if (newlyPlayed.length > 0) {
+      setReportModal({
+        mode: 'exhibition',
+        items: newlyPlayed.map(toExhibitionReportItem),
+        initialIndex: 0,
+      });
+    }
   };
 
   const handleSalaryOffer = (playerId: string, fallbackDemand: number) => {
@@ -1484,34 +1568,80 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
         )}
 
         {/* 7. 개막 준비 (1차 스프링캠프 · 2차 실전캠프 · 시범경기 · 엔트리 확정) */}
-        {currentStep === 'OPENING_PREP' && (
-          <div className="space-y-5 text-xs">
-            {/* 엔트리 검증 요약 */}
-            <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <Users className="w-4 h-4 text-indigo-500" />
-                <div>
-                  <div className="font-bold text-slate-900 dark:text-white">
-                    {nextSeasonNum}시즌 개막 1군 엔트리 점검: 선발 타선 {readiness.lineupCount}/9명 · 선발 로테이션{' '}
-                    {readiness.rotationCount}/5명
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {readiness.lineupCount >= 9 && readiness.rotationCount >= 5
-                      ? '개막 엔트리 필수 요건을 충족했습니다. 1차·2차 스프링캠프와 시범경기로 전력을 끌어올리세요.'
-                      : '선발 타선 9명과 선발 로테이션 5명을 채워야 개막 승인할 수 있습니다.'}
-                  </div>
-                </div>
+        {currentStep === 'OPENING_PREP' && (() => {
+          const secondMatches = activeCamp?.practiceMatches ?? [];
+          const secondMatchesPlayed = secondMatches.length;
+          const MAX_SECOND_MATCHES = 3;
+          return (
+          <div className="space-y-4 text-xs">
+            {/* 컴팩트 엔트리 점검 & 스프링캠프 3단계 서브탭 바 */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCampSubTab('camp1')}
+                  className={`px-3.5 py-1.5 rounded-lg font-black inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    campSubTab === 'camp1'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Plane className="w-3.5 h-3.5" />
+                  <span>1차 캠프</span>
+                  {isCampCompleted && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCampSubTab('camp2')}
+                  className={`px-3.5 py-1.5 rounded-lg font-black inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    campSubTab === 'camp2'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Swords className="w-3.5 h-3.5" />
+                  <span>2차 실전 캠프</span>
+                  <span className="text-[10px] font-mono-stats opacity-85">
+                    {secondMatchesPlayed}/{MAX_SECOND_MATCHES}G
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCampSubTab('exhibition')}
+                  className={`px-3.5 py-1.5 rounded-lg font-black inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    campSubTab === 'exhibition'
+                      ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-xs'
+                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>시범경기</span>
+                  <span className="text-[10px] font-mono-stats opacity-85">
+                    {exhibitionGamesPlayed}/{MAX_EXHIBITION_GAMES}G
+                  </span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('roster')}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold cursor-pointer"
-              >
-                개막 라인업·엔트리 조정
-              </button>
+
+              <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">
+                  <Users className="w-3.5 h-3.5 text-indigo-500" />
+                  <span>
+                    엔트리 타선 <strong>{readiness.lineupCount}/9</strong> · 선발{' '}
+                    <strong>{readiness.rotationCount}/5</strong>
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('roster')}
+                  className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  엔트리 조정
+                </button>
+              </div>
             </div>
 
-            {/* STAGE A: 1차 스프링캠프 (2월 초~중순 · 기초 빌드업 & 중점 프로그램) */}
+            {/* TAB 1: 1차 스프링캠프 (2월 초~중순 · 기초 빌드업 & 중점 프로그램) */}
+            {campSubTab === 'camp1' && (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3.5 bg-white dark:bg-slate-950/30">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -1833,12 +1963,24 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                       </div>
                     </div>
                   )}
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setCampSubTab('camp2')}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>2차 실전 캠프로 이동</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
+            )}
 
-            {/* STAGE B: 2차 실전 캠프 (2월 하순~3월 초 · 자체 청백전 + NPB/KBO 평가전) */}
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3.5 bg-white dark:bg-slate-950/30">
+            {/* TAB 2: 2차 실전 캠프 (경기 진행 → 즉시 경기 리포트 출력) */}
+            {campSubTab === 'camp2' && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4 bg-white dark:bg-slate-950/30">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black">
@@ -1846,7 +1988,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                   </span>
                   <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                     <MapPin className="w-4 h-4 text-emerald-500" />
-                    <span>2차 실전 캠프 (자체 청백전 · NPB/KBO 평가전 3경기)</span>
+                    <span>2차 실전 캠프 (청백전 · NPB/KBO 평가전 {secondMatchesPlayed}/{MAX_SECOND_MATCHES}G)</span>
                   </h3>
                 </div>
                 {isSecondCampCompleted && activeCamp?.secondCampLocation ? (
@@ -1855,118 +1997,166 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                     <span>{activeCamp.secondCampLocation} 완료</span>
                   </span>
                 ) : !isCampCompleted ? (
-                  <span className="text-[11px] text-slate-400 font-semibold">
-                    1차 스프링캠프 완료 후 해금됩니다
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCampSubTab('camp1')}
+                    className="text-[11px] text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer"
+                  >
+                    ← 1차 스프링캠프를 먼저 완료하세요
+                  </button>
                 ) : null}
               </div>
 
-              {!isSecondCampCompleted && (
-                <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    {SECOND_SPRING_CAMP_LOCATIONS.map((loc) => (
-                      <button
-                        key={loc.id}
-                        type="button"
-                        disabled={!isCampCompleted}
-                        onClick={() => setSecondCampLocation(loc.id)}
-                        className={`text-left p-3 rounded-lg border transition-colors ${
-                          !isCampCompleted
-                            ? 'opacity-55 cursor-not-allowed border-slate-200 dark:border-slate-800'
-                            : secondCampLocation === loc.id
-                            ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/35 cursor-pointer'
-                            : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between font-bold text-slate-900 dark:text-white">
-                          <span>{loc.id}</span>
-                          <span className="font-mono-stats text-emerald-600 dark:text-emerald-400">
-                            {loc.costBillion}억
-                          </span>
-                        </div>
-                        <div className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
-                          {loc.matchTypeLabel}
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-1 leading-snug">{loc.desc}</p>
-                      </button>
-                    ))}
-                  </div>
+              {/* 행선지 선택 (아직 1경기도 진행하지 않았을 때만 선택 가능) */}
+              {!isSecondCampCompleted && secondMatchesPlayed === 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {SECOND_SPRING_CAMP_LOCATIONS.map((loc) => (
+                    <button
+                      key={loc.id}
+                      type="button"
+                      disabled={!isCampCompleted}
+                      onClick={() => setSecondCampLocation(loc.id)}
+                      className={`text-left p-3.5 rounded-xl border transition-colors ${
+                        !isCampCompleted
+                          ? 'opacity-55 cursor-not-allowed border-slate-200 dark:border-slate-800'
+                          : secondCampLocation === loc.id
+                          ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/35 cursor-pointer'
+                          : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between font-black text-slate-900 dark:text-white">
+                        <span>{loc.id}</span>
+                        <span className="font-mono-stats text-emerald-600 dark:text-emerald-400">
+                          {loc.costBillion}억
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                        {loc.matchTypeLabel}
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1 leading-snug">{loc.desc}</p>
+                    </button>
+                  ))}
+                </div>
+              )}
 
-                  <div className="flex justify-end">
+              {/* 경기 진행 액션 바 */}
+              {!isSecondCampCompleted && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="text-[11px] text-slate-500">
+                    {secondMatchesPlayed === 0
+                      ? '경기 진행을 누르면 캠프 출국과 함께 1차전(자체 청백전) 경기 리포트가 즉시 열립니다.'
+                      : `${activeCamp?.secondCampLocation ?? secondCampLocation} 진행 중 · 다음 평가전을 진행해 경기 리포트를 확인하세요.`}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!isCampCompleted}
+                      onClick={handlePlayNextSecondCampMatch}
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-black cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>
+                        {secondMatchesPlayed === 0
+                          ? '1차전 경기 진행 (리포트 보기)'
+                          : `${secondMatchesPlayed + 1}차전 경기 진행 (리포트 보기)`}
+                      </span>
+                    </button>
                     <button
                       type="button"
                       disabled={!isCampCompleted}
                       onClick={handleRunSecondCamp}
-                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-black cursor-pointer flex items-center gap-1.5 shadow-xs"
+                      className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed font-bold cursor-pointer"
                     >
-                      <Swords className="w-3.5 h-3.5" />
-                      <span>2차 실전 캠프 실행 (청백전·평가전 3경기)</span>
+                      잔여 {MAX_SECOND_MATCHES - secondMatchesPlayed}경기 일괄 진행
                     </button>
                   </div>
-                </>
+                </div>
               )}
 
-              {isSecondCampCompleted && activeCamp && (
-                <div className="space-y-3">
-                  {activeCamp.secondCampSummaryNote && (
-                    <div className="p-3 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200 font-semibold">
-                      {activeCamp.secondCampSummaryNote}
-                    </div>
-                  )}
-
-                  {(activeCamp.practiceMatches?.length ?? 0) > 0 && (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                      {activeCamp.practiceMatches!.map((m) => (
-                        <div
-                          key={m.id}
-                          className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1.5 text-[11px]"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                m.kind === 'NPB 평가전'
-                                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                                  : m.kind === '자체 청백전'
-                                  ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
-                                  : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                              }`}
-                            >
-                              {m.kind}
-                            </span>
-                            <span className="font-mono-stats text-[10px] text-slate-400">{m.date}</span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2 font-black text-slate-900 dark:text-white">
-                            <span className="inline-flex items-center gap-1.5 min-w-0">
-                              {m.kind === 'NPB 평가전' && <MlbTeamLogo teamName={m.opponentLabel} size="xs" />}
-                              <span className="truncate">{m.opponentLabel}</span>
-                            </span>
-                            <span
-                              className={`font-mono-stats shrink-0 ${
-                                m.result === '승'
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : m.result === '패'
-                                  ? 'text-rose-600 dark:text-rose-400'
-                                  : 'text-slate-500'
-                              }`}
-                            >
-                              {m.myRuns}:{m.oppRuns} ({m.result})
-                            </span>
-                          </div>
-                          <div className="text-[10px] text-slate-700 dark:text-slate-300 space-y-0.5 pt-1 border-t border-slate-200/70 dark:border-slate-800">
-                            <div>• 투수: {m.pitcherLine}</div>
-                            <div>• 타자: {m.batterLine}</div>
-                          </div>
-                          <div className="text-[10px] text-slate-500">{m.note}</div>
-                        </div>
-                      ))}
-                    </div>
+              {activeCamp?.secondCampSummaryNote && secondMatchesPlayed > 0 && (
+                <div className="p-3 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200 font-semibold flex flex-wrap items-center justify-between gap-2">
+                  <span>{activeCamp.secondCampSummaryNote}</span>
+                  {isSecondCampCompleted && (
+                    <button
+                      type="button"
+                      onClick={() => setCampSubTab('exhibition')}
+                      className="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>시범경기로 이동</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
                   )}
                 </div>
               )}
-            </div>
 
-            {/* STAGE C: KBO 공식 시범경기 (최대 16경기 · 정규시즌 공식 기록 미반영) */}
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 bg-white dark:bg-slate-950/30">
+              {secondMatches.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  {secondMatches.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() =>
+                        setReportModal({
+                          mode: 'camp2',
+                          items: secondMatches.map(toPracticeReportItem),
+                          initialIndex: m.matchNo - 1,
+                        })
+                      }
+                      className="text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 hover:border-indigo-400 dark:hover:border-indigo-600 transition-colors space-y-2 text-[11px] cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            m.kind === 'NPB 평가전'
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                              : m.kind === '자체 청백전'
+                              ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
+                              : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                          }`}
+                        >
+                          {m.matchNo}차전 · {m.kind}
+                        </span>
+                        <span className="font-mono-stats text-[10px] text-slate-400">{m.date}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 font-black text-slate-900 dark:text-white">
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          {m.kind === 'NPB 평가전' ? (
+                            <MlbTeamLogo teamName={m.opponentLabel} size="xs" />
+                          ) : m.opponentTeamId ? (
+                            <TeamLogo teamId={m.opponentTeamId} size="xs" />
+                          ) : null}
+                          <span className="truncate">{m.opponentLabel}</span>
+                        </span>
+                        <span
+                          className={`font-mono-stats shrink-0 ${
+                            m.result === '승'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : m.result === '패'
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {m.myRuns}:{m.oppRuns} ({m.result})
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-600 dark:text-slate-300 space-y-0.5 pt-1.5 border-t border-slate-200/70 dark:border-slate-800">
+                        <div className="truncate">• 투: {m.pitcherLine}</div>
+                        <div className="truncate">• 타: {m.batterLine}</div>
+                      </div>
+                      <div className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 inline-flex items-center gap-1">
+                        <FileText className="w-3 h-3" />
+                        <span>경기 리포트 상세 보기</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            )}
+
+            {/* TAB 3: KBO 공식 시범경기 (1경기/4경기 진행 → 즉시 경기 리포트 출력) */}
+            {campSubTab === 'exhibition' && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3.5 bg-white dark:bg-slate-950/30">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="px-2 py-0.5 rounded bg-slate-900 dark:bg-slate-700 text-white text-[10px] font-black">
@@ -1976,39 +2166,47 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                     KBO 공식 시범경기 ({exhibitionGamesPlayed}/{MAX_EXHIBITION_GAMES}G)
                   </h3>
                   {exhibitionGamesPlayed > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-mono-stats font-bold text-[11px] text-slate-700 dark:text-slate-200">
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-mono-stats font-bold text-[11px] text-slate-700 dark:text-slate-200">
                       {exhibitionRecord.w}승 {exhibitionRecord.l}패
                       {exhibitionRecord.d > 0 ? ` ${exhibitionRecord.d}무` : ''}
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {currentExhibitionGames.length > 4 && (
                     <button
                       type="button"
                       onClick={() => setShowAllExhibitions((v) => !v)}
                       className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
                     >
-                      {showAllExhibitions ? '최근 4경기만 보기' : `전체 ${currentExhibitionGames.length}경기 보기`}
+                      {showAllExhibitions ? '최근 4경기만' : `전체 ${currentExhibitionGames.length}경기`}
                     </button>
                   )}
                   <button
                     type="button"
                     disabled={exhibitionCompleted}
-                    onClick={handleExhibition}
-                    className="px-4 py-1.5 rounded-lg bg-slate-900 dark:bg-indigo-600 hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed text-white font-bold cursor-pointer"
+                    onClick={() => handleExhibition(1)}
+                    className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-black inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
                   >
-                    {exhibitionCompleted
-                      ? `시범경기 완료 (${exhibitionGamesPlayed}/${MAX_EXHIBITION_GAMES}G)`
-                      : `시범경기 4경기 진행 (${exhibitionGamesPlayed}/${MAX_EXHIBITION_GAMES}G)`}
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>{exhibitionCompleted ? '시범경기 완료' : '1경기 진행 (리포트)'}</span>
                   </button>
+                  {!exhibitionCompleted && (
+                    <button
+                      type="button"
+                      onClick={() => handleExhibition(4)}
+                      className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold cursor-pointer"
+                    >
+                      4경기 진행
+                    </button>
+                  )}
                 </div>
               </div>
 
               {currentExhibitionGames.length === 0 ? (
-                <div className="text-[11px] text-slate-500 py-2">
-                  시범경기는 정규시즌 {career.totalRegularGames}경기 공식 기록에 합산되지 않으며, 개막 전 선발 로테이션·타선 감각을 최종 점검할 수 있습니다.
+                <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-dashed border-slate-300 dark:border-slate-700 text-center text-[11px] text-slate-500">
+                  <strong>1경기 진행</strong> 또는 <strong>4경기 진행</strong>을 누르면 이닝별 스코어보드·투타 성적표가 담긴 시범경기 리포트가 즉시 열립니다. (정규시즌 공식 기록 미반영)
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -2016,13 +2214,24 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                     ? currentExhibitionGames
                     : currentExhibitionGames.slice(-4)
                   ).map((g) => (
-                    <div
+                    <button
                       key={g.id}
-                      className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 text-[11px] space-y-1"
+                      type="button"
+                      onClick={() =>
+                        setReportModal({
+                          mode: 'exhibition',
+                          items: currentExhibitionGames.map(toExhibitionReportItem),
+                          initialIndex: g.gameNo - 1,
+                        })
+                      }
+                      className="text-left p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 hover:border-indigo-400 dark:hover:border-indigo-600 transition-colors text-[11px] space-y-1.5 cursor-pointer"
                     >
                       <div className="flex items-center justify-between font-bold">
-                        <span>
-                          {g.gameNo}차전 vs {KBO_TEAMS[g.opponent].shortName}
+                        <span className="inline-flex items-center gap-1.5">
+                          <TeamLogo teamId={g.opponent} size="xs" />
+                          <span>
+                            {g.gameNo}차전 vs {KBO_TEAMS[g.opponent].shortName}
+                          </span>
                         </span>
                         <span
                           className={`font-mono-stats ${
@@ -2040,22 +2249,26 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                         <div className="text-[10px] text-slate-600 dark:text-slate-300 space-y-0.5 pt-1 border-t border-slate-200/60 dark:border-slate-800">
                           {g.starterLine && <div className="truncate">• 투: {g.starterLine}</div>}
                           {g.batterLine && <div className="truncate">• 타: {g.batterLine}</div>}
-                          {g.mvpName && (
-                            <div className="text-indigo-600 dark:text-indigo-400 font-bold">
-                              수훈: {g.mvpName}
-                            </div>
-                          )}
                         </div>
                       ) : (
                         <div className="text-slate-500 truncate">{g.standoutNote}</div>
                       )}
-                    </div>
+                      <div className="flex items-center justify-between text-[10px] pt-0.5">
+                        <span className="text-indigo-600 dark:text-indigo-400 font-bold inline-flex items-center gap-1">
+                          <FileText className="w-3 h-3" />
+                          <span>리포트</span>
+                        </span>
+                        {g.mvpName && <span className="text-slate-500 truncate">MVP {g.mvpName}</span>}
+                      </div>
+                    </button>
                   ))}
                 </div>
               )}
             </div>
+            )}
           </div>
-        )}
+          );
+        })()}
 
         {/* 8. 다음 시즌 시작 (단장 최종 승인 후 개막) */}
         {currentStep === 'NEXT_SEASON_START' && (
@@ -2147,6 +2360,30 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
           action?.execute();
         }}
       />
+
+      {reportModal && (
+        <SpringCampGameReportModal
+          myTeamId={career.playerTeamId}
+          items={reportModal.items}
+          initialIndex={reportModal.initialIndex}
+          nextActionLabel={
+            reportModal.mode === 'camp2' && !isSecondCampCompleted
+              ? `${(activeCamp?.practiceMatches?.length ?? 0) + 1}차전 진행`
+              : reportModal.mode === 'exhibition' && !exhibitionCompleted
+              ? `다음 시범경기 진행 (${exhibitionGamesPlayed + 1}/${MAX_EXHIBITION_GAMES}G)`
+              : undefined
+          }
+          onNextAction={
+            reportModal.mode === 'camp2' && !isSecondCampCompleted
+              ? handlePlayNextSecondCampMatch
+              : reportModal.mode === 'exhibition' && !exhibitionCompleted
+              ? () => handleExhibition(1)
+              : undefined
+          }
+          onClose={() => setReportModal(null)}
+          onSelectPlayer={onSelectPlayer}
+        />
+      )}
     </div>
   );
 };

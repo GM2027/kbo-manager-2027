@@ -81,7 +81,10 @@ import {
   syncPlayerMoraleFromDissatisfaction,
 } from './dissatisfactionEngine';
 import { SeededRng } from './rng';
-import { buildDetailedSpringCampReport } from './stoveLeagueSpringCampEngine';
+import {
+  buildCampMatchBoxReport,
+  buildDetailedSpringCampReport,
+} from './stoveLeagueSpringCampEngine';
 import {
   autoSettleUnpaidObligationsInPlace,
   computeSalaryCapSummary as computeOfficialSalaryCapSummary,
@@ -3675,11 +3678,35 @@ export function playExhibitionGames(
 
     const exhDateObj = new Date(Date.UTC(campSeason, 2, 10 + existing.length + i));
     const exhDateIso = exhDateObj.toISOString().slice(0, 10);
+    const isHome = (existing.length + i) % 2 === 0;
+    const myBullpen = (myTeam.bullpenOrder ?? []).map((id) => next.players[id]).filter(Boolean);
+    const report = buildCampMatchBoxReport({
+      myTeamId: next.playerTeamId,
+      opponentLabel: KBO_TEAMS[opp].name,
+      stadiumLabel: isHome ? KBO_TEAMS[next.playerTeamId].stadium : KBO_TEAMS[opp].stadium,
+      innings: 9,
+      myRuns,
+      oppRuns,
+      result,
+      starter: sp,
+      starterIp: spIp,
+      starterEr: spEr,
+      starterK: spK,
+      bullpenPool: myBullpen,
+      battersPool: myLineup,
+      hotBatter: hotBat,
+      hotBatAb: batAb,
+      hotBatH: batH,
+      hotBatHr: batHr,
+      hotBatRbi: batRbi,
+      matchKindLabel: 'KBO 시범경기',
+      rng,
+    });
     added.push({
       id: `exh-${campSeason}-${existing.length + i + 1}`,
       gameNo: existing.length + i + 1,
       opponent: opp,
-      isHome: i % 2 === 0,
+      isHome,
       myRuns,
       oppRuns,
       result,
@@ -3690,6 +3717,7 @@ export function playExhibitionGames(
       batterName: hotBat?.name,
       batterLine,
       mvpName,
+      report,
     });
   }
 

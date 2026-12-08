@@ -1369,11 +1369,49 @@ export interface SpringCampEventLog {
   detail: string;
 }
 
+export interface SpringCampMatchBoxReport {
+  inningScoresMy: number[];
+  inningScoresOpp: number[];
+  myHits: number;
+  oppHits: number;
+  myErrors: number;
+  oppErrors: number;
+  stadiumLabel: string;
+  keyMoments: string[];
+  pitchers: {
+    playerId?: string;
+    name: string;
+    roleLabel: string;
+    ip: string;
+    h: number;
+    r: number;
+    er: number;
+    bb: number;
+    so: number;
+    maxVeloKmh?: number;
+    decision?: '승' | '패' | '홀드' | '세이브';
+  }[];
+  batters: {
+    playerId?: string;
+    name: string;
+    position: string;
+    ab: number;
+    h: number;
+    hr: number;
+    rbi: number;
+    bb: number;
+    so: number;
+    note?: string;
+  }[];
+  coachingNote: string;
+}
+
 export interface SpringCampPracticeMatch {
   id: string;
   matchNo: number;
   kind: '자체 청백전' | 'NPB 평가전' | 'KBO 연습경기';
   opponentLabel: string;
+  opponentTeamId?: TeamId;
   myRuns: number;
   oppRuns: number;
   result: '승' | '패' | '무';
@@ -1381,6 +1419,7 @@ export interface SpringCampPracticeMatch {
   pitcherLine: string;
   batterLine: string;
   note: string;
+  report?: SpringCampMatchBoxReport;
 }
 
 export type StoveLeagueProgramId =
@@ -1419,6 +1458,7 @@ export interface ExhibitionGameRecord {
   batterName?: string;
   batterLine?: string;
   mvpName?: string;
+  report?: SpringCampMatchBoxReport;
 }
 
 export interface SpringCampState {
