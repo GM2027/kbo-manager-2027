@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Briefcase,
   CalendarDays,
+  Download,
   Home,
   LayoutGrid,
   LogOut,
@@ -516,6 +517,7 @@ export interface MobileFullMenuSheetProps {
   onOpenSearch: () => void;
   onOpenCompare: () => void;
   onQuickSave: () => void;
+  onExportSave?: () => void;
   onToggleMute: () => void;
   onOpenSoundModal: () => void;
   onToggleTheme: () => void;
@@ -544,6 +546,7 @@ export const MobileFullMenuSheet: React.FC<MobileFullMenuSheetProps> = ({
   onOpenSearch,
   onOpenCompare,
   onQuickSave,
+  onExportSave,
   onToggleMute,
   onOpenSoundModal,
   onToggleTheme,
@@ -761,6 +764,19 @@ export const MobileFullMenuSheet: React.FC<MobileFullMenuSheetProps> = ({
 
               {/* System Controls Row */}
               <div className="grid grid-cols-2 gap-2 pb-2">
+                {onExportSave && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onExportSave();
+                    }}
+                    className="col-span-2 min-h-[42px] px-3 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>세이브 파일 내보내기 (.json)</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   data-no-click-sound="true"

@@ -4,6 +4,8 @@ import {
   ArrowRight,
   Check,
   Clock,
+  Copy,
+  Download,
   Edit3,
   FolderOpen,
   Moon,
@@ -25,6 +27,10 @@ import { audioManager, AudioSettings } from '../audio/audioManager';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { CareerSummaryItem, formatStorageBytes } from '../storage/careerStorage';
 import { countPreGameEditorChanges, loadPreGameEditorStore } from '../storage/editorStorage';
+import {
+  exportCareerByIdClipboardAsync,
+  exportCareerByIdDownloadAsync,
+} from '../utils/saveExport';
 import { AppSettings, GamePhase, TeamId, UiLayoutMode } from '../types/kbo';
 import { useMobileUi } from '../hooks/useMobileUi';
 import { TeamLogo } from './TeamLogo';
@@ -85,9 +91,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onImportJson,
   onUpdateSettings,
 }) => {
-  const [activeModal, setActiveModal] = useState<'slots' | 'import' | 'settings' | null>(null);
+  const [activeModal, setActiveModal] = useState<'slots' | 'import' | 'export' | 'settings' | null>(null);
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [exportBusyId, setExportBusyId] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [editingCareerId, setEditingCareerId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const [heroImgError, setHeroImgError] = useState(false);
@@ -139,6 +147,44 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       onRenameCareer(careerId, editingName.trim());
     }
     setEditingCareerId(null);
+  };
+
+  const handleExportDownload = async (careerId: string) => {
+    setExportBusyId(careerId);
+    setExportNotice(null);
+    try {
+      const result = await exportCareerByIdDownloadAsync(careerId);
+      setExportNotice({
+        type: 'ok',
+        text: `${result.filename} (${result.formattedSize}) 파일을 내보냈습니다.`,
+      });
+    } catch (err) {
+      setExportNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '세이브 파일 내보내기에 실패했습니다.',
+      });
+    } finally {
+      setExportBusyId(null);
+    }
+  };
+
+  const handleExportCopy = async (careerId: string) => {
+    setExportBusyId(careerId);
+    setExportNotice(null);
+    try {
+      const result = await exportCareerByIdClipboardAsync(careerId);
+      setExportNotice({
+        type: 'ok',
+        text: `[${result.career.label}] 세이브 JSON (${result.formattedSize})을 클립보드에 복사했습니다.`,
+      });
+    } catch (err) {
+      setExportNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '세이브 JSON 복사에 실패했습니다.',
+      });
+    } finally {
+      setExportBusyId(null);
+    }
   };
 
   const latestWinPct =
@@ -483,7 +529,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 {/* (4) 저장된 커리어 목록 */}
                 <button
                   type="button"
-                  onClick={() => setActiveModal('slots')}
+                  onClick={() => {
+                    setExportNotice(null);
+                    setActiveModal('slots');
+                  }}
                   className="group w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-slate-100/75 dark:bg-white/[0.045] hover:bg-slate-200/75 dark:hover:bg-white/[0.09] text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-3 text-left min-w-0">
@@ -513,6 +562,31 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     <span className="text-xs font-semibold truncate">JSON 세이브 파일 불러오기</span>
                   </span>
                   <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </button>
+
+                {/* (6) JSON 세이브 파일 내보내기 */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportNotice(null);
+                    setActiveModal('export');
+                  }}
+                  className="group w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-transparent hover:bg-slate-900/5 dark:hover:bg-white/[0.06] text-slate-600 dark:text-slate-300 border border-transparent hover:border-slate-200/80 dark:hover:border-white/10 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-3 text-left min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <Download className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="text-xs font-semibold truncate">JSON 세이브 파일 내보내기</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-mono-stats font-bold text-slate-400 shrink-0">
+                    {savedCareers.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px]">
+                        {savedCareers.length}개
+                      </span>
+                    )}
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </span>
                 </button>
               </div>
             </motion.div>
@@ -680,6 +754,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
 
             <div className="p-5 max-h-[65vh] overflow-y-auto space-y-2.5">
+              {exportNotice && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold ${
+                    exportNotice.type === 'ok'
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                  }`}
+                >
+                  {exportNotice.text}
+                </div>
+              )}
               {savedCareers.length === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-500">
                   저장된 게임 슬롯이 없습니다. 새 게임을 시작해보세요.
@@ -763,6 +848,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={exportBusyId === slot.careerId}
+                          onClick={() => void handleExportDownload(slot.careerId)}
+                          title="JSON 세이브 파일 내보내기"
+                          className="p-2 rounded-lg border border-emerald-200 dark:border-emerald-900/60 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -867,6 +961,131 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   가져오기 및 실행
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL: JSON 세이브 파일 내보내기 ================= */}
+      {activeModal === 'export' && (
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                <Download className="w-4 h-4 text-emerald-500" />
+                <span>JSON 세이브 파일 내보내기 ({savedCareers.length})</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 max-h-[70vh] overflow-y-auto space-y-3">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                원하는 커리어 슬롯을 <span className="font-semibold text-slate-900 dark:text-slate-200">.json 파일</span>로 저장하거나
+                JSON 텍스트를 복사해 다른 기기·브라우저에서 불러올 수 있습니다.
+              </p>
+
+              {exportNotice && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold ${
+                    exportNotice.type === 'ok'
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                  }`}
+                >
+                  {exportNotice.text}
+                </div>
+              )}
+
+              {savedCareers.length === 0 ? (
+                <div className="py-10 text-center text-sm text-slate-500">
+                  내보낼 저장된 커리어가 없습니다. 새 게임을 시작해 저장한 뒤 이용해주세요.
+                </div>
+              ) : (
+                savedCareers.map((slot) => {
+                  const team = KBO_TEAMS[slot.playerTeamId];
+                  const isBusy = exportBusyId === slot.careerId;
+                  return (
+                    <div
+                      key={slot.careerId}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <TeamLogo teamId={slot.playerTeamId} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-sm text-slate-900 dark:text-white truncate flex items-center gap-1.5">
+                            <span
+                              className={`px-1.5 py-px rounded text-[10px] font-bold shrink-0 ${
+                                slot.leagueMode === 'EXPANSION_11'
+                                  ? 'bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                                  : 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              {slot.leagueMode === 'EXPANSION_11' ? '11구단 창단' : '10구단 일반'}
+                            </span>
+                            <span
+                              className={`px-1.5 py-px rounded text-[10px] font-bold shrink-0 ${
+                                slot.slotKind === 'manual'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                              }`}
+                            >
+                              {slot.slotKind === 'manual' ? '수동' : '자동'}
+                            </span>
+                            <span className="truncate">{slot.label}</span>
+                            {typeof slot.compressedBytes === 'number' && slot.compressedBytes > 0 && (
+                              <span className="text-[10px] font-mono-stats text-slate-400 shrink-0">
+                                ({formatStorageBytes(slot.compressedBytes)})
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 font-mono-stats">
+                            <span>{slot.customClubName || team.name}</span>
+                            <span>·</span>
+                            <span>
+                              {slot.season}시즌 {slot.gamesPlayed}G ({slot.wins}승 {slot.losses}패)
+                            </span>
+                            <span>·</span>
+                            <span>{formatPhaseLabel(slot.phase)}</span>
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {slot.updatedAt.slice(0, 16).replace('T', ' ')}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleExportCopy(slot.careerId)}
+                          title="세이브 JSON 텍스트 복사"
+                          className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>복사</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleExportDownload(slot.careerId)}
+                          className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{isBusy ? '준비 중...' : '.json 저장'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

@@ -3,6 +3,7 @@ import {
   ArrowUpCircle,
   Building2,
   Check,
+  Copy,
   CopyPlus,
   Download,
   HardDrive,
@@ -58,7 +59,6 @@ import {
 } from '../engine/transactions';
 import {
   CareerSummaryItem,
-  exportCareerJson,
   formatStorageBytes,
   getLastSaveError,
   getStorageUsageReport,
@@ -71,6 +71,11 @@ import {
   saveManualCareer,
   StorageUsageReport,
 } from '../storage/careerStorage';
+import {
+  copyCareerSaveJsonToClipboard,
+  downloadCareerSaveJson,
+  exportCareerByIdDownloadAsync,
+} from '../utils/saveExport';
 import { CareerSave, ClubFinancialHealthGrade, ClubInvestments, TeamId, TicketPricePolicy } from '../types/kbo';
 import { AnimatedNumber } from './AnimatedNumber';
 import { SponsorLogo } from './SponsorLogo';
@@ -254,15 +259,63 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
   };
 
   const handleDownloadJson = () => {
-    const raw = exportCareerJson(career);
-    const blob = new Blob([raw], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${career.playerTeamId}_KBO_GM_${career.version}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setNotice({ type: 'ok', text: '현재 세이브 JSON 파일을 내보냈습니다.' });
+    try {
+      const result = downloadCareerSaveJson(career);
+      setNotice({
+        type: 'ok',
+        text: `현재 세이브를 ${result.filename} (${result.formattedSize}) 파일로 내보냈습니다.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '세이브 JSON 내보내기에 실패했습니다.',
+      });
+    }
+  };
+
+  const handleCopyJson = async () => {
+    try {
+      const result = await copyCareerSaveJsonToClipboard(career);
+      setNotice({
+        type: 'ok',
+        text: `현재 세이브 JSON (${result.formattedSize})을 클립보드에 복사했습니다.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '세이브 JSON 복사에 실패했습니다.',
+      });
+    }
+  };
+
+  const handleExportSlotJson = async (careerId: string) => {
+    try {
+      const result = await exportCareerByIdDownloadAsync(careerId);
+      setNotice({
+        type: 'ok',
+        text: `슬롯 [${result.career.label}]을 ${result.filename} (${result.formattedSize}) 파일로 내보냈습니다.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '세이브 슬롯 내보내기에 실패했습니다.',
+      });
+    }
+  };
+
+  const handleExportBackupJson = (backupCareer: CareerSave, idx: number) => {
+    try {
+      const result = downloadCareerSaveJson(backupCareer, `backup${idx + 1}`);
+      setNotice({
+        type: 'ok',
+        text: `롤링 백업 #${idx + 1}을 ${result.filename} (${result.formattedSize}) 파일로 내보냈습니다.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '백업 내보내기에 실패했습니다.',
+      });
+    }
   };
 
   const handleRestoreBackup = async (idx: number) => {
@@ -1973,18 +2026,27 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                 세이브 관리 · 자동 백업 ({backups.length}/{MAX_AUTO_SAVE_BACKUPS}개)
               </span>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={handleManualSave}
-                className="px-3 py-1.5 text-xs font-semibold rounded border border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                className="px-3 py-1.5 text-xs font-semibold rounded border border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
               >
                 수동 저장
               </button>
               <button
                 type="button"
+                onClick={() => void handleCopyJson()}
+                title="현재 세이브 JSON 텍스트 클립보드 복사"
+                className="px-2.5 py-1.5 text-xs font-semibold rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>JSON 복사</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleDownloadJson}
-                className="px-3 py-1.5 text-xs font-bold rounded bg-orange-600 hover:bg-orange-700 text-white flex items-center gap-1"
+                className="px-3 py-1.5 text-xs font-bold rounded bg-orange-600 hover:bg-orange-700 text-white flex items-center gap-1 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>JSON 내보내기</span>
@@ -2155,6 +2217,14 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void handleExportSlotJson(sc.careerId)}
+                          className="p-1 rounded border border-emerald-200 dark:border-emerald-900/60 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer"
+                          title="이 슬롯 JSON 파일 내보내기"
+                        >
+                          <Download className="w-3 h-3" />
+                        </button>
                         {onRenameCareer && !isRenaming && (
                           <button
                             type="button"
@@ -2211,14 +2281,25 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                       {b.gamesPlayed}/{b.totalRegularGames}경기 · {b.updatedAt.slice(0, 16).replace('T', ' ')}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRestoreBackup(i)}
-                    className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 font-semibold"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>복원</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleExportBackupJson(b, i)}
+                      title={`백업 #${i + 1} JSON 파일 내보내기`}
+                      className="px-2 py-1 rounded border border-emerald-200 dark:border-emerald-900/60 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 flex items-center gap-1 font-semibold cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>내보내기</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRestoreBackup(i)}
+                      className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 font-semibold cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>복원</span>
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

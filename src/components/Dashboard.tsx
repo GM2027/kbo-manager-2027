@@ -13,6 +13,7 @@ import {
   ClipboardCheck,
   Clock,
   Crown,
+  Download,
   Flag,
   Flame,
   Globe2,
@@ -42,6 +43,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { audioManager, AudioSettings } from '../audio/audioManager';
+import { downloadCareerSaveJson } from '../utils/saveExport';
 import { COACH_ROLES } from '../data/coachesData';
 import { getActiveTeamIds, KBO_TEAMS, normalizeChampionHistory } from '../data/kboTeams';
 import {
@@ -1558,6 +1560,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
     );
   };
 
+  const handleQuickExportSave = () => {
+    try {
+      const result = downloadCareerSaveJson(career);
+      handleNotify(
+        `세이브 파일 ${result.filename} (${result.formattedSize})을 내보냈습니다.`,
+        'success'
+      );
+    } catch (err) {
+      handleNotify(
+        err instanceof Error ? err.message : '세이브 파일 내보내기에 실패했습니다.',
+        'error'
+      );
+    }
+  };
+
   const secondaryMobileAlertCount =
     pendingNewsBadge +
     (isRookieDraftOpenLive ? 1 : 0) +
@@ -1804,6 +1821,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
           >
             <Save className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span className="hidden md:inline">{quickSaveDone ? '저장됨 ✓' : '빠른 저장'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleQuickExportSave}
+            className="px-2.5 py-1.5 text-xs font-semibold rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer transition-colors"
+            title="현재 세이브를 .json 파일로 내보내기"
+          >
+            <Download className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
+            <span className="hidden lg:inline">내보내기</span>
           </button>
 
           <button
@@ -4075,6 +4102,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             onOpenSearch={() => setGlobalSearchOpen(true)}
             onOpenCompare={() => setCompareModal({ open: true, leftId: null })}
             onQuickSave={handleQuickSave}
+            onExportSave={handleQuickExportSave}
             onToggleMute={() => {
               const next = audioManager.toggleMasterMute();
               if (next.masterEnabled) {
