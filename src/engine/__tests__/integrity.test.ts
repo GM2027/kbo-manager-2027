@@ -307,6 +307,9 @@ import {
   evaluateMlbPostingReadiness,
   evaluateTradeProposal,
   executeOneTimeClubSpend,
+  getOneTimeClubSpendStatus,
+  MAX_ONE_TIME_SPENDS_PER_SEASON,
+  ONE_TIME_SPEND_COOLDOWN_GAMES,
   executeTradeProposal,
   generateAiDomesticContract,
   getAvailableFaCoaches,
@@ -15048,6 +15051,64 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
       assert.ok(cCnt <= 2, `${tid} must not hoard >2 catchers in one draft (got ${cCnt})`);
       assert.ok(firstBaseCnt <= 2, `${tid} must not hoard >2 first basemen in one draft (got ${firstBaseCnt})`);
     }
+  }
+
+  // --- Infrastructure Seasonal Upgrade Limit & Club Spend Guardrails Regression ---
+  {
+    let balCareer = createNewCareer({ teamId: '한화', seed: 202777, skipPreGameEditor: true });
+    balCareer.finances.cashBalanceBillion = 250;
+    balCareer.phase = 'REGULAR_SEASON';
+    balCareer.gamesPlayed = 10;
+
+    // 1) Facility upgrade: max 1 level per facility per season
+    balCareer = upgradeClubFacility(balCareer, 'academyLevel').nextCareer;
+    assert.equal(balCareer.finances.investments?.academyLevel, 2);
+    assert.throws(
+      () => upgradeClubFacility(balCareer, 'academyLevel'),
+      /시즌당 최대 1단계/,
+      'Same facility must not be upgradable twice in the same season'
+    );
+    // Different facility is still allowed in the same season
+    balCareer = upgradeClubFacility(balCareer, 'medicalLevel').nextCareer;
+    assert.equal(balCareer.finances.investments?.medicalLevel, 2);
+
+    // 2) One-time club spend: 24G cooldown + max 3/season + BATTING_CLINIC/PITCH_LAB max 2 prospects
+    const youngPitchersBefore = Object.values(balCareer.players)
+      .filter((p) => p.teamId === '한화' && p.role === '투수' && p.age <= 24 && p.ability < p.potential)
+      .map((p) => ({ id: p.id, ability: p.ability }));
+    assert.ok(youngPitchersBefore.length >= 3, 'Need >=3 young pitchers to test max-2 PITCH_LAB cap');
+    const afterPitchLab = executeOneTimeClubSpend(balCareer, 'PITCH_LAB').nextCareer;
+    const upgradedPitcherCount = youngPitchersBefore.filter(
+      (b) => afterPitchLab.players[b.id].ability > b.ability
+    ).length;
+    assert.ok(
+      upgradedPitcherCount <= 2,
+      `PITCH_LAB must upgrade at most 2 young pitchers per execution (got ${upgradedPitcherCount})`
+    );
+    const stCooldown = getOneTimeClubSpendStatus(afterPitchLab);
+    assert.equal(stCooldown.canExecute, false, 'Immediate second spend must be blocked by 24G cooldown');
+    assert.equal(stCooldown.cooldownRemainingGames, ONE_TIME_SPEND_COOLDOWN_GAMES);
+    assert.throws(
+      () => executeOneTimeClubSpend(afterPitchLab, 'BONUS'),
+      /쿨타임/,
+      'Back-to-back executeOneTimeClubSpend must throw cooldown error'
+    );
+
+    // Advance 24G -> 2nd spend succeeds; advance 24G -> 3rd spend succeeds; advance 24G -> 4th blocked by season cap (3)
+    afterPitchLab.gamesPlayed = 10 + ONE_TIME_SPEND_COOLDOWN_GAMES;
+    const afterSpend2 = executeOneTimeClubSpend(afterPitchLab, 'BONUS').nextCareer;
+    afterSpend2.gamesPlayed = 10 + ONE_TIME_SPEND_COOLDOWN_GAMES * 2;
+    const afterSpend3 = executeOneTimeClubSpend(afterSpend2, 'SCOUT').nextCareer;
+    afterSpend3.gamesPlayed = 10 + ONE_TIME_SPEND_COOLDOWN_GAMES * 3;
+    const stCap = getOneTimeClubSpendStatus(afterSpend3);
+    assert.equal(stCap.usedThisSeason, MAX_ONE_TIME_SPENDS_PER_SEASON);
+    assert.equal(stCap.remainingThisSeason, 0);
+    assert.equal(stCap.canExecute, false);
+    assert.throws(
+      () => executeOneTimeClubSpend(afterSpend3, 'FAN_FEST'),
+      /한도/,
+      '4th one-time spend in one season must be blocked by seasonal cap'
+    );
   }
 }
 

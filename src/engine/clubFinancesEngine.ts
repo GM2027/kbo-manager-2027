@@ -575,9 +575,13 @@ export function transferPlayerClubFinancesInPlace(
     usdCashPaid: 0,
     obligations: [],
     investments: { ...DEFAULT_INVESTMENTS },
+    facilityUpgradeSeasons: {},
     facilityCondition: undefined,
     activeSpendOfferIds: [...DEFAULT_ACTIVE_SPEND_IDS],
     usedSpendOfferIds: [],
+    oneTimeSpendSeason: career.season,
+    oneTimeSpendSeasonCount: 0,
+    oneTimeSpendLastKey: undefined,
     deadMoneyEntries: [...(career.finances.deadMoneyEntries ?? [])],
     spendingFrozenReason:
       targetSnap.cashBalanceBillion < 0

@@ -5987,6 +5987,11 @@ export function upgradeClubFacility(
   if (currentLevel >= 5) {
     throw new Error(`${def.name}은(는) 이미 최고 레벨(Lv.5)입니다.`);
   }
+  if (career.finances.facilityUpgradeSeasons?.[facilityKey] === career.season) {
+    throw new Error(
+      `${def.name}은(는) ${career.season}시즌 증축을 이미 완료했습니다. 시설별 증축은 시즌당 최대 1단계까지 가능합니다.`
+    );
+  }
 
   const nextLevel = currentLevel + 1;
   const cost = def.costsByNextLevel[nextLevel];
@@ -6007,10 +6012,28 @@ export function upgradeClubFacility(
     (next.finances.seasonExpenseBillion + cost).toFixed(2)
   );
   next.finances.investments![facilityKey] = nextLevel;
+  next.finances.facilityUpgradeSeasons = {
+    ...(next.finances.facilityUpgradeSeasons ?? {}),
+    [facilityKey]: next.season,
+  };
+  if (next.finances.facilityCondition) {
+    const condKey =
+      facilityKey === 'stadiumLevel'
+        ? 'stadium'
+        : facilityKey === 'academyLevel'
+        ? 'academy'
+        : facilityKey === 'medicalLevel'
+        ? 'medical'
+        : 'marketing';
+    next.finances.facilityCondition[condKey] = Math.min(
+      100,
+      Number(((next.finances.facilityCondition[condKey] ?? 85) + 15).toFixed(1))
+    );
+  }
 
   if (facilityKey === 'stadiumLevel' || facilityKey === 'marketingLevel') {
     const t = next.teams[next.playerTeamId];
-    t.popularity = Math.min(100, t.popularity + (facilityKey === 'marketingLevel' ? 4 : 3));
+    t.popularity = Math.min(100, t.popularity + 2);
   }
 
   next.transactionLogs.unshift({
@@ -6164,12 +6187,88 @@ export function scoutDraftCandidate(
   return { nextCareer: next, backupSnapshot };
 }
 
+export const MAX_ONE_TIME_SPENDS_PER_SEASON = 3;
+export const ONE_TIME_SPEND_COOLDOWN_GAMES = 24;
+
+export function getOneTimeClubSpendStatus(career: CareerSave): {
+  canExecute: boolean;
+  usedThisSeason: number;
+  maxPerSeason: number;
+  remainingThisSeason: number;
+  cooldownRemainingGames: number;
+  blockReason: string | null;
+} {
+  const f = career.finances;
+  const usedThisSeason = f.oneTimeSpendSeason === career.season ? (f.oneTimeSpendSeasonCount ?? 0) : 0;
+  const remainingThisSeason = Math.max(0, MAX_ONE_TIME_SPENDS_PER_SEASON - usedThisSeason);
+  if (remainingThisSeason <= 0) {
+    return {
+      canExecute: false,
+      usedThisSeason,
+      maxPerSeason: MAX_ONE_TIME_SPENDS_PER_SEASON,
+      remainingThisSeason: 0,
+      cooldownRemainingGames: 0,
+      blockReason: `시즌당 구단 자금 집행 한도(${MAX_ONE_TIME_SPENDS_PER_SEASON}회)를 모두 사용했습니다. 다음 시즌에 다시 집행할 수 있습니다.`,
+    };
+  }
+
+  let cooldownRemainingGames = 0;
+  const lastKey = f.oneTimeSpendLastKey;
+  if (lastKey) {
+    const parts = lastKey.split(':');
+    if (parts.length === 3) {
+      const lastSeason = Number(parts[0]);
+      const lastPhase = parts[1];
+      const lastRound = Number(parts[2]);
+      if (lastSeason === career.season && Number.isFinite(lastRound)) {
+        if (career.phase === 'OFFSEASON' && lastPhase === 'OFFSEASON') {
+          return {
+            canExecute: false,
+            usedThisSeason,
+            maxPerSeason: MAX_ONE_TIME_SPENDS_PER_SEASON,
+            remainingThisSeason,
+            cooldownRemainingGames: 1,
+            blockReason: '오프시즌에는 구단 자금 집행을 1회만 실행할 수 있습니다.',
+          };
+        }
+        if (career.phase === lastPhase) {
+          const diff = career.gamesPlayed - lastRound;
+          if (diff < ONE_TIME_SPEND_COOLDOWN_GAMES) {
+            cooldownRemainingGames = Math.max(1, ONE_TIME_SPEND_COOLDOWN_GAMES - diff);
+            return {
+              canExecute: false,
+              usedThisSeason,
+              maxPerSeason: MAX_ONE_TIME_SPENDS_PER_SEASON,
+              remainingThisSeason,
+              cooldownRemainingGames,
+              blockReason: `구단 자금 집행 쿨타임이 ${cooldownRemainingGames}경기 남았습니다. (${ONE_TIME_SPEND_COOLDOWN_GAMES}경기 간격)`,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    canExecute: true,
+    usedThisSeason,
+    maxPerSeason: MAX_ONE_TIME_SPENDS_PER_SEASON,
+    remainingThisSeason,
+    cooldownRemainingGames: 0,
+    blockReason: null,
+  };
+}
+
 export function executeOneTimeClubSpend(
   career: CareerSave,
   spendId: OneTimeSpendDef['id']
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
   if (career.finances.cashBalanceBillion === null) {
     throw new Error('먼저 구단 기본 운영자금을 편성하세요.');
+  }
+  const spendStatus = getOneTimeClubSpendStatus(career);
+  if (!spendStatus.canExecute) {
+    throw new Error(spendStatus.blockReason ?? '현재 구단 자금 집행을 실행할 수 없습니다.');
   }
   const def = ONE_TIME_SPEND_OPTIONS.find((o) => o.id === spendId);
   if (!def) {
@@ -6192,103 +6291,139 @@ export function executeOneTimeClubSpend(
   next.finances.seasonExpenseBillion = Number(
     (next.finances.seasonExpenseBillion + def.costBillion).toFixed(2)
   );
+  next.finances.oneTimeSpendSeason = next.season;
+  next.finances.oneTimeSpendSeasonCount = spendStatus.usedThisSeason + 1;
+  next.finances.oneTimeSpendLastKey = `${next.season}:${next.phase}:${next.gamesPlayed}`;
 
   const myTeam = next.playerTeamId;
   const activeRoster = Object.values(next.players).filter(
-    (p) => p.teamId === myTeam && p.rosterTier !== '은퇴' && p.rosterTier !== '해외이적'
+    (p) =>
+      p.teamId === myTeam &&
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      !isMilitaryServing(p.militaryStatus)
   );
 
   if (spendId === 'CAMP') {
     for (const p of activeRoster) {
-      p.fatigue = Math.max(0, p.fatigue - 15);
-      if (p.age <= 25) {
-        p.form = Math.min(5, p.form + 2);
+      p.fatigue = Math.max(0, p.fatigue - 8);
+      if (p.age <= 25 && p.form < 2) {
+        p.form = Math.max(p.form, Math.min(2, p.form + 1));
       }
     }
   } else if (spendId === 'BONUS') {
     next.teams[myTeam].atmosphere = '좋음';
-    next.teams[myTeam].popularity = Math.min(100, next.teams[myTeam].popularity + 3);
+    next.teams[myTeam].popularity = Math.min(100, next.teams[myTeam].popularity + 2);
     for (const p of activeRoster) {
       if (p.rosterTier === '1군') {
         p.morale = '만족';
-        p.form = Math.min(5, p.form + 1);
+        p.dissatisfaction = Math.max(0, Math.round((p.dissatisfaction ?? 15) - 6));
+        if (p.form < 1) {
+          p.form = Math.max(p.form, Math.min(1, p.form + 1));
+        }
       }
     }
   } else if (spendId === 'SCOUT') {
-    next.teams[myTeam].popularity = Math.min(100, next.teams[myTeam].popularity + 4);
+    next.teams[myTeam].popularity = Math.min(100, next.teams[myTeam].popularity + 2);
     const unscouted = next.draftState.candidates
       .filter((c) => !c.draftedBy && c.scoutAccuracy !== '정밀')
-      .slice(0, 10);
+      .slice(0, 8);
     for (const c of unscouted) {
       c.scoutAccuracy = '정밀';
       c.scoutedAbility = c.ability;
       c.scoutedPotential = c.potential;
     }
   } else if (spendId === 'ANALYTICS') {
-    const top5 = activeRoster
-      .filter((p) => p.rosterTier === '1군')
+    const core3 = activeRoster
+      .filter((p) => p.rosterTier === '1군' && p.form < 2)
       .sort((a, b) => b.ability - a.ability)
-      .slice(0, 5);
-    for (const p of top5) p.form = Math.min(5, p.form + 2);
+      .slice(0, 3);
+    for (const p of core3) {
+      p.form = Math.max(p.form, Math.min(2, p.form + 1));
+    }
     for (const p of activeRoster) {
       if (p.category !== '국내') {
-        p.kboAdaptation = Math.min(100, (p.kboAdaptation ?? 75) + 12);
+        p.kboAdaptation = Math.min(100, (p.kboAdaptation ?? 75) + 6);
       }
     }
   } else if (spendId === 'FAN_FEST') {
-    next.teams[myTeam].fanSentiment = Math.min(100, (next.teams[myTeam].fanSentiment ?? 65) + 12);
-    next.teams[myTeam].popularity = Math.min(100, next.teams[myTeam].popularity + 6);
+    next.teams[myTeam].fanSentiment = Math.min(100, (next.teams[myTeam].fanSentiment ?? 65) + 7);
+    next.teams[myTeam].popularity = Math.min(100, next.teams[myTeam].popularity + 3);
   } else if (spendId === 'REHAB_LAB') {
     for (const p of activeRoster) {
-      p.fatigue = Math.max(0, p.fatigue - 20);
+      p.fatigue = Math.max(0, p.fatigue - 10);
       if (p.injury) {
-        p.injury.daysRemaining = Math.max(1, p.injury.daysRemaining - 4);
+        p.injury.daysRemaining = Math.max(1, p.injury.daysRemaining - 2);
       }
     }
   } else if (spendId === 'BATTING_CLINIC') {
     const clinicRng = new SeededRng((next.rngState + next.gamesPlayed * 29 + 101) >>> 0);
     const clinicDate = getCareerCurrentIsoDate(next);
     for (const p of activeRoster) {
-      if (p.role === '타자' && p.rosterTier === '1군') {
-        p.form = Math.min(5, p.form + 1);
+      if (p.role === '타자' && p.rosterTier === '1군' && p.form < 1) {
+        p.form = Math.max(p.form, Math.min(1, p.form + 1));
       }
-      if (p.role === '타자' && p.age <= 24 && p.trainingFocus === '타격' && p.ability < p.potential) {
-        evolvePlayerOotpSubRatingsInPlace({
-          player: p,
-          season: next.season,
-          date: clinicDate,
-          ovrDelta: 1,
-          potDelta: 0,
-          reason: '구단 타격 클리닉 특훈',
-          rng: clinicRng,
-        });
-      }
+    }
+    // 유망주 전원 일괄 상승 대신 최대 2명 선별 집중 교정 (장기 전력 인플레 차단)
+    const clinicTargets = activeRoster
+      .filter((p) => p.role === '타자' && p.age <= 24 && p.ability < p.potential && !p.injury)
+      .sort(
+        (a, b) =>
+          (b.trainingFocus === '타격' ? 15 : 0) +
+          b.potential * 0.7 +
+          (b.potential - b.ability) * 0.5 -
+          ((a.trainingFocus === '타격' ? 15 : 0) + a.potential * 0.7 + (a.potential - a.ability) * 0.5)
+      )
+      .slice(0, 2);
+    for (const p of clinicTargets) {
+      evolvePlayerOotpSubRatingsInPlace({
+        player: p,
+        season: next.season,
+        date: clinicDate,
+        ovrDelta: 1,
+        potDelta: 0,
+        reason: '구단 타격 클리닉 집중 교정',
+        rng: clinicRng,
+      });
     }
   } else if (spendId === 'PITCH_LAB') {
     const labRng = new SeededRng((next.rngState + next.gamesPlayed * 31 + 202) >>> 0);
     const labDate = getCareerCurrentIsoDate(next);
     for (const p of activeRoster) {
       if (p.role === '투수' && p.rosterTier === '1군') {
-        p.fatigue = Math.max(0, p.fatigue - 12);
-        p.form = Math.min(5, p.form + 1);
-      }
-      if (p.role === '투수' && p.age <= 24 && p.ability < p.potential) {
-        evolvePlayerOotpSubRatingsInPlace({
-          player: p,
-          season: next.season,
-          date: labDate,
-          ovrDelta: 1,
-          potDelta: 0,
-          reason: '구단 피칭 랩 특훈',
-          rng: labRng,
-        });
+        p.fatigue = Math.max(0, p.fatigue - 6);
+        if (p.form < 1) {
+          p.form = Math.max(p.form, Math.min(1, p.form + 1));
+        }
       }
     }
+    // 유망주 전원 일괄 상승 대신 최대 2명 선별 집중 보강 (장기 전력 인플레 차단)
+    const pitchTargets = activeRoster
+      .filter((p) => p.role === '투수' && p.age <= 24 && p.ability < p.potential && !p.injury)
+      .sort(
+        (a, b) =>
+          (b.trainingFocus === '구위' || b.trainingFocus === '제구' ? 12 : 0) +
+          b.potential * 0.7 +
+          (b.potential - b.ability) * 0.5 -
+          ((a.trainingFocus === '구위' || a.trainingFocus === '제구' ? 12 : 0) + a.potential * 0.7 + (a.potential - a.ability) * 0.5)
+      )
+      .slice(0, 2);
+    for (const p of pitchTargets) {
+      evolvePlayerOotpSubRatingsInPlace({
+        player: p,
+        season: next.season,
+        date: labDate,
+        ovrDelta: 1,
+        potDelta: 0,
+        reason: '구단 피칭 디자인 집중 특강',
+        rng: labRng,
+      });
+    }
   } else if (spendId === 'BRAND_CAMPAIGN') {
-    next.teams[myTeam].popularity = Math.min(100, next.teams[myTeam].popularity + 5);
-    next.teams[myTeam].fanSentiment = Math.min(100, (next.teams[myTeam].fanSentiment ?? 65) + 8);
+    next.teams[myTeam].popularity = Math.min(100, next.teams[myTeam].popularity + 3);
+    next.teams[myTeam].fanSentiment = Math.min(100, (next.teams[myTeam].fanSentiment ?? 65) + 5);
     if (next.ownerEval) {
-      next.ownerEval.ownerTrust = Math.min(100, next.ownerEval.ownerTrust + 4);
+      next.ownerEval.ownerTrust = Math.min(100, next.ownerEval.ownerTrust + 2);
     }
   }
 
@@ -7139,6 +7274,10 @@ export function advanceToNextSeason(
   next.finances.postingRevenueBillion = 0;
   next.finances.seasonRevenueBillion = 0;
   next.finances.seasonExpenseBillion = 0;
+  next.finances.oneTimeSpendSeason = nextSeasonNum;
+  next.finances.oneTimeSpendSeasonCount = 0;
+  next.finances.oneTimeSpendLastKey = undefined;
+  next.finances.usedSpendOfferIds = [];
   resetClubFinancesForNewSeasonInPlace(next, nextSeasonNum);
   next.totalRegularGames = activeTeams.length === 11 ? 140 : 144;
   next.schedule = generateRegularSeasonSchedule(

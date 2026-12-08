@@ -2100,9 +2100,15 @@ export interface FinancesLedger {
   postingRevenueBillion?: number;
   sponsor?: SponsorContract | null;
   investments?: ClubInvestments;
+  /** 시설별 마지막 증축 시즌 (시설별 시즌당 최대 1단계 증축 제한) */
+  facilityUpgradeSeasons?: Partial<Record<keyof ClubInvestments, number>>;
   ticketPricePolicy?: TicketPricePolicy;
   activeSpendOfferIds?: string[];
   usedSpendOfferIds?: string[];
+  /** 구단 자금 집행(일회성 프로그램) 시즌 집행 횟수 및 쿨타임 키 (`season:phase:round`) */
+  oneTimeSpendSeason?: number;
+  oneTimeSpendSeasonCount?: number;
+  oneTimeSpendLastKey?: string;
   obligations: UnpaidObligationItem[];
   facilityCondition?: FacilityConditionState;
   luxuryTaxPaidBillion?: number;

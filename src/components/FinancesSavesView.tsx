@@ -47,8 +47,10 @@ import {
 import { computeClubFranchiseMerchandise } from '../engine/franchiseStarEngine';
 import {
   executeOneTimeClubSpend,
+  getOneTimeClubSpendStatus,
   initializeStartingFunds,
   negotiateCorporateSponsor,
+  ONE_TIME_SPEND_COOLDOWN_GAMES,
   previewNegotiatedSponsorTerms,
   setTicketPricePolicy,
   SponsorNegotiationOptions,
@@ -163,6 +165,7 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
   const incentivePaid = career.finances.incentivePaidBillion ?? 0;
   const currentTicketPolicy: TicketPricePolicy = career.finances.ticketPricePolicy ?? '표준';
   const activeSpendOptions = getActiveOneTimeSpendOptions(career.finances.activeSpendOfferIds);
+  const spendStatus = getOneTimeClubSpendStatus(career);
   const investmentRecs = getFinancialInvestmentRecommendations(career);
 
   const handleInitFunds = () => {
@@ -1716,7 +1719,7 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
               <span>구단 인프라 시설 투자 & 노후화 유지보수</span>
             </div>
             <span className="text-[11px] text-slate-500">
-              경기장·훈련장·의료·MD 시설은 시즌 진행에 따라 노후화됩니다
+              시설별 시즌당 1단계 증축 · 시즌 진행에 따라 노후화 (AI 구단도 규모별 연동)
             </span>
           </div>
 
@@ -1724,8 +1727,11 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
             {FACILITY_UPGRADES.map((fac) => {
               const curLv = investments[fac.key] ?? 1;
               const isMax = curLv >= 5;
+              const upgradedThisSeason =
+                career.finances.facilityUpgradeSeasons?.[fac.key] === career.season;
               const nextCost = !isMax ? fac.costsByNextLevel[curLv + 1] : 0;
               const canAfford =
+                !upgradedThisSeason &&
                 career.finances.cashBalanceBillion !== null &&
                 career.finances.cashBalanceBillion >= nextCost;
               const condKey: 'stadium' | 'academy' | 'medical' | 'marketing' =
@@ -1801,17 +1807,21 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                     )}
                     <button
                       type="button"
-                      disabled={isMax || !canAfford}
+                      disabled={isMax || upgradedThisSeason || !canAfford}
                       onClick={() => handleUpgradeFacility(fac.key)}
                       className={`px-3 py-1.5 rounded text-xs font-bold font-mono-stats ${
-                        isMax
+                        isMax || upgradedThisSeason
                           ? 'border border-slate-300 dark:border-slate-700 text-slate-400'
                           : canAfford
                           ? 'bg-orange-600 hover:bg-orange-700 text-white'
                           : 'border border-slate-300 dark:border-slate-700 text-slate-400 opacity-60'
                       }`}
                     >
-                      {isMax ? '최고 레벨' : `Lv.${curLv + 1} 증축 (${nextCost}억)`}
+                      {isMax
+                        ? '최고 레벨'
+                        : upgradedThisSeason
+                        ? '이번 시즌 증축 완료'
+                        : `Lv.${curLv + 1} 증축 (${nextCost}억)`}
                     </button>
                   </div>
                 </div>
@@ -1824,17 +1834,28 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
         {/* One-time Team Spend (Rotating Pool of 9) */}
         <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3">
           <div>
-            <div className="flex items-center gap-2 text-sm font-bold">
-              <Sparkles className="w-4 h-4 text-orange-600" />
-              <span>구단 자금 집행 (사용 시 자동 교체)</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <Sparkles className="w-4 h-4 text-orange-600" />
+                <span>구단 자금 집행 (사용 시 자동 교체)</span>
+              </div>
+              <span className="text-[11px] font-mono-stats font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
+                잔여 {spendStatus.remainingThisSeason}/{spendStatus.maxPerSeason}회
+              </span>
             </div>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              1회 실행하면 완료된 프로그램이 9종 풀에서 새로운 특훈·재활·스카우팅 프로그램으로 즉시 교체됩니다.
+              시즌당 최대 {spendStatus.maxPerSeason}회 · {ONE_TIME_SPEND_COOLDOWN_GAMES}경기 쿨타임으로 운영됩니다. 완료된 프로그램은 9종 풀에서 자동 교체됩니다.
             </p>
+            {!spendStatus.canExecute && spendStatus.blockReason && (
+              <div className="mt-2 px-2.5 py-1.5 rounded border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                {spendStatus.blockReason}
+              </div>
+            )}
           </div>
           <div className="space-y-2.5">
             {activeSpendOptions.map((opt) => {
               const canAfford =
+                spendStatus.canExecute &&
                 career.finances.cashBalanceBillion !== null &&
                 career.finances.cashBalanceBillion >= opt.costBillion;
               return (
@@ -1861,7 +1882,11 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
                         : 'border border-slate-300 dark:border-slate-700 text-slate-400 opacity-60'
                     }`}
                   >
-                    자금 집행 실행 (후속 프로그램 교체)
+                    {!spendStatus.canExecute
+                      ? spendStatus.remainingThisSeason <= 0
+                        ? '시즌 한도 도달 (차기 시즌 가능)'
+                        : `쿨타임 대기 (${spendStatus.cooldownRemainingGames}경기 남음)`
+                      : '자금 집행 실행 (후속 프로그램 교체)'}
                   </button>
                 </div>
               );
