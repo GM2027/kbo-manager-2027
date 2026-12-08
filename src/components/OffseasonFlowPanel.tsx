@@ -50,7 +50,14 @@ import {
   getAnnualKboFloorManwon,
   previewContractSalaryCapImpact,
 } from '../engine/salaryCapEngine';
-import { calcAVG, calcERA, computeStandings, formatIP } from '../engine/stats';
+import {
+  calcAVG,
+  calcERA,
+  computeStandings,
+  formatIP,
+  getPlayerSeasonBatterStats,
+  getPlayerSeasonPitcherStats,
+} from '../engine/stats';
 import { formatFoggedRatingRange } from '../engine/scoutingFogEngine';
 import {
   approveAndStartNextSeasonFromOffseason,
@@ -157,12 +164,15 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
   const topBatters = useMemo(
     () =>
       Object.values(career.players)
-        .filter((p) => p.teamId === career.playerTeamId && p.role === '타자' && ((p.stats as BatterStats)?.PA ?? 0) > 0)
-        .sort((a, b) => {
-          const sa = a.stats as BatterStats;
-          const sb = b.stats as BatterStats;
-          return (sb.HR ?? 0) * 3 + (sb.H ?? 0) - ((sa.HR ?? 0) * 3 + (sa.H ?? 0));
-        })
+        .map((p) => ({
+          player: p,
+          bs: p.teamId === career.playerTeamId ? getPlayerSeasonBatterStats(p) : null,
+        }))
+        .filter((x): x is { player: Player; bs: BatterStats } => Boolean(x.bs && (x.bs.PA ?? 0) > 0))
+        .sort(
+          (a, b) =>
+            (b.bs.HR ?? 0) * 3 + (b.bs.H ?? 0) - ((a.bs.HR ?? 0) * 3 + (a.bs.H ?? 0))
+        )
         .slice(0, 3),
     [career.players, career.playerTeamId]
   );
@@ -170,15 +180,16 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
   const topPitchers = useMemo(
     () =>
       Object.values(career.players)
-        .filter((p) => p.teamId === career.playerTeamId && p.role === '투수' && ((p.stats as PitcherStats)?.outs ?? 0) > 0)
-        .sort((a, b) => {
-          const sa = a.stats as PitcherStats;
-          const sb = b.stats as PitcherStats;
-          return (
-            (sb.W ?? 0) * 4 + (sb.SV ?? 0) * 3 + (sb.outs ?? 0) / 30 -
-            ((sa.W ?? 0) * 4 + (sa.SV ?? 0) * 3 + (sa.outs ?? 0) / 30)
-          );
-        })
+        .map((p) => ({
+          player: p,
+          ps: p.teamId === career.playerTeamId ? getPlayerSeasonPitcherStats(p) : null,
+        }))
+        .filter((x): x is { player: Player; ps: PitcherStats } => Boolean(x.ps && (x.ps.outs ?? 0) > 0))
+        .sort(
+          (a, b) =>
+            (b.ps.W ?? 0) * 4 + (b.ps.SV ?? 0) * 3 + (b.ps.outs ?? 0) / 30 -
+            ((a.ps.W ?? 0) * 4 + (a.ps.SV ?? 0) * 3 + (a.ps.outs ?? 0) / 30)
+        )
         .slice(0, 3),
     [career.players, career.playerTeamId]
   );
@@ -552,9 +563,9 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                   <p className="text-slate-500">집계된 타자 시즌 기록이 없습니다.</p>
                 ) : topBatters.length > 0 ? (
                   <div className="space-y-1.5">
-                    {topBatters.map((b) => {
-                      const bs = b.stats as BatterStats;
+                    {topBatters.map(({ player: b, bs }) => {
                       const avg = calcAVG(bs.H, bs.AB);
+                      const posDisplay = b.role === '타자' ? b.position : (b.twoWaySecondaryPosition ?? 'DH');
                       return (
                         <div key={b.id} className="flex items-center justify-between">
                           <button
@@ -564,7 +575,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                           >
                             <CountryFlag nationality={b.nationality ?? '한국'} size="xs" />
                             <span>{b.name}</span>
-                            <span className="text-[11px] font-normal text-slate-500">({b.position})</span>
+                            <span className="text-[11px] font-normal text-slate-500">({posDisplay})</span>
                           </button>
                           <span className="font-mono-stats text-slate-600 dark:text-slate-300">
                             타율 {avg !== null ? avg.toFixed(3) : '-'} · {bs.HR ?? 0}홈런 ·{' '}
@@ -603,9 +614,9 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                   <p className="text-slate-500">집계된 투수 시즌 기록이 없습니다.</p>
                 ) : topPitchers.length > 0 ? (
                   <div className="space-y-1.5">
-                    {topPitchers.map((pt) => {
-                      const ps = pt.stats as PitcherStats;
+                    {topPitchers.map(({ player: pt, ps }) => {
                       const era = calcERA(ps.ER, ps.outs);
+                      const posDisplay = pt.role === '투수' ? pt.position : (pt.twoWaySecondaryPosition ?? 'SP');
                       return (
                         <div key={pt.id} className="flex items-center justify-between">
                           <button
@@ -615,7 +626,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                           >
                             <CountryFlag nationality={pt.nationality ?? '한국'} size="xs" />
                             <span>{pt.name}</span>
-                            <span className="text-[11px] font-normal text-slate-500">({pt.position})</span>
+                            <span className="text-[11px] font-normal text-slate-500">({posDisplay})</span>
                           </button>
                           <span className="font-mono-stats text-slate-600 dark:text-slate-300">
                             ERA {era !== null ? era.toFixed(2) : '-'} · {ps.W ?? 0}승{' '}

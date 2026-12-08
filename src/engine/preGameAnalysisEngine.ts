@@ -816,7 +816,8 @@ function computeTeamFivePowers(
           const effRelOvr = rSv?.isFogged ? rSv.ovr : r.ability;
           const availPen =
             r.availability === '휴식권장' ? 8 : r.availability === '주의(연투)' ? 4 : r.availability === '주의(피로)' ? 3 : 0;
-          const eraAdj = r.era !== null && ((r.player.stats as PitcherStats)?.outs ?? 0) >= 18 ? clamp((4.1 - r.era) * 1.8, -5, 5) : 0;
+          const relPitchOuts = getPlayerSeasonPitcherStats(r.player)?.outs ?? 0;
+          const eraAdj = r.era !== null && relPitchOuts >= 18 ? clamp((4.1 - r.era) * 1.8, -5, 5) : 0;
           return sum + effRelOvr + r.player.form * 0.9 + eraAdj - availPen;
         }, 0) / topRelievers.length
       : 66;

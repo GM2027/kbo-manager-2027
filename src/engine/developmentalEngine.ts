@@ -318,9 +318,21 @@ export function processCoachDevelopmentalDecisionsInPlace(
   const win = isDevelopmentalConversionWindowOpen(next);
   const converted: Array<{ teamId: TeamId; playerId: string; playerName: string; newNumber: number }> = [];
   const released: Array<{ teamId: TeamId; playerId: string; playerName: string }> = [];
+  const curDevBucket = Math.floor(next.gamesPlayed / 12);
+  const prevDevBucket =
+    next.lastPeriodicTickBuckets?.season === next.season
+      ? (next.lastPeriodicTickBuckets.devRelease ?? 0)
+      : 0;
   const allowReleaseWindow =
     next.phase === 'OFFSEASON' ||
-    (next.gamesPlayed >= 36 && next.gamesPlayed % 12 === 0);
+    (next.gamesPlayed >= 36 && curDevBucket > prevDevBucket);
+  if (next.phase !== 'OFFSEASON' && allowReleaseWindow) {
+    next.lastPeriodicTickBuckets = {
+      ...(next.lastPeriodicTickBuckets?.season === next.season ? next.lastPeriodicTickBuckets : { season: next.season }),
+      season: next.season,
+      devRelease: curDevBucket,
+    };
+  }
 
   for (const tid of getActiveTeamIds(next)) {
     // 1. 1군 로스터/라인업에 육성선수가 잘못 포함되지 않도록 전 10개 구단 동일 차단

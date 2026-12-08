@@ -2,7 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { Award, Calendar, ChevronRight, Crown, Flame, Play, Shield, Sparkles, Trophy } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { buildPitchRepertoire } from '../engine/deepFranchise';
-import { calcOPS, formatIP } from '../engine/stats';
+import {
+  calcOPS,
+  formatIP,
+  getPlayerSeasonBatterStats,
+  getPlayerSeasonPitcherStats,
+} from '../engine/stats';
 import {
   BatterStats,
   CareerSave,
@@ -108,31 +113,29 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
   const activeSeries =
     (inspectedRound && seriesMap[inspectedRound]) || liveSeries;
 
-  // Postseason MVP race leaders across active postseason players
+  // Postseason MVP race leaders across active postseason players (투타겸업 보조 포스트시즌 성적 포함)
   const mvpCandidates = useMemo(() => {
-    const all = Object.values(career.players).filter((p) => {
-      if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') return false;
-      if (!p.postseasonStats) return false;
-      if (p.role === '타자') return ((p.postseasonStats as BatterStats).AB ?? 0) >= 4;
-      return ((p.postseasonStats as PitcherStats).outs ?? 0) >= 6;
-    });
-    return all
-      .map((p) => {
-        if (p.role === '타자') {
-          const b = p.postseasonStats as BatterStats;
-          const ab = b.AB ?? 0;
-          const h = b.H ?? 0;
-          const hr = b.HR ?? 0;
-          const rbi = b.RBI ?? 0;
-          const ops = calcOPS(b) ?? 0;
-          const score = h * 2 + hr * 6 + rbi * 2.5 + ops * 12;
-          return {
-            player: p,
-            score,
-            line: `${ab}타수 ${h}안타 ${hr}홈런 ${rbi}타점 · OPS ${ops.toFixed(3)}`,
-          };
-        }
-        const pt = p.postseasonStats as PitcherStats;
+    const scored: { player: Player; score: number; line: string }[] = [];
+    for (const p of Object.values(career.players)) {
+      if (p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') continue;
+      const b = getPlayerSeasonBatterStats(p, true);
+      const pt = getPlayerSeasonPitcherStats(p, true);
+      const hasBat = Boolean(b && (b.AB ?? 0) >= 4);
+      const hasPit = Boolean(pt && (pt.outs ?? 0) >= 6);
+      if (!hasBat && !hasPit) continue;
+
+      let score = 0;
+      const parts: string[] = [];
+      if (hasBat && b) {
+        const ab = b.AB ?? 0;
+        const h = b.H ?? 0;
+        const hr = b.HR ?? 0;
+        const rbi = b.RBI ?? 0;
+        const ops = calcOPS(b) ?? 0;
+        score += h * 2 + hr * 6 + rbi * 2.5 + ops * 12;
+        parts.push(`${ab}타수 ${h}안타 ${hr}홈런 ${rbi}타점 · OPS ${ops.toFixed(3)}`);
+      }
+      if (hasPit && pt) {
         const outs = pt.outs ?? 0;
         const er = pt.ER ?? 0;
         const w = pt.W ?? 0;
@@ -140,15 +143,16 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
         const so = pt.SO ?? 0;
         const ip = formatIP(outs);
         const era = outs > 0 ? ((er * 27) / outs).toFixed(2) : '0.00';
-        const score = w * 12 + sv * 8 + so * 1.4 - er * 2.5 + outs * 0.4;
-        return {
-          player: p,
-          score,
-          line: `${w}승 ${sv}세이브 · ${ip}이닝 · ERA ${era} · ${so}K`,
-        };
-      })
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 6);
+        score += w * 12 + sv * 8 + so * 1.4 - er * 2.5 + outs * 0.4;
+        parts.push(`${w}승 ${sv}세이브 · ${ip}이닝 · ERA ${era} · ${so}K`);
+      }
+      scored.push({
+        player: p,
+        score,
+        line: parts.join(' / '),
+      });
+    }
+    return scored.sort((a, b) => b.score - a.score).slice(0, 6);
   }, [career.players]);
 
   const getTeamAceStarter = (teamId: TeamId): Player | null => {

@@ -36,6 +36,7 @@ import {
   computeLeaderboards,
   computeStandings,
   emptyBatterStats,
+  emptyPitcherStats,
   formatIP,
 } from '../stats';
 import { getTeamSponsorChoices, TEAM_STARTING_CASH_BILLION } from '../../data/financesData';
@@ -467,6 +468,7 @@ import {
   MAX_OVERSEAS_TRAINING_PER_CLUB_SEASON,
   MAX_OVERSEAS_TRAINING_PER_PLAYER_CAREER,
   OVERSEAS_TRAINING_PROGRAMS,
+  processLeagueManagerFiringsAndOtherClubGms,
   processOverseasTrainingReturns,
   processSeriesEventsAndComplaints,
   recruitDevelopmentalCandidate,
@@ -14593,6 +14595,73 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
     rolledTw.lastCompletedSeasonSettlement?.topBatters.some((b) => b.playerId === twP.id && b.hr === 42),
     'AUTO_DUAL pitcher with 42 HR in twoWayAltStats must appear in offseason settlement topBatters'
   );
+
+  // ── 2연전 개막 일정 주기 이벤트(%18/%24/%12) 누락/중복 방지 · 월간 MVP 최소표본/투타겸업 · 11구단 약칭 검증 ──
+  const periodicCareer = createNewCareer({ teamId: '한화', gmName: '주기이벤트검증', seed: 132111 });
+  periodicCareer.phase = 'REGULAR_SEASON';
+  periodicCareer.newsFeed = [];
+  // 1군 타자·투수에 현실적 표본 부여 + 극소표본(0.1IP 0ER) 구원투수 vs 다승 선발투수 비교
+  const pAce = Object.values(periodicCareer.players).find(
+    (p) => p.teamId === 'LG' && p.role === '투수' && p.rosterTier === '1군'
+  )!;
+  const pMopup = Object.values(periodicCareer.players).find(
+    (p) => p.teamId === 'KT' && p.role === '투수' && p.rosterTier === '1군' && p.id !== pAce.id
+  )!;
+  const pSlugger = Object.values(periodicCareer.players).find(
+    (p) => p.teamId === '삼성' && p.role === '타자' && p.rosterTier === '1군'
+  )!;
+  pAce.stats = { ...emptyPitcherStats(false), G: 10, GS: 10, W: 8, L: 1, outs: 180, ER: 14, SO: 68 };
+  pMopup.stats = { ...emptyPitcherStats(false), G: 1, GS: 0, W: 0, L: 0, outs: 1, ER: 0, SO: 0 };
+  pSlugger.stats = { ...emptyBatterStats(false), G: 50, PA: 210, AB: 180, H: 66, HR: 18, RBI: 48, BB: 25, TB: 130 };
+
+  // 실제 2027 10구단 시리즈 경기수 패턴(개막 2연전 + 3연전: 2, 5, 8, 11, 14, 17, 20, 23, 26, ..., 119, 122, ..., 144)
+  const seriesGps2027: number[] = [];
+  for (let gp = 2; gp <= 143; gp += 3) seriesGps2027.push(gp);
+  seriesGps2027.push(144);
+  const pRng = new SeededRng(132111);
+  for (const gp of seriesGps2027) {
+    periodicCareer.gamesPlayed = gp;
+    processSeriesEventsAndComplaints(periodicCareer, pRng, '2027-06-15', []);
+    processLeagueManagerFiringsAndOtherClubGms(periodicCareer, pRng, '2027-06-15');
+  }
+  const potmNews = (periodicCareer.newsFeed ?? []).filter((n) => n.category === '수상·이달의선수');
+  assert.equal(
+    potmNews.length,
+    6,
+    `Monthly MVP must fire all 6 months (4월~9월) even with 2-game opening series, got ${potmNews.length}`
+  );
+  assert.equal(
+    potmNews.some((n) => n.headline.includes(pMopup.name)),
+    false,
+    'Monthly MVP pitcher must NOT pick a 0.1-IP mop-up reliever over a qualified ace'
+  );
+  assert.ok(
+    (periodicCareer.lastPeriodicTickBuckets?.leagueGm ?? 0) >= 7,
+    'processLeagueManagerFiringsAndOtherClubGms must execute mid-season buckets (before trade deadline), not skip until 126G'
+  );
+  // 동일 gamesPlayed(11구단 휴식 시리즈 등) 재호출 시 월간 MVP 중복 발행 방지
+  processSeriesEventsAndComplaints(periodicCareer, pRng, '2027-09-29', []);
+  const potmAfterBye = (periodicCareer.newsFeed ?? []).filter((n) => n.category === '수상·이달의선수');
+  assert.equal(potmAfterBye.length, 6, 'Bye series with unchanged gamesPlayed must not duplicate Monthly MVP');
+
+  // 11구단('신생') 정밀 스카우트 파견 로그에 내부 키 '신생' 대신 설정된 구단 약칭이 표기되는지 검증
+  syncExpansionClubIdentity(expCareer.expansion!.profile);
+  const expTargetCarrier = createExpansionVirtualFreeAgent(structuredClone(expCareer), 'CF', { rosterTier: '1군' }).nextCareer;
+  expTargetCarrier.playerTeamId = 'LG';
+  expTargetCarrier.finances.cashBalanceBillion = 50;
+  const expCf = Object.values(expTargetCarrier.players).find((p) => p.teamId === '신생' && p.position === 'CF')!;
+  const scoutRes = dispatchScoutForPlayer(expTargetCarrier, expCf.id);
+  const latestScoutLog = scoutRes.nextCareer.transactionLogs[0]?.summary ?? '';
+  assert.equal(
+    latestScoutLog.includes(' 신생 '),
+    false,
+    `Scouting dispatch log must use expansion shortName, not raw '신생': ${latestScoutLog}`
+  );
+  assert.ok(
+    latestScoutLog.includes(expCareer.expansion!.profile.shortName),
+    `Scouting dispatch log must include expansion shortName (${expCareer.expansion!.profile.shortName}): ${latestScoutLog}`
+  );
+  syncExpansionClubIdentity(null);
 }
 
 runAllTests();

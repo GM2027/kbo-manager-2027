@@ -1570,7 +1570,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   </div>
                   <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
                     {benchHitters.map((bh) => {
-                      const bs = bh.stats as BatterStats;
+                      const bs = getPlayerSeasonBatterStats(bh) ?? emptyBatterStats(false);
                       const onNt = isPlayerOnNationalTeamDuty(bh, career.gamesPlayed);
                       const posLabel = formatCompactPlayerPosition(bh);
                       const hasSecondaryPos = posLabel !== bh.position;
@@ -1709,7 +1709,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   {rotationPitchers.map((p, i) => {
                     const isNext = i === teamState.nextStarterIdx % Math.max(1, rotationPitchers.length);
                     const onNt = isPlayerOnNationalTeamDuty(p, career.gamesPlayed);
-                    const ps = p.stats as PitcherStats;
+                    const ps = getPlayerSeasonPitcherStats(p) ?? emptyPitcherStats(false);
                     const restDays = getPitcherRestDays(p, currentDateIso, career.gamesPlayed);
                     const consecDays = p.consecutivePitchDays ?? 0;
                     const lastDateLabel = p.lastPitchedDate
@@ -1921,7 +1921,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                 </div>
                 <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded max-h-80 overflow-y-auto">
                   {bullpenPitchers.map((p, bIdx) => {
-                    const ps = p.stats as PitcherStats;
+                    const ps = getPlayerSeasonPitcherStats(p) ?? emptyPitcherStats(false);
                     const normRole = normalizeBullpenRole(p.pitchRole);
                     const restDays = getPitcherRestDays(p, currentDateIso, career.gamesPlayed);
                     const consecDays = p.consecutivePitchDays ?? 0;

@@ -3526,6 +3526,13 @@ export interface CareerSave {
   franchiseReevalLog?: { season: number; date: string; summary: string }[];
   /** 마지막 자동 FA 시장 진행 게임 날짜 (중복 실행 방지) */
   lastAutoFaDate?: string;
+  /** 시즌 중 주기별 이벤트 마지막 실행 경기수 구간 (2연전 개막·휴식 시리즈로 % N === 0 누락/중복 방지) */
+  lastPeriodicTickBuckets?: {
+    season: number;
+    monthlyMvp?: number;
+    leagueGm?: number;
+    devRelease?: number;
+  };
   /** 시즌별 리그 전체 예상치 못한 스타 각성/일시적 상승세 추적기 (기존 세이브 호환) */
   unexpectedBreakoutTracker?: LeagueBreakoutSeasonTracker;
   /** 우천 취소 후 재편성 대기 경기 목록 */

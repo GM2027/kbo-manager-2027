@@ -2368,26 +2368,58 @@ export function processSeriesEventsAndComplaints(
     }
   }
 
-  // 4. Monthly MVP Award (every 24 games: 24, 48, 72, 96, 120, 144)
-  if (next.gamesPlayed > 0 && next.gamesPlayed % 24 === 0) {
-    const monthNum = Math.min(9, 3 + Math.round(next.gamesPlayed / 24));
-    const batters = Object.values(next.players).filter((p) => p.role === '타자' && p.rosterTier === '1군');
-    const pitchers = Object.values(next.players).filter((p) => p.role === '투수' && p.rosterTier === '1군');
+  // 4. Monthly MVP Award (시즌당 6회: 10구단 24경기 간격 / 11구단 23경기 간격 · 2연전 개막 및 휴식 시리즈에서도 누락/중복 없이 정확 실행)
+  const totalRegGames = Math.max(120, next.totalRegularGames || 144);
+  const monthStep = Math.max(20, Math.round(totalRegGames / 6));
+  const curMvpBucket = Math.min(6, Math.floor(next.gamesPlayed / monthStep));
+  const prevMvpBucket =
+    next.lastPeriodicTickBuckets?.season === next.season
+      ? (next.lastPeriodicTickBuckets.monthlyMvp ?? 0)
+      : 0;
+  if (next.gamesPlayed > 0 && curMvpBucket > prevMvpBucket && curMvpBucket >= 1) {
+    next.lastPeriodicTickBuckets = {
+      ...(next.lastPeriodicTickBuckets?.season === next.season ? next.lastPeriodicTickBuckets : { season: next.season }),
+      season: next.season,
+      monthlyMvp: curMvpBucket,
+    };
+    const monthNum = Math.min(9, 3 + curMvpBucket);
+    const minBatPa = Math.max(20, Math.round(next.gamesPlayed * 1.4));
+    const minPitOuts = Math.max(15, Math.round(next.gamesPlayed * 0.45));
 
-    const topBat = [...batters].sort((a, b) => {
-      const sb = b.stats as BatterStats;
-      const sa = a.stats as BatterStats;
-      return ((sb.HR ?? 0) * 3 + (sb.RBI ?? 0) + (calcOPS(sb) ?? 0.6) * 25) - ((sa.HR ?? 0) * 3 + (sa.RBI ?? 0) + (calcOPS(sa) ?? 0.6) * 25);
-    })[0];
-    const topPit = [...pitchers].sort((a, b) => {
-      const pb = b.stats as PitcherStats;
-      const pa = a.stats as PitcherStats;
-      const eraB = calcERA(pb.ER, pb.outs) ?? 5;
-      const eraA = calcERA(pa.ER, pa.outs) ?? 5;
-      return ((pb.W ?? 0) * 6 + (pb.SO ?? 0) * 0.25 + Math.max(0, 5 - eraB) * 6) - ((pa.W ?? 0) * 6 + (pa.SO ?? 0) * 0.25 + Math.max(0, 5 - eraA) * 6);
-    })[0];
+    const allFirstTeamBatters = Object.values(next.players)
+      .filter((p) => p.rosterTier === '1군' && (p.role === '타자' || isTwoWayAutoDual(p)))
+      .map((p) => ({ p, s: getPlayerSeasonBatterStats(p) }))
+      .filter((x): x is { p: Player; s: BatterStats } => Boolean(x.s && (x.s.PA ?? 0) > 0));
+    const qualBatters = allFirstTeamBatters.filter((x) => (x.s.PA ?? 0) >= minBatPa);
+    const batPool = qualBatters.length > 0 ? qualBatters : allFirstTeamBatters;
+
+    const allFirstTeamPitchers = Object.values(next.players)
+      .filter((p) => p.rosterTier === '1군' && (p.role === '투수' || isTwoWayAutoDual(p)))
+      .map((p) => ({ p, s: getPlayerSeasonPitcherStats(p) }))
+      .filter((x): x is { p: Player; s: PitcherStats } => Boolean(x.s && (x.s.outs ?? 0) > 0));
+    const qualPitchers = allFirstTeamPitchers.filter((x) => (x.s.outs ?? 0) >= minPitOuts);
+    const pitPool =
+      qualPitchers.length > 0
+        ? qualPitchers
+        : allFirstTeamPitchers.filter((x) => (x.s.outs ?? 0) >= 9);
+
+    const topBat = [...batPool].sort(
+      (a, b) =>
+        ((b.s.HR ?? 0) * 3 + (b.s.RBI ?? 0) + (calcOPS(b.s) ?? 0.6) * 25) -
+        ((a.s.HR ?? 0) * 3 + (a.s.RBI ?? 0) + (calcOPS(a.s) ?? 0.6) * 25)
+    )[0]?.p;
+    const topPit = [...pitPool].sort((a, b) => {
+      const eraB = calcERA(b.s.ER, b.s.outs) ?? 5;
+      const eraA = calcERA(a.s.ER, a.s.outs) ?? 5;
+      return (
+        ((b.s.W ?? 0) * 6 + (b.s.SV ?? 0) * 2.5 + (b.s.SO ?? 0) * 0.25 + Math.max(0, 5 - eraB) * 6) -
+        ((a.s.W ?? 0) * 6 + (a.s.SV ?? 0) * 2.5 + (a.s.SO ?? 0) * 0.25 + Math.max(0, 5 - eraA) * 6)
+      );
+    })[0]?.p;
 
     if (topBat && topPit) {
+      const topBatTeamLabel = KBO_TEAMS[topBat.teamId]?.shortName ?? topBat.teamId;
+      const topPitTeamLabel = KBO_TEAMS[topPit.teamId]?.shortName ?? topPit.teamId;
       const isMyAward = topBat.teamId === myTeam || topPit.teamId === myTeam;
       if (topBat.teamId === myTeam) {
         topBat.morale = '만족';
@@ -2400,8 +2432,8 @@ export function processSeriesEventsAndComplaints(
       pushNews(next, {
         date: dateStr,
         category: '수상·이달의선수',
-        headline: `[${monthNum}월 MVP] 타자 ${topBat.name}(${topBat.teamId}) · 투수 ${topPit.name}(${topPit.teamId}) 선정`,
-        body: `KBO ${monthNum}월 월간 MVP에 ${topBat.teamId} ${topBat.name}과 ${topPit.teamId} ${topPit.name}이 나란히 이름을 올렸습니다.`,
+        headline: `[${monthNum}월 MVP] 타자 ${topBat.name}(${topBatTeamLabel}) · 투수 ${topPit.name}(${topPitTeamLabel}) 선정`,
+        body: `KBO ${monthNum}월 월간 MVP에 ${topBatTeamLabel} ${topBat.name}과 ${topPitTeamLabel} ${topPit.name}이 나란히 이름을 올렸습니다.`,
         teamId: isMyAward ? myTeam : topBat.teamId,
         isHighlight: isMyAward,
       });
@@ -4054,7 +4086,7 @@ function executeNationalTeamTournament(
     const reqSeasons = ref.rookieInfo?.originType === '대학' ? 7 : 8;
     if (prevReg < reqSeasons * 145 && nextReg >= reqSeasons * 145 && !ref.contract.isFAEligible) {
       ref.contract.isFAEligible = true;
-      earlyFaUnlockedNames.push(`${ref.name}(${ref.teamId})`);
+      earlyFaUnlockedNames.push(`${ref.name}(${KBO_TEAMS[ref.teamId]?.shortName ?? ref.teamId})`);
     }
     if (!ref.nationalTeamBonusLog) ref.nationalTeamBonusLog = [];
     ref.nationalTeamBonusLog.unshift({
@@ -4172,7 +4204,7 @@ function executeNationalTeamTournament(
     })),
     rosterBreakdownSummary,
     resultTitle,
-    mvpName: mvp ? `${mvp.name} (${mvp.teamId})` : '대표팀 주장',
+    mvpName: mvp ? `${mvp.name} (${KBO_TEAMS[mvp.teamId]?.shortName ?? mvp.teamId})` : '대표팀 주장',
     summary: `[${spec.monthLabel} ${isAutoCalledUp ? '자동 차출' : '차출 완료'}] 대한민국 대표팀(${rosterBreakdownSummary})이 ${spec.tournamentName}에서 [${resultTitle}] 성적을 거뒀습니다.${isMilitaryExemptionTournament ? ` (미필·병역 미해결 중심 ${unfulfilledSelectedCount}/${squad.length}명 선발)` : ''} 우리 구단 ${mySelected.length}명 차출 · 대표 전원 FA 포상 포인트 +${compInfo.days}pt(${compInfo.ruleLabel})${earlyFaUnlockedNames.length > 0 ? ` · 포상 포인트로 FA 조기 자격 달성: ${earlyFaUnlockedNames.join(', ')}` : ''}${overseasText}${dutyDurationGames > 0 ? ` · 소집 기간(${dutyDurationGames}경기, R${dutyEndRound}까지) 정규시즌 출장 제외 후 자동 복귀` : ''}${militaryExemptionGranted ? ' · 미필 대표 선수 병역 특례(면제) 획득!' : ''}`,
     militaryExemptionGranted,
     compensationDaysAwarded: compInfo.days,
@@ -5975,9 +6007,20 @@ export function processLeagueManagerFiringsAndOtherClubGms(
   dateStr: string
 ): void {
   ensureFranchiseState(next);
-  // 전체 10개 구단 동일 육성선수 규정 적용 (5월 1일 이후 전환 · 68명 정원 · 1군 출전 차단)
+  // 전체 구단 동일 육성선수 규정 적용 (5월 1일 이후 전환 · 68명 정원 · 1군 출전 차단)
   processAiClubsDevelopmentalRules(next, getTeamRetiredNumbers);
-  if (next.gamesPlayed < 18 || next.gamesPlayed % 18 !== 0) return;
+  // 약 18경기마다 1회 실행 (2연전 개막 일정이나 11구단 휴식 시리즈에서도 트레이드 마감 전/시즌 중반 누락·중복 방지)
+  const curGmBucket = Math.floor(next.gamesPlayed / 18);
+  const prevGmBucket =
+    next.lastPeriodicTickBuckets?.season === next.season
+      ? (next.lastPeriodicTickBuckets.leagueGm ?? 0)
+      : 0;
+  if (next.gamesPlayed < 18 || curGmBucket <= prevGmBucket) return;
+  next.lastPeriodicTickBuckets = {
+    ...(next.lastPeriodicTickBuckets?.season === next.season ? next.lastPeriodicTickBuckets : { season: next.season }),
+    season: next.season,
+    leagueGm: curGmBucket,
+  };
 
   const activeTeamsMgr = getActiveTeamIds(next);
   const standings = computeStandings(next.gamesLedger, activeTeamsMgr);
@@ -6607,15 +6650,15 @@ export function archiveCompletedSeasonRecords(
     playerTeamRecord: myRow
       ? `${myRow.wins}승 ${myRow.losses}패${myRow.draws > 0 ? ` ${myRow.draws}무` : ''}`
       : '-',
-    seasonMvpName: awards?.mvp ? `${awards.mvp.playerName}(${awards.mvp.teamId})` : next.seasonHistory?.find((s) => s.season === next.season)?.seasonMvpName ?? '시상식 대기',
+    seasonMvpName: awards?.mvp ? `${awards.mvp.playerName}(${KBO_TEAMS[awards.mvp.teamId]?.shortName ?? awards.mvp.teamId})` : next.seasonHistory?.find((s) => s.season === next.season)?.seasonMvpName ?? '시상식 대기',
     ksMvpName,
     managerOfTheYearName: awards?.managerOfTheYear
-      ? `${awards.managerOfTheYear.managerName}(${awards.managerOfTheYear.teamId})`
+      ? `${awards.managerOfTheYear.managerName}(${KBO_TEAMS[awards.managerOfTheYear.teamId]?.shortName ?? awards.managerOfTheYear.teamId})`
       : next.seasonHistory?.find((s) => s.season === next.season)?.managerOfTheYearName,
-    hrLeader: hrTop ? `${hrTop.playerName}(${hrTop.teamId}) ${hrTop.displayValue}` : '-',
-    avgLeader: avgTop ? `${avgTop.playerName}(${avgTop.teamId}) ${avgTop.displayValue}` : '-',
-    winsLeader: winTop ? `${winTop.playerName}(${winTop.teamId}) ${winTop.displayValue}` : '-',
-    eraLeader: eraTop ? `${eraTop.playerName}(${eraTop.teamId}) ${eraTop.displayValue}` : '-',
+    hrLeader: hrTop ? `${hrTop.playerName}(${KBO_TEAMS[hrTop.teamId]?.shortName ?? hrTop.teamId}) ${hrTop.displayValue}` : '-',
+    avgLeader: avgTop ? `${avgTop.playerName}(${KBO_TEAMS[avgTop.teamId]?.shortName ?? avgTop.teamId}) ${avgTop.displayValue}` : '-',
+    winsLeader: winTop ? `${winTop.playerName}(${KBO_TEAMS[winTop.teamId]?.shortName ?? winTop.teamId}) ${winTop.displayValue}` : '-',
+    eraLeader: eraTop ? `${eraTop.playerName}(${KBO_TEAMS[eraTop.teamId]?.shortName ?? eraTop.teamId}) ${eraTop.displayValue}` : '-',
   };
 
   next.seasonHistory = [
@@ -6642,7 +6685,7 @@ export function archiveCompletedSeasonRecords(
     const rec = {
       label,
       value: formatVal(top.value),
-      holder: `${top.playerName} (${top.teamId})`,
+      holder: `${top.playerName} (${KBO_TEAMS[top.teamId]?.shortName ?? top.teamId})`,
       season: next.season,
     };
     if (idx >= 0) records[idx] = rec;
@@ -7886,10 +7929,11 @@ export function checkCareerMilestonesAndRecords(next: CareerSave, dateStr: strin
     }
   }
 
+  const shortClub = (tid: TeamId) => KBO_TEAMS[tid]?.shortName ?? tid;
   const prevHrRec = records.find((r) => r.label === 'KBO 통산 최다 홈런');
   const prevHrNum = prevHrRec ? Number(prevHrRec.value.replace(/[^\d]/g, '')) : 538;
   if (bestCareerHR.val > prevHrNum) {
-    updateAllTimeRecord('KBO 통산 최다 홈런', bestCareerHR.val, `${bestCareerHR.val} HR`, `${bestCareerHR.name} (${bestCareerHR.teamId} · 현역)`);
+    updateAllTimeRecord('KBO 통산 최다 홈런', bestCareerHR.val, `${bestCareerHR.val} HR`, `${bestCareerHR.name} (${shortClub(bestCareerHR.teamId)} · 현역)`);
     if (
       (bestCareerHR.val >= 550 && prevHrNum < 550) ||
       (bestCareerHR.val >= 600 && prevHrNum < 600)
@@ -7897,28 +7941,28 @@ export function checkCareerMilestonesAndRecords(next: CareerSave, dateStr: strin
       pushNews(next, {
         date: dateStr,
         category: '수상·이달의선수',
-        headline: `[KBO 대기록] ${bestCareerHR.name}(${bestCareerHR.teamId}), 전인미답 통산 ${bestCareerHR.val}홈런 신기록!`,
+        headline: `[KBO 대기록] ${bestCareerHR.name}(${shortClub(bestCareerHR.teamId)}), 전인미답 통산 ${bestCareerHR.val}홈런 신기록!`,
         body: `${KBO_TEAMS[bestCareerHR.teamId].name} ${bestCareerHR.name} 선수가 KBO 리그 통산 ${bestCareerHR.val}홈런 금자탑을 세우며 역대 기록을 새롭게 썼습니다.`,
         teamId: bestCareerHR.teamId,
         isHighlight: true,
       });
     }
   }
-  updateAllTimeRecord('KBO 통산 최다 안타', bestCareerH.val, `${bestCareerH.val.toLocaleString()} H`, `${bestCareerH.name} (${bestCareerH.teamId} · 현역)`);
-  updateAllTimeRecord('KBO 통산 최다 타점', bestCareerRBI.val, `${bestCareerRBI.val.toLocaleString()} RBI`, `${bestCareerRBI.name} (${bestCareerRBI.teamId} · 현역)`);
-  updateAllTimeRecord('KBO 통산 최다 득점', bestCareerR.val, `${bestCareerR.val.toLocaleString()} R`, `${bestCareerR.name} (${bestCareerR.teamId} · 현역)`);
-  updateAllTimeRecord('KBO 통산 최다 경기', bestCareerG.val, `${bestCareerG.val.toLocaleString()} G`, `${bestCareerG.name} (${bestCareerG.teamId} · 현역)`);
+  updateAllTimeRecord('KBO 통산 최다 안타', bestCareerH.val, `${bestCareerH.val.toLocaleString()} H`, `${bestCareerH.name} (${shortClub(bestCareerH.teamId)} · 현역)`);
+  updateAllTimeRecord('KBO 통산 최다 타점', bestCareerRBI.val, `${bestCareerRBI.val.toLocaleString()} RBI`, `${bestCareerRBI.name} (${shortClub(bestCareerRBI.teamId)} · 현역)`);
+  updateAllTimeRecord('KBO 통산 최다 득점', bestCareerR.val, `${bestCareerR.val.toLocaleString()} R`, `${bestCareerR.name} (${shortClub(bestCareerR.teamId)} · 현역)`);
+  updateAllTimeRecord('KBO 통산 최다 경기', bestCareerG.val, `${bestCareerG.val.toLocaleString()} G`, `${bestCareerG.name} (${shortClub(bestCareerG.teamId)} · 현역)`);
   if (bestCareerSB.val > 549) {
-    updateAllTimeRecord('KBO 통산 최다 도루', bestCareerSB.val, `${bestCareerSB.val.toLocaleString()} SB`, `${bestCareerSB.name} (${bestCareerSB.teamId} · 현역)`);
+    updateAllTimeRecord('KBO 통산 최다 도루', bestCareerSB.val, `${bestCareerSB.val.toLocaleString()} SB`, `${bestCareerSB.name} (${shortClub(bestCareerSB.teamId)} · 현역)`);
   }
   if (bestCareerW.val > 210) {
-    updateAllTimeRecord('KBO 통산 최다승', bestCareerW.val, `${bestCareerW.val} 승`, `${bestCareerW.name} (${bestCareerW.teamId} · 현역)`);
+    updateAllTimeRecord('KBO 통산 최다승', bestCareerW.val, `${bestCareerW.val} 승`, `${bestCareerW.name} (${shortClub(bestCareerW.teamId)} · 현역)`);
   }
-  updateAllTimeRecord('KBO 통산 최다 탈삼진', bestCareerSO.val, `${bestCareerSO.val.toLocaleString()} K`, `${bestCareerSO.name} (${bestCareerSO.teamId} · 현역)`);
+  updateAllTimeRecord('KBO 통산 최다 탈삼진', bestCareerSO.val, `${bestCareerSO.val.toLocaleString()} K`, `${bestCareerSO.name} (${shortClub(bestCareerSO.teamId)} · 현역)`);
   if (bestCareerSV.val > 427) {
-    updateAllTimeRecord('KBO 통산 최다 세이브', bestCareerSV.val, `${bestCareerSV.val} SV`, `${bestCareerSV.name} (${bestCareerSV.teamId} · 현역)`);
+    updateAllTimeRecord('KBO 통산 최다 세이브', bestCareerSV.val, `${bestCareerSV.val} SV`, `${bestCareerSV.name} (${shortClub(bestCareerSV.teamId)} · 현역)`);
   }
-  updateAllTimeRecord('KBO 통산 최다 홀드', bestCareerHLD.val, `${bestCareerHLD.val} HLD`, `${bestCareerHLD.name} (${bestCareerHLD.teamId} · 현역)`);
+  updateAllTimeRecord('KBO 통산 최다 홀드', bestCareerHLD.val, `${bestCareerHLD.val} HLD`, `${bestCareerHLD.name} (${shortClub(bestCareerHLD.teamId)} · 현역)`);
 }
 
 // ============================================================================

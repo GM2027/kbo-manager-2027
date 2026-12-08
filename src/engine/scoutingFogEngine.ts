@@ -1,3 +1,4 @@
+import { KBO_TEAMS } from '../data/kboTeams';
 import { getLiveCareerStats } from '../data/playerMetadata';
 import { BatterStats, CareerSave, PitcherStats, Player } from '../types/kbo';
 import { getCareerCurrentIsoDate } from './ageEngine';
@@ -242,7 +243,7 @@ export function dispatchScoutForPlayer(
     date: dateStr,
     type: '재정',
     teamId: next.playerTeamId,
-    summary: `[정밀 스카우트 파견] ${target.teamId} ${target.name} (${target.position}) 스카우팅 리포트 확보 (OVR ${target.ability}/POT ${target.potential} · ${SCOUT_DISPATCH_COST_BILLION}억 원)`,
+    summary: `[정밀 스카우트 파견] ${KBO_TEAMS[target.teamId]?.shortName ?? target.teamId} ${target.name} (${target.position}) 스카우팅 리포트 확보 (OVR ${target.ability}/POT ${target.potential} · ${SCOUT_DISPATCH_COST_BILLION}억 원)`,
   });
 
   next.updatedAt = new Date().toISOString();

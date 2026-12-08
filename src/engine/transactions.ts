@@ -6889,6 +6889,7 @@ export function advanceToNextSeason(
   next.foreignReplacementsUsedByTeam = {};
   next.postponedRainoutGames = [];
   next.lastAutoFaDate = undefined;
+  next.lastPeriodicTickBuckets = undefined;
   // 다음 시즌 시작 시 1회 한정 이전 시즌 뉴스 자동 삭제 (오프시즌 스토브리그 뉴스 season === nextSeasonNum 및 모든 선수·계약·수상 데이터 보존)
   prunePreviousSeasonNewsInPlace(next, nextSeasonNum);
   next.seasonArcInitializedSeason = undefined;
