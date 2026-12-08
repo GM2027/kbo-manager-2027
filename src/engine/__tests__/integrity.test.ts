@@ -7,6 +7,12 @@ import { resolvePlayerPortraitSync } from '../playerPortraitEngine';
 import { joinPendingDraftedRookiesInPlace } from '../rookieJoinEngine';
 import { buildPreGameAnalysis } from '../preGameAnalysisEngine';
 import { getRookieDraftScheduleInfo } from '../calendarEngine';
+import {
+  buildStoveLeagueReport,
+  executeStoveLeagueProgram,
+  MAX_STOVE_LEAGUE_PROGRAMS_PER_SEASON,
+  runSecondSpringCamp,
+} from '../stoveLeagueSpringCampEngine';
 import { quoteForeignPlayerRenewal } from '../foreignLifecycleEngine';
 import {
   ensureVirtualDraftedRookiePortraitsInPlace,
@@ -15534,6 +15540,113 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
       (npbDeparted.stats as { outs?: number }).outs ?? 0,
       0,
       'Prior-season NPB exported player stale KBO stats must be wiped by sanitizeDepartedPlayersInPlace'
+    );
+  }
+
+  // =========================================================================
+  // 스토브리그 종합 리포트 · 비시즌 특수 프로그램 · 1차/2차 디테일 스프링캠프 · 시범경기 리포트
+  // =========================================================================
+  {
+    let cStove = createNewCareer({ teamId: '두산', gmName: '캠프단장', seed: 202795 });
+    cStove.phase = 'OFFSEASON';
+    cStove.offseasonRolledOverSeason = cStove.season;
+    cStove.finances.cashBalanceBillion = 50;
+
+    // 1) 스토브리그 종합 리포트 기본 검증
+    const rep0 = buildStoveLeagueReport(cStove);
+    assert.ok(['S', 'A', 'B', 'C', 'D'].includes(rep0.grade), 'Stove league grade must be S/A/B/C/D');
+    assert.ok(rep0.avgFirstTeamOvr >= 50, 'avgFirstTeamOvr must be valid');
+    assert.equal(rep0.programsUsed, 0);
+    assert.equal(rep0.maxPrograms, MAX_STOVE_LEAGUE_PROGRAMS_PER_SEASON);
+
+    // 2) 비시즌 특수 프로그램 집행 (1회차 마무리캠프 · 중복 차단 · 2회차 외국인 적응 · 3회차 한도 차단)
+    const cash0 = cStove.finances.cashBalanceBillion!;
+    const prog1 = executeStoveLeagueProgram(cStove, 'FINISH_CAMP');
+    cStove = prog1.nextCareer;
+    assert.equal(cStove.stoveLeague?.executedPrograms.length, 1);
+    assert.ok((cStove.finances.cashBalanceBillion ?? 0) < cash0, 'FINISH_CAMP must deduct cost');
+    assert.throws(
+      () => executeStoveLeagueProgram(cStove, 'FINISH_CAMP'),
+      /이미 실행/,
+      'Duplicate stove league program in same season must throw'
+    );
+
+    const foreignBefore = Object.values(cStove.players).find(
+      (p) => p.teamId === '두산' && p.category !== '국내' && (p.rosterTier === '1군' || p.rosterTier === '2군')
+    );
+    const adaptBefore = foreignBefore?.kboAdaptation ?? 80;
+    const prog2 = executeStoveLeagueProgram(cStove, 'OVERSEAS_SCOUT_SHOWCASE');
+    cStove = prog2.nextCareer;
+    assert.equal(cStove.stoveLeague?.executedPrograms.length, 2);
+    if (foreignBefore) {
+      assert.ok(
+        (cStove.players[foreignBefore.id].kboAdaptation ?? 0) >= Math.min(100, adaptBefore),
+        'OVERSEAS_SCOUT_SHOWCASE must boost or preserve foreign kboAdaptation'
+      );
+    }
+    assert.throws(
+      () => executeStoveLeagueProgram(cStove, 'DRIVELINE_LAB'),
+      /최대 2회/,
+      'Exceeding MAX_STOVE_LEAGUE_PROGRAMS_PER_SEASON must throw'
+    );
+
+    // 3) 2차 실전 캠프는 1차 스프링캠프 완료 전 실행 불가
+    assert.throws(
+      () => runSecondSpringCamp(cStove, '일본 오키나와 실전캠프'),
+      /먼저 1차 스프링캠프/,
+      '2nd spring camp must require 1st spring camp completion'
+    );
+
+    // 4) 1차 스프링캠프 (중점 프로그램 지정 + MVP / 3대 주전 경합 / 캠프 현장 이벤트 생성)
+    const prospects = Object.values(cStove.players)
+      .filter((p) => p.teamId === '두산' && (p.rosterTier === '2군' || p.rosterTier === '육성') && p.age <= 24)
+      .slice(0, 2)
+      .map((p) => p.id);
+    const camp1 = runSpringCamp(cStove, '일본 오키나와', '균형', prospects, {
+      focusProgram: '투수구속·구위',
+    });
+    cStove = camp1.nextCareer;
+    assert.equal(cStove.springCamp?.campCompleted, true);
+    assert.equal(cStove.springCamp?.focusProgram, '투수구속·구위');
+    assert.ok(cStove.springCamp?.pitcherMvp?.playerName, '1st camp must select pitcherMvp');
+    assert.ok(cStove.springCamp?.batterMvp?.playerName, '1st camp must select batterMvp');
+    assert.ok(
+      (cStove.springCamp?.positionBattles?.length ?? 0) >= 2,
+      '1st camp must generate position battle reports'
+    );
+    assert.ok(
+      (cStove.springCamp?.campEvents?.length ?? 0) >= 3,
+      '1st camp must generate camp event logs'
+    );
+
+    // 5) 2차 실전 캠프 (자체 청백전 + NPB 평가전 + KBO 연습경기 3경기 + 중복 차단)
+    const cashBeforeCamp2 = cStove.finances.cashBalanceBillion!;
+    const camp2 = runSecondSpringCamp(cStove, '일본 오키나와 실전캠프');
+    cStove = camp2.nextCareer;
+    assert.equal(cStove.springCamp?.secondCampCompleted, true);
+    assert.equal(cStove.springCamp?.secondCampLocation, '일본 오키나와 실전캠프');
+    assert.equal(cStove.springCamp?.practiceMatches?.length, 3, '2nd camp must simulate 3 practice matches');
+    assert.equal(cStove.springCamp?.practiceMatches?.[0].kind, '자체 청백전');
+    assert.equal(cStove.springCamp?.practiceMatches?.[1].kind, 'NPB 평가전');
+    assert.equal(cStove.springCamp?.practiceMatches?.[2].kind, 'KBO 연습경기');
+    assert.ok(
+      cStove.springCamp!.practiceMatches!.every((m) => Boolean(m.pitcherLine && m.batterLine)),
+      'Every practice match must include pitcherLine and batterLine'
+    );
+    assert.ok((cStove.finances.cashBalanceBillion ?? 0) < cashBeforeCamp2, '2nd camp must deduct cost');
+    assert.throws(
+      () => runSecondSpringCamp(cStove, '일본 미야자키 구춘리그'),
+      /2차 실전 캠프는 이미 완료/,
+      'Duplicate 2nd camp run in same season must throw'
+    );
+
+    // 6) 시범경기 투타 상세 기록 포함 확인
+    const exh = playExhibitionGames(cStove, 4);
+    cStove = exh.nextCareer;
+    assert.equal(cStove.springCamp?.exhibitionGames.length, 4);
+    assert.ok(
+      cStove.springCamp!.exhibitionGames.every((g) => Boolean(g.starterLine && g.batterLine && g.mvpName)),
+      'Exhibition games must populate starterLine, batterLine, and mvpName'
     );
   }
 }

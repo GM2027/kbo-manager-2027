@@ -63,6 +63,7 @@ import {
   Position,
   RetirementCeremonyRecord,
   SalaryCapSummary,
+  SpringCampFocusProgram,
   SpringCampState,
   StaffPoachingOffer,
   TeamId,
@@ -80,6 +81,7 @@ import {
   syncPlayerMoraleFromDissatisfaction,
 } from './dissatisfactionEngine';
 import { SeededRng } from './rng';
+import { buildDetailedSpringCampReport } from './stoveLeagueSpringCampEngine';
 import {
   autoSettleUnpaidObligationsInPlace,
   computeSalaryCapSummary as computeOfficialSalaryCapSummary,
@@ -3395,11 +3397,13 @@ export function runSpringCamp(
   career: CareerSave,
   location: NonNullable<SpringCampState['location']>,
   intensity: SpringCampState['intensity'],
-  invitedProspectIds: string[]
+  invitedProspectIds: string[],
+  options?: { focusProgram?: SpringCampFocusProgram }
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
   const backupSnapshot = career;
   const next = structuredClone(career);
   ensureDeepFranchiseState(next);
+  const focusProgram: SpringCampFocusProgram = options?.focusProgram ?? '밸런스';
   const campSeason =
     next.phase === 'OFFSEASON' && next.offseasonRolledOverSeason !== next.season
       ? next.season + 1
@@ -3423,6 +3427,7 @@ export function runSpringCamp(
   const rng = new SeededRng((next.rngState + next.season * 97) >>> 0);
   const invitedSet = new Set(invitedProspectIds);
   const standoutNames: string[] = [];
+  const grownPlayerIds = new Set<string>();
 
   for (const p of Object.values(next.players)) {
     if (
@@ -3441,10 +3446,19 @@ export function runSpringCamp(
     if (p.rosterTier !== '1군' && !isInvited) continue;
 
     const isTwoWayProspect = Boolean(p.isTwoWay && p.age <= 27 && p.ability < p.potential);
+    const focusMatchBonus =
+      (focusProgram === '투수구속·구위' && p.role === '투수') ||
+      (focusProgram === '타격장타·선구' && p.role === '타자')
+        ? 0.08
+        : focusProgram === '신인·유망주발굴' && (isInvited || p.age <= 24)
+        ? 0.14
+        : 0;
+    const fatigueReduction = focusProgram === '수비·주루·기초체력' ? 4 : 0;
+
     if (intensity === '고강도') {
-      p.fatigue = Math.min(35, p.fatigue + loc.fatigueDelta + 6);
-      const campChance = (isTwoWayProspect ? 0.44 : 0.22) + loc.growthBonus * 0.06;
-      if ((p.age <= 25 || isTwoWayProspect) && p.ability < p.potential && rng.next() < campChance) {
+      p.fatigue = Math.max(0, Math.min(35, p.fatigue + loc.fatigueDelta + 6 - fatigueReduction));
+      const campChance = (isTwoWayProspect ? 0.44 : 0.22) + loc.growthBonus * 0.06 + focusMatchBonus;
+      if ((p.age <= 25 || isTwoWayProspect || focusMatchBonus > 0) && p.ability < p.potential && rng.next() < campChance) {
         const headroom = p.potential - p.ability;
         const campGain = isTwoWayProspect && headroom >= 6 && rng.next() < 0.45 ? 2 : 1;
         evolvePlayerOotpSubRatingsInPlace({
@@ -3453,31 +3467,65 @@ export function runSpringCamp(
           date: `${campSeason}-02-20`,
           ovrDelta: campGain,
           potDelta: 0,
-          reason: isTwoWayProspect ? `스프링캠프 투타겸업 집중특훈 (${loc.id})` : `스프링캠프 특훈 (${loc.id})`,
+          reason: isTwoWayProspect
+            ? `스프링캠프 투타겸업 집중특훈 (${loc.id} · ${focusProgram})`
+            : `스프링캠프 특훈 (${loc.id} · ${focusProgram})`,
           rng,
         });
+        grownPlayerIds.add(p.id);
         standoutNames.push(`${p.name}(OVR+${campGain})`);
       }
       p.form = Math.min(4, p.form + (rng.next() < 0.6 ? 1 : 0));
     } else if (intensity === '컨디션중심') {
-      p.fatigue = Math.max(0, p.fatigue - 8);
+      p.fatigue = Math.max(0, p.fatigue - (8 + fatigueReduction));
       p.form = Math.min(4, p.form + (rng.next() < 0.72 ? 1 : 0));
-    } else {
-      p.fatigue = Math.min(22, p.fatigue + Math.round(loc.fatigueDelta * 0.5));
-      p.form = Math.min(4, p.form + (rng.next() < 0.65 ? 1 : 0));
-      if ((isInvited || isTwoWayProspect) && p.ability < p.potential && rng.next() < (isTwoWayProspect ? 0.45 : 0.25)) {
+      if (focusMatchBonus > 0 && (isInvited || p.age <= 24) && p.ability < p.potential && rng.next() < 0.22) {
         evolvePlayerOotpSubRatingsInPlace({
           player: p,
           season: campSeason,
           date: `${campSeason}-02-20`,
           ovrDelta: 1,
           potDelta: 0,
-          reason: isTwoWayProspect ? `스프링캠프 투타겸업 성장 (${loc.id})` : `스프링캠프 초청 성장 (${loc.id})`,
+          reason: `스프링캠프 중점 프로그램 성장 (${loc.id} · ${focusProgram})`,
           rng,
         });
+        grownPlayerIds.add(p.id);
+        standoutNames.push(`${p.name}(OVR+1)`);
+      }
+    } else {
+      p.fatigue = Math.max(0, Math.min(22, p.fatigue + Math.round(loc.fatigueDelta * 0.5) - fatigueReduction));
+      p.form = Math.min(4, p.form + (rng.next() < 0.65 ? 1 : 0));
+      if (
+        (isInvited || isTwoWayProspect || focusMatchBonus > 0) &&
+        p.ability < p.potential &&
+        rng.next() < (isTwoWayProspect ? 0.45 : 0.22 + focusMatchBonus)
+      ) {
+        evolvePlayerOotpSubRatingsInPlace({
+          player: p,
+          season: campSeason,
+          date: `${campSeason}-02-20`,
+          ovrDelta: 1,
+          potDelta: 0,
+          reason: isTwoWayProspect
+            ? `스프링캠프 투타겸업 성장 (${loc.id})`
+            : `스프링캠프 중점 훈련 성장 (${loc.id} · ${focusProgram})`,
+          rng,
+        });
+        grownPlayerIds.add(p.id);
         standoutNames.push(`${p.name}(OVR+1)`);
       }
     }
+
+    // 중점 훈련 프로그램별 세부 능력치 소폭 보너스 (현실적 범위 +1)
+    if (focusProgram === '투수구속·구위' && p.role === '투수' && p.ootpRatings?.pitching && rng.next() < 0.35) {
+      p.ootpRatings.pitching.stuff.cur = Math.min(99, p.ootpRatings.pitching.stuff.cur + 1);
+    } else if (focusProgram === '타격장타·선구' && p.role === '타자' && p.ootpRatings?.batting && rng.next() < 0.35) {
+      p.ootpRatings.batting.hrPower.cur = Math.min(99, p.ootpRatings.batting.hrPower.cur + 1);
+      p.ootpRatings.batting.eye.cur = Math.min(99, p.ootpRatings.batting.eye.cur + 1);
+    } else if (focusProgram === '수비·주루·기초체력') {
+      p.fatigue = Math.max(0, p.fatigue - 2);
+    }
+
     if (p.category !== '국내') {
       p.kboAdaptation = Math.min(100, (p.kboAdaptation ?? 78) + 6);
     }
@@ -3513,27 +3561,63 @@ export function runSpringCamp(
     }
   }
 
+  const detailedReport = buildDetailedSpringCampReport(
+    next,
+    campSeason,
+    location,
+    intensity,
+    focusProgram,
+    invitedProspectIds,
+    grownPlayerIds,
+    rng
+  );
+
   next.rngState = rng.getState();
+  const prevSameSeason = next.springCamp?.season === campSeason ? next.springCamp : undefined;
   next.springCamp = {
     season: campSeason,
     location,
     intensity,
+    focusProgram,
     costBillion: cost,
     invitedProspectIds,
     campCompleted: true,
-    exhibitionGames: next.springCamp?.season === campSeason ? (next.springCamp.exhibitionGames ?? []) : [],
-    summaryNote: `${location} (${intensity}) 캠프 완료 · 비용 ${cost}억 원${
-      standoutNames.length > 0 ? ` · 캠프 MVP/성장: ${standoutNames.slice(0, 4).join(', ')}` : ' · 전원 컨디션 빌드업 완료'
+    exhibitionGames: prevSameSeason?.exhibitionGames ?? [],
+    summaryNote: `${location} (${intensity} · ${focusProgram}) 1차 캠프 완료 · 비용 ${cost}억 원${
+      standoutNames.length > 0 ? ` · 성장: ${standoutNames.slice(0, 4).join(', ')}` : ' · 전원 컨디션 빌드업 완료'
     }`,
+    pitcherMvp: detailedReport.pitcherMvp,
+    batterMvp: detailedReport.batterMvp,
+    positionBattles: detailedReport.positionBattles,
+    campEvents: detailedReport.campEvents,
+    secondCampLocation: prevSameSeason?.secondCampLocation ?? null,
+    secondCampCompleted: prevSameSeason?.secondCampCompleted ?? false,
+    secondCampCostBillion: prevSameSeason?.secondCampCostBillion ?? 0,
+    practiceMatches: prevSameSeason?.practiceMatches ?? [],
+    secondCampSummaryNote: prevSameSeason?.secondCampSummaryNote,
   };
 
   next.transactionLogs.unshift({
     id: `tx-camp-${Date.now()}`,
-    date: `${campSeason}-02-28`,
+    date: `${campSeason}-02-25`,
     type: '육성',
     teamId: next.playerTeamId,
-    summary: `스프링캠프 완료: ${location} (${intensity} · ${cost}억 원)`,
+    summary: `1차 스프링캠프 완료: ${location} (${intensity} · ${focusProgram} · ${cost}억 원)`,
     detail: next.springCamp.summaryNote,
+  });
+  if (!next.newsFeed) next.newsFeed = [];
+  next.newsFeed.unshift({
+    id: `news-camp1-${campSeason}-${next.playerTeamId}`,
+    season: campSeason,
+    date: `${campSeason}-02-25`,
+    category: '구단사건',
+    eventType: 'SPRING_CAMP',
+    headline: `[1차 스프링캠프 결산] ${KBO_TEAMS[next.playerTeamId].shortName}, ${location} '${focusProgram}' 캠프 완주!`,
+    body: `${next.springCamp.summaryNote}${
+      detailedReport.pitcherMvp ? ` · 투수 MVP ${detailedReport.pitcherMvp.playerName}` : ''
+    }${detailedReport.batterMvp ? ` · 야수 MVP ${detailedReport.batterMvp.playerName}` : ''}`,
+    teamId: next.playerTeamId,
+    isHighlight: false,
   });
   next.updatedAt = new Date().toISOString();
   return { nextCareer: next, backupSnapshot };
@@ -3567,10 +3651,27 @@ export function playExhibitionGames(
     const oppRuns = Math.max(0, Math.round(4.3 + (oppAvg - myAvg) * 0.14 + (rng.next() - 0.45) * 6.5));
     const result: ExhibitionGameRecord['result'] = myRuns > oppRuns ? '승' : myRuns < oppRuns ? '패' : '무';
 
-    const sp = myRotation[i % Math.max(1, myRotation.length)];
+    const sp = myRotation[(existing.length + i) % Math.max(1, myRotation.length)];
     const hotBat = myLineup[rng.int(0, Math.max(0, myLineup.length - 1))];
     if (hotBat && result === '승') hotBat.form = Math.min(4, hotBat.form + 1);
     if (sp && oppRuns <= 2) sp.form = Math.min(4, sp.form + 1);
+
+    const spIp = Math.min(5, 3 + (existing.length + i >= 2 ? 1 : 0) + (rng.next() < 0.35 ? 1 : 0));
+    const spEr = Math.min(oppRuns, rng.int(0, Math.min(3, oppRuns)));
+    const spK = Math.max(1, Math.round(spIp * (0.85 + rng.next() * 0.75)));
+    const batAb = 3;
+    const batH = result === '승' ? rng.int(2, 3) : rng.int(1, 2);
+    const batHr = batH >= 2 && myRuns >= 2 && rng.next() < 0.38 ? 1 : 0;
+    const batRbi = Math.min(myRuns, batHr > 0 ? rng.int(1, 3) : rng.int(0, 2));
+
+    const starterLine = sp ? `${sp.name} ${spIp}.0이닝 ${spEr}실점 ${spK}K` : `투수진 ${spIp}.0이닝 ${spEr}실점`;
+    const batterLine = hotBat
+      ? `${hotBat.name} ${batAb}타수 ${batH}안타${batHr > 0 ? ' 1홈런' : ''}${batRbi > 0 ? ` ${batRbi}타점` : ''}`
+      : '타선 실전 감각 점검';
+    const mvpName =
+      sp && spEr === 0 && spIp >= 4
+        ? sp.name
+        : hotBat?.name ?? sp?.name;
 
     const exhDateObj = new Date(Date.UTC(campSeason, 2, 10 + existing.length + i));
     const exhDateIso = exhDateObj.toISOString().slice(0, 10);
@@ -3582,8 +3683,13 @@ export function playExhibitionGames(
       myRuns,
       oppRuns,
       result,
-      standoutNote: `선발 ${sp?.name ?? '투수진'} 점검 · ${hotBat?.name ?? '타선'} 실전 감각 점검`,
+      standoutNote: `${starterLine} · ${batterLine}`,
       date: exhDateIso,
+      starterName: sp?.name,
+      starterLine,
+      batterName: hotBat?.name,
+      batterLine,
+      mvpName,
     });
   }
 

@@ -1320,6 +1320,90 @@ export interface TeamLeadershipState {
   rookieAdaptationBonus: number; // -2..+5
 }
 
+export type SpringCampFocusProgram =
+  | '밸런스'
+  | '투수구속·구위'
+  | '타격장타·선구'
+  | '수비·주루·기초체력'
+  | '신인·유망주발굴';
+
+export type SecondSpringCampLocation =
+  | '일본 오키나와 실전캠프'
+  | '일본 미야자키 구춘리그'
+  | '대만 가오슝·타이난'
+  | '국내 남부 자체 청백전';
+
+export interface SpringCampMvpEntry {
+  playerId: string;
+  playerName: string;
+  position: Position;
+  ability: number;
+  highlight: string;
+}
+
+export interface SpringCampPositionBattle {
+  id: string;
+  title: string;
+  category: '선발' | '불펜' | '야수';
+  leaderPlayerId: string;
+  leaderName: string;
+  candidates: {
+    playerId: string;
+    name: string;
+    position: Position;
+    ability: number;
+    potential: number;
+    age: number;
+    campScore: number;
+    note: string;
+  }[];
+  verdict: string;
+}
+
+export interface SpringCampEventLog {
+  id: string;
+  date: string;
+  tone: 'positive' | 'warning' | 'info';
+  playerId?: string;
+  title: string;
+  detail: string;
+}
+
+export interface SpringCampPracticeMatch {
+  id: string;
+  matchNo: number;
+  kind: '자체 청백전' | 'NPB 평가전' | 'KBO 연습경기';
+  opponentLabel: string;
+  myRuns: number;
+  oppRuns: number;
+  result: '승' | '패' | '무';
+  date: string;
+  pitcherLine: string;
+  batterLine: string;
+  note: string;
+}
+
+export type StoveLeagueProgramId =
+  | 'FINISH_CAMP'
+  | 'DRIVELINE_LAB'
+  | 'OVERSEAS_SCOUT_SHOWCASE'
+  | 'VETERAN_REHAB_CENTER';
+
+export interface StoveLeagueActionRecord {
+  programId: StoveLeagueProgramId;
+  title: string;
+  executedDate: string;
+  costBillion: number;
+  summary: string;
+  affectedPlayerIds: string[];
+}
+
+export interface StoveLeagueState {
+  season: number;
+  executedPrograms: StoveLeagueActionRecord[];
+  maxProgramsPerSeason: number;
+}
+
 export interface ExhibitionGameRecord {
   id: string;
   gameNo: number;
@@ -1330,17 +1414,32 @@ export interface ExhibitionGameRecord {
   result: '승' | '패' | '무';
   standoutNote: string;
   date: string;
+  starterName?: string;
+  starterLine?: string;
+  batterName?: string;
+  batterLine?: string;
+  mvpName?: string;
 }
 
 export interface SpringCampState {
   season: number;
   location: '미국 애리조나' | '일본 오키나와' | '호주 멜버른' | '국내 제주·거제' | null;
   intensity: '고강도' | '균형' | '컨디션중심';
+  focusProgram?: SpringCampFocusProgram;
   costBillion: number;
   invitedProspectIds: string[];
   campCompleted: boolean;
   exhibitionGames: ExhibitionGameRecord[];
   summaryNote?: string;
+  pitcherMvp?: SpringCampMvpEntry | null;
+  batterMvp?: SpringCampMvpEntry | null;
+  positionBattles?: SpringCampPositionBattle[];
+  campEvents?: SpringCampEventLog[];
+  secondCampLocation?: SecondSpringCampLocation | null;
+  secondCampCompleted?: boolean;
+  secondCampCostBillion?: number;
+  practiceMatches?: SpringCampPracticeMatch[];
+  secondCampSummaryNote?: string;
 }
 
 export type OffseasonStep12 =
@@ -3423,6 +3522,7 @@ export interface CareerSave {
   difficulty?: GameDifficulty;
   leagueEnv?: LeagueEnvironmentState;
   springCamp?: SpringCampState;
+  stoveLeague?: StoveLeagueState;
   offseasonStep12?: OffseasonStep12;
   completedOffseasonSteps12?: OffseasonStep12[];
   /** 간소화 8단계 오프시즌 진행 상태 (단장 승인 전 자동 개막 금지) */
