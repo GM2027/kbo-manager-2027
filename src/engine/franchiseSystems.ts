@@ -2451,19 +2451,62 @@ export function processSeriesEventsAndComplaints(
     }
   }
 
-  // 5. Random Interactive Club Event (~30% per series if < 2 unresolved)
+  // 5. Random Interactive Club Event (시리즈·1경기 진행 간 빈도 통일 + 깜짝성장/구단주투자 시즌 상한·쿨타임 적용)
+  const MAX_SEASON_BREAKOUT_EVENTS = 2;
+  const MAX_SEASON_OWNER_INVEST_EVENTS = 1;
+  const BREAKOUT_COOLDOWN_GAMES = 36;
+  const RANDOM_EVENT_MIN_GAP_GAMES = 6;
+
+  const seasonPrefix = `${next.season}-`;
+  const seasonClubEvents = (next.clubEvents ?? []).filter((e) => e.date?.startsWith(seasonPrefix));
+  const extractEventRound = (id: string): number => {
+    const m = id.match(/^ev-(?:breakout|slump|conflict|owner-invest)-(?:\d{4}-)?(\d+)/);
+    return m ? Number(m[1]) : -1;
+  };
+  const seasonRandomRounds = seasonClubEvents
+    .filter((e) => e.type === '깜짝성장' || e.type === '선수부진' || e.type === '코치갈등' || e.type === '구단주투자')
+    .map((e) => extractEventRound(e.id))
+    .filter((r) => Number.isFinite(r) && r >= 0);
+  const lastRandomRound = seasonRandomRounds.length > 0 ? Math.max(...seasonRandomRounds) : -999;
+
+  const seasonBreakoutEvents = seasonClubEvents.filter((e) => e.type === '깜짝성장');
+  const lastBreakoutRound = seasonBreakoutEvents
+    .map((e) => extractEventRound(e.id))
+    .filter((r) => Number.isFinite(r) && r >= 0)
+    .reduce((mx, r) => Math.max(mx, r), -999);
+  const breakoutPlayerIdsThisSeason = new Set(
+    seasonBreakoutEvents.map((e) => e.targetPlayerId).filter((id): id is string => Boolean(id))
+  );
+  const seasonOwnerInvestCount = seasonClubEvents.filter((e) => e.type === '구단주투자').length;
+
   const unresolvedEvents = (next.clubEvents ?? []).filter((e) => !e.resolved);
-  if (unresolvedEvents.length < 2 && rng.next() < 0.32) {
+  const gamesScale = Math.min(1, Math.max(1, playerTeamGames.length) / 3);
+  const randomEventProb = 0.22 * gamesScale;
+  if (
+    unresolvedEvents.length < 2 &&
+    next.gamesPlayed - lastRandomRound >= RANDOM_EVENT_MIN_GAP_GAMES &&
+    rng.next() < randomEventProb
+  ) {
     const my1st = Object.values(next.players).filter((p) => p.teamId === myTeam && p.rosterTier === '1군' && !p.injury);
     const myYouth = Object.values(next.players).filter(
-      (p) => p.teamId === myTeam && p.age <= 24 && !isInactiveRosterTier(p.rosterTier)
+      (p) =>
+        p.teamId === myTeam &&
+        p.age <= 24 &&
+        p.ability < p.potential &&
+        !isInactiveRosterTier(p.rosterTier) &&
+        !breakoutPlayerIdsThisSeason.has(p.id)
     );
     const roll = rng.next();
 
-    if (roll < 0.25 && myYouth.length > 0) {
+    if (
+      roll < 0.12 &&
+      seasonBreakoutEvents.length < MAX_SEASON_BREAKOUT_EVENTS &&
+      next.gamesPlayed - lastBreakoutRound >= BREAKOUT_COOLDOWN_GAMES &&
+      myYouth.length > 0
+    ) {
       const target = rng.pick(myYouth);
       const ev: ClubEventRecord = {
-        id: `ev-breakout-${next.gamesPlayed}-${target.id}`,
+        id: `ev-breakout-${next.season}-${next.gamesPlayed}-${target.id}`,
         date: dateStr,
         type: '깜짝성장',
         title: `깜짝 성장 조짐: ${target.name}(${target.age}세) 잠재력 폭발`,
@@ -2483,10 +2526,10 @@ export function processSeriesEventsAndComplaints(
         body: ev.description,
         teamId: myTeam,
       });
-    } else if (roll < 0.5 && my1st.length > 0) {
+    } else if (roll >= 0.12 && roll < 0.50 && my1st.length > 0) {
       const target = rng.pick(my1st);
       const ev: ClubEventRecord = {
-        id: `ev-slump-${next.gamesPlayed}-${target.id}`,
+        id: `ev-slump-${next.season}-${next.gamesPlayed}-${target.id}`,
         date: dateStr,
         type: '선수부진',
         title: `주전 부진 위기: ${target.name} 타격/투구 밸런스 난조`,
@@ -2500,10 +2543,10 @@ export function processSeriesEventsAndComplaints(
         resolved: false,
       };
       next.clubEvents!.unshift(ev);
-    } else if (roll < 0.75 && my1st.length > 0) {
+    } else if (roll >= 0.50 && roll < 0.92 && my1st.length > 0) {
       const target = rng.pick(my1st);
       const ev: ClubEventRecord = {
-        id: `ev-conflict-${next.gamesPlayed}-${target.id}`,
+        id: `ev-conflict-${next.season}-${next.gamesPlayed}-${target.id}`,
         date: dateStr,
         type: '코치갈등',
         title: `코칭스태프-선수 갈등: ${target.name} 훈련 방식 이견`,
@@ -2517,9 +2560,13 @@ export function processSeriesEventsAndComplaints(
         resolved: false,
       };
       next.clubEvents!.unshift(ev);
-    } else {
+    } else if (
+      roll >= 0.92 &&
+      next.gamesPlayed >= 24 &&
+      seasonOwnerInvestCount < MAX_SEASON_OWNER_INVEST_EVENTS
+    ) {
       const ev: ClubEventRecord = {
-        id: `ev-owner-invest-${next.gamesPlayed}`,
+        id: `ev-owner-invest-${next.season}-${next.gamesPlayed}`,
         date: dateStr,
         type: '구단주투자',
         title: '구단주 특별 운영자금 지원 제안',

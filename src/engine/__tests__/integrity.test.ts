@@ -14894,6 +14894,86 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
     4,
     'TITLE_PLEDGE press conference must never downgrade already-hot +4 player'
   );
+
+  // --- Club Event Frequency Caps: 깜짝성장 (<=2/season, >=36G cooldown, unique player) & 구단주투자 (<=1/season, >=24G) ---
+  let totalBreakouts20 = 0;
+  let totalOwnerInvest20 = 0;
+  for (let sIdx = 0; sIdx < 20; sIdx++) {
+    const evCareer = createNewCareer({ teamId: 'LG', seed: 900100 + sIdx, skipPreGameEditor: true });
+    evCareer.phase = 'REGULAR_SEASON';
+    evCareer.clubEvents = [];
+    const evRng = new SeededRng(900100 + sIdx);
+    const dummyGame = {
+      id: 'dummy-g',
+      round: 1,
+      date: '2027-04-01',
+      awayTeam: 'LG' as const,
+      homeTeam: '한화' as const,
+      stadiumName: '잠실',
+      awayRuns: 3,
+      homeRuns: 2,
+      awayHits: 8,
+      homeHits: 6,
+      awayErrors: 0,
+      homeErrors: 0,
+      innings: { away: [0], home: [0] },
+      winner: 'LG' as const,
+      loser: '한화' as const,
+      isDraw: false,
+      isPostseason: false,
+      source: 'test',
+      isSynthetic: true,
+      keyPerformers: [],
+      verified: true,
+      validationNote: 'ok',
+      boxscore: { awayBatters: [], homeBatters: [], awayPitchers: [], homePitchers: [] },
+    };
+    for (let g = 1; g <= 144; g++) {
+      evCareer.gamesPlayed = g;
+      const month = String(Math.min(10, 4 + Math.floor((g - 1) / 24))).padStart(2, '0');
+      const day = String(((g - 1) % 28) + 1).padStart(2, '0');
+      processSeriesEventsAndComplaints(evCareer, evRng, `${evCareer.season}-${month}-${day}`, [dummyGame]);
+      // 즉시 모두 처리하는 최악 시나리오에서도 시즌 상한과 쿨타임 엄수 검증
+      for (const ev of evCareer.clubEvents ?? []) {
+        ev.resolved = true;
+      }
+    }
+    const seasonBreakouts = (evCareer.clubEvents ?? []).filter((e) => e.type === '깜짝성장');
+    const seasonOwnerInvests = (evCareer.clubEvents ?? []).filter((e) => e.type === '구단주투자');
+    assert.ok(
+      seasonBreakouts.length <= 2,
+      `깜짝성장 must trigger at most 2 times/season even in 1-game mode (got ${seasonBreakouts.length})`
+    );
+    assert.ok(
+      seasonOwnerInvests.length <= 1,
+      `구단주투자 must trigger at most 1 time/season even in 1-game mode (got ${seasonOwnerInvests.length})`
+    );
+    const uniqueBreakoutPlayers = new Set(seasonBreakouts.map((e) => e.targetPlayerId));
+    assert.equal(
+      uniqueBreakoutPlayers.size,
+      seasonBreakouts.length,
+      '깜짝성장 must not trigger twice for the same player in one season'
+    );
+    if (seasonBreakouts.length === 2) {
+      const rounds = seasonBreakouts
+        .map((e) => Number(e.id.match(/^ev-breakout-\d{4}-(\d+)/)?.[1] ?? -1))
+        .sort((a, b) => a - b);
+      assert.ok(
+        rounds[1] - rounds[0] >= 36,
+        `깜짝성장 events must be at least 36 games apart (got rounds ${rounds.join(', ')})`
+      );
+    }
+    if (seasonOwnerInvests.length === 1) {
+      const invRound = Number(seasonOwnerInvests[0].id.match(/^ev-owner-invest-\d{4}-(\d+)/)?.[1] ?? -1);
+      assert.ok(invRound >= 24, `구단주투자 must not trigger before game 24 (got game ${invRound})`);
+    }
+    totalBreakouts20 += seasonBreakouts.length;
+    totalOwnerInvest20 += seasonOwnerInvests.length;
+  }
+  assert.ok(
+    totalBreakouts20 >= 1 && totalOwnerInvest20 >= 1,
+    `Reduced events must still remain reachable across 20 seasons (breakouts=${totalBreakouts20}, ownerInvest=${totalOwnerInvest20})`
+  );
 }
 
 runAllTests();
