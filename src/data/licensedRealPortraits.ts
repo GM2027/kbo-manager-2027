@@ -3466,7 +3466,7 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KIA"
   },
   "KBO-PL-812457": {
-    "url": "/portraits/kbo/HH/왕옌청.png",
+    "url": "/portraits/kbo/HH/왕옌청.png?v=20261209",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/HH/왕옌청.png",
