@@ -3761,16 +3761,177 @@ function advanceDraftPointer(ds: CareerSave['draftState']): void {
   }
 }
 
-function selectAiDraftCandidate(ds: CareerSave['draftState'], rng: SeededRng) {
-  const score = (c: (typeof ds.candidates)[number]) =>
-    c.potential * 0.65 + c.ability + (c.isTwoWay ? 10 : 0);
-  const available = ds.candidates
-    .filter((c) => !c.draftedBy)
-    .sort((a, b) => score(b) - score(a));
+/**
+ * 현실적인 KBO 신인 드래프트 AI 지명 엔진 (라운드 전략 · 잠재력/고졸 우대 · 투수/야수 균형 · 포지션 편중 방지 · 구단 니즈 반영)
+ * - 1~2R: 고졸 특급 투수·센터라인/거포 유망주 및 최상위 대졸/해외파 복귀 최우선 (독립리그/울산 웨일즈 1R 싹쓸이 차단)
+ * - 전 라운드: 구단당 11지명 기준 투수 5~6명 / 야수 5~6명 균형 유도, 동일 포지션(1루/포수 등) 과잉 중복 차단
+ * - 구단별 소폭 스카우팅 시각차(±2~4)로 자연스러운 순번 변동·스틸픽 구현
+ */
+function selectAiDraftCandidate(
+  career: CareerSave,
+  teamId: TeamId,
+  round: number,
+  rng: SeededRng
+) {
+  const ds = career.draftState;
+  const available = ds.candidates.filter((c) => !c.draftedBy);
   if (available.length === 0) return null;
-  if (available[0].isTwoWay && rng.next() < 0.85) return available[0];
-  const pickIdx = Math.min(available.length - 1, rng.int(0, Math.min(3, available.length - 1)));
-  return available[pickIdx];
+
+  // 1) 이번 드래프트에서 해당 구단이 이미 지명한 선수 분포 집계
+  const teamDrafted = ds.candidates.filter((c) => c.draftedBy === teamId);
+  let draftedPitchers = 0;
+  let draftedBatters = 0;
+  const posCount: Partial<Record<Position, number>> = {};
+  for (const p of teamDrafted) {
+    if (p.role === '투수') draftedPitchers += 1;
+    else draftedBatters += 1;
+    posCount[p.position] = (posCount[p.position] ?? 0) + 1;
+  }
+
+  // 2) 해당 구단의 현역 로스터(1·2군) 세대교체·포지션 니즈 분석
+  const clubPlayers = Object.values(career.players).filter(
+    (p) =>
+      p.teamId === teamId &&
+      (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+      !isMilitaryServing(p.militaryStatus)
+  );
+  const youngSpDepth = clubPlayers.filter(
+    (p) => p.position === 'SP' && p.age <= 26 && (p.ability >= 60 || p.potential >= 76)
+  ).length;
+  const youngCatcherDepth = clubPlayers.filter(
+    (p) => p.position === 'C' && p.age <= 28 && (p.ability >= 58 || p.potential >= 74)
+  ).length;
+  const youngMidInfDepth = clubPlayers.filter(
+    (p) => (p.position === 'SS' || p.position === '2B') && p.age <= 27 && (p.ability >= 60 || p.potential >= 75)
+  ).length;
+  const youngCfDepth = clubPlayers.filter(
+    (p) => p.position === 'CF' && p.age <= 27 && (p.ability >= 60 || p.potential >= 75)
+  ).length;
+
+  const effRound = Math.max(1, round || 1);
+  const potWeight = effRound <= 2 ? 1.35 : effRound <= 5 ? 1.08 : 0.82;
+  const abWeight = effRound <= 2 ? 0.42 : effRound <= 5 ? 0.54 : 0.65;
+  const noiseAmp = effRound === 1 ? 2.4 : effRound <= 4 ? 3.2 : 4.2;
+
+  const gradeBonusMap: Record<string, number> = {
+    S: effRound <= 2 ? 5.0 : 3.0,
+    'A+': effRound <= 2 ? 2.8 : 1.8,
+    A: 1.0,
+    'B+': 0,
+    B: effRound <= 2 ? -2.2 : -0.6,
+    C: effRound <= 3 ? -4.0 : -1.0,
+  };
+
+  const scored = available.map((c) => {
+    const isIndepNonReturnee = c.originType === '독립리그' && !c.isOverseasReturnee;
+    let val = c.potential * potWeight + c.ability * abWeight;
+
+    // 극희귀 투타겸업(이도류) & 해외파 복귀 특급 자원 우대
+    if (c.isTwoWay) val += 15;
+    if (c.isOverseasReturnee) val += effRound <= 2 ? 4.5 : 2.5;
+
+    // 스카우트 등급 반영
+    if (c.scoutGrade && c.scoutGrade in gradeBonusMap) {
+      val += gradeBonusMap[c.scoutGrade];
+    }
+
+    // 출신·연령 현실 보정: 1~2R은 고졸(18~19세) 잠재력 최우선, 독립리그/울산 웨일즈는 중·하위 라운드(4~11R) 현실 배치
+    if (c.originType === '고졸' && c.age <= 19) {
+      val += effRound === 1 ? 4.2 : effRound === 2 ? 2.6 : effRound <= 5 ? 1.2 : 0;
+    } else if (c.originType === '대학') {
+      if (effRound === 1) {
+        // 1R 대졸은 최상위(POT 85+) 즉시전력감만 경쟁력 유지 (실제 KBO 1R 고졸 70~90% · 대졸 1~3명 분포)
+        val += c.potential >= 85 ? -0.5 : -5.5;
+      } else if (effRound === 2) {
+        val += c.potential >= 81 ? 0.2 : -2.2;
+      } else if (effRound >= 6) {
+        val += 1.4; // 하위 라운드 대졸 즉시전력/불펜 수요
+      }
+    } else if (isIndepNonReturnee) {
+      if (c.potential < 86) {
+        val +=
+          effRound === 1
+            ? -18.0
+            : effRound === 2
+            ? -13.0
+            : effRound === 3
+            ? -7.5
+            : effRound === 4
+            ? -3.5
+            : effRound >= 6
+            ? 1.2
+            : 0;
+      }
+    }
+    if (c.age >= 22 && effRound <= 2 && !c.isOverseasReturnee) {
+      val -= (c.age - 21) * 1.4;
+    }
+
+    // 라운드별 KBO 포지션 가치 (1R 투수 60~75% + 센터라인/거포 3B 우대, 1B/LF 상위 지명 억제)
+    if (effRound === 1) {
+      if (c.position === 'SP') val += 4.8;
+      else if (c.position === 'RP') val += 2.6;
+      else if (c.position === 'SS') val += 2.6;
+      else if (c.position === 'C') val += 1.8;
+      else if (c.position === 'CF') val += 1.6;
+      else if (c.position === '3B') val += 1.0;
+      else if (c.position === '2B') val -= 1.2;
+      else if (c.position === 'LF') val -= 2.4;
+      else if (c.position === '1B') val -= 3.6;
+    } else if (effRound === 2) {
+      if (c.position === 'SP') val += 2.8;
+      else if (c.position === 'RP') val += 1.8;
+      else if (c.position === 'SS' || c.position === 'C' || c.position === 'CF') val += 1.2;
+      else if (c.position === '1B') val -= 2.2;
+      else if (c.position === 'LF') val -= 1.2;
+    } else if (effRound <= 5) {
+      if (c.role === '투수') val += 1.2;
+      if (c.position === '1B') val -= 1.2;
+    }
+
+    // 구단 현역 로스터 니즈 보정
+    if (c.position === 'SP' && youngSpDepth < 3) val += 2.2;
+    if (c.position === 'C' && youngCatcherDepth < 2) val += 2.0;
+    if ((c.position === 'SS' || c.position === '2B') && youngMidInfDepth < 2) val += 1.5;
+    if (c.position === 'CF' && youngCfDepth < 2) val += 1.2;
+
+    // 11지명 구단별 투수(5~6명) / 야수(5~6명) 균형 및 동일 포지션 중복 방지 가드레일
+    const samePosCount = posCount[c.position] ?? 0;
+    if (c.role === '투수') {
+      if (draftedPitchers >= 7) val -= 16;
+      else if (draftedPitchers >= 6) val -= 8;
+      else if (effRound >= 4 && draftedPitchers === 0) val += 8.5;
+      else if (effRound >= 6 && draftedPitchers < 3) val += 7.5;
+      else if (effRound >= 8 && draftedPitchers < 5) val += 6.5;
+
+      if (c.position === 'SP' && samePosCount >= 4) val -= 5.5;
+      if (c.position === 'RP' && samePosCount >= 4) val -= 5.0;
+    } else {
+      if (draftedBatters >= 6) val -= 14;
+      else if (draftedBatters >= 5 && draftedPitchers < 4) val -= 7.5;
+      else if (effRound >= 7 && draftedBatters < 3) val += 7.0;
+      else if (effRound >= 9 && draftedBatters < 4) val += 5.5;
+
+      if (c.position === 'C') {
+        if (samePosCount >= 2) val -= 22;
+        else if (samePosCount >= 1) val -= 7.5;
+        else if (effRound >= 6) val += 3.6;
+      } else if (c.position === '1B') {
+        if (samePosCount >= 1) val -= 11;
+        if (samePosCount >= 2) val -= 20;
+      } else {
+        if (samePosCount >= 2) val -= 14;
+        else if (samePosCount >= 1) val -= 3.2;
+      }
+    }
+
+    // 구단별 스카우팅 시각차(소폭 변동성) 부여
+    const scoutNoise = (rng.next() + rng.next() - 1) * noiseAmp;
+    return { candidate: c, score: val + scoutNoise };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0]?.candidate ?? available[0];
 }
 
 function assertRookieDraftDateOpen(career: CareerSave): void {
@@ -3807,7 +3968,7 @@ export function stepNextDraftPick(
 
   let drafted = false;
   while (!drafted) {
-    const chosen = selectAiDraftCandidate(ds, rng);
+    const chosen = selectAiDraftCandidate(next, slotCur.teamId, slotCur.round, rng);
     if (!chosen) {
       throw new Error('지명 가능한 드래프트 후보가 없습니다.');
     }
@@ -3848,7 +4009,7 @@ export function advanceDraftUntilUserTurn(
     const slot = getActiveDraftSlot(ds);
     if (!slot) break;
     if (slot.teamId === next.playerTeamId) break;
-    const chosen = selectAiDraftCandidate(ds, rng);
+    const chosen = selectAiDraftCandidate(next, slot.teamId, slot.round, rng);
     if (!chosen) break;
     const ok = addDraftedCandidateToCareer(
       next,
@@ -3890,7 +4051,7 @@ export function pickDraftCandidateForUser(
     const slot = getActiveDraftSlot(ds);
     if (!slot) break;
     if (slot.teamId === next.playerTeamId) break;
-    const chosen = selectAiDraftCandidate(ds, rng);
+    const chosen = selectAiDraftCandidate(next, slot.teamId, slot.round, rng);
     if (!chosen) break;
     const ok = addDraftedCandidateToCareer(
       next,
@@ -3957,16 +4118,12 @@ export function autoCompleteRemainingDraft(career: CareerSave): {
   while (true) {
     const slot = getActiveDraftSlot(ds);
     if (!slot) break;
-    const available = ds.candidates
-      .filter((c) => !c.draftedBy)
-      .sort((a, b) => b.potential * 0.6 + b.ability - (a.potential * 0.6 + a.ability));
-
-    if (available.length === 0) break;
-    const pickIdx = Math.min(available.length - 1, rng.int(0, Math.min(5, available.length - 1)));
+    const chosen = selectAiDraftCandidate(next, slot.teamId, slot.round, rng);
+    if (!chosen) break;
     const ok = addDraftedCandidateToCareer(
       next,
       slot.teamId,
-      available[pickIdx].id,
+      chosen.id,
       slot.round,
       slot.pickInRound,
       slot.notation

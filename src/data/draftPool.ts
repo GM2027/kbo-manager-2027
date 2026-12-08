@@ -220,19 +220,29 @@ const DRAFT_SURNAMES = ['김', '이', '박', '정', '최', '조', '강', '윤', 
 const DRAFT_GIVEN_FIRST = ['도', '현', '재', '민', '서', '우', '지', '승', '준', '태', '영', '성', '주', '유', '시', '건'];
 const DRAFT_GIVEN_SECOND = ['진', '호', '원', '준', '우', '현', '석', '훈', '혁', '빈', '수', '환', '성', '결', '율', '찬'];
 
+// 실제 KBO 신인 드래프트 포지션 비중 반영 (투수 ~50% · 센터라인/포수 우대 · 1루수/코너외야 적정 비중)
 const POSITIONS_POOL: { role: '투수' | '타자'; pos: Position }[] = [
   { role: '투수', pos: 'SP' },
   { role: '투수', pos: 'SP' },
+  { role: '투수', pos: 'SP' },
+  { role: '투수', pos: 'SP' },
+  { role: '투수', pos: 'SP' },
+  { role: '투수', pos: 'SP' },
+  { role: '투수', pos: 'RP' },
+  { role: '투수', pos: 'RP' },
   { role: '투수', pos: 'RP' },
   { role: '투수', pos: 'RP' },
   { role: '타자', pos: 'C' },
-  { role: '타자', pos: '1B' },
-  { role: '타자', pos: '2B' },
-  { role: '타자', pos: '3B' },
+  { role: '타자', pos: 'C' },
   { role: '타자', pos: 'SS' },
-  { role: '타자', pos: 'LF' },
+  { role: '타자', pos: 'SS' },
   { role: '타자', pos: 'CF' },
+  { role: '타자', pos: 'CF' },
+  { role: '타자', pos: '3B' },
+  { role: '타자', pos: '2B' },
+  { role: '타자', pos: 'LF' },
   { role: '타자', pos: 'RF' },
+  { role: '타자', pos: '1B' },
 ];
 
 export function generate150DraftCandidates(
@@ -532,34 +542,72 @@ export function getRecommendedDraftCandidates(
     active1st.filter((p) => p.position === 'SS' || p.position === '2B').reduce((s, p) => s + p.ability, 0) /
     Math.max(1, active1st.filter((p) => p.position === 'SS' || p.position === '2B').length);
 
+  const currentRound = Math.max(1, ds.currentRound || 1);
   const scored = available.map((c) => {
     const isExact = c.scoutAccuracy === '정밀';
     const evalAb = isExact ? c.ability : (c.scoutedAbility ?? c.ability);
     const evalPot = isExact ? c.potential : (c.scoutedPotential ?? c.potential);
     const abLabel = isExact ? `${evalAb}` : `${evalAb}±`;
     const potLabel = isExact ? `${evalPot}` : `${evalPot}±`;
-    const bpa = evalPot * 0.65 + evalAb * 0.45 - Math.max(0, c.age - 21) * 0.6;
+    const isIndepNonReturnee = c.originType === '독립리그' && !c.isOverseasReturnee;
+    const potWeight = currentRound <= 2 ? 1.25 : currentRound <= 5 ? 1.0 : 0.78;
+    const abWeight = currentRound <= 2 ? 0.42 : currentRound <= 5 ? 0.52 : 0.62;
+    const youthBonus = currentRound <= 2 && c.age <= 19 ? 3.2 : currentRound <= 5 && c.age <= 19 ? 1.5 : 0;
+    const indepEarlyPen =
+      isIndepNonReturnee && evalPot < 86
+        ? currentRound === 1
+          ? -14
+          : currentRound === 2
+          ? -10
+          : currentRound === 3
+          ? -5
+          : 0
+        : 0;
+    const posRoundAdj =
+      currentRound <= 2
+        ? c.position === 'SP'
+          ? 3.2
+          : c.position === 'RP'
+          ? 1.6
+          : c.position === 'SS' || c.position === 'C' || c.position === 'CF'
+          ? 1.8
+          : c.position === '1B'
+          ? -2.4
+          : c.position === 'LF'
+          ? -1.4
+          : 0
+        : 0;
+    const bpa =
+      evalPot * potWeight +
+      evalAb * abWeight +
+      youthBonus +
+      indepEarlyPen +
+      posRoundAdj -
+      Math.max(0, c.age - 20) * 0.8;
     let needBonus = 0;
     let reason = `최상위 종합 가치 (${c.scoutGrade ?? 'A'}급 · 잠재 ${potLabel})`;
 
     if (c.isTwoWay) {
-      needBonus += 9.5;
+      needBonus += 12.0;
       reason = `극희귀 투타겸업(이도류) 특급 유망주 · SP/${c.twoWaySecondaryPosition ?? 'RF'} (잠재 ${potLabel})`;
+    } else if (c.isOverseasReturnee) {
+      needBonus += 4.0;
+      reason = `해외파 드래프트 복귀 특급 자원 · ${c.school} (${abLabel}/${potLabel})`;
     } else if (c.position === 'SP' && spCount < 3) {
-      needBonus += 4.2;
+      needBonus += 3.8;
       reason = `젊은 선발진 보강 추천 · ${c.originType} ${c.age}세 (잠재 ${potLabel})`;
     } else if (c.position === 'C' && catcherAvg < 76) {
-      needBonus += 3.8;
+      needBonus += 3.4;
       reason = `안방 포수 유망주 보강 추천 · ${c.school} (${abLabel}/${potLabel})`;
     } else if ((c.position === 'SS' || c.position === '2B') && ssAvg < 76) {
-      needBonus += 3.2;
+      needBonus += 2.8;
       reason = `센터라인 내야 보강 추천 · ${c.scoutTag ?? c.originType}`;
-    } else if (evalAb >= 56 && c.originType !== '고졸') {
-      needBonus += 2.0;
-      reason = `1군 즉시전력감 (${c.originType} ${c.age}세 · 능력 ${abLabel})`;
-    } else if (evalPot >= 90) {
-      needBonus += 2.5;
-      reason = `초특급 프랜차이즈 잠재력 (${potLabel}) · ${c.school}`;
+    } else if (evalPot >= 85 && c.age <= 19) {
+      needBonus += 2.6;
+      reason = `상위 라운드 고졸 핵심 유망주 (잠재 ${potLabel}) · ${c.school}`;
+    } else if (evalAb >= 56 && c.originType === '대학' && currentRound >= 2) {
+      needBonus += 1.6;
+      reason = `즉시전력 대졸 유망주 (${c.age}세 · 능력 ${abLabel})`;
     }
 
     return {

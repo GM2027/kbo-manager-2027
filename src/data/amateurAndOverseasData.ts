@@ -147,16 +147,16 @@ export const VIRTUAL_FIRST_NAMES = [
 ];
 
 export const AMATEUR_POSITIONS: { position: Position; role: '투수' | '타자'; weight: number }[] = [
-  { position: 'SP', role: '투수', weight: 26 },
-  { position: 'RP', role: '투수', weight: 18 },
-  { position: 'C', role: '타자', weight: 8 },
-  { position: '1B', role: '타자', weight: 6 },
-  { position: '2B', role: '타자', weight: 7 },
-  { position: '3B', role: '타자', weight: 8 },
-  { position: 'SS', role: '타자', weight: 9 },
-  { position: 'LF', role: '타자', weight: 6 },
+  { position: 'SP', role: '투수', weight: 32 },
+  { position: 'RP', role: '투수', weight: 20 },
+  { position: 'C', role: '타자', weight: 7 },
+  { position: '1B', role: '타자', weight: 4 },
+  { position: '2B', role: '타자', weight: 6 },
+  { position: '3B', role: '타자', weight: 7 },
+  { position: 'SS', role: '타자', weight: 8 },
+  { position: 'LF', role: '타자', weight: 5 },
   { position: 'CF', role: '타자', weight: 6 },
-  { position: 'RF', role: '타자', weight: 6 },
+  { position: 'RF', role: '타자', weight: 5 },
 ];
 
 /**

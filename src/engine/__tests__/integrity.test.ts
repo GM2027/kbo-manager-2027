@@ -15005,6 +15005,50 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
     Math.abs(myFinRow.seasonRevenueBillion - itemizedUserRev) <= 2.0,
     `User itemized revenue (${itemizedUserRev.toFixed(2)}) must match seasonRevenueBillion (${myFinRow.seasonRevenueBillion.toFixed(2)}) without hidden ancillary drift`
   );
+
+  // --- Realistic KBO Rookie Draft AI & Pool Balance Regression ---
+  for (const dSeed of [202788, 202799]) {
+    const rdCareer = createNewCareer({ teamId: '한화', seed: dSeed, skipPreGameEditor: true });
+    rdCareer.phase = 'INTRO';
+    const r1Recs = getRecommendedDraftCandidates(
+      rdCareer.draftState,
+      Object.values(rdCareer.players).filter((p) => p.teamId === '한화'),
+      3
+    );
+    assert.ok(
+      r1Recs.every((r) => !(r.candidate.originType === '독립리그' && !r.candidate.isOverseasReturnee && r.candidate.potential < 86)),
+      'Round 1 scout recommendations must not prioritize non-elite independent-league players over HS/elite prospects'
+    );
+    const rdDone = autoCompleteRemainingDraft(rdCareer).nextCareer;
+    const rdDs = rdDone.draftState;
+    const r1Picks = rdDs.candidates.filter((x) => x.pickNotation?.startsWith('1R '));
+    assert.equal(r1Picks.length, 10, 'Round 1 must contain 10 picks');
+    const r1IndepLow = r1Picks.filter(
+      (x) => x.originType === '독립리그' && !x.isOverseasReturnee && x.potential < 86
+    ).length;
+    assert.equal(
+      r1IndepLow,
+      0,
+      `Non-elite independent/Ulsan Whales players must not hijack Round 1 (seed ${dSeed}, got ${r1IndepLow})`
+    );
+    const r1HsCount = r1Picks.filter((x) => x.originType === '고졸').length;
+    assert.ok(r1HsCount >= 6, `Round 1 must be majority high-school prospects (seed ${dSeed}, got ${r1HsCount}/10)`);
+    const r1PitcherCount = r1Picks.filter((x) => x.role === '투수').length;
+    assert.ok(r1PitcherCount >= 3, `Round 1 must have realistic pitcher representation (seed ${dSeed}, got ${r1PitcherCount}/10)`);
+    for (const tid of rdDs.draftOrder) {
+      const teamPicks = rdDs.candidates.filter((x) => x.draftedBy === tid);
+      const pCnt = teamPicks.filter((x) => x.role === '투수').length;
+      const bCnt = teamPicks.filter((x) => x.role === '타자').length;
+      const cCnt = teamPicks.filter((x) => x.position === 'C').length;
+      const firstBaseCnt = teamPicks.filter((x) => x.position === '1B').length;
+      assert.ok(
+        pCnt >= 4 && pCnt <= 7 && bCnt >= 4 && bCnt <= 7,
+        `${tid} must maintain realistic pitcher/batter draft balance (seed ${dSeed}, got P:${pCnt} B:${bCnt})`
+      );
+      assert.ok(cCnt <= 2, `${tid} must not hoard >2 catchers in one draft (got ${cCnt})`);
+      assert.ok(firstBaseCnt <= 2, `${tid} must not hoard >2 first basemen in one draft (got ${firstBaseCnt})`);
+    }
+  }
 }
 
 runAllTests();

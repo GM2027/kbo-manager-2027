@@ -169,8 +169,9 @@ function generateVirtualAmateurProspect(
 
   const { position, role } = pickPositionWeighted(rng);
   const eliteRoll = rng.next();
-  // Unified KBO scale: POT 90+ is ultra-rare (~1.5% of amateurs), unproven amateur OVR strictly <= 57
-  const basePot =
+  // Unified KBO scale: POT 90+ is ultra-rare (~1.5% of HS amateurs), unproven amateur OVR strictly <= 57
+  // 한국 아마야구 현실 반영: 초특급 천장(86~92)은 고졸 중심, 대졸은 높은 완성도(OVR)·소폭 완만한 천장(최대 86) 분포
+  const rawBasePot =
     eliteRoll > 0.985
       ? rng.int(90, 92)
       : eliteRoll > 0.90
@@ -180,6 +181,13 @@ function generateVirtualAmateurProspect(
       : eliteRoll > 0.30
       ? rng.int(67, 73)
       : rng.int(60, 66);
+  const basePot =
+    schoolType === '대학'
+      ? Math.max(
+          58,
+          Math.min(86, rawBasePot - (rawBasePot >= 85 ? 4 : rawBasePot >= 79 ? 2 : 0))
+        )
+      : rawBasePot;
 
   const gradeMaturity = schoolType === '고교' ? (grade - 1) * 3 : 6 + (grade - 1) * 2.5;
   const ability = Math.max(
@@ -279,9 +287,14 @@ function recomputeProjectedDraftRanksInPlace(state: AmateurAndOverseasState, sea
           : p.draftEligibleSeason <= season || p.isEarlyDraftEligible)
     )
     .sort((a, b) => {
-      const scoreA = a.potential * 0.62 + a.ability * 0.38 + (a.fastballKmh ? (a.fastballKmh - 144) * 0.4 : 0);
-      const scoreB = b.potential * 0.62 + b.ability * 0.38 + (b.fastballKmh ? (b.fastballKmh - 144) * 0.4 : 0);
-      return scoreB - scoreA;
+      const rankScore = (p: AmateurProspect) =>
+        p.potential * 0.72 +
+        p.ability * 0.28 +
+        (p.role === '투수' ? 1.8 : 0) +
+        (p.position === 'SP' ? 1.0 : p.position === 'SS' || p.position === 'C' || p.position === 'CF' ? 0.6 : 0) +
+        (p.fastballKmh ? (p.fastballKmh - 144) * 0.45 : 0) -
+        (p.schoolType === '대학' && p.grade >= 4 ? 1.0 : 0);
+      return rankScore(b) - rankScore(a);
     });
 
   eligible.forEach((p, idx) => {
