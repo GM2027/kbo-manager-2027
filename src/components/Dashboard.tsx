@@ -13,7 +13,6 @@ import {
   ClipboardCheck,
   Clock,
   Crown,
-  Download,
   Flag,
   Flame,
   Globe2,
@@ -37,6 +36,7 @@ import {
   Sun,
   Trophy,
   Unlock,
+  Upload,
   Users,
   Volume2,
   VolumeX,
@@ -1829,7 +1829,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             className="px-2.5 py-1.5 text-xs font-semibold rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer transition-colors"
             title="현재 세이브를 .json 파일로 내보내기"
           >
-            <Download className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
+            <Upload className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
             <span className="hidden lg:inline">내보내기</span>
           </button>
 

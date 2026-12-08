@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Briefcase,
   CalendarDays,
-  Download,
   Home,
   LayoutGrid,
   LogOut,
@@ -17,6 +16,7 @@ import {
   Sliders,
   Sun,
   Trophy,
+  Upload,
   Users,
   Volume2,
   VolumeX,
@@ -773,7 +773,7 @@ export const MobileFullMenuSheet: React.FC<MobileFullMenuSheetProps> = ({
                     }}
                     className="col-span-2 min-h-[42px] px-3 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95"
                   >
-                    <Download className="w-4 h-4" />
+                    <Upload className="w-4 h-4" />
                     <span>세이브 파일 내보내기 (.json)</span>
                   </button>
                 )}

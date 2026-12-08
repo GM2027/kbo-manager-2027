@@ -557,7 +557,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 >
                   <span className="flex items-center gap-3 text-left min-w-0">
                     <span className="w-8 h-8 rounded-lg bg-slate-500/10 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
-                      <Upload className="w-3.5 h-3.5" />
+                      <Download className="w-3.5 h-3.5" />
                     </span>
                     <span className="text-xs font-semibold truncate">JSON 세이브 파일 불러오기</span>
                   </span>
@@ -575,7 +575,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 >
                   <span className="flex items-center gap-3 text-left min-w-0">
                     <span className="w-8 h-8 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                      <Download className="w-3.5 h-3.5" />
+                      <Upload className="w-3.5 h-3.5" />
                     </span>
                     <span className="text-xs font-semibold truncate">JSON 세이브 파일 내보내기</span>
                   </span>
@@ -855,7 +855,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                           title="JSON 세이브 파일 내보내기"
                           className="p-2 rounded-lg border border-emerald-200 dark:border-emerald-900/60 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 disabled:opacity-50 cursor-pointer"
                         >
-                          <Download className="w-3.5 h-3.5" />
+                          <Upload className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
@@ -902,7 +902,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
-                <Upload className="w-4 h-4 text-orange-500" />
+                <Download className="w-4 h-4 text-orange-500" />
                 <span>JSON 세이브 파일 불러오기</span>
               </div>
               <button
@@ -972,7 +972,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <div className="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
-                <Download className="w-4 h-4 text-emerald-500" />
+                <Upload className="w-4 h-4 text-emerald-500" />
                 <span>JSON 세이브 파일 내보내기 ({savedCareers.length})</span>
               </div>
               <button
@@ -1078,7 +1078,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                           onClick={() => void handleExportDownload(slot.careerId)}
                           className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                         >
-                          <Download className="w-3.5 h-3.5" />
+                          <Upload className="w-3.5 h-3.5" />
                           <span>{isBusy ? '준비 중...' : '.json 저장'}</span>
                         </button>
                       </div>
