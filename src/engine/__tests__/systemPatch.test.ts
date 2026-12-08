@@ -670,10 +670,34 @@ function testReal2027ForeignAndAsiaQuotaRosters() {
     키움: '후쿠타니 코지',
   };
   for (const tid of TEAM_IDS) {
+    const regs = getActiveForeigns(tid).filter((p) => p.category === '외국인');
     const aq = getActiveForeigns(tid).filter((p) => p.category === '아시아쿼터');
+    assert.equal(regs.length, 3, `${tid} must have exactly 3 active regular foreign players`);
     assert.equal(aq.length, 1, `${tid} must have exactly 1 active Asia Quota player`);
     assert.equal(aq[0].name, expectedAsiaQuota[tid], `${tid} Asia Quota must be ${expectedAsiaQuota[tid]}`);
   }
+
+  // 공석 구단 자동 충원 가상 외국인 7인 및 비중복 가상 프로필 배정 확인
+  const virtualFillIds = [
+    'vfor-2027-SS-SP1',
+    'vfor-2027-KT-SP1',
+    'vfor-2027-OB-SP1',
+    'vfor-2027-OB-RF1',
+    'vfor-2027-NC-SP1',
+    'vfor-2027-NC-SP2',
+    'vfor-2027-NC-1B1',
+  ];
+  const virtualPortraitUrls = new Set<string>();
+  for (const vid of virtualFillIds) {
+    const vp = career.players[vid];
+    assert.ok(vp && vp.rosterTier === '1군' && vp.originType === 'virtual', `${vid} must be active virtual foreigner`);
+    assert.ok(
+      vp.licensedPhotoUrl && vp.licensedPhotoUrl.includes('/portraits/virtual/'),
+      `${vid} must have assigned virtual portrait URL (got ${vp.licensedPhotoUrl})`
+    );
+    virtualPortraitUrls.add(vp.licensedPhotoUrl);
+  }
+  assert.equal(virtualPortraitUrls.size, virtualFillIds.length, 'All 7 virtual fill foreigners must have unique portraits');
 
   // 주요 2027 신규·다년·재계약 외국인 확인
   const hasActive = (tid: (typeof TEAM_IDS)[number], name: string) =>

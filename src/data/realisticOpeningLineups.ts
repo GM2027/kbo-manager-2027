@@ -61,11 +61,11 @@ export const REALISTIC_OPENING_LINEUPS_2027: Record<TeamId, OpeningLineupSpecSlo
     { name: '김주원', assignedPos: 'SS' },
     { name: '박민우', assignedPos: '2B' },
     { name: '박건우', assignedPos: 'RF' },
+    { name: '요안 솔레르', assignedPos: '1B' },
     { name: '김형준', assignedPos: 'C' },
     { name: '김휘집', assignedPos: '3B' },
     { name: '이우성', assignedPos: 'LF' },
     { name: '손아섭', assignedPos: 'DH' },
-    { name: '서호철', assignedPos: '1B' },
     { name: '천재환', assignedPos: 'CF' },
   ],
   KT: [
@@ -104,12 +104,12 @@ export const REALISTIC_OPENING_LINEUPS_2027: Record<TeamId, OpeningLineupSpecSlo
   두산: [
     { name: '박찬호', assignedPos: 'SS' },
     { name: '김민석', assignedPos: 'LF' },
-    { name: '박준순', assignedPos: '2B' },
+    { name: '라파엘 크루즈', assignedPos: 'RF' },
     { name: '양의지', assignedPos: 'C' },
+    { name: '박준순', assignedPos: '2B' },
     { name: '양석환', assignedPos: '1B' },
     { name: '안재석', assignedPos: '3B' },
     { name: '박지훈', assignedPos: 'DH' },
-    { name: '김인태', assignedPos: 'RF' },
     { name: '조수행', assignedPos: 'CF' },
   ],
   키움: [

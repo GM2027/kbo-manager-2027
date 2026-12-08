@@ -41,8 +41,10 @@ import { emptyBatterStats, emptyPitcherStats } from '../engine/stats';
 import { buildInitialCoachesForMode } from './coachesData';
 import {
   applyReal2027ForeignRostersToRawPlayersInPlace,
+  migrateFillVacant2027ForeignSlotsInPlace,
   migratePreSeason2027RealForeignRostersInPlace,
 } from './real2027ForeignRosters';
+import { ensureVirtualForeignPortraitsInPlace } from './virtualForeignPortraits';
 import { applyRealisticOpeningLineupsInPlace } from './realisticOpeningLineups';
 import {
   DRAFT_ORDER_2026,
@@ -970,6 +972,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v50_2027_fill_vacant_foreign_slots':
+      return 50;
     case 'v49_2027_won_taein_koo_jawook_fa_signed':
       return 49;
     case 'v48_2027_real_foreign_rosters':
@@ -2825,6 +2829,16 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         }
       }
       career.databaseVersion = 'v49_2027_won_taein_koo_jawook_fa_signed';
+    }
+
+    // v50: 공석 외국인 구단(삼성 1 · KT 1 · 두산 2 · NC 3) 가상 외국인 자동 충원 (개막 전 세이브 안전 마이그레이션)
+    if (getDatabaseVersionRank(career.databaseVersion) < 50) {
+      if (migrateFillVacant2027ForeignSlotsInPlace(career)) {
+        ensureVirtualForeignPortraitsInPlace(career);
+        applyRealisticOpeningLineupsInPlace(career, ['두산', 'NC']);
+        reconcileAllTeamsLineupPositionsInPlace(career);
+      }
+      career.databaseVersion = 'v50_2027_fill_vacant_foreign_slots';
     }
 
     // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정

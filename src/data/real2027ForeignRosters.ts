@@ -44,6 +44,7 @@ export interface Real2027ForeignAdditionSpec {
   id: string;
   teamId: TeamId;
   name: string;
+  isVirtual?: boolean;
   category: '외국인' | '아시아쿼터';
   role: '투수' | '타자';
   position: Position;
@@ -1214,6 +1215,309 @@ export const REAL_2027_FOREIGN_ADDITIONS: readonly Real2027ForeignAdditionSpec[]
   },
 ];
 
+/**
+ * 2027시즌 개막 시점 미영입 공석 구단(삼성 1 · KT 1 · 두산 2 · NC 3)을 KBO 3+1 정원에 맞춰 자동 충원하는 가상 외국인 7인
+ * - KBO 신규 외국인 상한($1,000,000) 및 동일 보직 최대 2명 규정 준수
+ * - originType: 'virtual'로 등록되어 국가별 비중복 가상 프로필 이미지 자동 배정
+ */
+export const REAL_2027_VACANT_SLOT_VIRTUAL_FOREIGNS: readonly Real2027ForeignAdditionSpec[] = [
+  // 삼성 (투수 1자리 충원 → 후라도·브랜든 켈러·디아즈 + 잭 오러클린)
+  {
+    id: 'vfor-2027-SS-SP1',
+    teamId: '삼성',
+    name: '브랜든 켈러',
+    isVirtual: true,
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1998-04-17',
+    heightCm: 191,
+    weightKg: 95,
+    throws: 'R',
+    bats: 'R',
+    nationality: '미국',
+    previousLeagueClub: 'AAA 슈거랜드 스페이스 카우보이스 (휴스턴 산하)',
+    ability: 80,
+    potential: 83,
+    years: 1,
+    annualSalaryUsd: 700_000,
+    signingBonusUsd: 250_000,
+    totalValueUsd: 950_000,
+    contractNote: '2027 삼성 라이온즈 신규 가상 외국인 영입 (총액 95만 달러 · 우완 선발)',
+    kboAdaptation: 70,
+    foreignAdaptationProfile: '표준',
+    preferredUniformNumber: 46,
+    pitchingRatings: {
+      stuff: 83,
+      control: 78,
+      hr_prevention: 79,
+      stamina_proxy: 80,
+      run_prevention: 80,
+      traffic_control: 79,
+      clutch: 78,
+      injury_resistance: 79,
+      overall_pitching: 80,
+    },
+    careerTeamHistory: [
+      { teamLabel: '삼성 라이온즈', teamId: '삼성', fromSeason: 2027, toSeason: 2027, note: '2027 가상 외국인 투수 영입' },
+    ],
+  },
+  // KT (투수 1자리 충원 → 데이비스 대니엘·미겔 산타나·힐리어드 + 루이스 소프)
+  {
+    id: 'vfor-2027-KT-SP1',
+    teamId: 'KT',
+    name: '미겔 산타나',
+    isVirtual: true,
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1997-08-22',
+    heightCm: 188,
+    weightKg: 92,
+    throws: 'R',
+    bats: 'R',
+    nationality: '도미니카공화국',
+    previousLeagueClub: 'AAA 잭슨빌 점보슈림프 (마이애미 산하)',
+    ability: 79,
+    potential: 82,
+    years: 1,
+    annualSalaryUsd: 700_000,
+    signingBonusUsd: 200_000,
+    totalValueUsd: 900_000,
+    contractNote: '2027 KT 위즈 신규 가상 외국인 영입 (총액 90만 달러 · 싱커볼러 선발)',
+    kboAdaptation: 71,
+    foreignAdaptationProfile: '표준',
+    preferredUniformNumber: 49,
+    pitchingRatings: {
+      stuff: 82,
+      control: 76,
+      hr_prevention: 80,
+      stamina_proxy: 79,
+      run_prevention: 79,
+      traffic_control: 78,
+      clutch: 78,
+      injury_resistance: 80,
+      overall_pitching: 79,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'KT 위즈', teamId: 'KT', fromSeason: 2027, toSeason: 2027, note: '2027 가상 외국인 투수 영입' },
+    ],
+  },
+  // 두산 (투수 1 + 타자 1 충원 → 호세 수아레즈·타일러 해밀턴·라파엘 크루즈 + 타카다 타쿠토)
+  {
+    id: 'vfor-2027-OB-SP1',
+    teamId: '두산',
+    name: '타일러 해밀턴',
+    isVirtual: true,
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1999-02-11',
+    heightCm: 193,
+    weightKg: 96,
+    throws: 'R',
+    bats: 'R',
+    nationality: '미국',
+    previousLeagueClub: 'AAA 오클라호마시티 코메츠 (LA 다저스 산하)',
+    ability: 79,
+    potential: 83,
+    years: 1,
+    annualSalaryUsd: 700_000,
+    signingBonusUsd: 220_000,
+    totalValueUsd: 920_000,
+    contractNote: '2027 두산 베어스 신규 가상 외국인 영입 (총액 92만 달러 · 파워 우완 선발)',
+    kboAdaptation: 70,
+    foreignAdaptationProfile: '표준',
+    preferredUniformNumber: 48,
+    pitchingRatings: {
+      stuff: 84,
+      control: 75,
+      hr_prevention: 78,
+      stamina_proxy: 79,
+      run_prevention: 79,
+      traffic_control: 77,
+      clutch: 77,
+      injury_resistance: 78,
+      overall_pitching: 79,
+    },
+    careerTeamHistory: [
+      { teamLabel: '두산 베어스', teamId: '두산', fromSeason: 2027, toSeason: 2027, note: '2027 가상 외국인 투수 영입' },
+    ],
+  },
+  {
+    id: 'vfor-2027-OB-RF1',
+    teamId: '두산',
+    name: '라파엘 크루즈',
+    isVirtual: true,
+    category: '외국인',
+    role: '타자',
+    position: 'RF',
+    secondaryPositions: ['LF', 'CF', 'DH'],
+    birthDate: '1997-05-19',
+    heightCm: 188,
+    weightKg: 95,
+    throws: 'R',
+    bats: 'R',
+    nationality: '도미니카공화국',
+    previousLeagueClub: 'AAA 그위넷 스트라이퍼스 (애틀랜타 산하)',
+    ability: 81,
+    potential: 83,
+    years: 1,
+    annualSalaryUsd: 700_000,
+    signingBonusUsd: 250_000,
+    totalValueUsd: 950_000,
+    contractNote: '2027 두산 베어스 신규 가상 외국인 영입 (총액 95만 달러 · 코너 외야 거포)',
+    kboAdaptation: 72,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 33,
+    battingRatings: {
+      contact: 79,
+      power: 84,
+      discipline: 76,
+      avoid_k: 73,
+      steal_production: 70,
+      availability: 82,
+      fielding: 77,
+      arm: 83,
+      speed: 74,
+      injury_resistance: 80,
+      overall_offense: 82,
+    },
+    careerTeamHistory: [
+      { teamLabel: '두산 베어스', teamId: '두산', fromSeason: 2027, toSeason: 2027, note: '2027 가상 외국인 타자 영입' },
+    ],
+  },
+  // NC (투수 2 + 타자 1 충원 → 코디 베넷·디에고 몬테로·요안 솔레르 + 토다)
+  {
+    id: 'vfor-2027-NC-SP1',
+    teamId: 'NC',
+    name: '코디 베넷',
+    isVirtual: true,
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1996-11-08',
+    heightCm: 190,
+    weightKg: 93,
+    throws: 'L',
+    bats: 'L',
+    nationality: '미국',
+    previousLeagueClub: 'AAA 새크라멘토 리버캣츠 (샌프란시스코 산하)',
+    ability: 80,
+    potential: 82,
+    years: 1,
+    annualSalaryUsd: 700_000,
+    signingBonusUsd: 280_000,
+    totalValueUsd: 980_000,
+    contractNote: '2027 NC 다이노스 신규 가상 외국인 영입 (총액 98만 달러 · 좌완 1선발)',
+    kboAdaptation: 72,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 40,
+    pitchingRatings: {
+      stuff: 82,
+      control: 80,
+      hr_prevention: 80,
+      stamina_proxy: 81,
+      run_prevention: 80,
+      traffic_control: 80,
+      clutch: 79,
+      injury_resistance: 79,
+      overall_pitching: 80,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'NC 다이노스', teamId: 'NC', fromSeason: 2027, toSeason: 2027, note: '2027 가상 외국인 투수 영입' },
+    ],
+  },
+  {
+    id: 'vfor-2027-NC-SP2',
+    teamId: 'NC',
+    name: '디에고 몬테로',
+    isVirtual: true,
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1998-07-14',
+    heightCm: 187,
+    weightKg: 90,
+    throws: 'R',
+    bats: 'R',
+    nationality: '베네수엘라',
+    previousLeagueClub: 'AAA 타코마 레이니어스 (시애틀 산하)',
+    ability: 78,
+    potential: 82,
+    years: 1,
+    annualSalaryUsd: 650_000,
+    signingBonusUsd: 200_000,
+    totalValueUsd: 850_000,
+    contractNote: '2027 NC 다이노스 신규 가상 외국인 영입 (총액 85만 달러 · 우완 선발)',
+    kboAdaptation: 70,
+    foreignAdaptationProfile: '표준',
+    preferredUniformNumber: 44,
+    pitchingRatings: {
+      stuff: 81,
+      control: 76,
+      hr_prevention: 77,
+      stamina_proxy: 79,
+      run_prevention: 78,
+      traffic_control: 77,
+      clutch: 77,
+      injury_resistance: 79,
+      overall_pitching: 78,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'NC 다이노스', teamId: 'NC', fromSeason: 2027, toSeason: 2027, note: '2027 가상 외국인 투수 영입' },
+    ],
+  },
+  {
+    id: 'vfor-2027-NC-1B1',
+    teamId: 'NC',
+    name: '요안 솔레르',
+    isVirtual: true,
+    category: '외국인',
+    role: '타자',
+    position: '1B',
+    secondaryPositions: ['RF', 'LF', 'DH'],
+    birthDate: '1996-09-27',
+    heightCm: 191,
+    weightKg: 100,
+    throws: 'R',
+    bats: 'R',
+    nationality: '쿠바',
+    previousLeagueClub: 'LMB 디아블로스 로호스 델 멕시코 (멕시코리그)',
+    ability: 81,
+    potential: 83,
+    years: 1,
+    annualSalaryUsd: 700_000,
+    signingBonusUsd: 250_000,
+    totalValueUsd: 950_000,
+    contractNote: '2027 NC 다이노스 신규 가상 외국인 영입 (총액 95만 달러 · 1루 거포)',
+    kboAdaptation: 72,
+    foreignAdaptationProfile: '표준',
+    preferredUniformNumber: 34,
+    battingRatings: {
+      contact: 77,
+      power: 87,
+      discipline: 77,
+      avoid_k: 69,
+      steal_production: 58,
+      availability: 81,
+      fielding: 74,
+      arm: 76,
+      speed: 63,
+      injury_resistance: 80,
+      overall_offense: 82,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'NC 다이노스', teamId: 'NC', fromSeason: 2027, toSeason: 2027, note: '2027 가상 외국인 타자 영입' },
+    ],
+  },
+];
+
 function allocateTeamUniformNumber(
   players: Record<string, Player>,
   teamId: TeamId,
@@ -1257,7 +1561,7 @@ export function buildReal2027ForeignPlayer(
   const player: Player = {
     id: spec.id,
     v18SourceId: spec.id,
-    originType: 'real',
+    originType: spec.isVirtual ? 'virtual' : 'real',
     name: spec.name,
     teamId: spec.teamId,
     category: spec.category,
@@ -1338,7 +1642,11 @@ export function buildReal2027ForeignPlayer(
     acquisitionInfo: {
       type: spec.category === '아시아쿼터' ? '아시아쿼터' : '외국인',
       draftYear: 2027,
-      label: spec.category === '아시아쿼터' ? '2027 아시아쿼터' : '2027 외국인',
+      label: spec.isVirtual
+        ? '2027 가상 외국인 영입'
+        : spec.category === '아시아쿼터'
+          ? '2027 아시아쿼터'
+          : '2027 외국인',
     },
     growthCurveProfile: age >= 32 ? '철강왕' : '표준',
   };
@@ -1433,6 +1741,56 @@ export function applyReal2027ForeignRostersToRawPlayersInPlace(players: Record<s
     if (players[spec.id]) continue;
     players[spec.id] = buildReal2027ForeignPlayer(spec, players);
   }
+
+  // 4) 공석 구단(삼성 1 · KT 1 · 두산 2 · NC 3) 가상 외국인 자동 충원 (10개 구단 전원 3+1 완비)
+  for (const spec of REAL_2027_VACANT_SLOT_VIRTUAL_FOREIGNS) {
+    if (players[spec.id]) continue;
+    players[spec.id] = buildReal2027ForeignPlayer(spec, players);
+  }
+}
+
+/**
+ * 개막 전(gamesPlayed === 0 && season === 2027) 기존 세이브에서 공석 외국인 슬롯(3명 미만)이 남아있는 구단에
+ * 가상 외국인을 안전 충원합니다.
+ */
+export function migrateFillVacant2027ForeignSlotsInPlace(career: CareerSave): boolean {
+  if (career.season !== 2027 || career.gamesPlayed > 0) return false;
+  let changed = false;
+
+  const isActiveRegularForeign = (p: Player, tid: TeamId) =>
+    p.teamId === tid &&
+    p.category === '외국인' &&
+    p.rosterTier !== '은퇴' &&
+    p.rosterTier !== '해외이적' &&
+    p.rosterTier !== '제외후보' &&
+    p.rosterTier !== 'FA';
+
+  for (const spec of REAL_2027_VACANT_SLOT_VIRTUAL_FOREIGNS) {
+    if (career.players[spec.id]) continue;
+    const activeRegs = Object.values(career.players).filter((p) =>
+      isActiveRegularForeign(p, spec.teamId)
+    );
+    if (activeRegs.length >= 3) continue;
+    const sameRoleCount = activeRegs.filter((p) => p.role === spec.role).length;
+    if (sameRoleCount >= 2) continue;
+
+    const created = buildReal2027ForeignPlayer(spec, career.players);
+    career.players[created.id] = created;
+    changed = true;
+
+    const ts = career.teams[spec.teamId];
+    if (ts) {
+      if (created.role === '투수') {
+        if (!ts.rotationOrder.includes(created.id)) {
+          ts.rotationOrder = [created.id, ...ts.rotationOrder].slice(0, 5);
+        }
+      } else if (!ts.lineupOrder.includes(created.id) && !ts.benchOrder.includes(created.id)) {
+        ts.benchOrder.unshift(created.id);
+      }
+    }
+  }
+
+  return changed;
 }
 
 /**

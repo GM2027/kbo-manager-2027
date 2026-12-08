@@ -66,7 +66,7 @@ export function createNewCareer(params: {
     careerId: `career_${teamId}_${Date.now()}`,
     label: `${teamInfo.name} 2027 · 새 커리어`,
     version: 'v21.2027',
-    databaseVersion: 'v49_2027_won_taein_koo_jawook_fa_signed',
+    databaseVersion: 'v50_2027_fill_vacant_foreign_slots',
     lockedHistoricalSeasons: [2026],
     isPreservedMaster: false,
     isArchived: false,
