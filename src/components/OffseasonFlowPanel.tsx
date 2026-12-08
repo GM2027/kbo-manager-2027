@@ -1036,17 +1036,20 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                 {(() => {
                   const myMlbExports = (career.mlbExports ?? []).filter(
                     (e) =>
-                      e.exportRoute === '외국인역수출' &&
+                      (e.exportRoute === '외국인역수출' ||
+                        e.exportRoute === '아시아쿼터역수출') &&
                       e.fromKboTeamId === career.playerTeamId &&
                       e.seasonExported >= career.season
                   );
                   if (myMlbExports.length === 0) return null;
                   return (
                     <div className="p-2 rounded bg-indigo-100/70 dark:bg-indigo-950/50 border border-indigo-300/70 dark:border-indigo-700 text-[11px] text-indigo-800 dark:text-indigo-200 font-semibold">
-                      MLB · 마이너리그 계약 이탈:{' '}
+                      MLB · NPB 해외 이탈:{' '}
                       {myMlbExports
                         .map((e) =>
-                          e.contractTier === '마이너계약'
+                          e.targetLeague === 'NPB' || e.contractTier === 'NPB계약'
+                            ? `${e.playerName} → ${e.mlbTeam} (NPB ${e.contractYears}년 $${e.guaranteedUsdMillions}M)`
+                            : e.contractTier === '마이너계약'
                             ? `${e.playerName} → ${e.mlbTeam} (마이너리그 계약·초청, 승격 시 $${e.guaranteedUsdMillions}M)`
                             : `${e.playerName} → ${e.mlbTeam} (MLB ${e.contractYears}년 $${e.guaranteedUsdMillions}M)`
                         )
@@ -1093,7 +1096,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                               {quote.alreadyRenewedForTarget
                                 ? `${quote.targetSeason} 재계약 완료`
                                 : ev.tier === '마이너계약유력'
-                                ? '마이너 계약 관심 · 잔류협상'
+                                ? 'NPB·MLB 오퍼 관심 · 잔류협상'
                                 : ev.tier === '부진_교체검토'
                                 ? '부진 · 해지/할인유지'
                                 : '재계약 추천'}

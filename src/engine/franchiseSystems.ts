@@ -7344,33 +7344,48 @@ export function recordMlbExportPlayer(
   years: number,
   guaranteedUsdMillions: number,
   dateStr: string,
-  exportRoute: '포스팅' | '해외FA' | '외국인역수출' = '포스팅',
-  contractTier: '메이저계약' | '마이너계약' = '메이저계약',
-  exportSeasonOverride?: number
+  exportRoute: '포스팅' | '해외FA' | '외국인역수출' | '아시아쿼터역수출' = '포스팅',
+  contractTier: '메이저계약' | '마이너계약' | 'NPB계약' = '메이저계약',
+  exportSeasonOverride?: number,
+  targetLeagueOverride?: 'MLB' | 'NPB'
 ): void {
   const exportSeason = exportSeasonOverride ?? next.season;
   const fromTeamId = player.formerTeamId ?? player.teamId;
-  const isMinor = contractTier === '마이너계약';
+  const targetLeague: 'MLB' | 'NPB' =
+    targetLeagueOverride ?? (contractTier === 'NPB계약' ? 'NPB' : 'MLB');
+  const isNpb = targetLeague === 'NPB';
+  const isMinor = !isNpb && contractTier === '마이너계약';
+  const isForeignOrAsianRoute =
+    exportRoute === '외국인역수출' || exportRoute === '아시아쿼터역수출';
+  const playerRoleLabel = exportRoute === '아시아쿼터역수출' ? '아시아쿼터' : '외국인';
   const routeLabel =
     exportRoute === '해외FA'
       ? '해외 FA'
-      : exportRoute === '외국인역수출'
-      ? isMinor
-        ? '외국인 마이너리그 계약'
-        : '외국인 MLB 역수출'
+      : isForeignOrAsianRoute
+      ? isNpb
+        ? `${playerRoleLabel} NPB 진출`
+        : isMinor
+        ? `${playerRoleLabel} 마이너리그 계약`
+        : `${playerRoleLabel} MLB 역수출`
       : '포스팅';
-  const initialStatus: MlbExportPlayerRecord['status'] = isMinor
+  const initialStatus: MlbExportPlayerRecord['status'] = isNpb
+    ? guaranteedUsdMillions / Math.max(1, years) >= 1.4 || player.ability >= 78
+      ? 'NPB 1군 주전'
+      : 'NPB 1군 로스터'
+    : isMinor
     ? '마이너 AAA'
     : guaranteedUsdMillions >= 45 ||
-      (exportRoute === '외국인역수출' &&
+      (isForeignOrAsianRoute &&
         (guaranteedUsdMillions / Math.max(1, years) >= 7.0 || player.ability >= 83))
     ? '메이저리그 주전'
     : '메이저리그 로스터';
-  const latestStatLine = isMinor
+  const latestStatLine = isNpb
+    ? `${exportSeason}시즌 ${mlbTeam} NPB 1군 입단 확정 (${years}년 $${guaranteedUsdMillions}M)`
+    : isMinor
     ? `${exportSeason}시즌 ${mlbTeam} 마이너리그 계약 입단 (스프링캠프 초청 · AAA 시작)`
     : `${exportSeason}시즌 ${mlbTeam} ${routeLabel} 입단 확정 (${years}년 $${guaranteedUsdMillions}M)`;
   const rec: MlbExportPlayerRecord = {
-    id: `mlb-${exportSeason}-${player.id}`,
+    id: `${isNpb ? 'npb' : 'mlb'}-${exportSeason}-${player.id}`,
     playerName: player.name,
     fromKboTeamId: fromTeamId,
     position: player.position,
@@ -7385,6 +7400,7 @@ export function recordMlbExportPlayer(
     mlbGames: 0,
     exportRoute,
     contractTier,
+    targetLeague,
   };
   next.mlbExports = [rec, ...(next.mlbExports ?? []).filter((m) => m.playerName !== player.name)];
   ensureFranchiseState(next);
@@ -7394,9 +7410,12 @@ export function recordMlbExportPlayer(
     mlbTeam,
     exportSeason,
     endSeason,
-    isMinor
+    isNpb
+      ? `${exportSeason} NPB ${mlbTeam} 1군 진출 (${years}년 $${guaranteedUsdMillions}M)`
+      : isMinor
       ? `${exportSeason} ${mlbTeam} 마이너리그 계약 (스프링캠프 초청 · 승격 시 $${guaranteedUsdMillions}M)`
-      : `${exportSeason} MLB ${routeLabel} 진출 (${years}년 $${guaranteedUsdMillions}M)`
+      : `${exportSeason} MLB ${routeLabel} 진출 (${years}년 $${guaranteedUsdMillions}M)`,
+    targetLeague
   );
 
   // 기존 해외파 추적 시스템(amateurAndOverseas.overseasPlayers)에도 즉시 소속팀·계약 반영
@@ -7608,16 +7627,32 @@ export function simulateMlbExportsAndOtherClubNews(
     for (const exp of next.mlbExports!) {
       if (trackedNames.has(exp.playerName)) continue; // 이미 overseasPlayers에서 실제 성적·소속팀 동기화 완료!
       sanitizeUnrealisticMlbPitcherExportInPlace(exp);
-      const isMinorAaa = exp.status === '마이너 AAA' || exp.status === '마이너리그';
+      const isNpb =
+        exp.targetLeague === 'NPB' ||
+        exp.contractTier === 'NPB계약' ||
+        exp.status === 'NPB 1군 주전' ||
+        exp.status === 'NPB 1군 로스터';
+      const isMinorAaa = !isNpb && (exp.status === '마이너 AAA' || exp.status === '마이너리그');
       if (exp.role === '타자') {
-        exp.mlbGames = Math.min(158, exp.mlbGames + rng.int(8, 12));
-        const avg = isMinorAaa
+        const maxSeasonBatterG = isNpb ? 143 : 158;
+        exp.mlbGames = Math.min(maxSeasonBatterG, exp.mlbGames + rng.int(8, 12));
+        const avg = isNpb
+          ? Number((0.235 + rng.next() * 0.085).toFixed(3))
+          : isMinorAaa
           ? Number((0.235 + rng.next() * 0.085).toFixed(3))
           : Number((0.205 + rng.next() * 0.09).toFixed(3));
         const addHr = rng.next() < 0.65 ? rng.int(0, 2) : rng.int(2, 3);
         exp.mlbAVG = avg;
         exp.mlbHR = (exp.mlbHR ?? 0) + addHr;
-        if (isMinorAaa) {
+        if (isNpb) {
+          exp.status =
+            exp.mlbGames >= 36 && avg >= 0.3
+              ? '올스타급 활약'
+              : exp.mlbGames >= 20 && avg >= 0.265
+                ? 'NPB 1군 주전'
+                : 'NPB 1군 로스터';
+          exp.latestStatLine = `NPB 1군 ${exp.mlbGames}G 타율 ${avg.toFixed(3).replace(/^0/, '')} · ${exp.mlbHR}홈런 (${exp.mlbTeam})`;
+        } else if (isMinorAaa) {
           const calledUp = exp.mlbGames >= 28 && avg >= 0.295 && rng.next() < 0.22;
           if (calledUp) {
             exp.status = '메이저리그 로스터';
@@ -7625,7 +7660,7 @@ export function simulateMlbExportsAndOtherClubNews(
             pushNews(next, {
               date: dateStr,
               category: 'MLB소식',
-              headline: `[MLB 빅리그 콜업] 전 KBO 외국인 ${exp.playerName}, ${exp.mlbTeam} 메이저리그 승격!`,
+              headline: `[MLB 빅리그 콜업] 전 KBO ${exp.exportRoute === '아시아쿼터역수출' ? '아시아쿼터' : '외국인'} ${exp.playerName}, ${exp.mlbTeam} 메이저리그 승격!`,
               body: `마이너리그 계약으로 미국 무대에 재도전한 전 ${KBO_TEAMS[exp.fromKboTeamId].shortName} ${exp.playerName} 선수가 트리플A 호성적(타율 ${avg.toFixed(3).replace(/^0/, '')} · ${exp.mlbHR}홈런)을 바탕으로 ${exp.mlbTeam} 26인 로스터에 전격 콜업됐습니다.`,
               teamId: exp.fromKboTeamId,
               isHighlight: true,
@@ -7644,15 +7679,17 @@ export function simulateMlbExportsAndOtherClubNews(
           exp.latestStatLine = `MLB ${exp.mlbGames}G 타율 ${avg.toFixed(3).replace(/^0/, '')} · ${exp.mlbHR}홈런 (${exp.mlbTeam})`;
         }
       } else {
-        // 투수는 선발(SP: 5인 로테이션 기준 4시리즈당 2~3경기 · 시즌 최대 34G) / 불펜(RP·CL: 4시리즈당 4~6경기 · 시즌 최대 75G) 분리 적용
+        // 투수는 선발(SP: MLB 34G / NPB 28G) / 불펜(RP·CL: MLB 75G / NPB 65G) 분리 적용
         const isStarter = exp.position === 'SP';
-        const maxSeasonPitcherG = isStarter ? 34 : 75;
+        const maxSeasonPitcherG = isNpb ? (isStarter ? 28 : 65) : isStarter ? 34 : 75;
         const rawAddG = isStarter ? (rng.next() < 0.55 ? 2 : 3) : rng.int(4, 6);
         const addG = Math.max(0, Math.min(maxSeasonPitcherG - exp.mlbGames, rawAddG));
         const prevG = exp.mlbGames;
         exp.mlbGames = prevG + addG;
 
-        const periodEra = isMinorAaa
+        const periodEra = isNpb
+          ? Number((2.35 + rng.next() * 2.05).toFixed(2))
+          : isMinorAaa
           ? Number((2.75 + rng.next() * 2.35).toFixed(2))
           : Number((3.15 + rng.next() * 2.25).toFixed(2));
         const era =
@@ -7677,7 +7714,15 @@ export function simulateMlbExportsAndOtherClubNews(
         const callUpMinG = isStarter ? 10 : 18;
         const allStarMinG = isStarter ? 16 : 28;
         const starterMinG = isStarter ? 8 : 16;
-        if (isMinorAaa) {
+        if (isNpb) {
+          exp.status =
+            exp.mlbGames >= (isStarter ? 14 : 24) && era <= (isStarter ? 2.55 : 2.35)
+              ? '올스타급 활약'
+              : exp.mlbGames >= (isStarter ? 7 : 14) && era <= (isStarter ? 3.55 : 3.25)
+                ? 'NPB 1군 주전'
+                : 'NPB 1군 로스터';
+          exp.latestStatLine = `NPB 1군 ${exp.mlbGames}G ${exp.mlbWins ?? 0}승 · ${exp.mlbSO ?? 0}K · ERA ${era.toFixed(2)} (${exp.mlbTeam})`;
+        } else if (isMinorAaa) {
           const calledUp = exp.mlbGames >= callUpMinG && era <= 3.15 && rng.next() < 0.22;
           if (calledUp) {
             exp.status = '메이저리그 로스터';
@@ -7685,7 +7730,7 @@ export function simulateMlbExportsAndOtherClubNews(
             pushNews(next, {
               date: dateStr,
               category: 'MLB소식',
-              headline: `[MLB 빅리그 콜업] 전 KBO 외국인 ${exp.playerName}, ${exp.mlbTeam} 메이저리그 승격!`,
+              headline: `[MLB 빅리그 콜업] 전 KBO ${exp.exportRoute === '아시아쿼터역수출' ? '아시아쿼터' : '외국인'} ${exp.playerName}, ${exp.mlbTeam} 메이저리그 승격!`,
               body: `마이너리그 계약으로 도전을 이어온 전 ${KBO_TEAMS[exp.fromKboTeamId].shortName} ${exp.playerName} 투수가 트리플A 호투(ERA ${era.toFixed(2)} · ${exp.mlbSO ?? 0}K)에 힘입어 ${exp.mlbTeam} 빅리그 로스터에 승격됐습니다.`,
               teamId: exp.fromKboTeamId,
               isHighlight: true,
@@ -7715,10 +7760,15 @@ export function simulateMlbExportsAndOtherClubNews(
         ? spotlightPool[(seriesNo / 4) % spotlightPool.length]
         : undefined;
     if (spotlight) {
+      const isSpotlightNpb =
+        spotlight.targetLeague === 'NPB' ||
+        spotlight.contractTier === 'NPB계약' ||
+        spotlight.status === 'NPB 1군 주전' ||
+        spotlight.status === 'NPB 1군 로스터';
       pushNews(next, {
         date: dateStr,
         category: 'MLB소식',
-        headline: `[MLB 진출 소식] ${spotlight.playerName}(${spotlight.mlbTeam}), ${spotlight.status} — ${spotlight.latestStatLine}`,
+        headline: `[${isSpotlightNpb ? 'NPB' : 'MLB'} 진출 소식] ${spotlight.playerName}(${spotlight.mlbTeam}), ${spotlight.status} — ${spotlight.latestStatLine}`,
         body: `전 ${KBO_TEAMS[spotlight.fromKboTeamId].name} 소속 ${spotlight.playerName} 선수가 ${spotlight.mlbTeam}에서 ${spotlight.latestStatLine} 성적을 기록 중입니다.`,
         teamId: spotlight.fromKboTeamId,
         isHighlight: spotlight.status === '올스타급 활약',

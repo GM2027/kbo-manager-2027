@@ -792,6 +792,21 @@ export const MLB_CLUBS: string[] = [
   'Colorado Rockies',
 ];
 
+export const NPB_CLUBS: string[] = [
+  '요미우리 자이언츠',
+  '한신 타이거즈',
+  '후쿠오카 소프트뱅크 호크스',
+  '오릭스 버팔로즈',
+  '지바 롯데 마린스',
+  '요코하마 DeNA 베이스타즈',
+  '도쿄 야쿠르트 스왈로즈',
+  '홋카이도 니혼햄 파이터즈',
+  '주니치 드래곤즈',
+  '히로시마 도요 카프',
+  '사이타마 세이부 라이온즈',
+  '도호쿠 라쿠텐 골든이글스',
+];
+
 export interface FuturesTeamMeta {
   teamId: TeamId | '상무' | '울산';
   division: '북부리그' | '남부리그';

@@ -243,19 +243,20 @@ export function inferMlbStintFromPreviousLeagueClub(
 }
 
 /**
- * 선수 MLB 진출/소속 시 통산 소속 구단 이력에 MLB 시즌 추가
+ * 선수 MLB·NPB 진출/소속 시 통산 소속 구단 이력에 해외 시즌 추가
  */
 export function appendPlayerMlbHistoryInPlace(
   player: Player,
   mlbTeamName: string,
   fromSeason: number,
   toSeason?: number,
-  note?: string
+  note?: string,
+  targetLeague: 'MLB' | 'NPB' = 'MLB'
 ): void {
   const cleanClub =
     mlbTeamName
-      .replace(/^MLB\s+/i, '')
-      .replace(/\s*\(MLB\)\s*$/i, '')
+      .replace(/^(?:MLB|NPB)\s+/i, '')
+      .replace(/\s*\((?:MLB|NPB)\)\s*$/i, '')
       .trim() || mlbTeamName;
 
   if (!player.careerTeamHistory || player.careerTeamHistory.length === 0) {
@@ -272,12 +273,12 @@ export function appendPlayerMlbHistoryInPlace(
   }
 
   const last = player.careerTeamHistory[player.careerTeamHistory.length - 1];
-  if (
+  const isSameOverseasEntry =
     last &&
-    isMlbHistoryEntry(last) &&
+    (targetLeague === 'NPB' ? last.league === 'NPB' : isMlbHistoryEntry(last)) &&
     (last.mlbTeamName === cleanClub || last.teamLabel === cleanClub) &&
-    last.fromSeason === fromSeason
-  ) {
+    last.fromSeason === fromSeason;
+  if (isSameOverseasEntry) {
     if (toSeason !== undefined) last.toSeason = toSeason;
     if (note) last.note = note;
     return;
@@ -287,7 +288,7 @@ export function appendPlayerMlbHistoryInPlace(
   }
   player.careerTeamHistory.push({
     teamLabel: cleanClub,
-    league: 'MLB',
+    league: targetLeague,
     mlbTeamName: cleanClub,
     fromSeason,
     toSeason,

@@ -2817,7 +2817,16 @@ export interface MlbExportPlayerRecord {
   seasonExported: number;
   contractYears: number;
   guaranteedUsdMillions: number;
-  status: '메이저리그 주전' | '메이저리그 로스터' | '마이너 AAA' | '마이너리그' | '부상자 명단' | '올스타급 활약' | 'FA/방출';
+  status:
+    | '메이저리그 주전'
+    | '메이저리그 로스터'
+    | '마이너 AAA'
+    | '마이너리그'
+    | 'NPB 1군 주전'
+    | 'NPB 1군 로스터'
+    | '부상자 명단'
+    | '올스타급 활약'
+    | 'FA/방출';
   latestStatLine: string;
   lastUpdatedDate: string;
   mlbGames: number;
@@ -2826,10 +2835,12 @@ export interface MlbExportPlayerRecord {
   mlbWins?: number;
   mlbERA?: number;
   mlbSO?: number;
-  /** MLB 진출 경로 (포스팅 / 해외FA / 외국인역수출) */
-  exportRoute?: '포스팅' | '해외FA' | '외국인역수출';
-  /** 계약 구분 (메이저 보장 계약 / 마이너리그·스프링캠프 초청 계약) */
-  contractTier?: '메이저계약' | '마이너계약';
+  /** 해외 진출 경로 (포스팅 / 해외FA / 외국인역수출 / 아시아쿼터역수출) */
+  exportRoute?: '포스팅' | '해외FA' | '외국인역수출' | '아시아쿼터역수출';
+  /** 계약 구분 (메이저 보장 계약 / 마이너리그·스프링캠프 초청 계약 / NPB 1군 계약) */
+  contractTier?: '메이저계약' | '마이너계약' | 'NPB계약';
+  /** 진출 리그 구분 (미지정 시 기존 세이브 호환으로 MLB 간주) */
+  targetLeague?: 'MLB' | 'NPB';
 }
 
 export interface KboRuleItem {

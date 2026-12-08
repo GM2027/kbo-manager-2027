@@ -2973,15 +2973,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             </span>
                           ) : ev.tier === 'MLB자동진출' ? (
                             <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">
-                              MLB 메이저 진출권
+                              {fp.category === '아시아쿼터' ? 'NPB·MLB 진출권' : 'MLB·NPB 진출권'}
                             </span>
                           ) : ev.tier === '마이너계약유력' ? (
                             <span className="px-1.5 py-0.5 rounded bg-violet-600 text-white text-[10px] font-bold">
-                              MLB 마이너 계약 유력
+                              {fp.category === '아시아쿼터' ? 'NPB·MLB 오퍼 유력' : 'NPB·MLB 진출 유력'}
                             </span>
                           ) : ev.mlbLikelihood === '유력' ? (
                             <span className="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
-                              MLB·마이너 주목
+                              MLB·NPB 주목
                             </span>
                           ) : ev.tier === '부진_교체검토' ? (
                             <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
@@ -3070,37 +3070,53 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
             {(() => {
               const foreignMlbExports = (career.mlbExports ?? []).filter(
-                (ex) => ex.exportRoute === '외국인역수출'
+                (ex) =>
+                  ex.exportRoute === '외국인역수출' || ex.exportRoute === '아시아쿼터역수출'
               );
               if (foreignMlbExports.length === 0) return null;
               return (
                 <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5 text-[11px]">
                   <div className="font-bold text-indigo-700 dark:text-indigo-300">
-                    KBO → MLB · 마이너리그 역수출 외국인 ({foreignMlbExports.length}명)
+                    KBO → MLB · NPB 역수출 (외국인 · 아시아쿼터 {foreignMlbExports.length}명)
                   </div>
                   <div className="space-y-1">
-                    {foreignMlbExports.slice(0, 6).map((ex) => {
-                      const isMinor = ex.contractTier === '마이너계약' || ex.status === '마이너 AAA';
+                    {foreignMlbExports.slice(0, 8).map((ex) => {
+                      const isNpb = ex.targetLeague === 'NPB' || ex.contractTier === 'NPB계약';
+                      const isMinor = !isNpb && (ex.contractTier === '마이너계약' || ex.status === '마이너 AAA');
+                      const isAsianRoute = ex.exportRoute === '아시아쿼터역수출';
                       return (
                         <div
                           key={ex.id}
                           className={`px-2 py-1 rounded border flex items-center justify-between gap-1 ${
-                            isMinor
+                            isNpb
+                              ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/60'
+                              : isMinor
                               ? 'bg-violet-50/70 dark:bg-violet-950/30 border-violet-200/70 dark:border-violet-800/60'
                               : 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200/70 dark:border-indigo-800/60'
                           }`}
                         >
-                          <span className="font-bold truncate">
-                            {ex.playerName} ({KBO_TEAMS[ex.fromKboTeamId]?.shortName ?? ex.fromKboTeamId})
+                          <span className="font-bold truncate flex items-center gap-1">
+                            {isAsianRoute && (
+                              <span className="px-1 py-0.2 rounded bg-teal-600/15 text-teal-700 dark:text-teal-300 text-[9px] font-black shrink-0">
+                                아쿼
+                              </span>
+                            )}
+                            <span className="truncate">
+                              {ex.playerName} ({KBO_TEAMS[ex.fromKboTeamId]?.shortName ?? ex.fromKboTeamId})
+                            </span>
                           </span>
                           <span
                             className={`font-mono-stats shrink-0 ${
-                              isMinor
+                              isNpb
+                                ? 'text-amber-700 dark:text-amber-300'
+                                : isMinor
                                 ? 'text-violet-700 dark:text-violet-300'
                                 : 'text-indigo-700 dark:text-indigo-300'
                             }`}
                           >
-                            {isMinor
+                            {isNpb
+                              ? `→ ${ex.mlbTeam} (NPB ${ex.contractYears}년 $${ex.guaranteedUsdMillions}M)`
+                              : isMinor
                               ? `→ ${ex.mlbTeam} (마이너 초청 · 승격 시 $${ex.guaranteedUsdMillions}M)`
                               : `→ ${ex.mlbTeam} (MLB ${ex.contractYears}년 $${ex.guaranteedUsdMillions}M)`}
                           </span>

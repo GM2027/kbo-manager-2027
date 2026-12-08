@@ -50,6 +50,7 @@ import {
   HISTORICAL_BASELINE_CHAMPIONS,
   KBO_TEAMS,
   MLB_CLUBS,
+  NPB_CLUBS,
   STANDARD_TEAM_IDS,
   TEAM_IDS,
 } from '../../data/kboTeams';
@@ -160,6 +161,7 @@ import {
   reconcileNationalTeamMilitaryExemptionsInPlace,
   recordMlbExportPlayer,
   signUnclaimedFreeAgent,
+  simulateMlbExportsAndOtherClubNews,
   submitWaiverClaimApplication,
   validateUniqueLineup,
 } from '../franchiseSystems';
@@ -15108,6 +15110,175 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
       () => executeOneTimeClubSpend(afterSpend3, 'FAN_FEST'),
       /한도/,
       '4th one-time spend in one season must be blocked by seasonal cap'
+    );
+  }
+
+  // --- Foreign & Asian Quota NPB + MLB Reverse-Export Regression ---
+  {
+    // 1) NPB club logo meta lookup must not collide with MLB Tigers/Giants
+    assert.equal(getMlbClubMeta('한신 타이거즈').abbr, 'HT', 'Hanshin Tigers must resolve to NPB HT emblem');
+    assert.equal(getMlbClubMeta('요미우리 자이언츠').abbr, 'YG', 'Yomiuri Giants must resolve to NPB YG emblem');
+    assert.equal(getMlbClubMeta('후쿠오카 소프트뱅크 호크스').abbr, 'SB');
+
+    // 2) Asian Quota qualification thresholds (standout pitcher & batter qualify for NPB/MLB; ordinary stays in KBO)
+    const cAq = createNewCareer({ teamId: 'LG', gmName: '아쿼해외검증', seed: 94101 });
+    cAq.phase = 'OFFSEASON';
+    cAq.season = 2027;
+    const asianPlayers = Object.values(cAq.players).filter(
+      (p) => p.category === '아시아쿼터' && p.rosterTier === '1군'
+    );
+    assert.ok(asianPlayers.length >= 3, `Need >=3 Asian Quota players (got ${asianPlayers.length})`);
+
+    const aqPitcher = asianPlayers.find((p) => p.role === '투수') ?? asianPlayers[0];
+    aqPitcher.role = '투수';
+    aqPitcher.position = 'SP';
+    aqPitcher.nationality = '일본';
+    aqPitcher.age = 27;
+    aqPitcher.ability = 79;
+    aqPitcher.stats = {
+      G: 24, GS: 22, W: 11, L: 6, SV: 0, HLD: 0, outs: 360, H: 112, HR: 10,
+      BB: 32, SO: 110, R: 45, ER: 40, PC: 1950,
+    }; // 120 IP, 3.00 ERA, 1.20 WHIP
+    const evAqP = evaluateForeignPlayerSeasonOutcome(aqPitcher);
+    assert.equal(evAqP.qualifiedForMlb, true, 'Standout Asian Quota pitcher (120IP 3.00 ERA) must qualify for overseas export');
+    assert.equal(evAqP.qualifiedForNpb, true, 'Standout Asian Quota pitcher must qualify for NPB');
+    assert.equal(evAqP.preferredOverseasLeague, 'NPB');
+
+    const aqBatter = asianPlayers.find((p) => p.id !== aqPitcher.id)!;
+    aqBatter.role = '타자';
+    aqBatter.position = 'CF';
+    aqBatter.nationality = '대만';
+    aqBatter.age = 26;
+    aqBatter.ability = 78;
+    aqBatter.stats = {
+      G: 118, PA: 440, AB: 388, H: 122, B2: 24, B3: 2, HR: 17, TB: 201,
+      RBI: 68, R: 62, BB: 46, HBP: 4, SO: 72, SF: 2, SB: 14,
+    }; // .314 AVG, .898 OPS
+    const evAqB = evaluateForeignPlayerSeasonOutcome(aqBatter);
+    assert.equal(evAqB.qualifiedForMlb, true, 'Standout Asian Quota batter (.314 / .898 OPS) must qualify for overseas export');
+    assert.equal(evAqB.qualifiedForNpb, true);
+
+    const aqOrdinary = asianPlayers.find((p) => p.id !== aqPitcher.id && p.id !== aqBatter.id)!;
+    aqOrdinary.role = '투수';
+    aqOrdinary.position = 'RP';
+    aqOrdinary.age = 29;
+    aqOrdinary.ability = 74;
+    aqOrdinary.stats = {
+      G: 42, GS: 0, W: 3, L: 3, SV: 2, HLD: 9, outs: 135, H: 46, HR: 5,
+      BB: 18, SO: 38, R: 22, ER: 20, PC: 740,
+    }; // 45 IP, 4.00 ERA
+    const evAqOrd = evaluateForeignPlayerSeasonOutcome(aqOrdinary);
+    assert.equal(evAqOrd.tier, '재계약추천', 'Ordinary 4.00 ERA Asian Quota reliever must stay 재계약추천');
+    assert.equal(evAqOrd.qualifiedForNpb, false);
+
+    // 3) Across multiple seeds, BOTH Foreign & Asian Quota players realistically depart to BOTH NPB and MLB
+    let seenAsianNpb = 0;
+    let seenAsianMlb = 0;
+    let seenForeignNpb = 0;
+    let seenForeignMlb = 0;
+    let sampleNpbCareer: ReturnType<typeof createNewCareer> | null = null;
+    let sampleNpbPlayerName = '';
+
+    for (let trial = 0; trial < 24; trial++) {
+      const cTrial = createNewCareer({ teamId: 'LG', gmName: '해외다변화검증', seed: 94200 + trial });
+      cTrial.phase = 'OFFSEASON';
+      cTrial.season = 2027;
+
+      const fPs = Object.values(cTrial.players).filter(
+        (p) => p.category === '외국인' && p.role === '투수' && p.rosterTier === '1군'
+      );
+      const aqs = Object.values(cTrial.players).filter(
+        (p) => p.category === '아시아쿼터' && p.rosterTier === '1군'
+      );
+
+      // 2 standout foreign pitchers (1 major-tier, 1 minor/NPB-tier)
+      fPs[0].age = 30;
+      fPs[0].ability = 86;
+      fPs[0].stats = {
+        G: 30, GS: 30, W: 16, L: 4, SV: 0, HLD: 0, outs: 540, H: 145, HR: 11,
+        BB: 42, SO: 170, R: 50, ER: 46, PC: 2800,
+      };
+      fPs[1].age = 29;
+      fPs[1].ability = 81;
+      fPs[1].stats = {
+        G: 29, GS: 29, W: 13, L: 7, SV: 0, HLD: 0, outs: 510, H: 155, HR: 14,
+        BB: 46, SO: 140, R: 60, ER: 56, PC: 2650,
+      };
+
+      // 2 standout Asian Quota players (1 Japanese ace pitcher, 1 Taiwanese slugger)
+      aqs[0].role = '투수';
+      aqs[0].position = 'SP';
+      aqs[0].nationality = '일본';
+      aqs[0].age = 27;
+      aqs[0].ability = 81;
+      aqs[0].stats = {
+        G: 28, GS: 28, W: 14, L: 5, SV: 0, HLD: 0, outs: 480, H: 132, HR: 9,
+        BB: 36, SO: 155, R: 46, ER: 42, PC: 2450,
+      };
+      aqs[1].role = '타자';
+      aqs[1].position = 'CF';
+      aqs[1].nationality = '대만';
+      aqs[1].age = 26;
+      aqs[1].ability = 79;
+      aqs[1].stats = {
+        G: 125, PA: 470, AB: 412, H: 132, B2: 26, B3: 3, HR: 18, TB: 218,
+        RBI: 74, R: 70, BB: 50, HBP: 5, SO: 74, SF: 3, SB: 15,
+      };
+
+      processForeignPlayersMlbExportInPlace(cTrial, new SeededRng(94300 + trial), {
+        dateStr: '2027-11-15',
+        nextSeasonNum: 2028,
+      });
+
+      for (const ex of cTrial.mlbExports ?? []) {
+        const isNpb = ex.targetLeague === 'NPB';
+        if (isNpb) {
+          assert.ok(NPB_CLUBS.includes(ex.mlbTeam), `NPB export club must be in NPB_CLUBS (got ${ex.mlbTeam})`);
+          assert.equal(ex.contractTier, 'NPB계약');
+          assert.ok(
+            ex.status === 'NPB 1군 주전' || ex.status === 'NPB 1군 로스터',
+            `NPB initial status must be NPB 1군 (got ${ex.status})`
+          );
+          if (!sampleNpbCareer) {
+            sampleNpbCareer = cTrial;
+            sampleNpbPlayerName = ex.playerName;
+          }
+        } else if (ex.exportRoute === '외국인역수출' || ex.exportRoute === '아시아쿼터역수출') {
+          assert.ok(MLB_CLUBS.includes(ex.mlbTeam), `MLB export club must be in MLB_CLUBS (got ${ex.mlbTeam})`);
+        }
+        if (ex.exportRoute === '아시아쿼터역수출') {
+          if (isNpb) seenAsianNpb++;
+          else seenAsianMlb++;
+        } else if (ex.exportRoute === '외국인역수출') {
+          if (isNpb) seenForeignNpb++;
+          else seenForeignMlb++;
+        }
+      }
+    }
+
+    assert.ok(seenAsianNpb > 0, `Asian Quota players must be able to export to NPB (got ${seenAsianNpb})`);
+    assert.ok(seenAsianMlb > 0, `Asian Quota players must be able to export to MLB (got ${seenAsianMlb})`);
+    assert.ok(seenForeignNpb > 0, `Foreign players must be able to export to NPB (got ${seenForeignNpb})`);
+    assert.ok(seenForeignMlb > 0, `Foreign players must be able to export to MLB (got ${seenForeignMlb})`);
+
+    // 4) NPB-exported player history records league='NPB' and in-season tracking updates NPB 1군 stats cleanly
+    assert.ok(sampleNpbCareer, 'Must have a sample NPB export career');
+    const npbPlayerObj = Object.values(sampleNpbCareer!.players).find(
+      (p) => p.name === sampleNpbPlayerName
+    );
+    assert.ok(
+      npbPlayerObj?.careerTeamHistory?.some((h) => h.league === 'NPB'),
+      'NPB-exported player careerTeamHistory must record league="NPB"'
+    );
+    sampleNpbCareer!.currentSeriesIndex = 4;
+    simulateMlbExportsAndOtherClubNews(sampleNpbCareer!, new SeededRng(94999), '2028-04-20', []);
+    const updatedNpbRec = (sampleNpbCareer!.mlbExports ?? []).find(
+      (e) => e.playerName === sampleNpbPlayerName
+    );
+    assert.ok(updatedNpbRec && updatedNpbRec.mlbGames > 0, 'NPB export must accumulate games during regular season');
+    assert.ok(
+      updatedNpbRec!.latestStatLine.startsWith('NPB 1군'),
+      `NPB export stat line must stay NPB 1군 (got "${updatedNpbRec!.latestStatLine}")`
     );
   }
 }

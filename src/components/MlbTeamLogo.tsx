@@ -323,6 +323,129 @@ export const MLB_TEAM_META: Record<string, MlbClubMeta> = {
   },
 };
 
+export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
+  '요미우리 자이언츠': {
+    englishName: 'Yomiuri Giants',
+    koreanName: '요미우리 자이언츠',
+    abbr: 'YG',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#F97316',
+    secondaryColor: '#111827',
+    aliases: ['요미우리', 'Yomiuri'],
+  },
+  '한신 타이거즈': {
+    englishName: 'Hanshin Tigers',
+    koreanName: '한신 타이거즈',
+    abbr: 'HT',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#EAB308',
+    secondaryColor: '#111827',
+    aliases: ['한신', 'Hanshin'],
+  },
+  '후쿠오카 소프트뱅크 호크스': {
+    englishName: 'Fukuoka SoftBank Hawks',
+    koreanName: '후쿠오카 소프트뱅크 호크스',
+    abbr: 'SB',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#FACC15',
+    secondaryColor: '#1E293B',
+    aliases: ['소프트뱅크', 'SoftBank'],
+  },
+  '오릭스 버팔로즈': {
+    englishName: 'Orix Buffaloes',
+    koreanName: '오릭스 버팔로즈',
+    abbr: 'OB',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#0F172A',
+    secondaryColor: '#CA8A04',
+    aliases: ['오릭스', 'Orix'],
+  },
+  '지바 롯데 마린스': {
+    englishName: 'Chiba Lotte Marines',
+    koreanName: '지바 롯데 마린스',
+    abbr: 'CL',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#111827',
+    secondaryColor: '#64748B',
+    aliases: ['지바 롯데', 'Chiba Lotte'],
+  },
+  '요코하마 DeNA 베이스타즈': {
+    englishName: 'Yokohama DeNA BayStars',
+    koreanName: '요코하마 DeNA 베이스타즈',
+    abbr: 'DB',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#005BAC',
+    secondaryColor: '#1D4ED8',
+    aliases: ['요코하마', 'DeNA', '베이스타즈'],
+  },
+  '도쿄 야쿠르트 스왈로즈': {
+    englishName: 'Tokyo Yakult Swallows',
+    koreanName: '도쿄 야쿠르트 스왈로즈',
+    abbr: 'YS',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#1E3A8A',
+    secondaryColor: '#16A34A',
+    aliases: ['야쿠르트', '스왈로즈', 'Yakult'],
+  },
+  '홋카이도 니혼햄 파이터즈': {
+    englishName: 'Hokkaido Nippon-Ham Fighters',
+    koreanName: '홋카이도 니혼햄 파이터즈',
+    abbr: 'NF',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#0284C7',
+    secondaryColor: '#0F172A',
+    aliases: ['니혼햄', '파이터즈', 'Nippon-Ham'],
+  },
+  '주니치 드래곤즈': {
+    englishName: 'Chunichi Dragons',
+    koreanName: '주니치 드래곤즈',
+    abbr: 'CD',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#1D4ED8',
+    secondaryColor: '#0F172A',
+    aliases: ['주니치', '드래곤즈', 'Chunichi'],
+  },
+  '히로시마 도요 카프': {
+    englishName: 'Hiroshima Toyo Carp',
+    koreanName: '히로시마 도요 카프',
+    abbr: 'HC',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#DC2626',
+    secondaryColor: '#7F1D1D',
+    aliases: ['히로시마', '카프', 'Hiroshima'],
+  },
+  '사이타마 세이부 라이온즈': {
+    englishName: 'Saitama Seibu Lions',
+    koreanName: '사이타마 세이부 라이온즈',
+    abbr: 'SL',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#1E3A8A',
+    secondaryColor: '#3B82F6',
+    aliases: ['세이부', 'Seibu'],
+  },
+  '도호쿠 라쿠텐 골든이글스': {
+    englishName: 'Tohoku Rakuten Golden Eagles',
+    koreanName: '도호쿠 라쿠텐 골든이글스',
+    abbr: 'RE',
+    espnAbbr: '',
+    mlbId: 0,
+    primaryColor: '#881337',
+    secondaryColor: '#CA8A04',
+    aliases: ['라쿠텐', '골든이글스', 'Rakuten'],
+  },
+};
+
 function normalizeMlbName(raw: string): string {
   return raw
     .trim()
@@ -336,13 +459,15 @@ function normalizeMlbName(raw: string): string {
 
 export function getMlbClubMeta(teamName: string): MlbClubMeta {
   const trimmed = teamName.trim();
+  const directNpb = NPB_TEAM_META[trimmed];
+  if (directNpb) return directNpb;
   const direct = MLB_TEAM_META[trimmed];
   if (direct) return direct;
 
   const norm = normalizeMlbName(trimmed);
-  const allMetas = Object.values(MLB_TEAM_META);
+  const allMetas = [...Object.values(NPB_TEAM_META), ...Object.values(MLB_TEAM_META)];
 
-  // 1. Exact match against koreanName, englishName, abbr, or aliases
+  // 1. Exact match against koreanName, englishName, abbr, or aliases (NPB checked first)
   const exact = allMetas.find(
     (m) =>
       normalizeMlbName(m.koreanName) === norm ||
@@ -352,7 +477,7 @@ export function getMlbClubMeta(teamName: string): MlbClubMeta {
   );
   if (exact) return exact;
 
-  // 2. Substring match for compound labels like 'MLB 디트로이트 타이거스 · AAA 톨레도' or '디트로이트 산하'
+  // 2. Substring match for compound labels like 'MLB 디트로이트 타이거스 · AAA 톨레도' or 'NPB 한신 타이거즈'
   const partial = allMetas.find(
     (m) =>
       norm.includes(normalizeMlbName(m.koreanName)) ||
