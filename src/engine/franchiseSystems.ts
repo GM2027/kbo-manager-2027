@@ -811,9 +811,21 @@ export function ensureFranchiseState(career: CareerSave): void {
   ensureWaiverStateInPlace(career);
 
   // 구 세이브 정리: 이미 교체/방출('제외후보')·FA·은퇴·해외이적 처리된 선수의 잔여 불만 및 미해결 불만 티켓 자동 해소
+  const editorEditedPlayers = career.editorOriginals?.players;
   for (const p of Object.values(career.players)) {
-    // 기존 세이브 능력치 보정: 안우진 포텐 현실화(94), 곽빈 160km/h·2026 최동원상 상향(89/94) 및 라일리 과평가 보정(84/85)
-    if (p.name === '안우진' && p.role === '투수' && p.category === '국내' && p.age <= 30 && p.potential < 94) {
+    // 기존 세이브 능력치 1회 보정: 사용자가 게임 에디터에서 직접 수정한 선수는 절대 덮어쓰지 않음
+    const isUserEditedInEditor = Boolean(
+      editorEditedPlayers && Object.prototype.hasOwnProperty.call(editorEditedPlayers, p.id)
+    );
+    if (
+      !isUserEditedInEditor &&
+      p.name === '안우진' &&
+      p.role === '투수' &&
+      p.category === '국내' &&
+      p.age <= 30 &&
+      p.potential < 94 &&
+      (p.ootpRatings?.pitching?.stuff.pot ?? 0) < 97
+    ) {
       p.potential = 94;
       if (p.ootpRatings?.pitching) {
         const pt = p.ootpRatings.pitching;
@@ -824,6 +836,7 @@ export function ensureFranchiseState(career: CareerSave): void {
         pt.stamina = Math.max(pt.stamina, 78);
       }
     } else if (
+      !isUserEditedInEditor &&
       p.name === '곽빈' &&
       p.role === '투수' &&
       p.category === '국내' &&
@@ -858,6 +871,7 @@ export function ensureFranchiseState(career: CareerSave): void {
         pt.stamina = Math.max(pt.stamina, 87);
       }
     } else if (
+      !isUserEditedInEditor &&
       p.name === '라일리' &&
       p.role === '투수' &&
       p.category === '외국인' &&
