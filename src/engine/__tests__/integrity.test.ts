@@ -14765,6 +14765,70 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
   };
   const neutralTags = classifyGameHighlights(neutralPsGame, '한화');
   assert.ok(neutralTags.includes('완봉승'), 'Neutral game highlight should reflect winning team shutout');
+
+  // ── 현실적 감독 타순 · 선발 로테이션 추천 검증 (필승조 불펜 보호 · 포스트시즌 4선발 · 다음 등판 표시 · 적용 후 diff 0) ──
+  const realisticMgrCareer = createNewCareer({ teamId: 'LG', gmName: '감독추천현실화', seed: 132555 });
+  realisticMgrCareer.phase = 'REGULAR_SEASON';
+  const highOvrSetupRp = Object.values(realisticMgrCareer.players).find(
+    (p) => p.teamId === 'LG' && p.role === '투수' && p.position === 'RP' && p.rosterTier === '1군'
+  )!;
+  highOvrSetupRp.pitchRole = '필승조';
+  highOvrSetupRp.ability = 82;
+  highOvrSetupRp.form = 3;
+  if (highOvrSetupRp.ootpRatings?.pitching) {
+    highOvrSetupRp.ootpRatings.pitching.stamina = 38;
+  }
+  if (highOvrSetupRp.pitchRepertoire) {
+    highOvrSetupRp.pitchRepertoire.stamina = 38;
+  }
+  const regRec = getManagerPreGameRecommendation(realisticMgrCareer);
+  assert.equal(
+    regRec.recommendedRotation.some((sp) => sp.playerId === highOvrSetupRp.id),
+    false,
+    'Low-stamina high-OVR setup RP (stamina 38) must NOT be pulled into starting rotation when 5 natural SPs exist'
+  );
+  assert.equal(
+    regRec.recommendedRotation.filter((sp) => sp.isNextStarter).length,
+    1,
+    'Recommended rotation must mark exactly one next starter'
+  );
+  const appliedRecCareer = applyManagerPreGameRecommendation(realisticMgrCareer, 'both');
+  const postApplyRec = getManagerPreGameRecommendation(appliedRecCareer);
+  assert.equal(postApplyRec.hasLineupDiff, false, 'After applying lineup recommendation, hasLineupDiff must be false');
+  assert.equal(postApplyRec.hasRotationDiff, false, 'After applying rotation recommendation, hasRotationDiff must be false');
+
+  // 포스트시즌(PO) 4선발 체제 + 상대 구단 인식 + 포스트시즌 출전 불가 투수 제외 검증
+  const psMgrCareer = structuredClone(realisticMgrCareer);
+  psMgrCareer.phase = 'POSTSEASON';
+  const psAceExcluded = psMgrCareer.players[regRec.recommendedRotation[0].playerId];
+  psAceExcluded.postseasonIneligibleSeason = psMgrCareer.season;
+  psMgrCareer.postseason = {
+    ...psMgrCareer.postseason,
+    active: true,
+    currentSeries: {
+      round: 'PO',
+      label: '플레이오프',
+      higherSeedTeam: 'LG',
+      lowerSeedTeam: '한화',
+      higherSeedRank: 2,
+      lowerSeedRank: 3,
+      higherWins: 0,
+      lowerWins: 0,
+      winsRequiredHigher: 3,
+      winsRequiredLower: 3,
+      games: [],
+      winnerTeam: null,
+    },
+  };
+  const psRec = getManagerPreGameRecommendation(psMgrCareer);
+  assert.equal(psRec.isPostseason, true);
+  assert.equal(psRec.opponentTeamId, '한화', 'Postseason recommendation must resolve current postseason opponent');
+  assert.equal(psRec.recommendedRotation.length, 4, 'Postseason PO rotation recommendation must be 4-man rotation');
+  assert.equal(
+    psRec.recommendedRotation.some((sp) => sp.playerId === psAceExcluded.id),
+    false,
+    'Postseason-ineligible pitcher must be excluded from postseason rotation recommendation'
+  );
 }
 
 runAllTests();

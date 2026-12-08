@@ -921,38 +921,61 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
           {/* #11: Manager Pre-Game Lineup & Rotation Recommendation */}
           <div className="border team-accent-surface rounded-xl p-4 space-y-2.5 text-xs shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-extrabold team-accent-text flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4" />
+              <div className="font-extrabold team-accent-text flex flex-wrap items-center gap-1.5">
+                <Sparkles className="w-4 h-4 shrink-0" />
                 <span>경기 전 {managerPreGameRec.managerName} 감독 타순 · 선발 로테이션 추천</span>
+                <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-bold">
+                  {managerPreGameRec.tacticalStyle}
+                </span>
+                {managerPreGameRec.opponentStarterLabel && (
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
+                    vs {managerPreGameRec.opponentStarterLabel}
+                  </span>
+                )}
+                {managerPreGameRec.isPostseason && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                    가을야구 {managerPreGameRec.recommendedRotation.length}선발
+                  </span>
+                )}
+                {typeof managerPreGameRec.lineupProductionScore === 'number' && (
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono-stats font-bold">
+                    타선 {managerPreGameRec.lineupProductionScore}점
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
+                  disabled={!managerPreGameRec.hasLineupDiff}
                   onClick={() => {
                     onUpdateCareer(applyManagerPreGameRecommendation(career, 'lineup'));
                     setNotice(`${managerPreGameRec.managerName} 감독 추천 선발 타순(DH 포함)을 적용했습니다.`);
                   }}
-                  className="px-2.5 py-1 rounded team-accent-outline font-bold"
+                  className="px-2.5 py-1 rounded team-accent-outline font-bold disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  추천 타순 적용
+                  {managerPreGameRec.hasLineupDiff ? '추천 타순 적용' : '타순 최적 유지중'}
                 </button>
                 <button
                   type="button"
+                  disabled={!managerPreGameRec.hasRotationDiff}
                   onClick={() => {
                     onUpdateCareer(applyManagerPreGameRecommendation(career, 'rotation'));
-                    setNotice(`${managerPreGameRec.managerName} 감독 추천 5선발 로테이션을 적용했습니다.`);
+                    setNotice(
+                      `${managerPreGameRec.managerName} 감독 추천 ${managerPreGameRec.recommendedRotation.length}선발 로테이션을 적용했습니다.`
+                    );
                   }}
-                  className="px-2.5 py-1 rounded team-accent-outline font-bold"
+                  className="px-2.5 py-1 rounded team-accent-outline font-bold disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  추천 선발 적용
+                  {managerPreGameRec.hasRotationDiff ? '추천 선발 적용' : '선발 최적 유지중'}
                 </button>
                 <button
                   type="button"
+                  disabled={!managerPreGameRec.hasLineupDiff && !managerPreGameRec.hasRotationDiff}
                   onClick={() => {
                     onUpdateCareer(applyManagerPreGameRecommendation(career, 'both'));
                     setNotice(`${managerPreGameRec.managerName} 감독 추천 타순과 선발 로테이션을 일괄 적용했습니다.`);
                   }}
-                  className="px-3 py-1 rounded team-accent-btn font-bold"
+                  className="px-3 py-1 rounded team-accent-btn font-bold disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   타순·선발 일괄 적용
                 </button>
@@ -960,23 +983,75 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
             </div>
             <p className="text-[11px] text-slate-600 dark:text-slate-300">{managerPreGameRec.briefing}</p>
             <div className="flex flex-wrap gap-1.5">
-              {managerPreGameRec.recommendedLineup.map((item) => (
-                <span
-                  key={item.playerId}
-                  className={`px-2 py-0.5 rounded border font-mono-stats text-[11px] ${
-                    item.assignedPosition === 'DH'
-                      ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 font-bold'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
-                  }`}
-                >
-                  {item.order}. {item.playerName} (
-                  {item.assignedPosition === 'DH' && item.naturalPosition !== 'DH'
-                    ? `${item.naturalPosition}→DH`
-                    : item.assignedPosition}
-                  )
-                </span>
-              ))}
+              {managerPreGameRec.recommendedLineup.map((item) => {
+                const batShort = item.bats === '좌타' ? '좌' : item.bats === '양타' ? '양' : '우';
+                return (
+                  <span
+                    key={item.playerId}
+                    title={`${item.order}번 적합도 ${item.slotScore}점 · ${item.reason}${item.opsLabel ? ` · ${item.opsLabel}` : ''}`}
+                    className={`px-2 py-0.5 rounded border font-mono-stats text-[11px] ${
+                      item.changedFromCurrent
+                        ? 'border-sky-500/70 bg-sky-500/10 text-sky-900 dark:text-sky-100 font-bold'
+                        : item.assignedPosition === 'DH'
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 font-bold'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                    }`}
+                  >
+                    {item.order}. {item.playerName}
+                    <span className="text-[10px] text-slate-400 ml-0.5">{batShort}</span> (
+                    {item.assignedPosition === 'DH' && item.naturalPosition !== 'DH'
+                      ? `${item.naturalPosition}→DH`
+                      : item.assignedPosition}
+                    )
+                    {item.changedFromCurrent && (
+                      <span className="ml-1 text-[9px] text-sky-600 dark:text-sky-300 font-sans">변경</span>
+                    )}
+                  </span>
+                );
+              })}
             </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono-stats text-slate-500">
+              <span className="font-sans font-bold text-slate-700 dark:text-slate-300">
+                추천 선발진({managerPreGameRec.recommendedRotation.length}인):
+              </span>
+              {managerPreGameRec.recommendedRotation.map((sp) => {
+                const restLabel = sp.restDays >= 10 ? '충분휴식' : `${sp.restDays}일휴식`;
+                return (
+                  <span
+                    key={sp.playerId}
+                    title={`${sp.reason} · ${sp.eraLabel} · 체력 ${sp.stamina} · ${restLabel}`}
+                    className={`px-2 py-0.5 rounded border ${
+                      sp.isNextStarter
+                        ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 font-bold'
+                        : sp.changedFromCurrent
+                          ? 'border-sky-500/60 bg-sky-500/10 text-sky-800 dark:text-sky-200 font-semibold'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {sp.slot}선발 {sp.playerName}
+                    <span className="text-[10px] opacity-75 ml-0.5">
+                      ({sp.throwsLabel === '좌투' ? '좌' : '우'}·{sp.ability}·{sp.eraLabel})
+                    </span>
+                    {sp.isNextStarter && (
+                      <span className="ml-1 px-1 py-px rounded bg-emerald-600 text-white text-[9px] font-sans">
+                        다음등판·{restLabel}
+                      </span>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+            {(managerPreGameRec.lineupChangeNotes.length > 0 ||
+              managerPreGameRec.rotationChangeNotes.length > 0) && (
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5 border-t border-slate-200/70 dark:border-slate-800">
+                {managerPreGameRec.lineupChangeNotes.map((note, idx) => (
+                  <span key={`rln-${idx}`}>· {note}</span>
+                ))}
+                {managerPreGameRec.rotationChangeNotes.map((note, idx) => (
+                  <span key={`rrn-${idx}`}>· {note}</span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* #8: Coach Form-Based Starter In/Out Recommendations */}

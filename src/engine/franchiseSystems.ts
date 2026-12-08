@@ -57,7 +57,7 @@ import {
   ensureCompetitiveBalanceState,
   getCurrentCareerDate,
 } from './salaryCapEngine';
-import { assignTeamBullpenRolesInPlace } from './pitchingUsageEngine';
+import { assignTeamBullpenRolesInPlace, getPitcherRestDays } from './pitchingUsageEngine';
 import {
   awardWaiverPlayerToTeamInPlace,
   ensureWaiverStateInPlace,
@@ -153,6 +153,7 @@ import {
   Coach,
   CoachRole,
   CoachSwapReport,
+  CoachTacticalStyle,
   DevelopmentalCandidate,
   FuturesPlayerStats,
   FuturesStandingRow,
@@ -212,6 +213,7 @@ import {
   calcAVG,
   calcERA,
   calcOPS,
+  calcWHIP,
   computeLeaderboards,
   computeStandings,
   emptyBatterStats,
@@ -8828,24 +8830,45 @@ export function recruitDevelopmentalCandidate(
 
 export interface ManagerPreGameRecommendation {
   managerName: string;
+  tacticalStyle: CoachTacticalStyle;
   opponentTeamId: TeamId | null;
+  opponentStarterLabel?: string;
+  lineupProductionScore?: number;
+  isPostseason: boolean;
+  seriesLabel?: string;
   briefing: string;
+  nextStarterSummary?: string;
+  lineupChangeNotes: string[];
+  rotationChangeNotes: string[];
   recommendedLineup: {
     order: number;
     playerId: string;
     playerName: string;
     naturalPosition: Position;
     assignedPosition: Position;
+    bats: '좌타' | '우타' | '양타';
     ability: number;
     form: number;
+    fatigue: number;
+    slotScore: number;
+    reason: string;
+    opsLabel?: string;
+    changedFromCurrent: boolean;
   }[];
   recommendedRotation: {
     slot: number;
     playerId: string;
     playerName: string;
+    throwsLabel: '좌투' | '우투';
     ability: number;
     form: number;
     fatigue: number;
+    stamina: number;
+    restDays: number;
+    isNextStarter: boolean;
+    eraLabel: string;
+    reason: string;
+    changedFromCurrent: boolean;
   }[];
   hasLineupDiff: boolean;
   hasRotationDiff: boolean;
@@ -8859,79 +8882,231 @@ export function getManagerPreGameRecommendation(
   const staff = career.coaches[myTeam] ?? [];
   const manager = staff.find((c) => c.role === '감독');
   const managerName = manager?.name ?? `${KBO_TEAMS[myTeam].shortName} 감독`;
+  const isPostseason = career.phase === 'POSTSEASON';
+  const currentDateIso = getCareerCurrentIsoDate(career);
 
-  const nextSeriesInfo = findNextRegularSeriesForTeam(
-    career.schedule,
-    career.currentSeriesIndex,
-    myTeam
-  );
-  const opponentTeamId: TeamId | null = nextSeriesInfo ? nextSeriesInfo.opponentTeamId : null;
+  // 정규시즌·포스트시즌 모두 실제 다음 상대 구단 및 시리즈명 정확 판정
+  let opponentTeamId: TeamId | null = null;
+  let seriesLabel: string | undefined;
+  if (isPostseason && career.postseason?.currentSeries && !career.postseason.currentSeries.winnerTeam) {
+    const psSeries = career.postseason.currentSeries;
+    if (psSeries.higherSeedTeam === myTeam) opponentTeamId = psSeries.lowerSeedTeam;
+    else if (psSeries.lowerSeedTeam === myTeam) opponentTeamId = psSeries.higherSeedTeam;
+    seriesLabel = `${psSeries.label} ${psSeries.games.length + 1}차전`;
+  } else {
+    const nextSeriesInfo = findNextRegularSeriesForTeam(
+      career.schedule,
+      career.currentSeriesIndex,
+      myTeam
+    );
+    opponentTeamId = nextSeriesInfo ? nextSeriesInfo.opponentTeamId : null;
+  }
 
   const isEligible = (p: Player) =>
     p.teamId === myTeam &&
     p.rosterTier === '1군' &&
     !p.injury &&
-    !isPlayerOnNationalTeamDuty(p, career.gamesPlayed) &&
+    !(isPostseason && p.postseasonIneligibleSeason === career.season) &&
+    !(!isPostseason && isPlayerOnNationalTeamDuty(p, career.gamesPlayed)) &&
     !isMilitaryServing(p.militaryStatus) &&
     !p.overseasTrainingLocation;
 
   // 1) Delegate 1~9 batting order optimization to dedicated unique-position DP optimizer
   const optimized = optimizeBattingLineup(career, myTeam);
-  const recommendedLineup = optimized.slots.map((s) => ({
-    order: s.order,
-    playerId: s.playerId,
-    playerName: s.playerName,
-    naturalPosition: s.naturalPosition,
-    assignedPosition: s.assignedPosition,
-    ability: s.ability,
-    form: s.form,
-  }));
+  const recommendedLineup = optimized.slots.map((s, idx) => {
+    const pl = career.players[s.playerId];
+    const bs = pl ? getPlayerSeasonBatterStats(pl) : null;
+    const ops = bs && (bs.PA ?? 0) >= 15 ? calcOPS(bs) : null;
+    const opsLabel = ops !== null ? `OPS ${ops.toFixed(3).replace(/^0/, '')}` : undefined;
+    const curSlotId = tState.lineupOrder[idx];
+    const curPos = curSlotId ? (tState.lineupPositions[curSlotId] ?? career.players[curSlotId]?.position) : undefined;
+    const changedFromCurrent = curSlotId !== s.playerId || curPos !== s.assignedPosition;
+    return {
+      order: s.order,
+      playerId: s.playerId,
+      playerName: s.playerName,
+      naturalPosition: s.naturalPosition,
+      assignedPosition: s.assignedPosition,
+      bats:
+        s.bats ??
+        (pl?.bats === 'L' ? '좌타' : pl?.bats === 'S' ? '양타' : '우타'),
+      ability: s.ability,
+      form: s.form,
+      fatigue: pl?.fatigue ?? 0,
+      slotScore: s.slotScore,
+      reason: s.reason,
+      opsLabel,
+      changedFromCurrent,
+    };
+  });
 
-  // 2) Pick optimal 5-man (or 6-man when an AUTO_DUAL two-way starter is active) starting rotation from available 1군 pitchers (excluding true closers)
-  const pitchersPool = Object.values(career.players)
-    .filter(
-      (p) =>
-        isEligible(p) &&
-        ((p.role === '투수' && p.position !== 'CL' && !(p.pitchRole === '마무리' && p.position !== 'SP')) ||
-          (isTwoWayAutoDual(p) &&
-            (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP' || p.pitchRole === '선발')))
-    )
-    .sort((a, b) => {
-      const spBonusA =
-        a.position === 'SP' ||
-        a.pitchRole === '선발' ||
-        (a.isTwoWay && a.twoWaySecondaryPosition === 'SP')
-          ? 6
-          : 0;
-      const spBonusB =
-        b.position === 'SP' ||
-        b.pitchRole === '선발' ||
-        (b.isTwoWay && b.twoWaySecondaryPosition === 'SP')
-          ? 6
-          : 0;
-      // 5인(6인) 선발 로테이션 편성 시 일시적 야수/선발 피로로 에이스나 투수 전환 투타겸업 선수가 탈락하지 않도록 피로 페널티 상한 제한
-      const fatiguePenA = Math.min(6, a.fatigue * 0.1);
-      const fatiguePenB = Math.min(6, b.fatigue * 0.1);
-      const scoreA = a.ability + a.form * 2.2 - fatiguePenA + spBonusA;
-      const scoreB = b.ability + b.form * 2.2 - fatiguePenB + spBonusB;
-      return scoreB - scoreA;
-    });
+  // 2) 현실적 KBO 선발 로테이션 선정 (스태미나 · 구종 · 보직 적합도 · 시즌 ERA/WHIP/QS · 기존 로테이션 안정성 · 포스트시즌 4선발 체제)
+  const isNaturalStarter = (p: Player): boolean =>
+    p.position === 'SP' ||
+    p.pitchRole === '선발' ||
+    (Boolean(p.isTwoWay) && p.twoWaySecondaryPosition === 'SP');
+
+  const getPitcherStamina = (p: Player): number =>
+    Math.round(
+      p.ootpRatings?.pitching?.stamina ??
+        p.pitchRepertoire?.stamina ??
+        (isNaturalStarter(p) ? 68 : 42)
+    );
+
+  const getPitchCount = (p: Player): number =>
+    p.ootpRatings?.pitching?.pitches?.length ??
+    p.pitchRepertoire?.pitches?.length ??
+    (isNaturalStarter(p) ? 4 : 2);
+
+  const getThrowsLabel = (p: Player): '좌투' | '우투' =>
+    p.pitchRepertoire?.throws === '좌투' || p.throws === 'L' ? '좌투' : '우투';
+
+  const curRotSet = new Set(tState.rotationOrder);
+  const curRotIdxMap = new Map<string, number>();
+  tState.rotationOrder.forEach((pid, idx) => curRotIdxMap.set(pid, idx));
+
+  const allEligiblePitchers = Object.values(career.players).filter(
+    (p) =>
+      isEligible(p) &&
+      ((p.role === '투수' &&
+        p.position !== 'CL' &&
+        !(p.pitchRole === '마무리' && p.position !== 'SP')) ||
+        (isTwoWayAutoDual(p) &&
+          (p.position === 'SP' || p.twoWaySecondaryPosition === 'SP' || p.pitchRole === '선발')))
+  );
+
+  const baseTargetRotSize = isPostseason
+    ? career.postseason?.currentSeries?.round === 'WILDCARD'
+      ? Math.min(4, Math.max(3, allEligiblePitchers.length))
+      : 4
+    : 5;
+
+  // 1차 선발 전문 풀 (정통 선발 또는 스태미나 60+ 롱릴리프): 정통 선발이 충분하면 필승조/불펜(체력<60)의 비현실적 선발 전환 차단
+  const primaryStarterPool = allEligiblePitchers.filter(
+    (p) => isNaturalStarter(p) || getPitcherStamina(p) >= 60
+  );
+  const candidatePool =
+    primaryStarterPool.length >= baseTargetRotSize ? primaryStarterPool : allEligiblePitchers;
+
+  const scoreStarter = (p: Player): { score: number; reason: string; eraLabel: string; stamina: number } => {
+    const naturalSp = isNaturalStarter(p);
+    const stamina = getPitcherStamina(p);
+    const pitchCnt = getPitchCount(p);
+    const ps = getPlayerSeasonPitcherStats(p);
+    const outs = ps?.outs ?? 0;
+    const gs = ps?.GS ?? 0;
+    const qs = ps?.QS ?? 0;
+    const era = outs >= 9 ? calcERA(ps?.ER ?? 0, outs) : null;
+    const whip = outs >= 9 ? calcWHIP(ps?.H ?? 0, ps?.BB ?? 0, outs) : null;
+    const eraLabel = era !== null ? `ERA ${era.toFixed(2)}` : '등판 대기';
+
+    // 1) 보직 적합도 + 스태미나 + 구종 다양성 (선발 기본 자질)
+    const naturalSpBonus = naturalSp ? 9.5 : stamina >= 62 ? 1.5 : -9.0;
+    const staminaAdj = Math.max(-8, Math.min(5.5, (stamina - 62) * 0.25));
+    const repertoireAdj = pitchCnt >= 4 ? 1.4 : pitchCnt === 3 ? 0.4 : -3.5;
+
+    // 2) 시즌 실제 성적 점진 반영 (12이닝 이상 표본부터 최대 ±5.5점)
+    const sampleWeight = outs >= 36 ? Math.min(1, (outs - 24) / 240) : 0;
+    const eraAdj =
+      era !== null && sampleWeight > 0
+        ? Math.max(-4.5, Math.min(4.5, (4.15 - era) * 2.1)) * sampleWeight
+        : 0;
+    const whipAdj =
+      whip !== null && sampleWeight > 0
+        ? Math.max(-1.5, Math.min(1.5, (1.35 - whip) * 2.8)) * sampleWeight
+        : 0;
+    const qsAdj =
+      gs >= 4 && sampleWeight > 0
+        ? Math.max(-1.0, Math.min(1.2, (qs / gs - 0.45) * 3.0)) * sampleWeight
+        : 0;
+
+    // 3) 기존 로테이션 연속성(에이스·기존 선발 안정성 보호) + 완만한 폼/피로 보정
+    const prevIdx = curRotIdxMap.get(p.id);
+    const continuityBonus =
+      prevIdx !== undefined ? (prevIdx <= 1 ? 3.0 : 1.8) : 0;
+    const formAdj = p.form * 0.95;
+    const fatiguePen = Math.min(5.0, (p.fatigue ?? 0) * 0.08);
+    // 포스트시즌에서는 '큰경기강세'·에이스 비중 소폭 상향
+    const psBigGameBonus =
+      isPostseason && (p.hiddenTrait === '큰경기강세' || p.hiddenTrait === '멘탈에이스') ? 2.2 : 0;
+
+    const score =
+      p.ability +
+      naturalSpBonus +
+      staminaAdj +
+      repertoireAdj +
+      eraAdj +
+      whipAdj +
+      qsAdj +
+      continuityBonus +
+      formAdj -
+      fatiguePen +
+      psBigGameBonus;
+
+    // 현실적인 추천 사유 태그 생성
+    let reason: string;
+    if (!naturalSp) {
+      reason = `임시 대체선발 (체력 ${stamina})`;
+    } else if (isPostseason && prevIdx !== undefined && prevIdx <= 1) {
+      reason = `가을야구 핵심 에이스${era !== null ? ` · ${eraLabel}` : ''}`;
+    } else if (era !== null && outs >= 45 && era <= 3.15) {
+      reason = `시즌 호투 (${eraLabel} · 체력 ${stamina})`;
+    } else if (p.isTwoWay) {
+      reason = `투타겸업 선발 (체력 ${stamina})`;
+    } else if (prevIdx !== undefined && prevIdx <= 1) {
+      reason = `1·2선발 핵심 축 (체력 ${stamina})`;
+    } else if (curRotSet.has(p.id)) {
+      reason = `기존 로테이션 유지 (체력 ${stamina})`;
+    } else {
+      reason = `선발 승격 추천 (OVR ${p.ability} · 체력 ${stamina})`;
+    }
+
+    return { score, reason, eraLabel, stamina };
+  };
+
+  const scoredPitchers = candidatePool
+    .map((p) => ({ player: p, ...scoreStarter(p) }))
+    .sort((a, b) => b.score - a.score);
 
   const recRotSize =
-    pitchersPool.length >= 6 &&
-    pitchersPool.slice(0, 6).some((p) => isTwoWayAutoDual(p)) &&
-    !pitchersPool.slice(0, 5).some((p) => isTwoWayAutoDual(p))
+    !isPostseason &&
+    scoredPitchers.length >= 6 &&
+    scoredPitchers.slice(0, 6).some((x) => isTwoWayAutoDual(x.player)) &&
+    !scoredPitchers.slice(0, 5).some((x) => isTwoWayAutoDual(x.player))
       ? 6
-      : 5;
+      : Math.min(baseTargetRotSize, scoredPitchers.length);
 
-  const recommendedRotation = pitchersPool.slice(0, recRotSize).map((p, idx) => ({
-    slot: idx + 1,
-    playerId: p.id,
-    playerName: p.name,
-    ability: p.ability,
-    form: p.form,
-    fatigue: p.fatigue,
-  }));
+  const selectedRotation = scoredPitchers.slice(0, recRotSize);
+  const selectedRotIds = selectedRotation.map((x) => x.player.id);
+  const nextStarterSlotIdx = resolvePreservedNextStarterIdx(
+    tState.rotationOrder,
+    tState.nextStarterIdx ?? 0,
+    selectedRotIds,
+    career.players,
+    career.gamesPlayed
+  );
+
+  const recommendedRotation = selectedRotation.map((entry, idx) => {
+    const p = entry.player;
+    const restDays = getPitcherRestDays(p, currentDateIso, career.gamesPlayed);
+    const isNextStarter = idx === nextStarterSlotIdx;
+    const changedFromCurrent = tState.rotationOrder[idx] !== p.id;
+    return {
+      slot: idx + 1,
+      playerId: p.id,
+      playerName: p.name,
+      throwsLabel: getThrowsLabel(p),
+      ability: p.ability,
+      form: p.form,
+      fatigue: p.fatigue,
+      stamina: entry.stamina,
+      restDays,
+      isNextStarter,
+      eraLabel: entry.eraLabel,
+      reason: entry.reason,
+      changedFromCurrent,
+    };
+  });
 
   const hasLineupDiff =
     recommendedLineup.length !== tState.lineupOrder.length ||
@@ -8945,6 +9120,50 @@ export function getManagerPreGameRecommendation(
     recommendedRotation.length !== tState.rotationOrder.length ||
     recommendedRotation.some((item, idx) => tState.rotationOrder[idx] !== item.playerId);
 
+  const lineupDiffCount = recommendedLineup.filter((x) => x.changedFromCurrent).length;
+  const rotationDiffCount = recommendedRotation.filter((x) => x.changedFromCurrent).length;
+
+  const lineupChangeNotes: string[] = [];
+  if (optimized.opponentStarterLabel) {
+    lineupChangeNotes.push(`상대 ${optimized.opponentStarterLabel} 매치업 스플릿 반영`);
+  }
+  if (!hasLineupDiff) {
+    lineupChangeNotes.push('현재 선발 타순이 감독 추천 최적 타순과 일치합니다');
+  } else {
+    const newInLineup = recommendedLineup.filter((x) => !tState.lineupOrder.includes(x.playerId));
+    if (newInLineup.length > 0) {
+      lineupChangeNotes.push(
+        `신규 선발 기용 추천: ${newInLineup.map((x) => `${x.playerName}(${x.assignedPosition})`).join(', ')}`
+      );
+    }
+    lineupChangeNotes.push(`현재 타순 대비 ${lineupDiffCount}개 타순·포지션 조정 추천`);
+  }
+
+  const nextStarter = recommendedRotation.find((sp) => sp.isNextStarter) ?? recommendedRotation[0];
+  const restText =
+    nextStarter && nextStarter.restDays >= 10
+      ? '충분 휴식'
+      : nextStarter
+        ? `${nextStarter.restDays}일 휴식`
+        : '';
+  const nextStarterSummary = nextStarter
+    ? `다음 등판 예정: ${nextStarter.slot}선발 ${nextStarter.playerName}(${nextStarter.throwsLabel} · ${restText} · ${nextStarter.eraLabel})`
+    : undefined;
+
+  const rotationChangeNotes: string[] = [];
+  if (isPostseason) {
+    rotationChangeNotes.push(`포스트시즌 ${recommendedRotation.length}인 단기전 로테이션 편성`);
+  } else if (recommendedRotation.length === 6) {
+    rotationChangeNotes.push('투타겸업 선발 보호용 6인 로테이션 권장');
+  } else {
+    rotationChangeNotes.push('정통 선발 중심 5인 로테이션 (불펜 필승조 보호)');
+  }
+  if (!hasRotationDiff) {
+    rotationChangeNotes.push('현재 선발 로테이션이 감독 추천과 일치합니다');
+  } else {
+    rotationChangeNotes.push(`현재 로테이션 대비 ${rotationDiffCount}개 슬롯 조정 (다음 등판 순번 유지)`);
+  }
+
   const tableSetters = recommendedLineup
     .slice(0, 2)
     .map((x) => x.playerName)
@@ -8953,20 +9172,35 @@ export function getManagerPreGameRecommendation(
     .slice(2, 5)
     .map((x) => `${x.playerName}${x.assignedPosition === 'DH' ? '(DH)' : ''}`)
     .join('·');
-  const ace = recommendedRotation[0];
-  const oppLabel = opponentTeamId ? `${KBO_TEAMS[opponentTeamId].shortName}전` : '다음 경기';
-  const styleLabel = optimized.tacticalStyle ?? manager?.tacticalStyle ?? '밸런스';
+  const oppLabel = opponentTeamId
+    ? `${KBO_TEAMS[opponentTeamId].shortName}전${seriesLabel ? ` (${seriesLabel})` : ''}`
+    : '다음 경기';
+  const styleLabel: CoachTacticalStyle =
+    (optimized.tacticalStyle as CoachTacticalStyle | undefined) ??
+    manager?.tacticalStyle ??
+    '밸런스';
   const oppSpNote = optimized.opponentStarterLabel ? ` · 상대 ${optimized.opponentStarterLabel}` : '';
   const prodNote =
     typeof optimized.lineupProductionScore === 'number'
       ? ` (타선 생산력 ${optimized.lineupProductionScore}/100)`
       : '';
-  const briefing = `${managerName} 감독 [${styleLabel}] 경기 전 추천 (${oppLabel}${oppSpNote}): 테이블세터 ${tableSetters} · 클린업 ${cleanupNames}${prodNote} 타순과 ${ace ? `1선발 ${ace.playerName}(OVR ${ace.ability}, 폼 ${ace.form >= 0 ? `+${ace.form}` : ace.form})` : '선발진'} 로테이션을 권장합니다.`;
+  const nextSpNote = nextStarter
+    ? `다음 등판 ${nextStarter.slot}선발 ${nextStarter.playerName}(${nextStarter.throwsLabel}·${restText}·${nextStarter.eraLabel})`
+    : '선발진';
+  const briefing = `${managerName} 감독 [${styleLabel}] 경기 전 추천 (${oppLabel}${oppSpNote}): 테이블세터 ${tableSetters} · 클린업 ${cleanupNames}${prodNote} 타순과 ${recommendedRotation.length}인 로테이션(${nextSpNote})을 권장합니다.`;
 
   return {
     managerName,
+    tacticalStyle: styleLabel,
     opponentTeamId,
+    opponentStarterLabel: optimized.opponentStarterLabel,
+    lineupProductionScore: optimized.lineupProductionScore,
+    isPostseason,
+    seriesLabel,
     briefing,
+    nextStarterSummary,
+    lineupChangeNotes,
+    rotationChangeNotes,
     recommendedLineup,
     recommendedRotation,
     hasLineupDiff,
@@ -9041,7 +9275,12 @@ export function applyManagerPreGameRecommendation(
       }
       reconcileTeamLineupPositionsInPlace(next, myTeam);
       const allFirstHitters = Object.values(next.players)
-        .filter((p) => p.teamId === myTeam && p.role === '타자' && p.rosterTier === '1군')
+        .filter(
+          (p) =>
+            p.teamId === myTeam &&
+            (p.role === '타자' || isTwoWayAutoDual(p)) &&
+            p.rosterTier === '1군'
+        )
         .map((p) => p.id);
       tState.benchOrder = allFirstHitters.filter((id) => !tState.lineupOrder.includes(id));
     }
