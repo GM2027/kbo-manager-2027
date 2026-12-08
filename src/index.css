@@ -1729,6 +1729,97 @@ html[data-mobile-frame="true"] .kbo-mobile-frame-viewport [class*="md:col-span-"
   grid-column: 1 / -1;
 }
 
+/* =========================================================================
+ * Flagship Title Screen Atmosphere & Metallic Sheen Keyframes (Title Only)
+ * ========================================================================= */
+@keyframes titleStadiumDrift {
+  0% {
+    transform: scale(1.03) translate3d(0%, 0%, 0);
+  }
+  50% {
+    transform: scale(1.075) translate3d(-0.8%, -0.5%, 0);
+  }
+  100% {
+    transform: scale(1.03) translate3d(0%, 0%, 0);
+  }
+}
+
+@keyframes titleFloodlightSway {
+  0%, 100% {
+    opacity: 0.34;
+    transform: rotate(-16deg) scaleY(1);
+  }
+  50% {
+    opacity: 0.56;
+    transform: rotate(-10deg) scaleY(1.04);
+  }
+}
+
+@keyframes titleFloodlightSwayRight {
+  0%, 100% {
+    opacity: 0.3;
+    transform: rotate(16deg) scaleY(1);
+  }
+  50% {
+    opacity: 0.52;
+    transform: rotate(10deg) scaleY(1.04);
+  }
+}
+
+@keyframes titleButtonSheen {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.title-stadium-drift {
+  animation: titleStadiumDrift 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+.title-floodlight-left {
+  animation: titleFloodlightSway 9.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.title-floodlight-right {
+  animation: titleFloodlightSwayRight 10.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.title-btn-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-140%) skewX(-22deg);
+  pointer-events: none;
+}
+
+.title-btn-sheen:hover::after {
+  animation: titleButtonSheen 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.title-chrome-wordmark {
+  background-image: linear-gradient(180deg, #ffffff 0%, #f8fafc 38%, #cbd5e1 62%, #fde68a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-stadium-drift,
+  .title-floodlight-left,
+  .title-floodlight-right,
+  .title-btn-sheen:hover::after {
+    animation: none !important;
+  }
+}
+
 
 
 
