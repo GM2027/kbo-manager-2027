@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { CloudRain, FastForward, Flame, Radio, Sparkles, Sun, Wind } from 'lucide-react';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { GameRecord, TeamId } from '../types/kbo';
+import { classifyGameHighlights } from '../utils/gameHighlights';
 import { AnimatedNumber } from './AnimatedNumber';
 import { TeamLogo } from './TeamLogo';
 
@@ -10,6 +11,7 @@ interface SeriesProgressModalProps {
   title: string;
   games: GameRecord[];
   playerTeamId: TeamId;
+  allowSweepBanner?: boolean;
   onComplete: () => void;
 }
 
@@ -32,48 +34,11 @@ const VICTORY_SPARKS = Array.from({ length: 14 }, (_, i) => ({
   color: i % 3 === 0 ? '#FACC15' : i % 3 === 1 ? '#38BDF8' : '#FB923C',
 }));
 
-function classifyGameHighlights(g: GameRecord, playerTeamId: TeamId): string[] {
-  const badges: string[] = [];
-  const isHome = g.homeTeam === playerTeamId;
-  const myRuns = isHome ? g.homeRuns : g.awayRuns;
-  const oppRuns = isHome ? g.awayRuns : g.homeRuns;
-  const won = myRuns > oppRuns;
-
-  if (g.isCalledGame && g.calledGameInning) {
-    badges.push(`${g.calledGameInning}회 ${g.calledGameReason ?? '강우콜드'}`);
-  }
-  if (g.extraInnings && g.extraInnings > 9) {
-    badges.push(`연장 ${g.extraInnings}회`);
-  }
-  if (won && oppRuns === 0) {
-    badges.push('완봉승');
-  } else if (won && myRuns - oppRuns >= 6) {
-    badges.push(`${myRuns - oppRuns}점차 대승`);
-  }
-  // Walk-off heuristic: home team won, scored in last inning >= 9, margin <= 4
-  const homeInn = g.innings?.home ?? [];
-  const awayInn = g.innings?.away ?? [];
-  const lastHome = homeInn[homeInn.length - 1];
-  if (
-    homeInn.length >= 9 &&
-    g.homeRuns > g.awayRuns &&
-    typeof lastHome === 'number' &&
-    lastHome > 0 &&
-    homeInn.length === awayInn.length &&
-    g.homeRuns - g.awayRuns <= lastHome
-  ) {
-    badges.push(isHome ? '끝내기 승리!' : '끝내기 패배');
-  }
-  if (g.isRivalryGame) {
-    badges.push('라이벌전');
-  }
-  return badges;
-}
-
 export const SeriesProgressModal: React.FC<SeriesProgressModalProps> = ({
   title,
   games,
   playerTeamId,
+  allowSweepBanner = false,
   onComplete,
 }) => {
   const [revealedCount, setRevealedCount] = useState(1);
@@ -91,6 +56,11 @@ export const SeriesProgressModal: React.FC<SeriesProgressModalProps> = ({
 
   const myClubColor = KBO_TEAMS[playerTeamId]?.primaryColor ?? '#EA580C';
 
+  const hasPlayerGames = useMemo(
+    () => games.some((g) => g.homeTeam === playerTeamId || g.awayTeam === playerTeamId),
+    [games, playerTeamId]
+  );
+
   const { wins, losses, draws, totalMyRuns, totalOppRuns } = useMemo(() => {
     let w = 0;
     let l = 0;
@@ -99,6 +69,8 @@ export const SeriesProgressModal: React.FC<SeriesProgressModalProps> = ({
     let oppR = 0;
     for (const g of games.slice(0, revealedCount)) {
       const isHome = g.homeTeam === playerTeamId;
+      const isAway = g.awayTeam === playerTeamId;
+      if (!isHome && !isAway) continue;
       const myScore = isHome ? g.homeRuns : g.awayRuns;
       const oppScore = isHome ? g.awayRuns : g.homeRuns;
       myR += myScore;
@@ -120,11 +92,19 @@ export const SeriesProgressModal: React.FC<SeriesProgressModalProps> = ({
   const latestWon = useMemo(() => {
     if (!latestGame) return false;
     const isHome = latestGame.homeTeam === playerTeamId;
+    const isAway = latestGame.awayTeam === playerTeamId;
+    if (!isHome && !isAway) return false;
     return isHome ? latestGame.homeRuns > latestGame.awayRuns : latestGame.awayRuns > latestGame.homeRuns;
   }, [latestGame, playerTeamId]);
 
   const isSeriesSweep =
-    revealedCount === games.length && games.length >= 2 && wins === games.length && losses === 0;
+    allowSweepBanner &&
+    hasPlayerGames &&
+    revealedCount === games.length &&
+    games.length >= 2 &&
+    wins === games.length &&
+    losses === 0 &&
+    draws === 0;
   const rivalryGame = games.find((g) => g.isRivalryGame);
 
   return (
@@ -235,9 +215,15 @@ export const SeriesProgressModal: React.FC<SeriesProgressModalProps> = ({
               </span>
             )}
             <span className="text-xs font-mono-stats font-black bg-black/35 border border-white/15 px-2.5 py-0.5 rounded">
-              <AnimatedNumber value={wins} durationMs={260} />승{' '}
-              <AnimatedNumber value={losses} durationMs={260} />패
-              {draws > 0 ? ` ${draws}무` : ''}
+              {hasPlayerGames ? (
+                <>
+                  <AnimatedNumber value={wins} durationMs={260} />승{' '}
+                  <AnimatedNumber value={losses} durationMs={260} />패
+                  {draws > 0 ? ` ${draws}무` : ''}
+                </>
+              ) : (
+                '타 구단 중계'
+              )}
             </span>
           </div>
         </div>
@@ -255,11 +241,22 @@ export const SeriesProgressModal: React.FC<SeriesProgressModalProps> = ({
             </div>
             <div className="px-2.5 py-1 rounded bg-slate-900/90 border border-slate-700/80 text-right shrink-0">
               <div className="text-[9px] font-bold tracking-wider text-slate-400 uppercase">
-                SERIES RUNS
+                {hasPlayerGames ? 'SERIES RUNS' : 'FINAL SCORE'}
               </div>
               <div className="text-xs font-mono-stats font-black text-amber-300">
-                득 <AnimatedNumber value={totalMyRuns} durationMs={260} /> · 실{' '}
-                <AnimatedNumber value={totalOppRuns} durationMs={260} />
+                {hasPlayerGames ? (
+                  <>
+                    득 <AnimatedNumber value={totalMyRuns} durationMs={260} /> · 실{' '}
+                    <AnimatedNumber value={totalOppRuns} durationMs={260} />
+                  </>
+                ) : latestGame ? (
+                  <>
+                    {KBO_TEAMS[latestGame.awayTeam].shortName} {latestGame.awayRuns} : {latestGame.homeRuns}{' '}
+                    {KBO_TEAMS[latestGame.homeTeam].shortName}
+                  </>
+                ) : (
+                  '—'
+                )}
               </div>
             </div>
           </div>
@@ -284,9 +281,17 @@ export const SeriesProgressModal: React.FC<SeriesProgressModalProps> = ({
             <AnimatePresence initial={false}>
               {games.slice(0, revealedCount).map((g, idx) => {
                 const isHome = g.homeTeam === playerTeamId;
+                const isAway = g.awayTeam === playerTeamId;
+                const isPlayerInGame = isHome || isAway;
                 const myScore = isHome ? g.homeRuns : g.awayRuns;
                 const oppScore = isHome ? g.awayRuns : g.homeRuns;
-                const outcome = myScore > oppScore ? 'W' : myScore < oppScore ? 'L' : 'D';
+                const outcome: 'W' | 'L' | 'D' | 'N' = !isPlayerInGame
+                  ? 'N'
+                  : myScore > oppScore
+                    ? 'W'
+                    : myScore < oppScore
+                      ? 'L'
+                      : 'D';
                 const highlights = classifyGameHighlights(g, playerTeamId);
                 return (
                   <motion.div
@@ -338,7 +343,7 @@ export const SeriesProgressModal: React.FC<SeriesProgressModalProps> = ({
                       </div>
 
                       <span
-                        className={`w-7 h-7 rounded font-mono-stats text-xs font-black flex items-center justify-center shrink-0 shadow-sm ${
+                        className={`min-w-7 h-7 px-1.5 rounded font-mono-stats text-xs font-black flex items-center justify-center shrink-0 shadow-sm ${
                           outcome === 'W'
                             ? 'bg-emerald-600 text-white'
                             : outcome === 'L'
@@ -346,7 +351,15 @@ export const SeriesProgressModal: React.FC<SeriesProgressModalProps> = ({
                               : 'bg-slate-700 text-slate-200'
                         }`}
                       >
-                        {outcome === 'W' ? '승' : outcome === 'L' ? '패' : '무'}
+                        {outcome === 'W'
+                          ? '승'
+                          : outcome === 'L'
+                            ? '패'
+                            : outcome === 'D'
+                              ? '무'
+                              : g.isDraw
+                                ? '무'
+                                : `${KBO_TEAMS[g.winner as TeamId]?.shortName ?? g.winner} 승`}
                       </span>
                     </div>
 

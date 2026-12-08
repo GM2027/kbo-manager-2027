@@ -435,6 +435,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [matchAnimState, setMatchAnimState] = useState<{
     title: string;
     games: GameRecord[];
+    allowSweepBanner?: boolean;
   } | null>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
@@ -1090,6 +1091,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             setMatchAnimState({
               title: nextCareer.lastSeriesReport?.title || `${nextCareer.season} 정규시즌 1경기 결과`,
               games: newGames,
+              allowSweepBanner: false,
             });
           }
           setActiveTab('report');
@@ -1129,6 +1131,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
             setMatchAnimState({
               title: nextCareer.lastSeriesReport?.title || `${nextCareer.season} 정규시즌 3연전 결과`,
               games: newGames,
+              allowSweepBanner: Boolean(
+                nextCareer.lastSeriesReport?.seriesFeedback?.summary?.includes('스윕')
+              ),
             });
           }
           setActiveTab('report');
@@ -1217,6 +1222,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           setMatchAnimState({
             title: nextCareer.lastSeriesReport?.title || `${nextCareer.season} 포스트시즌 경기 결과`,
             games: [latestPsGame],
+            allowSweepBanner: false,
           });
         }
         if (
@@ -3801,6 +3807,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             title={matchAnimState.title}
             games={matchAnimState.games}
             playerTeamId={career.playerTeamId}
+            allowSweepBanner={matchAnimState.allowSweepBanner}
             onComplete={handleCloseMatchAnim}
           />
         )}

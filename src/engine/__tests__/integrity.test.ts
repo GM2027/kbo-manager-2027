@@ -76,6 +76,7 @@ import {
 } from '../expansionRules';
 import { computeExpansionSpecialSupportForSeason } from '../../data/expansionRegionsData';
 import { sanitizeSvgMarkup } from '../../utils/expansionClubRegistry';
+import { classifyGameHighlights, formatPitcherDecisionBadge } from '../../utils/gameHighlights';
 import { createFreshDraftState } from '../../data/draftPool';
 import {
   ALL_NEWS_EVENT_TYPES,
@@ -14662,6 +14663,108 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
     `Scouting dispatch log must include expansion shortName (${expCareer.expansion!.profile.shortName}): ${latestScoutLog}`
   );
   syncExpansionClubIdentity(null);
+
+  // ── 경기 애니메이션 ↔ 경기 리포트 하이라이트(완봉승 vs 팀 영봉승 · 완투승 · 끝내기 · 중립 경기) 일치 검증 ──
+  const basePitcherLine = {
+    playerId: 'p1',
+    name: '테스트선발',
+    outs: 18,
+    H: 3,
+    R: 0,
+    ER: 0,
+    BB: 1,
+    SO: 6,
+    HR: 0,
+    PC: 90,
+    W: 1,
+    L: 0,
+    SV: 0,
+    HLD: 0,
+    GS: 1,
+  };
+  const combinedShutoutGame: GameRecord = {
+    id: 'hl-combined-sho',
+    round: 10,
+    date: '2027-04-10',
+    awayTeam: 'LG',
+    homeTeam: '한화',
+    awayRuns: 0,
+    homeRuns: 4,
+    awayHits: 4,
+    homeHits: 9,
+    awayErrors: 0,
+    homeErrors: 0,
+    winner: '한화',
+    loser: 'LG',
+    isDraw: false,
+    isPostseason: false,
+    verified: true,
+    source: 'SIMULATED',
+    isSynthetic: false,
+    innings: {
+      away: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+      home: [1, 0, 2, 0, 0, 1, 0, 0, null],
+    },
+    keyPerformers: [],
+    boxscore: {
+      awayBatters: [],
+      homeBatters: [],
+      awayPitchers: [],
+      homePitchers: [
+        { ...basePitcherLine, outs: 18, SHO: 0, CG: 0 },
+        { ...basePitcherLine, playerId: 'p2', name: '계투1', outs: 6, W: 0, HLD: 1, GS: 0 },
+        { ...basePitcherLine, playerId: 'p3', name: '마무리', outs: 3, W: 0, SV: 1, GS: 0 },
+      ],
+    },
+  };
+  const combinedTags = classifyGameHighlights(combinedShutoutGame, '한화');
+  assert.equal(combinedTags.includes('완봉승'), false, 'Multi-pitcher 0-run win must NOT be labeled 완봉승');
+  assert.ok(combinedTags.includes('팀 영봉승'), `Multi-pitcher 0-run win must be labeled 팀 영봉승, got ${combinedTags.join(',')}`);
+
+  const trueShutoutGame: GameRecord = {
+    ...combinedShutoutGame,
+    id: 'hl-true-sho',
+    boxscore: {
+      awayBatters: [],
+      homeBatters: [],
+      awayPitchers: [],
+      homePitchers: [{ ...basePitcherLine, outs: 27, CG: 1, SHO: 1, W: 1 }],
+    },
+  };
+  const trueShoTags = classifyGameHighlights(trueShutoutGame, '한화');
+  assert.ok(trueShoTags.includes('완봉승'), `Single-pitcher 9IP 0R win must be labeled 완봉승, got ${trueShoTags.join(',')}`);
+  assert.equal(formatPitcherDecisionBadge(trueShutoutGame.boxscore!.homePitchers[0]), '완봉승');
+
+  const drawZeroGame: GameRecord = {
+    ...trueShutoutGame,
+    id: 'hl-draw-0-0',
+    awayRuns: 0,
+    homeRuns: 0,
+    winner: '무승부',
+    loser: '무승부',
+    isDraw: true,
+    boxscore: {
+      awayBatters: [],
+      homeBatters: [],
+      awayPitchers: [{ ...basePitcherLine, outs: 27, CG: 1, SHO: 0, W: 0 }],
+      homePitchers: [{ ...basePitcherLine, outs: 27, CG: 1, SHO: 0, W: 0 }],
+    },
+  };
+  const drawTags = classifyGameHighlights(drawZeroGame, '한화');
+  assert.equal(drawTags.includes('완봉승'), false, '0-0 draw must NOT be labeled 완봉승');
+  assert.equal(drawTags.includes('팀 영봉승'), false, '0-0 draw must NOT be labeled 팀 영봉승');
+
+  const neutralPsGame: GameRecord = {
+    ...trueShutoutGame,
+    id: 'hl-neutral-ps',
+    awayTeam: 'LG',
+    homeTeam: '삼성',
+    winner: '삼성',
+    loser: 'LG',
+    isPostseason: true,
+  };
+  const neutralTags = classifyGameHighlights(neutralPsGame, '한화');
+  assert.ok(neutralTags.includes('완봉승'), 'Neutral game highlight should reflect winning team shutout');
 }
 
 runAllTests();

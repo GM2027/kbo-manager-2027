@@ -30,6 +30,7 @@ import {
 } from '../engine/stats';
 import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { BatterStats, CareerSave, GameRecord, PitcherStats, Player, TeamId } from '../types/kbo';
+import { classifyGameHighlights, formatPitcherDecisionBadge } from '../utils/gameHighlights';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
 import { PlayerPortrait } from './PlayerPortrait';
 import { TeamLogo } from './TeamLogo';
@@ -387,6 +388,9 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
             const awayWin = !g.isDraw && g.winner === g.awayTeam;
             const homeWin = !g.isDraw && g.winner === g.homeTeam;
             const isVerified = g.verified === true;
+            const gameBadges = classifyGameHighlights(g, career.playerTeamId, { includeRivalry: false }).filter(
+              (b) => !b.includes('강우콜드') && !b.startsWith('연장 ')
+            );
             return (
               <button
                 key={g.id}
@@ -439,6 +443,18 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                   {g.isRainoutRescheduled ? ' · 우천순연' : ''}
                   {g.keyPerformers[0] ? ` · ${g.keyPerformers[0].playerName} ${g.keyPerformers[0].summary}` : ''}
                 </div>
+                {gameBadges.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {gameBadges.map((tag) => (
+                      <span
+                        key={tag}
+                        className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-[10px] font-bold"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {g.isRivalryGame && g.rivalryEffectNote && (
                   <div className="text-[10px] text-rose-600 dark:text-rose-400 truncate font-mono-stats font-semibold">
                     라이벌 효과: {g.rivalryEffectNote}
@@ -476,7 +492,8 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                 >
                   <span className="text-slate-500">{g.round}G</span>
                   <span>
-                    {g.awayTeam} {g.awayRuns}:{g.homeRuns} {g.homeTeam}
+                    {KBO_TEAMS[g.awayTeam]?.shortName ?? g.awayTeam} {g.awayRuns}:{g.homeRuns}{' '}
+                    {KBO_TEAMS[g.homeTeam]?.shortName ?? g.homeTeam}
                   </span>
                 </button>
               ))}
@@ -894,7 +911,8 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
               <div className="flex items-center gap-2.5 flex-wrap">
                 <TeamLogo teamId={selectedGame.awayTeam} size="xs" />
                 <span className="font-bold text-sm">
-                  {selectedGame.awayTeam} {selectedGame.awayRuns} : {selectedGame.homeRuns} {selectedGame.homeTeam}
+                  {KBO_TEAMS[selectedGame.awayTeam]?.shortName ?? selectedGame.awayTeam} {selectedGame.awayRuns} :{' '}
+                  {selectedGame.homeRuns} {KBO_TEAMS[selectedGame.homeTeam]?.shortName ?? selectedGame.homeTeam}
                 </span>
                 <TeamLogo teamId={selectedGame.homeTeam} size="xs" />
                 <span className="text-xs text-slate-500 font-mono-stats">
@@ -939,7 +957,8 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                     {selectedGame.calledGameInning}회 {selectedGame.calledGameReason ?? '강우콜드'}게임 (KBO 정식경기 성립 후 우천 중단 종료)
                   </span>
                   <span className="font-mono-stats text-[11px]">
-                    {selectedGame.awayTeam} {selectedGame.awayRuns}:{selectedGame.homeRuns} {selectedGame.homeTeam}
+                    {KBO_TEAMS[selectedGame.awayTeam]?.shortName ?? selectedGame.awayTeam} {selectedGame.awayRuns}:
+                    {selectedGame.homeRuns} {KBO_TEAMS[selectedGame.homeTeam]?.shortName ?? selectedGame.homeTeam}
                   </span>
                 </div>
               )}
@@ -961,7 +980,9 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       <tr>
-                        <td className="py-1.5 px-3 text-left font-sans font-bold">{selectedGame.awayTeam}</td>
+                        <td className="py-1.5 px-3 text-left font-sans font-bold">
+                          {KBO_TEAMS[selectedGame.awayTeam]?.shortName ?? selectedGame.awayTeam}
+                        </td>
                         {selectedGame.innings.away.map((r, i) => (
                           <td key={i} className="py-1.5 px-2">
                             {r}
@@ -974,7 +995,9 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                         <td className="py-1.5 px-2">{selectedGame.awayErrors ?? '—'}</td>
                       </tr>
                       <tr>
-                        <td className="py-1.5 px-3 text-left font-sans font-bold">{selectedGame.homeTeam}</td>
+                        <td className="py-1.5 px-3 text-left font-sans font-bold">
+                          {KBO_TEAMS[selectedGame.homeTeam]?.shortName ?? selectedGame.homeTeam}
+                        </td>
                         {selectedGame.innings.home.map((r, i) => (
                           <td key={i} className="py-1.5 px-2">
                             {r === null ? 'X' : r}
@@ -1013,16 +1036,16 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {[
                     {
-                      title: `${selectedGame.awayTeam} 타자`,
+                      title: `${KBO_TEAMS[selectedGame.awayTeam]?.shortName ?? selectedGame.awayTeam} 타자`,
                       batters: selectedGame.boxscore.awayBatters,
                       pitchers: selectedGame.boxscore.awayPitchers,
-                      teamLabel: selectedGame.awayTeam,
+                      teamLabel: KBO_TEAMS[selectedGame.awayTeam]?.shortName ?? selectedGame.awayTeam,
                     },
                     {
-                      title: `${selectedGame.homeTeam} 타자`,
+                      title: `${KBO_TEAMS[selectedGame.homeTeam]?.shortName ?? selectedGame.homeTeam} 타자`,
                       batters: selectedGame.boxscore.homeBatters,
                       pitchers: selectedGame.boxscore.homePitchers,
-                      teamLabel: selectedGame.homeTeam,
+                      teamLabel: KBO_TEAMS[selectedGame.homeTeam]?.shortName ?? selectedGame.homeTeam,
                     },
                   ].map((side) => (
                     <div key={side.teamLabel} className="space-y-3">
@@ -1127,7 +1150,7 @@ export const SeriesReportView: React.FC<SeriesReportViewProps> = ({
                                 <td className="py-1 px-1.5 text-right">{pt.SO}</td>
                                 <td className="py-1 px-1.5 text-right">{pt.ER}</td>
                                 <td className="py-1 px-1.5 text-right font-sans">
-                                  {pt.W ? '승' : pt.L ? '패' : pt.SV ? '세' : pt.HLD ? '홀' : '—'}
+                                  {formatPitcherDecisionBadge(pt)}
                                 </td>
                               </tr>
                             ))}

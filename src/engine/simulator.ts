@@ -3504,7 +3504,13 @@ function simulateRegularGames(
       const myPitBox = pg.awayTeam === '신생' ? (pg.boxscore?.awayPitchers ?? []) : (pg.boxscore?.homePitchers ?? []);
       const oppRuns = pg.awayTeam === '신생' ? pg.homeRuns : pg.awayRuns;
       const shutoutStarter =
-        oppRuns === 0 && myPitBox.length === 1 && myPitBox[0].outs >= 27 ? myPitBox[0] : null;
+        !pg.isDraw &&
+        pg.winner === '신생' &&
+        oppRuns === 0 &&
+        myPitBox.length === 1 &&
+        ((myPitBox[0].SHO ?? 0) > 0 || (pg.isCalledGame ? myPitBox[0].outs >= 15 : myPitBox[0].outs >= 27))
+          ? myPitBox[0]
+          : null;
       if (shutoutStarter) {
         recordExpansionMilestoneInPlace(
           next,
