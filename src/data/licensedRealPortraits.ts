@@ -2417,11 +2417,12 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "KIA"
   },
   "KBO-PL-569353": {
-    "url": "/portraits/kbo/SS/구자욱.png?v=2027ss2",
+    "url": "/portraits/kbo/SSG/구자욱.png?v=20261209",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
-    "sourceUrl": "local://portraits/kbo/SS/구자욱.png",
-    "teamFolder": "SS"
+    "sourceUrl": "local://portraits/kbo/SSG/구자욱.png",
+    "teamFolder": "SSG",
+    "isTransparent": true
   },
   "KBO-PL-570010": {
     "url": "/portraits/kbo/NC/신영우.png",
