@@ -2472,7 +2472,7 @@ export function enforceAiClubSalaryCapFloorsInPlace(
         for (const p of eligible) {
           if (remaining <= 0.05) break;
           const share = Math.min(remaining, (remaining * Math.max(1, p.ability - 58)) / Math.max(1, totalWeight) * 1.35);
-          const maxCap = p.ability >= 84 ? 22 : p.ability >= 78 ? 15 : p.ability >= 72 ? 9.5 : 6.0;
+          const maxCap = p.ability >= 84 ? 28 : p.ability >= 78 ? 19 : p.ability >= 72 ? 12 : 7.5;
           const curSal = p.contract.annualSalary || 0.33;
           const nextSal = Number(Math.min(maxCap, curSal + share).toFixed(2));
           const added = Math.max(0, nextSal - curSal);
@@ -8844,18 +8844,19 @@ export function advanceToNextSeason(
           const prevSal = Math.max(minSal, p.contract.annualSalary || minSal);
           const sy = Math.max(0, p.serviceYears);
           let targetSal = minSal;
-          if (p.ability >= 86) targetSal = 11.2 + (p.ability - 86) * 1.45;
-          else if (p.ability >= 80) targetSal = 6.2 + (p.ability - 80) * 0.82;
-          else if (p.ability >= 73) targetSal = 2.9 + (p.ability - 73) * 0.46;
-          else if (p.ability >= 65) targetSal = 1.2 + (p.ability - 65) * 0.21;
-          else targetSal = minSal + Math.max(0, p.ability - 54) * 0.055;
+          if (p.ability >= 88) targetSal = 17.5 + (p.ability - 88) * 1.9;
+          else if (p.ability >= 84) targetSal = 11.8 + (p.ability - 84) * 1.4;
+          else if (p.ability >= 80) targetSal = 7.4 + (p.ability - 80) * 1.1;
+          else if (p.ability >= 73) targetSal = 3.6 + (p.ability - 73) * 0.54;
+          else if (p.ability >= 65) targetSal = 1.5 + (p.ability - 65) * 0.26;
+          else targetSal = minSal + Math.max(0, p.ability - 54) * 0.065;
           // 1군 연차 가중치 (저연차 신인 상한 제한 + 중견·베테랑 연차 보상 현실화)
-          const syFactor = sy <= 1 ? 0.48 : sy === 2 ? 0.70 : sy === 3 ? 0.86 : sy <= 5 ? 1.02 : 1.16;
-          const tierMult = p.rosterTier === '1군' ? 1.0 : 0.70;
+          const syFactor = sy <= 1 ? 0.48 : sy === 2 ? 0.70 : sy === 3 ? 0.88 : sy <= 5 ? 1.05 : 1.20;
+          const tierMult = p.rosterTier === '1군' ? 1.0 : 0.72;
           const desired = Math.max(minSal, targetSal * syFactor * tierMult);
-          const blended = prevSal * 0.35 + desired * 0.65;
+          const blended = prevSal * 0.32 + desired * 0.68;
           const nextSal = Number(
-            Math.max(minSal, Math.min(24.0, Math.max(prevSal * 0.82, Math.min(prevSal * 2.3 + 0.8, blended)))).toFixed(2)
+            Math.max(minSal, Math.min(32.0, Math.max(prevSal * 0.84, Math.min(prevSal * 2.5 + 1.0, blended)))).toFixed(2)
           );
           p.contract.annualSalary = nextSal;
           p.contract.signingBonus = 0;

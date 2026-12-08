@@ -493,12 +493,23 @@ export function quoteNonFaMultiYearContract(
   let suggestedOptionBillion: number;
 
   if (isFranchiseStar) {
-    // 프랜차이즈 스타 원클럽 충성 할인(약 7~14%) 반영
-    const marketAnnual = Math.max(2.5, Number(((player.ability - 65) * 0.65).toFixed(1)));
+    // 2027 KBO 비FA 다년계약 실전 시세 반영 (노시환 11년 307억 · 원태인/구자욱급 초특급 연 26~36억 · 원클럽 충성 할인 7~14%)
+    const ab = player.ability;
+    const baseMarketAnnual =
+      ab >= 88
+        ? 30.0 + (ab - 88) * 2.4
+        : ab >= 84
+        ? 21.5 + (ab - 84) * 2.1
+        : ab >= 78
+        ? 11.5 + (ab - 78) * 1.65
+        : Math.max(3.5, (ab - 64) * 0.82);
+    const marketAnnual = Number(
+      Math.max(baseMarketAnnual, (player.contract?.annualSalary ?? 0) * 1.05).toFixed(1)
+    );
     const loyaltyDiscount =
       assessment.tier === '레전드' ? 0.86 : assessment.tier === '핵심 프랜차이즈' ? 0.9 : 0.93;
     minAcceptedTotalBillion = Number((marketAnnual * years * loyaltyDiscount).toFixed(1));
-    const baseSuggestedAnnual = Math.max(3, Number(((player.ability - 65) * 0.58).toFixed(1)));
+    const baseSuggestedAnnual = Number(Math.max(3.2, marketAnnual * 0.82).toFixed(1));
     suggestedAnnualBillion =
       years === 1
         ? Number(Math.max(baseSuggestedAnnual, minAcceptedTotalBillion + 0.1).toFixed(1))
@@ -512,24 +523,26 @@ export function quoteNonFaMultiYearContract(
               (
                 suggestedAnnualBillion *
                 years *
-                (yearRange.isVeteranShortTerm ? 0.18 : 0.22)
+                (yearRange.isVeteranShortTerm ? 0.18 : 0.24)
               ).toFixed(1)
             )
           );
   } else {
-    // 일반 국내 선수(유망주·주전·백업) 비FA 다년계약 시장가 산출
+    // 일반 국내 선수(유망주·주전·백업) 비FA 다년계약 2027 시장가 산출
     const ab = player.ability;
     const abilityBase =
-      ab >= 78
-        ? 3.5 + (ab - 78) * 0.85
+      ab >= 82
+        ? 14.0 + (ab - 82) * 1.9
+        : ab >= 76
+        ? 6.5 + (ab - 76) * 1.25
         : ab >= 70
-        ? 1.0 + (ab - 70) * 0.31
-        : Math.max(0.45, 0.45 + Math.max(0, ab - 60) * 0.055);
+        ? 2.4 + (ab - 70) * 0.68
+        : Math.max(0.55, 0.55 + Math.max(0, ab - 60) * 0.14);
     const potUpside =
-      player.age <= 26 && player.potential > ab ? (player.potential - ab) * 0.06 : 0;
-    const salaryAnchor = Math.max(0.4, (player.contract?.annualSalary ?? 0.5) * 1.05);
-    const marketAnnual = Number(Math.max(0.5, salaryAnchor, abilityBase + potUpside).toFixed(1));
-    const longTermPremium = years >= 4 ? 1.05 : 1.0;
+      player.age <= 26 && player.potential > ab ? (player.potential - ab) * 0.12 : 0;
+    const salaryAnchor = Math.max(0.5, (player.contract?.annualSalary ?? 0.5) * 1.08);
+    const marketAnnual = Number(Math.max(0.6, salaryAnchor, abilityBase + potUpside).toFixed(1));
+    const longTermPremium = years >= 4 ? 1.06 : 1.0;
     minAcceptedTotalBillion = Number((marketAnnual * years * longTermPremium).toFixed(1));
 
     const optionRatio = years <= 1 ? 0 : years >= 4 ? 0.2 : 0.15;

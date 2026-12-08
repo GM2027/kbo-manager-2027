@@ -3284,7 +3284,7 @@ function runAllTests() {
     const repBefore = fCareer.teams['LG'].clubReputation ?? 70;
     const fanBefore = fCareer.teams['LG'].fanSentiment ?? 65;
     const origSalaryOjh = ojh.contract.annualSalary;
-    const afterLong = proposeFranchiseLongTermContract(fCareer, ojh.id, 5, 11, 15).nextCareer;
+    const afterLong = proposeFranchiseLongTermContract(fCareer, ojh.id, 5, 16, 15).nextCareer;
     assert.equal(afterLong.players[ojh.id].franchiseLongTermSigned, true);
     assert.equal(
       afterLong.players[ojh.id].contract.annualSalary,
@@ -4760,6 +4760,7 @@ function runAllTests() {
     // --- (B) Item 3: 10-Club FA Bidding Competition & GM Final Approval Guard ---
     const faCareer = createNewCareer({ teamId: 'LG', gmName: '단장', seed: 5802 });
     faCareer.phase = 'OFFSEASON';
+    faCareer.finances.cashBalanceBillion = 500;
     for (const tid of ['LG', '삼성', 'KIA', '한화', '두산', 'SSG'] as const) {
       const star = Object.values(faCareer.players)
         .filter((p) => p.teamId === tid && p.category === '국내')
@@ -9664,7 +9665,7 @@ function runAllTests() {
     const fa106 = createNewCareer({ teamId: 'LG', gmName: 'FA보상검증', seed: 106020 });
     fa106.phase = 'OFFSEASON';
     fa106.offseasonRolledOverSeason = fa106.season;
-    fa106.finances.cashBalanceBillion = 200;
+    fa106.finances.cashBalanceBillion = 300;
     const extTarget = Object.values(fa106.players).find(
       (p) => p.teamId === '삼성' && p.category === '국내' && p.rosterTier === '1군' && p.age <= 30
     )!;
@@ -9680,7 +9681,7 @@ function runAllTests() {
       isFAEligible: true,
       faGrade: 'A',
     };
-    const extSign106 = signExternalFaPlayer(fa106, extTarget.id, 3, 80.0);
+    const extSign106 = signExternalFaPlayer(fa106, extTarget.id, 4, 160.0);
     assert.equal(extSign106.accepted, true);
     assert.ok(extSign106.nextCareer.pendingFaProtection, 'A-grade external FA must require protection list');
     assert.equal(
@@ -9712,12 +9713,12 @@ function runAllTests() {
     const ownFa106 = createNewCareer({ teamId: 'LG', gmName: '원소속FA검증', seed: 106022 });
     ownFa106.phase = 'OFFSEASON';
     ownFa106.offseasonRolledOverSeason = ownFa106.season;
-    ownFa106.finances.cashBalanceBillion = 200;
+    ownFa106.finances.cashBalanceBillion = 300;
     const ownExpiring = Object.values(ownFa106.players).find(
       (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군' && p.age <= 30
     )!;
     ownExpiring.contract = { ...ownExpiring.contract, status: '만료', yearsRemaining: 0, isFAEligible: true, faGrade: 'B' };
-    const ownSign106 = signExternalFaPlayer(ownFa106, ownExpiring.id, 3, 120.0);
+    const ownSign106 = signExternalFaPlayer(ownFa106, ownExpiring.id, 4, 180.0);
     assert.equal(ownSign106.accepted, true, 'Own-club offseason expiring FA in 1군 must be able to re-sign without deadlock');
     assert.equal(ownSign106.needsProtectionList, false);
 

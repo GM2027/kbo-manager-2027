@@ -58,10 +58,11 @@ import {
 import { calcAVG, calcERA, calcOPS, computeStandings } from './stats';
 
 /**
- * 현실적 FA 최대 계약 기간 산출
- * - 만 35세 이상 고령 선수: 등급·스타 여부와 무관하게 현실적으로 1~2년만 허용
- * - 만 34세 준베테랑: 일반 최대 2년 (초특급만 예외적 최대 3년)
- * - 만 33세 이하 초특급 프랜차이즈 스타: 6~10년 초대형 장기계약 허용
+ * 현실적 FA 최대 계약 기간 산출 (2027 KBO 실전 FA 시장 기준)
+ * - 만 38~39세 레전드: 최대 2년 (양의지 39세 2년 55억 등)
+ * - 만 35~37세 베테랑 주전: 최대 3년 (김태군 37세 3년 25억 · 문승원 37세 2+1년 15억 · 오태곤 35세 3년 11억)
+ * - 만 34세 준베테랑: 일반 최대 4년 (전병우 34세 4년 14억 · 초특급 최대 6년)
+ * - 만 33세 이하 초특급 프랜차이즈 스타: 8~10년 초대형 장기계약 허용 (구자욱 33세 8년 308억 등)
  */
 export function getMaxRealisticFaYears(
   age: number,
@@ -73,20 +74,21 @@ export function getMaxRealisticFaYears(
     ((options?.franchiseScore ?? 0) >= 75 &&
       (ability >= 86 || (ability >= 80 && (options?.potential ?? ability) >= 86 && age <= 28)));
 
-  if (age >= 38) return ability >= 84 ? 2 : 1;
-  if (age >= 35) return ability >= 76 ? 2 : 1;
-  if (age === 34) return isMega && ability >= 86 ? 3 : 2;
+  if (age >= 40) return ability >= 80 ? 2 : 1;
+  if (age >= 38) return ability >= 78 ? 2 : 1;
+  if (age >= 36) return ability >= 68 ? 3 : 2;
+  if (age === 35) return ability >= 65 ? 3 : 2;
+  if (age === 34) return isMega && ability >= 85 ? 6 : ability >= 66 ? 4 : 3;
 
   if (isMega && age <= 33) {
     if (age <= 27) return 10;
     if (age <= 29) return 9;
-    if (age <= 31) return 8;
-    return 7;
+    return 8;
   }
 
-  if (age >= 32) return ability >= 80 ? 4 : 3;
-  if (age >= 30) return ability >= 82 ? 5 : 4;
-  return ability >= 83 ? 6 : 5;
+  if (age >= 32) return ability >= 77 ? 5 : 4;
+  if (age >= 30) return ability >= 80 ? 6 : 4;
+  return ability >= 82 ? 6 : 5;
 }
 
 export interface FaContractBreakdown {
@@ -465,21 +467,20 @@ export function evaluateFaGradeAndComp(
   );
   const ageMult =
     p.age >= 39
-      ? 0.64
-      : p.age >= 38
-      ? 0.72
-      : p.age >= 36
-      ? 0.82
-      : p.age >= 34
-      ? 0.90
-      : p.age >= 32
+      ? 0.78
+      : p.age >= 37
+      ? 0.85
+      : p.age >= 35
+      ? 0.91
+      : p.age >= 33
       ? 0.96
-      : p.age >= 30
-      ? 1.02
-      : 1.07;
+      : p.age >= 31
+      ? 1.0
+      : 1.05;
 
   // 3) 선수 티어 분류 (초특급 프랜차이즈 / 정상급 특급 / 핵심 주전 / 일반 주전 / 베테랑 / 백업·유틸)
   // - 초특급 프랜차이즈: 리그 최정상급 기량 + 프랜차이즈 상징성/기여도 또는 전성기(29세 이하) 토종 에이스/간판 스타
+  const isOfficialKboFa = !p.releasedAfter2026;
   const isPrimeAceStarter =
     p.role === '투수' &&
     (p.position === 'SP' || p.pitchRole === '선발') &&
@@ -489,7 +490,7 @@ export function evaluateFaGradeAndComp(
   const isMegaFranchise =
     p.age <= 34 &&
     ((p.ability >= 84 && franchiseScore >= 62 && p.age <= 33) ||
-      (p.ability >= 86 && p.age <= 32) ||
+      (p.ability >= 86 && p.age <= 33) ||
       (isPrimeAceStarter && franchiseScore >= 65) ||
       (compositeScore >= 82.5 && franchiseScore >= 75 && p.age <= 33) ||
       (p.age <= 28 && p.ability >= 80 && p.potential >= 85 && franchiseScore >= 78));
@@ -504,82 +505,81 @@ export function evaluateFaGradeAndComp(
     tierLabel = '정상급 특급';
   } else if ((compositeScore >= 75.5 || p.ability >= 76) && p.age <= 35) {
     tierLabel = '핵심 주전';
-  } else if (p.age >= 35 && (compositeScore >= 69.5 || p.ability >= 71)) {
+  } else if (p.age >= 35 && (compositeScore >= 68.5 || p.ability >= 69)) {
     tierLabel = '베테랑';
-  } else if (compositeScore >= 70.0 || p.ability >= 71) {
+  } else if (compositeScore >= 68.0 || p.ability >= 69 || (isOfficialKboFa && p.ability >= 65 && p.age <= 33)) {
     tierLabel = '일반 주전';
   } else {
     tierLabel = '백업·유틸';
   }
 
-  // 4) 현실적 계약 기간 (초특급 프랜차이즈 6~10년 장기계약 가능 · 고령 일반 선수는 장기 제한 유지)
+  // 4) 현실적 계약 기간 (2027 KBO FA 시세: 원태인급 4년 초고액 AAV · 구자욱급 8년 300억+ · 공식 FA 주전 3~4년 · 베테랑 2~3년)
   const maxRealisticYears = getMaxRealisticFaYears(p.age, p.ability, {
     isMegaFranchise,
     franchiseScore,
     potential: p.potential,
   });
-  const rawFairYears =
-    p.age >= 37
+  const rawFairYears = !isOfficialKboFa
+    ? p.age >= 35
       ? 1
-      : p.age >= 35
-      ? p.ability >= 74
-        ? 2
-        : 1
-      : p.age === 34
-      ? isMegaFranchise
-        ? 3
-        : 2
-      : tierLabel === '초특급 프랜차이즈'
-      ? p.age <= 25
-        ? 9
-        : p.age <= 27
-        ? 8
-        : p.age <= 29
-        ? 7
-        : 6
-      : tierLabel === '정상급 특급'
-      ? p.age <= 28
-        ? 6
-        : p.age <= 31
-        ? 5
-        : 4
-      : tierLabel === '핵심 주전'
-      ? p.age <= 32
-        ? 4
-        : 3
-      : tierLabel === '일반 주전'
-      ? p.age <= 32
-        ? 3
-        : 2
-      : tierLabel === '베테랑'
+      : 2
+    : isPrimeAceStarter && p.age <= 28
+    ? 4
+    : tierLabel === '초특급 프랜차이즈'
+    ? p.age <= 25
+      ? 9
+      : p.age <= 33
+      ? 8
+      : 5
+    : p.age >= 38
+    ? p.ability >= 78
       ? 2
-      : 2;
+      : 1
+    : p.age >= 35
+    ? p.ability >= 66
+      ? 3
+      : 2
+    : p.age === 34
+    ? p.ability >= 74
+      ? 4
+      : p.ability >= 66
+      ? 3
+      : 2
+    : tierLabel === '정상급 특급'
+    ? p.age <= 29
+      ? 5
+      : 4
+    : tierLabel === '핵심 주전' || tierLabel === '일반 주전'
+    ? 4
+    : p.ability >= 65
+    ? 3
+    : 2;
   const fairYears = clamp(rawFairYears, 1, maxRealisticYears);
 
-  // 5) 연속형 연평균 적정가(AAV, 억원) — 실제 KBO FA 시장 시세(초특급 150~260억, 구자욱·원태인급 100~160억, 홍창기·박동원급 50~95억, 중견·베테랑 현실화) 반영
+  // 5) 연속형 연평균 적정가(AAV, 억원) — 2027 실제 KBO FA 시장 시세 반영
+  //    (원태인급 4년 ~195억[AAV ~48.8억], 구자욱급 8년 ~308억[AAV ~38.5억], 홍창기·박동원·최지훈급 65~95억, 양의지 2년 55억, 김태군 3년 25억, 전병우 4년 14억, 오태곤 3년 11억)
   let adjustedAnnual: number;
   if (isMegaFranchise) {
-    // 초특급 프랜차이즈 전용 연속 가치 모델 (현실 상한 AAV ~28~30억 · 8~9년 총액 200~260억대 자연 형성)
-    const skillSignal = p.ability * 0.56 + p.potential * 0.22 + compositeScore * 0.22;
-    const baseMegaAav = 18.2 + Math.max(0, skillSignal - 80) * 0.88;
-    const franchiseContributionMult = 1 + clamp((franchiseScore - 60) / 210, 0.0, 0.18);
+    const skillSignal = p.ability * 0.52 + p.potential * 0.28 + compositeScore * 0.2;
+    const baseMegaAav = 26.2 + Math.max(0, skillSignal - 80) * 1.48;
+    const franchiseContributionMult = 1 + clamp((franchiseScore - 60) / 200, 0.0, 0.18);
     const megaAgeMult =
-      p.age <= 25
+      p.age <= 26
         ? 1.05
-        : p.age <= 27
+        : p.age <= 28
         ? 1.03
-        : p.age <= 29
+        : p.age <= 30
         ? 1.0
-        : p.age <= 31
-        ? 0.96
+        : p.age <= 32
+        ? 0.97
         : p.age <= 33
-        ? 0.91
-        : 0.85;
-    // 8~10년 초장기 보장 계약은 총액이 커지는 대신 연평균(AAV)이 완만히 분산되는 현실 계약 곡선 반영
+        ? 0.94
+        : 0.88;
+    // 4년 단·중기 토종 에이스 계약은 초고액 AAV(45~48.8억), 8~10년 초장기 계약은 총액 300억대·AAV 완만 분산
     const termAavSmooth =
-      fairYears >= 9 ? 0.78 : fairYears === 8 ? 0.83 : fairYears === 7 ? 0.90 : 1.0;
-    const aceStarterScarcityBonus = isPrimeAceStarter ? 1.1 : 1.0;
-    const warMegaAdj = clamp((perf.estimatedWar - 2.4) * 0.55, -0.8, 2.4);
+      fairYears >= 9 ? 0.85 : fairYears === 8 ? 0.9 : fairYears === 7 ? 0.95 : 1.0;
+    const aceStarterScarcityBonus = isPrimeAceStarter ? 1.2 : 1.0;
+    const warMegaAdj = clamp((perf.estimatedWar - 2.2) * 0.85, -1.0, 3.6);
     adjustedAnnual = clamp(
       (baseMegaAav + warMegaAdj) *
         franchiseContributionMult *
@@ -588,25 +588,27 @@ export function evaluateFaGradeAndComp(
         aceStarterScarcityBonus *
         termAavSmooth *
         injuryMod,
-      18.0,
-      30.0
+      24.0,
+      48.8
     );
   } else {
     let baseAnnual: number;
-    if (compositeScore >= 86) {
-      baseAnnual = 24.5 + (compositeScore - 86) * 1.5;
-    } else if (compositeScore >= 82) {
-      baseAnnual = 18.2 + (compositeScore - 82) * 1.55;
-    } else if (compositeScore >= 77) {
-      baseAnnual = 12.6 + (compositeScore - 77) * 1.12;
+    if (compositeScore >= 84) {
+      baseAnnual = 30.5 + (compositeScore - 84) * 2.1;
+    } else if (compositeScore >= 80) {
+      baseAnnual = 23.0 + (compositeScore - 80) * 1.85;
+    } else if (compositeScore >= 76) {
+      baseAnnual = 15.8 + (compositeScore - 76) * 1.8;
     } else if (compositeScore >= 72) {
-      baseAnnual = 7.8 + (compositeScore - 72) * 0.96;
-    } else if (compositeScore >= 66) {
-      baseAnnual = 4.2 + (compositeScore - 66) * 0.6;
+      baseAnnual = 9.4 + (compositeScore - 72) * 1.6;
+    } else if (compositeScore >= 68) {
+      baseAnnual = 5.6 + (compositeScore - 68) * 0.95;
+    } else if (compositeScore >= 64) {
+      baseAnnual = 3.5 + (compositeScore - 64) * 0.52;
     } else {
-      baseAnnual = Math.max(minSal + 0.85, 2.2 + Math.max(0, compositeScore - 58) * 0.25);
+      baseAnnual = Math.max(minSal + 0.85, 2.1 + Math.max(0, compositeScore - 58) * 0.24);
     }
-    const warBonusAnnual = clamp((perf.estimatedWar - 1.2) * 0.9, -0.6, 5.0);
+    const warBonusAnnual = clamp((perf.estimatedWar - 1.0) * 1.05, -0.6, 5.5);
     adjustedAnnual = Math.max(
       minSal + 0.55,
       (baseAnnual + warBonusAnnual) * ageMult * positionScarcityMult * injuryMod
@@ -614,24 +616,27 @@ export function evaluateFaGradeAndComp(
   }
 
   // KBO 공식 FA(8시즌 이상 1군 자격, 방출 자유계약 제외) 현실 최저 연평균 하한선 — 베테랑·중견 FA 과소평가 및 헐값 계약 원천 방지
-  const isOfficialKboFa = !p.releasedAfter2026;
   const abilityFaAnnualFloor = !isOfficialKboFa
     ? minSal + 0.3
     : p.ability >= 84
-    ? 17.5
-    : p.ability >= 81
-    ? 14.5
-    : p.ability >= 78
-    ? 11.8
-    : p.ability >= 75
-    ? 9.5
-    : p.ability >= 71
-    ? 6.4
+    ? 27.0
+    : p.ability >= 80
+    ? 23.0
+    : p.ability >= 77
+    ? 17.8
+    : p.ability >= 76
+    ? 16.0
+    : p.ability >= 73
+    ? 11.2
+    : p.ability >= 70
+    ? 7.4
     : p.ability >= 67
-    ? 4.2
-    : 2.6;
+    ? 4.6
+    : p.ability >= 64
+    ? 3.5
+    : 2.3;
   const prevSalFaFloor = isOfficialKboFa
-    ? Math.min(20.0, prevSal * (p.age >= 37 ? 0.85 : p.age >= 35 ? 0.95 : 1.08))
+    ? Math.min(26.0, prevSal * (p.age >= 37 ? 0.95 : p.age >= 35 ? 1.05 : 1.15))
     : minSal + 0.3;
   const faAnnualFloor = Math.max(abilityFaAnnualFloor, prevSalFaFloor);
   if (!isMegaFranchise) {
@@ -644,28 +649,34 @@ export function evaluateFaGradeAndComp(
     adjustedAnnual = adjustedAnnual * (1 + breakoutFaBoost);
   }
 
-  // 고령 일반 선수·백업만 비현실적 폭등 방지 (34~37세 정상급 베테랑도 현실 KBO FA 시세 반영)
+  // 고령 일반 선수·백업만 비현실적 폭등 방지 (양의지 2년 55억 · 박동원 3년 65~75억 · 김태군 3년 25억 · 오태곤 3년 11억 현실 시세 허용)
   const elderlyOrBackupCap: number | null =
     !isMegaFranchise && p.age >= 38
-      ? p.ability >= 84
-        ? 44
-        : p.ability >= 76
-        ? 26
-        : 18
+      ? p.ability >= 80
+        ? 68
+        : p.ability >= 74
+        ? 38
+        : 22
       : !isMegaFranchise && p.age >= 36
-      ? p.ability >= 82
-        ? 64
+      ? p.ability >= 80
+        ? 92
         : p.ability >= 75
-        ? 42
-        : 26
+        ? 78
+        : p.ability >= 70
+        ? 38
+        : 22
       : !isMegaFranchise && p.age >= 34
-      ? p.ability >= 82
-        ? 96
+      ? p.ability >= 80
+        ? 135
         : p.ability >= 75
-        ? 62
-        : 38
+        ? 95
+        : p.ability >= 70
+        ? 52
+        : 26
       : tierLabel === '백업·유틸'
-      ? 24
+      ? isOfficialKboFa
+        ? 26
+        : 12
       : null;
 
   const minTotalFloor = isOfficialKboFa
@@ -938,11 +949,11 @@ function getClubMarketProfile(
       (marketMult >= 1.08 ? 6.0 : marketMult >= 0.98 ? 3.0 : 1.2) +
       floorPushBonus;
   }
-  maxAnnualBillion = Number(clamp(maxAnnualBillion, 2.5, 48.0).toFixed(1));
+  maxAnnualBillion = Number(clamp(maxAnnualBillion, 2.5, 62.0).toFixed(1));
 
-  // 초대형 프랜차이즈 장기계약(6~10년, 200억+)도 재정·캡 여유 구단이 자연스럽게 입찰할 수 있도록 획일적 125억 상한 제거
+  // 초대형 프랜차이즈 장기계약(6~10년, 300억+) 및 초고액 4년 에이스 계약(195억+)도 재정·캡 여유 구단이 자연스럽게 입찰
   const budgetCapacityBillion = Number(
-    clamp(maxAnnualBillion * (rank <= 5 ? 7.6 : 6.2), 8.0, 380.0).toFixed(1)
+    clamp(maxAnnualBillion * (rank <= 5 ? 7.8 : 6.4), 8.0, 440.0).toFixed(1)
   );
 
   // 중상위권(3~6위) 및 샐러리캡 하한 미달 AI 구단이 적극 투자, 캡 초과 구단은 보수적

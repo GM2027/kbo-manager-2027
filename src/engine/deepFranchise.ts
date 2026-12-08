@@ -2495,10 +2495,10 @@ export function evaluatePlayerContractAcceptance(
   }
   // 초특급 FA에게 연평균이 압도적이지 않은 초단기(1~3년) 제안도 거절
   const fairAavEst = fairTotalBillion / Math.max(1, offerYears);
-  if (fairTotalBillion >= 140 && offerYears <= 3 && offerTotalBillion < fairTotalBillion * 0.96 && fairAavEst < 42) {
+  if (fairTotalBillion >= 180 && offerYears <= 3 && offerTotalBillion < fairTotalBillion * 0.96 && fairAavEst < 52) {
     return {
       accepted: false,
-      reason: `[${agent.agency} ${agent.name} · ${agent.persona}] 초특급 프랜차이즈 선수에게 ${offerYears}년 단기 계약은 장기 보장 기준에 미달해 거절했습니다. (최소 5~6년 이상 장기 계약 권장)`,
+      reason: `[${agent.agency} ${agent.name} · ${agent.persona}] 초특급 프랜차이즈 선수에게 ${offerYears}년 단기 계약은 장기 보장 기준에 미달해 거절했습니다. (최소 4~6년 이상 보장 계약 권장)`,
     };
   }
 
@@ -3225,25 +3225,27 @@ export function computePlayerSalaryDemand(p: Player): number {
   }
   const baseTarget = Math.max(0.4, cur * perfFactor * agent.greedFactor);
   const sy = Math.max(0, p.serviceYears ?? 0);
-  const syMult = sy <= 1 ? 0.58 : sy === 2 ? 0.78 : sy === 3 ? 0.92 : sy <= 5 ? 1.04 : 1.15;
+  const syMult = sy <= 1 ? 0.56 : sy === 2 ? 0.76 : sy === 3 ? 0.92 : sy <= 5 ? 1.06 : 1.2;
   const floorByAbility =
-    (p.ability >= 86
-      ? 10.5
+    (p.ability >= 88
+      ? 17.5
+      : p.ability >= 86
+      ? 13.8
       : p.ability >= 83
-      ? 7.8
+      ? 10.2
       : p.ability >= 80
-      ? 5.6
+      ? 7.2
       : p.ability >= 76
-      ? 3.5
+      ? 4.6
       : p.ability >= 72
-      ? 2.1
+      ? 2.8
       : p.ability >= 68
-      ? 1.25
+      ? 1.65
       : p.ability >= 64
-      ? 0.75
-      : 0.36) * syMult;
-  const veteranPrevFloor = cur >= 1.0 && p.ability >= 67 ? cur * 0.84 : 0;
-  return Number(Math.max(floorByAbility, veteranPrevFloor, Math.min(28, baseTarget)).toFixed(2));
+      ? 0.95
+      : 0.38) * syMult;
+  const veteranPrevFloor = cur >= 1.0 && p.ability >= 67 ? cur * 0.86 : 0;
+  return Number(Math.max(floorByAbility, veteranPrevFloor, Math.min(34, baseTarget)).toFixed(2));
 }
 
 export function negotiateDomesticSalary(

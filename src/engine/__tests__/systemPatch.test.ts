@@ -3,6 +3,7 @@ import { TEAM_IDS } from '../../data/kboTeams';
 import { createPreservedHanwhaCareer } from '../../data/masterImport';
 import { createNewCareer } from '../../data/newGameTemplate';
 import {
+  evaluateFaGradeAndComp,
   getFaMarketCycleSeason,
   getTeamExternalFaSigningCount,
   MAX_EXTERNAL_FA_PER_CLUB,
@@ -227,10 +228,11 @@ function testMultiYearFaLimitAndSeasonRollover() {
   }
   syncFaCompetitionMarketInPlace(career, '2027-01-15');
 
+  career.finances.cashBalanceBillion = 500;
   const signed2027Ids: string[] = [];
   for (let i = 0; i < MAX_EXTERNAL_FA_PER_CLUB; i++) {
     const target = externalCandidates2027[i];
-    const res = signExternalFaPlayer(career, target.id, 3, 95);
+    const res = signExternalFaPlayer(career, target.id, 3, 140);
     assert.equal(res.accepted, true, `2027 external FA #${i + 1} must be accepted`);
     career = res.nextCareer;
     career.pendingFaProtection = null;
@@ -280,7 +282,7 @@ function testMultiYearFaLimitAndSeasonRollover() {
   releaseExpiredFaPlayersToMarket(career, '2027-11-20');
 
   // Sign 4-year multi-year FA contract in 2027 OFFSEASON -> MUST NOT throw '단일 시즌 초과'!
-  const sign2028Res = signExternalFaPlayer(career, ext2028Target.id, 4, 140);
+  const sign2028Res = signExternalFaPlayer(career, ext2028Target.id, 4, 180);
   assert.equal(sign2028Res.accepted, true, '2028 offseason FA signing after 2027 FA signings must succeed');
   career = sign2028Res.nextCareer;
   career.pendingFaProtection = null;
@@ -699,6 +701,50 @@ function testReal2027ForeignAndAsiaQuotaRosters() {
   assert.equal(sugimoto?.rosterTier, '해외이적');
 }
 
+function testRealistic2027FaMarketCalibration() {
+  const career = createNewCareer({ teamId: 'LG', gmName: 'FA시세검증', seed: 20271210 });
+  const findPlayer = (name: string) =>
+    Object.values(career.players).find((p) => p.name === name && p.rosterTier !== '은퇴')!;
+
+  const gu = evaluateFaGradeAndComp(career, findPlayer('구자욱'));
+  assert.equal(gu.fairYears, 8, '구자욱 must project 8-year franchise FA deal');
+  assert.ok(
+    gu.fairTotalBillion >= 290 && gu.fairTotalBillion <= 330,
+    `구자욱 8년 FA 시세는 현실 308억 근접해야 함 (got ${gu.fairTotalBillion}억)`
+  );
+
+  const won = evaluateFaGradeAndComp(career, findPlayer('원태인'));
+  assert.equal(won.fairYears, 4, '원태인 must project 4-year high-AAV prime ace FA deal');
+  assert.ok(
+    won.fairTotalBillion >= 180 && won.fairTotalBillion <= 210,
+    `원태인 4년 FA 시세는 현실 195억 근접해야 함 (got ${won.fairTotalBillion}억)`
+  );
+
+  const hong = evaluateFaGradeAndComp(career, findPlayer('홍창기'));
+  assert.ok(
+    hong.fairYears >= 4 && hong.fairTotalBillion >= 65 && hong.fairTotalBillion <= 100,
+    `홍창기 FA 시세 현실화 확인 (got ${hong.fairYears}년 ${hong.fairTotalBillion}억)`
+  );
+
+  const pdw = evaluateFaGradeAndComp(career, findPlayer('박동원'));
+  assert.ok(
+    pdw.fairYears >= 3 && pdw.fairTotalBillion >= 55 && pdw.fairTotalBillion <= 85,
+    `박동원 FA 시세 현실화 확인 (got ${pdw.fairYears}년 ${pdw.fairTotalBillion}억)`
+  );
+
+  const choi = evaluateFaGradeAndComp(career, findPlayer('최지훈'));
+  assert.ok(
+    choi.fairYears === 4 && choi.fairTotalBillion >= 60 && choi.fairTotalBillion <= 76,
+    `최지훈 4년 FA 시세는 현실 67억 근접해야 함 (got ${choi.fairYears}년 ${choi.fairTotalBillion}억)`
+  );
+
+  const ktg = evaluateFaGradeAndComp(career, findPlayer('김태군'));
+  assert.ok(
+    ktg.fairYears === 3 && ktg.fairTotalBillion >= 20 && ktg.fairTotalBillion <= 30,
+    `김태군 3년 FA 시세는 현실 25억 근접해야 함 (got ${ktg.fairYears}년 ${ktg.fairTotalBillion}억)`
+  );
+}
+
 function runSystemPatchTests() {
   testRotationLineupBullpenReordering();
   console.log('[PASS] 1. Starting Rotation (1~5), Lineup (1~9), Bullpen Drag/Direct Reordering & Turn Preservation');
@@ -717,6 +763,9 @@ function runSystemPatchTests() {
 
   testReal2027ForeignAndAsiaQuotaRosters();
   console.log('[PASS] 6. 2027 Real-Life 10-Club Foreign & Asia Quota Rosters');
+
+  testRealistic2027FaMarketCalibration();
+  console.log('[PASS] 7. 2027 Real-Life KBO FA Market & Salary Scale Calibration');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }
