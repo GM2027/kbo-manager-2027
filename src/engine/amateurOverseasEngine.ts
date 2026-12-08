@@ -156,11 +156,26 @@ function generateVirtualAmateurProspect(
   const fallbackAge = schoolType === '고교' ? 15 + grade : 19 + grade;
   const age = calculateKoreanFullAge(birthDate, getCareerCurrentIsoDate(career)) ?? fallbackAge;
 
-  // Avoid exact same (name, birthYear, school) duplicate while allowing legitimate namesakes
+  // Avoid exact same (name, birthYear, school) duplicate AND prevent virtual amateur prospects
+  // from colliding with active/verified MLB·overseas star names (e.g. 배지환, 이정후, 김하성 등)
+  const reservedOverseasNames = new Set<string>([
+    '이정후',
+    '김하성',
+    '김혜성',
+    '배지환',
+    '장현석',
+    '심준석',
+    '엄형찬',
+    '송성문',
+    '박효준',
+    '고우석',
+    ...(career.amateurAndOverseas?.overseasPlayers ?? []).map((o) => o.name),
+  ]);
   let guard = 0;
   while (
-    guard < 12 &&
-    isDuplicatePlayerIdentity(career, { name, birthYear, school: schoolName })
+    guard < 24 &&
+    (reservedOverseasNames.has(name) ||
+      isDuplicatePlayerIdentity(career, { name, birthYear, school: schoolName }))
   ) {
     name = `${rng.pick(VIRTUAL_LAST_NAMES)}${rng.pick(VIRTUAL_FIRST_NAMES)}`;
     schoolName = rng.pick(schools);

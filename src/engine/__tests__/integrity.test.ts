@@ -15659,6 +15659,68 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
         `Official NPB logo asset must exist for '${npbClub}' at ${logoFile}`
       );
     }
+
+    // 8) MLB 배지환 vs 신인 드래프트 동명이인 배지환 뉴스 프로필 오매칭 방지 검증
+    const cHomo = createNewCareer({ teamId: 'LG', gmName: '동명이인검증', seed: 202799 });
+    const templateP = Object.values(cHomo.players).find((p) => p.teamId === 'LG' && p.role === '타자')!;
+    const rookieBae: Player = {
+      ...structuredClone(templateP),
+      id: 'draft-2028-99',
+      permanentId: 'KBO-AMA-9999',
+      kboOfficialId: undefined,
+      v18SourceId: undefined,
+      originType: 'virtual',
+      name: '배지환',
+      teamId: 'LG',
+      rosterTier: '2군',
+      age: 19,
+      position: 'SS',
+      careerTeamHistory: [{ teamLabel: 'LG 트윈스', teamId: 'LG', fromSeason: 2028 }],
+    };
+    cHomo.players[rookieBae.id] = rookieBae;
+
+    const mlbBaeVisual = resolveNewsArticleVisual(
+      {
+        id: 'news-mlb-bae-homonym-test',
+        season: 2028,
+        date: '2028-03-20',
+        category: 'MLB소식',
+        headline: '[마이너리그 배정] 배지환(밀워키 브루어스), 부진 여파로 AAA에서 시즌 출발',
+        body: '밀워키 브루어스 소속 외야수 배지환이 스프링캠프 경쟁 끝에 AAA에서 시즌을 출발합니다.',
+        isHighlight: false,
+      },
+      cHomo
+    );
+    assert.equal(
+      mlbBaeVisual.matchedPlayer,
+      undefined,
+      'MLB Bae Ji-hwan news must NOT match virtual KBO rookie draft homonym'
+    );
+    assert.equal(mlbBaeVisual.externalPortraitName, '배지환');
+    assert.ok(
+      mlbBaeVisual.externalPortraitUrl?.includes('/portraits/kbo/OVERSEAS/'),
+      `MLB Bae Ji-hwan news must resolve real OVERSEAS portrait (got ${mlbBaeVisual.externalPortraitUrl})`
+    );
+    assert.equal(mlbBaeVisual.externalClubName, '밀워키 브루어스');
+
+    const rookieBaeVisual = resolveNewsArticleVisual(
+      {
+        id: 'news-kbo-rookie-bae-homonym-test',
+        season: 2028,
+        date: '2028-09-12',
+        category: '이적·계약',
+        teamId: 'LG',
+        headline: '[신인 드래프트] LG, 1라운드 유망주 배지환 지명',
+        body: 'LG 트윈스가 신인 드래프트에서 유격수 유망주 배지환을 지명했습니다.',
+        isHighlight: false,
+      },
+      cHomo
+    );
+    assert.equal(
+      rookieBaeVisual.matchedPlayer?.id,
+      rookieBae.id,
+      'KBO rookie draft news about rookie homonym must still match the drafted rookie'
+    );
   }
 }
 

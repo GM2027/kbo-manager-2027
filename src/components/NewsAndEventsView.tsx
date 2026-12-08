@@ -60,6 +60,7 @@ import { getScoutedRatingDisplay } from '../engine/scoutingFogEngine';
 import { MlbTeamLogo } from './MlbTeamLogo';
 import { NewsArticleVisual } from './NewsArticleVisual';
 import { TeamLogo } from './TeamLogo';
+import { isVirtualOrGeneratedPlayer } from '../engine/playerPortraitEngine';
 import {
   buildNewsVisualIndex,
   resolveNewsArticleVisual,
@@ -234,7 +235,15 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
     for (const p of Object.values(career.players)) {
       byId.set(p.id, p);
       if (p.permanentId) byId.set(p.permanentId, p);
-      if (!byName.has(p.name) || p.rosterTier === '해외이적') {
+      // 동명이인 신인 드래프트·가상 국내 선수가 해외파(예: MLB 배지환) 카드에 오매칭되지 않도록 해외이적·해외경력 실존 선수만 이름 매핑
+      const isOverseasRosterMatch =
+        p.rosterTier === '해외이적' ||
+        (!isVirtualOrGeneratedPlayer(p) &&
+          (p.permanentId?.startsWith('KBO-OVR-') ||
+            (p.careerTeamHistory ?? []).some(
+              (h) => h.league === 'MLB' || h.league === 'NPB' || Boolean(h.mlbTeamName)
+            )));
+      if (isOverseasRosterMatch && (!byName.has(p.name) || p.rosterTier === '해외이적')) {
         byName.set(p.name, p);
       }
     }
@@ -1003,6 +1012,44 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
                             <ArrowRight className="w-3.5 h-3.5" />
                           </button>
                         )}
+                      </div>
+                    )}
+                    {/* Related Overseas/MLB Player Card when not on KBO roster */}
+                    {!vis.matchedPlayer && vis.externalPortraitName && (
+                      <div className="p-3 rounded-xl border border-sky-200/80 dark:border-sky-900/60 bg-sky-50/50 dark:bg-sky-950/30 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {vis.externalPortraitUrl ? (
+                            <div className="w-11 h-11 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-end justify-center">
+                              <img
+                                src={vis.externalPortraitUrl}
+                                alt={vis.externalPortraitName}
+                                className="w-full h-full object-contain object-bottom"
+                              />
+                            </div>
+                          ) : (
+                            <div className="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-xs font-black text-slate-600 dark:text-slate-300 shrink-0">
+                              {vis.externalPortraitName.slice(0, 2)}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              {(vis.mlbTeamName || vis.externalClubName) && (
+                                <MlbTeamLogo teamName={vis.mlbTeamName ?? vis.externalClubName!} size="xs" />
+                              )}
+                              <span className="text-sm font-black text-slate-900 dark:text-white truncate">
+                                {vis.externalPortraitName}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-sky-600 text-white text-[10px] font-bold">
+                                {vis.externalLeague ?? '해외파'}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400">
+                              현재 소속: {vis.externalClubName ?? vis.mlbTeamName ?? '해외 구단'}
+                              {vis.externalPosition ? ` · ${vis.externalPosition}` : ''}
+                              {vis.externalAge ? ` · ${vis.externalAge}세` : ''}
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     )}
                   </div>

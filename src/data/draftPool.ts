@@ -259,9 +259,20 @@ export function generate150DraftCandidates(
     }
   }
 
-  const usedNames = new Set<string>(
-    includeConfirmedHanwha ? CONFIRMED_HANWHA_ROOKIES.map((r) => r.name) : []
-  );
+  const usedNames = new Set<string>([
+    ...(includeConfirmedHanwha ? CONFIRMED_HANWHA_ROOKIES.map((r) => r.name) : []),
+    // 실존 MLB·해외파 선수와의 가상 신인 동명이인 혼동 방지
+    '이정후',
+    '김하성',
+    '김혜성',
+    '배지환',
+    '장현석',
+    '심준석',
+    '엄형찬',
+    '송성문',
+    '박효준',
+    '고우석',
+  ]);
 
   const candidates: DraftCandidate[] = [];
   let elite90PotCount = 0;

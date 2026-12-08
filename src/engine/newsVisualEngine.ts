@@ -7,7 +7,7 @@ import {
 } from '../data/newsImageCatalog';
 export { inferNewsEventType };
 import { resolveLicensedPortraitByPermanentId } from '../data/playerPortraitRegistry';
-import { resolvePlayerPortraitSync } from './playerPortraitEngine';
+import { isVirtualOrGeneratedPlayer, resolvePlayerPortraitSync } from './playerPortraitEngine';
 import { MLB_TEAM_META, NPB_TEAM_META } from '../components/MlbTeamLogo';
 import {
   CareerSave,
@@ -61,6 +61,10 @@ export interface ResolvedNewsVisual {
   /** KBO 로스터에 없는 해외파/MLB 선수 사진 URL */
   externalPortraitUrl?: string;
   externalPortraitName?: string;
+  externalClubName?: string;
+  externalLeague?: string;
+  externalPosition?: string;
+  externalAge?: number;
   /** 구단 실제 홈/신축 구장 투명 3D 이미지 URL */
   stadiumCutoutUrl?: string;
   /** 트로피 이미지 URL */
@@ -124,7 +128,10 @@ interface IndexedExternalCandidate {
   name: string;
   permanentId?: string;
   clubName?: string;
-  portraitUrl: string;
+  league?: string;
+  position?: string;
+  age?: number;
+  portraitUrl?: string;
 }
 
 export interface NewsVisualIndex {
@@ -196,27 +203,28 @@ export function buildNewsVisualIndex(career: CareerSave): NewsVisualIndex {
     const nm = ov.name?.trim();
     if (!nm || nm.length < 2 || extMap.has(nm)) continue;
     const photo = resolveLicensedPortraitByPermanentId(ov.permanentId, nm);
-    if (photo) {
-      extMap.set(nm, {
-        name: nm,
-        permanentId: ov.permanentId,
-        clubName: ov.clubName,
-        portraitUrl: photo.url,
-      });
-    }
+    extMap.set(nm, {
+      name: nm,
+      permanentId: ov.permanentId,
+      clubName: ov.clubName,
+      league: ov.league,
+      position: ov.position,
+      age: ov.age,
+      portraitUrl: photo?.url,
+    });
   }
   for (const ex of career.mlbExports ?? []) {
     const nm = ex.playerName?.trim();
     if (!nm || nm.length < 2 || extMap.has(nm)) continue;
     const photo = resolveLicensedPortraitByPermanentId(ex.id, nm);
-    if (photo) {
-      extMap.set(nm, {
-        name: nm,
-        permanentId: ex.id,
-        clubName: ex.mlbTeam,
-        portraitUrl: photo.url,
-      });
-    }
+    extMap.set(nm, {
+      name: nm,
+      permanentId: ex.id,
+      clubName: ex.mlbTeam,
+      league: ex.targetLeague === 'NPB' || ex.contractTier === 'NPB계약' ? 'NPB' : 'MLB',
+      position: ex.position,
+      portraitUrl: photo?.url,
+    });
   }
   const externalByName = Array.from(extMap.values()).sort((a, b) => b.name.length - a.name.length);
 
@@ -363,47 +371,111 @@ function pickBestMatchedPlayer(
   })[0];
 }
 
+function isOverseasArticleContext(
+  article: NewsArticle,
+  eventType: NewsEventType,
+  mlbTeam?: { key: string; koreanName: string; league: 'MLB' | 'NPB' }
+): boolean {
+  if (article.category === 'MLB소식' || eventType === 'OVERSEAS_TRANSFER' || Boolean(mlbTeam)) {
+    return true;
+  }
+  const combined = `${article.headline ?? ''} ${article.body ?? ''}`;
+  return /(MLB|NPB|메이저리그|마이너리그|일본\s*프로야구|빅리그|AAA|트리플A|더블A|포스팅|해외파|해외\s*직행|제107조|역수출)/i.test(
+    combined
+  );
+}
+
+function isPlayerGenuineOverseasMatch(player: Player): boolean {
+  if (player.rosterTier === '해외이적') return true;
+  if (isVirtualOrGeneratedPlayer(player)) return false;
+  if (player.permanentId?.startsWith('KBO-OVR-')) return true;
+  if (
+    (player.careerTeamHistory ?? []).some(
+      (h) => h.league === 'MLB' || h.league === 'NPB' || Boolean(h.mlbTeamName)
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function detectMatchedPlayer(
   article: NewsArticle,
   career: CareerSave,
   index: NewsVisualIndex,
   primaryTeamId?: TeamId,
-  secondaryTeamId?: TeamId
+  secondaryTeamId?: TeamId,
+  isOverseasContext = false
 ): { player?: Player; external?: IndexedExternalCandidate } {
   if (article.playerId && career.players[article.playerId]) {
     return { player: career.players[article.playerId] };
   }
 
-  for (const cand of index.playersByName) {
-    if (hasWordBoundaryMatch(article.headline, cand.name) !== -1) {
-      return {
-        player: pickBestMatchedPlayer(cand.players, primaryTeamId, secondaryTeamId),
-      };
-    }
-  }
-  for (const ext of index.externalByName) {
-    if (hasWordBoundaryMatch(article.headline, ext.name) !== -1) {
-      return { external: ext };
-    }
-  }
+  const externalMapByName = new Map(index.externalByName.map((e) => [e.name, e]));
 
-  const isTeamWideHeadline =
-    /(스폰서|티켓|관중|신축|리모델링|구장|트레이드\s*마감|트레이드\s*시장|공식\s*캘린더|스윕|위닝시리즈|루징시리즈|구단주|기자회견|라커룸|감독\s*교체|감독\s*경질|창단\s*승인|공식\s*출범|유니폼\s*공개)/.test(
-      article.headline
-    );
-  if (!isTeamWideHeadline) {
+  const matchInText = (text: string): { player?: Player; external?: IndexedExternalCandidate } | null => {
+    if (isOverseasContext) {
+      // 해외파/MLB/NPB 기사에서는 동명이인 신인 드래프트·국내 선수보다 실제 해외파(overseasPlayers/mlbExports) 또는 해외이적 선수를 최우선 매칭
+      for (const ext of index.externalByName) {
+        if (hasWordBoundaryMatch(text, ext.name) !== -1) {
+          const sameNameCands = index.playersByName.find((c) => c.name === ext.name)?.players ?? [];
+          const genuineOverseasRoster = sameNameCands.filter(
+            (p) =>
+              (ext.permanentId && p.permanentId === ext.permanentId) ||
+              p.rosterTier === '해외이적'
+          );
+          if (genuineOverseasRoster.length > 0) {
+            return {
+              player: pickBestMatchedPlayer(genuineOverseasRoster, primaryTeamId, secondaryTeamId),
+            };
+          }
+          return { external: ext };
+        }
+      }
+      for (const cand of index.playersByName) {
+        if (hasWordBoundaryMatch(text, cand.name) !== -1) {
+          const ext = externalMapByName.get(cand.name);
+          const genuine = cand.players.filter((p) => isPlayerGenuineOverseasMatch(p));
+          if (genuine.length > 0) {
+            return { player: pickBestMatchedPlayer(genuine, primaryTeamId, secondaryTeamId) };
+          }
+          if (ext) {
+            return { external: ext };
+          }
+          // 포스팅·해외 진출 기사 등 아직 KBO 소속인 선수의 해외 기사도 정상 허용
+          return {
+            player: pickBestMatchedPlayer(cand.players, primaryTeamId, secondaryTeamId),
+          };
+        }
+      }
+      return null;
+    }
+
     for (const cand of index.playersByName) {
-      if (hasWordBoundaryMatch(article.body, cand.name) !== -1) {
+      if (hasWordBoundaryMatch(text, cand.name) !== -1) {
         return {
           player: pickBestMatchedPlayer(cand.players, primaryTeamId, secondaryTeamId),
         };
       }
     }
     for (const ext of index.externalByName) {
-      if (hasWordBoundaryMatch(article.body, ext.name) !== -1) {
+      if (hasWordBoundaryMatch(text, ext.name) !== -1) {
         return { external: ext };
       }
     }
+    return null;
+  };
+
+  const headlineHit = matchInText(article.headline);
+  if (headlineHit) return headlineHit;
+
+  const isTeamWideHeadline =
+    /(스폰서|티켓|관중|신축|리모델링|구장|트레이드\s*마감|트레이드\s*시장|공식\s*캘린더|스윕|위닝시리즈|루징시리즈|구단주|기자회견|라커룸|감독\s*교체|감독\s*경질|창단\s*승인|공식\s*출범|유니폼\s*공개)/.test(
+      article.headline
+    );
+  if (!isTeamWideHeadline) {
+    const bodyHit = matchInText(article.body);
+    if (bodyHit) return bodyHit;
   }
 
   return {};
@@ -503,12 +575,14 @@ export function resolveNewsArticleVisual(
   const isTradeEvent =
     eventType === 'TRADE' || eventType === 'BLOCKBUSTER_TRADE' || (Boolean(fromTeamId) && Boolean(toTeamId));
 
+  const isOverseasContext = isOverseasArticleContext(article, eventType, mlbTeam);
   const { player: matchedPlayer, external: matchedExternal } = detectMatchedPlayer(
     article,
     career,
     index,
     primaryTeamId,
-    secondaryTeamId
+    secondaryTeamId,
+    isOverseasContext
   );
 
   const matchedPlayerPortrait = matchedPlayer ? resolvePlayerPortraitSync(matchedPlayer) : null;
@@ -682,6 +756,10 @@ export function resolveNewsArticleVisual(
     matchedPlayer,
     externalPortraitUrl: matchedExternal?.portraitUrl,
     externalPortraitName: matchedExternal?.name,
+    externalClubName: matchedExternal?.clubName,
+    externalLeague: matchedExternal?.league,
+    externalPosition: matchedExternal?.position,
+    externalAge: matchedExternal?.age,
     stadiumCutoutUrl,
     trophyUrl: trophy?.url,
     specialEmblemUrl,
