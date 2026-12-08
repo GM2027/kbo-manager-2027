@@ -1202,7 +1202,13 @@ function runAllTests() {
       true
     );
   }
-  const unappliedSwap = (cur.coachSwapReports ?? []).find((r) => !r.applied);
+  const myCurTeam = cur.teams[cur.playerTeamId];
+  const unappliedSwap = (cur.coachSwapReports ?? []).find(
+    (r) =>
+      !r.applied &&
+      !myCurTeam.lineupOrder.includes(r.recommendedPlayerId) &&
+      !myCurTeam.rotationOrder.includes(r.recommendedPlayerId)
+  );
   if (unappliedSwap) {
     const swapped = applyCoachSwapRecommendation(cur, unappliedSwap.id).nextCareer;
     assert.equal(

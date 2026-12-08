@@ -46,9 +46,11 @@ import {
   autoSettleUnpaidObligationsInPlace,
   computeSalaryCapSummary,
   getAnnualKboCapBillion,
+  getAnnualKboFloorBillion,
   getCurrentCareerDate,
 } from './salaryCapEngine';
 import {
+  DIFFICULTY_CONFIG,
   enforceClubOfficial68CapInPlace,
   reassignNonConflictingUniformNumber,
   runAiClubsOverseasReturneeMarketInPlace,
@@ -366,6 +368,10 @@ export interface RealisticFaValuation {
   fairYears: number;
   maxRealisticYears: number;
   fairTotalBillion: number;
+  /** 시장 적정 연평균 금액 (AAV, 억원) */
+  fairAavBillion: number;
+  /** 선수가 수용 가능한 최소 연평균 기준 (AAV, 억원 — 연수 늘리기 꼼수 차단용) */
+  minAcceptableAavBillion: number;
   baseTotalBillion: number;
   tierLabel: '초특급 프랜차이즈' | '정상급 특급' | '핵심 주전' | '일반 주전' | '베테랑' | '백업·유틸';
   isMegaFranchise: boolean;
@@ -438,7 +444,9 @@ export function evaluateFaGradeAndComp(
   const franchiseAssessment = evaluateFranchiseStar(career, p);
   const franchiseScore = franchiseAssessment.score;
   const warIndex = clamp(50 + perf.estimatedWar * 8.4, 42, 96);
-  const compositeScore = p.ability * 0.48 + perf.recent3YrScore * 0.30 + warIndex * 0.22;
+  const rawCompositeScore = p.ability * 0.48 + perf.recent3YrScore * 0.30 + warIndex * 0.22;
+  // 부상·출전경기 부족 등으로 최근 스탯 표본이 적은 주전급(OVR 74+)이 과소평가되지 않도록 기량 하한 보호
+  const compositeScore = Math.max(rawCompositeScore, p.ability - (p.ability >= 74 ? 0.5 : 2.0));
 
   // 2) 포지션 희소성 · 부상 이력 · 연령 곡선
   const positionScarcityMult = getPositionScarcityMultiplier(p);
@@ -457,45 +465,48 @@ export function evaluateFaGradeAndComp(
   );
   const ageMult =
     p.age >= 39
-      ? 0.52
+      ? 0.64
       : p.age >= 38
-      ? 0.58
+      ? 0.72
       : p.age >= 36
-      ? 0.68
+      ? 0.82
       : p.age >= 34
-      ? 0.80
-      : p.age >= 32
       ? 0.90
+      : p.age >= 32
+      ? 0.96
       : p.age >= 30
-      ? 1.0
-      : 1.06;
+      ? 1.02
+      : 1.07;
 
   // 3) 선수 티어 분류 (초특급 프랜차이즈 / 정상급 특급 / 핵심 주전 / 일반 주전 / 베테랑 / 백업·유틸)
-  // - 초특급 프랜차이즈: 리그 최정상급 기량 + 프랜차이즈 상징성/기여도 또는 전성기(28세 이하) 토종 에이스/간판 스타
+  // - 초특급 프랜차이즈: 리그 최정상급 기량 + 프랜차이즈 상징성/기여도 또는 전성기(29세 이하) 토종 에이스/간판 스타
   const isPrimeAceStarter =
     p.role === '투수' &&
     (p.position === 'SP' || p.pitchRole === '선발') &&
-    p.age <= 28 &&
+    p.age <= 29 &&
     p.ability >= 80 &&
-    p.potential >= 86;
+    p.potential >= 84;
   const isMegaFranchise =
     p.age <= 34 &&
-    ((p.ability >= 86 && franchiseScore >= 68 && p.age <= 33) ||
-      (p.ability >= 88 && p.age <= 31) ||
-      (isPrimeAceStarter && franchiseScore >= 72) ||
-      (compositeScore >= 84 && franchiseScore >= 82 && p.age <= 33) ||
-      (p.age <= 27 && p.ability >= 80 && p.potential >= 87 && franchiseScore >= 85));
+    ((p.ability >= 84 && franchiseScore >= 62 && p.age <= 33) ||
+      (p.ability >= 86 && p.age <= 32) ||
+      (isPrimeAceStarter && franchiseScore >= 65) ||
+      (compositeScore >= 82.5 && franchiseScore >= 75 && p.age <= 33) ||
+      (p.age <= 28 && p.ability >= 80 && p.potential >= 85 && franchiseScore >= 78));
 
   let tierLabel: RealisticFaValuation['tierLabel'];
   if (isMegaFranchise) {
     tierLabel = '초특급 프랜차이즈';
-  } else if ((compositeScore >= 83.0 && perf.estimatedWar >= 3.2 && p.age <= 34) || (p.ability >= 85 && p.age <= 33)) {
+  } else if (
+    (compositeScore >= 82.0 && perf.estimatedWar >= 2.8 && p.age <= 34) ||
+    (p.ability >= 83 && p.age <= 34)
+  ) {
     tierLabel = '정상급 특급';
-  } else if (compositeScore >= 76.5 && p.age <= 35) {
+  } else if ((compositeScore >= 75.5 || p.ability >= 76) && p.age <= 35) {
     tierLabel = '핵심 주전';
-  } else if (p.age >= 35 && compositeScore >= 69.5) {
+  } else if (p.age >= 35 && (compositeScore >= 69.5 || p.ability >= 71)) {
     tierLabel = '베테랑';
-  } else if (compositeScore >= 70.5) {
+  } else if (compositeScore >= 70.0 || p.ability >= 71) {
     tierLabel = '일반 주전';
   } else {
     tierLabel = '백업·유틸';
@@ -511,7 +522,7 @@ export function evaluateFaGradeAndComp(
     p.age >= 37
       ? 1
       : p.age >= 35
-      ? p.ability >= 78
+      ? p.ability >= 74
         ? 2
         : 1
       : p.age === 34
@@ -533,7 +544,7 @@ export function evaluateFaGradeAndComp(
         ? 5
         : 4
       : tierLabel === '핵심 주전'
-      ? p.age <= 31
+      ? p.age <= 32
         ? 4
         : 3
       : tierLabel === '일반 주전'
@@ -545,80 +556,83 @@ export function evaluateFaGradeAndComp(
       : 2;
   const fairYears = clamp(rawFairYears, 1, maxRealisticYears);
 
-  // 5) 연속형 연평균 적정가(AAV, 억원) — 일반 FA 몸값은 유지하고 초특급 프랜차이즈만 KBO 현실 초대형 곡선 반영
+  // 5) 연속형 연평균 적정가(AAV, 억원) — 실제 KBO FA 시장 시세(초특급 150~260억, 구자욱·원태인급 100~160억, 홍창기·박동원급 50~95억, 중견·베테랑 현실화) 반영
   let adjustedAnnual: number;
   if (isMegaFranchise) {
-    // 초특급 프랜차이즈 전용 연속 가치 모델 (기량 + 잠재력 + 성적/WAR + 프랜차이즈 기여도 + 에이스/포지션 희소성 + 나이 + 초장기 분산 효과)
+    // 초특급 프랜차이즈 전용 연속 가치 모델 (현실 상한 AAV ~28~30억 · 8~9년 총액 200~260억대 자연 형성)
     const skillSignal = p.ability * 0.56 + p.potential * 0.22 + compositeScore * 0.22;
-    const baseMegaAav = 16.5 + Math.max(0, skillSignal - 80) * 0.90;
-    const franchiseContributionMult = 1 + clamp((franchiseScore - 60) / 180, 0.0, 0.22);
+    const baseMegaAav = 18.2 + Math.max(0, skillSignal - 80) * 0.88;
+    const franchiseContributionMult = 1 + clamp((franchiseScore - 60) / 210, 0.0, 0.18);
     const megaAgeMult =
       p.age <= 25
-        ? 1.07
+        ? 1.05
         : p.age <= 27
-        ? 1.04
+        ? 1.03
         : p.age <= 29
-        ? 1.01
+        ? 1.0
         : p.age <= 31
         ? 0.96
         : p.age <= 33
-        ? 0.90
-        : 0.82;
+        ? 0.91
+        : 0.85;
     // 8~10년 초장기 보장 계약은 총액이 커지는 대신 연평균(AAV)이 완만히 분산되는 현실 계약 곡선 반영
     const termAavSmooth =
-      fairYears >= 9 ? 0.81 : fairYears === 8 ? 0.86 : fairYears === 7 ? 0.93 : 1.0;
-    const aceStarterScarcityBonus = isPrimeAceStarter ? 1.12 : 1.0;
-    const warMegaAdj = clamp((perf.estimatedWar - 2.5) * 0.65, -0.8, 2.8);
-    adjustedAnnual = Math.max(
-      16.5,
+      fairYears >= 9 ? 0.78 : fairYears === 8 ? 0.83 : fairYears === 7 ? 0.90 : 1.0;
+    const aceStarterScarcityBonus = isPrimeAceStarter ? 1.1 : 1.0;
+    const warMegaAdj = clamp((perf.estimatedWar - 2.4) * 0.55, -0.8, 2.4);
+    adjustedAnnual = clamp(
       (baseMegaAav + warMegaAdj) *
         franchiseContributionMult *
         megaAgeMult *
         positionScarcityMult *
         aceStarterScarcityBonus *
         termAavSmooth *
-        injuryMod
+        injuryMod,
+      18.0,
+      30.0
     );
   } else {
     let baseAnnual: number;
     if (compositeScore >= 86) {
-      baseAnnual = 18.5 + (compositeScore - 86) * 1.45;
+      baseAnnual = 24.5 + (compositeScore - 86) * 1.5;
     } else if (compositeScore >= 82) {
-      baseAnnual = 12.2 + (compositeScore - 82) * 1.55;
+      baseAnnual = 18.2 + (compositeScore - 82) * 1.55;
     } else if (compositeScore >= 77) {
-      baseAnnual = 6.8 + (compositeScore - 77) * 1.08;
+      baseAnnual = 12.6 + (compositeScore - 77) * 1.12;
     } else if (compositeScore >= 72) {
-      baseAnnual = 3.2 + (compositeScore - 72) * 0.72;
+      baseAnnual = 7.8 + (compositeScore - 72) * 0.96;
     } else if (compositeScore >= 66) {
-      baseAnnual = 1.4 + (compositeScore - 66) * 0.30;
+      baseAnnual = 4.2 + (compositeScore - 66) * 0.6;
     } else {
-      baseAnnual = Math.max(minSal + 0.25, 0.75 + Math.max(0, compositeScore - 58) * 0.08);
+      baseAnnual = Math.max(minSal + 0.85, 2.2 + Math.max(0, compositeScore - 58) * 0.25);
     }
-    const warBonusAnnual = clamp((perf.estimatedWar - 1.5) * 0.75, -1.5, 4.2);
+    const warBonusAnnual = clamp((perf.estimatedWar - 1.2) * 0.9, -0.6, 5.0);
     adjustedAnnual = Math.max(
-      minSal + 0.15,
+      minSal + 0.55,
       (baseAnnual + warBonusAnnual) * ageMult * positionScarcityMult * injuryMod
     );
   }
 
-  // KBO 공식 FA(8시즌 이상 1군 자격, 방출 자유계약 제외) 현실 최저 연평균 하한선 — 2년 1억 등 비현실적 헐값 계약 원천 방지
+  // KBO 공식 FA(8시즌 이상 1군 자격, 방출 자유계약 제외) 현실 최저 연평균 하한선 — 베테랑·중견 FA 과소평가 및 헐값 계약 원천 방지
   const isOfficialKboFa = !p.releasedAfter2026;
   const abilityFaAnnualFloor = !isOfficialKboFa
-    ? minSal + 0.15
-    : p.ability >= 82
-    ? 9.5
+    ? minSal + 0.3
+    : p.ability >= 84
+    ? 17.5
+    : p.ability >= 81
+    ? 14.5
     : p.ability >= 78
-    ? 6.2
+    ? 11.8
     : p.ability >= 75
-    ? 4.4
+    ? 9.5
     : p.ability >= 71
-    ? 3.0
+    ? 6.4
     : p.ability >= 67
-    ? 2.2
-    : 1.6;
+    ? 4.2
+    : 2.6;
   const prevSalFaFloor = isOfficialKboFa
-    ? Math.min(13.0, prevSal * (p.age >= 37 ? 0.65 : p.age >= 35 ? 0.72 : 0.85))
-    : minSal + 0.15;
+    ? Math.min(20.0, prevSal * (p.age >= 37 ? 0.85 : p.age >= 35 ? 0.95 : 1.08))
+    : minSal + 0.3;
   const faAnnualFloor = Math.max(abilityFaAnnualFloor, prevSalFaFloor);
   if (!isMegaFranchise) {
     adjustedAnnual = Math.max(adjustedAnnual, faAnnualFloor);
@@ -630,31 +644,33 @@ export function evaluateFaGradeAndComp(
     adjustedAnnual = adjustedAnnual * (1 + breakoutFaBoost);
   }
 
-  // 획일적 총액 상한선 제거: 고령 일반 선수·백업만 비현실적 폭등 방지, 초특급/정상급은 선수 가치·시장 경쟁에 따라 200억+ 역대 최고액 자연 허용
+  // 고령 일반 선수·백업만 비현실적 폭등 방지 (34~37세 정상급 베테랑도 현실 KBO FA 시세 반영)
   const elderlyOrBackupCap: number | null =
     !isMegaFranchise && p.age >= 38
       ? p.ability >= 84
-        ? 30
+        ? 44
         : p.ability >= 76
-        ? 16
-        : 12
+        ? 26
+        : 18
       : !isMegaFranchise && p.age >= 36
       ? p.ability >= 82
-        ? 38
+        ? 64
         : p.ability >= 75
-        ? 24
-        : 16
+        ? 42
+        : 26
       : !isMegaFranchise && p.age >= 34
-      ? p.ability >= 83
+      ? p.ability >= 82
+        ? 96
+        : p.ability >= 75
         ? 62
-        : 34
+        : 38
       : tierLabel === '백업·유틸'
-      ? 16
+      ? 24
       : null;
 
   const minTotalFloor = isOfficialKboFa
-    ? Number(Math.max(1.6 * fairYears, faAnnualFloor * fairYears * 0.88).toFixed(1))
-    : Math.max(0.6, minSal * fairYears);
+    ? Number(Math.max(2.2 * fairYears, faAnnualFloor * fairYears * 0.92).toFixed(1))
+    : Math.max(0.8, minSal * fairYears);
   const rawBaseTotal = Math.max(minTotalFloor, adjustedAnnual * fairYears);
   const baseTotalBillion = Number(
     (elderlyOrBackupCap !== null ? Math.min(rawBaseTotal, elderlyOrBackupCap) : rawBaseTotal).toFixed(1)
@@ -729,13 +745,22 @@ export function evaluateFaGradeAndComp(
   const franTag = isMegaFranchise ? ` · 프랜차이즈지수 ${franchiseScore}` : '';
   const valuationSummary = `${tierLabel}${franTag} · 3년WAR ${perf.estimatedWar.toFixed(1)} · 포지션×${positionScarcityMult.toFixed(2)} · 부상×${injuryMod.toFixed(2)} · ${marketNote}`;
 
+  const resolvedTotalBillion = Number(breakdown.totalBillion.toFixed(1));
+  const fairAavBillion = Number((resolvedTotalBillion / Math.max(1, fairYears)).toFixed(2));
+  const minAavFloorRatio = isMegaFranchise ? 0.92 : tierLabel === '정상급 특급' ? 0.9 : 0.88;
+  const minAcceptableAavBillion = Number(
+    Math.max(isOfficialKboFa ? 1.8 : minSal, fairAavBillion * minAavFloorRatio).toFixed(2)
+  );
+
   return {
     grade,
     protectionLimit,
     cashCompBillion,
     fairYears,
     maxRealisticYears,
-    fairTotalBillion: Number(breakdown.totalBillion.toFixed(1)),
+    fairTotalBillion: resolvedTotalBillion,
+    fairAavBillion,
+    minAcceptableAavBillion,
     baseTotalBillion,
     tierLabel,
     isMegaFranchise,
@@ -879,49 +904,64 @@ function getClubMarketProfile(
   const capSummary = computeSalaryCapSummary(career, teamId);
   const payrollBillion = capSummary.teamTop40PayrollBillion;
 
-  const softCap = getAnnualKboCapBillion(getFaMarketCycleSeason(career));
+  const faCycleSeason = getFaMarketCycleSeason(career);
+  const softCap = getAnnualKboCapBillion(faCycleSeason);
+  const floorCap = getAnnualKboFloorBillion(faCycleSeason);
+  const underFloorGapBillion =
+    floorCap !== null && payrollBillion < floorCap
+      ? Number((floorCap - payrollBillion).toFixed(2))
+      : 0;
   const capHeadroomBillion = Number((softCap - payrollBillion).toFixed(2));
   const consecutiveExceedYears =
     career.competitiveBalance?.clubs?.[teamId]?.exceedStreak ?? 0;
   const marketMult = teamMeta.ticketDemandMultiplier ?? 1.0;
+  const diffCfg = DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움'];
+  const isAiTeam = teamId !== career.playerTeamId;
 
-  // 구단별 재정 여력 + 샐러리캡 여유 + 3년 연속 초과(1R -9단계 제재) 회피 보정
+  // 구단별 재정 여력 + 샐러리캡 여유 + 하한 미달 해소 적극성 + 3년 연속 초과(1R -9단계 제재) 회피 보정
   const seedJitter = ((hashStr(`${career.season}-${teamId}`) % 17) - 8) / 100; // -0.08..+0.08
   const contentionScore = clamp(96 - (rank - 1) * 7.5 + (marketMult - 1) * 10, 30, 96);
 
-  // 캡 여유에 비례한 연간 투입 가능액(억) 산정 — 캡 초과 구단은 외부 초대형 계약을 강력히 자제
+  // 캡 여유에 비례한 연간 투입 가능액(억) 산정 — 하한 미달 AI 구단은 하한 충족을 위해 적극 투자
   let maxAnnualBillion: number;
   if (consecutiveExceedYears >= 2 && capHeadroomBillion <= 5) {
     // 2년 연속 초과 상태면 3년차 제재(100% + 1R -9단계) 회피 위해 극도로 보수적
     maxAnnualBillion = Math.max(2.0, capHeadroomBillion * 0.85);
   } else if (capHeadroomBillion <= 0) {
     // 이미 캡 초과: 소규모 보강·원소속 잔류 위주 (대형 시장 우승권만 소폭 추가 허용)
-    maxAnnualBillion = rank <= 3 && marketMult >= 1.05 ? 9.5 : 5.5;
+    maxAnnualBillion = rank <= 3 && marketMult >= 1.05 ? 11.0 : 6.0;
   } else {
-    // 캡 여유가 있는 구단: 남은 캡 여유 + 시장 규모에 비례한 현실적 연간 지출 한도
-    maxAnnualBillion = capHeadroomBillion * 0.92 + (marketMult >= 1.08 ? 5.0 : marketMult >= 0.98 ? 2.5 : 0.8);
+    // 캡 여유가 있는 구단: 남은 캡 여유 + 시장 규모 + 샐러리캡 하한 부족분 반영
+    const floorPushBonus = isAiTeam && underFloorGapBillion > 0 ? Math.min(18.0, underFloorGapBillion * 0.65) : 0;
+    maxAnnualBillion =
+      capHeadroomBillion * 0.94 +
+      (marketMult >= 1.08 ? 6.0 : marketMult >= 0.98 ? 3.0 : 1.2) +
+      floorPushBonus;
   }
-  maxAnnualBillion = Number(clamp(maxAnnualBillion, 2.0, 42.0).toFixed(1));
+  maxAnnualBillion = Number(clamp(maxAnnualBillion, 2.5, 48.0).toFixed(1));
 
   // 초대형 프랜차이즈 장기계약(6~10년, 200억+)도 재정·캡 여유 구단이 자연스럽게 입찰할 수 있도록 획일적 125억 상한 제거
   const budgetCapacityBillion = Number(
-    clamp(maxAnnualBillion * (rank <= 5 ? 7.2 : 5.8), 6.0, 340.0).toFixed(1)
+    clamp(maxAnnualBillion * (rank <= 5 ? 7.6 : 6.2), 8.0, 380.0).toFixed(1)
   );
 
-  // 중상위권(3~6위)이 승부수를 던지고, 캡 초과·리빌딩 구단은 보수적
+  // 중상위권(3~6위) 및 샐러리캡 하한 미달 AI 구단이 적극 투자, 캡 초과 구단은 보수적
   const capAggroFactor =
     consecutiveExceedYears >= 2
       ? 0.72
       : capHeadroomBillion <= 0
       ? 0.78
+      : underFloorGapBillion > 0 && isAiTeam
+      ? 1.24
       : capHeadroomBillion >= 25
-      ? 1.06
-      : 0.98;
-  const rankAggro = rank <= 2 ? 1.01 : rank <= 6 ? 1.06 : 0.88;
+      ? 1.08
+      : 1.0;
+  const rankAggro = rank <= 2 ? 1.03 : rank <= 6 ? 1.08 : underFloorGapBillion > 0 && isAiTeam ? 1.05 : 0.92;
+  const diffAggroBoost = isAiTeam ? clamp(0.88 + diffCfg.rivalAggressiveness * 0.14, 0.96, 1.16) : 1.0;
   const aggressiveness = clamp(
-    rankAggro * capAggroFactor * (0.94 + (marketMult - 0.95) * 0.3) + seedJitter,
-    0.68,
-    1.18
+    rankAggro * capAggroFactor * diffAggroBoost * (0.95 + (marketMult - 0.95) * 0.3) + seedJitter,
+    0.72,
+    1.34
   );
 
   return {
@@ -961,7 +1001,9 @@ export function scoreBidForPlayer(
   const ootpPers = p.ootpRatings?.personality;
   const greedScale = ootpPers ? clamp(0.88 + (ootpPers.greed / 100) * 0.28, 0.88, 1.18) : 1.0;
   const loyaltyAdj = ootpPers ? clamp((ootpPers.loyalty - 55) * 0.09, -3.5, 4.5) : 0;
-  const moneyScore = clamp((moneyRatio * 54 + aavRatio * 15) * greedScale, 12, 138);
+  // 연평균(AAV) 비중을 대폭 상향하고 연수 늘리기 저AAV 오퍼에는 페널티 부여
+  const lowAavStretchPenalty = aavRatio < 0.86 ? (0.86 - aavRatio) * 65 : 0;
+  const moneyScore = clamp((moneyRatio * 34 + aavRatio * 36) * greedScale - lowAavStretchPenalty, 8, 140);
   const yearsFit = isMegaFranchise
     ? bid.years >= 7
       ? 13
@@ -2583,11 +2625,13 @@ export function submitUserClubFaBid(
   neg.roundCount += 1;
 
   const topBid = neg.bids[0];
+  const diffCfg = DIFFICULTY_CONFIG[next.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움'];
+  const diffAavAdj = clamp((diffCfg.agentSelectivity - 1.0) * 0.14, -0.02, 0.06);
   const minAcceptRatio =
     isExternalLifetimeAnchor
       ? 1.38
       : isOriginalClub && lifetimeRetention.isLifetimeAnchor
-      ? 0.84
+      ? 0.86
       : comp.isMegaFranchise
       ? isOriginalClub
         ? 0.92
@@ -2599,12 +2643,21 @@ export function submitUserClubFaBid(
       : isOriginalClub
       ? 0.88
       : 0.94;
+  const minAcceptAavRatio = Number(clamp(minAcceptRatio + diffAavAdj, 0.84, 1.45).toFixed(3));
+  const fairAav = comp.fairAavBillion || Number((comp.fairTotalBillion / Math.max(1, comp.fairYears)).toFixed(2));
+  const minRequiredAav = Number(
+    Math.max(isReleasedFreeAgent ? 0.4 : 1.8, fairAav * minAcceptAavRatio).toFixed(2)
+  );
   const minAcceptYears =
     comp.isMegaFranchise && p.age <= 33
       ? Math.min(maxRealisticYears, Math.min(5, Math.max(4, comp.fairYears - 2)))
       : 1;
-  const meetsThreshold =
-    totalBillion >= comp.fairTotalBillion * minAcceptRatio && years >= minAcceptYears;
+  // 핵심 기준을 연평균(AAV)으로 검증하여 계약 연수를 늘려 총액만 맞추는 꼼수 원천 차단
+  // 단기(적정 기간 미만) 제안으로 총액만 지나치게 축소하는 것도 함께 방지
+  const meetsAavFloor = annualBillion >= minRequiredAav;
+  const meetsShortTermTotalFloor =
+    years >= comp.fairYears || totalBillion >= comp.fairTotalBillion * Math.max(0.72, minAcceptRatio * 0.84);
+  const meetsThreshold = meetsAavFloor && meetsShortTermTotalFloor && years >= minAcceptYears;
   const mlbBeatsUser = Boolean(
     neg.mlbOffer &&
       neg.mlbStatus === 'MLB제안접수' &&
@@ -2620,8 +2673,8 @@ export function submitUserClubFaBid(
       backupSnapshot,
       status: '단장승인대기',
       message: neg.mlbOffer
-        ? `${p.name} 선수가 MLB(${neg.mlbOffer.mlbTeam}) 제안보다 우리 구단 조건(${years}년 ${totalBillion.toFixed(1)}억)을 높게 평가해 수락했습니다! [최종 계약 승인] 버튼을 눌러야 계약이 확정됩니다.`
-        : `${p.name} 선수가 우리 구단 조건(${years}년 ${totalBillion.toFixed(1)}억)을 최우선으로 수락했습니다! [최종 계약 승인] 버튼을 눌러야 계약이 확정됩니다.`,
+        ? `${p.name} 선수가 MLB(${neg.mlbOffer.mlbTeam}) 제안보다 우리 구단 조건(${years}년 ${totalBillion.toFixed(1)}억 · 연평균 ${annualBillion.toFixed(2)}억)을 높게 평가해 수락했습니다! [최종 계약 승인] 버튼을 눌러야 계약이 확정됩니다.`
+        : `${p.name} 선수가 우리 구단 조건(${years}년 ${totalBillion.toFixed(1)}억 · 연평균 ${annualBillion.toFixed(2)}억)을 최우선으로 수락했습니다! [최종 계약 승인] 버튼을 눌러야 계약이 확정됩니다.`,
     };
   }
 
@@ -2634,10 +2687,13 @@ export function submitUserClubFaBid(
   const leaderLabel = mlbBeatsUser && neg.mlbOffer
     ? `MLB ${neg.mlbOffer.mlbTeam}(${neg.mlbOffer.years}년 $${neg.mlbOffer.guaranteedUsdMillions}M)`
     : topBid
-    ? `${KBO_TEAMS[topBid.teamId].shortName}(${topBid.years}년 ${topBid.totalBillion.toFixed(1)}억)`
+    ? `${KBO_TEAMS[topBid.teamId].shortName}(${topBid.years}년 ${topBid.totalBillion.toFixed(1)}억 · AAV ${topBid.annualBillion.toFixed(1)}억)`
     : '시장 적정가 미달';
 
   next.updatedAt = new Date().toISOString();
+  const aavRejectHint = !meetsAavFloor
+    ? ` · 요구 최소 연평균(AAV) ${minRequiredAav.toFixed(1)}억 원 미달(제시 ${annualBillion.toFixed(2)}억)`
+    : '';
   const lifetimeHint = isExternalLifetimeAnchor
     ? ` · 원소속팀(${KBO_TEAMS[neg.formerTeamId].shortName}) 잔류 의사가 매우 높아 파격 조건이 필요합니다.`
     : '';
@@ -2645,7 +2701,7 @@ export function submitUserClubFaBid(
     nextCareer: next,
     backupSnapshot,
     status: '입찰중',
-    message: `${p.name}에게 ${years}년 ${totalBillion.toFixed(1)}억 입찰을 제출했습니다. 현재 선두: ${leaderLabel} (KBO ${neg.bids.length}개팀${neg.mlbOffer ? ' + MLB 1개팀' : ''})${lifetimeHint}`,
+    message: `${p.name}에게 ${years}년 ${totalBillion.toFixed(1)}억(연평균 ${annualBillion.toFixed(2)}억) 입찰을 제출했습니다. 현재 선두: ${leaderLabel} (KBO ${neg.bids.length}개팀${neg.mlbOffer ? ' + MLB 1개팀' : ''})${aavRejectHint}${lifetimeHint}`,
   };
 }
 
@@ -2744,29 +2800,39 @@ export function advanceFaCompetitionRoundInPlace(
     const comp = getCachedFaValuation(next, p, passCtx);
     const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, neg.formerTeamId);
 
-    const baseDecideThreshold = comp.isMegaFranchise
+    const baseDecideRatio = comp.isMegaFranchise
       ? neg.roundCount >= 3
-        ? comp.fairTotalBillion * 0.92
+        ? 0.92
         : neg.roundCount >= 2
-        ? comp.fairTotalBillion * 0.97
-        : comp.fairTotalBillion * 1.04
+        ? 0.97
+        : 1.04
       : comp.tierLabel === '정상급 특급'
       ? neg.roundCount >= 3
-        ? comp.fairTotalBillion * 0.88
+        ? 0.88
         : neg.roundCount >= 2
-        ? comp.fairTotalBillion * 0.94
-        : comp.fairTotalBillion * 1.03
+        ? 0.94
+        : 1.03
       : neg.roundCount >= 3
-      ? comp.fairTotalBillion * 0.82
+      ? 0.84
       : neg.roundCount >= 2
-      ? comp.fairTotalBillion * 0.92
-      : comp.fairTotalBillion * 1.02;
-    const decideThreshold =
+      ? 0.92
+      : 1.02;
+    const effectiveRatio =
       lifetimeRetention.isLifetimeAnchor && topBid.teamId !== neg.formerTeamId
-        ? Math.max(baseDecideThreshold, comp.fairTotalBillion * 1.35)
-        : baseDecideThreshold;
+        ? Math.max(baseDecideRatio, 1.35)
+        : baseDecideRatio;
+    const fairAavRound =
+      comp.fairAavBillion || Number((comp.fairTotalBillion / Math.max(1, comp.fairYears)).toFixed(2));
+    const decideAavThreshold = Number(
+      Math.max(p.releasedAfter2026 ? 0.4 : 1.8, fairAavRound * effectiveRatio).toFixed(2)
+    );
+    const decideTotalFloor =
+      topBid.years >= comp.fairYears
+        ? comp.fairTotalBillion * Math.max(0.75, effectiveRatio * 0.86)
+        : comp.fairTotalBillion * effectiveRatio;
 
-    if (topBid.totalBillion < decideThreshold) continue;
+    // 연평균(AAV) 기준 미달 시(계약 연수 늘리기 저AAV 오퍼 포함) 계약 수락 차단
+    if (topBid.annualBillion < decideAavThreshold || topBid.totalBillion < decideTotalFloor) continue;
 
     const isOrigTop = topBid.teamId === neg.formerTeamId;
     const topExtCnt = state.externalSigningsByTeam[topBid.teamId] ?? 0;

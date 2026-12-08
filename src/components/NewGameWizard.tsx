@@ -23,7 +23,7 @@ interface NewGameWizardProps {
   onPreviewTeamColor?: (teamId: TeamId) => void;
 }
 
-const DIFFICULTIES: GameDifficulty[] = ['보통', '어려움', '극한'];
+const DIFFICULTIES: GameDifficulty[] = ['보통', '어려움', '극한', '레전드'];
 
 export const NewGameWizard: React.FC<NewGameWizardProps> = ({
   defaultEditorEnabled = false,
@@ -169,7 +169,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
               경기 결과는 절대 인위 조작되지 않으며, 타 구단 경쟁·에이전트 기준·예산 압박에 반영됩니다.
             </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             {DIFFICULTIES.map((diffKey) => {
               const cfg = DIFFICULTY_CONFIG[diffKey];
               const active = difficulty === diffKey;

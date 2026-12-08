@@ -708,8 +708,20 @@ export interface Player {
   militaryEnlistedRound?: number;
   militaryReturnSeason?: number;
   militaryReturnRound?: number;
+  /** 복무 형태 구분 ('상무': 상무 피닉스 퓨처스 출전·성장 / '현역': 만 28세 강제 현역 입대 등 실전 공백) */
+  militaryServiceBranch?: '상무' | '현역';
   /** 게임 진행 중 병역 상태(입대·전역·국제대회 특례)가 변동되었는지 여부 (세이브 마이그레이션 보존용) */
   militaryChangedInGame?: boolean;
+  /** 6주 부상 대체 외국인 선수 연결 정보 (단기 대체 영입 선수 측에 기록) */
+  tempForeignReplacement?: {
+    originalPlayerId: string;
+    originalPlayerName: string;
+    startRound: number;
+    minReturnRound: number;
+    startDate: string;
+  } | null;
+  /** 6주 부상 대체 외국인 투입으로 재활 명단에 등재된 원소속 외국인 표시 */
+  rehabReplacedByPlayerId?: string | null;
   /** 공식 확인 프로필 (실제 선수의 미확인 항목은 null 유지 · 임의 생성 금지) */
   birthDate?: string | null; // YYYY-MM-DD
   heightCm?: number | null;
@@ -1113,7 +1125,7 @@ export interface PlayerTeamHistoryEntry {
   note?: string;
 }
 
-export type GameDifficulty = '보통' | '어려움' | '극한';
+export type GameDifficulty = '보통' | '어려움' | '극한' | '레전드';
 
 export type PitchTypeName =
   | '포심'
@@ -3682,7 +3694,31 @@ export interface CareerSave {
   /** 당해 시즌 중 실시하는 신인 드래프트 지명 대상 연도 (2027시즌 중 -> 2028 신인 드래프트) */
   draftClassYear?: number;
   /** 시즌·구단별 외국인/아시아쿼터 교체 횟수 추적 (공식 규정: 일반 교체 2회 + 6주 부상 대체) */
-  foreignReplacementsUsedByTeam?: Record<string, { regular: number; injury: number }>;
+  foreignReplacementsUsedByTeam?: Record<string, { regular: number; injury: number; asiaRegular?: number }>;
+  /** 시즌별 해외 스카우트 마켓 새로고침 사용 횟수 (난이도별 상한 적용) */
+  foreignMarketRefreshesUsedBySeason?: Record<string, number>;
+  /** 사용자 구단이 차기 오프시즌 상무 정기 선발에 사전 지원한 선수 ID 목록 */
+  sangmuApplicantIds?: string[];
+  /** 최근 연도 상무 정기 선발 및 만 28세 강제 현역 입대 결과 리포트 */
+  lastSangmuSelectionReport?: {
+    season: number;
+    date: string;
+    selected: {
+      playerId: string;
+      name: string;
+      teamId: TeamId;
+      position: Position;
+      age: number;
+      ability: number;
+    }[];
+    forcedActiveDuty: {
+      playerId: string;
+      name: string;
+      teamId: TeamId;
+      position: Position;
+      age: number;
+    }[];
+  };
   /** 시즌 종료 후 프랜차이즈 지수 및 보호 등급 재평가 이력 */
   franchiseReevalLog?: { season: number; date: string; summary: string }[];
   /** 마지막 자동 FA 시장 진행 게임 날짜 (중복 실행 방지) */

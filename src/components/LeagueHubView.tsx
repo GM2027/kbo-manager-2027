@@ -28,6 +28,7 @@ import {
   mergeOfficialAllTimeRecords,
   retirePlayerUniformNumber,
   runNationalTeamTournament,
+  toggleSangmuApplication,
 } from '../engine/franchiseSystems';
 import {
   evaluateRetiredNumberReview,
@@ -236,7 +237,7 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
     );
 
     const resolveFuturesTeamId = (p: typeof allPool[number]): FuturesTeamId => {
-      if (isMilitaryServing(p.militaryStatus)) return '상무';
+      if (isMilitaryServing(p.militaryStatus) && p.militaryServiceBranch !== '현역') return '상무';
       return p.teamId as FuturesTeamId;
     };
 
@@ -410,6 +411,21 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
       onNotify('상무 야구단 입대가 확정되었습니다.', 'success');
     } catch (e) {
       onNotify(e instanceof Error ? e.message : '상무 입대 실패', 'error');
+    }
+  };
+
+  const handleToggleSangmuApply = (playerId: string) => {
+    try {
+      const { nextCareer, backupSnapshot, applied } = toggleSangmuApplication(career, playerId);
+      onUpdateCareer(nextCareer, backupSnapshot);
+      onNotify(
+        applied
+          ? '차기 오프시즌 상무 정기 선발 지원 명단에 등록했습니다.'
+          : '상무 정기 선발 사전 지원을 취소했습니다.',
+        'success'
+      );
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : '상무 사전 지원 처리 실패', 'error');
     }
   };
 
@@ -1056,8 +1072,31 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
             </div>
 
             <p className="text-xs text-slate-500 leading-relaxed">
-              현실 상무 피닉스 소속 선수들과 새로 입대한 미필 국내 선수들은 <strong>1년 6개월(216경기)</strong> 동안 북부리그 상무 소속으로 퓨처스리그 실전을 소화한 뒤 전역 시점에 <strong>원소속팀</strong>으로 자동 복귀(군필 전환·능력치 +2~+4 성장)합니다.
+              매년 오프시즌 정기 선발을 통해 10~11개 구단에서 약 16~19명이 <strong>상무 피닉스</strong>에 입대하여 <strong>1년 6개월(216경기)</strong> 동안 퓨처스 실전을 소화한 뒤 전역 시 원소속팀으로 자동 복귀(능력치 +2~+4 성장)합니다. 국제대회 병역특례나 상무 입대 없이 <strong>만 28세</strong>에 도달한 미필 선수는 <strong>강제 현역 입대</strong>(실전 공백) 처리됩니다.
             </p>
+
+            {career.lastSangmuSelectionReport && (
+              <div className="p-2.5 rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/25 text-[11px] space-y-1">
+                <div className="font-bold text-blue-800 dark:text-blue-300">
+                  {career.lastSangmuSelectionReport.season}시즌 상무 정기 선발 결과: 총{' '}
+                  {career.lastSangmuSelectionReport.selected.length}명 합격
+                  {career.lastSangmuSelectionReport.forcedActiveDuty.length > 0 &&
+                    ` · 만 28세 강제 현역 입대 ${career.lastSangmuSelectionReport.forcedActiveDuty.length}명`}
+                </div>
+                {career.lastSangmuSelectionReport.selected.length > 0 && (
+                  <div className="text-slate-600 dark:text-slate-300 truncate">
+                    합격자:{' '}
+                    {career.lastSangmuSelectionReport.selected
+                      .slice(0, 8)
+                      .map((s) => `${KBO_TEAMS[s.teamId].shortName} ${s.name}`)
+                      .join(', ')}
+                    {career.lastSangmuSelectionReport.selected.length > 8
+                      ? ` 외 ${career.lastSangmuSelectionReport.selected.length - 8}명`
+                      : ''}
+                  </div>
+                )}
+              </div>
+            )}
 
             {(sangmuScope === 'ALL' ? allSangmuServing : sangmuServing).length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-500 border border-dashed border-slate-200 dark:border-slate-800 rounded">
@@ -1067,14 +1106,16 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
               <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[460px] overflow-y-auto pr-1">
                 {(sangmuScope === 'ALL' ? allSangmuServing : sangmuServing).map((p) => {
                   const fs = p.futuresStats;
-                  const sangmuStatText =
-                    fs && fs.G > 0
-                      ? p.role === '타자'
-                        ? `상무 퓨처스 ${fs.G}G 타율 ${(fs.AB > 0 ? fs.H / fs.AB : 0).toFixed(3).replace(/^0/, '')} ${fs.HR}HR ${fs.RBI}RBI`
-                        : `상무 퓨처스 ${fs.G}G ${fs.W}승${fs.L}패 ${formatIP(fs.outs)}IP ERA ${
-                            fs.outs > 0 ? ((fs.ER * 27) / fs.outs).toFixed(2) : '0.00'
-                          }`
-                      : '상무 퓨처스 출전 대기';
+                  const isActiveDuty = p.militaryServiceBranch === '현역';
+                  const sangmuStatText = isActiveDuty
+                    ? '현역 군 복무 중 (실전 경기 미출전 · 전역 시 군필 전환)'
+                    : fs && fs.G > 0
+                    ? p.role === '타자'
+                      ? `상무 퓨처스 ${fs.G}G 타율 ${(fs.AB > 0 ? fs.H / fs.AB : 0).toFixed(3).replace(/^0/, '')} ${fs.HR}HR ${fs.RBI}RBI`
+                      : `상무 퓨처스 ${fs.G}G ${fs.W}승${fs.L}패 ${formatIP(fs.outs)}IP ERA ${
+                          fs.outs > 0 ? ((fs.ER * 27) / fs.outs).toFixed(2) : '0.00'
+                        }`
+                    : '상무 퓨처스 출전 대기';
                   const isMine = p.teamId === myTeam;
                   return (
                     <div
@@ -1095,6 +1136,15 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                               {p.name}
                             </button>
                             <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
+                            <span
+                              className={`px-1.5 py-0.2 rounded text-[10px] font-bold shrink-0 ${
+                                isActiveDuty
+                                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                  : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                              }`}
+                            >
+                              {isActiveDuty ? '현역' : '상무'}
+                            </span>
                             <span className="text-[11px] text-slate-500 shrink-0">
                               {(() => {
                                 const sc = getScoutedRatingDisplay(career, p, fogOfWarScouting);
@@ -1123,8 +1173,14 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
               {KBO_TEAMS[myTeam].shortName} 상무 지원 가능 미필 국내 선수 (만 27세 이하 · {sangmuEligible.length}명)
             </h3>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              <strong>정기 지원</strong>을 눌러두면 오프시즌 상무 정기 선발에 우선 심사되며, 만 28세 도달 시 미해결 선수는 자동으로 현역 입대합니다. (사전 지원 {(career.sangmuApplicantIds ?? []).length}/4명)
+            </p>
             <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[460px] overflow-y-auto">
-              {sangmuEligible.map((p) => (
+              {sangmuEligible.map((p) => {
+                const isApplied = (career.sangmuApplicantIds ?? []).includes(p.id);
+                const isDeadlineSoon = p.age >= 26;
+                return (
                 <div key={p.id} className="py-2 flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-1.5 min-w-0 whitespace-nowrap">
                     <button
@@ -1135,19 +1191,39 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                       {p.name}
                     </button>
                     <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
+                    {isDeadlineSoon && (
+                      <span className="px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-bold shrink-0">
+                        {p.age >= 27 ? '28세 현역 임박' : '입대 임박'}
+                      </span>
+                    )}
                     <span className="text-slate-500 shrink-0">
                       {p.position} · {p.age}세 · {p.rosterTier} · {p.ability}/{p.potential}
                     </span>
                     <PlayerCompactTag career={career} player={p} />
                   </div>
-                  <button
-                    onClick={() => handleEnlist(p.id)}
-                    className="px-2.5 py-1 rounded text-xs font-semibold border border-emerald-600 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors shrink-0"
-                  >
-                    상무 입대
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSangmuApply(p.id)}
+                      className={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        isApplied
+                          ? 'bg-blue-600 border-blue-600 text-white'
+                          : 'border-blue-500/60 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40'
+                      }`}
+                    >
+                      {isApplied ? '지원 완료' : '정기 지원'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleEnlist(p.id)}
+                      className="px-2 py-1 rounded text-[11px] font-semibold border border-emerald-600 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors cursor-pointer"
+                    >
+                      즉시 입대
+                    </button>
+                  </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

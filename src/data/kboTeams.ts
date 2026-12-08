@@ -519,8 +519,8 @@ export const FOREIGN_SCOUT_POOL: ForeignScoutCandidate[] = [
     role: '투수',
     position: 'SP',
     age: 25,
-    ability: 78,
-    potential: 85,
+    ability: 75,
+    potential: 79,
     suggestedTotalUsd: 100000,
     suggestedSigningBonusUsd: 0,
     suggestedSalaryUsd: 100000,
@@ -654,9 +654,20 @@ export function generateVirtualForeignMarket(
       }
     }
     const age = rng.int(25, 32);
-    const ability = rng.int(75, 88);
-    const potential = Math.min(93, ability + rng.int(1, 5));
-    const totalUsd = Math.round((550_000 + (ability - 74) * 58_000 + rng.int(0, 80_000)) / 50_000) * 50_000;
+    // 현실적 외국인 스카우트 능력치 분포: 85+ MVP급 대어는 초희소(~5%)로 제한하여 3명 올스타 외인 싹쓸이 방지
+    const tierRoll = rng.next();
+    const ability =
+      tierRoll < 0.35
+        ? rng.int(72, 76)
+        : tierRoll < 0.78
+        ? rng.int(77, 81)
+        : tierRoll < 0.945
+        ? rng.int(82, 84)
+        : tierRoll < 0.99
+        ? rng.int(85, 86)
+        : 87;
+    const potential = Math.min(89, ability + rng.int(0, 3));
+    const totalUsd = Math.round((550_000 + Math.max(0, ability - 72) * 52_000 + rng.int(0, 70_000)) / 50_000) * 50_000;
     const boundedTotal = Math.max(500_000, Math.min(1_000_000, totalUsd)); // KBO 신규 외국인 상한 $1,000,000 준수
     const bonusUsd = Math.round((boundedTotal * 0.25) / 50_000) * 50_000;
     const salaryUsd = boundedTotal - bonusUsd;
@@ -720,9 +731,16 @@ export function generateVirtualForeignMarket(
   }
   pickedAsian.forEach((ap, idx) => {
     const candId = `vasia-${season}-${seed % 1000}-${idx + 1}`;
-    const ability = rng.int(72, 81);
-    const potential = Math.min(87, ability + rng.int(2, 6));
-    const totalUsd = Math.min(200_000, Math.max(100_000, Math.round((100_000 + (ability - 71) * 10_000) / 10_000) * 10_000));
+    // 현실적 아시아쿼터($200k 상한) 능력치 분포: 67~77 (골든글러브급 80+ 미등장, 로테이션 후순위/필승조/준주전 중심)
+    const asiaRoll = rng.next();
+    const ability =
+      asiaRoll < 0.55
+        ? rng.int(67, 71)
+        : asiaRoll < 0.9
+        ? rng.int(72, 74)
+        : rng.int(75, 77);
+    const potential = Math.min(80, ability + rng.int(1, 4));
+    const totalUsd = Math.min(200_000, Math.max(100_000, Math.round((100_000 + Math.max(0, ability - 67) * 10_000) / 10_000) * 10_000));
     const overseasLeagueTier: ForeignScoutCandidate['overseasLeagueTier'] =
       ap.nat === '일본' ? 'NPB' : ap.nat === '대만' ? 'CPBL' : 'INDY';
     const portraitUrl = allocateUniqueVirtualForeignPortraitUrl(
@@ -738,9 +756,9 @@ export function generateVirtualForeignMarket(
       previousLeagueClub: ap.club,
       overseasLeagueTier,
       overseasCareerSummary: `${overseasLeagueTier} 아시아 프로리그 경력 (${ap.club})`,
-      signingDifficulty: ability >= 79 ? '높음' : '보통',
+      signingDifficulty: ability >= 75 ? '높음' : '보통',
       adaptationRisk: '안정',
-      competingClubInterest: Math.min(85, 35 + (ability - 70) * 4),
+      competingClubInterest: Math.min(80, 30 + Math.max(0, ability - 66) * 4),
       category: '아시아쿼터',
       role: ap.role,
       position: ap.pos,

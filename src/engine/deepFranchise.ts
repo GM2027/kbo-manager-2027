@@ -132,44 +132,67 @@ export const DIFFICULTY_CONFIG: Record<
     label: string;
     recommended: boolean;
     description: string;
-    rivalAggressiveness: number; // 0.8..1.35 (FA/외국인/트레이드 적극성)
-    agentSelectivity: number; // 0.9..1.22 (계약 거절·선호도 엄격도)
+    rivalAggressiveness: number; // 0.85..1.55 (FA/외국인/트레이드 적극성)
+    agentSelectivity: number; // 0.90..1.38 (계약 거절·선호도 엄격도)
     tradeFairnessTolerance: number; // 허용 가치 격차 (낮을수록 엄격)
     revenueTightness: number; // 재정 여유 계수
     ownerExpectationStrictness: number;
+    /** 시즌당 해외 스카우트 마켓 새로고침 최대 횟수 */
+    maxForeignMarketRefreshesPerSeason: number;
+    /** 고난이도 트레이드 핵심 전력 매수 추가 할증 */
+    tradeCorePremium: number;
   }
 > = {
   보통: {
     label: '보통',
     recommended: false,
-    description: '표준 KBO 구단 운영 난이도. 타 구단 경쟁과 연봉 협상이 완만하게 진행됩니다.',
+    description: '표준 KBO 구단 운영 난이도. 타 구단 경쟁과 트레이드·외인 스카우트가 유연하게 진행됩니다.',
     rivalAggressiveness: 0.88,
     agentSelectivity: 0.92,
-    tradeFairnessTolerance: 1.06,
-    revenueTightness: 1.05,
+    tradeFairnessTolerance: 1.08,
+    revenueTightness: 1.06,
     ownerExpectationStrictness: 0.9,
+    maxForeignMarketRefreshesPerSeason: 10,
+    tradeCorePremium: 0,
   },
   어려움: {
     label: '어려움 (추천)',
     recommended: true,
     description:
-      '실제 KBO 프런트에 가까운 기본 추천 난이도. 상대 9개 구단의 FA·외국인·트레이드 경쟁이 치열하고, 선수 선호도와 예산 압박이 강하게 작동합니다.',
-    rivalAggressiveness: 1.18,
+      '실제 KBO 프런트에 가까운 기본 추천 난이도. 타 구단의 FA·외국인·트레이드 경쟁이 치열하고, 선수 선호도와 예산 압박이 작동합니다.',
+    rivalAggressiveness: 1.2,
     agentSelectivity: 1.12,
-    tradeFairnessTolerance: 1.0,
-    revenueTightness: 0.96,
-    ownerExpectationStrictness: 1.1,
+    tradeFairnessTolerance: 0.98,
+    revenueTightness: 0.95,
+    ownerExpectationStrictness: 1.12,
+    maxForeignMarketRefreshesPerSeason: 5,
+    tradeCorePremium: 0.04,
   },
   극한: {
     label: '극한',
     recommended: false,
     description:
-      '치열한 샐러리캡·입찰 경쟁과 냉정한 구단주 평가. 모든 결정이 로스터와 재정에 직접적 부담을 줍니다.',
-    rivalAggressiveness: 1.32,
-    agentSelectivity: 1.24,
-    tradeFairnessTolerance: 0.95,
-    revenueTightness: 0.88,
-    ownerExpectationStrictness: 1.25,
+      '상향된 고난이도 프런트 운영. 외국인 마켓 갱신 3회 제한, 엄격한 트레이드 검증, 치열한 FA 경쟁과 빡빡한 예산이 적용됩니다.',
+    rivalAggressiveness: 1.4,
+    agentSelectivity: 1.26,
+    tradeFairnessTolerance: 0.88,
+    revenueTightness: 0.85,
+    ownerExpectationStrictness: 1.3,
+    maxForeignMarketRefreshesPerSeason: 3,
+    tradeCorePremium: 0.12,
+  },
+  레전드: {
+    label: '레전드 (리얼 하드코어)',
+    recommended: false,
+    description:
+      '최상위 현실 단장 난이도. 외국인 스카우트 갱신 시즌 2회 제한, 현실 KBO 수준의 까다로운 트레이드, 공격적 AI FA 입찰 및 혹독한 구단주 평가가 적용됩니다.',
+    rivalAggressiveness: 1.54,
+    agentSelectivity: 1.35,
+    tradeFairnessTolerance: 0.8,
+    revenueTightness: 0.8,
+    ownerExpectationStrictness: 1.42,
+    maxForeignMarketRefreshesPerSeason: 2,
+    tradeCorePremium: 0.2,
   },
 };
 
@@ -2395,7 +2418,8 @@ export function evaluatePlayerContractAcceptance(
   player: Player,
   offerTotalBillion: number,
   offerYears: number,
-  fairTotalBillion: number
+  fairTotalBillion: number,
+  fairYearsOverride?: number
 ): { accepted: boolean; reason: string; rivalTeamId?: TeamId; competingBidBillion?: number } {
   ensureDeepFranchiseState(career);
   const diff = DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움'];
@@ -2406,31 +2430,57 @@ export function evaluatePlayerContractAcceptance(
   const isMyBigMarket = bigMarkets.includes(career.playerTeamId);
 
   const awardDemand = getAwardSalaryDemandMultiplier(player);
+  const estimatedFairYears =
+    fairYearsOverride && fairYearsOverride >= 1
+      ? fairYearsOverride
+      : player.age >= 36
+      ? 2
+      : player.age >= 34
+      ? 2
+      : player.ability >= 84
+      ? 5
+      : player.ability >= 78
+      ? 4
+      : 3;
+  const fairAav = fairTotalBillion / Math.max(1, estimatedFairYears);
   const requiredTotal =
     fairTotalBillion * agent.greedFactor * diff.agentSelectivity * awardDemand.multiplier;
-  const moneyRatio = offerTotalBillion / Math.max(1, requiredTotal);
+  const requiredAav =
+    fairAav * agent.greedFactor * (0.94 + (diff.agentSelectivity - 1) * 0.55) * awardDemand.multiplier;
+  const offerAav = offerTotalBillion / Math.max(1, offerYears);
+  const moneyRatio = Math.min(
+    offerTotalBillion / Math.max(1, requiredTotal),
+    (offerAav / Math.max(0.5, requiredAav)) * 1.06
+  );
 
-  // 정상급/초특급/일반 FA 선수의 비현실적 저가 후려치기 제안 원천 거절 (우승권·충성도 보너스로 저가 수락 불가)
+  // 정상급/초특급/일반 FA 선수의 비현실적 저가·연수 늘리기(저AAV) 후려치기 제안 원천 거절
   const isTopStar = player.ability >= 84 || fairTotalBillion >= 110;
   const isCoreStarter = player.ability >= 78 || fairTotalBillion >= 40;
-  const hardMoneyFloorRatio = isTopStar ? 0.88 : isCoreStarter ? 0.84 : 0.80;
+  const hardAavFloorRatio = isTopStar ? 0.88 : isCoreStarter ? 0.85 : 0.82;
+  const hardTotalFloorRatio = isTopStar ? 0.84 : isCoreStarter ? 0.78 : 0.72;
   const isOfficialFaMarketPlayer =
     !player.releasedAfter2026 &&
     (player.rosterTier === 'FA' || Boolean(player.contract.isFAEligible));
-  const offerAav = offerTotalBillion / Math.max(1, offerYears);
-  if (isOfficialFaMarketPlayer && offerAav < 1.35) {
+  if (isOfficialFaMarketPlayer && offerAav < 1.8) {
     return {
       accepted: false,
-      reason: `[${agent.agency} ${agent.name} · ${agent.persona}] KBO 공식 FA 시장 최저 기준(연평균 1.4억 원 이상)에 크게 미달하는 제안(${offerYears}년 ${offerTotalBillion.toFixed(1)}억)은 수락할 수 없습니다.`,
+      reason: `[${agent.agency} ${agent.name} · ${agent.persona}] KBO 공식 FA 시장 최저 기준(연평균 1.8억 원 이상)에 미달하는 제안(${offerYears}년 ${offerTotalBillion.toFixed(1)}억 · 연평균 ${offerAav.toFixed(2)}억)은 수락할 수 없습니다.`,
     };
   }
-  if (offerTotalBillion < fairTotalBillion * hardMoneyFloorRatio) {
+  const minRequiredAavBillion = Number((fairAav * hardAavFloorRatio).toFixed(2));
+  if (offerAav < minRequiredAavBillion) {
+    return {
+      accepted: false,
+      reason: `[${agent.agency} ${agent.name} · ${agent.persona}] 연평균(AAV) 기준 최소 ${minRequiredAavBillion.toFixed(1)}억 원 이상이 필요합니다. 계약 기간만 늘린 저연봉 제안(${offerYears}년 ${offerTotalBillion.toFixed(1)}억 · 연평균 ${offerAav.toFixed(2)}억)은 수락할 수 없습니다.`,
+    };
+  }
+  if (offerTotalBillion < fairTotalBillion * hardTotalFloorRatio) {
     return {
       accepted: false,
       reason: `[${agent.agency} ${agent.name} · ${agent.persona}] ${
         isTopStar
-          ? `리그 최정상급 프랜차이즈 가치(예상 약 ${fairTotalBillion.toFixed(1)}억 원)에 크게 못 미치는 저평가 제안은 수락할 수 없습니다.`
-          : `시장 적정 가치(예상 약 ${fairTotalBillion.toFixed(1)}억 원) 대비 지나치게 낮은 조건이어서 제안을 정중히 거절했습니다.`
+          ? `리그 최정상급 프랜차이즈 가치(예상 약 ${fairTotalBillion.toFixed(1)}억 원 · 연평균 ${fairAav.toFixed(1)}억)에 크게 못 미치는 저평가 제안은 수락할 수 없습니다.`
+          : `시장 적정 가치(예상 약 ${fairTotalBillion.toFixed(1)}억 원 · 연평균 ${fairAav.toFixed(1)}억) 대비 보장 총액이 지나치게 낮아 제안을 정중히 거절했습니다.`
       }`,
     };
   }
@@ -3164,21 +3214,27 @@ export function computePlayerSalaryDemand(p: Player): number {
       perfFactor = era <= 2.9 ? 1.45 : era <= 3.6 ? 1.22 : era <= 4.3 ? 1.06 : era >= 5.3 ? 0.85 : 0.96;
     }
   }
-  const baseTarget = Math.max(0.35, cur * perfFactor * agent.greedFactor);
+  const baseTarget = Math.max(0.4, cur * perfFactor * agent.greedFactor);
+  const sy = Math.max(0, p.serviceYears ?? 0);
+  const syMult = sy <= 1 ? 0.58 : sy === 2 ? 0.78 : sy === 3 ? 0.92 : sy <= 5 ? 1.04 : 1.15;
   const floorByAbility =
-    p.ability >= 85
-      ? 6.5
+    (p.ability >= 86
+      ? 10.5
+      : p.ability >= 83
+      ? 7.8
       : p.ability >= 80
-      ? 3.8
-      : p.ability >= 75
-      ? 2.0
-      : p.ability >= 70
-      ? 1.1
-      : p.ability >= 65
-      ? 0.65
-      : 0.35;
-  const veteranPrevFloor = cur >= 1.0 && p.ability >= 68 ? cur * 0.78 : 0;
-  return Number(Math.max(floorByAbility, veteranPrevFloor, Math.min(25, baseTarget)).toFixed(2));
+      ? 5.6
+      : p.ability >= 76
+      ? 3.5
+      : p.ability >= 72
+      ? 2.1
+      : p.ability >= 68
+      ? 1.25
+      : p.ability >= 64
+      ? 0.75
+      : 0.36) * syMult;
+  const veteranPrevFloor = cur >= 1.0 && p.ability >= 67 ? cur * 0.84 : 0;
+  return Number(Math.max(floorByAbility, veteranPrevFloor, Math.min(28, baseTarget)).toFixed(2));
 }
 
 export function negotiateDomesticSalary(

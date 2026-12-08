@@ -18,6 +18,42 @@ export function isMilitaryServing(status?: MilitaryStatus | null): boolean {
   return status === '복무 중' || status === '상무복무';
 }
 
+export function isSangmuServing(
+  player: Pick<Player, 'militaryStatus' | 'militaryServiceBranch'>
+): boolean {
+  return isMilitaryServing(player.militaryStatus) && player.militaryServiceBranch !== '현역';
+}
+
+export function isActiveDutyServing(
+  player: Pick<Player, 'militaryStatus' | 'militaryServiceBranch'>
+): boolean {
+  return isMilitaryServing(player.militaryStatus) && player.militaryServiceBranch === '현역';
+}
+
+/**
+ * 만 28세 이상 미필/입대예정 국내 선수 강제 현역 입대 대상 판정.
+ * - 군필 / 예술·체육요원 / 면제 / 해당 없음 / 복무 중 / 미확인 선수는 절대 대상이 아님.
+ */
+export function isMandatoryActiveDutyOverdue(
+  player: Pick<Player, 'category' | 'rosterTier' | 'militaryStatus' | 'age'>
+): boolean {
+  if (player.category !== '국내') return false;
+  if (
+    player.rosterTier === '은퇴' ||
+    player.rosterTier === '해외이적' ||
+    player.rosterTier === 'FA' ||
+    player.rosterTier === '제외후보'
+  ) {
+    return false;
+  }
+  if (isMilitaryResolved(player.militaryStatus) || isMilitaryServing(player.militaryStatus)) {
+    return false;
+  }
+  if (!player.militaryStatus || player.militaryStatus === '미확인') return false;
+  if (player.militaryStatus !== '미필' && player.militaryStatus !== '입대 예정') return false;
+  return player.age >= 28;
+}
+
 export function isMilitaryResolved(status?: MilitaryStatus | null): boolean {
   return (
     status === '군필' ||

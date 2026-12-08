@@ -44,6 +44,7 @@ import {
   executeTradeProposal,
   generateAiDomesticContract,
   getExternalFaMarket,
+  getForeignMarketRefreshStatus,
   getForeignScoutMarket,
   getForeignSlotCounts,
   getMyDepartedFaPlayers,
@@ -54,9 +55,11 @@ import {
   releaseForeignPlayer,
   renewForeignPlayerContract,
   renewWinterDomesticSingleYearSalary,
+  resolveTempInjuryForeign,
   signDomesticContractOneClick,
   signExternalFaPlayer,
   signForeignCandidate,
+  signTempInjuryForeignCandidate,
   TradeEvaluationResult,
   usdToKrwBillion,
 } from '../engine/transactions';
@@ -347,11 +350,11 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
           </div>
           <div className="text-[11px] text-slate-500">
             {mode === 'own'
-              ? `원소속팀 재계약 보상 없음 · 적정 기준 ${item.fairYears}년 ${item.fairTotalBillion.toFixed(1)}억 (최대 ${item.maxRealisticYears}년) · ${item.valuationSummary}`
-              : `${item.compensationRule} · 기준 ${item.fairYears}년 ${item.fairTotalBillion.toFixed(1)}억 (최대 ${item.maxRealisticYears}년) · ${item.valuationSummary}`}
+              ? `원소속팀 재계약 보상 없음 · 적정 기준 ${item.fairYears}년 ${item.fairTotalBillion.toFixed(1)}억 (연평균 AAV ${item.fairAavBillion.toFixed(1)}억 · 최소 AAV 약 ${item.minAcceptableAavBillion.toFixed(1)}억 · 최대 ${item.maxRealisticYears}년) · ${item.valuationSummary}`
+              : `${item.compensationRule} · 기준 ${item.fairYears}년 ${item.fairTotalBillion.toFixed(1)}억 (연평균 AAV ${item.fairAavBillion.toFixed(1)}억 · 최소 AAV 약 ${item.minAcceptableAavBillion.toFixed(1)}억 · 최대 ${item.maxRealisticYears}년) · ${item.valuationSummary}`}
           </div>
           <div className="text-[10px] font-mono-stats text-slate-500 dark:text-slate-400">
-            제안 구성: 계약금 {exactOffer.signingBonusBillion.toFixed(2)}억 + 연봉{' '}
+            제안 구성: 연평균(AAV) {(validAmt / Math.max(1, effectiveYears)).toFixed(2)}억 · 계약금 {exactOffer.signingBonusBillion.toFixed(2)}억 + 연봉{' '}
             {exactOffer.annualSalaryBillion.toFixed(2)}억×{effectiveYears}년 + 옵션{' '}
             {exactOffer.optionTotalBillion.toFixed(2)}억 = 총{' '}
             {formatBillionExactKorean(exactOffer.totalBillion)}
@@ -594,6 +597,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const [waiverReleaseSearch, setWaiverReleaseSearch] = useState<string>('');
   const [foreignMarketFilter, setForeignMarketFilter] = useState<'전체' | '외국인' | '아시아쿼터'>('전체');
   const [replaceId, setReplaceId] = useState<string>('');
+  const [tempInjuryReplaceId, setTempInjuryReplaceId] = useState<string>('');
 
   // 3-step trade state
   const myForeignLimits = useMemo(
@@ -1039,12 +1043,60 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   };
 
   const handleRefreshMarket = () => {
-    const { nextCareer, backupSnapshot } = refreshVirtualForeignMarket(career);
-    onUpdateCareer(nextCareer, backupSnapshot);
-    setNotice({
-      type: 'ok',
-      text: '해외 스카우트 리포트를 갱신해 새로운 가상 외국인·아시아쿼터 후보군을 불러왔습니다.',
-    });
+    try {
+      setNotice(null);
+      const { nextCareer, backupSnapshot } = refreshVirtualForeignMarket(career);
+      onUpdateCareer(nextCareer, backupSnapshot);
+      const nextStatus = getForeignMarketRefreshStatus(nextCareer);
+      setNotice({
+        type: 'ok',
+        text: `해외 스카우트 리포트를 갱신했습니다 (이번 시즌 남은 갱신 ${nextStatus.remaining}/${nextStatus.max}회).`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '해외 스카우트 마켓 갱신 제한에 도달했습니다.',
+      });
+    }
+  };
+
+  const handleSignTempInjuryForeign = (cand: VirtualForeignPoolItem, injuredOriginalId: string) => {
+    try {
+      setNotice(null);
+      const { nextCareer, backupSnapshot } = signTempInjuryForeignCandidate(career, cand, injuredOriginalId);
+      onUpdateCareer(nextCareer, backupSnapshot);
+      setTempInjuryReplaceId('');
+      setNotice({
+        type: 'ok',
+        text: `[6주 부상 대체 외인] ${cand.name} 단기 계약 완료! 일반 교체 횟수 차감 없이 투입되었습니다.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '6주 부상 대체 외국인 영입 오류',
+      });
+    }
+  };
+
+  const handleResolveTempForeign = (
+    tempPlayerId: string,
+    decision: 'return_original' | 'promote_temp'
+  ) => {
+    try {
+      setNotice(null);
+      const { nextCareer, backupSnapshot, message } = resolveTempInjuryForeign(
+        career,
+        tempPlayerId,
+        decision
+      );
+      onUpdateCareer(nextCareer, backupSnapshot);
+      setNotice({ type: 'ok', text: message });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : '6주 부상 대체 외인 처리 오류',
+      });
+    }
   };
 
   const handleEvaluateTrade = () => {
@@ -2934,6 +2986,78 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               </span>
             </div>
 
+            {(() => {
+              const repKey = `${career.season}-${career.playerTeamId}`;
+              const repUsed = career.foreignReplacementsUsedByTeam?.[repKey] ?? { regular: 0, injury: 0, asiaRegular: 0 };
+              const isInSeasonNow = career.phase === 'REGULAR_SEASON' || career.phase === 'POSTSEASON';
+              return (
+                <div className="px-2.5 py-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-[11px] space-y-0.5">
+                  <div className="flex items-center justify-between font-semibold">
+                    <span className="text-slate-600 dark:text-slate-300">
+                      {career.season}시즌 교체 횟수 {isInSeasonNow ? '(계약 해지 포함)' : '(오프시즌 제한 없음)'}
+                    </span>
+                    <span className="font-mono-stats font-bold text-orange-600 dark:text-amber-400">
+                      일반 {repUsed.regular}/2회 · 부상대체 {repUsed.injury}회
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    6주(42일) 이상 장기 부상 외인은 교체 횟수 차감 없이 단기 대체 외인 영입 가능
+                  </div>
+                </div>
+              );
+            })()}
+
+            {foreignSlots.tempForeignPlayers.length > 0 && (
+              <div className="p-2.5 rounded border border-amber-400/60 bg-amber-50/70 dark:bg-amber-950/25 space-y-2 text-xs">
+                <div className="font-bold text-amber-800 dark:text-amber-300">
+                  6주 부상 대체 외국인 운용 중 ({foreignSlots.tempForeignPlayers.length}명)
+                </div>
+                {foreignSlots.tempForeignPlayers.map((tp) => {
+                  const meta = tp.tempForeignReplacement!;
+                  const orig = career.players[meta.originalPlayerId];
+                  const gamesElapsed = Math.max(0, career.gamesPlayed - meta.startRound);
+                  const origRecovered = !orig?.injury || orig.injury.daysRemaining <= 0;
+                  return (
+                    <div key={tp.id} className="p-2 rounded bg-white/80 dark:bg-slate-900/80 border border-amber-300/50 space-y-1.5">
+                      <div className="flex items-center justify-between gap-1 font-bold">
+                        <span>{tp.name} (임시 대체)</span>
+                        <span className="font-mono-stats text-[10px] text-amber-700 dark:text-amber-300">
+                          {gamesElapsed}/36경기 경과
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                        원소속 재활: <strong>{meta.originalPlayerName}</strong> ·{' '}
+                        {origRecovered
+                          ? '부상 완치 (복귀 가능)'
+                          : `재활 중 (잔여 ${orig?.injury?.daysRemaining ?? 0}일)`}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          disabled={!origRecovered}
+                          onClick={() => handleResolveTempForeign(tp.id, 'return_original')}
+                          className={`flex-1 py-1 px-2 rounded text-[11px] font-bold ${
+                            origRecovered
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                              : 'border border-slate-300 dark:border-slate-700 text-slate-400 cursor-not-allowed'
+                          }`}
+                        >
+                          원소속 복귀 (0회 차감)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleResolveTempForeign(tp.id, 'promote_temp')}
+                          className="flex-1 py-1 px-2 rounded bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          정식 전환 (1회 차감)
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="space-y-2 text-xs">
               {[...foreignSlots.regularPlayers, ...foreignSlots.asianPlayers].length === 0 ? (
                 <div className="p-3 rounded border border-dashed border-slate-300 dark:border-slate-700 text-slate-500">
@@ -3023,44 +3147,73 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={quote.alreadyRenewedForTarget}
-                        onClick={() => handleRenewForeign(fp.id)}
-                        title={
-                          quote.alreadyRenewedForTarget
-                            ? `${quote.targetSeason}시즌 계약 유지 완료`
-                            : `${quote.targetSeason}시즌 계약 유지 (${quote.adjustmentLabel} · 계약금 ${quote.upfrontKrwBillion}억)`
-                        }
-                        className={`flex-1 min-w-[110px] py-1 px-2 rounded text-[11px] font-bold ${
-                          quote.alreadyRenewedForTarget
-                            ? 'bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 cursor-default'
-                            : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
-                        }`}
-                      >
-                        {quote.alreadyRenewedForTarget
-                          ? `${quote.targetSeason} 계약 유지 완료`
-                          : `계약 유지 (${totalUsdLabel})`}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setReplaceId(replaceId === fp.id ? '' : fp.id)}
-                        className={`px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
-                          replaceId === fp.id
-                            ? 'bg-amber-600 border-amber-600 text-white'
-                            : 'border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {replaceId === fp.id ? '교체 대상' : '교체 지정'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleReleaseForeign(fp.id)}
-                        className="px-2 py-1 rounded border border-red-500/50 text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <UserMinus className="w-3 h-3" />
-                        <span>계약 해지</span>
-                      </button>
+                      {!fp.tempForeignReplacement && (
+                        <button
+                          type="button"
+                          disabled={quote.alreadyRenewedForTarget}
+                          onClick={() => handleRenewForeign(fp.id)}
+                          title={
+                            quote.alreadyRenewedForTarget
+                              ? `${quote.targetSeason}시즌 계약 유지 완료`
+                              : `${quote.targetSeason}시즌 계약 유지 (${quote.adjustmentLabel} · 계약금 ${quote.upfrontKrwBillion}억)`
+                          }
+                          className={`flex-1 min-w-[110px] py-1 px-2 rounded text-[11px] font-bold ${
+                            quote.alreadyRenewedForTarget
+                              ? 'bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 cursor-default'
+                              : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                          }`}
+                        >
+                          {quote.alreadyRenewedForTarget
+                            ? `${quote.targetSeason} 계약 유지 완료`
+                            : `계약 유지 (${totalUsdLabel})`}
+                        </button>
+                      )}
+                      {fp.category === '외국인' &&
+                        !fp.tempForeignReplacement &&
+                        (career.phase === 'REGULAR_SEASON' || career.phase === 'POSTSEASON') &&
+                        fp.injury &&
+                        fp.injury.daysRemaining >= 42 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplaceId('');
+                              setTempInjuryReplaceId(tempInjuryReplaceId === fp.id ? '' : fp.id);
+                            }}
+                            className={`px-2 py-1 rounded border text-[11px] font-bold cursor-pointer ${
+                              tempInjuryReplaceId === fp.id
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'border-emerald-500 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                            }`}
+                          >
+                            {tempInjuryReplaceId === fp.id ? '6주 대체 대상 선택됨' : '6주 부상 대체 영입'}
+                          </button>
+                        )}
+                      {!fp.tempForeignReplacement && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTempInjuryReplaceId('');
+                            setReplaceId(replaceId === fp.id ? '' : fp.id);
+                          }}
+                          className={`px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
+                            replaceId === fp.id
+                              ? 'bg-amber-600 border-amber-600 text-white'
+                              : 'border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          {replaceId === fp.id ? '교체 대상' : '교체 지정'}
+                        </button>
+                      )}
+                      {!fp.tempForeignReplacement && (
+                        <button
+                          type="button"
+                          onClick={() => handleReleaseForeign(fp.id)}
+                          className="px-2 py-1 rounded border border-red-500/50 text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <UserMinus className="w-3 h-3" />
+                          <span>계약 해지</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                   );
@@ -3169,14 +3322,28 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     className="w-full pl-8 pr-2.5 py-1 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={handleRefreshMarket}
-                  className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-1"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>가상 마켓 갱신</span>
-                </button>
+                {(() => {
+                  const refreshStat = getForeignMarketRefreshStatus(career);
+                  return (
+                    <button
+                      type="button"
+                      disabled={refreshStat.remaining <= 0}
+                      onClick={handleRefreshMarket}
+                      title={`현재 난이도 시즌당 최대 ${refreshStat.max}회 갱신 가능`}
+                      className={`px-2.5 py-1 rounded border text-xs font-semibold inline-flex items-center gap-1.5 ${
+                        refreshStat.remaining <= 0
+                          ? 'border-slate-200 dark:border-slate-800 text-slate-400 cursor-not-allowed'
+                          : 'border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer'
+                      }`}
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>가상 마켓 갱신</span>
+                      <span className="font-mono-stats text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
+                        {refreshStat.remaining}/{refreshStat.max}
+                      </span>
+                    </button>
+                  );
+                })()}
               </div>
             </div>
 
@@ -3325,26 +3492,36 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       <div className="text-[11px] text-slate-500 leading-snug">{c.scoutingNote}</div>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={exceedsCash || slotFull}
-                      onClick={() => handleSignForeign(c)}
-                      className={`w-full py-1.5 rounded font-bold ${
-                        exceedsCash
-                          ? 'border border-red-400/50 text-red-500 opacity-70 cursor-not-allowed'
+                    {tempInjuryReplaceId && c.category === '외국인' ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSignTempInjuryForeign(c, tempInjuryReplaceId)}
+                        className="w-full py-1.5 rounded font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                      >
+                        6주 부상 대체 단기 영입 (교체 0회 차감)
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={exceedsCash || slotFull}
+                        onClick={() => handleSignForeign(c)}
+                        className={`w-full py-1.5 rounded font-bold ${
+                          exceedsCash
+                            ? 'border border-red-400/50 text-red-500 opacity-70 cursor-not-allowed'
+                            : slotFull
+                            ? 'border border-slate-300 dark:border-slate-700 text-slate-400 cursor-not-allowed'
+                            : 'bg-orange-600 hover:bg-orange-700 text-white'
+                        }`}
+                      >
+                        {exceedsCash
+                          ? `계약금 자금 부족 (필요 ${bonusKrw.toFixed(1)}억)`
                           : slotFull
-                          ? 'border border-slate-300 dark:border-slate-700 text-slate-400 cursor-not-allowed'
-                          : 'bg-orange-600 hover:bg-orange-700 text-white'
-                      }`}
-                    >
-                      {exceedsCash
-                        ? `계약금 자금 부족 (필요 ${bonusKrw.toFixed(1)}억)`
-                        : slotFull
-                        ? '슬롯 만석 (동일 카테고리 해지/교체 지정 필요)'
-                        : replaceMatchesCategory
-                        ? '교체 계약 체결'
-                        : '계약 체결'}
-                    </button>
+                          ? '슬롯 만석 (동일 카테고리 해지/교체 지정 필요)'
+                          : replaceMatchesCategory
+                          ? '교체 계약 체결'
+                          : '계약 체결'}
+                      </button>
+                    )}
                   </div>
                 );
               })}

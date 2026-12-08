@@ -130,7 +130,7 @@ import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
 import { ALL_HITTER_LINEUP_POSITIONS, getPositionProficiency } from './positionEngine';
 import {
   canPlayerEnlistMilitary,
-  isEligibleForMandatoryEnlistment,
+  isMandatoryActiveDutyOverdue,
   isMilitaryResolved,
   isMilitaryServing,
 } from './militaryEngine';
@@ -1112,7 +1112,9 @@ export function simulateFuturesSeriesAndRehab(
 
   const getFuturesRoster = (fid: FuturesTeamId): Player[] => {
     if (fid === '상무') {
-      return Object.values(next.players).filter((p) => isMilitaryServing(p.militaryStatus));
+      return Object.values(next.players).filter(
+        (p) => isMilitaryServing(p.militaryStatus) && p.militaryServiceBranch !== '현역'
+      );
     }
     if (fid === '울산') {
       return [];
@@ -3215,6 +3217,7 @@ export function enlistPlayerToSangmuInternal(
   const dischargeMonthLabel = returnRound === 0 ? '3월' : '6월';
 
   p.militaryStatus = '복무 중';
+  p.militaryServiceBranch = '상무';
   p.militaryChangedInGame = true;
   p.militaryEnlistDate = nowDate;
   p.militaryDischargeDate = dischargeDate;
@@ -3338,8 +3341,133 @@ export function enlistPlayerToSangmu(
 }
 
 /**
- * 일정 나이(만 27세 도달) 확인된 미필 국내 선수 자동 상무 피닉스 입대 처리 (#12)
- * 군필 / 예술·체육요원 / 면제 / 해당 없음 / 복무 중 / 미확인 선수는 절대 입대 이벤트가 발생하지 않음
+ * 만 28세 이상 병역 미해결 국내 선수 강제 현역 입대 처리 (1년 6개월 복무 · 상무 실전 없음)
+ */
+export function enlistPlayerToActiveDutyInternal(
+  next: CareerSave,
+  playerId: string,
+  dateStr?: string
+): Player | null {
+  const p = next.players[playerId];
+  if (!p || !isMandatoryActiveDutyOverdue(p)) {
+    return null;
+  }
+
+  const t = next.teams[p.teamId];
+  const regGames = Math.max(1, next.totalRegularGames || 144);
+  const serviceGames = Math.round(regGames * 1.5); // 18개월 (1.5시즌)
+  const totalReturnGames = next.season * regGames + next.gamesPlayed + serviceGames;
+  const returnSeason = Math.floor(totalReturnGames / regGames);
+  const returnRound = totalReturnGames % regGames;
+  const nowDate = dateStr ?? getCareerCurrentIsoDate(next);
+  const dischargeDate = returnRound === 0 ? `${returnSeason}-03-15` : `${returnSeason}-06-15`;
+  const dischargeMonthLabel = returnRound === 0 ? '3월' : '6월';
+
+  p.militaryStatus = '복무 중';
+  p.militaryServiceBranch = '현역';
+  p.militaryChangedInGame = true;
+  p.militaryEnlistDate = nowDate;
+  p.militaryDischargeDate = dischargeDate;
+  p.militaryNote = `현역 복무 중 (${nowDate} 만 ${p.age}세 의무 입대 · ${returnSeason}년 ${dischargeMonthLabel} 전역 예정)`;
+  p.militaryEnlistedSeason = next.season;
+  p.militaryEnlistedRound = next.gamesPlayed;
+  p.militaryReturnSeason = returnSeason;
+  p.militaryReturnRound = returnRound;
+  p.rosterTier = '대기';
+  p.gameDayActive = false;
+  if (p.nationalTeamDuty) p.nationalTeamDuty = null;
+  if (next.activeNationalTeamDuty?.playerIds?.includes(p.id)) {
+    next.activeNationalTeamDuty.playerIds = next.activeNationalTeamDuty.playerIds.filter((id) => id !== p.id);
+  }
+  if (p.overseasTrainingLocation) {
+    p.overseasTrainingLocation = undefined;
+    p.overseasTrainingReturnRound = undefined;
+  }
+
+  if (t) {
+    const wasInLineup = t.lineupOrder.includes(p.id);
+    t.lineupOrder = t.lineupOrder.filter((id) => id !== p.id);
+    t.benchOrder = t.benchOrder.filter((id) => id !== p.id);
+    t.rotationOrder = t.rotationOrder.filter((id) => id !== p.id);
+    t.bullpenOrder = t.bullpenOrder.filter((id) => id !== p.id);
+    if (t.lineupPositions) delete t.lineupPositions[p.id];
+    if (t.leadership) {
+      if (t.leadership.captainPlayerId === p.id) t.leadership.captainPlayerId = null;
+      if (t.leadership.actingCaptainPlayerId === p.id) t.leadership.actingCaptainPlayerId = null;
+    }
+    if (wasInLineup && t.lineupOrder.length < 9) {
+      reconcileTeamLineupPositionsInPlace(next, p.teamId);
+    }
+  }
+  if (next.tradeBlock?.playerIds?.includes(p.id)) {
+    next.tradeBlock.playerIds = next.tradeBlock.playerIds.filter((id) => id !== p.id);
+  }
+  if (next.pendingFaProtection && next.pendingFaProtection.protectedIds.includes(p.id)) {
+    next.pendingFaProtection.protectedIds = next.pendingFaProtection.protectedIds.filter((id) => id !== p.id);
+  }
+
+  const returnLabel =
+    returnRound === 0 ? `${returnSeason}시즌 개막` : `${returnSeason}시즌 ${returnRound}경기 시점`;
+
+  if (p.teamId === next.playerTeamId) {
+    pushNews(next, {
+      date: nowDate,
+      category: '국제·병역',
+      headline: `[만 28세 강제 현역 입대] ${KBO_TEAMS[p.teamId].shortName} ${p.name}(${p.age}세), 병역 연기 만료로 현역 입대`,
+      body: `병역 특례 또는 상무 입대를 마치지 못한 ${p.name}(${p.age}세) 선수가 만 28세 입대 연령 상한에 도달하여 현역으로 의무 입대했습니다. 1년 6개월 실전 공백 후 ${returnLabel}에 군필 신분으로 복귀합니다.`,
+      teamId: p.teamId,
+      isHighlight: true,
+    });
+    next.transactionLogs.unshift({
+      id: `tx-activeduty-${Date.now()}-${p.id}`,
+      date: nowDate,
+      type: '엔트리',
+      teamId: p.teamId,
+      summary: `만 28세 병역 의무 현역 입대: ${p.name} (${p.position}·${p.age}세) → 1년 6개월 복무 후 ${returnLabel} 복귀`,
+    });
+  }
+
+  return p;
+}
+
+/**
+ * 차기 오프시즌 상무 정기 선발 사전 지원 신청 / 취소 토글
+ */
+export function toggleSangmuApplication(
+  career: CareerSave,
+  playerId: string
+): { nextCareer: CareerSave; backupSnapshot: CareerSave; applied: boolean } {
+  const backupSnapshot = cloneCareer(career);
+  const next = cloneCareer(career);
+  const p = next.players[playerId];
+  if (!p || p.teamId !== next.playerTeamId) {
+    throw new Error('상무 지원 대상 소속 선수를 찾을 수 없습니다.');
+  }
+  if (!canPlayerEnlistMilitary(p, { allowPlanned: true, maxAge: 27 })) {
+    throw new Error(`${p.name} 선수는 상무 지원 요건(만 27세 이하 확인된 미필 국내 선수)을 충족하지 않습니다.`);
+  }
+  const current = new Set(next.sangmuApplicantIds ?? []);
+  let applied = false;
+  if (current.has(playerId)) {
+    current.delete(playerId);
+    applied = false;
+  } else {
+    if (current.size >= 4) {
+      throw new Error('차기 상무 정기 선발 구단 사전 지원은 최대 4명까지 신청할 수 있습니다.');
+    }
+    current.add(playerId);
+    applied = true;
+  }
+  next.sangmuApplicantIds = Array.from(current);
+  next.updatedAt = new Date().toISOString();
+  return { nextCareer: next, backupSnapshot, applied };
+}
+
+/**
+ * 매년 정례 상무 피닉스(국군체육부대) 선발 + 만 28세 이상 미필 강제 현역 입대 엔진
+ * - 1단계: 만 28세 이상 병역 미해결(미필/입대 예정) 국내 선수는 예외 없이 강제 현역 입대 (특례·군필·면제·미확인 제외)
+ * - 2단계: 매년 오프시즌 정례 상무 선발 라운드(연간 약 15~18명)를 통해 10~11개 구단 유망주/미필자를 균형 선발하여
+ *          상무 피닉스 상시 인원(22~32명)을 현실적으로 유지합니다.
  */
 export function processMandatorySangmuEnlistments(
   next: CareerSave,
@@ -3347,22 +3475,157 @@ export function processMandatorySangmuEnlistments(
   dateStr?: string
 ): string[] {
   ensureFranchiseState(next);
-  const enlisted: string[] = [];
+  const enlistedUserLabels: string[] = [];
   const dStr = dateStr ?? `${next.season}-03-05`;
+  const selectedReport: NonNullable<CareerSave['lastSangmuSelectionReport']>['selected'] = [];
+  const forcedReport: NonNullable<CareerSave['lastSangmuSelectionReport']>['forcedActiveDuty'] = [];
 
+  // 1단계: 만 28세 이상 병역 미해결 국내 선수 → 강제 현역 입대
   for (const p of Object.values(next.players)) {
-    if (isEligibleForMandatoryEnlistment(p)) {
-      const mustEnlist =
-        p.militaryStatus === '입대 예정' || p.age >= 27 || (p.age === 26 && rng.next() < 0.3);
-      if (mustEnlist) {
-        const res = enlistPlayerToSangmuInternal(next, p.id, true, dStr);
-        if (res && res.teamId === next.playerTeamId) {
-          enlisted.push(`${res.name}(${res.age}세)`);
+    if (isMandatoryActiveDutyOverdue(p)) {
+      const res = enlistPlayerToActiveDutyInternal(next, p.id, dStr);
+      if (res) {
+        forcedReport.push({
+          playerId: res.id,
+          name: res.name,
+          teamId: res.teamId,
+          position: res.position,
+          age: res.age,
+        });
+        if (res.teamId === next.playerTeamId) {
+          enlistedUserLabels.push(`${res.name}(${res.age}세·현역)`);
         }
       }
     }
   }
-  return enlisted;
+
+  // 2단계: 매년 정례 상무 피닉스 선발 (만 27세 이하 미필/입대 예정 대상, 연간 목표 16명 · 구단당 최대 3명)
+  const teamSelectedCount = new Map<TeamId, number>();
+  const addSelected = (p: Player, isAutoMandatory: boolean) => {
+    const res = enlistPlayerToSangmuInternal(next, p.id, isAutoMandatory, dStr);
+    if (!res) return false;
+    teamSelectedCount.set(res.teamId, (teamSelectedCount.get(res.teamId) ?? 0) + 1);
+    selectedReport.push({
+      playerId: res.id,
+      name: res.name,
+      teamId: res.teamId,
+      position: res.position,
+      age: res.age,
+      ability: res.ability,
+    });
+    if (res.teamId === next.playerTeamId) {
+      enlistedUserLabels.push(`${res.name}(${res.age}세·상무)`);
+    }
+    return true;
+  };
+
+  // (2-A) '입대 예정' 확정자 우선 상무 합격
+  for (const p of Object.values(next.players)) {
+    if (p.militaryStatus === '입대 예정' && canPlayerEnlistMilitary(p, { allowPlanned: true, maxAge: 27 })) {
+      addSelected(p, true);
+    }
+  }
+
+  // (2-B) 사용자 구단 사전 상무 지원 신청자 심사 (만 27세 이하 미필, 기량/잠재력 기준 충족 시 우선 합격)
+  const userApplicants = (next.sangmuApplicantIds ?? [])
+    .map((id) => next.players[id])
+    .filter((p): p is Player => Boolean(p && p.teamId === next.playerTeamId && canPlayerEnlistMilitary(p, { allowPlanned: true, maxAge: 27 })))
+    .sort((a, b) => b.ability * 0.6 + b.potential * 0.4 - (a.ability * 0.6 + a.potential * 0.4));
+  for (const app of userApplicants) {
+    if ((teamSelectedCount.get(app.teamId) ?? 0) >= 3) break;
+    // 만 26~27세 또는 OVR 62+ / POT 74+ 지원자는 높은 확률로 최종 합격
+    const passChance =
+      app.age >= 26 || app.ability >= 65 || app.potential >= 78
+        ? 0.92
+        : app.ability >= 60 || app.potential >= 73
+        ? 0.72
+        : 0.45;
+    if (rng.next() <= passChance) {
+      addSelected(app, false);
+    }
+  }
+  next.sangmuApplicantIds = [];
+
+  // (2-C) 리그 전체 연간 상무 정원(16~18명, 기존 상무 인원 부족 시 최대 20명까지 보강) 채우기
+  const currentSangmuCount = Object.values(next.players).filter(
+    (p) => isMilitaryServing(p.militaryStatus) && p.militaryServiceBranch !== '현역'
+  ).length;
+  const targetAnnualIntake = currentSangmuCount < 14 ? 19 : 16;
+  const remainingSlots = Math.max(0, targetAnnualIntake - selectedReport.length);
+
+  if (remainingSlots > 0) {
+    const candidates = Object.values(next.players)
+      .filter((p) => {
+        if (!canPlayerEnlistMilitary(p, { allowPlanned: false, maxAge: 27 })) return false;
+        if (p.age < 20) return false;
+        // 사용자 구단 선수는 27세 마감 미필자만 상무 자동 편입 안내 대상(20~26세는 사용자가 직접 신청/관리)
+        if (p.teamId === next.playerTeamId) {
+          return p.age >= 27;
+        }
+        return true;
+      })
+      .map((p) => {
+        // AI 구단 현실 지원 성향: 25~27세 임박자 최우선 + 20~24세 2군/육성 유망주 적극 지원 (1군 에이스 주전은 25세 전까지 보류 경향)
+        const isAiFirstStar = p.rosterTier === '1군' && p.ability >= 78 && p.age <= 24;
+        const ageUrgency =
+          p.age >= 27 ? 38 : p.age === 26 ? 26 : p.age === 25 ? 16 : p.age >= 22 ? 9 : 5;
+        const futuresPref = p.rosterTier === '2군' || p.rosterTier === '육성' ? 12 : isAiFirstStar ? -22 : 0;
+        const qualityScore = p.ability * 0.45 + p.potential * 0.45;
+        const jitter = rng.next() * 10;
+        return { p, score: qualityScore + ageUrgency + futuresPref + jitter };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    let pitchersPicked = selectedReport.filter((s) => ['SP', 'RP', 'CL'].includes(s.position)).length;
+    let battersPicked = selectedReport.length - pitchersPicked;
+    const maxPitchers = Math.ceil(targetAnnualIntake * 0.56);
+    const maxBatters = Math.ceil(targetAnnualIntake * 0.56);
+
+    for (const item of candidates) {
+      if (selectedReport.length >= targetAnnualIntake) break;
+      const tid = item.p.teamId;
+      const capPerTeam = item.p.age >= 27 ? 3 : 2;
+      if ((teamSelectedCount.get(tid) ?? 0) >= capPerTeam) continue;
+      const isPitcher = item.p.role === '투수';
+      if (isPitcher && pitchersPicked >= maxPitchers && battersPicked < maxBatters - 2) continue;
+      if (!isPitcher && battersPicked >= maxBatters && pitchersPicked < maxPitchers - 2) continue;
+      if (addSelected(item.p, item.p.age >= 27)) {
+        if (isPitcher) pitchersPicked += 1;
+        else battersPicked += 1;
+      }
+    }
+  }
+
+  next.lastSangmuSelectionReport = {
+    season: next.season,
+    date: dStr,
+    selected: selectedReport,
+    forcedActiveDuty: forcedReport,
+  };
+
+  if (selectedReport.length > 0 || forcedReport.length > 0) {
+    const previewNames = selectedReport
+      .slice(0, 6)
+      .map((s) => `${KBO_TEAMS[s.teamId].shortName} ${s.name}(${s.position})`)
+      .join(', ');
+    const forcedText =
+      forcedReport.length > 0
+        ? ` / 만 28세 강제 현역 입대 ${forcedReport.length}명(${forcedReport
+            .slice(0, 3)
+            .map((f) => `${KBO_TEAMS[f.teamId].shortName} ${f.name}`)
+            .join(', ')})`
+        : '';
+    pushNews(next, {
+      date: dStr,
+      category: '국제·병역',
+      headline: `[${next.season} 상무 피닉스 정기 선발 확정] 총 ${selectedReport.length}명 합격${forcedReport.length > 0 ? ` · 만 28세 현역 입대 ${forcedReport.length}명` : ''}`,
+      body: `${next.season}시즌 국군체육부대(상무 피닉스) 정기 선발 결과 총 ${selectedReport.length}명이 최종 합격했습니다 (${previewNames}${selectedReport.length > 6 ? ` 외 ${selectedReport.length - 6}명` : ''}).${forcedText}`,
+      teamId: next.playerTeamId,
+      isHighlight: true,
+    });
+  }
+
+  return enlistedUserLabels;
 }
 
 export function processSangmuDischarges(
@@ -3382,15 +3645,23 @@ export function processSangmuDischarges(
       next.season > retSeason || (next.season === retSeason && next.gamesPlayed >= retRound);
 
     if (isDue) {
-      const rawGain = rng.int(2, 4);
+      const wasActiveDuty = p.militaryServiceBranch === '현역';
+      const rawGain = wasActiveDuty ? rng.int(-1, 0) : rng.int(2, 4);
       const prevOvr = p.ability;
-      const nextPotTarget = Math.min(99, Math.max(p.potential, Math.min(p.potential + 1, prevOvr + rawGain)));
+      const nextPotTarget = wasActiveDuty
+        ? p.potential
+        : Math.min(99, Math.max(p.potential, Math.min(p.potential + 1, prevOvr + rawGain)));
       const potDelta = Math.max(0, nextPotTarget - p.potential);
-      const nextOvrTarget = Math.min(99, Math.min(nextPotTarget, prevOvr + rawGain));
-      const ovrDelta = Math.max(0, nextOvrTarget - prevOvr);
+      const nextOvrTarget = wasActiveDuty
+        ? Math.max(45, prevOvr + rawGain)
+        : Math.min(99, Math.min(nextPotTarget, prevOvr + rawGain));
+      const ovrDelta = nextOvrTarget - prevOvr;
       p.militaryStatus = '군필';
+      p.militaryServiceBranch = undefined;
       p.militaryChangedInGame = true;
-      p.militaryNote = `${next.season}시즌 상무 전역 복귀 (군필)`;
+      p.militaryNote = wasActiveDuty
+        ? `${next.season}시즌 현역 전역 복귀 (군필)`
+        : `${next.season}시즌 상무 전역 복귀 (군필)`;
       p.militaryEnlistDate = undefined;
       p.militaryDischargeDate = undefined;
       p.militaryEnlistedSeason = undefined;
@@ -3476,26 +3747,30 @@ export function processSangmuDischarges(
       } else {
         ensurePlayerUniformNumberUniqueInPlace(next.players, p, retiredNums);
       }
-      if (ovrDelta > 0 || potDelta > 0) {
+      if (ovrDelta !== 0 || potDelta > 0) {
         evolvePlayerOotpSubRatingsInPlace({
           player: p,
           season: next.season,
           date: dStr,
           ovrDelta,
           potDelta,
-          reason: '상무 전역 복귀 성장',
+          reason: wasActiveDuty ? '현역 복무 실전 공백 조정' : '상무 전역 복귀 성장',
           rng,
         });
       }
-      const gain = Math.max(0, p.ability - prevOvr);
+      const gain = p.ability - prevOvr;
       p.morale = '만족';
       if (p.teamId === next.playerTeamId) {
-        discharged.push(`${p.name}(+${gain})`);
+        discharged.push(`${p.name}(${gain >= 0 ? `+${gain}` : gain})`);
         pushNews(next, {
           date: dStr,
           category: '국제·병역',
-          headline: `[상무 전역 복귀] ${p.name}, 병역 마치고 원소속팀 ${KBO_TEAMS[p.teamId].shortName} 복귀 (능력치 +${gain})`,
-          body: `북부리그 상무 피닉스에서 실전 경험을 쌓은 ${p.name} 선수가 군필 신분으로 원소속팀 ${KBO_TEAMS[p.teamId].name}에 복귀했습니다 (현재 능력치 ${p.ability}).`,
+          headline: wasActiveDuty
+            ? `[현역 전역 복귀] ${p.name}, 병역 마치고 원소속팀 ${KBO_TEAMS[p.teamId].shortName} 복귀 (능력치 ${gain >= 0 ? `+${gain}` : gain})`
+            : `[상무 전역 복귀] ${p.name}, 병역 마치고 원소속팀 ${KBO_TEAMS[p.teamId].shortName} 복귀 (능력치 +${Math.max(0, gain)})`,
+          body: wasActiveDuty
+            ? `현역 병역 의무를 마친 ${p.name} 선수가 군필 신분으로 원소속팀 ${KBO_TEAMS[p.teamId].name}에 복귀했습니다 (현재 능력치 ${p.ability}).`
+            : `북부리그 상무 피닉스에서 실전 경험을 쌓은 ${p.name} 선수가 군필 신분으로 원소속팀 ${KBO_TEAMS[p.teamId].name}에 복귀했습니다 (현재 능력치 ${p.ability}).`,
           teamId: p.teamId,
           isHighlight: true,
         });

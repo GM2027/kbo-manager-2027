@@ -128,18 +128,26 @@ function isPlayerTradeable(career: CareerSave, p: Player): boolean {
 function isAiOfferablePlayer(career: CareerSave, p: Player): boolean {
   if (!isPlayerTradeable(career, p)) return false;
   if (p.tradeRequested) return true;
+  const isLegendDiff = career.difficulty === '레전드';
+  const isHardPlusDiff = career.difficulty === '극한' || isLegendDiff;
   const franAssess = evaluateFranchiseStar(career, p);
   if (
     franAssess.tier === '레전드' ||
     franAssess.tier === '핵심 프랜차이즈' ||
-    franAssess.score >= 62
+    franAssess.score >= (isLegendDiff ? 50 : isHardPlusDiff ? 56 : 62)
   ) {
     return false;
   }
   const isStarterPitcher = p.position === 'SP' || p.pitchRole === '선발';
-  if (isStarterPitcher && p.ability >= 80 && p.age <= 30) return false;
-  if (p.ability >= 82 && p.age <= 31) return false;
-  if (p.age <= 25 && (p.potential >= 86 || (p.ability >= 76 && p.potential >= 83))) return false;
+  if (isStarterPitcher && p.ability >= (isLegendDiff ? 77 : isHardPlusDiff ? 78 : 80) && p.age <= 31) return false;
+  if (p.ability >= (isLegendDiff ? 78 : isHardPlusDiff ? 80 : 82) && p.age <= 32) return false;
+  if (
+    p.age <= 25 &&
+    (p.potential >= (isLegendDiff ? 82 : isHardPlusDiff ? 84 : 86) ||
+      (p.ability >= (isLegendDiff ? 74 : 76) && p.potential >= (isLegendDiff ? 80 : 83)))
+  ) {
+    return false;
+  }
   return true;
 }
 

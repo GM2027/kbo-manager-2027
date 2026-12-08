@@ -800,6 +800,7 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
                   <option value="보통">보통</option>
                   <option value="어려움">어려움 (권장)</option>
                   <option value="극한">극한</option>
+                  <option value="레전드">레전드 (리얼 하드코어)</option>
                 </select>
               </label>
             </div>

@@ -208,6 +208,7 @@ import {
   autoSettleUnpaidObligationsInPlace,
   ensureCompetitiveBalanceState,
   executeAtomicCareerMutation,
+  getAnnualKboFloorBillion,
   getCurrentCareerDate,
   getDraftPickingTeamForSlot,
   getPlayerClubTenureSeasons,
@@ -1335,8 +1336,10 @@ export function getForeignSlotCounts(career: CareerSave, teamId: TeamId): {
   asianCount: number;
   regularPlayers: Player[];
   asianPlayers: Player[];
+  rehabForeignPlayers: Player[];
+  tempForeignPlayers: Player[];
 } {
-  const activeForeign = Object.values(career.players).filter(
+  const allTeamForeign = Object.values(career.players).filter(
     (p) =>
       p.teamId === teamId &&
       p.rosterTier !== 'FA' &&
@@ -1345,13 +1348,23 @@ export function getForeignSlotCounts(career: CareerSave, teamId: TeamId): {
       p.rosterTier !== '해외이적' &&
       (p.category === '외국인' || p.category === '아시아쿼터')
   );
+  // 6주 부상 대체 외인이 투입되어 재활 명단('대기')에 등재된 원소속 외인은 현역 슬롯에서 제외
+  const rehabForeignPlayers = allTeamForeign.filter(
+    (p) => Boolean(p.rehabReplacedByPlayerId) && p.rosterTier === '대기'
+  );
+  const activeForeign = allTeamForeign.filter(
+    (p) => !(Boolean(p.rehabReplacedByPlayerId) && p.rosterTier === '대기')
+  );
   const regularPlayers = activeForeign.filter((p) => p.category === '외국인');
   const asianPlayers = activeForeign.filter((p) => p.category === '아시아쿼터');
+  const tempForeignPlayers = regularPlayers.filter((p) => Boolean(p.tempForeignReplacement));
   return {
     regularCount: regularPlayers.length,
     asianCount: asianPlayers.length,
     regularPlayers,
     asianPlayers,
+    rehabForeignPlayers,
+    tempForeignPlayers,
   };
 }
 
@@ -1407,9 +1420,38 @@ export function getForeignScoutMarket(career: CareerSave): VirtualForeignPoolIte
   return merged;
 }
 
+export function getForeignMarketRefreshStatus(career: CareerSave): {
+  used: number;
+  max: number;
+  remaining: number;
+  seasonKey: string;
+} {
+  const diff = DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움'];
+  const max = diff.maxForeignMarketRefreshesPerSeason;
+  const cycleSeason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+      ? career.season + 1
+      : career.season;
+  const seasonKey = `${cycleSeason}`;
+  const used = career.foreignMarketRefreshesUsedBySeason?.[seasonKey] ?? 0;
+  return {
+    used,
+    max,
+    remaining: Math.max(0, max - used),
+    seasonKey,
+  };
+}
+
 export function refreshVirtualForeignMarket(
   career: CareerSave
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
+  const refreshStatus = getForeignMarketRefreshStatus(career);
+  if (refreshStatus.remaining <= 0) {
+    const diffLabel = (DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움']).label;
+    throw new Error(
+      `[${diffLabel} 난이도 규정] ${refreshStatus.seasonKey}시즌 해외 스카우트 마켓 새로고침 한도(${refreshStatus.max}회)를 모두 사용했습니다.`
+    );
+  }
   const backupSnapshot = cloneCareer(career);
   const next = cloneCareer(career);
   const nextSeed = (next.rngState + Date.now()) % 1_000_000;
@@ -1418,13 +1460,17 @@ export function refreshVirtualForeignMarket(
     nextSeed,
     collectUsedVirtualPortraitUrls(next.players)
   );
+  next.foreignMarketRefreshesUsedBySeason = {
+    ...(next.foreignMarketRefreshesUsedBySeason ?? {}),
+    [refreshStatus.seasonKey]: refreshStatus.used + 1,
+  };
   next.rngState = nextSeed;
   next.transactionLogs.unshift({
     id: `tx-for-refresh-${Date.now()}`,
     date: getCareerCurrentIsoDate(next),
     type: '엔트리',
     teamId: next.playerTeamId,
-    summary: `해외 스카우트 마켓 갱신 완료 (가상 외국인·아시아쿼터 ${next.virtualForeignMarket.length}명 리포트 접수)`,
+    summary: `해외 스카우트 마켓 갱신 완료 (${refreshStatus.used + 1}/${refreshStatus.max}회 사용 · 후보 ${next.virtualForeignMarket.length}명 리포트 접수)`,
   });
   next.version = bumpVersion(next.version);
   next.updatedAt = new Date().toISOString();
@@ -1444,6 +1490,16 @@ export function releaseForeignPlayer(
   }
   if (target.rosterTier === '제외후보' || target.rosterTier === '은퇴' || target.rosterTier === '해외이적') {
     throw new Error('이미 방출/제외 처리된 선수입니다.');
+  }
+  if (target.tempForeignReplacement) {
+    throw new Error(
+      `${target.name} 선수는 6주 부상 대체 외국인 선수입니다. [원소속 복귀] 또는 [정식 전환] 버튼으로 처리해 주세요.`
+    );
+  }
+  if (target.rehabReplacedByPlayerId) {
+    throw new Error(
+      `${target.name} 선수는 현재 6주 부상 대체 외인이 투입되어 재활 명단에 등록 중입니다. 대체 외인 운용 패널에서 [정식 전환] 또는 [원소속 복귀]를 먼저 처리하세요.`
+    );
   }
 
   const backupSnapshot = cloneCareer(career);
@@ -1481,19 +1537,33 @@ export function releaseForeignPlayer(
     });
   }
 
-  if (!isOffseasonOrExpired && p.category === '외국인') {
+  // [공식 KBO 규정] 시즌 중(정규시즌·포스트시즌)에는 계약 상태/잔여연수와 무관하게
+  // 기존 외국인·아시아쿼터 계약 해지(웨이버 공시)도 시즌 교체 횟수(최대 2회)에 엄격 포함!
+  if (isInSeason) {
     const repKey = `${next.season}-${teamId}`;
     next.foreignReplacementsUsedByTeam = next.foreignReplacementsUsedByTeam ?? {};
-    const repCounter = next.foreignReplacementsUsedByTeam[repKey] ?? { regular: 0, injury: 0 };
+    const repCounter = next.foreignReplacementsUsedByTeam[repKey] ?? { regular: 0, injury: 0, asiaRegular: 0 };
     const isSixWeekInjury = Boolean(p.injury && p.injury.daysRemaining >= 42);
-    if (!isSixWeekInjury && repCounter.regular >= 2) {
-      throw new Error(
-        `KBO 규정상 단일 시즌 일반 외국인 교체는 최대 2회까지 가능합니다 (이미 ${repCounter.regular}/2회 소진). 6주 이상 장기 부상 외국인에 한해 부상 대체 교체가 가능합니다.`
-      );
+    if (p.category === '외국인') {
+      if (!isSixWeekInjury && repCounter.regular >= 2) {
+        throw new Error(
+          `[공식 KBO 규정] 시즌 중 일반 외국인 교체/계약 해지는 구단당 최대 2회까지 가능합니다 (이미 ${repCounter.regular}/2회 소진). 6주 이상 장기 부상 외국인에 한해 부상 대체 영입이 가능합니다.`
+        );
+      }
+      if (isSixWeekInjury) repCounter.injury += 1;
+      else repCounter.regular += 1;
+      next.foreignReplacementsUsedByTeam[repKey] = repCounter;
+    } else if (p.category === '아시아쿼터') {
+      const asiaUsed = repCounter.asiaRegular ?? 0;
+      if (!isSixWeekInjury && asiaUsed >= 2) {
+        throw new Error(
+          `[공식 KBO 규정] 시즌 중 아시아쿼터 교체/계약 해지는 최대 2회까지 가능합니다 (이미 ${asiaUsed}/2회 소진).`
+        );
+      }
+      if (isSixWeekInjury) repCounter.injury += 1;
+      else repCounter.asiaRegular = asiaUsed + 1;
+      next.foreignReplacementsUsedByTeam[repKey] = repCounter;
     }
-    if (isSixWeekInjury) repCounter.injury += 1;
-    else repCounter.regular += 1;
-    next.foreignReplacementsUsedByTeam[repKey] = repCounter;
   }
 
   p.formerTeamId = teamId;
@@ -1611,6 +1681,11 @@ export function signForeignCandidate(
           `교체 대상(${oldP.name} · ${oldP.category})과 영입 후보(${candidate.name} · ${candidate.category})의 외국인 구분이 일치하지 않습니다.`
         );
       }
+      if (oldP.tempForeignReplacement || oldP.rehabReplacedByPlayerId) {
+        throw new Error(
+          `${oldP.name} 선수는 현재 6주 부상 대체 외인 제도가 적용 중입니다. 대체 외인 운용 패널에서 [원소속 복귀] 또는 [정식 전환]으로 처리해 주세요.`
+        );
+      }
       const isSixWeekInjuryReplacement = Boolean(oldP.injury && oldP.injury.daysRemaining >= 42);
       if (
         isInSeason &&
@@ -1620,9 +1695,21 @@ export function signForeignCandidate(
       ) {
         throw new Error('[공식 KBO 규정] 정규시즌 일반 외국인 선수 교체는 구단당 최대 2회까지 허용됩니다. (6주 이상 부상 대체 제외)');
       }
+      if (
+        isInSeason &&
+        oldP.category === '아시아쿼터' &&
+        !isSixWeekInjuryReplacement &&
+        (repCounter.asiaRegular ?? 0) >= 2
+      ) {
+        throw new Error('[공식 KBO 규정] 정규시즌 아시아쿼터 교체는 구단당 최대 2회까지 허용됩니다.');
+      }
       if (isInSeason && oldP.category === '외국인') {
         if (isSixWeekInjuryReplacement) repCounter.injury += 1;
         else repCounter.regular += 1;
+        next.foreignReplacementsUsedByTeam[repKey] = repCounter;
+      } else if (isInSeason && oldP.category === '아시아쿼터') {
+        if (isSixWeekInjuryReplacement) repCounter.injury += 1;
+        else repCounter.asiaRegular = (repCounter.asiaRegular ?? 0) + 1;
         next.foreignReplacementsUsedByTeam[repKey] = repCounter;
       }
       const deadKrw = !isInSeason ? 0 : usdToKrwBillion(oldP.contract.annualSalary || 0);
@@ -1674,6 +1761,7 @@ export function signForeignCandidate(
         (p) =>
           p.teamId === teamId &&
           p.category === '외국인' &&
+          !(Boolean(p.rehabReplacedByPlayerId) && p.rosterTier === '대기') &&
           p.rosterTier !== '제외후보' &&
           p.rosterTier !== '은퇴' &&
           p.rosterTier !== '해외이적' &&
@@ -1929,6 +2017,467 @@ export function signForeignCandidate(
     next.updatedAt = new Date().toISOString();
   });
   return { nextCareer, backupSnapshot };
+}
+
+/**
+ * [공식 KBO 규정] 6주 단기 부상 대체 외국인 선수 영입
+ * - 기존 일반 외국인 선수가 6주(42일) 이상 장기 부상 진단 시, 원소속 선수 보유권을 유지한 채 재활 명단('대기')에 등재하고
+ *   일반 외국인 교체 횟수(최대 2회)를 차감하지 않고 단기 대체 외국인 선수를 영입합니다. (6주 계약 상한 $150,000)
+ */
+export function signTempInjuryForeignCandidate(
+  career: CareerSave,
+  candidate: ForeignScoutCandidate | VirtualForeignPoolItem,
+  injuredOriginalPlayerId: string
+): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
+  const { nextCareer, backupSnapshot } = executeAtomicCareerMutation(career, (next) => {
+    const teamId = next.playerTeamId;
+    const isInSeason = next.phase === 'REGULAR_SEASON' || next.phase === 'POSTSEASON';
+    if (!isInSeason) {
+      throw new Error('[공식 KBO 규정] 6주 부상 대체 외국인 제도는 정규시즌·포스트시즌 중에만 활용할 수 있습니다.');
+    }
+    if (candidate.category !== '외국인') {
+      throw new Error('6주 부상 대체 외국인 영입은 일반 외국인 후보만 선택할 수 있습니다.');
+    }
+
+    const original = next.players[injuredOriginalPlayerId];
+    if (!original || original.teamId !== teamId) {
+      throw new Error('부상 재활 명단에 등록할 원소속 외국인 선수를 찾을 수 없습니다.');
+    }
+    if (original.category !== '외국인') {
+      throw new Error('일반 외국인 선수만 6주 부상 대체 외국인 제도를 적용할 수 있습니다.');
+    }
+    if (original.rosterTier === '제외후보' || original.rosterTier === '은퇴' || original.rosterTier === '해외이적') {
+      throw new Error('이미 방출/제외된 선수입니다.');
+    }
+    if (original.rehabReplacedByPlayerId) {
+      throw new Error(`${original.name} 선수는 이미 6주 부상 대체 외인이 투입되어 있습니다.`);
+    }
+    if (original.tempForeignReplacement) {
+      throw new Error('단기 부상 대체 외국인 선수에 대해 중복 부상 대체 영입을 할 수 없습니다.');
+    }
+    const injuryDays = original.injury?.daysRemaining ?? 0;
+    const isSixWeekInjury = Boolean(original.injury && injuryDays >= 42);
+    if (!isSixWeekInjury) {
+      throw new Error(
+        `[공식 KBO 규정] 6주(42일) 이상 재활 진단을 받은 외국인 선수만 부상 대체 외국인 영입이 가능합니다. (현재 ${original.name} 부상 잔여 ${injuryDays}일)`
+      );
+    }
+
+    const normCandName = candidate.name.replace(/\s+/g, '');
+    const activeHolder = Object.values(next.players).find(
+      (p) =>
+        p.name.replace(/\s+/g, '') === normCandName &&
+        p.rosterTier !== '제외후보' &&
+        p.rosterTier !== '은퇴' &&
+        p.rosterTier !== '해외이적'
+    );
+    if (activeHolder) {
+      throw new Error(`${candidate.name} 선수는 현재 ${KBO_TEAMS[activeHolder.teamId].name} 소속 현역 선수입니다.`);
+    }
+
+    // 6주 단기 대체 계약 총액 (KBO 규정: 월 최대 $100,000 → 6주 최대 $150,000)
+    const sixWeekUsd = Math.max(
+      50_000,
+      Math.min(150_000, Math.round((candidate.suggestedTotalUsd * 0.15) / 10_000) * 10_000)
+    );
+    const sixWeekKrw = usdToKrwBillion(sixWeekUsd);
+    const payFromCash = next.finances.cashBalanceBillion !== null;
+    if (payFromCash && next.finances.cashBalanceBillion !== null && sixWeekKrw > next.finances.cashBalanceBillion) {
+      throw new Error(
+        `보유 자금(${next.finances.cashBalanceBillion.toFixed(2)}억 원)이 부족하여 6주 단기 대체 계약(${sixWeekKrw.toFixed(2)}억 원)을 집행할 수 없습니다.`
+      );
+    }
+
+    const foreignDateIso = getCurrentCareerDate(next).isoDate;
+    const ruleMods = getActiveKboRuleModifiers(next);
+    const foreignQuota = getTeamForeignQuotaLimits(next, teamId, ruleMods.asiaQuotaLimit);
+    const otherActiveRegulars = getForeignSlotCounts(next, teamId).regularPlayers.filter(
+      (p) => p.id !== original.id
+    );
+    const sameRoleCount = otherActiveRegulars.filter((p) => p.role === candidate.role).length;
+    if (sameRoleCount >= foreignQuota.maxSameRole) {
+      throw new Error(
+        `[공식 KBO 규정] 일반 외국인 동일 보직 상한(최대 ${foreignQuota.maxSameRole}명)을 초과할 수 없습니다.`
+      );
+    }
+
+    // 부상 대체 카운터만 증가 (일반 교체 2회 한도는 미차감!)
+    const repKey = `${next.season}-${teamId}`;
+    next.foreignReplacementsUsedByTeam = next.foreignReplacementsUsedByTeam ?? {};
+    const repCounter = next.foreignReplacementsUsedByTeam[repKey] ?? { regular: 0, injury: 0, asiaRegular: 0 };
+    repCounter.injury += 1;
+    next.foreignReplacementsUsedByTeam[repKey] = repCounter;
+
+    // 원소속 부상 외국인 → 재활 명단('대기') 이동 (구단 보유권·계약 유지, 현역 슬롯에서 임시 제외)
+    const newId = `${teamId}-FTEMP-${candidate.id}-${Date.now()}`;
+    const t = next.teams[teamId];
+    const wasInLineup = t.lineupOrder.includes(original.id);
+    original.rosterTier = '대기';
+    original.gameDayActive = false;
+    original.rehabReplacedByPlayerId = newId;
+    t.lineupOrder = t.lineupOrder.filter((id) => id !== original.id);
+    t.benchOrder = t.benchOrder.filter((id) => id !== original.id);
+    t.rotationOrder = t.rotationOrder.filter((id) => id !== original.id);
+    t.bullpenOrder = t.bullpenOrder.filter((id) => id !== original.id);
+    if (t.lineupPositions) delete t.lineupPositions[original.id];
+
+    const isP = candidate.role === '투수';
+    const nationality = candidate.nationality || '미국';
+    const isVirtCand = Boolean('isVirtual' in candidate && candidate.isVirtual);
+    let assignedPortraitUrl: string | undefined =
+      'portraitUrl' in candidate ? candidate.portraitUrl : undefined;
+    if (isVirtCand) {
+      const remainingMarket = (next.virtualForeignMarket ?? []).filter((m) => m.id !== candidate.id);
+      const usedUrls = collectUsedVirtualPortraitUrls(next.players, remainingMarket);
+      const norm = normalizeVirtualPortraitPath(assignedPortraitUrl);
+      const natKey = normalizeVirtualPortraitNationality(nationality, '외국인');
+      const natPool = VIRTUAL_FOREIGN_PORTRAIT_POOLS[natKey];
+      if (!norm || !natPool.includes(norm) || usedUrls.has(norm)) {
+        assignedPortraitUrl = allocateUniqueVirtualForeignPortraitUrl(
+          nationality,
+          '외국인',
+          usedUrls,
+          `${newId}::${candidate.name}`
+        );
+      }
+    }
+
+    const fLimits = getKboFirstTeamRosterLimits(next);
+    const cur1stList = Object.values(next.players).filter(
+      (pl) => pl.teamId === teamId && pl.rosterTier === '1군'
+    );
+    const canEnter1st = cur1stList.length < fLimits.maxRegistered;
+    const canActivate1st =
+      canEnter1st && cur1stList.filter((pl) => pl.gameDayActive).length < fLimits.maxGameDayActive;
+    const computedBirthYear = next.season - candidate.age;
+
+    next.players[newId] = {
+      id: newId,
+      originType: isVirtCand ? 'virtual' : 'real',
+      name: candidate.name,
+      teamId,
+      category: '외국인',
+      nationality,
+      licensedPhotoUrl: assignedPortraitUrl,
+      previousLeagueClub:
+        'previousLeagueClub' in candidate && candidate.previousLeagueClub
+          ? candidate.previousLeagueClub
+          : 'MLB / AAA 마이너리그',
+      role: candidate.role,
+      position: candidate.position,
+      pitchRole: isP
+        ? candidate.position === 'CL'
+          ? '마무리'
+          : candidate.position === 'RP'
+          ? '중간계투'
+          : '선발'
+        : undefined,
+      age: candidate.age,
+      birthYear: computedBirthYear,
+      birthDate: generateVirtualBirthDate(
+        new SeededRng(((next.seed || 2027) + computedBirthYear * 31 + newId.length * 17) >>> 0),
+        computedBirthYear
+      ),
+      ability: candidate.ability,
+      potential: candidate.potential,
+      abilityStatus: '확정',
+      form: 0,
+      fatigue: 0,
+      lastPitchedRound: 0,
+      consecutiveAppearances: 0,
+      rosterTier: canEnter1st ? '1군' : '2군',
+      gameDayActive: canActivate1st,
+      uniformNumber: allocateTeamUniformNumber(
+        next.players,
+        teamId,
+        false,
+        undefined,
+        getTeamRetiredNumbers(next, teamId)
+      ),
+      acquisitionInfo: {
+        type: '외국인',
+        draftYear: next.season,
+        label: `${next.season}년 6주 부상 대체 외국인 (${original.name} 대체)`,
+      },
+      contract: {
+        status: '확정',
+        currency: 'USD',
+        years: 1,
+        yearsRemaining: 1,
+        startSeason: next.season,
+        endSeason: next.season,
+        annualSalary: sixWeekUsd,
+        signingBonus: 0,
+        totalValue: sixWeekUsd,
+        note: `${next.season} 6주 단기 부상 대체 외국인 계약 ($${sixWeekUsd.toLocaleString()} · 교체횟수 미차감)`,
+      },
+      tempForeignReplacement: {
+        originalPlayerId: original.id,
+        originalPlayerName: original.name,
+        startRound: next.gamesPlayed,
+        minReturnRound: next.gamesPlayed + 36,
+        startDate: foreignDateIso,
+      },
+      injury: null,
+      morale: '만족',
+      trainingFocus: null,
+      serviceYears: 0,
+      clubTenureSeasons: 1,
+      acquiredSeason: next.season,
+      seasonRatingDelta: 0,
+      lastEvaluatedAtTeamGames: 0,
+      kboAdaptation: 68,
+      foreignAdaptationProfile: '표준',
+      stats: isP ? emptyPitcherStats(false) : emptyBatterStats(false),
+      postseasonStats: isP ? emptyPitcherStats(false) : emptyBatterStats(false),
+    };
+    ensurePlayerRichMetadata(next.players[newId]);
+    ensurePlayerOotpRatingsInPlace(next.players[newId]);
+    if (isVirtCand) next.players[newId].originType = 'virtual';
+    const builtHist = buildInitialPlayerTeamHistory(next.players[newId], next.season);
+    next.players[newId].careerTeamHistory = builtHist.history;
+    next.players[newId].isOneClubMan = builtHist.isOneClubMan;
+    enforceClubOfficial68CapInPlace(next, teamId, [newId]);
+
+    if (next.players[newId].rosterTier === '1군') {
+      if (isP) {
+        if (candidate.position === 'SP' && !t.rotationOrder.includes(newId)) {
+          t.rotationOrder = [newId, ...t.rotationOrder].slice(0, 6);
+        } else if (!t.bullpenOrder.includes(newId)) {
+          t.bullpenOrder.push(newId);
+        }
+      } else if (!t.lineupOrder.includes(newId)) {
+        if (t.lineupOrder.length < 9) t.lineupOrder.push(newId);
+        else t.benchOrder.push(newId);
+      }
+    }
+    if (wasInLineup || t.lineupOrder.length < 9) {
+      reconcileTeamLineupPositionsInPlace(next, teamId);
+    }
+
+    if (next.virtualForeignMarket) {
+      next.virtualForeignMarket = next.virtualForeignMarket.filter((m) => m.id !== candidate.id);
+    }
+
+    if (payFromCash && next.finances.cashBalanceBillion !== null) {
+      next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - sixWeekKrw).toFixed(2));
+      next.finances.seasonExpenseBillion = Number((next.finances.seasonExpenseBillion + sixWeekKrw).toFixed(2));
+    }
+
+    next.transactionLogs.unshift({
+      id: `tx-for-temp-${Date.now()}`,
+      date: foreignDateIso,
+      type: '계약',
+      teamId,
+      summary: `[6주 부상 대체 외인] ${candidate.name} 단기 영입 ($${sixWeekUsd.toLocaleString()} · ${original.name} 재활 대체 · 교체횟수 미차감)`,
+      detail: `${original.name}(부상 잔여 ${injuryDays}일) 재활 명단 등재 · 최소 6주(36경기) 경과 또는 부상 완치 후 원소속 복귀 / 정식 전환 선택 가능`,
+    });
+
+    pushNews(next, {
+      date: foreignDateIso,
+      category: '이적·계약',
+      headline: `[6주 부상 대체 외인] ${KBO_TEAMS[teamId].shortName}, ${original.name} 부상 공백 메울 ${candidate.name} 단기 영입`,
+      body: `${KBO_TEAMS[teamId].name}이 6주 이상 장기 부상을 입은 ${original.name} 선수를 재활 명단에 등재하고, 교체 횟수 차감 없이 단기 대체 외국인 ${candidate.name}($${sixWeekUsd.toLocaleString()})을 영입했습니다.`,
+      teamId,
+      isHighlight: true,
+    });
+
+    next.version = bumpVersion(next.version);
+    next.updatedAt = new Date().toISOString();
+  });
+  return { nextCareer, backupSnapshot };
+}
+
+/**
+ * [공식 KBO 규정] 6주 부상 대체 외국인 선수 사후 처리
+ * - 'return_original': 원소속 외국인 복귀 & 단기 대체 외인 계약 종료 (일반 교체 횟수 0회 차감)
+ * - 'promote_temp': 단기 대체 외인을 정식 외국인으로 전환 & 원소속 외국인 웨이버 공시 (일반 교체 1회 차감)
+ */
+export function resolveTempInjuryForeign(
+  career: CareerSave,
+  tempPlayerId: string,
+  decision: 'return_original' | 'promote_temp'
+): { nextCareer: CareerSave; backupSnapshot: CareerSave; message: string } {
+  const { nextCareer, backupSnapshot, result } = executeAtomicCareerMutation(career, (next) => {
+    const teamId = next.playerTeamId;
+    const tempP = next.players[tempPlayerId];
+    if (!tempP || tempP.teamId !== teamId || !tempP.tempForeignReplacement) {
+      throw new Error('처리할 6주 부상 대체 외국인 선수를 찾을 수 없습니다.');
+    }
+    const meta = tempP.tempForeignReplacement;
+    const origP = next.players[meta.originalPlayerId];
+    const dateIso = getCurrentCareerDate(next).isoDate;
+    const t = next.teams[teamId];
+
+    if (decision === 'return_original') {
+      if (!origP || origP.teamId !== teamId) {
+        throw new Error('복귀시킬 원소속 외국인 선수를 찾을 수 없습니다.');
+      }
+      if (origP.injury && origP.injury.daysRemaining > 0) {
+        throw new Error(
+          `원소속 외국인 ${origP.name} 선수가 아직 부상 재활 중입니다 (잔여 ${origP.injury.daysRemaining}일). 완치 후 복귀하거나 대체 외인 정식 전환을 선택해 주세요.`
+        );
+      }
+
+      // 단기 대체 외인 계약 종료 (교체 횟수 0회 차감!)
+      tempP.tempForeignReplacement = null;
+      tempP.formerTeamId = teamId;
+      tempP.rosterTier = '제외후보';
+      tempP.gameDayActive = false;
+      tempP.uniformNumber = undefined;
+      tempP.contract.status = '만료';
+      tempP.contract.yearsRemaining = 0;
+      tempP.contract.note = `${next.season} 6주 부상 대체 계약 종료 (원소속 ${origP.name} 복귀)`;
+      detachDepartedPlayerFromClubInPlace(next, tempP, teamId);
+
+      // 원소속 외국인 현역 복귀
+      origP.rehabReplacedByPlayerId = null;
+      const fLimits = getKboFirstTeamRosterLimits(next);
+      const cur1st = Object.values(next.players).filter(
+        (pl) => pl.teamId === teamId && pl.rosterTier === '1군'
+      );
+      origP.rosterTier = cur1st.length < fLimits.maxRegistered ? '1군' : '2군';
+      origP.gameDayActive =
+        origP.rosterTier === '1군' &&
+        cur1st.filter((pl) => pl.gameDayActive).length < fLimits.maxGameDayActive;
+      if (origP.rosterTier === '1군') {
+        if (origP.role === '투수') {
+          if (origP.position === 'SP' && !t.rotationOrder.includes(origP.id)) {
+            t.rotationOrder = [origP.id, ...t.rotationOrder].slice(0, 6);
+          } else if (!t.bullpenOrder.includes(origP.id)) {
+            t.bullpenOrder.push(origP.id);
+          }
+        } else if (!t.lineupOrder.includes(origP.id)) {
+          if (t.lineupOrder.length < 9) t.lineupOrder.push(origP.id);
+          else t.benchOrder.push(origP.id);
+        }
+      }
+      reconcileTeamLineupPositionsInPlace(next, teamId);
+
+      next.transactionLogs.unshift({
+        id: `tx-temp-return-${Date.now()}`,
+        date: dateIso,
+        type: '엔트리',
+        teamId,
+        summary: `[6주 대체 종료 · 원소속 복귀] ${origP.name} 복귀 · ${tempP.name} 계약 종료 (교체 횟수 미차감)`,
+      });
+
+      next.version = bumpVersion(next.version);
+      next.updatedAt = new Date().toISOString();
+      return `${origP.name} 선수가 부상에서 복귀하고 단기 대체 외인 ${tempP.name}의 계약이 종료되었습니다 (일반 교체 횟수 0회 차감).`;
+    }
+
+    // decision === 'promote_temp': 정식 외국인 전환 (일반 교체 1회 차감!)
+    const isInSeason = next.phase === 'REGULAR_SEASON' || next.phase === 'POSTSEASON';
+    if (isInSeason) {
+      const repKey = `${next.season}-${teamId}`;
+      next.foreignReplacementsUsedByTeam = next.foreignReplacementsUsedByTeam ?? {};
+      const repCounter = next.foreignReplacementsUsedByTeam[repKey] ?? { regular: 0, injury: 0, asiaRegular: 0 };
+      if (repCounter.regular >= 2) {
+        throw new Error(
+          `[공식 KBO 규정] 일반 외국인 교체 횟수(2/2회)를 이미 모두 소진해 정식 전환이 불가합니다. 원소속 선수(${meta.originalPlayerName}) 복귀만 가능합니다.`
+        );
+      }
+      repCounter.regular += 1;
+      next.foreignReplacementsUsedByTeam[repKey] = repCounter;
+    }
+
+    tempP.tempForeignReplacement = null;
+    tempP.contract.note = `${next.season} 외국인 정식 전환 계약 (${meta.originalPlayerName} 교체 · 1회 차감)`;
+    tempP.acquisitionInfo = {
+      type: '외국인',
+      draftYear: next.season,
+      label: `${next.season}년 부상 대체 → 정식 외국인 전환`,
+    };
+
+    if (origP && origP.teamId === teamId) {
+      origP.rehabReplacedByPlayerId = null;
+      origP.formerTeamId = teamId;
+      origP.rosterTier = '제외후보';
+      origP.gameDayActive = false;
+      origP.uniformNumber = undefined;
+      origP.contract.status = '만료';
+      origP.contract.yearsRemaining = 0;
+      origP.contract.note = `${next.season} 시즌 웨이버 공시 (${tempP.name} 정식 전환에 따른 계약 해지)`;
+      detachDepartedPlayerFromClubInPlace(next, origP, teamId);
+      resetPlayerDissatisfactionOnTransferInPlace(next, origP, '방출');
+    }
+
+    next.transactionLogs.unshift({
+      id: `tx-temp-promote-${Date.now()}`,
+      date: dateIso,
+      type: '계약',
+      teamId,
+      summary: `[6주 대체 → 정식 외국인 전환] ${tempP.name} 정식 등록 · ${meta.originalPlayerName} 웨이버 공시 (일반 교체 1회 차감)`,
+    });
+
+    next.version = bumpVersion(next.version);
+    next.updatedAt = new Date().toISOString();
+    return `${tempP.name} 선수를 정식 외국인으로 전환하고 ${meta.originalPlayerName} 선수를 웨이버 공시했습니다 (일반 교체 1회 차감).`;
+  });
+
+  return { nextCareer, backupSnapshot, message: result };
+}
+
+/**
+ * AI 구단 샐러리캡 하한(Floor) 자동 준수 보정 (2027~ 하한제 발효 시즌 적용)
+ * - 다시즌 진행 시 AI 구단 상위 40인 보수 총액이 KBO 경쟁균형세 하한선 아래로 떨어지는 현상을 방지하기 위해
+ *   하한 미달 AI 구단의 핵심 1군 국내 선수 연봉을 현실적인 수준으로 상향 조정합니다.
+ */
+export function enforceAiClubSalaryCapFloorsInPlace(
+  next: CareerSave,
+  targetSeason: number
+): void {
+  const floorBillion = getAnnualKboFloorBillion(targetSeason);
+  if (floorBillion === null || floorBillion <= 0) return;
+
+  const savedSeason = next.season;
+  next.season = targetSeason;
+  try {
+    for (const tid of getActiveTeamIds(next)) {
+      if (tid === next.playerTeamId) continue;
+      const summary = computeSalaryCapSummary(next, tid);
+      const targetFloor = Number((floorBillion * 1.02).toFixed(2)); // 하한선 +2% 안전 마진
+      if (summary.teamTop40PayrollBillion >= targetFloor) continue;
+
+      const deficit = targetFloor - summary.teamTop40PayrollBillion;
+      // 1군/2군 국내 단년 재계약 가능 선수(신인 1년차·육성·군복무 제외) 중 상위 주축 선수들에게 비례 배분
+      const eligible = Object.values(next.players)
+        .filter(
+          (p) =>
+            p.teamId === tid &&
+            p.category === '국내' &&
+            p.contract.currency === 'KRW' &&
+            (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+            !isMilitaryServing(p.militaryStatus) &&
+            (p.serviceYears ?? 0) >= 1 &&
+            (p.contract.years ?? 1) <= 1
+        )
+        .sort((a, b) => b.ability - a.ability)
+        .slice(0, 28);
+
+      if (eligible.length === 0) continue;
+      let remaining = deficit;
+      for (let pass = 0; pass < 2 && remaining > 0.05; pass++) {
+        const totalWeight = eligible.reduce((s, p) => s + Math.max(1, p.ability - 58), 0);
+        for (const p of eligible) {
+          if (remaining <= 0.05) break;
+          const share = Math.min(remaining, (remaining * Math.max(1, p.ability - 58)) / Math.max(1, totalWeight) * 1.35);
+          const maxCap = p.ability >= 84 ? 22 : p.ability >= 78 ? 15 : p.ability >= 72 ? 9.5 : 6.0;
+          const curSal = p.contract.annualSalary || 0.33;
+          const nextSal = Number(Math.min(maxCap, curSal + share).toFixed(2));
+          const added = Math.max(0, nextSal - curSal);
+          if (added > 0) {
+            p.contract.annualSalary = nextSal;
+            p.contract.totalValue = nextSal;
+            remaining -= added;
+          }
+        }
+      }
+    }
+  } finally {
+    next.season = savedSeason;
+  }
 }
 
 export interface TradeCounterOffer {
@@ -2214,11 +2763,19 @@ export function evaluateTradeProposal(
     return Math.max(4, Math.round(bd.marketClubValue * 1.05 + stanceAdj + needAdj));
   });
 
+  const diffCfg = DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움'];
+  const isHardPlusTrade = career.difficulty === '극한' || career.difficulty === '레전드';
+  const isLegendTrade = career.difficulty === '레전드';
+
   // 다수 선수 묶음 강한 체감 가중치 (잡선수·백업 여러 명으로 주전/유망주 1명 교환 악용 원천 차단)
   const giveEntries = givePlayers
     .map((p, idx) => ({ p, score: givePieceScores[idx], market: giveBreakdowns[idx].skillMarketIndex }))
     .sort((a, b) => b.score - a.score);
-  const bundleWeights = [1.0, 0.58, 0.28, 0.14];
+  const bundleWeights = isLegendTrade
+    ? [1.0, 0.42, 0.16, 0.06]
+    : isHardPlusTrade
+    ? [1.0, 0.48, 0.22, 0.1]
+    : [1.0, 0.58, 0.28, 0.14];
   const extraPieceCount = Math.max(0, givePlayers.length - receivePlayers.length);
   const weightedGivePlayerScore = giveEntries.reduce((sum, entry, idx) => {
     let w = extraPieceCount > 0 ? (bundleWeights[idx] ?? 0.12) : 1.0;
@@ -2484,7 +3041,34 @@ export function evaluateTradeProposal(
   }
 
   // (2) 품질 우선 원칙 (Quality over Quantity): 스타·차세대 코어 유망주 영입 시 최소 동급 핵심 카드 필수
-  const minCenterpieceRatio = preferYouth && draftPickRound === 1 ? 0.58 : 0.72;
+  const baseCenterpieceRatio = preferYouth && draftPickRound === 1 ? 0.58 : 0.72;
+  const minCenterpieceRatio = isLegendTrade
+    ? Math.max(baseCenterpieceRatio, 0.85)
+    : isHardPlusTrade
+    ? Math.max(baseCenterpieceRatio, 0.79)
+    : baseCenterpieceRatio;
+  if (isHardPlusTrade) {
+    const protectedCoreFranchise = receivePlayers.find(
+      (p, idx) =>
+        !p.tradeRequested &&
+        receiveBreakdowns[idx].homeClubSymbolicPremium >= (isLegendTrade ? 18 : 24) &&
+        maxGiveMarket < maxReceiveMarket * (isLegendTrade ? 0.96 : 0.9)
+    );
+    if (protectedCoreFranchise) {
+      return {
+        decision: '거절',
+        giveScore,
+        receiveScore,
+        giveMarketScore,
+        receiveMarketScore,
+        franchiseSymbolicGap,
+        giveBreakdowns,
+        receiveBreakdowns,
+        aiStance,
+        reason: `[${diffCfg.label} 현실 트레이드 규정] ${KBO_TEAMS[targetTeamId].shortName} 프런트는 구단 핵심 프랜차이즈(${protectedCoreFranchise.name})를 동급 슈퍼스타 카드 없이 내줄 수 없다며 단호히 거절했습니다.`,
+      };
+    }
+  }
   if (
     targetHasStarOrYoungCore &&
     maxGiveMarket < maxReceiveMarket * minCenterpieceRatio &&
@@ -2610,10 +3194,15 @@ export function evaluateTradeProposal(
     taxReasons.push('라이벌 구단 이적 부담');
   }
 
-  const diffTol = DIFFICULTY_CONFIG[career.difficulty ?? '어려움'].tradeFairnessTolerance;
+  const diffTol = diffCfg.tradeFairnessTolerance;
+  const hardDifficultyCoreTax =
+    targetHasStarOrYoungCore || targetHasStarter ? diffCfg.tradeCorePremium : 0;
+  if (hardDifficultyCoreTax > 0) {
+    taxReasons.push(`${diffCfg.label} 난이도 현실 트레이드 장벽`);
+  }
   const acceptThreshold = Math.max(
     1.02,
-    Number(((1.08 + rivalryAndContenderTax) / diffTol).toFixed(2))
+    Number(((1.08 + rivalryAndContenderTax + hardDifficultyCoreTax) / diffTol).toFixed(2))
   );
   const ratio = giveScore / Math.max(1, receiveScore);
 
@@ -8240,18 +8829,18 @@ export function advanceToNextSeason(
           const prevSal = Math.max(minSal, p.contract.annualSalary || minSal);
           const sy = Math.max(0, p.serviceYears);
           let targetSal = minSal;
-          if (p.ability >= 86) targetSal = 7.5 + (p.ability - 86) * 1.15;
-          else if (p.ability >= 80) targetSal = 4.2 + (p.ability - 80) * 0.55;
-          else if (p.ability >= 73) targetSal = 1.9 + (p.ability - 73) * 0.32;
-          else if (p.ability >= 65) targetSal = 0.75 + (p.ability - 65) * 0.14;
-          else targetSal = minSal + Math.max(0, p.ability - 54) * 0.035;
-          // 1군 연차 가중치 (저연차 신인 상한 제한 + 베테랑 연차 보상)
-          const syFactor = sy <= 1 ? 0.42 : sy === 2 ? 0.62 : sy === 3 ? 0.78 : sy <= 5 ? 0.94 : 1.08;
-          const tierMult = p.rosterTier === '1군' ? 1.0 : 0.65;
+          if (p.ability >= 86) targetSal = 11.2 + (p.ability - 86) * 1.45;
+          else if (p.ability >= 80) targetSal = 6.2 + (p.ability - 80) * 0.82;
+          else if (p.ability >= 73) targetSal = 2.9 + (p.ability - 73) * 0.46;
+          else if (p.ability >= 65) targetSal = 1.2 + (p.ability - 65) * 0.21;
+          else targetSal = minSal + Math.max(0, p.ability - 54) * 0.055;
+          // 1군 연차 가중치 (저연차 신인 상한 제한 + 중견·베테랑 연차 보상 현실화)
+          const syFactor = sy <= 1 ? 0.48 : sy === 2 ? 0.70 : sy === 3 ? 0.86 : sy <= 5 ? 1.02 : 1.16;
+          const tierMult = p.rosterTier === '1군' ? 1.0 : 0.70;
           const desired = Math.max(minSal, targetSal * syFactor * tierMult);
-          const blended = prevSal * 0.38 + desired * 0.62;
+          const blended = prevSal * 0.35 + desired * 0.65;
           const nextSal = Number(
-            Math.max(minSal, Math.min(18.0, Math.max(prevSal * 0.72, Math.min(prevSal * 2.15 + 0.5, blended)))).toFixed(2)
+            Math.max(minSal, Math.min(24.0, Math.max(prevSal * 0.82, Math.min(prevSal * 2.3 + 0.8, blended)))).toFixed(2)
           );
           p.contract.annualSalary = nextSal;
           p.contract.signingBonus = 0;
@@ -8281,6 +8870,23 @@ export function advanceToNextSeason(
     const faQual = computeFaQualification(next, p);
     p.contract.isFAEligible = faQual.isFaEligible;
     p.contract.faGrade = faQual.grade;
+  }
+
+  // 6주 부상 대체 외국인 시즌 종료 자동 정산 (단기 대체 계약 만료 · 원소속 외국인 복귀)
+  for (const tp of Object.values(next.players)) {
+    if (tp.tempForeignReplacement) {
+      const orig = next.players[tp.tempForeignReplacement.originalPlayerId];
+      if (orig && orig.rehabReplacedByPlayerId === tp.id) {
+        orig.rehabReplacedByPlayerId = null;
+        if (orig.rosterTier === '대기') orig.rosterTier = '1군';
+      }
+      tp.tempForeignReplacement = null;
+      tp.rosterTier = '제외후보';
+      tp.gameDayActive = false;
+      tp.contract.status = '만료';
+      tp.contract.yearsRemaining = 0;
+      detachDepartedPlayerFromClubInPlace(next, tp, tp.teamId);
+    }
   }
 
   // 오프시즌 은퇴선수 진로 자동 관리(코치연수 수료·AI 코치 영입/승격/은퇴) 및 방출선수 근황 정리 (#5, #14, #15)
@@ -8350,6 +8956,8 @@ export function advanceToNextSeason(
     );
   }
   processMandatorySangmuEnlistments(next, rng, `${nextSeasonNum}-03-05`);
+  // 상무/현역 입대·은퇴 반영 이후 최종 AI 구단 샐러리캡 하한(Floor) 자동 준수 보정 (2027~ 다시즌 하한 붕괴 방지)
+  enforceAiClubSalaryCapFloorsInPlace(next, nextSeasonNum);
   deduplicateAllTeamsUniformNumbersInPlace(next.players, buildExtraRetiredUniformMap(next));
   inductRetiredLegendsToHof(next, retiredPlayers);
   ensureDeepFranchiseState(next);
@@ -9335,6 +9943,8 @@ export function advanceToNextSeason(
   ensureCareerOotpRatingsInPlace(next);
   // 매 시즌 종료 → 차기 시즌 개막 시 전체 선수 신인왕 자격 자동 재계산 (직전 시즌 1군 이닝·타석 반영)
   syncSeasonRookieEligibilityInPlace(next);
+  // 모든 오프시즌 계약·방출·입대·은퇴 정산 직후 AI 구단 샐러리캡 하한(Floor) 최종 준수 보정
+  enforceAiClubSalaryCapFloorsInPlace(next, nextSeasonNum);
 
   next.rngState = rng.getState();
   next.version = bumpVersion(next.version);
@@ -9349,6 +9959,8 @@ export interface ExternalFaListing {
   fairYears: number;
   maxRealisticYears: number;
   fairTotalBillion: number;
+  fairAavBillion: number;
+  minAcceptableAavBillion: number;
   cashCompBillion: number;
   protectionLimit: 20 | 25 | null;
   tierLabel: RealisticFaValuation['tierLabel'];
@@ -9415,6 +10027,8 @@ function buildFaListing(career: CareerSave, p: Player): ExternalFaListing | null
     fairYears: val.fairYears,
     maxRealisticYears: val.maxRealisticYears,
     fairTotalBillion: val.fairTotalBillion,
+    fairAavBillion: val.fairAavBillion,
+    minAcceptableAavBillion: val.minAcceptableAavBillion,
     cashCompBillion: syncedCashCompBillion,
     protectionLimit,
     tierLabel: val.tierLabel,
