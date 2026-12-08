@@ -126,10 +126,13 @@ export {
 // =============================================================================
 // 1. DIFFICULTY CONFIGURATION (#6 - 기본 추천: '어려움', 경기 결과 조작 금지)
 // =============================================================================
+export const SELECTABLE_DIFFICULTIES: GameDifficulty[] = ['어려움', '극한', '레전드'];
+
 export const DIFFICULTY_CONFIG: Record<
   GameDifficulty,
   {
     label: string;
+    shortLabel: string;
     recommended: boolean;
     description: string;
     rivalAggressiveness: number; // 0.85..1.55 (FA/외국인/트레이드 적극성)
@@ -143,36 +146,41 @@ export const DIFFICULTY_CONFIG: Record<
     tradeCorePremium: number;
   }
 > = {
+  // 레거시 세이브 호환용 ('보통' 세이브는 통합된 '스탠다드' 밸런스로 동작)
   보통: {
-    label: '보통',
+    label: '스탠다드 (추천)',
+    shortLabel: '스탠다드',
     recommended: false,
-    description: '표준 KBO 구단 운영 난이도. 타 구단 경쟁과 트레이드·외인 스카우트가 유연하게 진행됩니다.',
-    rivalAggressiveness: 0.88,
-    agentSelectivity: 0.92,
-    tradeFairnessTolerance: 1.08,
-    revenueTightness: 1.06,
-    ownerExpectationStrictness: 0.9,
-    maxForeignMarketRefreshesPerSeason: 10,
-    tradeCorePremium: 0,
+    description:
+      '기존 보통·어려움을 통합한 표준 KBO 단장 난이도. 적당한 FA 경쟁과 유연한 트레이드, 시즌 6회 외인 마켓 갱신이 제공됩니다.',
+    rivalAggressiveness: 1.06,
+    agentSelectivity: 1.04,
+    tradeFairnessTolerance: 1.02,
+    revenueTightness: 1.0,
+    ownerExpectationStrictness: 1.02,
+    maxForeignMarketRefreshesPerSeason: 6,
+    tradeCorePremium: 0.02,
   },
   어려움: {
-    label: '어려움 (추천)',
+    label: '스탠다드 (추천)',
+    shortLabel: '스탠다드',
     recommended: true,
     description:
-      '실제 KBO 프런트에 가까운 기본 추천 난이도. 타 구단의 FA·외국인·트레이드 경쟁이 치열하고, 선수 선호도와 예산 압박이 작동합니다.',
-    rivalAggressiveness: 1.2,
-    agentSelectivity: 1.12,
-    tradeFairnessTolerance: 0.98,
-    revenueTightness: 0.95,
-    ownerExpectationStrictness: 1.12,
-    maxForeignMarketRefreshesPerSeason: 5,
-    tradeCorePremium: 0.04,
+      '기존 보통·어려움을 통합한 표준 KBO 단장 난이도. 적당한 FA 경쟁과 유연한 트레이드, 시즌 6회 외인 마켓 갱신이 제공됩니다.',
+    rivalAggressiveness: 1.06,
+    agentSelectivity: 1.04,
+    tradeFairnessTolerance: 1.02,
+    revenueTightness: 1.0,
+    ownerExpectationStrictness: 1.02,
+    maxForeignMarketRefreshesPerSeason: 6,
+    tradeCorePremium: 0.02,
   },
   극한: {
-    label: '극한',
+    label: '하드코어',
+    shortLabel: '하드코어',
     recommended: false,
     description:
-      '상향된 고난이도 프런트 운영. 외국인 마켓 갱신 3회 제한, 엄격한 트레이드 검증, 치열한 FA 경쟁과 빡빡한 예산이 적용됩니다.',
+      '치열한 프런트 운영 난이도. 외인 마켓 갱신 시즌 3회 제한, 엄격한 트레이드 검증, 강한 FA 경쟁과 예산 압박이 적용됩니다.',
     rivalAggressiveness: 1.4,
     agentSelectivity: 1.26,
     tradeFairnessTolerance: 0.88,
@@ -182,10 +190,11 @@ export const DIFFICULTY_CONFIG: Record<
     tradeCorePremium: 0.12,
   },
   레전드: {
-    label: '레전드 (리얼 하드코어)',
+    label: '레전드',
+    shortLabel: '레전드',
     recommended: false,
     description:
-      '최상위 현실 단장 난이도. 외국인 스카우트 갱신 시즌 2회 제한, 현실 KBO 수준의 까다로운 트레이드, 공격적 AI FA 입찰 및 혹독한 구단주 평가가 적용됩니다.',
+      '최상위 현실 단장 난이도. 외인 마켓 갱신 시즌 2회 제한, 현실 KBO 수준의 까다로운 트레이드, 공격적 AI 입찰과 혹독한 구단주 평가가 적용됩니다.',
     rivalAggressiveness: 1.54,
     agentSelectivity: 1.35,
     tradeFairnessTolerance: 0.8,

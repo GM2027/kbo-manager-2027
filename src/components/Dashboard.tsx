@@ -2276,7 +2276,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             </span>
                             <span>{career.gmName.endsWith('단장') ? `${career.gmName}실` : `${career.gmName} 단장실`}</span>
                             <span>·</span>
-                            <span className="font-mono-stats">난이도 {career.difficulty ?? '어려움'}</span>
+                            <span className="font-mono-stats">
+                              난이도 {(DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움']).shortLabel}
+                            </span>
                           </div>
                           <h1 className="text-lg sm:text-xl font-black tracking-tight text-white mt-0.5 truncate">
                             {teamInfo.name} 프런트 브리핑

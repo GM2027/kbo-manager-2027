@@ -797,10 +797,9 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
                   onChange={(e) => setDifficulty(e.target.value as GameDifficulty)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
                 >
-                  <option value="보통">보통</option>
-                  <option value="어려움">어려움 (권장)</option>
-                  <option value="극한">극한</option>
-                  <option value="레전드">레전드 (리얼 하드코어)</option>
+                  <option value="어려움">스탠다드 (추천)</option>
+                  <option value="극한">하드코어</option>
+                  <option value="레전드">레전드</option>
                 </select>
               </label>
             </div>

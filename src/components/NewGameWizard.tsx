@@ -3,7 +3,7 @@ import { ArrowLeft, Check, Lock, Play, Shield, Sliders, Unlock } from 'lucide-re
 import { TEAM_STARTING_CASH_BILLION } from '../data/financesData';
 import { FINAL_RANK_2026, FINAL_STANDINGS_2026_ORDER, KBO_TEAMS } from '../data/kboTeams';
 import { TEAM_UI_THEMES } from '../data/realKboHistories';
-import { DIFFICULTY_CONFIG } from '../engine/deepFranchise';
+import { DIFFICULTY_CONFIG, SELECTABLE_DIFFICULTIES } from '../engine/deepFranchise';
 import { countPreGameEditorChanges, loadPreGameEditorStore } from '../storage/editorStorage';
 import { GameDifficulty, TeamId, UiLayoutMode } from '../types/kbo';
 import { useMobileUi } from '../hooks/useMobileUi';
@@ -23,7 +23,7 @@ interface NewGameWizardProps {
   onPreviewTeamColor?: (teamId: TeamId) => void;
 }
 
-const DIFFICULTIES: GameDifficulty[] = ['보통', '어려움', '극한', '레전드'];
+const DIFFICULTIES: GameDifficulty[] = SELECTABLE_DIFFICULTIES;
 
 export const NewGameWizard: React.FC<NewGameWizardProps> = ({
   defaultEditorEnabled = false,
@@ -169,7 +169,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
               경기 결과는 절대 인위 조작되지 않으며, 타 구단 경쟁·에이전트 기준·예산 압박에 반영됩니다.
             </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {DIFFICULTIES.map((diffKey) => {
               const cfg = DIFFICULTY_CONFIG[diffKey];
               const active = difficulty === diffKey;
@@ -178,15 +178,20 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
                   key={diffKey}
                   type="button"
                   onClick={() => setDifficulty(diffKey)}
-                  className={`text-left p-3 rounded-md border transition-colors ${
+                  className={`text-left p-3 rounded-md border transition-colors cursor-pointer ${
                     active
                       ? 'team-accent-border team-accent-soft'
                       : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-slate-900 dark:text-white">{cfg.label}</span>
-                    {active && <Check className="w-3.5 h-3.5 team-accent-text" />}
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-mono-stats font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        외인 갱신 {cfg.maxForeignMarketRefreshesPerSeason}회
+                      </span>
+                      {active && <Check className="w-3.5 h-3.5 team-accent-text" />}
+                    </div>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                     {cfg.description}
