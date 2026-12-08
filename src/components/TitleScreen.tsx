@@ -301,286 +301,347 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </header>
 
       {/* =====================================================================
-          CENTERPIECE: 플래그십 타이틀 락업 + 세로(1열) 이그제큐티브 글래스 콘솔
+          CENTERPIECE: 좌측 세로(1열) 메인 메뉴 콘솔 + 우측 2027 한국시리즈 사이드 쇼케이스
           ===================================================================== */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-5 sm:py-8">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-5 sm:py-8">
         <div
-          className={`w-full mx-auto flex flex-col items-stretch ${
-            isMobileUi ? 'max-w-md space-y-4' : 'max-w-[476px] space-y-5'
-          }`}
+          className={
+            isMobileUi
+              ? 'w-full max-w-md mx-auto flex flex-col items-stretch space-y-4'
+              : 'w-full max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center'
+          }
         >
-          {/* 1. 플래그십 브랜드 락업 */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-            className="text-center flex flex-col items-center space-y-2.5"
-          >
-            {/* 공식 KBO 엠블럼 메달리온 */}
-            <div className="relative">
-              <div
-                aria-hidden="true"
-                className="absolute -inset-2 rounded-full blur-xl opacity-55 transition-colors duration-700"
-                style={{ backgroundColor: ambientColor }}
-              />
-              <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/95 dark:bg-slate-950/90 border border-white/80 dark:border-white/20 shadow-[0_12px_36px_rgba(0,0,0,0.45)] flex items-center justify-center p-2">
-                <KboOfficialLogo variant="emblem" className="w-full h-full" />
-              </div>
-            </div>
-
-            {/* 헤어라인 브로드캐스트 키커 */}
-            <div className="flex items-center justify-center gap-2.5 w-full max-w-xs">
-              <span className="h-px flex-1 bg-gradient-to-r from-transparent to-orange-500/60 dark:to-amber-400/50" />
-              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-[0.26em] text-orange-600 dark:text-amber-300 whitespace-nowrap">
-                {isMobileUi && <Smartphone className="w-3 h-3" />}
-                <span>2027 KBO FRONT OFFICE</span>
-              </span>
-              <span className="h-px flex-1 bg-gradient-to-l from-transparent to-orange-500/60 dark:to-amber-400/50" />
-            </div>
-
-            {/* 메탈릭 디스플레이 워드마크 */}
-            <div className="space-y-1">
-              <h1
-                className={`font-black tracking-[-0.03em] leading-[1.05] ${
-                  isDark
-                    ? 'title-chrome-wordmark drop-shadow-[0_6px_24px_rgba(0,0,0,0.75)]'
-                    : 'text-slate-950 drop-shadow-[0_2px_10px_rgba(255,255,255,0.85)]'
-                } ${isMobileUi ? 'text-[2.1rem]' : 'text-[2.65rem] sm:text-[3.1rem]'}`}
-              >
-                KBO GM 2027
-              </h1>
-              <p className="text-xs sm:text-[13px] font-semibold tracking-wide text-slate-600 dark:text-slate-300/90">
-                한국 프로야구 단장 시뮬레이터 · v18 실존 731명 DB
-              </p>
-            </div>
-          </motion.div>
-
-          {/* 2. 세로 1열 이그제큐티브 글래스 메뉴 콘솔 (위 → 아래 순차 배치) */}
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.42, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-            className="relative rounded-[26px] border border-slate-200/90 dark:border-white/14 bg-white/84 dark:bg-[#090f1e]/82 backdrop-blur-2xl shadow-[0_28px_80px_rgba(0,0,0,0.22)] dark:shadow-[0_32px_90px_rgba(0,0,0,0.78)] overflow-hidden"
-            style={{
-              boxShadow: isDark
-                ? `inset 0 1px 0 rgba(255,255,255,0.14), 0 32px 90px rgba(0,0,0,0.78), 0 0 60px -24px ${ambientColor}55`
-                : `inset 0 1px 0 rgba(255,255,255,0.9), 0 24px 70px rgba(15,23,42,0.14)`,
-            }}
-          >
-            {/* 콘솔 상단 구단 반응형 발광 헤어라인 */}
-            <div
-              className="h-[2.5px] w-full transition-all duration-700"
-              style={{
-                background: `linear-gradient(90deg, transparent 5%, ${ambientColor} 50%, transparent 95%)`,
-              }}
-            />
-
-            <div className="p-3.5 sm:p-4 flex flex-col gap-2.5">
-              {/* (1) 최상단: 최근 커리어 이어하기 쇼케이스 OR 2027 한국시리즈 쇼케이스 */}
-              {lastPlayedCareer && latestTeam ? (
-                <button
-                  type="button"
-                  onClick={() => onContinueCareer(lastPlayedCareer.careerId)}
-                  className="title-btn-sheen group relative w-full overflow-hidden rounded-2xl border border-slate-200/90 dark:border-white/15 bg-gradient-to-br from-slate-50/95 via-white to-slate-100/90 dark:from-slate-900/95 dark:via-[#0d162b] dark:to-slate-950/95 px-4 py-3.5 text-left shadow-md hover:shadow-xl transition-all cursor-pointer"
-                >
-                  {/* 카드 내부 구단 컬러 은은한 광채 */}
+          {/* 좌측 메인 영역: 브랜드 락업 + 세로 1열 메뉴 콘솔 + 10구단 엠블럼 독 */}
+          <div className={isMobileUi ? 'flex flex-col space-y-4' : 'lg:col-span-7 flex flex-col space-y-5'}>
+            {/* 1. 플래그십 브랜드 락업 */}
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+              className={
+                isMobileUi
+                  ? 'text-center flex flex-col items-center space-y-2.5'
+                  : 'text-center lg:text-left flex flex-col items-center lg:items-start space-y-2.5'
+              }
+            >
+              <div className="flex items-center gap-3.5">
+                {/* 공식 KBO 엠블럼 메달리온 */}
+                <div className="relative shrink-0">
                   <div
                     aria-hidden="true"
-                    className="absolute -right-8 -top-8 w-36 h-36 rounded-full blur-2xl opacity-25 group-hover:opacity-40 transition-opacity"
-                    style={{ backgroundColor: latestTeam.primaryColor }}
+                    className="absolute -inset-2 rounded-full blur-xl opacity-55 transition-colors duration-700"
+                    style={{ backgroundColor: ambientColor }}
                   />
-                  <div className="relative z-10 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className="w-12 h-12 rounded-xl bg-white dark:bg-slate-900/90 border-2 flex items-center justify-center shrink-0 shadow-sm"
-                        style={{ borderColor: `${latestTeam.primaryColor}66` }}
-                      >
-                        <TeamLogo teamId={lastPlayedCareer.playerTeamId} size="sm" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-orange-500/12 dark:bg-amber-400/15 text-[9px] font-black uppercase tracking-wider text-orange-600 dark:text-amber-300">
-                            <Sparkles className="w-2.5 h-2.5" />
-                            CONTINUE
-                          </span>
-                          <span className="text-[10px] font-mono-stats font-semibold text-slate-500 dark:text-slate-400 truncate">
-                            {lastPlayedCareer.season} · {formatPhaseLabel(lastPlayedCareer.phase)}
-                          </span>
-                        </div>
-                        <div className="text-[15px] font-black text-slate-950 dark:text-white truncate mt-0.5">
-                          {lastPlayedCareer.label}
-                        </div>
-                        <div className="text-[11px] font-mono-stats text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                          {lastPlayedCareer.rank ? `${lastPlayedCareer.rank}위 · ` : ''}
-                          {lastPlayedCareer.wins}승 {lastPlayedCareer.losses}패
-                          {lastPlayedCareer.draws > 0 ? ` ${lastPlayedCareer.draws}무` : ''} ({latestWinPct}) ·{' '}
-                          {lastPlayedCareer.gamesPlayed}/{lastPlayedCareer.totalRegularGames}G
-                        </div>
-                      </div>
-                    </div>
-                    <span className="w-10 h-10 rounded-xl bg-slate-950 dark:bg-white text-white dark:text-slate-950 flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform">
-                      <Play className="w-4 h-4 fill-current ml-0.5" />
-                    </span>
-                  </div>
-                </button>
-              ) : (
-                <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 dark:border-white/10 bg-gradient-to-r from-amber-500/[0.08] via-white/80 to-sky-500/[0.08] dark:from-amber-400/[0.08] dark:via-white/[0.03] dark:to-sky-400/[0.08] px-4 py-3 flex items-center gap-3.5">
-                  <KoreanSeriesTrophyLogo size="sm" season={2027} showCaption={false} />
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-600 dark:text-amber-300">
-                      2027 KOREAN SERIES
-                    </div>
-                    <div className="text-xs sm:text-sm font-black text-slate-950 dark:text-white mt-0.5">
-                      한국시리즈 공식 우승 트로피 도전
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      144경기 · 5강 포스트시즌 · FA · 11R 드래프트 · 스프링캠프
-                    </div>
+                  <div className="relative w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white/95 dark:bg-slate-950/90 border border-white/80 dark:border-white/20 shadow-[0_12px_36px_rgba(0,0,0,0.45)] flex items-center justify-center p-2">
+                    <KboOfficialLogo variant="emblem" className="w-full h-full" />
                   </div>
                 </div>
-              )}
 
-              {/* (2) 일반 단장 모드 (Primary Flagship CTA) */}
-              <button
-                type="button"
-                onClick={onStartNewGame}
-                className="title-btn-sheen group relative w-full min-h-[60px] overflow-hidden px-4 py-3.5 rounded-2xl bg-gradient-to-r from-[#ea580c] via-[#f97316] to-[#dc2626] hover:brightness-105 active:scale-[0.99] text-white shadow-[0_14px_34px_-8px_rgba(234,88,12,0.58)] border border-white/20 flex items-center justify-between gap-3 transition-all cursor-pointer"
-              >
-                <span className="relative z-10 flex items-center gap-3.5 text-left min-w-0">
-                  <span className="w-10 h-10 rounded-xl bg-black/18 border border-white/25 flex items-center justify-center shrink-0 shadow-inner">
-                    <Plus className="w-5 h-5" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[15px] font-black tracking-tight leading-tight">
-                      일반 단장 모드
-                    </span>
-                    <span className="block text-[11px] text-white/85 font-medium mt-0.5 truncate">
-                      기존 KBO 10개 구단 선택 · 2027시즌 새 커리어
-                    </span>
-                  </span>
-                </span>
-                <span className="relative z-10 w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
-                  <ArrowRight className="w-4 h-4" />
-                </span>
-              </button>
+                <div className="text-left space-y-0.5">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.24em] text-orange-600 dark:text-amber-300">
+                    {isMobileUi && <Smartphone className="w-3 h-3" />}
+                    <span>2027 KBO FRONT OFFICE</span>
+                  </div>
+                  <h1
+                    className={`font-black tracking-[-0.03em] leading-[1.05] ${
+                      isDark
+                        ? 'title-chrome-wordmark drop-shadow-[0_6px_24px_rgba(0,0,0,0.75)]'
+                        : 'text-slate-950 drop-shadow-[0_2px_10px_rgba(255,255,255,0.85)]'
+                    } ${isMobileUi ? 'text-[1.95rem]' : 'text-[2.45rem] sm:text-[2.85rem]'}`}
+                  >
+                    KBO GM 2027
+                  </h1>
+                  <p className="text-xs sm:text-[13px] font-semibold tracking-wide text-slate-600 dark:text-slate-300/90">
+                    한국 프로야구 단장 시뮬레이터 · v18 실존 731명 DB
+                  </p>
+                </div>
+              </div>
+            </motion.div>
 
-              {/* (3) 나만의 구단 창단 (Secondary Flagship CTA) */}
-              {onStartExpansionClub && (
+            {/* 2. 세로 1열 이그제큐티브 글래스 메뉴 콘솔 (위 → 아래 순차 배치) */}
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.42, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+              className="relative rounded-[26px] border border-slate-200/90 dark:border-white/14 bg-white/84 dark:bg-[#090f1e]/82 backdrop-blur-2xl shadow-[0_28px_80px_rgba(0,0,0,0.22)] dark:shadow-[0_32px_90px_rgba(0,0,0,0.78)] overflow-hidden"
+              style={{
+                boxShadow: isDark
+                  ? `inset 0 1px 0 rgba(255,255,255,0.14), 0 32px 90px rgba(0,0,0,0.78), 0 0 60px -24px ${ambientColor}55`
+                  : `inset 0 1px 0 rgba(255,255,255,0.9), 0 24px 70px rgba(15,23,42,0.14)`,
+              }}
+            >
+              {/* 콘솔 상단 구단 반응형 발광 헤어라인 */}
+              <div
+                className="h-[2.5px] w-full transition-all duration-700"
+                style={{
+                  background: `linear-gradient(90deg, transparent 5%, ${ambientColor} 50%, transparent 95%)`,
+                }}
+              />
+
+              <div className="p-3.5 sm:p-4 flex flex-col gap-2.5">
+                {/* (1) 최근 커리어 이어하기 (저장된 커리어가 있을 때만 최상단 표시) */}
+                {lastPlayedCareer && latestTeam && (
+                  <button
+                    type="button"
+                    onClick={() => onContinueCareer(lastPlayedCareer.careerId)}
+                    className="title-btn-sheen group relative w-full overflow-hidden rounded-2xl border border-slate-200/90 dark:border-white/15 bg-gradient-to-br from-slate-50/95 via-white to-slate-100/90 dark:from-slate-900/95 dark:via-[#0d162b] dark:to-slate-950/95 px-4 py-3.5 text-left shadow-md hover:shadow-xl transition-all cursor-pointer"
+                  >
+                    <div
+                      aria-hidden="true"
+                      className="absolute -right-8 -top-8 w-36 h-36 rounded-full blur-2xl opacity-25 group-hover:opacity-40 transition-opacity"
+                      style={{ backgroundColor: latestTeam.primaryColor }}
+                    />
+                    <div className="relative z-10 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className="w-12 h-12 rounded-xl bg-white dark:bg-slate-900/90 border-2 flex items-center justify-center shrink-0 shadow-sm"
+                          style={{ borderColor: `${latestTeam.primaryColor}66` }}
+                        >
+                          <TeamLogo teamId={lastPlayedCareer.playerTeamId} size="sm" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-orange-500/12 dark:bg-amber-400/15 text-[9px] font-black uppercase tracking-wider text-orange-600 dark:text-amber-300">
+                              <Sparkles className="w-2.5 h-2.5" />
+                              CONTINUE
+                            </span>
+                            <span className="text-[10px] font-mono-stats font-semibold text-slate-500 dark:text-slate-400 truncate">
+                              {lastPlayedCareer.season} · {formatPhaseLabel(lastPlayedCareer.phase)}
+                            </span>
+                          </div>
+                          <div className="text-[15px] font-black text-slate-950 dark:text-white truncate mt-0.5">
+                            {lastPlayedCareer.label}
+                          </div>
+                          <div className="text-[11px] font-mono-stats text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            {lastPlayedCareer.rank ? `${lastPlayedCareer.rank}위 · ` : ''}
+                            {lastPlayedCareer.wins}승 {lastPlayedCareer.losses}패
+                            {lastPlayedCareer.draws > 0 ? ` ${lastPlayedCareer.draws}무` : ''} ({latestWinPct}) ·{' '}
+                            {lastPlayedCareer.gamesPlayed}/{lastPlayedCareer.totalRegularGames}G
+                          </div>
+                        </div>
+                      </div>
+                      <span className="w-10 h-10 rounded-xl bg-slate-950 dark:bg-white text-white dark:text-slate-950 flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform">
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                      </span>
+                    </div>
+                  </button>
+                )}
+
+                {/* (2) 일반 단장 모드 */}
                 <button
                   type="button"
-                  onClick={onStartExpansionClub}
-                  className="title-btn-sheen group relative w-full min-h-[60px] overflow-hidden px-4 py-3.5 rounded-2xl bg-gradient-to-r from-slate-900 via-[#0f2547] to-[#0c4a6e] dark:from-[#0e1b33] dark:via-[#122b52] dark:to-[#0d3b5c] hover:brightness-110 active:scale-[0.99] text-white border border-sky-400/25 shadow-[0_12px_30px_-10px_rgba(14,165,233,0.42)] flex items-center justify-between gap-3 transition-all cursor-pointer"
+                  onClick={onStartNewGame}
+                  className="title-btn-sheen group relative w-full min-h-[60px] overflow-hidden px-4 py-3.5 rounded-2xl bg-gradient-to-r from-[#ea580c] via-[#f97316] to-[#dc2626] hover:brightness-105 active:scale-[0.99] text-white shadow-[0_14px_34px_-8px_rgba(234,88,12,0.58)] border border-white/20 flex items-center justify-between gap-3 transition-all cursor-pointer"
                 >
                   <span className="relative z-10 flex items-center gap-3.5 text-left min-w-0">
-                    <span className="w-10 h-10 rounded-xl bg-sky-400/18 border border-sky-300/30 text-sky-300 flex items-center justify-center shrink-0">
-                      <ShieldCheck className="w-5 h-5" />
+                    <span className="w-10 h-10 rounded-xl bg-black/18 border border-white/25 flex items-center justify-center shrink-0 shadow-inner">
+                      <Plus className="w-5 h-5" />
                     </span>
                     <span className="min-w-0">
                       <span className="block text-[15px] font-black tracking-tight leading-tight">
-                        나만의 구단 창단
+                        일반 단장 모드
                       </span>
-                      <span className="block text-[11px] text-sky-100/80 font-medium mt-0.5 truncate">
-                        제11구단 직접 창단 · 팀 컬러 · 홈구장 · 창단 지명
+                      <span className="block text-[11px] text-white/85 font-medium mt-0.5 truncate">
+                        기존 KBO 10개 구단 선택 · 2027시즌 새 커리어
                       </span>
                     </span>
                   </span>
-                  <span className="relative z-10 w-8 h-8 rounded-full bg-sky-400/15 text-sky-200 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                  <span className="relative z-10 w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
                     <ArrowRight className="w-4 h-4" />
                   </span>
                 </button>
-              )}
 
-              {/* 구분 헤어라인 */}
-              <div className="h-px w-full bg-gradient-to-r from-transparent via-slate-300/70 dark:via-white/12 to-transparent my-0.5" />
-
-              {/* (4) 저장된 커리어 목록 */}
-              <button
-                type="button"
-                onClick={() => setActiveModal('slots')}
-                className="group w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-slate-100/75 dark:bg-white/[0.045] hover:bg-slate-200/75 dark:hover:bg-white/[0.09] text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-3 transition-colors cursor-pointer"
-              >
-                <span className="flex items-center gap-3 text-left min-w-0">
-                  <span className="w-8 h-8 rounded-lg bg-orange-500/12 text-orange-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                    <FolderOpen className="w-4 h-4" />
-                  </span>
-                  <span className="text-[13px] font-bold truncate">저장된 커리어 목록</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-xs font-mono-stats font-bold text-slate-500 dark:text-slate-400 shrink-0">
-                  <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-white/10 text-[11px]">
-                    {savedCareers.length}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                </span>
-              </button>
-
-              {/* (5) JSON 세이브 파일 불러오기 */}
-              <button
-                type="button"
-                onClick={() => setActiveModal('import')}
-                className="group w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-transparent hover:bg-slate-900/5 dark:hover:bg-white/[0.06] text-slate-600 dark:text-slate-300 border border-transparent hover:border-slate-200/80 dark:hover:border-white/10 flex items-center justify-between gap-3 transition-colors cursor-pointer"
-              >
-                <span className="flex items-center gap-3 text-left min-w-0">
-                  <span className="w-8 h-8 rounded-lg bg-slate-500/10 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
-                    <Upload className="w-3.5 h-3.5" />
-                  </span>
-                  <span className="text-xs font-semibold truncate">JSON 세이브 파일 불러오기</span>
-                </span>
-                <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
-              </button>
-            </div>
-          </motion.div>
-
-          {/* 3. 인터랙티브 10개 구단 엠블럼 독 (호버 시 구장 스포트라이트 컬러 실시간 반응) */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.42, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-2"
-          >
-            <div className="flex items-center justify-between px-1 text-[10px] font-bold tracking-wider">
-              <span className="uppercase text-slate-500 dark:text-slate-400">
-                {hoveredTeamId
-                  ? `${KBO_TEAMS[hoveredTeamId].name} · ${KBO_TEAMS[hoveredTeamId].stadium}`
-                  : '2027 KBO LEAGUE · 10 CLUBS'}
-              </span>
-              <span className="font-mono-stats text-slate-400 dark:text-slate-500">
-                144G · 5강 PS
-              </span>
-            </div>
-            <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
-              {TEAM_IDS.map((tid) => {
-                const club = KBO_TEAMS[tid];
-                const isHovered = hoveredTeamId === tid;
-                return (
+                {/* (3) 나만의 구단 창단 */}
+                {onStartExpansionClub && (
                   <button
-                    key={tid}
                     type="button"
-                    onMouseEnter={() => setHoveredTeamId(tid)}
-                    onMouseLeave={() => setHoveredTeamId(null)}
-                    onFocus={() => setHoveredTeamId(tid)}
-                    onBlur={() => setHoveredTeamId(null)}
-                    onClick={onStartNewGame}
-                    title={`${club.name} (${club.stadium})`}
-                    className={`h-9.5 rounded-xl bg-white/85 dark:bg-slate-950/65 border flex items-center justify-center backdrop-blur-md transition-all cursor-pointer ${
-                      isHovered
-                        ? '-translate-y-1 shadow-lg scale-105'
-                        : 'border-slate-200/75 dark:border-white/10 hover:-translate-y-0.5'
-                    }`}
-                    style={
-                      isHovered
-                        ? {
-                            borderColor: club.primaryColor,
-                            boxShadow: `0 6px 18px -4px ${club.primaryColor}88`,
-                          }
-                        : undefined
-                    }
+                    onClick={onStartExpansionClub}
+                    className="title-btn-sheen group relative w-full min-h-[60px] overflow-hidden px-4 py-3.5 rounded-2xl bg-gradient-to-r from-slate-900 via-[#0f2547] to-[#0c4a6e] dark:from-[#0e1b33] dark:via-[#122b52] dark:to-[#0d3b5c] hover:brightness-110 active:scale-[0.99] text-white border border-sky-400/25 shadow-[0_12px_30px_-10px_rgba(14,165,233,0.42)] flex items-center justify-between gap-3 transition-all cursor-pointer"
                   >
-                    <TeamLogo teamId={tid} size="xs" />
+                    <span className="relative z-10 flex items-center gap-3.5 text-left min-w-0">
+                      <span className="w-10 h-10 rounded-xl bg-sky-400/18 border border-sky-300/30 text-sky-300 flex items-center justify-center shrink-0">
+                        <ShieldCheck className="w-5 h-5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[15px] font-black tracking-tight leading-tight">
+                          나만의 구단 창단
+                        </span>
+                        <span className="block text-[11px] text-sky-100/80 font-medium mt-0.5 truncate">
+                          제11구단 직접 창단 · 팀 컬러 · 홈구장 · 창단 지명
+                        </span>
+                      </span>
+                    </span>
+                    <span className="relative z-10 w-8 h-8 rounded-full bg-sky-400/15 text-sky-200 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                      <ArrowRight className="w-4 h-4" />
+                    </span>
                   </button>
-                );
-              })}
+                )}
+
+                {/* 구분 헤어라인 */}
+                <div className="h-px w-full bg-gradient-to-r from-transparent via-slate-300/70 dark:via-white/12 to-transparent my-0.5" />
+
+                {/* (4) 저장된 커리어 목록 */}
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('slots')}
+                  className="group w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-slate-100/75 dark:bg-white/[0.045] hover:bg-slate-200/75 dark:hover:bg-white/[0.09] text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-3 text-left min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-orange-500/12 text-orange-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                      <FolderOpen className="w-4 h-4" />
+                    </span>
+                    <span className="text-[13px] font-bold truncate">저장된 커리어 목록</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-mono-stats font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                    <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-white/10 text-[11px]">
+                      {savedCareers.length}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </span>
+                </button>
+
+                {/* (5) JSON 세이브 파일 불러오기 */}
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('import')}
+                  className="group w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-transparent hover:bg-slate-900/5 dark:hover:bg-white/[0.06] text-slate-600 dark:text-slate-300 border border-transparent hover:border-slate-200/80 dark:hover:border-white/10 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-3 text-left min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-slate-500/10 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                      <Upload className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="text-xs font-semibold truncate">JSON 세이브 파일 불러오기</span>
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </button>
+              </div>
+            </motion.div>
+
+            {/* 3. 인터랙티브 10개 구단 엠블럼 독 (호버 시 구장 스포트라이트 컬러 실시간 반응) */}
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.42, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-2"
+            >
+              <div className="flex items-center justify-between px-1 text-[10px] font-bold tracking-wider">
+                <span className="uppercase text-slate-500 dark:text-slate-400">
+                  {hoveredTeamId
+                    ? `${KBO_TEAMS[hoveredTeamId].name} · ${KBO_TEAMS[hoveredTeamId].stadium}`
+                    : '2027 KBO LEAGUE · 10 CLUBS'}
+                </span>
+                <span className="font-mono-stats text-slate-400 dark:text-slate-500">
+                  10 CLUBS · v18 DB
+                </span>
+              </div>
+              <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+                {TEAM_IDS.map((tid) => {
+                  const club = KBO_TEAMS[tid];
+                  const isHovered = hoveredTeamId === tid;
+                  return (
+                    <button
+                      key={tid}
+                      type="button"
+                      onMouseEnter={() => setHoveredTeamId(tid)}
+                      onMouseLeave={() => setHoveredTeamId(null)}
+                      onFocus={() => setHoveredTeamId(tid)}
+                      onBlur={() => setHoveredTeamId(null)}
+                      onClick={onStartNewGame}
+                      title={`${club.name} (${club.stadium})`}
+                      className={`h-9.5 rounded-xl bg-white/85 dark:bg-slate-950/65 border flex items-center justify-center backdrop-blur-md transition-all cursor-pointer ${
+                        isHovered
+                          ? '-translate-y-1 shadow-lg scale-105'
+                          : 'border-slate-200/75 dark:border-white/10 hover:-translate-y-0.5'
+                      }`}
+                      style={
+                        isHovered
+                          ? {
+                              borderColor: club.primaryColor,
+                              boxShadow: `0 6px 18px -4px ${club.primaryColor}88`,
+                            }
+                          : undefined
+                      }
+                    >
+                      <TeamLogo teamId={tid} size="xs" />
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </div>
+
+          {/* 우측 사이드 패널: 2027 KOREAN SERIES 공식 우승 트로피 쇼케이스 카드 */}
+          <motion.aside
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.46, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+            className={isMobileUi ? 'w-full' : 'lg:col-span-5'}
+          >
+            <div
+              className="relative rounded-[26px] border border-slate-200/90 dark:border-white/14 bg-white/84 dark:bg-[#090f1e]/80 backdrop-blur-2xl overflow-hidden"
+              style={{
+                boxShadow: isDark
+                  ? 'inset 0 1px 0 rgba(255,255,255,0.14), 0 32px 90px rgba(0,0,0,0.75)'
+                  : 'inset 0 1px 0 rgba(255,255,255,0.9), 0 24px 70px rgba(15,23,42,0.14)',
+              }}
+            >
+              {/* 상단 골드·오렌지·스카이 메탈릭 액센트 라인 */}
+              <div className="h-[2.5px] w-full bg-gradient-to-r from-amber-400 via-orange-500 to-sky-500" />
+
+              {/* 내부 은은한 골드 스포트라이트 */}
+              <div
+                aria-hidden="true"
+                className="absolute -top-16 right-0 w-52 h-52 rounded-full blur-3xl opacity-20 pointer-events-none"
+                style={{ background: 'radial-gradient(circle, #f59e0b 0%, transparent 72%)' }}
+              />
+
+              <div className="relative z-10 p-5 sm:p-6 space-y-5">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/80 dark:border-white/10">
+                  <span className="text-[11px] font-black uppercase tracking-[0.2em] text-orange-600 dark:text-amber-300">
+                    2027 KOREAN SERIES
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.08] text-[10px] font-mono-stats font-bold text-slate-600 dark:text-slate-300">
+                    144G · 5강 PS
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <div className="shrink-0">
+                    <KoreanSeriesTrophyLogo size="md" season={2027} showCaption={false} />
+                  </div>
+                  <div className="space-y-1.5 min-w-0">
+                    <h2 className="text-base sm:text-lg font-black tracking-tight text-slate-950 dark:text-white leading-snug">
+                      한국시리즈 공식 우승 트로피 도전
+                    </h2>
+                    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300/90">
+                      골든듀 공식 우승 트로피를 들어 올리기 위한 1·2군 로스터, FA 협상, 신인 드래프트, 재정 운영이 시작됩니다.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="divide-y divide-slate-200/80 dark:divide-white/10 text-xs border-t border-slate-200/80 dark:border-white/10 pt-1">
+                  <div className="py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">정규시즌 · 포스트시즌</span>
+                    <span className="font-bold text-slate-900 dark:text-white font-mono-stats">
+                      144경기 · 5강 토너먼트
+                    </span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">규정 · 샐러리캡</span>
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      경쟁균형세 · 아시아쿼터 · FA 보상
+                    </span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">오프시즌 · 스카우팅</span>
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      11R 드래프트 · 스프링캠프 · 8단계 결산
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
-          </motion.div>
+          </motion.aside>
         </div>
       </main>
 
