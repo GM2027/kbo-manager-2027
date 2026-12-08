@@ -1265,9 +1265,46 @@
   will-change: transform, opacity;
 }
 
+/* Press Conference Multi-Point Camera Shutter Pop & Studio Lamp Pulse */
+@keyframes gmCameraPop {
+  0%, 100% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  4% {
+    opacity: 0.95;
+    transform: scale(1.15);
+  }
+  11% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes gmPressTickerGlow {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+.gm-camera-pop {
+  animation: gmCameraPop var(--flash-dur, 3.6s) ease-out var(--flash-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.gm-press-lamp-glow {
+  animation: gmPressTickerGlow 4.4s ease-in-out infinite;
+  will-change: opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gm-inaug-flash,
-  .gm-inaug-seal {
+  .gm-inaug-seal,
+  .gm-camera-pop,
+  .gm-press-lamp-glow {
     animation: none !important;
   }
 }
