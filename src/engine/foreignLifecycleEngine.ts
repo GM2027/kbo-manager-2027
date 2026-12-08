@@ -865,7 +865,13 @@ function scoreForeignExportCandidate(p: Player, finishedSeason?: number): number
 function pickOverseasDestination(
   p: Player,
   tierHint: '메이저계약' | '마이너계약',
-  rng: SeededRng
+  rng: SeededRng,
+  seasonBalance?: {
+    totalExports: number;
+    npbCount: number;
+    mlbMajorCount: number;
+    mlbMinorCount: number;
+  }
 ): {
   targetLeague: 'MLB' | 'NPB';
   contractTier: '메이저계약' | '마이너계약' | 'NPB계약';
@@ -876,16 +882,27 @@ function pickOverseasDestination(
   const isAsian = p.category === '아시아쿼터';
   const isMajorHint = tierHint === '메이저계약';
 
+  // 리그 균형 확률: 정규 외국인은 MLB 메이저·마이너리그 중심 + NPB 병행, 아시아쿼터도 MLB/마이너 도전과 NPB 균형 배분
   let npbChance = 0.25;
   if (isAsian) {
     if (p.nationality === '일본') {
-      npbChance = isMajorHint ? 0.55 : 0.8;
+      npbChance = isMajorHint ? 0.45 : 0.55;
     } else {
-      npbChance = isMajorHint ? 0.45 : 0.65;
+      npbChance = isMajorHint ? 0.35 : 0.45;
     }
   } else {
-    // 외국인 선수: 최정상급은 MLB 우선(74%) + NPB 대형 계약(26%), 마이너 오퍼급은 NPB 1군 보장(52%) vs MLB 마이너(48%)
-    npbChance = isMajorHint ? 0.26 : 0.52;
+    // 정규 외국인: 최정상급은 MLB 메이저(80%) vs NPB 대형(20%), 상위권은 MLB 마이너(66%) vs NPB 1군(34%)
+    npbChance = isMajorHint ? 0.2 : 0.34;
+  }
+
+  // 단일 시즌 NPB 쏠림 방지 (다수 역수출 시 전체의 절반 이하로 상한 제한, MLB 메이저·마이너·NPB 골고루 분배)
+  if (seasonBalance && seasonBalance.totalExports >= 2) {
+    const maxSeasonNpb = Math.max(1, Math.floor(seasonBalance.totalExports / 2));
+    if (seasonBalance.npbCount >= maxSeasonNpb) {
+      npbChance = 0;
+    } else if (!isMajorHint && seasonBalance.npbCount >= 1 && seasonBalance.mlbMinorCount === 0) {
+      npbChance *= 0.45;
+    }
   }
 
   const goNpb = rng.next() < npbChance;
@@ -1079,11 +1096,21 @@ export function processForeignPlayersMlbExportInPlace(
     }
   }
 
+  const seasonBalance = {
+    totalExports: selectedExports.length,
+    npbCount: 0,
+    mlbMajorCount: 0,
+    mlbMinorCount: 0,
+  };
+
   for (const { player: p, ev, tierHint } of selectedExports) {
     ensurePlayerRichMetadata(p);
     const originTeamId = p.teamId;
-    const dest = pickOverseasDestination(p, tierHint, rng);
+    const dest = pickOverseasDestination(p, tierHint, rng, seasonBalance);
     const { targetLeague, contractTier, clubName, years, usdMillions } = dest;
+    if (targetLeague === 'NPB') seasonBalance.npbCount += 1;
+    else if (contractTier === '메이저계약') seasonBalance.mlbMajorCount += 1;
+    else seasonBalance.mlbMinorCount += 1;
     const isNpb = targetLeague === 'NPB';
     const isMajor = contractTier === '메이저계약';
     const isAsian = p.category === '아시아쿼터';

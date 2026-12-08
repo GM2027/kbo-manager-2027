@@ -15240,6 +15240,17 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
         nextSeasonNum: 2028,
       });
 
+      const trialForeignExports = (cTrial.mlbExports ?? []).filter(
+        (ex) => ex.exportRoute === '외국인역수출' || ex.exportRoute === '아시아쿼터역수출'
+      );
+      if (trialForeignExports.length >= 2) {
+        const trialNpbCount = trialForeignExports.filter((ex) => ex.targetLeague === 'NPB').length;
+        assert.ok(
+          trialNpbCount <= Math.floor(trialForeignExports.length / 2),
+          `Single-season NPB exports must not exceed half of total foreign exports (got ${trialNpbCount}/${trialForeignExports.length})`
+        );
+      }
+
       for (const ex of cTrial.mlbExports ?? []) {
         const isNpb = ex.targetLeague === 'NPB';
         if (isNpb) {
