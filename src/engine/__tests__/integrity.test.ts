@@ -35,6 +35,7 @@ import {
   calcWHIP,
   computeLeaderboards,
   computeStandings,
+  emptyBatterStats,
   formatIP,
 } from '../stats';
 import { getTeamSponsorChoices, TEAM_STARTING_CASH_BILLION } from '../../data/financesData';
@@ -133,6 +134,7 @@ import {
   allocateTeamUniformNumber,
   commitSeasonStatsToCareer,
   deduplicateAllTeamsUniformNumbersInPlace,
+  enforceNoRetiredUniformNumbers,
   ensurePlayerRichMetadata,
   getLiveCareerStats,
   getNationalityDisplay,
@@ -14483,6 +14485,114 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
   const expEmptyStandings = computeStandings([], getActiveTeamIds(expCareer));
   assert.equal(expEmptyStandings.length, 11);
   assert.ok(expEmptyStandings.some((r) => r.teamId === '신생'));
+
+  // ── 11구단 코치 복제 방지 · 등번호/영구결번 · 신인 드래프트 영입 중복 방지 · 투타겸업 결산 TOP 3 회귀 검증 ──
+  // 1) 신생 구단이 영입한 실존 FA 감독/수석코치가 세이브 로드(ensureBenchCoachesInPlace) 후 faCoaches로 중복 복제되지 않아야 함
+  const expCoachCheck = structuredClone(expCareer);
+  const expFaMgr = (expCoachCheck.faCoaches ?? []).find((fc) => fc.role === '감독');
+  const expFaBench = (expCoachCheck.faCoaches ?? []).find((fc) => fc.role === '수석코치');
+  assert.ok(expFaMgr && expFaBench, 'FA pool must contain real manager and bench coach');
+  let expWithCoaches = hireFaCoach(expCoachCheck, expFaMgr!.id, {
+    years: 3,
+    annualSalaryBillion: 3,
+    signingBonusBillion: 2,
+    replaceExisting: true,
+  }).nextCareer;
+  expWithCoaches = hireFaCoach(expWithCoaches, expFaBench!.id, {
+    years: 2,
+    annualSalaryBillion: 1.5,
+    signingBonusBillion: 0.5,
+    replaceExisting: true,
+  }).nextCareer;
+  // 기존 세이브에 이미 복제되어 있던 레거시 오염 상황도 자동 정화되는지 검증
+  expWithCoaches.faCoaches = expWithCoaches.faCoaches ?? [];
+  expWithCoaches.faCoaches.push({ ...expFaMgr!, id: `legacy-dup-${expFaMgr!.id}`, teamId: 'FA' });
+  ensureBenchCoachesInPlace(expWithCoaches);
+  assert.equal(
+    (expWithCoaches.faCoaches ?? []).some((fc) => fc.name === expFaMgr!.name || fc.name === expFaBench!.name),
+    false,
+    'ensureBenchCoachesInPlace must never clone 신생 coaches into faCoaches and must clean legacy clones'
+  );
+
+  // 2) 신생 구단 등번호 중복 정리 및 영구결번 착용 해제 검증
+  let expUniCheck = structuredClone(expCareer);
+  expUniCheck = createExpansionVirtualFreeAgent(expUniCheck, 'SS', { rosterTier: '1군' }).nextCareer;
+  expUniCheck = createExpansionVirtualFreeAgent(expUniCheck, 'SP', { rosterTier: '1군' }).nextCareer;
+  const expActiveList = Object.values(expUniCheck.players).filter(
+    (p) => p.teamId === '신생' && p.rosterTier === '1군'
+  );
+  assert.ok(expActiveList.length >= 2);
+  expActiveList[0].uniformNumber = 77;
+  expActiveList[1].uniformNumber = 77;
+  deduplicateAllTeamsUniformNumbersInPlace(expUniCheck.players);
+  assert.notEqual(
+    expActiveList[0].uniformNumber,
+    expActiveList[1].uniformNumber,
+    'deduplicateAllTeamsUniformNumbersInPlace must resolve duplicate jersey numbers on 신생'
+  );
+  const retiredNumTarget = expActiveList[0].uniformNumber!;
+  enforceNoRetiredUniformNumbers(expUniCheck.players, { 신생: [retiredNumTarget] });
+  assert.notEqual(
+    expActiveList[0].uniformNumber,
+    retiredNumTarget,
+    'enforceNoRetiredUniformNumbers must reassign retired jersey numbers on 신생'
+  );
+
+  // 3) 11구단 신인 드래프트(128픽) 완료 후 ensureLeagueAcquisitionsInPlace 재호출 시 중복 생성 0건 + 구 중복 자동 정화
+  const afterExpDraft = structuredClone(expCareer);
+  const pickCount11 = afterExpDraft.draftState?.picks.length ?? 0;
+  assert.ok(pickCount11 >= 120, `Expected 11-team draft picks >= 120, got ${pickCount11}`);
+  ensureLeagueAcquisitionsInPlace(afterExpDraft);
+  const beforeEnsureAcq = (afterExpDraft.leagueAcquisitions ?? []).filter((a) => a.category === '신인').length;
+  assert.equal(beforeEnsureAcq, pickCount11);
+  // 구버전 10구단 고정 키로 생성된 가짜 중복 항목 주입 후 자동 정화 확인
+  const samplePick = afterExpDraft.draftState!.picks[15];
+  if (samplePick?.candidateId) {
+    afterExpDraft.leagueAcquisitions!.push({
+      id: 'legacy-bogus-dup-draft',
+      dedupeKey: `draft-${afterExpDraft.draftState!.season}-999-${samplePick.candidateId}`,
+      season: afterExpDraft.draftState!.season,
+      date: `${afterExpDraft.draftState!.season}-09-17`,
+      category: '신인',
+      playerName: samplePick.playerName ?? '테스트',
+      previousTeamLabel: '신인 드래프트',
+      acquiringTeamId: samplePick.teamId,
+      contractAmountLabel: '계약금 1.0억',
+      note: '구버전 중복',
+    });
+  }
+  ensureLeagueAcquisitionsInPlace(afterExpDraft);
+  const afterEnsureAcq = (afterExpDraft.leagueAcquisitions ?? []).filter((a) => a.category === '신인').length;
+  assert.equal(
+    afterEnsureAcq,
+    pickCount11,
+    `ensureLeagueAcquisitionsInPlace must keep exact ${pickCount11} rookie acquisitions without duplicates`
+  );
+
+  // 4) 오프시즌 결산 스냅샷(lastCompletedSeasonSettlement)에 투타겸업(AUTO_DUAL) 선수의 보조 타격 기록 포함 확인
+  const twSettleCareer = createNewCareer({ teamId: '한화', gmName: '겸업결산검증', seed: 132099 });
+  const twP = Object.values(twSettleCareer.players).find(
+    (p) => p.teamId === '한화' && p.role === '투수' && p.rosterTier === '1군'
+  )!;
+  twP.isTwoWay = true;
+  twP.twoWayMode = 'AUTO_DUAL';
+  twP.twoWaySecondaryPosition = 'DH';
+  twP.twoWayAltStats = {
+    ...emptyBatterStats(false),
+    G: 110,
+    PA: 420,
+    AB: 370,
+    H: 130,
+    HR: 42,
+    RBI: 105,
+  };
+  twSettleCareer.phase = 'OFFSEASON';
+  twSettleCareer.gamesPlayed = twSettleCareer.totalRegularGames;
+  const rolledTw = advanceToNextSeason(twSettleCareer, { enterOffseasonFirst: true }).nextCareer;
+  assert.ok(
+    rolledTw.lastCompletedSeasonSettlement?.topBatters.some((b) => b.playerId === twP.id && b.hr === 42),
+    'AUTO_DUAL pitcher with 42 HR in twoWayAltStats must appear in offseason settlement topBatters'
+  );
 }
 
 runAllTests();

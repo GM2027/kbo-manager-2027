@@ -1,5 +1,5 @@
 import { CareerSave, Coach, CoachRole, CoachSubRatings, TeamId } from '../types/kbo';
-import { TEAM_IDS } from './kboTeams';
+import { getActiveTeamIds, TEAM_IDS } from './kboTeams';
 
 export const COACH_ROLES: CoachRole[] = [
   '감독',
@@ -1945,9 +1945,11 @@ export function purgeVirtualCoachesAndBackfillRealInPlace(career: CareerSave): v
     (c) => !c.isVirtual && !(c.careerNote ?? '').startsWith('가상(')
   );
 
-  // 2. 현역 구단에 남아 있는 레거시 가상 감독/코치도 동일 보직 실존 FA 지도자로 자동 교체
+  const activeTeams = getActiveTeamIds(career);
+
+  // 2. 현역 구단(10구단 + 11구단 창단 시 신생 포함)에 남아 있는 레거시 가상 감독/코치도 동일 보직 실존 FA 지도자로 자동 교체
   const activeRealNames = new Set<string>();
-  for (const tid of TEAM_IDS) {
+  for (const tid of activeTeams) {
     for (const c of career.coaches[tid] ?? []) {
       if (!c.isVirtual && !(c.careerNote ?? '').startsWith('가상(')) {
         activeRealNames.add(c.name);
@@ -1955,9 +1957,12 @@ export function purgeVirtualCoachesAndBackfillRealInPlace(career: CareerSave): v
     }
   }
 
+  // 기존 세이브에 11구단('신생') 코치 등이 FA 풀에 중복 복제되어 남아 있던 경우 자동 정리
+  career.faCoaches = career.faCoaches.filter((c) => !activeRealNames.has(c.name));
+
   const allRealPool: CoachSeed[] = [...REAL_FA_COACH_SEEDS, ...EXTRA_REAL_SCOUT_COACH_SEEDS];
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of activeTeams) {
     const staff = career.coaches[tid] ?? [];
     for (let i = 0; i < staff.length; i++) {
       const c = staff[i];
@@ -2007,8 +2012,9 @@ export function purgeVirtualCoachesAndBackfillRealInPlace(career: CareerSave): v
  */
 export function ensureBenchCoachesInPlace(career: CareerSave): void {
   if (!career.coaches) return;
+  const activeTeams = getActiveTeamIds(career);
   const activeNames = new Set<string>(
-    TEAM_IDS.flatMap((tid) => (career.coaches[tid] ?? []).map((c) => c.name))
+    activeTeams.flatMap((tid) => (career.coaches[tid] ?? []).map((c) => c.name))
   );
   // 구 5보직 세이브(10구단 모두 수석코치 미보유) 마이그레이션에만 원본 시드 보충 —
   // 이미 수석코치 시스템이 활성화된 세이브에서 해임·교체로 비워진 슬롯에 시드를 강제 부활시키지 않음
@@ -2016,7 +2022,7 @@ export function ensureBenchCoachesInPlace(career: CareerSave): void {
     (tid) => !(career.coaches[tid] ?? []).some((c) => c.role === '수석코치')
   );
 
-  for (const tid of TEAM_IDS) {
+  for (const tid of activeTeams) {
     const list = career.coaches[tid] ?? [];
     // 이미 수석코치가 있으면 3개 전용 능력치만 안전 보정하고 기존 코치 유지
     const existingBench = list.find((c) => c.role === '수석코치');

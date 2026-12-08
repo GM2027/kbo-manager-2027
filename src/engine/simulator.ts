@@ -3083,7 +3083,7 @@ function simulateRegularGames(
     throw new Error('정규시즌 단계에서만 정규시즌 시뮬레이션을 실행할 수 있습니다.');
   }
   if (career.currentSeriesIndex >= career.schedule.length) {
-    throw new Error('모든 정규시즌 144경기가 이미 완료되었습니다.');
+    throw new Error(`모든 정규시즌 ${career.totalRegularGames}경기가 이미 완료되었습니다.`);
   }
 
   const backupSnapshot = career;

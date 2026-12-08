@@ -289,6 +289,8 @@ import {
   formatIP,
   formatRate2,
   formatRate3,
+  getPlayerSeasonBatterStats,
+  getPlayerSeasonPitcherStats,
   isTwoWayAutoDual,
 } from './stats';
 
@@ -6231,7 +6233,7 @@ export function computeSeasonAwards(career: CareerSave): {
   backupSnapshot: CareerSave;
 } {
   if (career.gamesPlayed < career.totalRegularGames) {
-    throw new Error('정규시즌 144경기 종료 후에만 공식 시상식을 진행할 수 있습니다.');
+    throw new Error(`정규시즌 ${career.totalRegularGames}경기 종료 후에만 공식 시상식을 진행할 수 있습니다.`);
   }
   if (career.phase !== 'OFFSEASON') {
     throw new Error('포스트시즌(한국시리즈) 종료 후 오프시즌에만 공식 시상식을 진행할 수 있습니다.');
@@ -6685,7 +6687,7 @@ export function openRolledOverRegularSeason(career: CareerSave): {
   pushNews(next, {
     date: `${seasonNum}-03-28`,
     category: '경기·시리즈',
-    headline: `[${seasonNum} KBO 정규시즌 개막] 단장 최종 개막 승인 · 144경기 대장정 돌입!`,
+    headline: `[${seasonNum} KBO 정규시즌 개막] 단장 최종 개막 승인 · ${next.totalRegularGames}경기 대장정 돌입!`,
     body: `${seasonNum}시즌 오프시즌 준비를 마치고 정규리그가 개막합니다. ${KBO_TEAMS[next.playerTeamId].name} 시즌 목표: ${next.ownerEval.targetRankLabel}`,
     teamId: next.playerTeamId,
     isHighlight: true,
@@ -6745,20 +6747,16 @@ export function advanceToNextSeason(
   const preRolloverStandings = computeStandings(next.gamesLedger, getActiveTeamIds(next));
   const myPreStanding = preRolloverStandings.find((s) => s.teamId === next.playerTeamId);
   const preTopBatters = Object.values(next.players)
-    .filter((p) => p.teamId === next.playerTeamId && p.role === '타자' && ((p.stats as BatterStats)?.PA ?? 0) > 0)
-    .sort((a, b) => {
-      const sa = a.stats as BatterStats;
-      const sb = b.stats as BatterStats;
-      return (sb.HR ?? 0) * 3 + (sb.H ?? 0) - ((sa.HR ?? 0) * 3 + (sa.H ?? 0));
-    })
+    .map((p) => ({ p, bs: p.teamId === next.playerTeamId ? getPlayerSeasonBatterStats(p) : null }))
+    .filter((entry): entry is { p: Player; bs: BatterStats } => Boolean(entry.bs && (entry.bs.PA ?? 0) > 0))
+    .sort((a, b) => (b.bs.HR ?? 0) * 3 + (b.bs.H ?? 0) - ((a.bs.HR ?? 0) * 3 + (a.bs.H ?? 0)))
     .slice(0, 3)
-    .map((b) => {
-      const bs = b.stats as BatterStats;
+    .map(({ p: b, bs }) => {
       const avg = calcAVG(bs.H, bs.AB);
       return {
         playerId: b.id,
         name: b.name,
-        position: b.position,
+        position: b.role === '타자' ? b.position : (b.twoWaySecondaryPosition ?? 'DH'),
         nationality: b.nationality,
         avg: avg !== null ? avg.toFixed(3) : '-',
         hr: bs.HR ?? 0,
@@ -6766,20 +6764,20 @@ export function advanceToNextSeason(
       };
     });
   const preTopPitchers = Object.values(next.players)
-    .filter((p) => p.teamId === next.playerTeamId && p.role === '투수' && ((p.stats as PitcherStats)?.outs ?? 0) > 0)
-    .sort((a, b) => {
-      const sa = a.stats as PitcherStats;
-      const sb = b.stats as PitcherStats;
-      return (sb.W ?? 0) * 4 + (sb.SV ?? 0) * 3 + (sb.outs ?? 0) / 30 - ((sa.W ?? 0) * 4 + (sa.SV ?? 0) * 3 + (sa.outs ?? 0) / 30);
-    })
+    .map((p) => ({ p, ps: p.teamId === next.playerTeamId ? getPlayerSeasonPitcherStats(p) : null }))
+    .filter((entry): entry is { p: Player; ps: PitcherStats } => Boolean(entry.ps && (entry.ps.outs ?? 0) > 0))
+    .sort(
+      (a, b) =>
+        (b.ps.W ?? 0) * 4 + (b.ps.SV ?? 0) * 3 + (b.ps.outs ?? 0) / 30 -
+        ((a.ps.W ?? 0) * 4 + (a.ps.SV ?? 0) * 3 + (a.ps.outs ?? 0) / 30)
+    )
     .slice(0, 3)
-    .map((pt) => {
-      const ps = pt.stats as PitcherStats;
+    .map(({ p: pt, ps }) => {
       const era = calcERA(ps.ER, ps.outs);
       return {
         playerId: pt.id,
         name: pt.name,
-        position: pt.position,
+        position: pt.role === '투수' ? pt.position : (pt.twoWaySecondaryPosition ?? 'SP'),
         nationality: pt.nationality,
         era: era !== null ? era.toFixed(2) : '-',
         w: ps.W ?? 0,

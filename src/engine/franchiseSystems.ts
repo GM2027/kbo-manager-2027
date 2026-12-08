@@ -438,7 +438,7 @@ export function ensureFranchiseState(career: CareerSave): void {
         season: career.season,
         category: '경기·시리즈',
         headline: `${career.season} KBO 리그 개막 앞두고 ${KBO_TEAMS[career.playerTeamId].name} 프런트 본격 가동`,
-        body: `${KBO_TEAMS[career.playerTeamId].name}이(가) 144경기 대장정을 앞두고 선수단 전력 점검과 스폰서·재정 전략을 정비했습니다.`,
+        body: `${KBO_TEAMS[career.playerTeamId].name}이(가) ${career.totalRegularGames}경기 대장정을 앞두고 선수단 전력 점검과 스폰서·재정 전략을 정비했습니다.`,
         teamId: career.playerTeamId,
         isHighlight: true,
       },

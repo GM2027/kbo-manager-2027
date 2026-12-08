@@ -14,7 +14,7 @@ import {
   TeamId,
   V18SeasonStatRecord,
 } from '../types/kbo';
-import { KBO_TEAMS, TEAM_IDS } from './kboTeams';
+import { ALL_TEAM_IDS, KBO_TEAMS, TEAM_IDS } from './kboTeams';
 
 /**
  * 국적별 국기 이모지 및 표시 유틸
@@ -4376,7 +4376,7 @@ export function deduplicateAllTeamsUniformNumbersInPlace(
   extraRetiredByTeam?: Partial<Record<TeamId, number[]>>
 ): number {
   let fixed = 0;
-  for (const tid of TEAM_IDS) {
+  for (const tid of ALL_TEAM_IDS) {
     const extra = extraRetiredByTeam?.[tid];
     const retired = new Set<number>([...(REAL_KBO_RETIRED_NUMBERS[tid] ?? []), ...(extra ?? [])]);
     const clubActive = Object.values(players)
@@ -4428,7 +4428,7 @@ export function enforceNoRetiredUniformNumbers(
   extraRetiredByTeam?: Partial<Record<TeamId, number[]>>
 ): number {
   let reassigned = 0;
-  for (const tid of TEAM_IDS) {
+  for (const tid of ALL_TEAM_IDS) {
     const retired = new Set<number>([
       ...(REAL_KBO_RETIRED_NUMBERS[tid] ?? []),
       ...(extraRetiredByTeam?.[tid] ?? []),

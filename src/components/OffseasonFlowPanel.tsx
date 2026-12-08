@@ -338,7 +338,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     const batch = Math.min(4, remaining);
     const { nextCareer, backupSnapshot } = playExhibitionGames(career, batch);
     onUpdateCareer(nextCareer, backupSnapshot);
-    markAutoSaved(`시범경기 ${batch}경기를 완료했습니다. 공식 144경기 기록에는 합산되지 않습니다.`);
+    markAutoSaved(`시범경기 ${batch}경기를 완료했습니다. 공식 ${career.totalRegularGames}경기 기록에는 합산되지 않습니다.`);
   };
 
   const handleSalaryOffer = (playerId: string, fallbackDemand: number) => {
@@ -1640,7 +1640,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                   </div>
                   <p className="text-slate-600 dark:text-slate-300 mt-0.5">
                     단장 승인 없이는 다음 시즌으로 자동 진행되지 않습니다. 승인 시 기존 선수·계약·통산 기록을 모두 유지한 채{' '}
-                    <strong>{nextSeasonNum}년</strong> 일정(144경기)과 연도별 규정이 적용되어 개막합니다.
+                    <strong>{nextSeasonNum}년</strong> 일정({career.totalRegularGames}경기)과 연도별 규정이 적용되어 개막합니다.
                   </p>
                 </div>
               </div>

@@ -1,4 +1,4 @@
-import { KBO_TEAMS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   CareerSave,
   LeagueAcquisitionCategory,
@@ -120,15 +120,80 @@ export function ensureLeagueAcquisitionsInPlace(career: CareerSave): void {
   if (career.draftState && Array.isArray(career.draftState.picks)) {
     const draftSeason = career.draftState.season;
     const draftDate = `${draftSeason}-09-17`;
-    for (const pick of career.draftState.picks) {
+    const draftTeamCount = Math.max(
+      10,
+      career.draftState.draftOrder?.length || getActiveTeamIds(career).length || 10
+    );
+    const hasPickSchedule =
+      Array.isArray(career.draftState.pickSchedule) && career.draftState.pickSchedule.length > 0;
+
+    // 기존 세이브에 10구단 고정 순번 계산으로 중복 생성된 동일 신인 드래프트 항목이 있으면 자동 정화
+    const canonicalKeyByCandId = new Map<string, string>();
+    for (let idx = 0; idx < career.draftState.picks.length; idx++) {
+      const pick = career.draftState.picks[idx];
+      if (!pick.candidateId) continue;
+      const candKey = String(pick.candidateId);
+      const overallPick = hasPickSchedule
+        ? idx + 1
+        : (Math.max(1, pick.round) - 1) * draftTeamCount + pick.pickInRound;
+      canonicalKeyByCandId.set(candKey, `draft-${draftSeason}-${overallPick}-${candKey}`);
+    }
+    const extractDraftCandKey = (dedupeKey: string): string | null => {
+      const prefix = `draft-${draftSeason}-`;
+      if (!dedupeKey.startsWith(prefix)) return null;
+      const rest = dedupeKey.slice(prefix.length);
+      const sep = rest.indexOf('-');
+      return sep >= 0 ? rest.slice(sep + 1) : null;
+    };
+    if (canonicalKeyByCandId.size > 0 && career.leagueAcquisitions.length > 0) {
+      const existingKeys = new Set(career.leagueAcquisitions.map((r) => r.dedupeKey));
+      const seenDraftCand = new Set<string>();
+      career.leagueAcquisitions = career.leagueAcquisitions.filter((rec) => {
+        if (rec.category !== '신인' || rec.season !== draftSeason) {
+          return true;
+        }
+        const matchedCand = extractDraftCandKey(rec.dedupeKey);
+        if (!matchedCand || !canonicalKeyByCandId.has(matchedCand)) return true;
+        const canonicalKey = canonicalKeyByCandId.get(matchedCand)!;
+        // 정식 키 항목이 이미 있으면 오계산된 구 중복 키는 제거
+        if (rec.dedupeKey !== canonicalKey && existingKeys.has(canonicalKey)) {
+          return false;
+        }
+        if (seenDraftCand.has(matchedCand)) {
+          return false;
+        }
+        seenDraftCand.add(matchedCand);
+        return true;
+      });
+    }
+
+    for (let idx = 0; idx < career.draftState.picks.length; idx++) {
+      const pick = career.draftState.picks[idx];
       if (!pick.candidateId || !pick.playerName || !pick.teamId) continue;
+      const candKey = String(pick.candidateId);
       const cand = career.draftState.candidates?.find((c) => c.id === pick.candidateId);
-      const overallPick = (pick.round - 1) * 10 + pick.pickInRound;
-      const bonus = pick.signingBonusBillion ?? cand?.signingBonusBillion ?? (pick.round === 1 ? 3.0 : pick.round <= 3 ? 1.1 : 0.4);
+      const overallPick = hasPickSchedule
+        ? idx + 1
+        : (Math.max(1, pick.round) - 1) * draftTeamCount + pick.pickInRound;
+      const canonicalKey = `draft-${draftSeason}-${overallPick}-${candKey}`;
+      const alreadyHasDraftRec = career.leagueAcquisitions.some(
+        (r) =>
+          r.dedupeKey === canonicalKey ||
+          (r.category === '신인' &&
+            r.season === draftSeason &&
+            extractDraftCandKey(r.dedupeKey) === candKey)
+      );
+      if (alreadyHasDraftRec) continue;
+
+      const bonus =
+        pick.signingBonusBillion ??
+        cand?.signingBonusBillion ??
+        (pick.round <= 1 ? 3.0 : pick.round <= 3 ? 1.1 : 0.4);
+      const roundLabel = pick.round === 0 ? '창단 우선지명' : `${pick.round}R`;
       recordLeagueAcquisitionInPlace(
         career,
         {
-          dedupeKey: `draft-${draftSeason}-${overallPick}-${pick.candidateId}`,
+          dedupeKey: canonicalKey,
           season: draftSeason,
           date: draftDate,
           category: '신인',
@@ -137,7 +202,7 @@ export function ensureLeagueAcquisitionsInPlace(career: CareerSave): void {
           previousTeamLabel: cand?.school ? `${cand.school} (${cand.originType})` : '신인 드래프트',
           acquiringTeamId: pick.teamId,
           contractAmountLabel: `계약금 ${bonus.toFixed(1)}억`,
-          note: `${pick.round}R 전체 ${overallPick}순위 지명`,
+          note: `${roundLabel} 전체 ${overallPick}순위 지명`,
         },
         { pushNewsAlert: false }
       );
