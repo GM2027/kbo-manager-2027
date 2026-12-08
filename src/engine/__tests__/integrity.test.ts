@@ -5312,8 +5312,8 @@ function runAllTests() {
       'After MLB contract failure, player must be able to continue KBO FA negotiation normally'
     );
 
-    // (B) 사운드 시스템 (AudioManager 14종 이벤트 재생 · 음소거 · 클릭/관중 토글 · 시뮬 억제 · 건너뛰기 정지 · 커스텀 음원 대체)
-    assert.equal(SOUND_EVENT_CATALOG.length, 14, 'Sound catalog must define all 14 required event sounds');
+    // (B) 사운드 시스템 (AudioManager 15종 이벤트 재생 · 음소거 · 클릭/관중 토글 · 시뮬 억제 · 건너뛰기 정지 · 커스텀 음원 대체)
+    assert.equal(SOUND_EVENT_CATALOG.length, 15, 'Sound catalog must define all 15 required event sounds');
 
     // 경량 Mock Web Audio API 환경에서 실제 합성 경로 및 음소거/스킵 동작 검증
     let mockStopCalls = 0;

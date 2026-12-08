@@ -115,12 +115,14 @@ export default function App() {
 
   // Dynamic club color UI theme (#4): updates immediately on club selection & during gameplay
   useEffect(() => {
-    if ((screen === 'CAREER' || screen === 'CLUB_INTRO') && activeCareer) {
+    const isCareerActiveScreen =
+      screen === 'CAREER' || screen === 'CLUB_INTRO' || screen === 'GM_INAUGURATION';
+    if (isCareerActiveScreen && activeCareer) {
       syncExpansionClubIdentity(activeCareer.expansion?.profile ?? null);
     }
     const root = document.documentElement;
     const teamId: TeamId =
-      (screen === 'CAREER' || screen === 'CLUB_INTRO') && activeCareer
+      isCareerActiveScreen && activeCareer
         ? activeCareer.playerTeamId
         : screen === 'NEW_GAME'
         ? previewTeamId
@@ -139,7 +141,9 @@ export default function App() {
 
   // 활성 화면/세이브에 맞춰 사용자 지정 구단 로고 오버라이드를 전역 TeamLogo에 즉시 동기화
   useEffect(() => {
-    if ((screen === 'CAREER' || screen === 'CLUB_INTRO') && activeCareer) {
+    const isCareerActiveScreen =
+      screen === 'CAREER' || screen === 'CLUB_INTRO' || screen === 'GM_INAUGURATION';
+    if (isCareerActiveScreen && activeCareer) {
       setActiveCustomTeamLogos(activeCareer.customTeamLogos);
     } else {
       const store = loadPreGameEditorStore();
@@ -522,8 +526,10 @@ export default function App() {
             <span>PC(온라인) 화면으로 복귀</span>
           </button>
         </div>
-        <div className="kbo-mobile-frame-viewport relative w-full max-w-[430px] h-[calc(100dvh-3.25rem)] rounded-[28px] border-[3px] border-slate-700/90 shadow-[0_24px_80px_rgba(0,0,0,0.75)] overflow-y-auto overflow-x-hidden bg-slate-950 select-text">
-          {appContent}
+        <div className="kbo-mobile-frame-viewport relative w-full max-w-[430px] h-[calc(100dvh-3.25rem)] rounded-[28px] border-[3px] border-slate-700/90 shadow-[0_24px_80px_rgba(0,0,0,0.75)] overflow-hidden bg-slate-950 select-text">
+          <div className="h-full w-full overflow-y-auto overflow-x-hidden">
+            {appContent}
+          </div>
         </div>
       </div>
     );

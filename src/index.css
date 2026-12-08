@@ -1704,26 +1704,28 @@ html[data-mobile-ui="true"] table td {
 }
 
 /* Ensure wide multi-column desktop grids stack cleanly inside the 430px PC mobile preview */
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .lg\:grid-cols-3,
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .lg\:grid-cols-4,
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .lg\:grid-cols-12,
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .xl\:grid-cols-3,
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .xl\:grid-cols-4,
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .md\:grid-cols-3,
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .md\:grid-cols-4,
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .sm\:grid-cols-3,
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .sm\:grid-cols-4 {
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .lg\:grid-cols-3,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .lg\:grid-cols-4,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .lg\:grid-cols-5,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .lg\:grid-cols-12,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .xl\:grid-cols-3,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .xl\:grid-cols-4,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .md\:grid-cols-3,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .md\:grid-cols-4,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .sm\:grid-cols-3,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .sm\:grid-cols-4,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .sm\:grid-cols-5 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .lg\:grid-cols-2,
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .md\:grid-cols-2,
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .xl\:grid-cols-2 {
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .lg\:grid-cols-2,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .md\:grid-cols-2,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport .xl\:grid-cols-2 {
   grid-template-columns: minmax(0, 1fr);
 }
 
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main [class*="lg:col-span-"],
-html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main [class*="md:col-span-"] {
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport [class*="lg:col-span-"],
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport [class*="md:col-span-"] {
   grid-column: 1 / -1;
 }
 

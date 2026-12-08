@@ -505,13 +505,14 @@ export function buildChampionshipCinematicData(
     (championTeamId === '신생' && expProfile?.stadiumName ? expProfile.stadiumName : undefined) ||
     champInfo.stadium;
 
-  // 구단 공식 로고 URL 체인
+  // 구단 공식 로고 URL 체인 (에디터 커스텀 로고 및 제11구단 로고 우선 반영)
+  const customLogoOverride = career.customTeamLogos?.[championTeamId]?.trim();
   const expLogoOverride = expProfile
     ? expProfile.assets?.mainLogoUrl?.trim() || buildDefaultExpansionLogoDataUrl(expProfile, 'main')
     : undefined;
-  const clubLogoUrls = (expLogoOverride ? [expLogoOverride, ...champInfo.logoUrls] : champInfo.logoUrls).map(
-    (u) => resolvePublicAssetUrl(u)
-  );
+  const clubLogoUrls = [customLogoOverride, expLogoOverride, ...champInfo.logoUrls]
+    .filter((u): u is string => Boolean(u && u.trim()))
+    .map((u) => resolvePublicAssetUrl(u));
 
   return {
     season,

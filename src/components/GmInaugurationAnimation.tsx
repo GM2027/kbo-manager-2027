@@ -22,6 +22,7 @@ import { resolveChampionshipClubTheme } from '../engine/championshipCinematicEng
 import { getClubTitleCount } from '../engine/leagueLifeEngine';
 import { CareerSave } from '../types/kbo';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
+import { getCustomTeamLogo } from '../utils/customTeamLogoRegistry';
 import {
   buildDefaultExpansionLogoDataUrl,
   getActiveExpansionProfile,
@@ -38,7 +39,7 @@ const INAUGURAL_PLEDGES = [
   {
     id: 'title',
     tag: '우승 선언',
-    headline: '2027 한국시리즈 우승 트로피 정조준',
+    headline: '한국시리즈 우승 트로피 정조준',
     quote: '팬 여러분께 반드시 한국시리즈 우승 트로피를 안겨드리겠습니다.',
   },
   {
@@ -181,12 +182,13 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
       career.ownerEval?.targetRankLabel ||
       `${career.season}시즌 포스트시즌 진출 및 우승 도전`;
 
+    const customLogo = career.customTeamLogos?.[teamId]?.trim() || getCustomTeamLogo(teamId);
     const expLogo = expProfile
       ? expProfile.assets?.mainLogoUrl?.trim() || buildDefaultExpansionLogoDataUrl(expProfile, 'main')
       : undefined;
-    const urls = (expLogo ? [expLogo, ...info.logoUrls] : info.logoUrls).map((u) =>
-      resolvePublicAssetUrl(u)
-    );
+    const urls = [customLogo, expLogo, ...info.logoUrls]
+      .filter((u): u is string => Boolean(u && u.trim()))
+      .map((u) => resolvePublicAssetUrl(u));
 
     return {
       managerName: mgr,
@@ -220,8 +222,9 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
 
     const resize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
+      const parent = canvas.parentElement;
+      width = parent?.clientWidth || window.innerWidth;
+      height = parent?.clientHeight || window.innerHeight;
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -230,6 +233,13 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
     };
     resize();
     window.addEventListener('resize', resize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' && canvas.parentElement
+        ? new ResizeObserver(resize)
+        : null;
+    if (resizeObserver && canvas.parentElement) {
+      resizeObserver.observe(canvas.parentElement);
+    }
 
     const isMobile = width < 768;
     const moteCount = isMobile ? 24 : 52;
@@ -348,6 +358,7 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      resizeObserver?.disconnect();
       triggerFlashRef.current = null;
     };
   }, [reducedMotion, theme.glowRgb, playNonce]);
@@ -559,11 +570,13 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
   const showAppointment = phase === 'appointment' || phase === 'press';
   const showPressPanel = phase === 'press';
 
-  const tickerText = `[속보] ${career.season} KBO ${clubName}, ${gmDisplayName} 공식 취임 기자회견 생중계  ·  취임 일성: "${activePledge.headline}"  ·  현장 사령탑 감독 ${managerName}  ·  핵심 전력 ${captainLabel}  ·  홈구장 ${stadiumName} (통산 V${totalTitles})  ·  `;
+  const tickerHeadline =
+    activePledge.id === 'title' ? `${career.season} ${activePledge.headline}` : activePledge.headline;
+  const tickerText = `[속보] ${career.season} KBO ${clubName}, ${gmDisplayName} 공식 취임 기자회견 생중계  ·  취임 일성: "${tickerHeadline}"  ·  현장 사령탑 감독 ${managerName}  ·  핵심 전력 ${captainLabel}  ·  홈구장 ${stadiumName} (통산 V${totalTitles})  ·  `;
 
   return (
     <div
-      className="fixed inset-0 z-[85] bg-[#050810] text-white overflow-y-auto overflow-x-hidden select-none flex flex-col justify-between"
+      className="fixed inset-0 z-[85] bg-[#050810] text-white overflow-hidden select-none flex flex-col"
       style={{
         ['--ks-chrome-tint' as string]: theme.chromeTintHex,
         ['--ks-chrome-glow' as string]: `rgba(${theme.glowRgb}, 0.55)`,
@@ -575,7 +588,7 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
       {/* =====================================================================
           LAYER 0: INDOOR PRESS CONFERENCE AUDITORIUM ARCHITECTURE
           ===================================================================== */}
-      <div aria-hidden="true" className="fixed inset-0 pointer-events-none overflow-hidden">
+      <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
         <div
           className="absolute inset-0"
           style={{
@@ -807,15 +820,15 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
         <canvas
           ref={canvasRef}
           aria-hidden="true"
-          className="fixed inset-0 pointer-events-none z-10"
+          className="absolute inset-0 pointer-events-none z-10"
         />
       )}
 
       {/* Film Grain & Cinema Vignette */}
-      <div aria-hidden="true" className="fixed inset-0 pointer-events-none z-10 ks-cine-film-grain" />
+      <div aria-hidden="true" className="absolute inset-0 pointer-events-none z-10 ks-cine-film-grain" />
       <div
         aria-hidden="true"
-        className="fixed inset-0 pointer-events-none z-10"
+        className="absolute inset-0 pointer-events-none z-10"
         style={{
           background:
             'radial-gradient(ellipse 84% 78% at 50% 46%, transparent 48%, rgba(2, 4, 10, 0.74) 100%)',
@@ -827,13 +840,13 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
         <>
           <div
             aria-hidden="true"
-            className={`fixed top-0 inset-x-0 z-[25] bg-black transition-all duration-1000 pointer-events-none ${
+            className={`absolute top-0 inset-x-0 z-[25] bg-black transition-all duration-1000 pointer-events-none ${
               phase === 'arrival' ? 'h-12 sm:h-16' : phase === 'appointment' ? 'h-5 sm:h-7' : 'h-0'
             }`}
           />
           <div
             aria-hidden="true"
-            className={`fixed bottom-0 inset-x-0 z-[25] bg-black transition-all duration-1000 pointer-events-none ${
+            className={`absolute bottom-0 inset-x-0 z-[25] bg-black transition-all duration-1000 pointer-events-none ${
               phase === 'arrival' ? 'h-12 sm:h-16' : phase === 'appointment' ? 'h-5 sm:h-7' : 'h-0'
             }`}
           />
@@ -845,10 +858,10 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
         <div
           key={`stinger-${playNonce}`}
           aria-hidden="true"
-          className="fixed inset-0 z-30 pointer-events-none flex items-center justify-center overflow-hidden"
+          className="absolute inset-0 z-30 pointer-events-none flex items-center justify-center overflow-hidden"
         >
           <div
-            className="gm-stinger-wipe w-[120vw] py-5 sm:py-7 border-y-2 border-white/50 shadow-[0_0_80px_rgba(0,0,0,0.9)] flex flex-col items-center justify-center text-center"
+            className="gm-stinger-wipe w-[130%] py-5 sm:py-7 border-y-2 border-white/50 shadow-[0_0_80px_rgba(0,0,0,0.9)] flex flex-col items-center justify-center text-center"
             style={{
               background: `linear-gradient(105deg, rgba(6,10,20,0.96) 0%, ${theme.primaryHex} 45%, rgba(10,16,30,0.96) 100%)`,
             }}
@@ -862,6 +875,9 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
           </div>
         </div>
       )}
+
+      {/* SCROLLABLE FOREGROUND STAGE (Keeps backdrop/canvas pinned on short screens & mobile frame) */}
+      <div className="relative z-20 flex-1 w-full overflow-y-auto overflow-x-hidden flex flex-col justify-between">
 
       {/* TOP BROADCAST ON-AIR BUG & UTILITY CONTROLS */}
       <div className="relative z-30 w-full px-3.5 sm:px-8 pt-3 sm:pt-4 flex items-start justify-between gap-2">
@@ -1263,6 +1279,7 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
+      </div>
       </div>
     </div>
   );

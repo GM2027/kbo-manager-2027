@@ -177,13 +177,14 @@ export const KoreanSeriesChampionCinematic: React.FC<KoreanSeriesChampionCinemat
     if (!ctx) return;
 
     let rafId = 0;
-    let width = window.innerWidth;
-    let height = window.innerHeight;
+    let width = canvas.parentElement?.clientWidth || window.innerWidth;
+    let height = canvas.parentElement?.clientHeight || window.innerHeight;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
 
     const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
+      const parent = canvas.parentElement;
+      width = parent?.clientWidth || window.innerWidth;
+      height = parent?.clientHeight || window.innerHeight;
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -192,6 +193,13 @@ export const KoreanSeriesChampionCinematic: React.FC<KoreanSeriesChampionCinemat
     };
     resize();
     window.addEventListener('resize', resize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' && canvas.parentElement
+        ? new ResizeObserver(resize)
+        : null;
+    if (resizeObserver && canvas.parentElement) {
+      resizeObserver.observe(canvas.parentElement);
+    }
 
     const isMobile = width < 768;
     const MAX_CONFETTI = isMobile ? 44 : 88;
@@ -324,6 +332,7 @@ export const KoreanSeriesChampionCinematic: React.FC<KoreanSeriesChampionCinemat
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      resizeObserver?.disconnect();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     };
   }, [assetsReady, data.theme.confettiColors, data.theme.fireworkColors, playNonce, reducedMotion]);

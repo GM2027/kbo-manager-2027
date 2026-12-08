@@ -5,6 +5,7 @@ import { KBO_TEAMS } from '../data/kboTeams';
 import { TEAM_UI_THEMES } from '../data/realKboHistories';
 import { TeamId } from '../types/kbo';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
+import { getCustomTeamLogo } from '../utils/customTeamLogoRegistry';
 import {
   buildDefaultExpansionLogoDataUrl,
   getActiveExpansionProfile,
@@ -166,10 +167,13 @@ export const ClubIntroAnimation: React.FC<ClubIntroAnimationProps> = ({
     onComplete();
   };
 
+  const customLogoOverride = getCustomTeamLogo(teamId);
   const expLogoOverride = expProfile
     ? expProfile.assets?.mainLogoUrl?.trim() || buildDefaultExpansionLogoDataUrl(expProfile, 'main')
     : undefined;
-  const effectiveUrls = expLogoOverride ? [expLogoOverride, ...info.logoUrls] : info.logoUrls;
+  const effectiveUrls = [customLogoOverride, expLogoOverride, ...info.logoUrls].filter(
+    (u): u is string => Boolean(u && u.trim())
+  );
   const currentLogoUrl = effectiveUrls[urlIndex];
   const trimmedGm = gmName?.trim();
   const gmLabel =

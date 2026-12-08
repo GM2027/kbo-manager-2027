@@ -2230,7 +2230,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <OnboardingFlow
                   career={career}
                   fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
-                  onUpdateCareer={onUpdateCareer}
+                  onUpdateCareer={applyCareerUpdate}
                   onOpenSectionTab={(t) => setActiveTab(t)}
                 />
               ) : (
