@@ -3483,6 +3483,36 @@ export function runSpringCamp(
     }
   }
 
+  // 타 구단(AI)도 동일 시즌 스프링캠프 빌드업 병행 (사용자 구단만의 일방적 캠프 성장·외국인 적응 격차 완화)
+  for (const p of Object.values(next.players)) {
+    if (
+      p.teamId === next.playerTeamId ||
+      p.rosterTier !== '1군' ||
+      isMilitaryServing(p.militaryStatus) ||
+      p.overseasTrainingLocation ||
+      p.injury
+    ) {
+      continue;
+    }
+    if (p.age <= 25 && p.ability < p.potential && rng.next() < 0.22) {
+      evolvePlayerOotpSubRatingsInPlace({
+        player: p,
+        season: campSeason,
+        date: `${campSeason}-02-20`,
+        ovrDelta: 1,
+        potDelta: 0,
+        reason: '타 구단 스프링캠프 유망주 성장',
+        rng,
+      });
+    }
+    if (p.form < 2 && rng.next() < 0.52) {
+      p.form = Math.min(2, p.form + 1);
+    }
+    if (p.category !== '국내') {
+      p.kboAdaptation = Math.min(100, (p.kboAdaptation ?? 78) + 5);
+    }
+  }
+
   next.rngState = rng.getState();
   next.springCamp = {
     season: campSeason,

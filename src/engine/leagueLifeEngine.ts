@@ -45,6 +45,7 @@ import { recordLeagueAcquisitionInPlace } from './leagueAcquisitionsEngine';
 import { detachDepartedPlayerFromClubInPlace } from './departedPlayerCleanup';
 import { resetPlayerDissatisfactionOnTransferInPlace } from './dissatisfactionEngine';
 import { isMilitaryServing } from './militaryEngine';
+import { evolvePlayerOotpSubRatingsInPlace } from './ootpRatingsEngine';
 import { advanceStadiumSystemOnDateInPlace } from './stadiumManagementEngine';
 import { SeededRng } from './rng';
 import { getCurrentCareerDate } from './salaryCapEngine';
@@ -3072,6 +3073,40 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
     for (const sSummary of roundRes.signedSummaries) {
       aiFaSignings++;
       logs.push(`FA 시장 자동 계약 체결: ${sSummary}`);
+    }
+  }
+
+  // 4. AI 타 구단 오프시즌 자체 피칭·히팅랩 집중 육성 (구단당 2명, 사용자 1:1 랩과의 장기 전력 격차 완화)
+  for (const tid of getActiveTeamIds(career)) {
+    if (tid === career.playerTeamId) continue;
+    const labCandidates = Object.values(career.players)
+      .filter(
+        (p) =>
+          p.teamId === tid &&
+          (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+          !p.injury &&
+          !isMilitaryServing(p.militaryStatus) &&
+          p.age <= 29 &&
+          p.ability < p.potential
+      )
+      .sort(
+        (a, b) =>
+          (b.rosterTier === '1군' ? 12 : 0) +
+          b.potential * 0.7 +
+          (b.potential - b.ability) * 0.6 -
+          ((a.rosterTier === '1군' ? 12 : 0) + a.potential * 0.7 + (a.potential - a.ability) * 0.6)
+      )
+      .slice(0, 2);
+    for (const p of labCandidates) {
+      evolvePlayerOotpSubRatingsInPlace({
+        player: p,
+        season: targetSeasonForAi,
+        date: today,
+        ovrDelta: 1,
+        potDelta: 0,
+        reason: '타 구단 오프시즌 피칭·히팅랩 집중 육성',
+        rng,
+      });
     }
   }
 

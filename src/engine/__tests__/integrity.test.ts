@@ -493,7 +493,12 @@ import {
   syncLegacyRatingsFromOotpInPlace,
 } from '../ootpRatingsEngine';
 import { getPositionProficiency } from '../positionEngine';
-import { holdGmPressConference } from '../teamMoraleMediaEngine';
+import {
+  holdGmPressConference,
+  holdLockerRoomTeamMeeting,
+  LOCKER_ROOM_MEETING_COOLDOWN_GAMES,
+  PRESS_CONFERENCE_COOLDOWN_GAMES,
+} from '../teamMoraleMediaEngine';
 import {
   buildNewDomeStadium,
   getEffectiveTeamStadium,
@@ -14828,6 +14833,66 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
     psRec.recommendedRotation.some((sp) => sp.playerId === psAceExcluded.id),
     false,
     'Postseason-ineligible pitcher must be excluded from postseason rotation recommendation'
+  );
+
+  // --- User vs AI Win-Rate Balance & Parity Regression ---
+  const parityCareer = createNewCareer({ teamId: '한화', seed: 202799, skipPreGameEditor: true });
+  parityCareer.finances.cashBalanceBillion = 120;
+  const aiForeignBefore = Object.values(parityCareer.players).find(
+    (p) => p.teamId !== parityCareer.playerTeamId && p.rosterTier === '1군' && p.category !== '국내' && !p.injury
+  );
+  assert.ok(aiForeignBefore, 'Must find an active AI foreign player for spring camp parity check');
+  aiForeignBefore!.kboAdaptation = 72;
+  const afterCampParity = runSpringCamp(parityCareer, '일본 오키나와', '균형', []).nextCareer;
+  assert.ok(
+    (afterCampParity.players[aiForeignBefore!.id].kboAdaptation ?? 0) > 72,
+    'runSpringCamp must also advance AI club foreign KBO adaptation for spring-camp parity'
+  );
+
+  // AI clubs automatically receive role-appropriate trainingFocus on season start
+  ensureSeasonPlayerArcsInPlace(afterCampParity);
+  const aiFirstTeam = Object.values(afterCampParity.players).filter(
+    (p) => p.teamId !== afterCampParity.playerTeamId && p.rosterTier === '1군'
+  );
+  const aiFocusedCount = aiFirstTeam.filter((p) => p.trainingFocus !== null).length;
+  assert.ok(
+    aiFocusedCount >= Math.floor(aiFirstTeam.length * 0.95),
+    `AI 1군 players must automatically receive trainingFocus (got ${aiFocusedCount}/${aiFirstTeam.length})`
+  );
+
+  // Locker room meeting & press conference cap form boost at +2 without downgrading hot +4 players
+  assert.equal(LOCKER_ROOM_MEETING_COOLDOWN_GAMES, 18);
+  assert.equal(PRESS_CONFERENCE_COOLDOWN_GAMES, 30);
+  const myFirst = Object.values(afterCampParity.players).filter(
+    (p) => p.teamId === afterCampParity.playerTeamId && p.rosterTier === '1군'
+  );
+  const hotPlayer = myFirst[0];
+  const coldPlayer = myFirst[1];
+  hotPlayer.form = 4;
+  coldPlayer.form = -1;
+  const afterDisc = holdLockerRoomTeamMeeting(afterCampParity, 'DISCIPLINE').nextCareer;
+  assert.equal(
+    afterDisc.players[hotPlayer.id].form,
+    4,
+    'DISCIPLINE meeting must preserve hot +4 form without boosting further or downgrading'
+  );
+  assert.equal(
+    afterDisc.players[coldPlayer.id].form,
+    0,
+    'DISCIPLINE meeting must lift slumping player form by +1'
+  );
+  const midPlayer = myFirst[2];
+  afterDisc.players[midPlayer.id].form = 2;
+  const afterPledge = holdGmPressConference(afterDisc, 'TITLE_PLEDGE').nextCareer;
+  assert.equal(
+    afterPledge.players[midPlayer.id].form,
+    2,
+    'TITLE_PLEDGE press conference must cap form boost at +2 to prevent permanent form inflation'
+  );
+  assert.equal(
+    afterPledge.players[hotPlayer.id].form,
+    4,
+    'TITLE_PLEDGE press conference must never downgrade already-hot +4 player'
   );
 }
 

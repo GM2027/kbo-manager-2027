@@ -7446,7 +7446,7 @@ export function advanceToNextSeason(
     p.seasonRatingDelta = 0;
     p.lastEvaluatedAtTeamGames = 0;
     p.fatigue = 0;
-    p.form = hasPreRunSpringCampForNextSeason && p.teamId === next.playerTeamId ? Math.max(0, p.form) : 0;
+    p.form = hasPreRunSpringCampForNextSeason ? Math.max(0, p.form) : 0;
     p.injury = null;
     p.rehabGamesLeft = 0;
     p.postedThisYear = false;

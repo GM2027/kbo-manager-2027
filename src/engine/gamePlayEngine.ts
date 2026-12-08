@@ -55,7 +55,12 @@ interface PitcherSkills {
   throwsLeft: boolean;
 }
 
-function getBatterSkills(p: Player, formDelta: number, coachEdge: number): BatterSkills {
+function getBatterSkills(
+  p: Player,
+  formDelta: number,
+  coachEdge: number,
+  gameDayShift = 0
+): BatterSkills {
   const base = num(p.ability, 64);
   const b = p.v18Ratings?.batting;
   const ob = p.ootpRatings?.batting;
@@ -67,29 +72,30 @@ function getBatterSkills(p: Player, formDelta: number, coachEdge: number): Batte
     p.category !== '국내' && num(p.kboAdaptation, 90) < 76
       ? Math.min(3.2, (76 - num(p.kboAdaptation, 76)) * 0.08)
       : 0;
-  // 컨디션·아크·코치 보정이 본래 OVR 서열을 역전시키지 않도록 ±4.5 범위로 현실적 제어
+  // 컨디션(formDelta 내부 중복 가중 완화)·아크·코치 보정을 ±3.6 범위로 제어해 인위적 격차 누적 방지
   const formAdj =
-    clamp(num(p.form, 0) * 0.55 + formDelta * 0.35 + coachEdge * 0.85, -4.5, 4.5) -
+    clamp(num(p.form, 0) * 0.36 + formDelta * 0.32 + coachEdge * 0.72, -3.6, 3.6) -
     fatiguePen -
     rehabSharpnessPen -
     adaptPen;
-  const focusBat = p.trainingFocus === '타격' ? 1.4 : 0;
-  const focusRun = p.trainingFocus === '주루' ? 2.0 : 0;
+  const focusBat = p.trainingFocus === '타격' ? 0.65 : 0;
+  const focusRun = p.trainingFocus === '주루' ? 1.0 : 0;
   const batsHand: '우타' | '좌타' | '양타' =
     p.bats === 'L' ? '좌타' : p.bats === 'S' ? '양타' : p.bats === 'R' ? '우타' : (p.battingProfile?.bats ?? '우타');
 
   // OOTP 세부 능력치 개성은 76% 유지하되, 선수 종합 OVR(ability)과 24% 앵커링해 OVR·성적 정합성 보장
   const anchorOvr = (rawSub: number): number => rawSub * 0.76 + base * 0.24;
   // 최상위 슈퍼스타 타자 BABIP 구간(86+)에만 완만한 체감 곡선(0.56x) 적용 → OVR 서열은 보존하되 타격왕 .340~.362 현실화
-  const rawBabip = anchorOvr(num(ob?.babip.cur, num(b?.contact, base))) + formAdj + focusBat;
+  const rawBabip = anchorOvr(num(ob?.babip.cur, num(b?.contact, base))) + formAdj + focusBat + gameDayShift;
   const tunedBabip = rawBabip > 86 ? 86 + (rawBabip - 86) * 0.56 : rawBabip;
 
   return {
     babip: clamp(tunedBabip, 22, 99),
-    avoidK: clamp(anchorOvr(num(ob?.avoidK.cur, num(b?.avoid_k, base))) + formAdj * 0.75 + focusBat * 0.5, 22, 99),
-    gapPower: clamp(anchorOvr(num(ob?.gapPower.cur, num(b?.power, base))) + formAdj * 0.75 + focusBat * 0.6, 20, 99),
-    hrPower: clamp(anchorOvr(num(ob?.hrPower.cur, num(b?.power, base))) + formAdj * 0.8 + focusBat, 20, 99),
-    eye: clamp(anchorOvr(num(ob?.eye.cur, num(b?.discipline, base))) + formAdj * 0.7, 22, 99),
+    avoidK: clamp(anchorOvr(num(ob?.avoidK.cur, num(b?.avoid_k, base))) + formAdj * 0.75 + focusBat * 0.5 + gameDayShift * 0.85, 22, 99),
+    gapPower: clamp(anchorOvr(num(ob?.gapPower.cur, num(b?.power, base))) + formAdj * 0.75 + focusBat * 0.6 + gameDayShift * 0.75, 20, 99),
+    // 홈런 곡선(convex) 왜곡 방지를 위해 경기일 변동폭은 0.36배로 완만 반영
+    hrPower: clamp(anchorOvr(num(ob?.hrPower.cur, num(b?.power, base))) + formAdj * 0.8 + focusBat + gameDayShift * 0.36, 20, 99),
+    eye: clamp(anchorOvr(num(ob?.eye.cur, num(b?.discipline, base))) + formAdj * 0.7 + gameDayShift * 0.75, 22, 99),
     vsLHP: clamp(anchorOvr(num(ob?.vsLHP.cur, base)), 22, 99),
     vsRHP: clamp(anchorOvr(num(ob?.vsRHP.cur, base)), 22, 99),
     sacBunt: clamp(num(ob?.sacBunt, 55), 15, 99),
@@ -107,7 +113,8 @@ function getPitcherSkills(
   formDelta: number,
   coachEdge: number,
   livePitchCount: number,
-  isStarter: boolean
+  isStarter: boolean,
+  gameDayShift = 0
 ): PitcherSkills {
   const base = num(p.ability, 64);
   const pt = p.v18Ratings?.pitching;
@@ -134,10 +141,10 @@ function getPitcherSkills(
     : clamp(19 + (stamina - 45) * 0.25 - num(p.fatigue, 0) * 0.1, 15, 34);
   const liveFatiguePen = Math.min(8, Math.max(0, livePitchCount - freshLimit) * (isStarter ? 0.28 : 0.45));
 
-  const focusStuff = p.trainingFocus === '구위' ? 1.5 : 0;
-  const focusCtrl = p.trainingFocus === '제구' ? 1.5 : 0;
+  const focusStuff = p.trainingFocus === '구위' ? 0.7 : 0;
+  const focusCtrl = p.trainingFocus === '제구' ? 0.7 : 0;
   const formAdj =
-    clamp(num(p.form, 0) * 0.5 + formDelta * 0.35 + coachEdge * 0.85, -4.5, 4.5) -
+    clamp(num(p.form, 0) * 0.34 + formDelta * 0.32 + coachEdge * 0.72, -3.6, 3.6) -
     preFatiguePen -
     rehabSharpnessPen -
     adaptPen -
@@ -166,10 +173,10 @@ function getPitcherSkills(
   };
 
   return {
-    stuff: clamp(anchorOvr(num(opt?.stuff.cur, num(pt?.stuff, base))) + arsenalEdge + formAdj + focusStuff, 22, 99),
-    control: clamp(anchorOvr(num(opt?.control.cur, num(pt?.control, num(p.pitchRepertoire?.command, base)))) + formAdj + focusCtrl, 22, 99),
-    hrPrevent: clamp(anchorOvr(num(opt?.hrPrevent.cur, num(pt?.hr_prevention, base))) + formAdj * 0.85, 22, 99),
-    hitPrevent: clamp(anchorOvr(num(opt?.hitPrevent.cur, num(pt?.run_prevention, base))) + formAdj * 0.9, 22, 99),
+    stuff: clamp(anchorOvr(num(opt?.stuff.cur, num(pt?.stuff, base))) + arsenalEdge + formAdj + focusStuff + gameDayShift, 22, 99),
+    control: clamp(anchorOvr(num(opt?.control.cur, num(pt?.control, num(p.pitchRepertoire?.command, base)))) + formAdj + focusCtrl + gameDayShift, 22, 99),
+    hrPrevent: clamp(anchorOvr(num(opt?.hrPrevent.cur, num(pt?.hr_prevention, base))) + formAdj * 0.85 + gameDayShift * 0.55, 22, 99),
+    hitPrevent: clamp(anchorOvr(num(opt?.hitPrevent.cur, num(pt?.run_prevention, base))) + formAdj * 0.9 + gameDayShift, 22, 99),
     vsLHB: clamp(anchorOvr(num(opt?.vsLHB.cur, base)), 22, 99),
     vsRHB: clamp(anchorOvr(num(opt?.vsRHB.cur, base)), 22, 99),
     stamina,
@@ -810,6 +817,16 @@ export function simulateRealisticBaseballGame(
   const safeHrMult = clamp(num(weather?.hrMult, 1.0) * num(envHrMult, 1.0), 0.85, 1.32);
   const weatherCtrlDelta = clamp(num(weather?.pitchControlDelta, 0), -4, 4);
 
+  // 실제 야구 경기일 컨디션·투구 감각 변동성 (평균 0 대칭 분포: 시즌 누적 개인 기록·OVR 서열은 보존하면서 단일 경기 업셋·현실적 KBO 승률 분포 구현)
+  const sampleGameDayNoise = (stdScale: number, maxAbs: number): number => {
+    const z = (rng.next() + rng.next() + rng.next() - 1.5) * 2; // Irwin-Hall approx N(0, 1)
+    return clamp(z * stdScale, -maxAbs, maxAbs);
+  };
+  const awayPitchDayNoise = sampleGameDayNoise(6.6, 15.0);
+  const homePitchDayNoise = sampleGameDayNoise(6.6, 15.0);
+  const awayBatDayNoise = sampleGameDayNoise(5.2, 11.5);
+  const homeBatDayNoise = sampleGameDayNoise(5.2, 11.5);
+
   const getTeamDefenseMetrics = (
     side: SideRuntime
   ): {
@@ -1190,13 +1207,24 @@ export function simulateRealisticBaseballGame(
       const batPerfDelta = getPerfDelta(batter, defTeamId, isHomeBatting, pitcher);
       const pitPerfDelta = getPerfDelta(pitcher, batTeamId, !isHomeBatting);
 
-      const bSkill = getBatterSkills(batter, batPerfDelta, batCoach.battingEdge + homeFieldEdge);
+      const batDayShift = isHomeBatting ? homeBatDayNoise : awayBatDayNoise;
+      const pitDayShift =
+        (isHomeBatting ? awayPitchDayNoise : homePitchDayNoise) *
+        (pitcherLine.GS === 1 ? 1.0 : 0.48);
+
+      const bSkill = getBatterSkills(
+        batter,
+        batPerfDelta,
+        batCoach.battingEdge + homeFieldEdge,
+        batDayShift
+      );
       const pSkill = getPitcherSkills(
         pitcher,
         pitPerfDelta,
         defCoach.pitchingEdge + weatherCtrlDelta * 0.4,
         pitcherLine.PC,
-        pitcherLine.GS === 1
+        pitcherLine.GS === 1,
+        pitDayShift
       );
 
       // OOTP 좌/우 스플릿 매치업 1회 산출 (중복 반영 방지)

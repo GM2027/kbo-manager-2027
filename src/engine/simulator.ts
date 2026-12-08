@@ -458,6 +458,72 @@ export function ensureSeasonPlayerArcsInPlace(career: CareerSave): void {
   }
 
   career.seasonArcInitializedSeason = season;
+
+  // AI 구단 선수단도 역할·세부능력에 맞는 기본 집중훈련(trainingFocus)을 자동 배정해 사용자 구단과의 일방적 훈련 격차 해소
+  ensureAiClubTrainingFocusInPlace(career);
+}
+
+/**
+ * 구단별 실효 메디컬/아카데미 시설 투자 레벨 산출 (사용자: 실제 투자 레벨, AI: 구단 예산·구장 시설·연차 기반 현실적 레벨 2~4)
+ */
+function getEffectiveClubFacilityLevels(
+  career: CareerSave,
+  teamId: TeamId
+): { medicalLevel: number; academyLevel: number; medCondMult: number; acadCondMult: number } {
+  if (teamId === career.playerTeamId) {
+    return {
+      medicalLevel: Math.max(1, Math.min(5, career.finances.investments?.medicalLevel ?? 1)),
+      academyLevel: Math.max(1, Math.min(5, career.finances.investments?.academyLevel ?? 1)),
+      medCondMult: getFacilityEffectivenessMult(career.finances.facilityCondition?.medical),
+      acadCondMult: getFacilityEffectivenessMult(career.finances.facilityCondition?.academy),
+    };
+  }
+  const budgetCap =
+    career.clubFinances?.[teamId]?.ownerBudgetCapBillion ??
+    (KBO_TEAMS[teamId]?.ticketDemandMultiplier && KBO_TEAMS[teamId].ticketDemandMultiplier >= 1.1 ? 155 : 135);
+  const seasonBoost = Math.min(1, Math.max(0, Math.floor((career.season - 2027) / 2)));
+  const baseTier = budgetCap >= 155 ? 3 : budgetCap >= 135 ? 2.5 : 2;
+  const stEff = career.stadiumSystem ? getStadiumFacilityEffects(career, teamId) : null;
+  const medAdj = stEff && stEff.injuryRiskMult <= 0.99 ? 0.5 : 0;
+  const acadAdj = stEff && stEff.trainingEfficiencyMult >= 1.01 ? 0.5 : 0;
+  return {
+    medicalLevel: Math.max(2, Math.min(4, Math.round(baseTier + medAdj + seasonBoost))),
+    academyLevel: Math.max(2, Math.min(4, Math.round(baseTier + acadAdj + seasonBoost))),
+    medCondMult: 0.95,
+    acadCondMult: 0.95,
+  };
+}
+
+/**
+ * AI 구단 1군·2군 현역 선수에게 역할·능력치 특성에 맞는 기본 집중훈련 자동 배정 (사용자 구단과 훈련 시스템 형평성 보장)
+ */
+function ensureAiClubTrainingFocusInPlace(career: CareerSave): void {
+  for (const p of Object.values(career.players)) {
+    if (
+      p.teamId === career.playerTeamId ||
+      p.trainingFocus !== null ||
+      (p.rosterTier !== '1군' && p.rosterTier !== '2군' && p.rosterTier !== '육성') ||
+      isMilitaryServing(p.militaryStatus)
+    ) {
+      continue;
+    }
+    if (p.role === '투수') {
+      const opt = p.ootpRatings?.pitching;
+      const stuff = opt?.stuff.cur ?? p.ability;
+      const ctrl = opt?.control.cur ?? p.ability;
+      p.trainingFocus = ctrl + 3 < stuff ? '제구' : '구위';
+    } else {
+      const spd = p.ootpRatings?.baserunning.speed ?? p.v18Ratings?.batting?.speed ?? 55;
+      const posIsDefenseCore = p.position === 'C' || p.position === 'SS' || p.position === 'CF';
+      if (posIsDefenseCore && p.ability < 74) {
+        p.trainingFocus = '수비';
+      } else if (spd >= 76 && p.ability < 76) {
+        p.trainingFocus = '주루';
+      } else {
+        p.trainingFocus = '타격';
+      }
+    }
+  }
 }
 
 /**
@@ -1288,25 +1354,27 @@ function getTeamCoachingProfile(career: CareerSave, teamId: TeamId): {
   const defErr = defenseCoach?.subRatings?.errorReduction ?? defenseCoach?.ability ?? 75;
   const defRun = defenseCoach?.subRatings?.baseRunning ?? defenseCoach?.ability ?? 75;
 
-  const mgrBatEff = manager ? ((mgrTactics + mgrLineup) / 2 - 75) * 0.05 : -0.35;
-  const mgrPitEff = manager ? ((mgrTactics + mgrPitchChg) / 2 - 75) * 0.05 : -0.35;
-  const hitEff = hitCoach ? ((hitContact + hitPower + hitEye) / 3 - 75) * 0.075 : -0.45;
-  const pitEff = pitchCoach ? ((pitStuff + pitCtrl + pitCond) / 3 - 75) * 0.075 : -0.45;
-  const batteryEff = batteryCoach ? ((batFraming + batCall + batDef) / 3 - 75) * 0.045 : -0.15;
-  const defensePitEff = defenseCoach ? ((defInf + defOut + defErr) / 3 - 75) * 0.045 : -0.15;
-  const defenseBatEff = defenseCoach ? (defRun - 75) * 0.025 : 0;
+  const mgrBatEff = manager ? ((mgrTactics + mgrLineup) / 2 - 75) * 0.022 : -0.22;
+  const mgrPitEff = manager ? ((mgrTactics + mgrPitchChg) / 2 - 75) * 0.022 : -0.22;
+  const hitEff = hitCoach ? ((hitContact + hitPower + hitEye) / 3 - 75) * 0.032 : -0.25;
+  const pitEff = pitchCoach ? ((pitStuff + pitCtrl + pitCond) / 3 - 75) * 0.032 : -0.25;
+  const batteryEff = batteryCoach ? ((batFraming + batCall + batDef) / 3 - 75) * 0.020 : -0.10;
+  const defensePitEff = defenseCoach ? ((defInf + defOut + defErr) / 3 - 75) * 0.020 : -0.10;
+  const defenseBatEff = defenseCoach ? (defRun - 75) * 0.012 : 0;
 
   const style = manager?.tacticalStyle ?? '밸런스';
-  const styleBatAdj = style === '빅볼·공격야구' ? 0.55 : style === '스몰볼·기동력' ? 0.25 : 0;
-  const stylePitAdj = style === '투수전·불펜운용' ? 0.65 : style === '스몰볼·기동력' ? 0.2 : 0;
-  const devAdj = style === '육성·데이터' ? 0.12 : 0;
+  const styleBatAdj = style === '빅볼·공격야구' ? 0.25 : style === '스몰볼·기동력' ? 0.12 : 0;
+  const stylePitAdj = style === '투수전·불펜운용' ? 0.28 : style === '스몰볼·기동력' ? 0.10 : 0;
+  const devAdj = style === '육성·데이터' ? 0.10 : 0;
+
+  const clampEdge = (v: number) => Math.max(-1.6, Math.min(1.6, v));
 
   return {
-    battingEdge: mgrBatEff + hitEff + defenseBatEff + styleBatAdj,
-    pitchingEdge: mgrPitEff + pitEff + batteryEff + defensePitEff + stylePitAdj,
-    hitCoachBonus: (hitCoach ? (hitSlump - 75) * 0.048 : 0) + devAdj,
-    pitchCoachBonus: (pitchCoach ? (pitDev - 75) * 0.048 : 0) + devAdj,
-    managerBonus: (manager ? (mgrLead - 75) * 0.028 : 0) + devAdj,
+    battingEdge: clampEdge(mgrBatEff + hitEff + defenseBatEff + styleBatAdj),
+    pitchingEdge: clampEdge(mgrPitEff + pitEff + batteryEff + defensePitEff + stylePitAdj),
+    hitCoachBonus: (hitCoach ? (hitSlump - 75) * 0.038 : 0) + devAdj,
+    pitchCoachBonus: (pitchCoach ? (pitDev - 75) * 0.038 : 0) + devAdj,
+    managerBonus: (manager ? (mgrLead - 75) * 0.022 : 0) + devAdj,
     tacticalStyle: style,
   };
 }
@@ -2236,9 +2304,6 @@ function simulateSingleGame(
   }
   const participants = Array.from(participantMap.values());
 
-  const medicalLevel = career.finances.investments?.medicalLevel ?? 1;
-  const medicalFactor = Math.max(0.45, 1 - (medicalLevel - 1) * 0.12);
-
   for (const p of participants) {
     if (p.injury) continue;
     p.consecutiveAppearances = (p.consecutiveAppearances ?? 0) + 1;
@@ -2263,8 +2328,9 @@ function simulateSingleGame(
     const stadiumInjuryMult = career.stadiumSystem
       ? getStadiumFacilityEffects(career, p.teamId).injuryRiskMult
       : 1.0;
-    const baseProb =
-      (p.teamId === career.playerTeamId ? rawProb * medicalFactor : rawProb) * stadiumInjuryMult;
+    const clubFac = getEffectiveClubFacilityLevels(career, p.teamId);
+    const medicalFactor = Math.max(0.70, 1 - (clubFac.medicalLevel - 1) * 0.065);
+    const baseProb = rawProb * medicalFactor * stadiumInjuryMult;
     if (rng.next() < baseProb) {
       const sevRoll = rng.next();
       const severity: InjurySeverity = sevRoll < 0.68 ? '경미' : sevRoll < 0.93 ? '보통' : '장기';
@@ -2494,18 +2560,26 @@ function simulateSingleGame(
 }
 
 function advanceDailyRecoveryAndInjuries(career: CareerSave, skipTeamIds?: Set<TeamId>): void {
-  const medicalLevel = career.finances.investments?.medicalLevel ?? 1;
-  const medCondMult = getFacilityEffectivenessMult(career.finances.facilityCondition?.medical);
-  const medicalBonus = Math.round((medicalLevel - 1) * 3 * medCondMult);
+  const teamFacCache = new Map<TeamId, { medicalLevel: number; academyLevel: number; medCondMult: number; acadCondMult: number }>();
+  const getTeamFac = (tid: TeamId) => {
+    let cached = teamFacCache.get(tid);
+    if (!cached) {
+      cached = getEffectiveClubFacilityLevels(career, tid);
+      teamFacCache.set(tid, cached);
+    }
+    return cached;
+  };
   for (const p of Object.values(career.players)) {
     if (skipTeamIds && skipTeamIds.has(p.teamId)) continue;
-    // Recover pitcher/player fatigue each day
+    // Recover pitcher/player fatigue each day (사용자·AI 구단 모두 구단 메디컬 시설 수준 반영)
     if (p.fatigue > 0) {
       const baseRec = p.role === '타자' ? 5 : p.pitchRole === '선발' ? 16 : 22;
-      const bonus = p.teamId === career.playerTeamId ? (p.role === '타자' ? Math.round(medicalBonus * 0.4) : medicalBonus) : 0;
+      const fac = getTeamFac(p.teamId);
+      const medicalBonus = Math.round((fac.medicalLevel - 1) * 1.8 * fac.medCondMult);
+      const bonus = p.role === '타자' ? Math.round(medicalBonus * 0.4) : medicalBonus;
       p.fatigue = Math.max(0, p.fatigue - (baseRec + bonus));
     }
-    // 극단적 컨디션(-5 / +5) 고착 방지: 매일 점진적 평균 회귀로 고오버롤 장기 슬럼프·저오버롤 장기 폭주 차단
+    // 극단적 컨디션(-5 / +5) 고착 및 장기 우세 편향 방지: 매일 점진적 평균 회귀
     if (p.form >= 3) {
       p.form -= 1;
     } else if (p.form <= -3) {
@@ -2513,6 +2587,11 @@ function advanceDailyRecoveryAndInjuries(career: CareerSave, skipTeamIds?: Set<T
     } else if (
       (p.form === 2 || p.form === -2) &&
       hashSeasonDiversity(`form-revert-${career.gamesPlayed}-${p.id}`) % 3 === 0
+    ) {
+      p.form += p.form > 0 ? -1 : 1;
+    } else if (
+      (p.form === 1 || p.form === -1) &&
+      hashSeasonDiversity(`form-revert1-${career.gamesPlayed}-${p.id}`) % 4 === 0
     ) {
       p.form += p.form > 0 ? -1 : 1;
     }
@@ -2552,13 +2631,14 @@ function runTenGameGrowthEvaluation(
     applyPositionTrainingProgressInPlace(career, teamId);
 
     const coachProf = getTeamCoachingProfile(career, teamId);
-    const academyLevel = career.finances.investments?.academyLevel ?? 1;
+    const clubFac = getEffectiveClubFacilityLevels(career, teamId);
+    const academyLevel = clubFac.academyLevel;
     const stadiumTrainMult = career.stadiumSystem
       ? getStadiumFacilityEffects(career, teamId).trainingEfficiencyMult
       : 1.0;
-    const stadiumTrainContrib = Number(((stadiumTrainMult - 1.0) * 4.0).toFixed(2));
+    const stadiumTrainContrib = Number(((stadiumTrainMult - 1.0) * 3.0).toFixed(2));
     const facilityContribution = Number(
-      ((teamId === career.playerTeamId ? (academyLevel - 1) * 0.25 : 0) + stadiumTrainContrib).toFixed(2)
+      ((clubFac.academyLevel - 1) * 0.14 * clubFac.acadCondMult + stadiumTrainContrib).toFixed(2)
     );
 
     for (const p of Object.values(career.players)) {
@@ -2733,13 +2813,9 @@ function runTenGameGrowthEvaluation(
 
       // #1 & #8: Realistic KBO aging, injury-history decline & anti-inflation rookie growth curve
       const injuryDrag = Math.min(1.4, (p.injuryHistoryCount ?? 0) * 0.28);
-      const academyCondMult =
-        teamId === career.playerTeamId
-          ? getFacilityEffectivenessMult(career.finances.facilityCondition?.academy)
-          : 1.0;
       const rookieLeaderBoost =
         p.age <= 24 ? (career.teams[teamId].leadership?.rookieAdaptationBonus ?? 0) * 0.06 : 0;
-      const effFacilityContrib = Number((facilityContribution * academyCondMult).toFixed(2));
+      const effFacilityContrib = facilityContribution;
 
       let ageBias = 0;
       if (p.age <= 22) ageBias = 0.22;

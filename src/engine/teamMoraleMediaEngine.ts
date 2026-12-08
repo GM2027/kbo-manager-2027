@@ -16,8 +16,8 @@ export interface MoraleMediaOptionDef<T extends string> {
   tone: 'emerald' | 'amber' | 'sky' | 'indigo' | 'rose';
 }
 
-export const LOCKER_ROOM_MEETING_COOLDOWN_GAMES = 12;
-export const PRESS_CONFERENCE_COOLDOWN_GAMES = 24;
+export const LOCKER_ROOM_MEETING_COOLDOWN_GAMES = 18;
+export const PRESS_CONFERENCE_COOLDOWN_GAMES = 30;
 
 export const LOCKER_ROOM_MEETINGS: MoraleMediaOptionDef<LockerRoomMeetingId>[] = [
   {
@@ -31,14 +31,14 @@ export const LOCKER_ROOM_MEETINGS: MoraleMediaOptionDef<LockerRoomMeetingId>[] =
     id: 'DISCIPLINE',
     title: '기강 확립 · 승부처 긴장감 제고',
     subtitle: '느슨해진 팀 분위기에 강한 메시지를 던져 집중력을 끌어올립니다.',
-    effectsLabel: '1군 핵심 컨디션 +1 (최대 +4) · 일부 선수 불만도 +3 (연패 탈출 특화)',
+    effectsLabel: '1군 침체·평온 선수 컨디션 +1 (최대 +2) · 일부 선수 불만도 +3 (연패 탈출 특화)',
     tone: 'amber',
   },
   {
     id: 'REST_DAY',
     title: '자율 휴식 선언 · 체력 재충전',
     subtitle: '강행군 속 누적된 피로를 털어내고 다음 시리즈를 대비합니다.',
-    effectsLabel: '1군 전원 피로도 -14 · 불만도 -4 · 투수진 컨디션 안정',
+    effectsLabel: '1군 전원 피로도 -10 · 불만도 -4 · 투수진 컨디션 안정',
     tone: 'sky',
   },
 ];
@@ -48,7 +48,7 @@ export const PRESS_CONFERENCES: MoraleMediaOptionDef<PressConferenceId>[] = [
     id: 'TITLE_PLEDGE',
     title: '우승 도전 공식 천명 기자회견',
     subtitle: '언론과 팬 앞에서 올 시즌 우승 의지를 강하게 선언합니다.',
-    effectsLabel: '팬 여론 +6 · 구단 팬덤 +2 · 1군 사기/컨디션 +1',
+    effectsLabel: '팬 여론 +6 · 구단 팬덤 +2 · 1군 사기 안정 (컨디션 +1, 최대 +2)',
     tone: 'rose',
   },
   {
@@ -162,14 +162,16 @@ export function holdLockerRoomTeamMeeting(
       }
     } else if (actionId === 'DISCIPLINE') {
       if (p.rosterTier === '1군') {
-        p.form = Math.max(p.form, Math.min(4, p.form + 1));
+        if (p.form < 2) {
+          p.form = Math.max(p.form, Math.min(2, p.form + 1));
+          affected += 1;
+        }
         p.dissatisfaction = Math.min(100, Math.round((p.dissatisfaction ?? 15) + 3));
         syncPlayerMoraleFromDissatisfaction(p);
-        affected += 1;
       }
     } else if (actionId === 'REST_DAY') {
       if (p.rosterTier === '1군') {
-        p.fatigue = Math.max(0, Math.round(p.fatigue - 14));
+        p.fatigue = Math.max(0, Math.round(p.fatigue - 10));
         p.dissatisfaction = Math.max(0, Math.round((p.dissatisfaction ?? 15) - 4));
         syncPlayerMoraleFromDissatisfaction(p);
         affected += 1;
@@ -189,8 +191,8 @@ export function holdLockerRoomTeamMeeting(
     actionId === 'ENCOURAGE'
       ? `선수단 불만도 -7 · 부진 선수 ${affected}명 컨디션 +1 회복`
       : actionId === 'DISCIPLINE'
-      ? `1군 선수단 ${affected}명 컨디션 +1 집중력 상승 · 일부 불만도 +3`
-      : `1군 선수단 ${affected}명 피로도 -14 대폭 회복 · 불만도 -4`;
+      ? `1군 선수단 ${affected}명 컨디션 +1 집중력 안정 · 일부 불만도 +3`
+      : `1군 선수단 ${affected}명 피로도 -10 회복 · 불만도 -4`;
 
   const record: MoraleMediaActionRecord = {
     id: `mm-meet-${Date.now()}`,
@@ -252,10 +254,10 @@ export function holdGmPressConference(
     }
     for (const p of Object.values(next.players)) {
       if (p.teamId === tid && p.rosterTier === '1군') {
-        p.form = Math.max(p.form, Math.min(4, p.form + 1));
+        p.form = Math.max(p.form, Math.min(2, p.form + 1));
       }
     }
-    effectSummary = '팬 여론 +6 · 구단 팬덤 +2 · 1군 선수단 사기/컨디션 +1';
+    effectSummary = '팬 여론 +6 · 구단 팬덤 +2 · 1군 선수단 사기 안정 (컨디션 최대 +2)';
   } else if (actionId === 'BACK_MANAGER') {
     next.ownerEval.ownerTrust = Math.min(100, next.ownerEval.ownerTrust + 3);
     for (const p of Object.values(next.players)) {
@@ -284,7 +286,7 @@ export function holdGmPressConference(
       ) {
         p.dissatisfaction = Math.max(0, Math.round((p.dissatisfaction ?? 15) - 10));
         syncPlayerMoraleFromDissatisfaction(p);
-        p.form = Math.max(p.form, Math.min(4, p.form + 1));
+        p.form = Math.max(p.form, Math.min(2, p.form + 1));
         youthCount += 1;
       }
     }

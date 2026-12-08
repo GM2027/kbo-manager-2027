@@ -2423,14 +2423,10 @@ export function processSeriesEventsAndComplaints(
       const topBatTeamLabel = KBO_TEAMS[topBat.teamId]?.shortName ?? topBat.teamId;
       const topPitTeamLabel = KBO_TEAMS[topPit.teamId]?.shortName ?? topPit.teamId;
       const isMyAward = topBat.teamId === myTeam || topPit.teamId === myTeam;
-      if (topBat.teamId === myTeam) {
-        topBat.morale = '만족';
-        topBat.form = Math.min(5, topBat.form + 2);
-      }
-      if (topPit.teamId === myTeam) {
-        topPit.morale = '만족';
-        topPit.form = Math.min(5, topPit.form + 2);
-      }
+      topBat.morale = '만족';
+      topBat.form = Math.max(topBat.form, Math.min(4, topBat.form + 1));
+      topPit.morale = '만족';
+      topPit.form = Math.max(topPit.form, Math.min(4, topPit.form + 1));
       pushNews(next, {
         date: dateStr,
         category: '수상·이달의선수',

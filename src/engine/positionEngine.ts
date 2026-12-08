@@ -220,7 +220,7 @@ export function computeEffectiveFieldingAtPosition(
     }
   }
   const baseFielding = clamp(
-    rawBaseFielding + (p.trainingFocus === '수비' ? 2 : 0),
+    rawBaseFielding + (p.trainingFocus === '수비' ? 1 : 0),
     25,
     99
   );
