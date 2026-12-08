@@ -15648,6 +15648,17 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
       cStove.springCamp!.exhibitionGames.every((g) => Boolean(g.starterLine && g.batterLine && g.mvpName)),
       'Exhibition games must populate starterLine, batterLine, and mvpName'
     );
+
+    // 7) 12개 공식 NPB 구단 실제 로고 에셋 매핑 및 파일 존재 검증
+    for (const npbClub of NPB_CLUBS) {
+      const npbMeta = getMlbClubMeta(npbClub);
+      assert.ok(npbMeta.npbCode, `NPB club '${npbClub}' must map to an official npbCode`);
+      const logoFile = path.resolve(process.cwd(), 'public', 'logos', 'npb', `logo_${npbMeta.npbCode}.gif`);
+      assert.ok(
+        existsSync(logoFile) && statSync(logoFile).size > 1000,
+        `Official NPB logo asset must exist for '${npbClub}' at ${logoFile}`
+      );
+    }
   }
 }
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { resolvePublicAssetUrl } from '../utils/assetUrl';
 
 export interface MlbClubMeta {
   englishName: string;
@@ -6,6 +7,7 @@ export interface MlbClubMeta {
   abbr: string;
   espnAbbr: string;
   mlbId: number;
+  npbCode?: string;
   primaryColor: string;
   secondaryColor: string;
   aliases?: string[];
@@ -330,6 +332,7 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'YG',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 'g',
     primaryColor: '#F97316',
     secondaryColor: '#111827',
     aliases: ['요미우리', 'Yomiuri'],
@@ -340,6 +343,7 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'HT',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 't',
     primaryColor: '#EAB308',
     secondaryColor: '#111827',
     aliases: ['한신', 'Hanshin'],
@@ -350,9 +354,10 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'SB',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 'h',
     primaryColor: '#FACC15',
     secondaryColor: '#1E293B',
-    aliases: ['소프트뱅크', 'SoftBank'],
+    aliases: ['소프트뱅크', '호크스', 'SoftBank', 'Hawks'],
   },
   '오릭스 버팔로즈': {
     englishName: 'Orix Buffaloes',
@@ -360,9 +365,10 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'OB',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 'b',
     primaryColor: '#0F172A',
     secondaryColor: '#CA8A04',
-    aliases: ['오릭스', 'Orix'],
+    aliases: ['오릭스', '버팔로즈', '버팔로스', '버펄로즈', 'Orix', 'Buffaloes'],
   },
   '지바 롯데 마린스': {
     englishName: 'Chiba Lotte Marines',
@@ -370,9 +376,10 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'CL',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 'm',
     primaryColor: '#111827',
     secondaryColor: '#64748B',
-    aliases: ['지바 롯데', 'Chiba Lotte'],
+    aliases: ['지바 롯데', '지바롯데', '마린스', '마린즈', 'Chiba Lotte', 'Marines'],
   },
   '요코하마 DeNA 베이스타즈': {
     englishName: 'Yokohama DeNA BayStars',
@@ -380,9 +387,10 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'DB',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 'db',
     primaryColor: '#005BAC',
     secondaryColor: '#1D4ED8',
-    aliases: ['요코하마', 'DeNA', '베이스타즈'],
+    aliases: ['요코하마', 'DeNA', '베이스타즈', '베이스타스', 'BayStars'],
   },
   '도쿄 야쿠르트 스왈로즈': {
     englishName: 'Tokyo Yakult Swallows',
@@ -390,9 +398,10 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'YS',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 's',
     primaryColor: '#1E3A8A',
     secondaryColor: '#16A34A',
-    aliases: ['야쿠르트', '스왈로즈', 'Yakult'],
+    aliases: ['야쿠르트', '스왈로즈', '스왈로스', 'Yakult', 'Swallows'],
   },
   '홋카이도 니혼햄 파이터즈': {
     englishName: 'Hokkaido Nippon-Ham Fighters',
@@ -400,9 +409,10 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'NF',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 'f',
     primaryColor: '#0284C7',
     secondaryColor: '#0F172A',
-    aliases: ['니혼햄', '파이터즈', 'Nippon-Ham'],
+    aliases: ['니혼햄', '파이터즈', '파이터스', 'Nippon-Ham', 'Fighters'],
   },
   '주니치 드래곤즈': {
     englishName: 'Chunichi Dragons',
@@ -410,9 +420,10 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'CD',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 'd',
     primaryColor: '#1D4ED8',
     secondaryColor: '#0F172A',
-    aliases: ['주니치', '드래곤즈', 'Chunichi'],
+    aliases: ['주니치', '드래곤즈', '드래곤스', 'Chunichi', 'Dragons'],
   },
   '히로시마 도요 카프': {
     englishName: 'Hiroshima Toyo Carp',
@@ -420,9 +431,10 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'HC',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 'c',
     primaryColor: '#DC2626',
     secondaryColor: '#7F1D1D',
-    aliases: ['히로시마', '카프', 'Hiroshima'],
+    aliases: ['히로시마', '카프', 'Hiroshima', 'Carp'],
   },
   '사이타마 세이부 라이온즈': {
     englishName: 'Saitama Seibu Lions',
@@ -430,9 +442,10 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'SL',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 'l',
     primaryColor: '#1E3A8A',
     secondaryColor: '#3B82F6',
-    aliases: ['세이부', 'Seibu'],
+    aliases: ['세이부', 'Seibu', '라이온즈', '라이온스'],
   },
   '도호쿠 라쿠텐 골든이글스': {
     englishName: 'Tohoku Rakuten Golden Eagles',
@@ -440,9 +453,10 @@ export const NPB_TEAM_META: Record<string, MlbClubMeta> = {
     abbr: 'RE',
     espnAbbr: '',
     mlbId: 0,
+    npbCode: 'e',
     primaryColor: '#881337',
     secondaryColor: '#CA8A04',
-    aliases: ['라쿠텐', '골든이글스', 'Rakuten'],
+    aliases: ['라쿠텐', '골든이글스', '골든이글즈', 'Rakuten'],
   },
 };
 
@@ -529,14 +543,18 @@ interface MlbTeamLogoProps {
 
 export const MlbTeamLogo: React.FC<MlbTeamLogoProps> = ({ teamName, size = 'sm' }) => {
   const meta = getMlbClubMeta(teamName);
-  const urls =
-    meta.mlbId > 0
-      ? [
-          `https://www.mlbstatic.com/team-logos/team-cap-on-light/${meta.mlbId}.svg`,
-          ...(meta.espnAbbr ? [`https://a.espncdn.com/i/teamlogos/mlb/500/${meta.espnAbbr}.png`] : []),
-          `https://www.mlbstatic.com/team-logos/${meta.mlbId}.svg`,
-        ]
-      : [];
+  const urls = meta.npbCode
+    ? [
+        resolvePublicAssetUrl(`/logos/npb/logo_${meta.npbCode}.gif`),
+        `https://p.npb.jp/img/common/logo/2026/logo_${meta.npbCode}_l.gif`,
+      ]
+    : meta.mlbId > 0
+    ? [
+        `https://www.mlbstatic.com/team-logos/team-cap-on-light/${meta.mlbId}.svg`,
+        ...(meta.espnAbbr ? [`https://a.espncdn.com/i/teamlogos/mlb/500/${meta.espnAbbr}.png`] : []),
+        `https://www.mlbstatic.com/team-logos/${meta.mlbId}.svg`,
+      ]
+    : [];
 
   const [urlIndex, setUrlIndex] = useState(0);
 

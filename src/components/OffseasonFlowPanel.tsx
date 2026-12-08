@@ -89,6 +89,7 @@ import {
 } from '../types/kbo';
 import { ContractApprovalModal } from './ContractApprovalModal';
 import { CountryFlag, NationalityBadge } from './CountryFlag';
+import { MlbTeamLogo } from './MlbTeamLogo';
 import { TeamLogo } from './TeamLogo';
 import type { TransactionsSubTab } from './TransactionsView';
 
@@ -1934,8 +1935,11 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                             </span>
                             <span className="font-mono-stats text-[10px] text-slate-400">{m.date}</span>
                           </div>
-                          <div className="flex items-center justify-between font-black text-slate-900 dark:text-white">
-                            <span className="truncate">{m.opponentLabel}</span>
+                          <div className="flex items-center justify-between gap-2 font-black text-slate-900 dark:text-white">
+                            <span className="inline-flex items-center gap-1.5 min-w-0">
+                              {m.kind === 'NPB 평가전' && <MlbTeamLogo teamName={m.opponentLabel} size="xs" />}
+                              <span className="truncate">{m.opponentLabel}</span>
+                            </span>
                             <span
                               className={`font-mono-stats shrink-0 ${
                                 m.result === '승'
