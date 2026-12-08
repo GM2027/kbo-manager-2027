@@ -55,6 +55,7 @@ import {
   getTeamExternalFaSigningCount,
   markFaNegotiationSignedInPlace,
   MAX_EXTERNAL_FA_PER_CLUB,
+  resolveRemainingAiFaCompetitionInPlace,
 } from './faCompetitionEngine';
 import { buildInitialOwnerEval, ensureFranchiseState, pushNews } from './franchiseSystems';
 import { appendPlayerTeamHistoryInPlace, ensureDraftPickProvenanceInPlace } from './leagueLifeEngine';
@@ -1804,6 +1805,42 @@ export function launchExpansion2027RegularSeason(career: CareerSave): {
   }
   reconcileTeamLineupPositionsInPlace(next, '신생');
   assignTeamBullpenRolesInPlace(next, '신생', { forceReassign: false });
+
+  // 개막 전 미계약 잔여 공식 KBO FA를 기존 10개 구단(원소속 잔류 · AI 영입)으로 일괄 정리하여 스타 선수 무소속 방치 방지
+  resolveRemainingAiFaCompetitionInPlace(next, '2027-03-20');
+  const minSal2027 = getKboMinSalaryBillion(next.season);
+  for (const p of Object.values(next.players)) {
+    if (p.category !== '국내' || p.rosterTier !== 'FA' || p.releasedAfter2026) continue;
+    if (isMilitaryServing(p.militaryStatus)) continue;
+    const origTeam = p.formerTeamId && p.formerTeamId !== '신생' ? p.formerTeamId : p.teamId;
+    if (!origTeam || origTeam === '신생') continue;
+    const fallbackSalary = Number(
+      Math.max(minSal2027, p.contract.annualSalary || p.previousAnnualSalary || 1.2).toFixed(2)
+    );
+    p.teamId = origTeam;
+    p.rosterTier = p.ability >= 68 ? '1군' : '2군';
+    p.gameDayActive = p.rosterTier === '1군';
+    p.signedAsFaSeason = next.season;
+    p.contract = {
+      ...p.contract,
+      status: '확정',
+      currency: 'KRW',
+      years: 1,
+      yearsRemaining: 1,
+      annualSalary: fallbackSalary,
+      signingBonus: 0,
+      totalValue: fallbackSalary,
+      startSeason: next.season,
+      endSeason: next.season,
+      isFAEligible: false,
+      faGrade: null,
+      note: `${next.season}시즌 개막 전 원소속 구단 잔류 계약`,
+    };
+  }
+  for (const aiTid of STANDARD_TEAM_IDS) {
+    reconcileTeamLineupPositionsInPlace(next, aiTid);
+    assignTeamBullpenRolesInPlace(next, aiTid, { forceReassign: false });
+  }
 
   // 레거시 세이브 호환: 패치 전 2027 창단 초기 드래프트(18픽)를 이미 완료한 세이브가 정규시즌 돌입 시 차기 2028 드래프트(2년차 특례 123픽 · 신생 13장, 2027-09-15 개막)로 자동 전환 (18픽 중복 지급 차단)
   if (next.draftState?.completed && next.draftState.season === 2027) {

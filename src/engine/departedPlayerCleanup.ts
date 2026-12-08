@@ -395,10 +395,16 @@ export function sanitizeDepartedPlayersInPlace(career: CareerSave): boolean {
 
   const exportedSeasonByPlayerId = new Map<string, number>();
   for (const rec of career.mlbExports ?? []) {
-    // rec.id 형식: `mlb-${season}-${player.id}`
-    const prefix = `mlb-${rec.seasonExported}-`;
-    if (rec.id.startsWith(prefix)) {
-      const pid = rec.id.slice(prefix.length);
+    // rec.id 형식: `mlb-${season}-${player.id}` 또는 `npb-${season}-${player.id}`
+    const mlbPrefix = `mlb-${rec.seasonExported}-`;
+    const npbPrefix = `npb-${rec.seasonExported}-`;
+    const matchedPrefix = rec.id.startsWith(mlbPrefix)
+      ? mlbPrefix
+      : rec.id.startsWith(npbPrefix)
+      ? npbPrefix
+      : null;
+    if (matchedPrefix) {
+      const pid = rec.id.slice(matchedPrefix.length);
       const prev = exportedSeasonByPlayerId.get(pid);
       if (prev === undefined || rec.seasonExported > prev) {
         exportedSeasonByPlayerId.set(pid, rec.seasonExported);

@@ -8,7 +8,7 @@ import {
 export { inferNewsEventType };
 import { resolveLicensedPortraitByPermanentId } from '../data/playerPortraitRegistry';
 import { resolvePlayerPortraitSync } from './playerPortraitEngine';
-import { MLB_TEAM_META } from '../components/MlbTeamLogo';
+import { MLB_TEAM_META, NPB_TEAM_META } from '../components/MlbTeamLogo';
 import {
   CareerSave,
   NewsArticle,
@@ -130,7 +130,7 @@ interface IndexedExternalCandidate {
 export interface NewsVisualIndex {
   playersByName: IndexedPlayerCandidate[];
   externalByName: IndexedExternalCandidate[];
-  mlbMatchers: Array<{ token: string; key: string; koreanName: string }>;
+  mlbMatchers: Array<{ token: string; key: string; koreanName: string; league: 'MLB' | 'NPB' }>;
   teamSearchTokens: Array<{ teamId: TeamId; tokens: string[] }>;
 }
 
@@ -220,12 +220,19 @@ export function buildNewsVisualIndex(career: CareerSave): NewsVisualIndex {
   }
   const externalByName = Array.from(extMap.values()).sort((a, b) => b.name.length - a.name.length);
 
-  const mlbMatchers: Array<{ token: string; key: string; koreanName: string }> = [];
+  const mlbMatchers: Array<{ token: string; key: string; koreanName: string; league: 'MLB' | 'NPB' }> = [];
+  for (const [key, meta] of Object.entries(NPB_TEAM_META)) {
+    const tokens = [meta.koreanName, meta.englishName, ...(meta.aliases ?? [])];
+    for (const tk of tokens) {
+      if (!tk || tk.length < 2) continue;
+      mlbMatchers.push({ token: tk, key, koreanName: meta.koreanName, league: 'NPB' });
+    }
+  }
   for (const [key, meta] of Object.entries(MLB_TEAM_META)) {
     const tokens = [meta.koreanName, meta.englishName, ...(meta.aliases ?? [])];
     for (const tk of tokens) {
       if (!tk || tk.length < 2) continue;
-      mlbMatchers.push({ token: tk, key, koreanName: meta.koreanName });
+      mlbMatchers.push({ token: tk, key, koreanName: meta.koreanName, league: 'MLB' });
     }
   }
   mlbMatchers.sort((a, b) => b.token.length - a.token.length);
@@ -278,8 +285,11 @@ function detectMentionedKboTeams(
     for (const tk of entry.tokens) {
       const idx = text.indexOf(tk);
       if (idx !== -1 && idx < bestPos) {
-        if (tk === '자이언츠' && text.includes('샌프란시스코')) continue;
-        if (tk === '타이거즈' && text.includes('디트로이트')) continue;
+        if (tk === '자이언츠' && (text.includes('샌프란시스코') || text.includes('요미우리'))) continue;
+        if (tk === '타이거즈' && (text.includes('디트로이트') || text.includes('한신'))) continue;
+        if (tk === '롯데' && text.includes('지바 롯데')) continue;
+        if (tk === '라이온즈' && text.includes('세이부')) continue;
+        if (tk === '이글스' && text.includes('라쿠텐')) continue;
         bestPos = idx;
       }
     }
@@ -294,13 +304,15 @@ function detectMentionedKboTeams(
 function detectMlbTeam(
   article: NewsArticle,
   index: NewsVisualIndex
-): { key: string; koreanName: string } | undefined {
+): { key: string; koreanName: string; league: 'MLB' | 'NPB' } | undefined {
   if (article.mlbTeamName) {
+    const directNpb = NPB_TEAM_META[article.mlbTeamName];
+    if (directNpb) return { key: article.mlbTeamName, koreanName: directNpb.koreanName, league: 'NPB' };
     const direct = MLB_TEAM_META[article.mlbTeamName];
-    if (direct) return { key: article.mlbTeamName, koreanName: direct.koreanName };
+    if (direct) return { key: article.mlbTeamName, koreanName: direct.koreanName, league: 'MLB' };
     for (const m of index.mlbMatchers) {
       if (m.token === article.mlbTeamName || m.koreanName === article.mlbTeamName) {
-        return { key: m.key, koreanName: m.koreanName };
+        return { key: m.key, koreanName: m.koreanName, league: m.league };
       }
     }
   }
@@ -308,19 +320,19 @@ function detectMlbTeam(
   const isMlbContext =
     article.category === 'MLB소식' ||
     article.eventType === 'OVERSEAS_TRANSFER' ||
-    /(MLB|메이저리그|빅리그|포스팅|마이너리그|AAA|트리플A|윈터미팅|역수출|해외\s*FA|해외\s*직행|미국\s*진출)/i.test(
+    /(MLB|NPB|메이저리그|일본\s*프로야구|빅리그|포스팅|마이너리그|AAA|트리플A|윈터미팅|역수출|해외\s*FA|해외\s*직행|미국\s*진출|일본\s*진출)/i.test(
       combined
     );
   if (!isMlbContext) return undefined;
 
   for (const m of index.mlbMatchers) {
     if (article.headline.includes(m.token)) {
-      return { key: m.key, koreanName: m.koreanName };
+      return { key: m.key, koreanName: m.koreanName, league: m.league };
     }
   }
   for (const m of index.mlbMatchers) {
     if (article.body.includes(m.token)) {
-      return { key: m.key, koreanName: m.koreanName };
+      return { key: m.key, koreanName: m.koreanName, league: m.league };
     }
   }
   return undefined;
@@ -582,13 +594,17 @@ export function resolveNewsArticleVisual(
       : `${article.season} KBO 공식 시상`;
   } else if (eventType === 'OVERSEAS_TRANSFER' || article.category === 'MLB소식' || mlbTeam) {
     layout = 'mlb_spotlight';
+    const leagueTag =
+      mlbTeam?.league === 'NPB' || (/\bNPB\b|일본\s*프로야구/.test(combined) && !/\bMLB\b/.test(headline))
+        ? 'NPB'
+        : 'MLB';
     caption = mlbTeam
-      ? `MLB · ${mlbTeam.koreanName}${matchedPlayer ? ` · ${matchedPlayer.name}` : matchedExternal ? ` · ${matchedExternal.name}` : ''}`
+      ? `${leagueTag} · ${mlbTeam.koreanName}${matchedPlayer ? ` · ${matchedPlayer.name}` : matchedExternal ? ` · ${matchedExternal.name}` : ''}`
       : matchedExternal
-      ? `MLB · ${matchedExternal.name}`
+      ? `${leagueTag} · ${matchedExternal.name}`
       : matchedPlayer
-      ? `MLB 진출 · ${matchedPlayer.name}`
-      : 'MLB · 해외파 현지 소식';
+      ? `${leagueTag} 진출 · ${matchedPlayer.name}`
+      : `${leagueTag} · 해외파 현지 소식`;
   } else if (
     (eventType === 'NEW_STADIUM' ||
       /(신축|구장|돔구장|리모델링|관중|매진|홈\s*개막|파크팩터|좌석|시설)/.test(headline)) &&

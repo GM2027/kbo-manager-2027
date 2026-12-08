@@ -192,8 +192,14 @@ export function getAwardTradeValueMultiplier(player: Player): {
  * 통산 소속팀 이력이 MLB 소속 시즌인지 판별
  */
 export function isMlbHistoryEntry(h: PlayerTeamHistoryEntry): boolean {
+  if (h.league === 'NPB' || h.league === 'KBO') return false;
   if (h.league === 'MLB' || Boolean(h.mlbTeamName)) return true;
   return /\(MLB\)/i.test(h.teamLabel) || /^MLB\s+/i.test(h.teamLabel);
+}
+
+export function isNpbHistoryEntry(h: PlayerTeamHistoryEntry): boolean {
+  if (h.league === 'NPB') return true;
+  return /\(NPB\)/i.test(h.teamLabel) || /^NPB\s+/i.test(h.teamLabel);
 }
 
 /**

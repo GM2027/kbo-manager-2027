@@ -242,6 +242,7 @@ import {
   getOffseason8StepReadiness,
   getRetirementCandidateAlerts,
   isMlbHistoryEntry,
+  isNpbHistoryEntry,
   OFFSEASON_8_STEPS,
   processOffseasonRetiredCareersInPlace,
   doesTeamOwnUpcomingDraftPick,
@@ -15408,6 +15409,131 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
       () => signExpansionFreeAgent(expFaC, releasedPool[0].id),
       /자금 부족/,
       'Released player signing must be blocked when available funds are exhausted'
+    );
+  }
+
+  // --- Audit Bug Fixes Regression (Expansion Opening Day FAs, NPB History/Visual/Sanitizer) ---
+  {
+    // 1) Expansion Opening Day must resolve all unclaimed official KBO FAs (0 stranded stars)
+    const openProf = {
+      franchiseId: 'KBO-EXP-OPENFA-2027',
+      teamId: '신생' as const,
+      foundedYear: 2027,
+      name: '개막FA검증단',
+      englishName: 'OPENING FA TEST',
+      shortName: '개막',
+      regionId: '울산' as const,
+      cityLabel: '울산광역시',
+      parentCompanyName: '태화중공업',
+      parentCompanyTier: '대기업' as const,
+      primaryColor: '#0284C7',
+      secondaryColor: '#0F172A',
+      accentColor: '#38BDF8',
+      stadiumName: '개막 볼파크',
+      stadiumCapacity: 22000,
+      stadiumDimensions: { leftM: 99, centerM: 122, rightM: 99, fenceHeightM: 3.4, isDome: false },
+      clubGoal: '가을야구 조기 진출' as const,
+      gmName: '개막단장',
+      assets: {},
+      identityHistory: [],
+    };
+    const openEval = evaluateExpansionApproval(openProf, {
+      corporateCapitalBillion: 100,
+      hasOperatingPlan: true,
+      hasTrainingFacility: true,
+      foundingFundCommittedBillion: 500,
+    });
+    let cOpen = createExpansionCareer(openProf, openEval, { seed: 202788 });
+    const sPicks = STANDARD_TEAM_IDS.map((tid) => ({
+      fromTeamId: tid,
+      playerId: getExpansionSpecialDraftPool(cOpen, tid)[0].id,
+    }));
+    cOpen = confirmExpansionSpecialDraft(cOpen, sPicks).nextCareer;
+    for (const pos of [
+      'C', 'C', '1B', '2B', '3B', 'SS', '1B', 'LF', 'CF', 'RF', 'CF',
+      'SP', 'SP', 'SP', 'SP', 'SP', 'RP', 'RP', 'RP', 'RP', 'RP', 'RP', 'RP', 'RP',
+    ] as const) {
+      cOpen = createExpansionVirtualFreeAgent(cOpen, pos, { rosterTier: '2군' }).nextCareer;
+    }
+    cOpen = autoOrganizeExpansionRosterAndLineup(cOpen);
+    cOpen = launchExpansion2027RegularSeason(cOpen).nextCareer;
+    const strandedOfficialFas = Object.values(cOpen.players).filter((p) =>
+      isOfficialKboFaPlayer(p)
+    );
+    assert.equal(
+      strandedOfficialFas.length,
+      0,
+      `Expansion Opening Day must leave 0 stranded official KBO FAs (got ${strandedOfficialFas.map((p) => p.name).join(', ')})`
+    );
+
+    // 2) NPB history entry must NOT be misclassified as MLB or counted in countDistinctMlbSeasons
+    const npbEntry = {
+      teamLabel: '한신 타이거즈',
+      league: 'NPB' as const,
+      mlbTeamName: '한신 타이거즈',
+      fromSeason: 2028,
+      toSeason: 2029,
+      note: '2028 NPB 한신 타이거즈 1군 진출',
+    };
+    assert.equal(isMlbHistoryEntry(npbEntry), false, 'NPB history entry must not be classified as MLB');
+    assert.equal(isNpbHistoryEntry(npbEntry), true, 'NPB history entry must be classified as NPB');
+    assert.equal(countDistinctMlbSeasons([npbEntry]), 0, 'NPB seasons must not count toward MLB season total');
+
+    // 3) NPB transfer news visual must resolve NPB club emblem & NPB caption (not MLB)
+    const npbNewsVis = resolveNewsArticleVisual(
+      {
+        id: 'news-for-npb-2028-test',
+        season: 2028,
+        date: '2027-12-08',
+        category: 'MLB소식',
+        headline: '[아시아쿼터 NPB 진출] LG 다카하시, 일본 한신 타이거즈와 2년 $2.4M 계약!',
+        body: 'KBO에서 빼어난 성적을 남긴 아시아쿼터 투수가 일본 프로야구 NPB 한신 타이거즈와 계약을 체결했습니다.',
+        teamId: 'LG',
+        isHighlight: true,
+      },
+      cOpen
+    );
+    assert.equal(npbNewsVis.mlbTeamName, '한신 타이거즈', 'NPB transfer news must resolve NPB club emblem');
+    assert.ok(
+      npbNewsVis.caption.startsWith('NPB · 한신 타이거즈'),
+      `NPB news visual caption must use NPB prefix (got "${npbNewsVis.caption}")`
+    );
+
+    // 4) sanitizeDepartedPlayersInPlace must recognize npb-${season}-${pid} IDs and wipe stale prior-season stats
+    const cSan = createNewCareer({ teamId: 'LG', seed: 202789 });
+    cSan.phase = 'OFFSEASON';
+    cSan.season = 2029;
+    const npbDeparted = Object.values(cSan.players).find((p) => p.category === '외국인' && p.role === '투수')!;
+    npbDeparted.rosterTier = '해외이적';
+    npbDeparted.stats = {
+      G: 20, GS: 20, W: 10, L: 4, SV: 0, HLD: 0, outs: 360, H: 100, HR: 8,
+      BB: 30, SO: 110, R: 40, ER: 36, PC: 1800,
+    };
+    cSan.mlbExports = [
+      {
+        id: `npb-2028-${npbDeparted.id}`,
+        playerName: npbDeparted.name,
+        fromKboTeamId: npbDeparted.teamId,
+        position: npbDeparted.position,
+        role: npbDeparted.role,
+        mlbTeam: '요미우리 자이언츠',
+        seasonExported: 2028,
+        contractYears: 2,
+        guaranteedUsdMillions: 4.0,
+        status: 'NPB 1군 주전',
+        latestStatLine: 'NPB 1군 24G',
+        lastUpdatedDate: '2028-10-01',
+        mlbGames: 24,
+        exportRoute: '외국인역수출',
+        contractTier: 'NPB계약',
+        targetLeague: 'NPB',
+      },
+    ];
+    sanitizeDepartedPlayersInPlace(cSan);
+    assert.equal(
+      (npbDeparted.stats as { outs?: number }).outs ?? 0,
+      0,
+      'Prior-season NPB exported player stale KBO stats must be wiped by sanitizeDepartedPlayersInPlace'
     );
   }
 }

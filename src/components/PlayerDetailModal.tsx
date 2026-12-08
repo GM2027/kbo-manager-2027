@@ -47,6 +47,7 @@ import {
   getPlayerContractExpiryAlert,
   getPlayerRetirementAlert,
   isMlbHistoryEntry,
+  isNpbHistoryEntry,
 } from '../engine/leagueLifeEngine';
 import {
   canHoldPlayerMeeting,
@@ -1183,17 +1184,18 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {player.careerTeamHistory.map((h, idx) => {
-                      const isMlb = isMlbHistoryEntry(h);
+                      const isNpb = isNpbHistoryEntry(h);
+                      const isMlb = !isNpb && isMlbHistoryEntry(h);
                       const seasonRange =
                         h.toSeason === undefined
                           ? `${h.fromSeason}~현재`
                           : h.toSeason === h.fromSeason
                           ? `${h.fromSeason}`
                           : `${h.fromSeason}~${h.toSeason}`;
-                      const cleanLabel = isMlb
+                      const cleanLabel = isMlb || isNpb
                         ? h.teamLabel
-                            .replace(/\s*\(MLB\)\s*$/i, '')
-                            .replace(/^MLB\s+/i, '')
+                            .replace(/\s*\((?:MLB|NPB)\)\s*$/i, '')
+                            .replace(/^(?:MLB|NPB)\s+/i, '')
                         : h.teamLabel || h.teamId || '미상';
 
                       const transferTag =
@@ -1214,7 +1216,21 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       return (
                         <React.Fragment key={`${h.teamId ?? h.mlbTeamName ?? h.teamLabel}-${h.fromSeason}-${idx}`}>
                           {idx > 0 && <span className="text-slate-400 font-bold">→</span>}
-                          {isMlb ? (
+                          {isNpb ? (
+                            <span
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-500/45 bg-amber-500/10 dark:bg-amber-950/60 text-amber-900 dark:text-amber-100"
+                              title={`NPB · ${detailTitle}`}
+                            >
+                              <MlbTeamLogo teamName={h.mlbTeamName ?? cleanLabel} size="xs" />
+                              <span className="text-[9px] font-black tracking-tight px-1 py-px rounded bg-amber-600 text-white leading-none">
+                                NPB
+                              </span>
+                              <span className="font-bold">{cleanLabel}</span>
+                              <span className="font-mono-stats text-amber-700 dark:text-amber-300">
+                                ({seasonRange})
+                              </span>
+                            </span>
+                          ) : isMlb ? (
                             <span
                               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-500/40 bg-sky-500/10 dark:bg-sky-950/60 text-sky-900 dark:text-sky-100"
                               title={`MLB · ${detailTitle}`}
