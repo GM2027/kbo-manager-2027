@@ -380,7 +380,7 @@ export const Real2026ArchiveView: React.FC<Real2026ArchiveViewProps> = ({
                 미발표 시상은 임의 생성하지 않고 미확정 상태로 관리
               </span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
               {REAL_2026_MAJOR_AWARDS.map((aw) => {
                 const pid = aw.playerName ? findPlayerId(aw.playerName, aw.teamId) : undefined;
                 return (

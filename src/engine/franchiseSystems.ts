@@ -828,10 +828,10 @@ export function ensureFranchiseState(career: CareerSave): void {
       p.role === '투수' &&
       p.category === '국내' &&
       p.age <= 30 &&
-      (p.ability < 89 ||
-        p.potential < 94 ||
-        (p.ootpRatings?.pitching?.maxVelocityKmh ?? 0) < 160 ||
-        (p.pitchRepertoire?.maxVelocityKmh ?? 0) < 160)
+      Math.max(
+        p.ootpRatings?.pitching?.maxVelocityKmh ?? 0,
+        p.pitchRepertoire?.maxVelocityKmh ?? 0
+      ) < 158
     ) {
       p.ability = Math.max(p.ability, 89);
       p.potential = Math.max(p.potential, 94);
