@@ -630,6 +630,245 @@
 }
 
 /* =========================================================================
+   제11구단(나만의 구단 창단) 팀 컬러별 8종 고유 창단 이펙트
+   ========================================================================= */
+
+/* E1. 크림슨/레드 계열: 고속 이중 충격파 + 강렬한 대각선 슬래시 빔 */
+.club-intro-exp-crimson .club-intro-aura-back {
+  background: radial-gradient(circle, rgba(var(--exp-primary-rgb), 0.72) 0%, rgba(var(--exp-accent-rgb), 0.18) 48%, transparent 72%);
+  animation: clubFlamePulse 1.15s ease-in-out infinite;
+}
+.club-intro-exp-crimson .club-intro-ring-outer {
+  inset: 4%;
+  border: 3px solid rgba(var(--exp-primary-rgb), 0.92);
+  box-shadow: 0 0 22px rgba(var(--exp-primary-rgb), 0.45);
+  animation: clubShockwave 1.15s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+.club-intro-exp-crimson .club-intro-ring-inner {
+  inset: 11%;
+  border: 2px solid rgba(var(--exp-accent-rgb), 0.75);
+  animation: clubShockwave 1.15s cubic-bezier(0.16, 1, 0.3, 1) 0.42s infinite;
+}
+.club-intro-exp-crimson .club-intro-sweep {
+  inset: 0;
+  border-radius: 0;
+  background: linear-gradient(90deg, transparent 18%, rgba(var(--exp-primary-rgb), 0.56) 48%, rgba(255, 255, 255, 0.45) 52%, transparent 82%);
+  animation: clubSlashSweep 1.25s ease-out infinite;
+}
+
+/* E2. 오렌지/앰버 계열: 솔라 플레어 불꽃 펄스 + 회전 포인트 궤도 */
+.club-intro-exp-flame .club-intro-aura-back {
+  background: radial-gradient(circle, rgba(var(--exp-primary-rgb), 0.76) 0%, rgba(var(--exp-accent-rgb), 0.3) 46%, transparent 72%);
+  animation: clubFlamePulse 1.25s ease-in-out infinite;
+}
+.club-intro-exp-flame .club-intro-ring-outer {
+  inset: 5%;
+  border: 3px solid rgba(var(--exp-primary-rgb), 0.9);
+  box-shadow: 0 0 26px rgba(var(--exp-primary-rgb), 0.5);
+  animation: clubShockwave 1.45s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+.club-intro-exp-flame .club-intro-ring-inner {
+  inset: 12%;
+  border: 3px solid rgba(var(--exp-accent-rgb), 0.85);
+  border-bottom-color: transparent;
+  border-left-color: transparent;
+  animation: clubOrbitCW 1.9s linear infinite;
+}
+.club-intro-exp-flame .club-intro-sweep {
+  inset: 8%;
+  border: 2px dashed rgba(var(--exp-accent-rgb), 0.52);
+  animation: clubOrbitCCW 4.2s linear infinite;
+}
+
+/* E3. 골드/옐로우 계열: 12줄기 로열 왕관 스타버스트 + 크라운 스윕 */
+.club-intro-exp-gold .club-intro-aura-back {
+  background: radial-gradient(circle, rgba(var(--exp-primary-rgb), 0.65) 0%, rgba(255, 251, 235, 0.25) 45%, transparent 72%);
+  animation: clubFlamePulse 1.6s ease-in-out infinite;
+}
+.club-intro-exp-gold .club-intro-ring-outer {
+  inset: 2%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(var(--exp-primary-rgb), 0.72) 0deg 14deg,
+    transparent 14deg 30deg,
+    rgba(var(--exp-accent-rgb), 0.65) 30deg 44deg,
+    transparent 44deg 60deg,
+    rgba(var(--exp-primary-rgb), 0.72) 60deg 74deg,
+    transparent 74deg 90deg,
+    rgba(var(--exp-accent-rgb), 0.65) 90deg 104deg,
+    transparent 104deg 120deg,
+    rgba(var(--exp-primary-rgb), 0.72) 120deg 134deg,
+    transparent 134deg 150deg,
+    rgba(var(--exp-accent-rgb), 0.65) 150deg 164deg,
+    transparent 164deg 180deg,
+    rgba(var(--exp-primary-rgb), 0.72) 180deg 194deg,
+    transparent 194deg 210deg,
+    rgba(var(--exp-accent-rgb), 0.65) 210deg 224deg,
+    transparent 224deg 240deg,
+    rgba(var(--exp-primary-rgb), 0.72) 240deg 254deg,
+    transparent 254deg 270deg,
+    rgba(var(--exp-accent-rgb), 0.65) 270deg 284deg,
+    transparent 284deg 300deg,
+    rgba(var(--exp-primary-rgb), 0.72) 300deg 314deg,
+    transparent 314deg 330deg,
+    rgba(var(--exp-accent-rgb), 0.65) 330deg 344deg,
+    transparent 344deg 360deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 56%, #000 59%);
+  mask: radial-gradient(circle, transparent 56%, #000 59%);
+  animation: clubStarburst 2.4s ease-in-out infinite;
+}
+.club-intro-exp-gold .club-intro-ring-inner {
+  inset: 11%;
+  border: 2px solid rgba(var(--exp-primary-rgb), 0.9);
+  box-shadow: 0 0 18px rgba(var(--exp-accent-rgb), 0.55);
+  animation: clubOrbitCW 3.2s linear infinite;
+}
+.club-intro-exp-gold .club-intro-sweep {
+  inset: 10%;
+  background: linear-gradient(90deg, transparent, rgba(255, 251, 235, 0.5), transparent);
+  animation: clubSlashSweep 1.7s ease-out infinite;
+}
+
+/* E4. 에메랄드/그린/민트 계열: 오로라 이중 파동 리플 + 회전 글로우 */
+.club-intro-exp-emerald .club-intro-aura-back {
+  background: radial-gradient(circle, rgba(var(--exp-primary-rgb), 0.68) 0%, rgba(var(--exp-accent-rgb), 0.25) 52%, transparent 74%);
+  animation: clubFlamePulse 1.7s ease-in-out infinite;
+}
+.club-intro-exp-emerald .club-intro-ring-outer {
+  inset: 5%;
+  border: 3px solid rgba(var(--exp-primary-rgb), 0.85);
+  animation: clubWaveRipple 1.65s ease-out infinite;
+}
+.club-intro-exp-emerald .club-intro-ring-inner {
+  inset: 11%;
+  border: 3px solid rgba(var(--exp-accent-rgb), 0.82);
+  animation: clubWaveRipple 1.65s ease-out 0.55s infinite;
+}
+.club-intro-exp-emerald .club-intro-sweep {
+  inset: 8%;
+  border: 2px solid transparent;
+  border-top-color: rgba(var(--exp-accent-rgb), 0.9);
+  border-bottom-color: rgba(var(--exp-primary-rgb), 0.85);
+  animation: clubOrbitCW 2.6s linear infinite;
+}
+
+/* E5. 코발트/스카이/네이비 계열: 소닉 스타버스트 + 고속 정·역회전 궤도 */
+.club-intro-exp-cobalt .club-intro-ring-outer {
+  inset: 3%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(var(--exp-accent-rgb), 0.6) 0deg 22deg,
+    transparent 22deg 60deg,
+    rgba(var(--exp-primary-rgb), 0.78) 60deg 82deg,
+    transparent 82deg 120deg,
+    rgba(var(--exp-accent-rgb), 0.6) 120deg 142deg,
+    transparent 142deg 180deg,
+    rgba(var(--exp-primary-rgb), 0.78) 180deg 202deg,
+    transparent 202deg 240deg,
+    rgba(var(--exp-accent-rgb), 0.6) 240deg 262deg,
+    transparent 262deg 300deg,
+    rgba(var(--exp-primary-rgb), 0.78) 300deg 322deg,
+    transparent 322deg 360deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 58%, #000 60%);
+  mask: radial-gradient(circle, transparent 58%, #000 60%);
+  animation: clubStarburst 2.1s ease-in-out infinite;
+}
+.club-intro-exp-cobalt .club-intro-ring-inner {
+  inset: 11%;
+  border: 2px solid rgba(var(--exp-accent-rgb), 0.85);
+  border-left-color: transparent;
+  animation: clubOrbitCW 1.9s linear infinite;
+}
+.club-intro-exp-cobalt .club-intro-sweep {
+  inset: 15%;
+  border: 2px solid rgba(var(--exp-primary-rgb), 0.75);
+  border-right-color: transparent;
+  animation: clubOrbitCCW 2.5s linear infinite;
+}
+
+/* E6. 퍼플/바이올렛 계열: 미스틱 볼텍스 이중 역회전 마법진 */
+.club-intro-exp-violet .club-intro-aura-back {
+  background: radial-gradient(circle, rgba(var(--exp-primary-rgb), 0.74) 0%, rgba(var(--exp-accent-rgb), 0.24) 50%, transparent 74%);
+  animation: clubFlamePulse 1.15s ease-in-out infinite;
+}
+.club-intro-exp-violet .club-intro-ring-outer {
+  inset: 4%;
+  border: 3px dotted rgba(var(--exp-primary-rgb), 0.95);
+  animation: clubOrbitCW 3.1s linear infinite;
+}
+.club-intro-exp-violet .club-intro-ring-inner {
+  inset: 11%;
+  border: 2px dashed rgba(var(--exp-accent-rgb), 0.88);
+  animation: clubOrbitCCW 1.85s linear infinite;
+}
+.club-intro-exp-violet .club-intro-sweep {
+  inset: 7%;
+  border: 2px solid rgba(var(--exp-primary-rgb), 0.55);
+  animation: clubShockwave 1.55s ease-out infinite;
+}
+
+/* E7. 마젠타/핑크 계열: 네온 트윈 오빗 + 스포트라이트 슬래시 */
+.club-intro-exp-magenta .club-intro-ring-outer {
+  inset: 4%;
+  border: 2px dashed rgba(var(--exp-primary-rgb), 0.88);
+  animation: clubOrbitCW 3.8s linear infinite;
+}
+.club-intro-exp-magenta .club-intro-ring-inner {
+  inset: 12%;
+  border: 2.5px solid rgba(var(--exp-accent-rgb), 0.55);
+  border-top-color: var(--exp-primary);
+  border-bottom-color: var(--exp-accent);
+  animation: clubOrbitCCW 2.1s linear infinite;
+}
+.club-intro-exp-magenta .club-intro-sweep {
+  inset: 8%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.44), rgba(var(--exp-primary-rgb), 0.36), transparent);
+  animation: clubSlashSweep 1.45s ease-out infinite;
+}
+
+/* E8. 옵시디언/블랙/실버 계열: 8방 크롬 메탈 광선 + 포인트 충격파 */
+.club-intro-exp-obsidian .club-intro-aura-back {
+  background: radial-gradient(circle, rgba(226, 232, 240, 0.45) 0%, rgba(var(--exp-accent-rgb), 0.25) 48%, transparent 74%);
+}
+.club-intro-exp-obsidian .club-intro-ring-outer {
+  inset: 3%;
+  background: conic-gradient(
+    from 22deg,
+    rgba(241, 245, 249, 0.62) 0deg 16deg,
+    transparent 16deg 45deg,
+    rgba(var(--exp-accent-rgb), 0.65) 45deg 61deg,
+    transparent 61deg 90deg,
+    rgba(241, 245, 249, 0.62) 90deg 106deg,
+    transparent 106deg 135deg,
+    rgba(var(--exp-accent-rgb), 0.65) 135deg 151deg,
+    transparent 151deg 180deg,
+    rgba(241, 245, 249, 0.62) 180deg 196deg,
+    transparent 196deg 225deg,
+    rgba(var(--exp-accent-rgb), 0.65) 225deg 241deg,
+    transparent 241deg 270deg,
+    rgba(241, 245, 249, 0.62) 270deg 286deg,
+    transparent 286deg 315deg,
+    rgba(var(--exp-accent-rgb), 0.65) 315deg 331deg,
+    transparent 331deg 360deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 60%, #000 62%);
+  mask: radial-gradient(circle, transparent 60%, #000 62%);
+  animation: clubOrbitCW 3.4s linear infinite;
+}
+.club-intro-exp-obsidian .club-intro-ring-inner {
+  inset: 11%;
+  border: 2.5px solid rgba(var(--exp-accent-rgb), 0.9);
+  animation: clubShockwave 1.35s ease-out infinite;
+}
+.club-intro-exp-obsidian .club-intro-sweep {
+  inset: 9%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: clubSlashSweep 1.5s ease-out infinite;
+}
+
+/* =========================================================================
    KBO GM 9종 이벤트 애니메이션 (순수 CSS/SVG, GPU 합성 속성 전용)
    ========================================================================= */
 @keyframes kboFloodlightOn {

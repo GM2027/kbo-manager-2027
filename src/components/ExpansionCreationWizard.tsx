@@ -58,6 +58,10 @@ import {
   buildDefaultExpansionUniformDataUrl,
   processExpansionAssetFile,
 } from '../utils/expansionClubRegistry';
+import {
+  EXPANSION_COLOR_PRESETS,
+  resolveExpansionColorEffect,
+} from '../utils/expansionColorEffects';
 import { StadiumImage } from './StadiumImage';
 import { TeamLogo } from './TeamLogo';
 
@@ -127,6 +131,10 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
   const [primaryColor, setPrimaryColor] = useState('#0EA5E9');
   const [secondaryColor, setSecondaryColor] = useState('#0F172A');
   const [accentColor, setAccentColor] = useState('#F59E0B');
+  const colorEffect = useMemo(
+    () => resolveExpansionColorEffect(primaryColor, secondaryColor, accentColor),
+    [primaryColor, secondaryColor, accentColor]
+  );
   const [assets, setAssets] = useState<ExpansionClubAssets>({});
 
   const initialRegion = EXPANSION_REGION_PROFILES['성남'];
@@ -835,6 +843,94 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
               </label>
             </div>
 
+            {/* 팀 컬러별 8종 고유 창단 효과 프리셋 & 실시간 미리보기 */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-extrabold text-slate-800 dark:text-slate-100">
+                  <Sparkles className="w-3.5 h-3.5" style={{ color: colorEffect.ringColor }} />
+                  <span>팀 컬러별 고유 창단 효과 (8종 자동 매칭)</span>
+                </div>
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-950">
+                  {colorEffect.effectLabel}
+                </span>
+              </div>
+
+              {/* 8색 빠른 테마 프리셋 */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {EXPANSION_COLOR_PRESETS.map((preset) => {
+                  const isCurrent = colorEffect.family === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setPrimaryColor(preset.primary);
+                        setSecondaryColor(preset.secondary);
+                        setAccentColor(preset.accent);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg border text-left transition-all flex items-center gap-2 cursor-pointer ${
+                        isCurrent
+                          ? 'border-slate-900 dark:border-white bg-white dark:bg-slate-800 shadow-xs'
+                          : 'border-slate-200 dark:border-slate-700/80 bg-white/70 dark:bg-slate-950/50 hover:bg-white dark:hover:bg-slate-800/70'
+                      }`}
+                    >
+                      <span
+                        className="w-4 h-4 rounded-full shrink-0 border border-black/15"
+                        style={{
+                          background: `linear-gradient(135deg, ${preset.primary} 55%, ${preset.accent} 100%)`,
+                        }}
+                      />
+                      <span className="min-w-0 leading-tight">
+                        <span className="block text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {preset.name}
+                        </span>
+                        <span className="block text-[9px] text-slate-500 dark:text-slate-400 truncate">
+                          {preset.effectName}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 실시간 창단 인트로 이펙트 미니 스테이지 */}
+              <div
+                className={`relative rounded-xl overflow-hidden px-4 py-4 flex flex-col sm:flex-row items-center gap-4 text-white border border-white/10 ${colorEffect.effectClass}`}
+                style={{
+                  ...colorEffect.cssVars,
+                  background: colorEffect.backdrop,
+                }}
+              >
+                <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
+                  <div className="club-intro-aura-back" aria-hidden="true" />
+                  <div className="club-intro-ring-outer" aria-hidden="true" />
+                  <div className="club-intro-ring-inner" aria-hidden="true" />
+                  <div className="club-intro-sweep" aria-hidden="true" />
+                  <div className="relative z-10 w-13 h-13 rounded-full bg-white shadow-lg flex items-center justify-center p-1.5 overflow-hidden">
+                    <img
+                      src={assets.mainLogoUrl || defaultMainLogo}
+                      alt={name}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                </div>
+                <div className="text-center sm:text-left space-y-1 min-w-0">
+                  <div
+                    className="text-[10px] font-black tracking-[0.2em] uppercase"
+                    style={{ color: colorEffect.ringColor }}
+                  >
+                    {colorEffect.badgeText} · LIVE PREVIEW
+                  </div>
+                  <div className="text-sm font-black text-white">
+                    창단 시 적용 효과: {colorEffect.effectLabel}
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    {colorEffect.effectSubtitle}. 메인·보조 컬러를 바꾸면 창단 승인 및 출범 애니메이션 효과가 실시간으로 달라집니다.
+                  </p>
+                </div>
+              </div>
+            </div>
+
             <label className="flex items-center gap-2 pt-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -1511,21 +1607,36 @@ export const ExpansionCreationWizard: React.FC<ExpansionCreationWizardProps> = (
         {/* ================= STEP 9: 창단 공식 승인 & 로고·유니폼 공개 ================= */}
         {stepIdx === 7 && approvalResult?.approved && (
           <div
-            className="rounded-2xl p-6 sm:p-8 text-white shadow-2xl space-y-6"
+            className={`relative rounded-2xl p-6 sm:p-8 text-white shadow-2xl space-y-6 overflow-hidden ${colorEffect.effectClass}`}
             style={{
-              background: `linear-gradient(135deg, ${secondaryColor} 0%, ${primaryColor} 60%, ${secondaryColor} 100%)`,
+              ...colorEffect.cssVars,
+              background: colorEffect.backdrop,
             }}
           >
-            <div className="flex flex-col sm:flex-row items-center gap-5">
-              <img
-                src={assets.mainLogoUrl || defaultMainLogo}
-                alt={name}
-                className="w-28 h-28 rounded-2xl object-contain bg-white/95 p-2 shadow-xl"
-              />
+            <div className="flex flex-col sm:flex-row items-center gap-5 relative z-10">
+              <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+                <div className="club-intro-aura-back" aria-hidden="true" />
+                <div className="club-intro-ring-outer" aria-hidden="true" />
+                <div className="club-intro-ring-inner" aria-hidden="true" />
+                <div className="club-intro-sweep" aria-hidden="true" />
+                <img
+                  src={assets.mainLogoUrl || defaultMainLogo}
+                  alt={name}
+                  className="relative z-10 w-24 h-24 rounded-full object-contain bg-white/95 p-2.5 shadow-xl ring-2 ring-white/50"
+                />
+              </div>
               <div className="text-center sm:text-left space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>KBO 이사회 찬성 {approvalResult.approveCount}/10표 · 제11구단 공식 승인</span>
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>KBO 이사회 찬성 {approvalResult.approveCount}/10표 · 제11구단 공식 승인</span>
+                  </div>
+                  <div
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/35 border text-[11px] font-black"
+                    style={{ borderColor: colorEffect.ringColor, color: colorEffect.ringColor }}
+                  >
+                    <span>{colorEffect.effectLabel}</span>
+                  </div>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-black tracking-tight">{name}</h2>
                 <p className="text-sm text-white/85 font-semibold">

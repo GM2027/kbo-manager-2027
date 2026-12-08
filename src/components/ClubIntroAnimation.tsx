@@ -9,6 +9,7 @@ import {
   buildDefaultExpansionLogoDataUrl,
   getActiveExpansionProfile,
 } from '../utils/expansionClubRegistry';
+import { resolveExpansionColorEffect } from '../utils/expansionColorEffects';
 import { preloadAllKboTeamLogos } from '../utils/logoPreloader';
 
 interface ClubIntroAnimationProps {
@@ -120,13 +121,23 @@ export const ClubIntroAnimation: React.FC<ClubIntroAnimationProps> = ({
   const theme = TEAM_UI_THEMES[teamId];
   const baseCfg = CLUB_INTRO_CONFIGS[teamId];
   const expProfile = teamId === '신생' ? getActiveExpansionProfile() : null;
-  const cfg: ClubIntroConfig = expProfile
+  const expColorEffect =
+    teamId === '신생'
+      ? resolveExpansionColorEffect(
+          expProfile?.primaryColor ?? info.primaryColor,
+          expProfile?.secondaryColor,
+          expProfile?.accentColor
+        )
+      : null;
+  const cfg: ClubIntroConfig = expColorEffect
     ? {
-        ...baseCfg,
-        tagline: `${expProfile.cityLabel} · ${expProfile.englishName} · KBO 제11구단`,
-        ringColor: expProfile.primaryColor,
-        accentGlow: `rgba(${theme.rgbDark}, 0.58)`,
-        backdrop: `radial-gradient(circle at 50% 48%, rgba(${theme.rgbDark},0.42) 0%, rgba(15,23,42,0.96) 58%, #020617 100%)`,
+        tagline: expProfile
+          ? `${expProfile.cityLabel} · ${expProfile.englishName} · KBO 제11구단`
+          : baseCfg.tagline,
+        effectClass: expColorEffect.effectClass,
+        ringColor: expColorEffect.ringColor,
+        accentGlow: expColorEffect.accentGlow,
+        backdrop: expColorEffect.backdrop,
       }
     : baseCfg;
   const [urlIndex, setUrlIndex] = useState(0);
@@ -172,10 +183,13 @@ export const ClubIntroAnimation: React.FC<ClubIntroAnimationProps> = ({
     <div
       className={`fixed inset-0 z-[80] flex flex-col items-center justify-center overflow-hidden select-none text-white ${cfg.effectClass}`}
       style={{
+        ...(expColorEffect ? expColorEffect.cssVars : {}),
         background: cfg.backdrop,
         ['--club-ring' as string]: cfg.ringColor,
         ['--club-glow' as string]: cfg.accentGlow,
-        ['--club-primary' as string]: theme.primaryDark,
+        ['--club-primary' as string]: expColorEffect
+          ? expColorEffect.ringColor
+          : theme.primaryDark,
       }}
       role="dialog"
       aria-label={`${info.name} 구단 출범 애니메이션`}
@@ -226,9 +240,20 @@ export const ClubIntroAnimation: React.FC<ClubIntroAnimationProps> = ({
 
       {/* 하단 구단 공식 명칭 및 취임 안내 */}
       <div className="relative z-10 mt-6 text-center space-y-2 px-6 club-intro-text-reveal">
+        {expColorEffect && (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/20 backdrop-blur-sm text-[10px] font-black tracking-[0.18em] uppercase text-white/95">
+            <span
+              className="w-2 h-2 rounded-full"
+              style={{ backgroundColor: expColorEffect.ringColor }}
+            />
+            <span>
+              {expColorEffect.badgeText} · {expColorEffect.effectLabel}
+            </span>
+          </div>
+        )}
         <div
           className="text-[11px] sm:text-xs font-extrabold tracking-[0.26em] uppercase"
-          style={{ color: theme.primaryDark }}
+          style={{ color: expColorEffect ? expColorEffect.ringColor : theme.primaryDark }}
         >
           {cfg.tagline}
         </div>
