@@ -1539,11 +1539,105 @@
   will-change: opacity;
 }
 
+@keyframes gmStingerWipe {
+  0% {
+    transform: translateX(-115%) skewX(-16deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  68% {
+    transform: translateX(0%) skewX(-16deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(118%) skewX(-16deg);
+    opacity: 0;
+  }
+}
+
+@keyframes gmLogoSheen {
+  0% {
+    transform: translateX(-160%) skewX(-24deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(220%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes gmSealShockwave {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.95);
+    opacity: 0;
+  }
+}
+
+@keyframes gmEqBounce {
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes gmTickerScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.gm-stinger-wipe {
+  animation: gmStingerWipe 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.gm-logo-sheen {
+  animation: gmLogoSheen 3.2s cubic-bezier(0.37, 0, 0.63, 1) 0.8s infinite;
+  will-change: transform, opacity;
+}
+
+.gm-seal-shockwave {
+  animation: gmSealShockwave 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.18s forwards;
+  will-change: transform, opacity;
+}
+
+.gm-eq-bar {
+  transform-origin: bottom center;
+  animation: gmEqBounce var(--eq-dur, 0.7s) ease-in-out var(--eq-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.gm-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: gmTickerScroll 24s linear infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gm-inaug-flash,
   .gm-inaug-seal,
   .gm-camera-pop,
-  .gm-press-lamp-glow {
+  .gm-press-lamp-glow,
+  .gm-stinger-wipe,
+  .gm-logo-sheen,
+  .gm-seal-shockwave,
+  .gm-eq-bar,
+  .gm-ticker-track {
     animation: none !important;
   }
 }

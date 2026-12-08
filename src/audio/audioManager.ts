@@ -1010,42 +1010,47 @@ export class AudioManager {
       }
 
       case 'gm_inauguration': {
-        totalDurationMs = 4300;
-        // Press conference camera shutter pops + dignified brass inauguration chord + warm applause
-        [0.12, 0.42, 0.78, 1.32].forEach((t) => {
+        totalDurationMs = 5100;
+        // 1) Breaking news broadcast intro chime (0.06s)
+        scheduleTone({ freq: 587.33, start: 0.06, dur: 0.16, type: 'triangle', gain: 0.14, attack: 0.008 });
+        scheduleTone({ freq: 880.0, start: 0.18, dur: 0.28, type: 'triangle', gain: 0.16, attack: 0.008 });
+
+        // 2) Realistic multi-burst DSLR camera shutter clicks across arrival & photo-op
+        [0.45, 0.56, 0.92, 1.38, 1.49, 1.98, 2.28, 2.39, 3.05, 3.42].forEach((t, idx) => {
           scheduleNoise({
             start: t,
-            dur: 0.045,
-            gain: 0.14,
-            bandHz: 3400,
-            q: 1.8,
+            dur: 0.036,
+            gain: idx % 2 === 0 ? 0.15 : 0.11,
+            bandHz: idx % 3 === 0 ? 3800 : 3100,
+            q: 2.1,
             filterType: 'highpass',
             attack: 0.002,
           });
         });
 
-        // Dignified orchestral welcome theme (D major / A major uplifting cadence)
+        // 3) Dignified orchestral brass & strings welcome theme (D major rising cadence)
         const inaugTheme: Array<[number, number, number]> = [
-          [293.66, 0.35, 0.28], // D4
-          [369.99, 0.65, 0.28], // F#4
-          [440.0, 0.95, 0.32],  // A4
-          [587.33, 1.30, 0.55], // D5
-          [523.25, 1.90, 0.22], // C#5/C5 lift
-          [587.33, 2.15, 0.32], // D5
-          [739.99, 2.50, 1.45], // F#5 dignified hold
+          [293.66, 0.48, 0.34], // D4
+          [369.99, 0.84, 0.34], // F#4
+          [440.0, 1.20, 0.38],  // A4
+          [587.33, 1.62, 0.58], // D5
+          [554.37, 2.22, 0.24], // C#5
+          [587.33, 2.48, 0.34], // D5
+          [739.99, 2.86, 1.75], // F#5 regal hold
         ];
         inaugTheme.forEach(([f, st, d]) => {
-          scheduleTone({ freq: f, start: st, dur: d, type: 'triangle', gain: 0.14, attack: 0.02 });
-          scheduleTone({ freq: f * 0.5, start: st, dur: d, type: 'sawtooth', gain: 0.08, attack: 0.025, filterHz: 1400 });
+          scheduleTone({ freq: f, start: st, dur: d, type: 'triangle', gain: 0.14, attack: 0.025 });
+          scheduleTone({ freq: f * 0.5, start: st, dur: d, type: 'sawtooth', gain: 0.085, attack: 0.03, filterHz: 1450 });
         });
 
-        // Official appointment seal thump at 2.48s
-        scheduleTone({ freq: 135, endFreq: 46, start: 2.48, dur: 0.22, type: 'sine', gain: 0.28, attack: 0.004 });
+        // 4) Heavy ceremonial appointment seal stamp impact at 1.92s + sub resonance
+        scheduleTone({ freq: 148, endFreq: 42, start: 1.92, dur: 0.26, type: 'sine', gain: 0.32, attack: 0.003 });
+        scheduleNoise({ start: 1.92, dur: 0.07, gain: 0.16, bandHz: 620, q: 1.0, attack: 0.002 });
 
-        // Warm press room & fan applause swell
-        scheduleNoise({ start: 2.35, dur: 1.85, gain: 0.18, bandHz: 1450, q: 0.85, bus: 'crowd', attack: 0.25 });
-        [293.66, 369.99, 440.0, 587.33].forEach((f) => {
-          scheduleTone({ freq: f, start: 2.50, dur: 1.65, type: 'triangle', gain: 0.08, attack: 0.08 });
+        // 5) Warm press-hall & VIP applause swell + full D major chord resolution
+        scheduleNoise({ start: 2.65, dur: 2.3, gain: 0.19, bandHz: 1480, q: 0.82, bus: 'crowd', attack: 0.32 });
+        [146.83, 293.66, 369.99, 440.0, 587.33].forEach((f) => {
+          scheduleTone({ freq: f, start: 2.86, dur: 2.0, type: 'triangle', gain: 0.075, attack: 0.09 });
         });
         break;
       }
