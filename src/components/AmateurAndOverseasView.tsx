@@ -666,13 +666,20 @@ export const AmateurAndOverseasView: React.FC<AmateurAndOverseasViewProps> = ({
                         <span>{t.tournamentName}</span>
                       </h3>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
+                    <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold">
                       우승 {t.championSchool}
                     </span>
                   </div>
 
                   <div className="text-xs text-slate-600 dark:text-slate-400">
-                    준우승: <strong className="text-slate-800 dark:text-slate-200">{t.runnerUpSchool}</strong> · {t.summary}
+                    우승:{' '}
+                    <strong className="font-extrabold text-slate-900 dark:text-white">
+                      {t.championSchool}
+                    </strong>
+                    {' · '}준우승: <span className="font-normal">{t.runnerUpSchool}</span>
+                    {t.summary
+                      ? ` · ${t.summary.replace(`${t.championSchool} 우승(준우승 ${t.runnerUpSchool}) · `, '')}`
+                      : ''}
                   </div>
 
                   <div className="p-2.5 rounded bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs">
