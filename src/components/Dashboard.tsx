@@ -558,32 +558,40 @@ export const Dashboard: React.FC<DashboardProps> = ({
           }
         }
 
-        // 3. MVP·신인왕 & 골든글러브 애니메이션 (공식 시상식 데이터 확정 직후 1회)
-        const prevAwardSeasons = new Set((prev.awardsHistory ?? []).map((a) => a.season));
-        const newlyAddedAwards = (next.awardsHistory ?? []).filter(
-          (a) => !prevAwardSeasons.has(a.season)
+        // 3. MVP·신인왕 & 골든글러브 애니메이션 (한국시리즈 우승 애니메이션이 아직 미확인 상태라면 보류했다가 우승 연출 종료 직후 1회 재생)
+        const hasUnacknowledgedChampion = Boolean(
+          next.postseason.championEvent && !next.postseason.championEvent.acknowledged
         );
-        for (const aw of newlyAddedAwards) {
-          const mvpKey = `awards-mvp-roy-${aw.season}`;
-          if (!played.has(mvpKey) && (aw.mvp || aw.rookieOfYear)) {
-            played.add(mvpKey);
-            queued.push({
-              id: mvpKey,
-              type: 'MVP_ROY',
-              season: aw.season,
-              mvp: aw.mvp,
-              rookieOfYear: aw.rookieOfYear,
-            });
-          }
-          const ggKey = `awards-gg-${aw.season}`;
-          if (!played.has(ggKey) && aw.goldenGloves.length > 0) {
-            played.add(ggKey);
-            queued.push({
-              id: ggKey,
-              type: 'GOLDEN_GLOVE',
-              season: aw.season,
-              winners: aw.goldenGloves,
-            });
+        if (!hasUnacknowledgedChampion) {
+          const prevAwardSeasons = new Set((prev.awardsHistory ?? []).map((a) => a.season));
+          const candidateAwards = (next.awardsHistory ?? []).filter(
+            (a) =>
+              !prevAwardSeasons.has(a.season) ||
+              a.season === next.pendingAwardsCeremonySeason ||
+              a.season === next.season
+          );
+          for (const aw of candidateAwards) {
+            const mvpKey = `awards-mvp-roy-${aw.season}`;
+            if (!played.has(mvpKey) && (aw.mvp || aw.rookieOfYear)) {
+              played.add(mvpKey);
+              queued.push({
+                id: mvpKey,
+                type: 'MVP_ROY',
+                season: aw.season,
+                mvp: aw.mvp,
+                rookieOfYear: aw.rookieOfYear,
+              });
+            }
+            const ggKey = `awards-gg-${aw.season}`;
+            if (!played.has(ggKey) && aw.goldenGloves.length > 0) {
+              played.add(ggKey);
+              queued.push({
+                id: ggKey,
+                type: 'GOLDEN_GLOVE',
+                season: aw.season,
+                winners: aw.goldenGloves,
+              });
+            }
           }
         }
 
@@ -1271,7 +1279,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
         }
         if (
           nextCareer.phase === 'OFFSEASON' &&
-          nextCareer.pendingAwardsCeremonySeason === nextCareer.season
+          nextCareer.pendingAwardsCeremonySeason === nextCareer.season &&
+          !(nextCareer.postseason.championEvent && !nextCareer.postseason.championEvent.acknowledged)
         ) {
           setActiveTab('awards');
         } else {
@@ -1496,10 +1505,29 @@ export const Dashboard: React.FC<DashboardProps> = ({
     return buildChampionshipCinematicData(career, { championEvent: activeChampionEvent });
   }, [replayChampionCinematic, activeChampionEvent, career]);
 
+  // 한국시리즈 우승 시네마틱이 대기/재생 중일 때는 시상식(MVP·신인왕·골든글러브) 애니메이션이 먼저 가로채지 못하도록 엄격히 보류
+  const hasPendingChampionCinematic = Boolean(
+    activeChampionCinematicData && !seasonTransition
+  );
+
+  const showMatchAnim = Boolean(
+    matchAnimState &&
+      !seasonTransition &&
+      !replayChampionCinematic &&
+      (hasPendingChampionCinematic || eventAnimQueue.length === 0)
+  );
+
   const showChampionCinematic = Boolean(
     activeChampionCinematicData &&
       !seasonTransition &&
       (Boolean(replayChampionCinematic) || !matchAnimState)
+  );
+
+  const showEventAnim = Boolean(
+    eventAnimQueue.length > 0 &&
+      !seasonTransition &&
+      !hasPendingChampionCinematic &&
+      !showMatchAnim
   );
 
   const currentCalendarDate = useMemo(() => getCurrentCareerDate(career), [career]);
@@ -3932,7 +3960,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
       )}
 
       {/* KBO Event Animations Overlay Queue (Opening Day / Mega FA / Blockbuster Trade / Manager Change / Golden Glove / MVP·ROY / Retirement) */}
-      {eventAnimQueue.length > 0 && !seasonTransition && !showChampionCinematic && (
+      {/* 한국시리즈 우승 애니메이션(showChampionCinematic / hasPendingChampionCinematic)이 완전히 종료된 뒤에만 시상식 등 후속 이벤트 애니메이션 재생 */}
+      {showEventAnim && (
         <GameEventAnimations
           key={eventAnimQueue[0].id}
           event={eventAnimQueue[0]}
@@ -3943,7 +3972,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       {/* Match Broadcast Progression Animation Modal */}
       <AnimatePresence>
-        {matchAnimState && eventAnimQueue.length === 0 && !seasonTransition && !replayChampionCinematic && (
+        {showMatchAnim && matchAnimState && (
           <SeriesProgressModal
             title={matchAnimState.title}
             games={matchAnimState.games}
