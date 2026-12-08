@@ -38,11 +38,11 @@ export const REALISTIC_OPENING_LINEUPS_2027: Record<TeamId, OpeningLineupSpecSlo
   SSG: [
     { name: '최지훈', assignedPos: 'CF' },
     { name: '박성한', assignedPos: 'SS' },
-    { name: '리스 하인즈', assignedPos: 'RF' },
+    { name: '구자욱', assignedPos: 'LF' },
     { name: '최정', assignedPos: '3B' },
+    { name: '리스 하인즈', assignedPos: 'RF' },
     { name: '고명준', assignedPos: '1B' },
     { name: '김재환', assignedPos: 'DH' },
-    { name: '김성욱', assignedPos: 'LF' },
     { name: '조형우', assignedPos: 'C' },
     { name: '정준재', assignedPos: '2B' },
   ],

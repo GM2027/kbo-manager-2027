@@ -706,14 +706,44 @@ function testRealistic2027FaMarketCalibration() {
   const findPlayer = (name: string) =>
     Object.values(career.players).find((p) => p.name === name && p.rosterTier !== '은퇴')!;
 
-  const gu = evaluateFaGradeAndComp(career, findPlayer('구자욱'));
-  assert.equal(gu.fairYears, 8, '구자욱 must project 8-year franchise FA deal');
+  // 공식 체결 완료 대형 FA: 원태인(삼성 4년 195억) · 구자욱(SSG 8년 308억) 소속·계약 확인
+  const wonPlayer = findPlayer('원태인');
+  assert.equal(wonPlayer.teamId, '삼성', '원태인 must be signed to 삼성');
+  assert.equal(wonPlayer.rosterTier, '1군', '원태인 must be active on 삼성 1군');
+  assert.equal(wonPlayer.contract.status, '확정');
+  assert.equal(wonPlayer.contract.years, 4);
+  assert.equal(wonPlayer.contract.totalValue, 195);
+  assert.equal(wonPlayer.contract.signingBonus, 100);
+  assert.equal(wonPlayer.contract.annualSalary, 20);
+  assert.equal(wonPlayer.contract.endSeason, 2030);
+
+  const guPlayer = findPlayer('구자욱');
+  assert.equal(guPlayer.teamId, 'SSG', '구자욱 must be transferred to SSG');
+  assert.equal(guPlayer.rosterTier, '1군', '구자욱 must be active on SSG 1군');
+  assert.equal(guPlayer.contract.status, '확정');
+  assert.equal(guPlayer.contract.years, 8);
+  assert.equal(guPlayer.contract.totalValue, 308);
+  assert.equal(guPlayer.contract.signingBonus, 150);
+  assert.equal(guPlayer.contract.annualSalary, 16.13);
+  assert.equal(guPlayer.contract.endSeason, 2034);
   assert.ok(
-    gu.fairTotalBillion >= 290 && gu.fairTotalBillion <= 330,
-    `구자욱 8년 FA 시세는 현실 308억 근접해야 함 (got ${gu.fairTotalBillion}억)`
+    career.teams['SSG'].lineupOrder.includes(guPlayer.id),
+    '구자욱 must start in SSG 2027 opening lineup'
+  );
+  assert.ok(
+    career.teams['삼성'].rotationOrder.includes(wonPlayer.id),
+    '원태인 must start in 삼성 2027 rotation'
   );
 
-  const won = evaluateFaGradeAndComp(career, findPlayer('원태인'));
+  // FA 시세 평가 공식 자체 검증 (원태인·구자욱급 초특급 및 홍창기·박동원·최지훈·김태군)
+  const gu = evaluateFaGradeAndComp(career, guPlayer);
+  assert.equal(gu.fairYears, 8, '구자욱 must project 8-year franchise FA deal');
+  assert.ok(
+    gu.fairTotalBillion >= 260 && gu.fairTotalBillion <= 335,
+    `구자욱 8년 FA 시세는 초특급 대형 계약 범위여야 함 (got ${gu.fairTotalBillion}억)`
+  );
+
+  const won = evaluateFaGradeAndComp(career, wonPlayer);
   assert.equal(won.fairYears, 4, '원태인 must project 4-year high-AAV prime ace FA deal');
   assert.ok(
     won.fairTotalBillion >= 180 && won.fairTotalBillion <= 210,

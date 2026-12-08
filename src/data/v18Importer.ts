@@ -119,6 +119,168 @@ function findReal2027NonFaMultiYearContract(params: {
   );
 }
 
+export interface Real2027FaSignedContract {
+  v18SourceId: string;
+  name: string;
+  fromTeamId: TeamId;
+  toTeamId: TeamId;
+  years: number;
+  startSeason: number;
+  endSeason: number;
+  annualSalary: number;
+  signingBonus: number;
+  incentiveTotalBillion: number;
+  totalValue: number;
+  preferredUniformNumber: number;
+  signedDate: string;
+  note: string;
+}
+
+/**
+ * 2027시즌 개막 기준 공식 체결 완료된 대형 KBO FA 계약 (2026년 12월 발표 반영)
+ * - 원태인 (삼성 라이온즈 잔류): 4년 최대 195억 원 (계약금 100억 / 연봉 총 80억 / 옵션 15억 · 2027~2030)
+ * - 구자욱 (SSG 랜더스 이적): 8년 최대 308억 원 (계약금 150억 / 연봉 총 129억 / 옵션 29억 · 2027~2034)
+ */
+export const REAL_2027_CONFIRMED_FA_SIGNINGS: readonly Real2027FaSignedContract[] = [
+  {
+    v18SourceId: '2026-SS-18',
+    name: '원태인',
+    fromTeamId: '삼성',
+    toTeamId: '삼성',
+    years: 4,
+    startSeason: 2027,
+    endSeason: 2030,
+    annualSalary: 20,
+    signingBonus: 100,
+    incentiveTotalBillion: 15,
+    totalValue: 195,
+    preferredUniformNumber: 18,
+    signedDate: '2026-12-03',
+    note: '2027 FA 삼성 잔류 확정 (4년 최대 195억 · 계약금 100억 / 연봉 총 80억 / 옵션 15억)',
+  },
+  {
+    v18SourceId: 'FA2027-SS-구자욱',
+    name: '구자욱',
+    fromTeamId: '삼성',
+    toTeamId: 'SSG',
+    years: 8,
+    startSeason: 2027,
+    endSeason: 2034,
+    annualSalary: 16.13,
+    signingBonus: 150,
+    incentiveTotalBillion: 29,
+    totalValue: 308,
+    preferredUniformNumber: 5,
+    signedDate: '2026-12-04',
+    note: '2027 FA SSG 랜더스 이적 확정 (8년 최대 308억 · 계약금 150억 / 연봉 총 129억 / 옵션 29억)',
+  },
+];
+
+function allocateFreeTeamJersey(players: Record<string, Player>, teamId: TeamId, excludePlayerId: string): number {
+  const retired = new Set<number>(
+    teamId === '삼성' ? [10, 22, 36] : teamId === 'SSG' ? [26] : []
+  );
+  const used = new Set<number>();
+  for (const pl of Object.values(players)) {
+    if (
+      pl.id !== excludePlayerId &&
+      pl.teamId === teamId &&
+      pl.rosterTier !== 'FA' &&
+      pl.rosterTier !== '은퇴' &&
+      pl.rosterTier !== '해외이적' &&
+      pl.rosterTier !== '제외후보' &&
+      typeof pl.uniformNumber === 'number'
+    ) {
+      used.add(pl.uniformNumber);
+    }
+  }
+  for (let n = 60; n <= 98; n++) {
+    if (!used.has(n) && !retired.has(n)) return n;
+  }
+  for (let n = 1; n <= 99; n++) {
+    if (!used.has(n) && !retired.has(n)) return n;
+  }
+  return 98;
+}
+
+function applyReal2027ConfirmedFaSigningsToPlayersInPlace(players: Record<string, Player>): void {
+  for (const spec of REAL_2027_CONFIRMED_FA_SIGNINGS) {
+    const p =
+      players[spec.v18SourceId] ??
+      Object.values(players).find(
+        (x) =>
+          (x.v18SourceId === spec.v18SourceId || x.name === spec.name) &&
+          x.category === '국내' &&
+          x.rosterTier !== '은퇴'
+      );
+    if (!p) continue;
+
+    // 기존 동일 구단 등번호 충돌 선수 자동 재배정 (예: 삼성 #18 정민성, SSG #5 김민준(2004))
+    for (const other of Object.values(players)) {
+      if (
+        other.id !== p.id &&
+        other.teamId === spec.toTeamId &&
+        other.rosterTier !== 'FA' &&
+        other.rosterTier !== '은퇴' &&
+        other.rosterTier !== '해외이적' &&
+        other.rosterTier !== '제외후보' &&
+        other.uniformNumber === spec.preferredUniformNumber
+      ) {
+        other.uniformNumber = allocateFreeTeamJersey(players, spec.toTeamId, other.id);
+      }
+    }
+
+    const isTransfer = spec.fromTeamId !== spec.toTeamId;
+    p.teamId = spec.toTeamId;
+    p.formerTeamId = undefined;
+    p.rosterTier = '1군';
+    p.gameDayActive = true;
+    p.uniformNumber = spec.preferredUniformNumber;
+    p.faApproved2027Grade = undefined;
+    p.signedAsFaSeason = 2027;
+    p.salaryNegotiationStatus = '협상완료';
+    p.contract = {
+      status: '확정',
+      currency: 'KRW',
+      years: spec.years,
+      yearsRemaining: spec.years,
+      annualSalary: spec.annualSalary,
+      signingBonus: spec.signingBonus,
+      incentiveTotalBillion: spec.incentiveTotalBillion,
+      incentiveBonusBillion: Number((spec.incentiveTotalBillion / Math.max(1, spec.years)).toFixed(2)),
+      totalValue: spec.totalValue,
+      startSeason: spec.startSeason,
+      endSeason: spec.endSeason,
+      isFAEligible: false,
+      faGrade: null,
+      note: spec.note,
+    };
+
+    if (isTransfer) {
+      p.isOneClubMan = false;
+      p.clubTenureSeasons = 1;
+      const prevHist = (p.careerTeamHistory ?? []).map((h) =>
+        h.teamId === spec.fromTeamId && !h.toSeason ? { ...h, toSeason: 2026 } : { ...h }
+      );
+      if (!prevHist.some((h) => h.teamId === spec.toTeamId && h.fromSeason === 2027)) {
+        prevHist.push({
+          teamLabel: KBO_TEAMS[spec.toTeamId].name,
+          teamId: spec.toTeamId,
+          league: 'KBO',
+          fromSeason: 2027,
+          note: spec.note,
+        });
+      }
+      p.careerTeamHistory = prevHist;
+    } else {
+      p.isOneClubMan = true;
+      p.careerTeamHistory = (p.careerTeamHistory ?? []).map((h) =>
+        h.teamId === spec.toTeamId && !h.toSeason ? { ...h, note: spec.note } : { ...h }
+      );
+    }
+  }
+}
+
 export function getKboMinSalaryBillion(season: number): number {
   return season >= 2027 ? KBO_2027_MIN_SALARY_BILLION : KBO_2026_MIN_SALARY_BILLION;
 }
@@ -808,6 +970,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v49_2027_won_taein_koo_jawook_fa_signed':
+      return 49;
     case 'v48_2027_real_foreign_rosters':
       return 48;
     case 'v47_lotte_yoon_sungbin_160km_rebalance':
@@ -2629,6 +2793,40 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       career.databaseVersion = 'v48_2027_real_foreign_rosters';
     }
 
+    // v49: 2027 FA 원태인(삼성 4년 195억 잔류) · 구자욱(SSG 8년 308억 이적) 공식 체결 반영 (개막 전 세이브 안전 마이그레이션)
+    if (getDatabaseVersionRank(career.databaseVersion) < 49) {
+      if (career.season === 2027 && career.gamesPlayed === 0) {
+        const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+        const wonOrGuTouched = REAL_2027_CONFIRMED_FA_SIGNINGS.some((s) => {
+          const pl = career.players[s.v18SourceId];
+          return pl && (editorTouchedIds.has(pl.id) || (pl.rosterTier !== 'FA' && pl.contract.status === '확정'));
+        });
+        if (!wonOrGuTouched) {
+          applyReal2027ConfirmedFaSigningsToPlayersInPlace(career.players);
+          // 원태인 삼성 로테이션, 구자욱 SSG 라인업 안전 편입 및 FA 협상 정리
+          for (const spec of REAL_2027_CONFIRMED_FA_SIGNINGS) {
+            const pl = career.players[spec.v18SourceId];
+            if (!pl) continue;
+            if (career.faCompetition?.negotiations?.[pl.id]) {
+              delete career.faCompetition.negotiations[pl.id];
+            }
+            const ts = career.teams[spec.toTeamId];
+            if (ts) {
+              if (pl.role === '투수' && !ts.rotationOrder.includes(pl.id)) {
+                ts.rotationOrder = [pl.id, ...ts.rotationOrder.filter((id) => id !== pl.id)].slice(0, 5);
+                ts.bullpenOrder = ts.bullpenOrder.filter((id) => id !== pl.id);
+              } else if (pl.role === '타자' && !ts.lineupOrder.includes(pl.id) && !ts.benchOrder.includes(pl.id)) {
+                ts.benchOrder.unshift(pl.id);
+              }
+            }
+          }
+          applyRealisticOpeningLineupsInPlace(career, ['SSG', '삼성']);
+          reconcileAllTeamsLineupPositionsInPlace(career);
+        }
+      }
+      career.databaseVersion = 'v49_2027_won_taein_koo_jawook_fa_signed';
+    }
+
     // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
     // (이미 v45+ 이상인 진행 중 세이브에서 사용자가 의도적으로 주전 포수를 1루수로 배치한 라인업은 리로드 시 덮어쓰지 않음)
     for (const tid of TEAM_IDS) {
@@ -3417,8 +3615,9 @@ export function buildAll10TeamsFromV18Dataset(): {
     players[pid] = player;
   }
 
-  // 2026-12-09 기준 2027시즌 10개 구단 실제 현실 외국인·아시아쿼터 로스터 반영
+  // 2026-12-09 기준 2027시즌 10개 구단 실제 현실 외국인·아시아쿼터 로스터 및 공식 확정 대형 FA 반영
   applyReal2027ForeignRostersToRawPlayersInPlace(players);
+  applyReal2027ConfirmedFaSigningsToPlayersInPlace(players);
 
   // 구단별 1군(28명) / 선발 5 / 불펜 8 / 주전 9 / 벤치 6 자동 균형 구성
   const teams = {} as Record<TeamId, TeamState>;
