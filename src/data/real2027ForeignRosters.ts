@@ -1,0 +1,1654 @@
+import { calculateKoreanFullAge, parseIsoDate } from '../engine/ageEngine';
+import { ensurePlayerOotpRatingsInPlace } from '../engine/ootpRatingsEngine';
+import { ensurePlayerPositionProficiencyInPlace } from '../engine/positionEngine';
+import { emptyBatterStats, emptyPitcherStats } from '../engine/stats';
+import {
+  CareerBatterStats,
+  CareerPitcherStats,
+  CareerSave,
+  Player,
+  PlayerTeamHistoryEntry,
+  Position,
+  TeamId,
+  V18BattingRatings,
+  V18PitchingRatings,
+  V18SeasonStatRecord,
+} from '../types/kbo';
+
+export interface Real2027ForeignDepartureSpec {
+  v18SourceId: string;
+  teamId: TeamId;
+  name: string;
+  targetTier: '제외후보' | '해외이적';
+  releaseDate: string;
+  releaseNote: string;
+  overseasDestination?: string;
+}
+
+export interface Real2027ForeignRetainUpdateSpec {
+  v18SourceId: string;
+  teamId: TeamId;
+  name: string;
+  ability?: number;
+  potential?: number;
+  annualSalaryUsd: number;
+  signingBonusUsd: number;
+  totalValueUsd: number;
+  years?: number;
+  endSeason?: number;
+  contractNote: string;
+  kboAdaptation?: number;
+}
+
+export interface Real2027ForeignAdditionSpec {
+  id: string;
+  teamId: TeamId;
+  name: string;
+  category: '외국인' | '아시아쿼터';
+  role: '투수' | '타자';
+  position: Position;
+  pitchRole?: Player['pitchRole'];
+  secondaryPositions?: Position[];
+  birthDate: string;
+  heightCm: number;
+  weightKg: number;
+  throws: 'L' | 'R';
+  bats: 'L' | 'R' | 'S';
+  nationality: string;
+  previousLeagueClub: string;
+  ability: number;
+  potential: number;
+  years: number;
+  annualSalaryUsd: number;
+  signingBonusUsd: number;
+  totalValueUsd: number;
+  contractNote: string;
+  kboAdaptation: number;
+  foreignAdaptationProfile: NonNullable<Player['foreignAdaptationProfile']>;
+  preferredUniformNumber?: number;
+  battingRatings?: V18BattingRatings;
+  pitchingRatings?: V18PitchingRatings;
+  careerTeamHistory: PlayerTeamHistoryEntry[];
+  historicalSeasons?: V18SeasonStatRecord[];
+  careerPitcherStats?: CareerPitcherStats;
+  careerBatterStats?: CareerBatterStats;
+}
+
+/**
+ * 2026시즌 종료 후 이탈(재계약 포기 · 보류 제외 · MLB/NPB 이적)한 구단별 외국인·아시아쿼터 명단
+ * - 2026년 12월 9일 기준 KBO 공식 보류선수 공시 및 구단 발표 반영
+ */
+export const REAL_2027_FOREIGN_DEPARTURES: readonly Real2027ForeignDepartureSpec[] = [
+  // LG
+  {
+    v18SourceId: 'v15-0034',
+    teamId: 'LG',
+    name: '치리노스',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 중 교체 이탈 · LG 2027 외국인 투수 트리스탄 벡 영입',
+  },
+  {
+    v18SourceId: 'v15-0021',
+    teamId: 'LG',
+    name: '웰스',
+    targetTier: '제외후보',
+    releaseDate: '2026-08-15',
+    releaseNote: '2026시즌 중 부상 교체 이탈 · LG 아시아쿼터 존 케네디 대체 영입 및 2027 재계약',
+  },
+  // 한화
+  {
+    v18SourceId: 'v15-0079',
+    teamId: '한화',
+    name: '에르난데스',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 중 교체 이탈 · 한화 2027 외국인 투수 트로이 왓슨 영입',
+  },
+  {
+    v18SourceId: '2026-HH-24',
+    teamId: '한화',
+    name: '화이트',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 종료 후 보류 제외 · 한화 2027 외국인 투수 제시 숄튼스 영입',
+  },
+  // SSG
+  {
+    v18SourceId: 'v15-0157',
+    teamId: 'SSG',
+    name: '화이트',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 중 교체 이탈 · SSG 2027 페드로 아빌라 다년 재계약',
+  },
+  {
+    v18SourceId: 'v15-0156',
+    teamId: 'SSG',
+    name: '베니지아노',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 중 교체 이탈 · SSG 2027 외국인 투수 라이언 리차드슨 영입',
+  },
+  {
+    v18SourceId: '2026-SSG-27',
+    teamId: 'SSG',
+    name: '에레디아',
+    targetTier: '제외후보',
+    releaseDate: '2026-12-05',
+    releaseNote: '2026시즌 종료 후 결별 · SSG 2027 외국인 타자 리스 하인즈 영입',
+  },
+  {
+    v18SourceId: 'v15-0155',
+    teamId: 'SSG',
+    name: '타케다',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 종료 후 보류 제외 · SSG 2027 아시아쿼터 이와시타 다이키 영입',
+  },
+  // 삼성
+  {
+    v18SourceId: 'v15-0200',
+    teamId: '삼성',
+    name: '매닝',
+    targetTier: '제외후보',
+    releaseDate: '2026-03-25',
+    releaseNote: '2026시즌 개막 직전 부상 이탈 (대체 크리스 페덱 시즌 종료 후 NPB 지바 롯데 이적 · 2027 1자리 공석)',
+  },
+  {
+    v18SourceId: 'v15-0201',
+    teamId: '삼성',
+    name: '미야지',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 종료 후 결별 · 삼성 2027 아시아쿼터 잭 오러클린 영입',
+  },
+  // NC
+  {
+    v18SourceId: 'v15-0283',
+    teamId: 'NC',
+    name: '라일리',
+    targetTier: '해외이적',
+    releaseDate: '2026-12-03',
+    releaseNote: '2026시즌 종료 후 MLB 뉴욕 메츠 이적 (2년 최대 700만 달러)',
+    overseasDestination: 'MLB 뉴욕 메츠',
+  },
+  {
+    v18SourceId: 'v15-0284',
+    teamId: 'NC',
+    name: '테일러',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 종료 후 보류 제외 · NC 2027 외국인 전면 교체 진행',
+  },
+  // KT
+  {
+    v18SourceId: 'v15-0328',
+    teamId: 'KT',
+    name: '보쉴리',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 중 교체 이탈 · KT 2027 데이비스 대니엘 재계약',
+  },
+  {
+    v18SourceId: 'v15-0329',
+    teamId: 'KT',
+    name: '사우어',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 중 교체 이탈 (후임 로건 앨런 보류 제외 · 2027 1자리 공석)',
+  },
+  {
+    v18SourceId: '2026-KT-11',
+    teamId: 'KT',
+    name: '스기모토',
+    targetTier: '해외이적',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 홀드왕 활약 후 NPB 후쿠오카 소프트뱅크 호크스 이적 · KT 2027 아시아쿼터 루이스 소프 영입',
+    overseasDestination: 'NPB 후쿠오카 소프트뱅크 호크스',
+  },
+  // 롯데
+  {
+    v18SourceId: 'v15-0405',
+    teamId: '롯데',
+    name: '쿄야마',
+    targetTier: '제외후보',
+    releaseDate: '2026-06-15',
+    releaseNote: '2026시즌 중 교체 이탈 · 롯데 아시아쿼터 이이무라 쇼타 영입 및 2027 재계약',
+  },
+  // KIA
+  {
+    v18SourceId: 'v15-0481',
+    teamId: 'KIA',
+    name: '데일',
+    targetTier: '제외후보',
+    releaseDate: '2026-06-20',
+    releaseNote: '2026시즌 중 교체 이탈 · KIA 아시아쿼터 시라카와 케이쇼 영입 및 2027 재계약',
+  },
+  // 두산
+  {
+    v18SourceId: '2026-OB-39',
+    teamId: '두산',
+    name: '잭로그',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 종료 후 보류 제외 · 두산 2027 외국인 투수 호세 수아레즈 영입',
+  },
+  {
+    v18SourceId: 'v15-0533',
+    teamId: '두산',
+    name: '플렉센',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 중 교체 이탈 (후임 웨스 벤자민 보류 제외 · 2027 외국인 전면 재편)',
+  },
+  {
+    v18SourceId: 'v15-0560',
+    teamId: '두산',
+    name: '카메론',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 중 교체 이탈 (후임 유니오 세베리노 보류 제외 · 2027 외국인 타자 공석)',
+  },
+  {
+    v18SourceId: 'v15-0532',
+    teamId: '두산',
+    name: '타무라',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 중 교체 이탈 · 두산 아시아쿼터 타카다 타쿠토 2027 재계약',
+  },
+  // 키움
+  {
+    v18SourceId: 'v15-0579',
+    teamId: '키움',
+    name: '와일스',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 종료 후 결별 · 키움 2027 외국인 타자 2명 체제(데이비슨·히우라) 확정',
+  },
+  {
+    v18SourceId: 'v15-0581',
+    teamId: '키움',
+    name: '유토',
+    targetTier: '제외후보',
+    releaseDate: '2026-11-30',
+    releaseNote: '2026시즌 종료 후 보류 제외 · 키움 2027 아시아쿼터 후쿠타니 코지 영입',
+  },
+];
+
+/**
+ * 2027시즌 재계약 확정 또는 보류권 유지 기존 외국인·아시아쿼터 계약·능력치 최신화
+ */
+export const REAL_2027_FOREIGN_RETAIN_UPDATES: readonly Real2027ForeignRetainUpdateSpec[] = [
+  // LG
+  {
+    v18SourceId: '2026-LG-30',
+    teamId: 'LG',
+    name: '톨허스트',
+    ability: 82,
+    potential: 84,
+    annualSalaryUsd: 900_000,
+    signingBonusUsd: 300_000,
+    totalValueUsd: 1_200_000,
+    contractNote: '2027 LG 트윈스 재계약 확정 (총액 120만 달러)',
+    kboAdaptation: 88,
+  },
+  {
+    v18SourceId: '2026-LG-23',
+    teamId: 'LG',
+    name: '오스틴',
+    annualSalaryUsd: 1_600_000,
+    signingBonusUsd: 400_000,
+    totalValueUsd: 2_000_000,
+    contractNote: '2027 LG 트윈스 재계약 확정 (총액 200만 달러)',
+    kboAdaptation: 96,
+  },
+  // 한화
+  {
+    v18SourceId: '2026-HH-30',
+    teamId: '한화',
+    name: '페라자',
+    annualSalaryUsd: 800_000,
+    signingBonusUsd: 200_000,
+    totalValueUsd: 1_000_000,
+    contractNote: '2027 한화 이글스 보류권 유지 (재계약 협상 대상 · 총액 100만 달러 기준)',
+    kboAdaptation: 86,
+  },
+  {
+    v18SourceId: 'v15-0080',
+    teamId: '한화',
+    name: '왕옌청',
+    annualSalaryUsd: 250_000,
+    signingBonusUsd: 50_000,
+    totalValueUsd: 300_000,
+    contractNote: '2027 한화 이글스 아시아쿼터 재계약 확정 (총액 30만 달러)',
+    kboAdaptation: 90,
+  },
+  // 삼성
+  {
+    v18SourceId: '2026-SS-75',
+    teamId: '삼성',
+    name: '후라도',
+    annualSalaryUsd: 1_400_000,
+    signingBonusUsd: 300_000,
+    totalValueUsd: 1_700_000,
+    contractNote: '2027 삼성 라이온즈 보류권 유지 (통합우승 에이스 · 총액 170만 달러 기준)',
+    kboAdaptation: 94,
+  },
+  {
+    v18SourceId: '2026-SS-0',
+    teamId: '삼성',
+    name: '디아즈',
+    annualSalaryUsd: 1_300_000,
+    signingBonusUsd: 300_000,
+    totalValueUsd: 1_600_000,
+    contractNote: '2027 삼성 라이온즈 보류권 유지 (통합우승 4번타자 · 총액 160만 달러 기준)',
+    kboAdaptation: 94,
+  },
+  // NC
+  {
+    v18SourceId: '2026-NC-11',
+    teamId: 'NC',
+    name: '토다',
+    ability: 72,
+    potential: 75,
+    annualSalaryUsd: 170_000,
+    signingBonusUsd: 40_000,
+    totalValueUsd: 210_000,
+    contractNote: '2027 NC 다이노스 아시아쿼터 재계약 확정 (총액 21만 달러 · 2026 규정이닝 8승)',
+    kboAdaptation: 88,
+  },
+  // KT
+  {
+    v18SourceId: '2026-KT-34',
+    teamId: 'KT',
+    name: '힐리어드',
+    ability: 89,
+    potential: 89,
+    annualSalaryUsd: 1_200_000,
+    signingBonusUsd: 300_000,
+    totalValueUsd: 1_500_000,
+    contractNote: '2027 KT 위즈 재계약 확정 (총액 150만 달러 · 2026 44홈런 139타점 타점왕·외야수 GG)',
+    kboAdaptation: 92,
+  },
+  // 롯데
+  {
+    v18SourceId: '2026-LT-29',
+    teamId: '롯데',
+    name: '레이예스',
+    ability: 90,
+    potential: 90,
+    annualSalaryUsd: 1_400_000,
+    signingBonusUsd: 400_000,
+    totalValueUsd: 1_800_000,
+    contractNote: '2027 롯데 자이언츠 재계약 확정 (총액 180만 달러 · 2026 211안타 KBO 신기록·외야수 GG)',
+    kboAdaptation: 96,
+  },
+  {
+    v18SourceId: 'v15-0392',
+    teamId: '롯데',
+    name: '로드리게스',
+    annualSalaryUsd: 850_000,
+    signingBonusUsd: 250_000,
+    totalValueUsd: 1_100_000,
+    contractNote: '2027 롯데 자이언츠 보류권 유지 (2026 10승 선발 · 재계약 추진)',
+    kboAdaptation: 86,
+  },
+  {
+    v18SourceId: 'v15-0401',
+    teamId: '롯데',
+    name: '비슬리',
+    annualSalaryUsd: 700_000,
+    signingBonusUsd: 200_000,
+    totalValueUsd: 900_000,
+    contractNote: '2027 롯데 자이언츠 보류권 유지 (2026 10승 159K)',
+    kboAdaptation: 82,
+  },
+  // KIA
+  {
+    v18SourceId: 'v15-0451',
+    teamId: 'KIA',
+    name: '네일',
+    annualSalaryUsd: 1_600_000,
+    signingBonusUsd: 400_000,
+    totalValueUsd: 2_000_000,
+    contractNote: '2027 KIA 타이거즈 보류권 유지 (2026 183이닝 13승 ERA 3.49 · 재계약 추진)',
+    kboAdaptation: 95,
+  },
+  {
+    v18SourceId: '2026-HT-33',
+    teamId: 'KIA',
+    name: '올러',
+    annualSalaryUsd: 1_000_000,
+    signingBonusUsd: 300_000,
+    totalValueUsd: 1_300_000,
+    contractNote: '2027 KIA 타이거즈 보류권 유지 (2026 178이닝 11승 ERA 3.13 · 재계약 추진)',
+    kboAdaptation: 92,
+  },
+  {
+    v18SourceId: '2026-HT-26',
+    teamId: 'KIA',
+    name: '카스트로',
+    annualSalaryUsd: 900_000,
+    signingBonusUsd: 200_000,
+    totalValueUsd: 1_100_000,
+    contractNote: '2027 KIA 타이거즈 보류권 유지 (2026 타율 .327 21홈런 OPS .928 · 재계약 추진)',
+    kboAdaptation: 90,
+  },
+  // 키움
+  {
+    v18SourceId: 'v15-0577',
+    teamId: '키움',
+    name: '알칸타라',
+    annualSalaryUsd: 900_000,
+    signingBonusUsd: 200_000,
+    totalValueUsd: 1_100_000,
+    contractNote: '2027 키움 히어로즈 재계약 확정 (총액 110만 달러 · 2026 155.2이닝)',
+    kboAdaptation: 94,
+  },
+  {
+    v18SourceId: 'v15-0295',
+    teamId: '키움',
+    name: '데이비슨',
+    annualSalaryUsd: 850_000,
+    signingBonusUsd: 250_000,
+    totalValueUsd: 1_100_000,
+    contractNote: '2027 키움 히어로즈 재계약 확정 (총액 110만 달러 · 2026 후반기 20홈런)',
+    kboAdaptation: 94,
+  },
+];
+
+/**
+ * 2027시즌 신규 영입 · 2026 시즌 중 대체 합류 후 2027 재계약 확정 실존 외국인·아시아쿼터 17인
+ */
+export const REAL_2027_FOREIGN_ADDITIONS: readonly Real2027ForeignAdditionSpec[] = [
+  // 1. LG 트리스탄 벡
+  {
+    id: '2027-LG-BECK',
+    teamId: 'LG',
+    name: '트리스탄 벡',
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1996-06-24',
+    heightCm: 193,
+    weightKg: 88,
+    throws: 'R',
+    bats: 'R',
+    nationality: '미국',
+    previousLeagueClub: 'MLB 샌프란시스코 자이언츠 · AAA 새크라멘토',
+    ability: 81,
+    potential: 83,
+    years: 1,
+    annualSalaryUsd: 578_000,
+    signingBonusUsd: 300_000,
+    totalValueUsd: 878_000,
+    contractNote: '2027 LG 트윈스 신규 영입 확정 (총액 87만 8,000달러 · 계약금 30만/연봉 57.8만)',
+    kboAdaptation: 72,
+    foreignAdaptationProfile: '표준',
+    preferredUniformNumber: 46,
+    pitchingRatings: {
+      stuff: 84,
+      control: 80,
+      hr_prevention: 79,
+      stamina_proxy: 80,
+      run_prevention: 81,
+      traffic_control: 80,
+      clutch: 78,
+      injury_resistance: 74,
+      overall_pitching: 81,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'San Francisco Giants (MLB)', fromSeason: 2023, toSeason: 2026, league: 'MLB', mlbTeamName: 'San Francisco Giants' },
+      { teamLabel: 'LG 트윈스', teamId: 'LG', fromSeason: 2027, toSeason: 2027, note: '2027 신규 외국인 투수' },
+    ],
+  },
+  // 2. LG 존 케네디 (AQ)
+  {
+    id: '2027-LG-KENNEDY',
+    teamId: 'LG',
+    name: '존 케네디',
+    category: '아시아쿼터',
+    role: '투수',
+    position: 'RP',
+    pitchRole: '필승조',
+    birthDate: '1994-09-20',
+    heightCm: 203,
+    weightKg: 100,
+    throws: 'L',
+    bats: 'L',
+    nationality: '호주',
+    previousLeagueClub: 'ABL 멜버른 에이시스 · KBO LG 트윈스',
+    ability: 73,
+    potential: 74,
+    years: 1,
+    annualSalaryUsd: 150_000,
+    signingBonusUsd: 50_000,
+    totalValueUsd: 200_000,
+    contractNote: '2027 LG 트윈스 아시아쿼터 재계약 확정 (총액 20만 달러 · 2026 23G 10홀드 ERA 3.80)',
+    kboAdaptation: 86,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 54,
+    pitchingRatings: {
+      stuff: 76,
+      control: 74,
+      hr_prevention: 74,
+      stamina_proxy: 46,
+      run_prevention: 75,
+      traffic_control: 77,
+      clutch: 76,
+      injury_resistance: 78,
+      overall_pitching: 73,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'LG 트윈스', teamId: 'LG', fromSeason: 2026, toSeason: 2027, note: '2026 대체 아시아쿼터 합류 · 2027 재계약' },
+    ],
+    historicalSeasons: [
+      { season: 2026, team: 'LG', G: 23, IP: '23.2', W: 1, L: 2, SV: 0, HLD: 10, ER: 10, ERA: 3.8, WHIP: 1.06, SO: 23, BB: 9, H: 16, HR: 2 },
+    ],
+    careerPitcherStats: { seasons: 1, G: 23, W: 1, L: 2, SV: 0, HLD: 10, outs: 71, ER: 10, H: 16, BB: 9, SO: 23 },
+  },
+  // 3. 한화 트로이 왓슨
+  {
+    id: '2027-HH-WATSON',
+    teamId: '한화',
+    name: '트로이 왓슨',
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1997-06-11',
+    heightCm: 188,
+    weightKg: 86,
+    throws: 'R',
+    bats: 'R',
+    nationality: '미국',
+    previousLeagueClub: 'AAA 버팔로 바이슨스 (토론토 산하)',
+    ability: 81,
+    potential: 83,
+    years: 1,
+    annualSalaryUsd: 700_000,
+    signingBonusUsd: 300_000,
+    totalValueUsd: 1_000_000,
+    contractNote: '2027 한화 이글스 신규 영입 확정 (총액 100만 달러 · 최고 157km/h 우완)',
+    kboAdaptation: 72,
+    foreignAdaptationProfile: '표준',
+    preferredUniformNumber: 40,
+    pitchingRatings: {
+      stuff: 87,
+      control: 75,
+      hr_prevention: 79,
+      stamina_proxy: 78,
+      run_prevention: 80,
+      traffic_control: 78,
+      clutch: 79,
+      injury_resistance: 78,
+      overall_pitching: 81,
+    },
+    careerTeamHistory: [
+      { teamLabel: '한화 이글스', teamId: '한화', fromSeason: 2027, toSeason: 2027, note: '2027 신규 외국인 투수' },
+    ],
+  },
+  // 4. 한화 제시 숄튼스
+  {
+    id: '2027-HH-SCHOLTENS',
+    teamId: '한화',
+    name: '제시 숄튼스',
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1994-04-06',
+    heightCm: 193,
+    weightKg: 104,
+    throws: 'R',
+    bats: 'R',
+    nationality: '미국',
+    previousLeagueClub: 'MLB 탬파베이 레이스 · MLB 시카고 화이트삭스',
+    ability: 82,
+    potential: 83,
+    years: 1,
+    annualSalaryUsd: 750_000,
+    signingBonusUsd: 125_000,
+    totalValueUsd: 875_000,
+    contractNote: '2027 한화 이글스 신규 영입 확정 (총액 87만 5,000달러 · 2026 MLB 탬파베이 5승 ERA 4.34)',
+    kboAdaptation: 74,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 55,
+    pitchingRatings: {
+      stuff: 83,
+      control: 83,
+      hr_prevention: 81,
+      stamina_proxy: 82,
+      run_prevention: 82,
+      traffic_control: 82,
+      clutch: 80,
+      injury_resistance: 80,
+      overall_pitching: 82,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'Chicago White Sox (MLB)', fromSeason: 2023, toSeason: 2023, league: 'MLB', mlbTeamName: 'Chicago White Sox' },
+      { teamLabel: 'Tampa Bay Rays (MLB)', fromSeason: 2026, toSeason: 2026, league: 'MLB', mlbTeamName: 'Tampa Bay Rays' },
+      { teamLabel: '한화 이글스', teamId: '한화', fromSeason: 2027, toSeason: 2027, note: '2027 신규 외국인 투수' },
+    ],
+  },
+  // 5. SSG 페드로 아빌라
+  {
+    id: '2027-SSG-AVILA',
+    teamId: 'SSG',
+    name: '페드로 아빌라',
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1997-01-14',
+    heightCm: 180,
+    weightKg: 77,
+    throws: 'R',
+    bats: 'R',
+    nationality: '베네수엘라',
+    previousLeagueClub: 'MLB 클리블랜드 가디언스 · KBO SSG 랜더스',
+    ability: 88,
+    potential: 88,
+    years: 2,
+    annualSalaryUsd: 1_400_000,
+    signingBonusUsd: 300_000,
+    totalValueUsd: 3_100_000,
+    contractNote: '2027~2028 SSG 랜더스 2년 다년 재계약 확정 (최대 총액 310만 달러 · 2026 9승 2패 ERA 1.44)',
+    kboAdaptation: 96,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 33,
+    pitchingRatings: {
+      stuff: 90,
+      control: 84,
+      hr_prevention: 87,
+      stamina_proxy: 86,
+      run_prevention: 91,
+      traffic_control: 88,
+      clutch: 88,
+      injury_resistance: 82,
+      overall_pitching: 88,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'San Diego Padres (MLB)', fromSeason: 2019, toSeason: 2024, league: 'MLB', mlbTeamName: 'San Diego Padres' },
+      { teamLabel: 'Cleveland Guardians (MLB)', fromSeason: 2024, toSeason: 2024, league: 'MLB', mlbTeamName: 'Cleveland Guardians' },
+      { teamLabel: 'SSG 랜더스', teamId: 'SSG', fromSeason: 2026, toSeason: 2027, note: '2026 대체 합류 ERA 1.44 · 2027~2028 2년 다년 재계약' },
+    ],
+    historicalSeasons: [
+      { season: 2026, team: 'SSG', G: 14, IP: '93.2', W: 9, L: 2, SV: 0, HLD: 0, ER: 15, ERA: 1.44, WHIP: 1.0, SO: 93, BB: 24, H: 70, HR: 4 },
+    ],
+    careerPitcherStats: { seasons: 1, G: 14, W: 9, L: 2, SV: 0, HLD: 0, outs: 281, ER: 15, H: 70, BB: 24, SO: 93 },
+  },
+  // 6. SSG 라이언 리차드슨
+  {
+    id: '2027-SSG-RICHARDSON',
+    teamId: 'SSG',
+    name: '라이언 리차드슨',
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '2000-01-18',
+    heightCm: 188,
+    weightKg: 93,
+    throws: 'R',
+    bats: 'S',
+    nationality: '미국',
+    previousLeagueClub: 'MLB 신시내티 레즈 · MLB 밀워키 브루어스',
+    ability: 80,
+    potential: 83,
+    years: 1,
+    annualSalaryUsd: 800_000,
+    signingBonusUsd: 200_000,
+    totalValueUsd: 1_000_000,
+    contractNote: '2027 SSG 랜더스 신규 영입 확정 (총액 100만 달러)',
+    kboAdaptation: 70,
+    foreignAdaptationProfile: '표준',
+    preferredUniformNumber: 44,
+    pitchingRatings: {
+      stuff: 85,
+      control: 74,
+      hr_prevention: 78,
+      stamina_proxy: 79,
+      run_prevention: 79,
+      traffic_control: 76,
+      clutch: 77,
+      injury_resistance: 78,
+      overall_pitching: 80,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'Cincinnati Reds (MLB)', fromSeason: 2023, toSeason: 2026, league: 'MLB', mlbTeamName: 'Cincinnati Reds' },
+      { teamLabel: 'SSG 랜더스', teamId: 'SSG', fromSeason: 2027, toSeason: 2027, note: '2027 신규 외국인 투수' },
+    ],
+  },
+  // 7. SSG 리스 하인즈
+  {
+    id: '2027-SSG-HINDS',
+    teamId: 'SSG',
+    name: '리스 하인즈',
+    category: '외국인',
+    role: '타자',
+    position: 'RF',
+    secondaryPositions: ['LF', 'CF', 'DH'],
+    birthDate: '2000-09-05',
+    heightCm: 193,
+    weightKg: 98,
+    throws: 'R',
+    bats: 'R',
+    nationality: '미국',
+    previousLeagueClub: 'MLB 신시내티 레즈 · AAA 루이빌 배츠',
+    ability: 81,
+    potential: 84,
+    years: 1,
+    annualSalaryUsd: 700_000,
+    signingBonusUsd: 178_000,
+    totalValueUsd: 878_000,
+    contractNote: '2027 SSG 랜더스 신규 영입 확정 (총액 87만 8,000달러 · 호타준족 외야 거포)',
+    kboAdaptation: 70,
+    foreignAdaptationProfile: '표준',
+    preferredUniformNumber: 27,
+    battingRatings: {
+      contact: 74,
+      power: 88,
+      discipline: 72,
+      avoid_k: 62,
+      steal_production: 78,
+      availability: 80,
+      fielding: 78,
+      arm: 85,
+      speed: 80,
+      injury_resistance: 79,
+      overall_offense: 82,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'Cincinnati Reds (MLB)', fromSeason: 2024, toSeason: 2026, league: 'MLB', mlbTeamName: 'Cincinnati Reds' },
+      { teamLabel: 'SSG 랜더스', teamId: 'SSG', fromSeason: 2027, toSeason: 2027, note: '2027 신규 외국인 타자' },
+    ],
+  },
+  // 8. SSG 이와시타 다이키 (AQ)
+  {
+    id: '2027-SSG-IWASHITA',
+    teamId: 'SSG',
+    name: '이와시타 다이키',
+    category: '아시아쿼터',
+    role: '투수',
+    position: 'RP',
+    pitchRole: '필승조',
+    birthDate: '1996-10-02',
+    heightCm: 181,
+    weightKg: 88,
+    throws: 'R',
+    bats: 'R',
+    nationality: '일본',
+    previousLeagueClub: 'NPB 치바 롯데 마린스 · 일본 독립리그 MVP',
+    ability: 71,
+    potential: 73,
+    years: 1,
+    annualSalaryUsd: 120_000,
+    signingBonusUsd: 30_000,
+    totalValueUsd: 150_000,
+    contractNote: '2027 SSG 랜더스 아시아쿼터 신규 영입 확정 (총액 15만 달러)',
+    kboAdaptation: 76,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 46,
+    pitchingRatings: {
+      stuff: 74,
+      control: 71,
+      hr_prevention: 71,
+      stamina_proxy: 54,
+      run_prevention: 72,
+      traffic_control: 72,
+      clutch: 73,
+      injury_resistance: 75,
+      overall_pitching: 71,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'SSG 랜더스', teamId: 'SSG', fromSeason: 2027, toSeason: 2027, note: '2027 신규 아시아쿼터 투수' },
+    ],
+  },
+  // 9. 삼성 잭 오러클린 (AQ)
+  {
+    id: '2027-SS-OLOUGHLIN',
+    teamId: '삼성',
+    name: '잭 오러클린',
+    category: '아시아쿼터',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '2000-03-14',
+    heightCm: 196,
+    weightKg: 100,
+    throws: 'L',
+    bats: 'L',
+    nationality: '호주',
+    previousLeagueClub: 'MLB 애슬레틱스 · 2026 삼성 대체 외국인 투수',
+    ability: 72,
+    potential: 75,
+    years: 1,
+    annualSalaryUsd: 150_000,
+    signingBonusUsd: 50_000,
+    totalValueUsd: 200_000,
+    contractNote: '2027 삼성 라이온즈 아시아쿼터 영입 확정 (총액 20만 달러 · 2026 삼성 17G 5승 81K)',
+    kboAdaptation: 86,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 43,
+    pitchingRatings: {
+      stuff: 75,
+      control: 70,
+      hr_prevention: 72,
+      stamina_proxy: 76,
+      run_prevention: 72,
+      traffic_control: 71,
+      clutch: 72,
+      injury_resistance: 78,
+      overall_pitching: 72,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'Oakland Athletics (MLB)', fromSeason: 2024, toSeason: 2024, league: 'MLB', mlbTeamName: 'Oakland Athletics' },
+      { teamLabel: '삼성 라이온즈', teamId: '삼성', fromSeason: 2026, toSeason: 2027, note: '2026 대체 외국인 투수 · 2027 아시아쿼터 복귀' },
+    ],
+    historicalSeasons: [
+      { season: 2026, team: '삼성', G: 17, IP: '83.1', W: 5, L: 5, SV: 0, HLD: 0, ER: 45, ERA: 4.86, WHIP: 1.42, SO: 81, BB: 34, H: 84, HR: 9 },
+    ],
+    careerPitcherStats: { seasons: 1, G: 17, W: 5, L: 5, SV: 0, HLD: 0, outs: 250, ER: 45, H: 84, BB: 34, SO: 81 },
+  },
+  // 10. KT 데이비스 대니엘
+  {
+    id: '2027-KT-DANIEL',
+    teamId: 'KT',
+    name: '데이비스 대니엘',
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1997-06-11',
+    heightCm: 185,
+    weightKg: 86,
+    throws: 'R',
+    bats: 'R',
+    nationality: '미국',
+    previousLeagueClub: 'MLB LA 에인절스 · KBO KT 위즈',
+    ability: 84,
+    potential: 86,
+    years: 1,
+    annualSalaryUsd: 1_000_000,
+    signingBonusUsd: 200_000,
+    totalValueUsd: 1_200_000,
+    contractNote: '2027 KT 위즈 재계약 확정 (총액 120만 달러 · 2026 10G 5승 2패 ERA 2.13)',
+    kboAdaptation: 90,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 40,
+    pitchingRatings: {
+      stuff: 87,
+      control: 83,
+      hr_prevention: 84,
+      stamina_proxy: 82,
+      run_prevention: 86,
+      traffic_control: 84,
+      clutch: 85,
+      injury_resistance: 80,
+      overall_pitching: 84,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'Los Angeles Angels (MLB)', fromSeason: 2023, toSeason: 2024, league: 'MLB', mlbTeamName: 'Los Angeles Angels' },
+      { teamLabel: 'KT 위즈', teamId: 'KT', fromSeason: 2026, toSeason: 2027, note: '2026 대체 합류 ERA 2.13 · 2027 재계약' },
+    ],
+    historicalSeasons: [
+      { season: 2026, team: 'KT', G: 10, IP: '59.0', W: 5, L: 2, SV: 0, HLD: 0, ER: 14, ERA: 2.13, WHIP: 1.03, SO: 74, BB: 16, H: 45, HR: 4 },
+    ],
+    careerPitcherStats: { seasons: 1, G: 10, W: 5, L: 2, SV: 0, HLD: 0, outs: 177, ER: 14, H: 45, BB: 16, SO: 74 },
+  },
+  // 11. KT 루이스 소프 (AQ)
+  {
+    id: '2027-KT-THORPE',
+    teamId: 'KT',
+    name: '루이스 소프',
+    category: '아시아쿼터',
+    role: '투수',
+    position: 'RP',
+    pitchRole: '필승조',
+    birthDate: '1995-11-23',
+    heightCm: 185,
+    weightKg: 93,
+    throws: 'L',
+    bats: 'R',
+    nationality: '호주',
+    previousLeagueClub: 'MLB 미네소타 트윈스 · ABL 멜버른 에이시스',
+    ability: 73,
+    potential: 75,
+    years: 1,
+    annualSalaryUsd: 160_000,
+    signingBonusUsd: 40_000,
+    totalValueUsd: 200_000,
+    contractNote: '2027 KT 위즈 아시아쿼터 신규 영입 확정 (총액 20만 달러 · 호주 좌완)',
+    kboAdaptation: 76,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 45,
+    pitchingRatings: {
+      stuff: 76,
+      control: 71,
+      hr_prevention: 73,
+      stamina_proxy: 58,
+      run_prevention: 74,
+      traffic_control: 73,
+      clutch: 74,
+      injury_resistance: 75,
+      overall_pitching: 73,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'Minnesota Twins (MLB)', fromSeason: 2019, toSeason: 2021, league: 'MLB', mlbTeamName: 'Minnesota Twins' },
+      { teamLabel: 'KT 위즈', teamId: 'KT', fromSeason: 2027, toSeason: 2027, note: '2027 신규 아시아쿼터 투수' },
+    ],
+  },
+  // 12. 롯데 이이무라 쇼타 (AQ)
+  {
+    id: '2027-LT-IIMURA',
+    teamId: '롯데',
+    name: '이이무라 쇼타',
+    category: '아시아쿼터',
+    role: '투수',
+    position: 'RP',
+    pitchRole: '필승조',
+    birthDate: '1998-04-28',
+    heightCm: 180,
+    weightKg: 84,
+    throws: 'R',
+    bats: 'R',
+    nationality: '일본',
+    previousLeagueClub: '일본 사회인야구 · KBO 롯데 자이언츠',
+    ability: 69,
+    potential: 71,
+    years: 1,
+    annualSalaryUsd: 160_000,
+    signingBonusUsd: 40_000,
+    totalValueUsd: 200_000,
+    contractNote: '2027 롯데 자이언츠 아시아쿼터 재계약 확정 (총액 20만 달러 · 2026 34G 6세이브 8홀드)',
+    kboAdaptation: 84,
+    foreignAdaptationProfile: '표준',
+    preferredUniformNumber: 45,
+    pitchingRatings: {
+      stuff: 73,
+      control: 68,
+      hr_prevention: 68,
+      stamina_proxy: 48,
+      run_prevention: 69,
+      traffic_control: 69,
+      clutch: 72,
+      injury_resistance: 77,
+      overall_pitching: 69,
+    },
+    careerTeamHistory: [
+      { teamLabel: '롯데 자이언츠', teamId: '롯데', fromSeason: 2026, toSeason: 2027, note: '2026 대체 아시아쿼터 합류 · 2027 재계약' },
+    ],
+    historicalSeasons: [
+      { season: 2026, team: '롯데', G: 34, IP: '35.1', W: 2, L: 4, SV: 6, HLD: 8, ER: 24, ERA: 6.11, WHIP: 1.58, SO: 34, BB: 18, H: 38, HR: 5 },
+    ],
+    careerPitcherStats: { seasons: 1, G: 34, W: 2, L: 4, SV: 6, HLD: 8, outs: 106, ER: 24, H: 38, BB: 18, SO: 34 },
+  },
+  // 13. KIA 시라카와 케이쇼 (AQ)
+  {
+    id: '2027-HT-SHIRAKAWA',
+    teamId: 'KIA',
+    name: '시라카와 케이쇼',
+    category: '아시아쿼터',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '2001-06-04',
+    heightCm: 180,
+    weightKg: 82,
+    throws: 'R',
+    bats: 'R',
+    nationality: '일본',
+    previousLeagueClub: '일본 독립리그 도쿠시마 · KBO SSG·두산·KIA',
+    ability: 72,
+    potential: 75,
+    years: 1,
+    annualSalaryUsd: 170_000,
+    signingBonusUsd: 30_000,
+    totalValueUsd: 200_000,
+    contractNote: '2027 KIA 타이거즈 아시아쿼터 재계약 확정 (총액 20만 달러 · 2026 18G 83.1이닝 ERA 4.75)',
+    kboAdaptation: 90,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 43,
+    pitchingRatings: {
+      stuff: 77,
+      control: 67,
+      hr_prevention: 72,
+      stamina_proxy: 74,
+      run_prevention: 72,
+      traffic_control: 70,
+      clutch: 75,
+      injury_resistance: 78,
+      overall_pitching: 72,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'SSG 랜더스', teamId: 'SSG', fromSeason: 2024, toSeason: 2024, note: '6주 대체 외국인 투수' },
+      { teamLabel: '두산 베어스', teamId: '두산', fromSeason: 2024, toSeason: 2024, note: '6주 대체 외국인 투수' },
+      { teamLabel: 'KIA 타이거즈', teamId: 'KIA', fromSeason: 2026, toSeason: 2027, note: '2026 대체 아시아쿼터 합류 · 2027 재계약' },
+    ],
+    historicalSeasons: [
+      { season: 2026, team: 'KIA', G: 18, IP: '83.1', W: 4, L: 5, SV: 0, HLD: 0, ER: 44, ERA: 4.75, WHIP: 1.43, SO: 78, BB: 39, H: 80, HR: 7 },
+    ],
+    careerPitcherStats: { seasons: 2, G: 30, W: 8, L: 10, SV: 0, HLD: 0, outs: 423, ER: 80, H: 141, BB: 70, SO: 124 },
+  },
+  // 14. 두산 호세 수아레즈
+  {
+    id: '2027-OB-SUAREZ',
+    teamId: '두산',
+    name: '호세 수아레즈',
+    category: '외국인',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1998-01-03',
+    heightCm: 178,
+    weightKg: 102,
+    throws: 'L',
+    bats: 'L',
+    nationality: '베네수엘라',
+    previousLeagueClub: 'MLB LA 에인절스 · MLB 애틀랜타 브레이브스',
+    ability: 82,
+    potential: 84,
+    years: 1,
+    annualSalaryUsd: 875_000,
+    signingBonusUsd: 125_000,
+    totalValueUsd: 1_000_000,
+    contractNote: '2027 두산 베어스 신규 영입 확정 (총액 100만 달러 · MLB 8시즌 151경기 좌완 선발)',
+    kboAdaptation: 74,
+    foreignAdaptationProfile: '표준',
+    preferredUniformNumber: 54,
+    pitchingRatings: {
+      stuff: 84,
+      control: 79,
+      hr_prevention: 81,
+      stamina_proxy: 82,
+      run_prevention: 82,
+      traffic_control: 80,
+      clutch: 80,
+      injury_resistance: 79,
+      overall_pitching: 82,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'Los Angeles Angels (MLB)', fromSeason: 2019, toSeason: 2024, league: 'MLB', mlbTeamName: 'Los Angeles Angels' },
+      { teamLabel: 'Atlanta Braves (MLB)', fromSeason: 2025, toSeason: 2026, league: 'MLB', mlbTeamName: 'Atlanta Braves' },
+      { teamLabel: '두산 베어스', teamId: '두산', fromSeason: 2027, toSeason: 2027, note: '2027 신규 외국인 좌완 선발' },
+    ],
+  },
+  // 15. 두산 타카다 타쿠토 (AQ)
+  {
+    id: '2027-OB-TAKADA',
+    teamId: '두산',
+    name: '타카다 타쿠토',
+    category: '아시아쿼터',
+    role: '투수',
+    position: 'RP',
+    pitchRole: '필승조',
+    birthDate: '2002-09-18',
+    heightCm: 179,
+    weightKg: 82,
+    throws: 'L',
+    bats: 'L',
+    nationality: '일본',
+    previousLeagueClub: '일본 독립리그 · KBO 두산 베어스',
+    ability: 73,
+    potential: 77,
+    years: 1,
+    annualSalaryUsd: 180_000,
+    signingBonusUsd: 40_000,
+    totalValueUsd: 220_000,
+    contractNote: '2027 두산 베어스 아시아쿼터 재계약 확정 (총액 22만 달러 · 2026 39G 3승 8홀드 ERA 3.21)',
+    kboAdaptation: 88,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 45,
+    pitchingRatings: {
+      stuff: 78,
+      control: 72,
+      hr_prevention: 73,
+      stamina_proxy: 52,
+      run_prevention: 76,
+      traffic_control: 74,
+      clutch: 75,
+      injury_resistance: 80,
+      overall_pitching: 73,
+    },
+    careerTeamHistory: [
+      { teamLabel: '두산 베어스', teamId: '두산', fromSeason: 2026, toSeason: 2027, note: '2026 역대 최연소 외국인 · 2027 재계약' },
+    ],
+    historicalSeasons: [
+      { season: 2026, team: '두산', G: 39, IP: '42.0', W: 3, L: 1, SV: 0, HLD: 8, ER: 15, ERA: 3.21, WHIP: 1.21, SO: 46, BB: 17, H: 34, HR: 3 },
+    ],
+    careerPitcherStats: { seasons: 1, G: 39, W: 3, L: 1, SV: 0, HLD: 8, outs: 126, ER: 15, H: 34, BB: 17, SO: 46 },
+  },
+  // 16. 키움 케스턴 히우라
+  {
+    id: '2027-WO-HIURA',
+    teamId: '키움',
+    name: '케스턴 히우라',
+    category: '외국인',
+    role: '타자',
+    position: '2B',
+    secondaryPositions: ['1B', 'DH', 'LF'],
+    birthDate: '1996-08-02',
+    heightCm: 183,
+    weightKg: 90,
+    throws: 'R',
+    bats: 'R',
+    nationality: '미국',
+    previousLeagueClub: 'MLB 밀워키 브루어스 · KBO 키움 히어로즈',
+    ability: 79,
+    potential: 81,
+    years: 1,
+    annualSalaryUsd: 650_000,
+    signingBonusUsd: 150_000,
+    totalValueUsd: 800_000,
+    contractNote: '2027 키움 히어로즈 재계약 확정 (총액 80만 달러 · 2026 72G 타율 .272 13홈런 OPS .811)',
+    kboAdaptation: 86,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 18,
+    battingRatings: {
+      contact: 77,
+      power: 84,
+      discipline: 76,
+      avoid_k: 64,
+      steal_production: 66,
+      availability: 79,
+      fielding: 69,
+      arm: 71,
+      speed: 70,
+      injury_resistance: 78,
+      overall_offense: 81,
+    },
+    careerTeamHistory: [
+      { teamLabel: 'Milwaukee Brewers (MLB)', fromSeason: 2019, toSeason: 2022, league: 'MLB', mlbTeamName: 'Milwaukee Brewers' },
+      { teamLabel: 'Los Angeles Angels (MLB)', fromSeason: 2024, toSeason: 2024, league: 'MLB', mlbTeamName: 'Los Angeles Angels' },
+      { teamLabel: '키움 히어로즈', teamId: '키움', fromSeason: 2026, toSeason: 2027, note: '2026 대체 합류 13홈런 · 2027 재계약' },
+    ],
+    historicalSeasons: [
+      { season: 2026, team: '키움', G: 72, PA: 292, AB: 257, H: 70, HR: 13, RBI: 46, R: 41, BB: 28, SO: 76, SB: 5, AVG: 0.272, OBP: 0.353, SLG: 0.459, OPS: 0.811 },
+    ],
+    careerBatterStats: { seasons: 1, G: 72, PA: 292, AB: 257, H: 70, HR: 13, RBI: 46, R: 41, BB: 28, SB: 5 },
+  },
+  // 17. 키움 후쿠타니 코지 (AQ)
+  {
+    id: '2027-WO-FUKUTANI',
+    teamId: '키움',
+    name: '후쿠타니 코지',
+    category: '아시아쿼터',
+    role: '투수',
+    position: 'SP',
+    pitchRole: '선발',
+    birthDate: '1991-01-09',
+    heightCm: 183,
+    weightKg: 94,
+    throws: 'R',
+    bats: 'R',
+    nationality: '일본',
+    previousLeagueClub: 'NPB 주니치 드래곤즈 · NPB 홋카이도 닛폰햄 파이터스',
+    ability: 72,
+    potential: 72,
+    years: 1,
+    annualSalaryUsd: 200_000,
+    signingBonusUsd: 0,
+    totalValueUsd: 200_000,
+    contractNote: '2027 키움 히어로즈 아시아쿼터 신규 영입 확정 (연봉 20만 달러 · NPB 통산 304경기)',
+    kboAdaptation: 78,
+    foreignAdaptationProfile: '빠른적응',
+    preferredUniformNumber: 41,
+    pitchingRatings: {
+      stuff: 73,
+      control: 76,
+      hr_prevention: 73,
+      stamina_proxy: 74,
+      run_prevention: 73,
+      traffic_control: 74,
+      clutch: 75,
+      injury_resistance: 75,
+      overall_pitching: 72,
+    },
+    careerTeamHistory: [
+      { teamLabel: '키움 히어로즈', teamId: '키움', fromSeason: 2027, toSeason: 2027, note: '2027 신규 아시아쿼터 베테랑 우완' },
+    ],
+  },
+];
+
+function allocateTeamUniformNumber(
+  players: Record<string, Player>,
+  teamId: TeamId,
+  preferred?: number
+): number {
+  const used = new Set<number>();
+  for (const p of Object.values(players)) {
+    if (
+      p.teamId === teamId &&
+      p.rosterTier !== '은퇴' &&
+      p.rosterTier !== '해외이적' &&
+      p.rosterTier !== '제외후보' &&
+      p.rosterTier !== 'FA' &&
+      typeof p.uniformNumber === 'number'
+    ) {
+      used.add(p.uniformNumber);
+    }
+  }
+  if (typeof preferred === 'number' && !used.has(preferred)) {
+    return preferred;
+  }
+  for (let n = 40; n <= 69; n++) {
+    if (!used.has(n)) return n;
+  }
+  for (let n = 1; n <= 99; n++) {
+    if (!used.has(n)) return n;
+  }
+  return 99;
+}
+
+export function buildReal2027ForeignPlayer(
+  spec: Real2027ForeignAdditionSpec,
+  players: Record<string, Player>
+): Player {
+  const parsed = parseIsoDate(spec.birthDate);
+  const birthYear = parsed?.year ?? 1997;
+  const age = calculateKoreanFullAge(spec.birthDate, '2027-01-01') ?? Math.max(18, 2027 - birthYear - 1);
+  const endSeason = 2027 + Math.max(1, spec.years) - 1;
+  const uniformNumber = allocateTeamUniformNumber(players, spec.teamId, spec.preferredUniformNumber);
+
+  const player: Player = {
+    id: spec.id,
+    v18SourceId: spec.id,
+    originType: 'real',
+    name: spec.name,
+    teamId: spec.teamId,
+    category: spec.category,
+    role: spec.role,
+    position: spec.position,
+    pitchRole: spec.role === '투수' ? (spec.pitchRole ?? (spec.position === 'SP' ? '선발' : '필승조')) : undefined,
+    secondaryPositions: spec.role === '타자' ? spec.secondaryPositions : undefined,
+    age,
+    birthYear,
+    birthDate: spec.birthDate,
+    heightCm: spec.heightCm,
+    weightKg: spec.weightKg,
+    bats: spec.bats,
+    throws: spec.throws,
+    school: null,
+    debutYear: spec.historicalSeasons && spec.historicalSeasons.length > 0 ? 2026 : 2027,
+    draftYear: null,
+    militaryStatus: '면제',
+    militaryNote: '외국인/아시아쿼터 선수 (병역 해당 없음)',
+    dataVerification: {
+      verifiedAt: '2026-12-09',
+      bioSource: '2027 KBO 구단 공식 발표 및 보류선수 공시 (2026-12-09 기준)',
+    },
+    ability: spec.ability,
+    potential: Math.max(spec.ability, spec.potential),
+    abilityStatus: '확정',
+    form: 0,
+    fatigue: 0,
+    lastPitchedRound: 0,
+    consecutiveAppearances: 0,
+    rosterTier: '1군',
+    gameDayActive: true,
+    contract: {
+      status: '확정',
+      currency: 'USD',
+      years: spec.years,
+      yearsRemaining: spec.years,
+      annualSalary: spec.annualSalaryUsd,
+      signingBonus: spec.signingBonusUsd,
+      totalValue: spec.totalValueUsd,
+      startSeason: 2027,
+      endSeason,
+      isFAEligible: false,
+      faGrade: null,
+      note: spec.contractNote,
+    },
+    injury: null,
+    morale: '보통',
+    trainingFocus: null,
+    serviceYears: spec.historicalSeasons && spec.historicalSeasons.length > 0 ? 1 : 0,
+    registrationDays: spec.historicalSeasons && spec.historicalSeasons.length > 0 ? 145 : 0,
+    clubTenureSeasons: spec.historicalSeasons && spec.historicalSeasons.length > 0 ? 1 : 0,
+    careerSeasons: spec.careerPitcherStats?.seasons ?? spec.careerBatterStats?.seasons ?? 1,
+    careerStats: spec.careerPitcherStats ?? spec.careerBatterStats,
+    careerHits: spec.careerBatterStats?.H,
+    careerHR: spec.careerBatterStats?.HR,
+    careerWins: spec.careerPitcherStats?.W,
+    careerSO: spec.careerPitcherStats?.SO,
+    careerTeamHistory: spec.careerTeamHistory.map((e) => ({ ...e })),
+    historicalSeasons: spec.historicalSeasons ? spec.historicalSeasons.map((s) => ({ ...s })) : undefined,
+    previousLeagueClub: spec.previousLeagueClub,
+    isOneClubMan: false,
+    uniformNumber,
+    nationality: spec.nationality,
+    kboAdaptation: spec.kboAdaptation,
+    foreignAdaptationProfile: spec.foreignAdaptationProfile,
+    recent3YrScore: spec.ability,
+    seasonRatingDelta: 0,
+    lastEvaluatedAtTeamGames: 0,
+    stats: spec.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false),
+    postseasonStats: spec.role === '타자' ? emptyBatterStats(false) : emptyPitcherStats(false),
+    v18Ratings: {
+      overall: spec.ability,
+      potential: Math.max(spec.ability, spec.potential),
+      batting: spec.battingRatings ? { ...spec.battingRatings } : null,
+      pitching: spec.pitchingRatings ? { ...spec.pitchingRatings } : null,
+    },
+    acquisitionInfo: {
+      type: spec.category === '아시아쿼터' ? '아시아쿼터' : '외국인',
+      draftYear: 2027,
+      label: spec.category === '아시아쿼터' ? '2027 아시아쿼터' : '2027 외국인',
+    },
+    growthCurveProfile: age >= 32 ? '철강왕' : '표준',
+  };
+
+  if (player.role === '타자') {
+    ensurePlayerPositionProficiencyInPlace(player);
+  }
+  ensurePlayerOotpRatingsInPlace(player);
+  return player;
+}
+
+/**
+ * 신규 커리어 생성 시(buildAll10TeamsFromV18Dataset) 10개 구단 외국인·아시아쿼터를
+ * 2026년 12월 9일 기준 2027시즌 실제 현실 로스터로 반영합니다.
+ */
+export function applyReal2027ForeignRostersToRawPlayersInPlace(players: Record<string, Player>): void {
+  // 1) 2026 종료 후 이탈/교체/해외이적 선수 비활성화 (히스토리/초상화 참조는 유지)
+  for (const dep of REAL_2027_FOREIGN_DEPARTURES) {
+    const p =
+      players[dep.v18SourceId] ??
+      Object.values(players).find(
+        (x) =>
+          (x.v18SourceId === dep.v18SourceId || (x.teamId === dep.teamId && x.name === dep.name)) &&
+          x.category !== '국내'
+      );
+    if (!p) continue;
+    p.formerTeamId = dep.teamId;
+    p.rosterTier = dep.targetTier;
+    p.gameDayActive = false;
+    p.uniformNumber = undefined;
+    p.releasedAfter2026 = true;
+    p.releaseDate = dep.releaseDate;
+    p.releaseNote = dep.releaseNote;
+    p.contract = {
+      ...p.contract,
+      status: '만료',
+      yearsRemaining: 0,
+      isFAEligible: false,
+      note: dep.releaseNote,
+    };
+  }
+
+  // 2) 2027 재계약 확정 및 보류권 유지 선수 계약·능력치 최신화
+  for (const upd of REAL_2027_FOREIGN_RETAIN_UPDATES) {
+    const p =
+      players[upd.v18SourceId] ??
+      Object.values(players).find(
+        (x) =>
+          (x.v18SourceId === upd.v18SourceId || (x.teamId === upd.teamId && x.name === upd.name)) &&
+          x.category !== '국내'
+      );
+    if (!p) continue;
+    if (typeof upd.ability === 'number') {
+      p.ability = upd.ability;
+    }
+    if (typeof upd.potential === 'number') {
+      p.potential = Math.max(p.ability, upd.potential);
+    }
+    if (p.v18Ratings) {
+      p.v18Ratings.overall = p.ability;
+      p.v18Ratings.potential = p.potential;
+    }
+    if (p.v18Evaluation) {
+      p.v18Evaluation.ovr = p.ability;
+      p.v18Evaluation.pot = p.potential;
+    }
+    const years = upd.years ?? 1;
+    const endSeason = upd.endSeason ?? 2027 + years - 1;
+    p.contract = {
+      status: '확정',
+      currency: 'USD',
+      years,
+      yearsRemaining: years,
+      annualSalary: upd.annualSalaryUsd,
+      signingBonus: upd.signingBonusUsd,
+      totalValue: upd.totalValueUsd,
+      startSeason: 2027,
+      endSeason,
+      isFAEligible: false,
+      faGrade: null,
+      note: upd.contractNote,
+    };
+    if (typeof upd.kboAdaptation === 'number') {
+      p.kboAdaptation = upd.kboAdaptation;
+    }
+    p.ootpRatings = undefined;
+    ensurePlayerOotpRatingsInPlace(p);
+  }
+
+  // 3) 2027 신규 영입 및 2026 중도 합류 재계약 외국인·아시아쿼터 17인 추가
+  for (const spec of REAL_2027_FOREIGN_ADDITIONS) {
+    if (players[spec.id]) continue;
+    players[spec.id] = buildReal2027ForeignPlayer(spec, players);
+  }
+}
+
+/**
+ * 개막 전(gamesPlayed === 0 && season === 2027) 기존 세이브에 대한 1회 안전 마이그레이션
+ */
+export function migratePreSeason2027RealForeignRostersInPlace(career: CareerSave): boolean {
+  if (career.season !== 2027 || career.gamesPlayed > 0) return false;
+  const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+
+  // 사용자가 이미 에디터로 외국인을 건드렸거나 직접 외국인 계약을 진행한 세이브면 비파괴 보존
+  const hasUserSignedForeign = (career.transactionLogs ?? []).some(
+    (log) =>
+      log.teamId === career.playerTeamId &&
+      (log.summary.includes('외국인 영입') || log.summary.includes('아시아쿼터 영입'))
+  );
+  if (hasUserSignedForeign) return false;
+
+  const departedIds = new Set<string>();
+  for (const dep of REAL_2027_FOREIGN_DEPARTURES) {
+    const p =
+      career.players[dep.v18SourceId] ??
+      Object.values(career.players).find(
+        (x) =>
+          (x.v18SourceId === dep.v18SourceId || (x.teamId === dep.teamId && x.name === dep.name)) &&
+          x.category !== '국내'
+      );
+    if (!p || editorTouchedIds.has(p.id)) continue;
+    p.formerTeamId = dep.teamId;
+    p.rosterTier = dep.targetTier;
+    p.gameDayActive = false;
+    p.uniformNumber = undefined;
+    p.releasedAfter2026 = true;
+    p.releaseDate = dep.releaseDate;
+    p.releaseNote = dep.releaseNote;
+    p.contract = {
+      ...p.contract,
+      status: '만료',
+      yearsRemaining: 0,
+      isFAEligible: false,
+      note: dep.releaseNote,
+    };
+    departedIds.add(p.id);
+  }
+
+  for (const upd of REAL_2027_FOREIGN_RETAIN_UPDATES) {
+    const p =
+      career.players[upd.v18SourceId] ??
+      Object.values(career.players).find(
+        (x) =>
+          (x.v18SourceId === upd.v18SourceId || (x.teamId === upd.teamId && x.name === upd.name)) &&
+          x.category !== '국내'
+      );
+    if (!p || editorTouchedIds.has(p.id)) continue;
+    if (typeof upd.ability === 'number') p.ability = upd.ability;
+    if (typeof upd.potential === 'number') p.potential = Math.max(p.ability, upd.potential);
+    if (p.v18Ratings) {
+      p.v18Ratings.overall = p.ability;
+      p.v18Ratings.potential = p.potential;
+    }
+    const years = upd.years ?? 1;
+    const endSeason = upd.endSeason ?? 2027 + years - 1;
+    p.contract = {
+      status: '확정',
+      currency: 'USD',
+      years,
+      yearsRemaining: years,
+      annualSalary: upd.annualSalaryUsd,
+      signingBonus: upd.signingBonusUsd,
+      totalValue: upd.totalValueUsd,
+      startSeason: 2027,
+      endSeason,
+      isFAEligible: false,
+      faGrade: null,
+      note: upd.contractNote,
+    };
+    if (typeof upd.kboAdaptation === 'number') p.kboAdaptation = upd.kboAdaptation;
+    p.ootpRatings = undefined;
+    ensurePlayerOotpRatingsInPlace(p);
+  }
+
+  const addedByTeam = new Map<TeamId, Player[]>();
+  for (const spec of REAL_2027_FOREIGN_ADDITIONS) {
+    if (career.players[spec.id]) continue;
+    const alreadySameName = Object.values(career.players).some(
+      (x) =>
+        x.teamId === spec.teamId &&
+        x.name === spec.name &&
+        x.rosterTier !== '은퇴' &&
+        x.rosterTier !== '해외이적' &&
+        x.rosterTier !== '제외후보'
+    );
+    if (alreadySameName) continue;
+    const created = buildReal2027ForeignPlayer(spec, career.players);
+    career.players[created.id] = created;
+    const list = addedByTeam.get(spec.teamId) ?? [];
+    list.push(created);
+    addedByTeam.set(spec.teamId, list);
+  }
+
+  // 팀별 이탈자 정리 및 신규 외국인 로테이션/불펜/라인업 안전 편입
+  for (const [tid, ts] of Object.entries(career.teams) as [TeamId, CareerSave['teams'][TeamId]][]) {
+    if (!ts) continue;
+    ts.lineupOrder = ts.lineupOrder.filter((id) => !departedIds.has(id));
+    ts.benchOrder = ts.benchOrder.filter((id) => !departedIds.has(id));
+    ts.rotationOrder = ts.rotationOrder.filter((id) => !departedIds.has(id));
+    ts.bullpenOrder = ts.bullpenOrder.filter((id) => !departedIds.has(id));
+    if (ts.lineupPositions) {
+      for (const did of departedIds) delete ts.lineupPositions[did];
+    }
+
+    const added = addedByTeam.get(tid) ?? [];
+    for (const p of added) {
+      if (p.role === '투수') {
+        if (p.position === 'SP' && !ts.rotationOrder.includes(p.id)) {
+          ts.rotationOrder.push(p.id);
+        } else if (!ts.bullpenOrder.includes(p.id)) {
+          ts.bullpenOrder.push(p.id);
+        }
+      } else if (!ts.lineupOrder.includes(p.id) && !ts.benchOrder.includes(p.id)) {
+        ts.benchOrder.unshift(p.id);
+      }
+    }
+
+    // 로테이션 5인 / 불펜 8인 / 라인업 9인 보충
+    const activeTeamPitchers = Object.values(career.players)
+      .filter(
+        (p) =>
+          p.teamId === tid &&
+          p.role === '투수' &&
+          (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+          !p.injury
+      )
+      .sort((a, b) => b.ability - a.ability);
+
+    if (ts.rotationOrder.length > 5) {
+      ts.rotationOrder.sort(
+        (a, b) => (career.players[b]?.ability ?? 0) - (career.players[a]?.ability ?? 0)
+      );
+      const overflow = ts.rotationOrder.splice(5);
+      for (const pid of overflow) {
+        if (!ts.bullpenOrder.includes(pid)) ts.bullpenOrder.push(pid);
+      }
+    }
+    while (ts.rotationOrder.length < 5) {
+      const nextSp = activeTeamPitchers.find(
+        (p) => !ts.rotationOrder.includes(p.id) && !ts.bullpenOrder.includes(p.id)
+      );
+      if (!nextSp) break;
+      nextSp.rosterTier = '1군';
+      nextSp.gameDayActive = true;
+      nextSp.position = 'SP';
+      nextSp.pitchRole = '선발';
+      ts.rotationOrder.push(nextSp.id);
+    }
+    if (ts.bullpenOrder.length > 8) {
+      ts.bullpenOrder.sort((a, b) => {
+        const pa = career.players[a];
+        const pb = career.players[b];
+        const sa = (pa?.ability ?? 0) + (pa?.category !== '국내' ? 4 : 0) + (pa?.position === 'CL' ? 5 : 0);
+        const sb = (pb?.ability ?? 0) + (pb?.category !== '국내' ? 4 : 0) + (pb?.position === 'CL' ? 5 : 0);
+        return sb - sa;
+      });
+      const demoted = ts.bullpenOrder.splice(8);
+      for (const pid of demoted) {
+        const pl = career.players[pid];
+        if (pl && pl.category === '국내') {
+          pl.rosterTier = '2군';
+          pl.gameDayActive = false;
+        }
+      }
+    }
+    while (ts.bullpenOrder.length < 8) {
+      const nextRp = activeTeamPitchers.find(
+        (p) => !ts.rotationOrder.includes(p.id) && !ts.bullpenOrder.includes(p.id)
+      );
+      if (!nextRp) break;
+      nextRp.rosterTier = '1군';
+      nextRp.gameDayActive = true;
+      nextRp.position = 'RP';
+      nextRp.pitchRole = '중간';
+      ts.bullpenOrder.push(nextRp.id);
+    }
+
+    const activeTeamHitters = Object.values(career.players)
+      .filter(
+        (p) =>
+          p.teamId === tid &&
+          p.role === '타자' &&
+          (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+          !p.injury
+      )
+      .sort((a, b) => b.ability - a.ability);
+    while (ts.lineupOrder.length < 9) {
+      const nextBat =
+        ts.benchOrder
+          .map((id) => career.players[id])
+          .find((p): p is Player => Boolean(p && !ts.lineupOrder.includes(p.id))) ??
+        activeTeamHitters.find(
+          (p) => !ts.lineupOrder.includes(p.id) && !ts.benchOrder.includes(p.id)
+        );
+      if (!nextBat) break;
+      nextBat.rosterTier = '1군';
+      nextBat.gameDayActive = true;
+      ts.benchOrder = ts.benchOrder.filter((id) => id !== nextBat.id);
+      ts.lineupOrder.push(nextBat.id);
+    }
+    while (ts.benchOrder.length < 6) {
+      const nextBench = activeTeamHitters.find(
+        (p) => !ts.lineupOrder.includes(p.id) && !ts.benchOrder.includes(p.id)
+      );
+      if (!nextBench) break;
+      nextBench.rosterTier = '1군';
+      nextBench.gameDayActive = true;
+      ts.benchOrder.push(nextBench.id);
+    }
+  }
+
+  return true;
+}

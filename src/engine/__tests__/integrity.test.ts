@@ -3080,14 +3080,14 @@ function runAllTests() {
     mlbExportCareer.phase = 'OFFSEASON';
     // Make an AI club foreign batter & user club foreign pitcher have dominant MLB-caliber stats
     const aiForeignBatter = Object.values(mlbExportCareer.players).find(
-      (p) => p.teamId !== '한화' && p.category === '외국인' && p.role === '타자'
+      (p) => p.teamId !== '한화' && p.category === '외국인' && p.role === '타자' && p.rosterTier === '1군'
     )!;
     aiForeignBatter.stats = {
       G: 138, PA: 590, AB: 510, H: 168, B2: 36, B3: 3, HR: 38, TB: 324,
       RBI: 118, R: 102, BB: 70, HBP: 6, SO: 95, SF: 4, SB: 14,
     };
     const userForeignPitcher = Object.values(mlbExportCareer.players).find(
-      (p) => p.teamId === '한화' && p.category === '외국인' && p.role === '투수'
+      (p) => p.teamId === '한화' && p.category === '외국인' && p.role === '투수' && p.rosterTier === '1군'
     )!;
     userForeignPitcher.stats = {
       G: 30, GS: 30, W: 17, L: 4, SV: 0, HLD: 0, outs: 576, H: 142, HR: 11,
@@ -8700,7 +8700,7 @@ function runAllTests() {
     cRolled.season = 2028;
     cRolled.offseasonRolledOverSeason = 2028;
     const rolledPitcher = Object.values(cRolled.players).find(
-      (p) => p.teamId === 'LG' && p.category === '외국인' && p.role === '투수'
+      (p) => p.teamId === 'LG' && p.category === '외국인' && p.role === '투수' && p.rosterTier === '1군'
     )!;
     rolledPitcher.age = 30;
     rolledPitcher.ability = 85;
@@ -9717,7 +9717,7 @@ function runAllTests() {
       (p) => p.teamId === 'LG' && p.category === '국내' && p.rosterTier === '1군' && p.age <= 30
     )!;
     ownExpiring.contract = { ...ownExpiring.contract, status: '만료', yearsRemaining: 0, isFAEligible: true, faGrade: 'B' };
-    const ownSign106 = signExternalFaPlayer(ownFa106, ownExpiring.id, 3, 60.0);
+    const ownSign106 = signExternalFaPlayer(ownFa106, ownExpiring.id, 3, 120.0);
     assert.equal(ownSign106.accepted, true, 'Own-club offseason expiring FA in 1군 must be able to re-sign without deadlock');
     assert.equal(ownSign106.needsProtectionList, false);
 
@@ -10696,14 +10696,16 @@ function runAllTests() {
     let curF = fCap111;
     // 1st release + sign (allowed)
     const fp1 = Object.values(curF.players).find((p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군')!;
+    const cand1 = market111.find((m) => m.role === fp1.role) ?? market111[0];
     curF = releaseForeignPlayer(curF, fp1.id).nextCareer;
-    curF = signForeignCandidate(curF, market111[0]).nextCareer;
-    const signedF1 = Object.values(curF.players).find((p) => p.teamId === 'LG' && p.name === market111[0].name)!;
+    curF = signForeignCandidate(curF, cand1).nextCareer;
+    const signedF1 = Object.values(curF.players).find((p) => p.teamId === 'LG' && p.name === cand1.name)!;
     assert.ok(signedF1.birthYear && signedF1.birthDate, 'signForeignCandidate must populate birthYear and birthDate so player ages');
     // 2nd release + sign (allowed)
     const fp2 = Object.values(curF.players).find((p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군' && p.id !== signedF1.id)!;
+    const cand2 = market111.find((m) => m.id !== cand1.id && m.role === fp2.role) ?? market111[1];
     curF = releaseForeignPlayer(curF, fp2.id).nextCareer;
-    curF = signForeignCandidate(curF, market111[1]).nextCareer;
+    curF = signForeignCandidate(curF, cand2).nextCareer;
     // 3rd healthy regular-season release or direct replacement must be blocked upfront by 2-replacement cap
     const fp3 = Object.values(curF.players).find((p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군')!;
     const matchingCand3 = market111.find((m, idx) => idx >= 2 && m.role === fp3.role) ?? market111[2];
@@ -12901,7 +12903,7 @@ function runFourteenthPassAuditFixTests() {
   );
   const badIds = [...rec30For.playerIds];
   const missingForId = Object.values(psForC.players).find(
-    (p) => p.teamId === 'LG' && p.category === '외국인' && !badIds.includes(p.id)
+    (p) => p.teamId === 'LG' && p.category === '외국인' && p.rosterTier === '1군' && !badIds.includes(p.id)
   )!.id;
   badIds[nonForIdx] = missingForId;
   assert.throws(
@@ -14167,7 +14169,7 @@ function runNohSihwanNonFaMultiYearContractTests() {
   // (1) 신규 2027 커리어(한화·타 구단 모두)에서 노시환의 11년 307억 비FA 다년계약 정확 반영 확인
   for (const teamId of ['한화', 'LG'] as const) {
     const c = createNewCareer({ teamId, gmName: '노시환검증', seed: 130001 });
-    assert.equal(c.databaseVersion, 'v47_lotte_yoon_sungbin_160km_rebalance');
+    assert.equal(c.databaseVersion, 'v48_2027_real_foreign_rosters');
     const noh = Object.values(c.players).find((p) => p.name === '노시환' && p.teamId === '한화');
     assert.ok(noh, `노시환 must exist on Hanwha in new 2027 career (${teamId})`);
     assert.equal(noh!.contract.status, '확정');
@@ -14220,7 +14222,7 @@ function runNohSihwanNonFaMultiYearContractTests() {
     note: '2027 보류선수 (v18 재보정 DB)',
   };
   sanitizeCareerOvrPotInPlace(legacy2027);
-  assert.equal(legacy2027.databaseVersion, 'v47_lotte_yoon_sungbin_160km_rebalance');
+  assert.equal(legacy2027.databaseVersion, 'v48_2027_real_foreign_rosters');
   assert.equal(legacyNoh.contract.years, 11);
   assert.equal(legacyNoh.contract.yearsRemaining, 11);
   assert.equal(legacyNoh.contract.totalValue, 307);
@@ -14440,7 +14442,7 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
   oldYsb.ootpRatings = undefined;
   oldYsb.pitchRepertoire = undefined;
   sanitizeCareerOvrPotInPlace(legacyYsbSave);
-  assert.equal(legacyYsbSave.databaseVersion, 'v47_lotte_yoon_sungbin_160km_rebalance');
+  assert.equal(legacyYsbSave.databaseVersion, 'v48_2027_real_foreign_rosters');
   const migratedYsb = legacyYsbSave.players[ysb!.id];
   assert.equal(migratedYsb.ability, 63);
   assert.equal(migratedYsb.potential, 79);

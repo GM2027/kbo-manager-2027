@@ -39,6 +39,10 @@ import {
 } from './specialFuturesRosters';
 import { emptyBatterStats, emptyPitcherStats } from '../engine/stats';
 import { buildInitialCoachesForMode } from './coachesData';
+import {
+  applyReal2027ForeignRostersToRawPlayersInPlace,
+  migratePreSeason2027RealForeignRostersInPlace,
+} from './real2027ForeignRosters';
 import { applyRealisticOpeningLineupsInPlace } from './realisticOpeningLineups';
 import {
   DRAFT_ORDER_2026,
@@ -804,6 +808,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v48_2027_real_foreign_rosters':
+      return 48;
     case 'v47_lotte_yoon_sungbin_160km_rebalance':
       return 47;
     case 'v46_noh_sihwan_non_fa_multiyear_contract':
@@ -2614,6 +2620,15 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       career.databaseVersion = 'v47_lotte_yoon_sungbin_160km_rebalance';
     }
 
+    // v48: 10개 구단 2027시즌 실제 현실 외국인·아시아쿼터 로스터 반영 (2026-12-09 기준 · 개막 전 세이브 안전 마이그레이션)
+    if (getDatabaseVersionRank(career.databaseVersion) < 48) {
+      if (migratePreSeason2027RealForeignRostersInPlace(career)) {
+        applyRealisticOpeningLineupsInPlace(career);
+        reconcileAllTeamsLineupPositionsInPlace(career);
+      }
+      career.databaseVersion = 'v48_2027_real_foreign_rosters';
+    }
+
     // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
     // (이미 v45+ 이상인 진행 중 세이브에서 사용자가 의도적으로 주전 포수를 1루수로 배치한 라인업은 리로드 시 덮어쓰지 않음)
     for (const tid of TEAM_IDS) {
@@ -3401,6 +3416,9 @@ export function buildAll10TeamsFromV18Dataset(): {
     }
     players[pid] = player;
   }
+
+  // 2026-12-09 기준 2027시즌 10개 구단 실제 현실 외국인·아시아쿼터 로스터 반영
+  applyReal2027ForeignRostersToRawPlayersInPlace(players);
 
   // 구단별 1군(28명) / 선발 5 / 불펜 8 / 주전 9 / 벤치 6 자동 균형 구성
   const teams = {} as Record<TeamId, TeamState>;

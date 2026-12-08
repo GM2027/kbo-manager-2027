@@ -495,22 +495,6 @@ export type ForeignScoutCandidate = VirtualForeignPoolItem;
 
 export const FOREIGN_SCOUT_POOL: ForeignScoutCandidate[] = [
   {
-    id: 'scout-watson',
-    name: '트로이 왓슨',
-    nationality: '미국',
-    previousLeagueClub: 'AAA 버펄로 바이슨스 (토론토 산하)',
-    category: '외국인',
-    role: '투수',
-    position: 'SP',
-    age: 28,
-    ability: 81,
-    potential: 84,
-    suggestedTotalUsd: 800000,
-    suggestedSigningBonusUsd: 200000,
-    suggestedSalaryUsd: 600000,
-    scoutingNote: '우완 선발 스카우트 후보 (150km/h 포심·슬라이더)',
-  },
-  {
     id: 'scout-wang',
     name: '왕옌청',
     nationality: '대만',

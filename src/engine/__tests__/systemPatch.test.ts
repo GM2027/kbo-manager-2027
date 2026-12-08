@@ -230,7 +230,7 @@ function testMultiYearFaLimitAndSeasonRollover() {
   const signed2027Ids: string[] = [];
   for (let i = 0; i < MAX_EXTERNAL_FA_PER_CLUB; i++) {
     const target = externalCandidates2027[i];
-    const res = signExternalFaPlayer(career, target.id, 3, 60);
+    const res = signExternalFaPlayer(career, target.id, 3, 95);
     assert.equal(res.accepted, true, `2027 external FA #${i + 1} must be accepted`);
     career = res.nextCareer;
     career.pendingFaProtection = null;
@@ -280,7 +280,7 @@ function testMultiYearFaLimitAndSeasonRollover() {
   releaseExpiredFaPlayersToMarket(career, '2027-11-20');
 
   // Sign 4-year multi-year FA contract in 2027 OFFSEASON -> MUST NOT throw '단일 시즌 초과'!
-  const sign2028Res = signExternalFaPlayer(career, ext2028Target.id, 4, 88);
+  const sign2028Res = signExternalFaPlayer(career, ext2028Target.id, 4, 140);
   assert.equal(sign2028Res.accepted, true, '2028 offseason FA signing after 2027 FA signings must succeed');
   career = sign2028Res.nextCareer;
   career.pendingFaProtection = null;
@@ -641,6 +641,64 @@ function testLegacySaveCompatibilityAndExportImport() {
   }
 }
 
+function testReal2027ForeignAndAsiaQuotaRosters() {
+  const career = createNewCareer({ teamId: 'LG', gmName: '외국인검증', seed: 20271209 });
+  const getActiveForeigns = (tid: (typeof TEAM_IDS)[number]) =>
+    Object.values(career.players).filter(
+      (p) =>
+        p.teamId === tid &&
+        (p.category === '외국인' || p.category === '아시아쿼터') &&
+        p.rosterTier !== '은퇴' &&
+        p.rosterTier !== '해외이적' &&
+        p.rosterTier !== '제외후보' &&
+        p.rosterTier !== 'FA'
+    );
+
+  // 모든 10개 구단 2027 아시아쿼터 전원 실존 선수 확정 확인
+  const expectedAsiaQuota: Partial<Record<(typeof TEAM_IDS)[number], string>> = {
+    LG: '존 케네디',
+    한화: '왕옌청',
+    SSG: '이와시타 다이키',
+    삼성: '잭 오러클린',
+    NC: '토다',
+    KT: '루이스 소프',
+    롯데: '이이무라 쇼타',
+    KIA: '시라카와 케이쇼',
+    두산: '타카다 타쿠토',
+    키움: '후쿠타니 코지',
+  };
+  for (const tid of TEAM_IDS) {
+    const aq = getActiveForeigns(tid).filter((p) => p.category === '아시아쿼터');
+    assert.equal(aq.length, 1, `${tid} must have exactly 1 active Asia Quota player`);
+    assert.equal(aq[0].name, expectedAsiaQuota[tid], `${tid} Asia Quota must be ${expectedAsiaQuota[tid]}`);
+  }
+
+  // 주요 2027 신규·다년·재계약 외국인 확인
+  const hasActive = (tid: (typeof TEAM_IDS)[number], name: string) =>
+    getActiveForeigns(tid).some((p) => p.name === name);
+  assert.ok(hasActive('LG', '트리스탄 벡') && hasActive('LG', '톨허스트') && hasActive('LG', '오스틴'));
+  assert.ok(hasActive('한화', '트로이 왓슨') && hasActive('한화', '제시 숄튼스') && hasActive('한화', '페라자'));
+  assert.ok(hasActive('SSG', '페드로 아빌라') && hasActive('SSG', '라이언 리차드슨') && hasActive('SSG', '리스 하인즈'));
+  assert.ok(hasActive('삼성', '후라도') && hasActive('삼성', '디아즈'));
+  assert.ok(hasActive('KT', '데이비스 대니엘') && hasActive('KT', '힐리어드'));
+  assert.ok(hasActive('롯데', '레이예스') && hasActive('롯데', '로드리게스') && hasActive('롯데', '비슬리'));
+  assert.ok(hasActive('KIA', '네일') && hasActive('KIA', '올러') && hasActive('KIA', '카스트로'));
+  assert.ok(hasActive('두산', '호세 수아레즈'));
+  assert.ok(hasActive('키움', '알칸타라') && hasActive('키움', '데이비슨') && hasActive('키움', '케스턴 히우라'));
+
+  // SSG 페드로 아빌라 2년 310만 달러 다년 계약 확인
+  const avila = Object.values(career.players).find((p) => p.teamId === 'SSG' && p.name === '페드로 아빌라')!;
+  assert.equal(avila.contract.years, 2);
+  assert.equal(avila.contract.endSeason, 2028);
+  assert.equal(avila.contract.totalValue, 3_100_000);
+
+  // NC 라일리 MLB 메츠 · KT 스기모토 소프트뱅크 해외이적 처리 확인
+  const riley = Object.values(career.players).find((p) => p.teamId === 'NC' && p.name === '라일리');
+  assert.equal(riley?.rosterTier, '해외이적');
+  const sugimoto = Object.values(career.players).find((p) => p.teamId === 'KT' && p.name === '스기모토');
+  assert.equal(sugimoto?.rosterTier, '해외이적');
+}
+
 function runSystemPatchTests() {
   testRotationLineupBullpenReordering();
   console.log('[PASS] 1. Starting Rotation (1~5), Lineup (1~9), Bullpen Drag/Direct Reordering & Turn Preservation');
@@ -656,6 +714,9 @@ function runSystemPatchTests() {
 
   testLegacySaveCompatibilityAndExportImport();
   console.log('[PASS] 5. Legacy Save Compatibility, Export/Import & Zero Data Loss');
+
+  testReal2027ForeignAndAsiaQuotaRosters();
+  console.log('[PASS] 6. 2027 Real-Life 10-Club Foreign & Asia Quota Rosters');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }

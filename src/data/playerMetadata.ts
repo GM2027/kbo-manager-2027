@@ -58,6 +58,10 @@ export const REAL_FOREIGN_NATIONALITIES: Record<string, string> = {
   오스틴: '미국',
   '라클란 웰스': '호주',
   웰스: '호주',
+  '트리스탄 벡': '미국',
+  벡: '미국',
+  '존 케네디': '호주',
+  케네디: '호주',
   // 한화
   '윌켈 에르난데스': '베네수엘라',
   에르난데스: '베네수엘라',
@@ -66,6 +70,9 @@ export const REAL_FOREIGN_NATIONALITIES: Record<string, string> = {
   '요나단 페라자': '베네수엘라',
   왕옌청: '대만',
   '트로이 왓슨': '미국',
+  왓슨: '미국',
+  '제시 숄튼스': '미국',
+  숄튼스: '미국',
   // SSG
   '미치 화이트': '미국',
   화이트: '미국',
@@ -76,6 +83,14 @@ export const REAL_FOREIGN_NATIONALITIES: Record<string, string> = {
   '다케다 쇼타': '일본',
   다케다: '일본',
   타케다: '일본',
+  '페드로 아빌라': '베네수엘라',
+  아빌라: '베네수엘라',
+  '라이언 리차드슨': '미국',
+  리차드슨: '미국',
+  '리스 하인즈': '미국',
+  하인즈: '미국',
+  '이와시타 다이키': '일본',
+  이와시타: '일본',
   // 삼성
   '아리엘 후라도': '파나마',
   후라도: '파나마',
@@ -106,6 +121,10 @@ export const REAL_FOREIGN_NATIONALITIES: Record<string, string> = {
   '스기모토 고키': '일본',
   '스기모토 코우키': '일본',
   스기모토: '일본',
+  '데이비스 대니엘': '미국',
+  대니엘: '미국',
+  '루이스 소프': '호주',
+  소프: '호주',
   // 롯데
   '엘빈 로드리게스': '도미니카공화국',
   로드리게스: '도미니카공화국',
@@ -116,6 +135,8 @@ export const REAL_FOREIGN_NATIONALITIES: Record<string, string> = {
   '교야마 마사야': '일본',
   교야마: '일본',
   쿄야마: '일본',
+  '이이무라 쇼타': '일본',
+  이이무라: '일본',
   // KIA
   '제임스 네일': '미국',
   네일: '미국',
@@ -125,6 +146,8 @@ export const REAL_FOREIGN_NATIONALITIES: Record<string, string> = {
   카스트로: '베네수엘라',
   '제리드 데일': '호주',
   데일: '호주',
+  '시라카와 케이쇼': '일본',
+  시라카와: '일본',
   // 두산
   '잭 로그': '미국',
   잭로그: '미국',
@@ -135,6 +158,10 @@ export const REAL_FOREIGN_NATIONALITIES: Record<string, string> = {
   '다무라 이치로': '일본',
   다무라: '일본',
   타무라: '일본',
+  '호세 수아레즈': '베네수엘라',
+  수아레즈: '베네수엘라',
+  '타카다 타쿠토': '일본',
+  타카다: '일본',
   // 키움
   '라울 알칸타라': '도미니카공화국',
   알칸타라: '도미니카공화국',
@@ -144,6 +171,10 @@ export const REAL_FOREIGN_NATIONALITIES: Record<string, string> = {
   브룩스: '미국',
   '가나쿠보 유토': '일본',
   유토: '일본',
+  '케스턴 히우라': '미국',
+  히우라: '미국',
+  '후쿠타니 코지': '일본',
+  후쿠타니: '일본',
 };
 
 export function resolveRealForeignNationality(
@@ -176,6 +207,8 @@ export const REAL_FOREIGN_PREVIOUS_CLUBS: Record<string, string> = {
   오스틴: 'MLB 샌프란시스코 자이언츠 · AAA 새크라멘토',
   '라클란 웰스': 'ABL 멜버른 에이시스 · AA 위치타 (미네소타 산하)',
   웰스: 'ABL 멜버른 에이시스 · AA 위치타 (미네소타 산하)',
+  '트리스탄 벡': 'MLB 샌프란시스코 자이언츠 · AAA 새크라멘토',
+  '존 케네디': 'ABL 멜버른 에이시스 · KBO LG 트윈스',
   // 한화
   '윌켈 에르난데스': 'AAA 톨레도 머드헨스 (디트로이트 산하)',
   '오웬 화이트': 'MLB 텍사스 레인저스 · AAA 라운드록 익스프레스',
@@ -184,6 +217,7 @@ export const REAL_FOREIGN_PREVIOUS_CLUBS: Record<string, string> = {
   '요나단 페라자': 'AAA 아이오와 컵스 (시카고 컵스 산하)',
   왕옌청: 'NPB 도호쿠 라쿠텐 골든이글스 (2군)',
   '트로이 왓슨': 'AAA 버팔로 바이슨스 (토론토 산하)',
+  '제시 숄튼스': 'MLB 탬파베이 레이스 · MLB 시카고 화이트삭스',
   // SSG
   '미치 화이트': 'MLB 밀워키 브루어스 · AAA 내슈빌 사운즈',
   'SSG:화이트': 'MLB 밀워키 브루어스 · AAA 내슈빌 사운즈',
@@ -194,6 +228,10 @@ export const REAL_FOREIGN_PREVIOUS_CLUBS: Record<string, string> = {
   에레디아: 'MLB 애틀랜타 브레이브스 · KBO SSG',
   '다케다 쇼타': 'NPB 후쿠오카 소프트뱅크 호크스',
   다케다: 'NPB 후쿠오카 소프트뱅크 호크스',
+  '페드로 아빌라': 'MLB 클리블랜드 가디언스 · KBO SSG 랜더스',
+  '라이언 리차드슨': 'MLB 신시내티 레즈 · MLB 밀워키 브루어스',
+  '리스 하인즈': 'MLB 신시내티 레즈 · AAA 루이빌 배츠',
+  '이와시타 다이키': 'NPB 치바 롯데 마린스 · 일본 독립리그 MVP',
   // 삼성
   '아리엘 후라도': 'MLB 뉴욕 메츠 · KBO 키움 히어로즈',
   후라도: 'MLB 뉴욕 메츠 · KBO 키움 히어로즈',
@@ -221,6 +259,8 @@ export const REAL_FOREIGN_PREVIOUS_CLUBS: Record<string, string> = {
   힐리어드: 'MLB 콜로라도 로키스 · AAA 앨버커키',
   '스기모토 고키': 'NPB 독립리그 도쿠시마 인디고삭스',
   스기모토: 'NPB 독립리그 도쿠시마 인디고삭스',
+  '데이비스 대니엘': 'MLB LA 에인절스 · KBO KT 위즈',
+  '루이스 소프': 'MLB 미네소타 트윈스 · ABL 멜버른 에이시스',
   // 롯데
   '엘빈 로드리게스': 'NPB 도쿄 야쿠르트 스왈로스 · MLB 밀워키',
   로드리게스: 'NPB 도쿄 야쿠르트 스왈로스 · MLB 밀워키',
@@ -230,6 +270,7 @@ export const REAL_FOREIGN_PREVIOUS_CLUBS: Record<string, string> = {
   레이예스: 'MLB 디트로이트 타이거스 · AAA 샬럿 나이츠',
   '교야마 마사야': 'NPB 요코하마 DeNA 베이스타스',
   교야마: 'NPB 요코하마 DeNA 베이스타스',
+  '이이무라 쇼타': '일본 사회인야구 · KBO 롯데 자이언츠',
   // KIA
   '제임스 네일': 'MLB 세인트루이스 카디널스 · AAA 멤피스 레드버즈',
   네일: 'MLB 세인트루이스 카디널스 · AAA 멤피스 레드버즈',
@@ -239,6 +280,7 @@ export const REAL_FOREIGN_PREVIOUS_CLUBS: Record<string, string> = {
   카스트로: 'MLB 콜로라도 로키스 · LMB 멕시코리그',
   '제리드 데일': 'ABL 멜버른 에이시스 · AAA 엘파소 (샌디에이고 산하)',
   데일: 'ABL 멜버른 에이시스 · AAA 엘파소 (샌디에이고 산하)',
+  '시라카와 케이쇼': '일본 독립리그 도쿠시마 · KBO SSG·두산·KIA',
   // 두산
   '잭 로그': 'MLB 로스앤젤레스 다저스 · AAA 오클라호마시티',
   잭로그: 'MLB 로스앤젤레스 다저스 · AAA 오클라호마시티',
@@ -248,6 +290,8 @@ export const REAL_FOREIGN_PREVIOUS_CLUBS: Record<string, string> = {
   카메론: 'MLB 오클랜드 애슬레틱스 · AAA 라스베이거스',
   '다무라 이치로': 'NPB 사이타마 세이부 라이온즈',
   다무라: 'NPB 사이타마 세이부 라이온즈',
+  '호세 수아레즈': 'MLB LA 에인절스 · MLB 애틀랜타 브레이브스',
+  '타카다 타쿠토': '일본 독립리그 · KBO 두산 베어스',
   // 키움
   '라울 알칸타라': 'NPB 한신 타이거스 · KBO 두산 베어스',
   알칸타라: 'NPB 한신 타이거스 · KBO 두산 베어스',
@@ -257,6 +301,8 @@ export const REAL_FOREIGN_PREVIOUS_CLUBS: Record<string, string> = {
   브룩스: 'MLB 샌프란시스코 자이언츠 · AAA 새크라멘토',
   '가나쿠보 유토': 'NPB 도쿄 야쿠르트 스왈로스',
   유토: 'NPB 도쿄 야쿠르트 스왈로스',
+  '케스턴 히우라': 'MLB 밀워키 브루어스 · KBO 키움 히어로즈',
+  '후쿠타니 코지': 'NPB 주니치 드래곤즈 · NPB 홋카이도 닛폰햄 파이터스',
 };
 
 /**
