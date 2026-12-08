@@ -1828,11 +1828,12 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "teamFolder": "LT"
   },
   "KBO-PL-451408": {
-    "url": "/portraits/kbo/NC/토다.png",
+    "url": "/portraits/kbo/NC/토다.png?v=20261209",
     "credit": "사용자 등록 공식 프로필",
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/NC/토다.png",
-    "teamFolder": "NC"
+    "teamFolder": "NC",
+    "isTransparent": true
   },
   "KBO-PL-452172": {
     "url": "/portraits/kbo/KT/우규민.png",
@@ -4825,6 +4826,142 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
     "license": "verified-custom",
     "sourceUrl": "local://portraits/kbo/SSG/김민준(2004).png",
     "teamFolder": "SSG"
+  },
+  "2027-LG-BECK": {
+    "url": "/portraits/kbo/LG/트리스탄 벡.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/LG/트리스탄 벡.png",
+    "teamFolder": "LG",
+    "isTransparent": true
+  },
+  "2027-LG-KENNEDY": {
+    "url": "/portraits/kbo/LG/존 케네디.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/LG/존 케네디.png",
+    "teamFolder": "LG",
+    "isTransparent": true
+  },
+  "2027-HH-WATSON": {
+    "url": "/portraits/kbo/HH/트로이 왓슨.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/HH/트로이 왓슨.png",
+    "teamFolder": "HH",
+    "isTransparent": true
+  },
+  "2027-HH-SCHOLTENS": {
+    "url": "/portraits/kbo/HH/제시 숄튼스.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/HH/제시 숄튼스.png",
+    "teamFolder": "HH",
+    "isTransparent": true
+  },
+  "2027-SSG-AVILA": {
+    "url": "/portraits/kbo/SSG/페드로 아빌라.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/페드로 아빌라.png",
+    "teamFolder": "SSG",
+    "isTransparent": true
+  },
+  "2027-SSG-RICHARDSON": {
+    "url": "/portraits/kbo/SSG/라이언 리차드슨.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/라이언 리차드슨.png",
+    "teamFolder": "SSG",
+    "isTransparent": true
+  },
+  "2027-SSG-HINDS": {
+    "url": "/portraits/kbo/SSG/리스 하인즈.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/리스 하인즈.png",
+    "teamFolder": "SSG",
+    "isTransparent": true
+  },
+  "2027-SSG-IWASHITA": {
+    "url": "/portraits/kbo/SSG/이와시타 다이키.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SSG/이와시타 다이키.png",
+    "teamFolder": "SSG",
+    "isTransparent": true
+  },
+  "2027-SS-OLOUGHLIN": {
+    "url": "/portraits/kbo/SS/잭 오러클린.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/SS/잭 오러클린.png",
+    "teamFolder": "SS",
+    "isTransparent": true
+  },
+  "2027-KT-DANIEL": {
+    "url": "/portraits/kbo/KT/데이비스 대니엘.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KT/데이비스 대니엘.png",
+    "teamFolder": "KT",
+    "isTransparent": true
+  },
+  "2027-KT-THORPE": {
+    "url": "/portraits/kbo/KT/루이스 소프.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KT/루이스 소프.png",
+    "teamFolder": "KT",
+    "isTransparent": true
+  },
+  "2027-LT-IIMURA": {
+    "url": "/portraits/kbo/LT/이이무라 쇼타.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/LT/이이무라 쇼타.png",
+    "teamFolder": "LT",
+    "isTransparent": true
+  },
+  "2027-HT-SHIRAKAWA": {
+    "url": "/portraits/kbo/KIA/시라카와 케이쇼.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/KIA/시라카와 케이쇼.png",
+    "teamFolder": "KIA",
+    "isTransparent": true
+  },
+  "2027-OB-SUAREZ": {
+    "url": "/portraits/kbo/OB/호세 수아레즈.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/OB/호세 수아레즈.png",
+    "teamFolder": "OB",
+    "isTransparent": true
+  },
+  "2027-OB-TAKADA": {
+    "url": "/portraits/kbo/OB/타카다 타쿠토.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/OB/타카다 타쿠토.png",
+    "teamFolder": "OB",
+    "isTransparent": true
+  },
+  "2027-WO-HIURA": {
+    "url": "/portraits/kbo/WO/케스턴 히우라.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/WO/케스턴 히우라.png",
+    "teamFolder": "WO",
+    "isTransparent": true
+  },
+  "2027-WO-FUKUTANI": {
+    "url": "/portraits/kbo/WO/후쿠타니 코지.png?v=20261209",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/WO/후쿠타니 코지.png",
+    "teamFolder": "WO",
+    "isTransparent": true
   }
 };
 
@@ -6086,5 +6223,22 @@ export const KBO_OFFICIAL_ID_TO_PORTRAIT_PID: Record<string, string> = {
   "D2027-011": "KBO-PL-859667",
   "D2027-021": "KBO-PL-620168",
   "D2027-041": "KBO-PL-286911",
-  "2026-LG-7": "KBO-PL-507582"
+  "2026-LG-7": "KBO-PL-507582",
+  "LG-트리스탄 벡": "2027-LG-BECK",
+  "LG-존 케네디": "2027-LG-KENNEDY",
+  "한화-트로이 왓슨": "2027-HH-WATSON",
+  "한화-제시 숄튼스": "2027-HH-SCHOLTENS",
+  "SSG-페드로 아빌라": "2027-SSG-AVILA",
+  "SSG-라이언 리차드슨": "2027-SSG-RICHARDSON",
+  "SSG-리스 하인즈": "2027-SSG-HINDS",
+  "SSG-이와시타 다이키": "2027-SSG-IWASHITA",
+  "삼성-잭 오러클린": "2027-SS-OLOUGHLIN",
+  "KT-데이비스 대니엘": "2027-KT-DANIEL",
+  "KT-루이스 소프": "2027-KT-THORPE",
+  "롯데-이이무라 쇼타": "2027-LT-IIMURA",
+  "KIA-시라카와 케이쇼": "2027-HT-SHIRAKAWA",
+  "두산-호세 수아레즈": "2027-OB-SUAREZ",
+  "두산-타카다 타쿠토": "2027-OB-TAKADA",
+  "키움-케스턴 히우라": "2027-WO-HIURA",
+  "키움-후쿠타니 코지": "2027-WO-FUKUTANI"
 };
