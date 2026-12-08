@@ -110,6 +110,13 @@ import type { TransactionsSubTab } from './TransactionsView';
 import type { AmateurSubTab } from './AmateurAndOverseasView';
 import { GlobalPlayerSearchModal } from './GlobalPlayerSearchModal';
 import { KoreanSeriesTrophyLogo } from './KoreanSeriesTrophyLogo';
+import {
+  MobileBottomNav,
+  MobileDashboardHeader,
+  MobileFullMenuSheet,
+  MobileSubTabBar,
+} from './MobileDashboardShell';
+import { useMobileUi } from '../hooks/useMobileUi';
 
 // Secondary tabs loaded on demand to shrink initial JS bundle and keep tab switching snappy.
 const AnalyticsCenterView = lazy(() => import('./AnalyticsCenterView').then((m) => ({ default: m.AnalyticsCenterView })));
@@ -400,6 +407,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onRefreshSavedCareers,
   onExitToTitle,
 }) => {
+  const { isMobileUi, isNarrowViewport } = useMobileUi(settings.uiMode);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTabState] = useState<NavTab>('home');
   const [lastTabByGroup, setLastTabByGroup] = useState<Partial<Record<NavGroupId, NavTab>>>({});
   const setActiveTab = useCallback((nextTab: NavTab) => {
@@ -1503,11 +1512,60 @@ export const Dashboard: React.FC<DashboardProps> = ({
     (c) => c.role === '감독' && c.isActingManager
   );
 
+  const handleQuickSave = () => {
+    const { ok, savedCareer } = saveManualCareer(career);
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    if (ok) {
+      onRefreshSavedCareers?.();
+      setQuickSaveDone(true);
+      window.setTimeout(() => setQuickSaveDone(false), 2000);
+    }
+    handleNotify(
+      ok
+        ? `수동 저장 슬롯 [${savedCareer.label}]에 즉시 저장했습니다 (${hhmm}).`
+        : getLastSaveError() ??
+            '브라우저 저장 공간이 부족합니다. 기존 세이브 데이터는 안전하게 보호되었습니다.',
+      ok ? 'success' : 'error'
+    );
+  };
+
+  const secondaryMobileAlertCount =
+    pendingNewsBadge +
+    (isRookieDraftOpenLive ? 1 : 0) +
+    (isAwardsCeremonyPending ? 1 : 0);
+  const totalMobileAlertCount = secondaryMobileAlertCount + pendingIncomingTrades.length;
+
   return (
     <div className="min-h-screen bg-slate-100/80 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       {/* Club Color Identity Accent Stripe (#4) */}
       <div className="h-1 w-full team-banner-grad shrink-0" />
-      {/* 3-Zone Top Bar */}
+      {isMobileUi ? (
+        <MobileDashboardHeader
+          career={career}
+          teamName={teamInfo.name}
+          teamShortName={teamInfo.shortName}
+          currentCalendarDate={currentCalendarDate}
+          myStanding={myStanding}
+          nextSeriesLength={nextSeries?.dates.length ?? 3}
+          isAwardsCeremonyPending={isAwardsCeremonyPending}
+          isRolledOverOffseason={isRolledOverOffseason}
+          offseasonReadiness={offseasonReadiness}
+          targetOpeningSeason={targetOpeningSeason}
+          quickSaveDone={quickSaveDone}
+          totalMenuAlertCount={totalMobileAlertCount}
+          onSimulateNextGame={handleSimulateNextGame}
+          onSimulateNextSeries={handleSimulateNextSeries}
+          onSimulatePostseason={handleSimulatePostseason}
+          onEnterNextSeasonOffseason={handleEnterNextSeasonOffseason}
+          onOpenStep8Approval={handleOpenStep8Approval}
+          onSelectTab={(tabId) => setActiveTab(tabId as NavTab)}
+          onQuickSave={handleQuickSave}
+          onOpenSearch={() => setGlobalSearchOpen(true)}
+          onOpenMenu={() => setMobileMenuOpen(true)}
+        />
+      ) : (
+      /* 3-Zone Top Bar (Desktop / Online UI — unchanged) */
       <header className="sticky top-0 z-30 h-15 border-b border-slate-200/90 dark:border-slate-800/90 bg-white/98 dark:bg-slate-900/98 kbo-club-ambient-header shadow-[0_1px_8px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_12px_rgba(0,0,0,0.35)] px-4 flex items-center justify-between gap-3">
         {/* Left: In-Game Date + Team & Save Identity */}
         <div className="flex items-center gap-3 min-w-0">
@@ -1775,55 +1833,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </button>
         </div>
       </header>
+      )}
 
-      {/* Mobile Horizontal Grouped Nav (8 Clean Main Menus) */}
-      <nav className="lg:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
-        <div className="flex px-2 py-1.5 gap-1 min-w-max">
-          {NAV_GROUPS.map((grp) => {
-            const Icon = grp.icon;
-            const active = activeGroup.id === grp.id;
-            const groupBadge =
-              grp.id === 'prospects' && isRookieDraftOpenLive
-                ? '개막'
-                : grp.id === 'records' && isAwardsCeremonyPending
-                  ? '진행'
-                  : grp.id === 'frontOffice' && career.phase === 'OFFSEASON'
-                    ? `${offseasonReadiness.requiredCompletedCount}/${offseasonReadiness.requiredTotalCount}`
-                    : grp.id === 'frontOffice' && pendingIncomingTrades.length > 0
-                      ? String(pendingIncomingTrades.length)
-                      : grp.id === 'leagueOps' && pendingNewsBadge > 0
-                        ? String(pendingNewsBadge)
-                        : null;
-            return (
-              <button
-                key={grp.id}
-                type="button"
-                onClick={() => handleSelectNavGroup(grp)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded whitespace-nowrap inline-flex items-center gap-1.5 ${
-                  active
-                    ? 'team-accent-bg'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{grp.label}</span>
-                {groupBadge && (
-                  <span
-                    className={`px-1 py-0.2 rounded text-[10px] font-mono-stats font-bold ${
-                      active ? 'bg-white/25 text-white' : 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
-                    }`}
-                  >
-                    {groupBadge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
-      {/* Main Layout: Dedicated Left Sidebar + Work Canvas */}
+      {/* Main Layout: Dedicated Left Sidebar (Desktop) + Work Canvas */}
       <div className="flex-1 flex max-w-[1440px] w-full mx-auto">
+        {!isMobileUi && (
         <aside className="hidden lg:flex w-64 shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-3 space-y-2.5 lg:sticky lg:top-14 lg:max-h-[calc(100vh-3.5rem)] lg:overflow-y-auto">
           {NAV_SECTIONS.map((sec) => {
             const groupsInSec = NAV_GROUPS.filter((g) => g.section === sec);
@@ -1971,10 +1985,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           </div>
         </aside>
+        )}
 
-        <main className="flex-1 p-4 sm:p-6 min-w-0 space-y-4">
+        <main className={isMobileUi ? 'flex-1 px-3 pt-3 pb-24 min-w-0 space-y-3' : 'flex-1 p-4 sm:p-6 min-w-0 space-y-4'}>
           {/* Unified Sub-Tab Bar for Grouped Menus */}
-          {activeGroup.tabs.length > 1 && (
+          {isMobileUi ? (
+            <MobileSubTabBar
+              activeGroup={activeGroup}
+              activeTab={activeTab}
+              careerPhase={career.phase}
+              isAwardsCeremonyPending={isAwardsCeremonyPending}
+              offseasonReadiness={offseasonReadiness}
+              pendingIncomingTradeCount={pendingIncomingTrades.length}
+              pendingNewsBadge={pendingNewsBadge}
+              onSelectTab={(tabId) => setActiveTab(tabId as NavTab)}
+            />
+          ) : (
+          activeGroup.tabs.length > 1 && (
             <div className="gm-subtab-bar flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {activeGroup.tabs.map((sub) => {
@@ -2025,6 +2052,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <span className="text-slate-600 dark:text-slate-300">{activeGroup.label}</span>
               </span>
             </div>
+          )
           )}
 
           {career.expansionRosterAdjustmentRequired && (
@@ -3962,6 +3990,86 @@ export const Dashboard: React.FC<DashboardProps> = ({
         open={soundModalOpen}
         onClose={() => setSoundModalOpen(false)}
       />
+
+      {!isMobileUi && isNarrowViewport && (
+        <button
+          type="button"
+          onClick={() => onUpdateSettings({ ...settings, uiMode: 'auto' })}
+          className="fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full team-accent-btn text-xs font-extrabold shadow-xl flex items-center gap-1.5"
+        >
+          <span>모바일 UI로 복귀</span>
+        </button>
+      )}
+
+      {isMobileUi && (
+        <>
+          <MobileBottomNav
+            activeGroupId={activeGroup.id}
+            menuOpen={mobileMenuOpen}
+            careerPhase={career.phase}
+            offseasonReadiness={offseasonReadiness}
+            pendingIncomingTradeCount={pendingIncomingTrades.length}
+            secondaryAlertCount={secondaryMobileAlertCount}
+            onSelectGroupById={(groupId) => {
+              const target = NAV_GROUPS.find((g) => g.id === groupId);
+              if (target) {
+                setMobileMenuOpen(false);
+                handleSelectNavGroup(target);
+              }
+            }}
+            onToggleMenu={() => setMobileMenuOpen((v) => !v)}
+          />
+          <MobileFullMenuSheet
+            open={mobileMenuOpen}
+            career={career}
+            teamName={teamInfo.name}
+            settings={settings}
+            audioSettings={audioSettings}
+            navGroups={NAV_GROUPS}
+            navSections={NAV_SECTIONS}
+            activeGroupId={activeGroup.id}
+            isRookieDraftOpenLive={isRookieDraftOpenLive}
+            isAwardsCeremonyPending={isAwardsCeremonyPending}
+            offseasonReadiness={offseasonReadiness}
+            pendingIncomingTradeCount={pendingIncomingTrades.length}
+            pendingNewsBadge={pendingNewsBadge}
+            quickSaveDone={quickSaveDone}
+            onClose={() => setMobileMenuOpen(false)}
+            onSelectNavGroup={(grp) => {
+              const target = NAV_GROUPS.find((g) => g.id === grp.id);
+              if (target) handleSelectNavGroup(target);
+            }}
+            onOpenCoachContracts={() => {
+              setContractsSubTab('coaches');
+              setActiveTab('contracts');
+            }}
+            onOpenSearch={() => setGlobalSearchOpen(true)}
+            onOpenCompare={() => setCompareModal({ open: true, leftId: null })}
+            onQuickSave={handleQuickSave}
+            onToggleMute={() => {
+              const next = audioManager.toggleMasterMute();
+              if (next.masterEnabled) {
+                audioManager.unlockAudio();
+                audioManager.play('button_click', { force: true });
+              }
+            }}
+            onOpenSoundModal={() => setSoundModalOpen(true)}
+            onToggleTheme={() =>
+              onUpdateSettings({
+                ...settings,
+                theme: settings.theme === 'dark' ? 'light' : 'dark',
+              })
+            }
+            onSwitchToDesktopUi={() =>
+              onUpdateSettings({
+                ...settings,
+                uiMode: 'desktop',
+              })
+            }
+            onExitToTitle={onExitToTitle}
+          />
+        </>
+      )}
     </div>
   );
 };

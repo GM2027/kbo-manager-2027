@@ -54,6 +54,8 @@ import {
 } from './types/kbo';
 import { setActiveCustomTeamLogos } from './utils/customTeamLogoRegistry';
 import { syncExpansionClubIdentity } from './utils/expansionClubSync';
+import { useMobileUi } from './hooks/useMobileUi';
+import { Monitor, Smartphone } from 'lucide-react';
 
 type ScreenState =
   | 'TITLE'
@@ -74,6 +76,13 @@ export default function App() {
   const [refreshTick, setRefreshTick] = useState(0);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const creatingCareerRef = useRef(false);
+  const { isMobileUi, isSimulatedMobileFrame } = useMobileUi(settings.uiMode);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.mobileUi = isMobileUi ? 'true' : 'false';
+    root.dataset.mobileFrame = isSimulatedMobileFrame ? 'true' : 'false';
+  }, [isMobileUi, isSimulatedMobileFrame]);
 
   useEffect(() => {
     void cleanupLegacyPortraitCaches();
@@ -97,6 +106,10 @@ export default function App() {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
+    }
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', settings.theme === 'dark' ? '#0f172a' : '#ffffff');
     }
   }, [settings.theme]);
 
@@ -284,7 +297,7 @@ export default function App() {
     setRefreshTick((t) => t + 1);
   }, []);
 
-  return (
+  const appContent = (
     <>
       {globalError && (
         <div className="fixed bottom-4 right-4 z-50 max-w-sm p-3 rounded border border-red-500 bg-white dark:bg-slate-900 text-xs text-red-600 dark:text-red-400 shadow-lg flex items-start justify-between gap-2">
@@ -342,6 +355,7 @@ export default function App() {
             >
               <NewGameWizard
                 defaultEditorEnabled={settings.editorDefaultEnabled ?? false}
+                uiMode={settings.uiMode}
                 onCancel={() => setScreen('TITLE')}
                 onOpenPreGameEditor={() => handleOpenPreGameEditor('NEW_GAME')}
                 onConfirmStart={handleConfirmNewGame}
@@ -490,4 +504,30 @@ export default function App() {
       </AnimatePresence>
     </>
   );
+
+  if (isSimulatedMobileFrame) {
+    return (
+      <div className="min-h-screen w-full bg-slate-950 flex flex-col items-center justify-start py-2 px-3 select-none">
+        <div className="w-full max-w-[430px] flex items-center justify-between gap-2 pb-2 text-xs text-slate-300">
+          <div className="flex items-center gap-1.5 font-bold">
+            <Smartphone className="w-3.5 h-3.5 text-orange-400" />
+            <span>KBO GM 2027 · 모바일 UI 모드</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleUpdateSettings({ ...settings, uiMode: 'auto' })}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
+          >
+            <Monitor className="w-3 h-3 text-sky-400" />
+            <span>PC(온라인) 화면으로 복귀</span>
+          </button>
+        </div>
+        <div className="kbo-mobile-frame-viewport relative w-full max-w-[430px] h-[calc(100dvh-3.25rem)] rounded-[28px] border-[3px] border-slate-700/90 shadow-[0_24px_80px_rgba(0,0,0,0.75)] overflow-y-auto overflow-x-hidden bg-slate-950 select-text">
+          {appContent}
+        </div>
+      </div>
+    );
+  }
+
+  return appContent;
 }

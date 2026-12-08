@@ -1272,5 +1272,91 @@
   }
 }
 
+/* =========================================================================
+ * Dedicated Mobile UI Layer (Strictly scoped — Desktop / Online UI untouched)
+ * ========================================================================= */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.mobile-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html[data-mobile-ui="true"] {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+}
+
+html[data-mobile-ui="true"] body {
+  overflow-x: hidden;
+  touch-action: manipulation;
+}
+
+/* Smooth horizontal touch scrolling for dense baseball stat tables on mobile */
+html[data-mobile-ui="true"] .overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-mobile-ui="true"] table th,
+html[data-mobile-ui="true"] table td {
+  white-space: nowrap;
+}
+
+/* Prevent iOS Safari auto-zoom on focused form controls while keeping layout crisp */
+@media (max-width: 1023px) {
+  html[data-mobile-ui="true"] input[type="text"],
+  html[data-mobile-ui="true"] input[type="search"],
+  html[data-mobile-ui="true"] input[type="number"],
+  html[data-mobile-ui="true"] select,
+  html[data-mobile-ui="true"] textarea {
+    font-size: 16px;
+  }
+}
+
+/* PC-side Mobile UI Preview Frame (430px smartphone viewport simulation) */
+.kbo-mobile-frame-viewport {
+  transform: translateZ(0);
+  contain: layout style;
+}
+
+.kbo-mobile-frame-viewport .gm-card,
+.kbo-mobile-frame-viewport .gm-kpi-card {
+  border-radius: 0.875rem;
+}
+
+/* Ensure wide multi-column desktop grids stack cleanly inside the 430px PC mobile preview */
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .lg\:grid-cols-3,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .lg\:grid-cols-4,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .lg\:grid-cols-12,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .xl\:grid-cols-3,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .xl\:grid-cols-4,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .md\:grid-cols-3,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .md\:grid-cols-4,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .sm\:grid-cols-3,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .sm\:grid-cols-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .lg\:grid-cols-2,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .md\:grid-cols-2,
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main .xl\:grid-cols-2 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main [class*="lg:col-span-"],
+html[data-mobile-frame="true"] .kbo-mobile-frame-viewport main [class*="md:col-span-"] {
+  grid-column: 1 / -1;
+}
+
+
 
 

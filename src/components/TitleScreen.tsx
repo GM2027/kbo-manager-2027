@@ -11,6 +11,7 @@ import {
   Settings,
   ShieldCheck,
   Sliders,
+  Smartphone,
   Sun,
   Trash2,
   Upload,
@@ -22,7 +23,8 @@ import { audioManager, AudioSettings } from '../audio/audioManager';
 import { KBO_TEAMS, TEAM_IDS } from '../data/kboTeams';
 import { CareerSummaryItem, formatStorageBytes } from '../storage/careerStorage';
 import { countPreGameEditorChanges, loadPreGameEditorStore } from '../storage/editorStorage';
-import { AppSettings, GamePhase } from '../types/kbo';
+import { AppSettings, GamePhase, UiLayoutMode } from '../types/kbo';
+import { useMobileUi } from '../hooks/useMobileUi';
 import { TeamLogo } from './TeamLogo';
 import { KboOfficialLogo } from './KboOfficialLogo';
 import { KoreanSeriesTrophyLogo } from './KoreanSeriesTrophyLogo';
@@ -95,6 +97,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   }, []);
 
   const isDark = settings.theme === 'dark';
+  const { isMobileUi } = useMobileUi(settings.uiMode);
+  const currentUiMode: UiLayoutMode = settings.uiMode ?? 'auto';
   const latestTeam = lastPlayedCareer ? KBO_TEAMS[lastPlayedCareer.playerTeamId] : null;
   const preGameChangeCount = countPreGameEditorChanges(loadPreGameEditorStore());
 
@@ -167,17 +171,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </div>
 
       {/* 상단 미니멀 헤더 */}
-      <header className="relative z-10 w-full border-b border-slate-900/10 dark:border-white/10 backdrop-blur-md bg-white/70 dark:bg-slate-950/55">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+      <header className="relative z-10 w-full border-b border-slate-900/10 dark:border-white/10 backdrop-blur-md bg-white/70 dark:bg-slate-950/55 mobile-safe-top">
+        <div className={isMobileUi ? 'px-3.5 h-14 flex items-center justify-between gap-2' : 'max-w-7xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4'}>
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <KboOfficialLogo variant="emblem" className="w-9 h-9" />
+            <KboOfficialLogo variant="emblem" className={isMobileUi ? 'w-8 h-8' : 'w-9 h-9'} />
             <div className="flex items-center gap-2 min-w-0">
-              <span className="font-black text-base sm:text-lg tracking-tight text-slate-900 dark:text-white truncate">
+              <span className={`font-black tracking-tight text-slate-900 dark:text-white truncate ${isMobileUi ? 'text-sm' : 'text-base sm:text-lg'}`}>
                 KBO GM 2027
               </span>
-              <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-950/90 text-white dark:bg-white/15 dark:text-amber-300 border border-white/10">
-                v18 DB · 731명
-              </span>
+              {!isMobileUi && (
+                <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-950/90 text-white dark:bg-white/15 dark:text-amber-300 border border-white/10">
+                  v18 DB · 731명
+                </span>
+              )}
             </div>
           </div>
 
@@ -186,11 +192,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <button
                 type="button"
                 onClick={onOpenPreGameEditor}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-orange-400/70 dark:border-orange-500/40 bg-orange-50/90 dark:bg-orange-950/50 text-orange-800 dark:text-orange-200 hover:bg-orange-100 dark:hover:bg-orange-900/60 transition-colors whitespace-nowrap cursor-pointer"
+                className={`inline-flex items-center gap-1.5 rounded-lg text-xs font-bold border border-orange-400/70 dark:border-orange-500/40 bg-orange-50/90 dark:bg-orange-950/50 text-orange-800 dark:text-orange-200 hover:bg-orange-100 dark:hover:bg-orange-900/60 transition-colors whitespace-nowrap cursor-pointer ${isMobileUi ? 'p-2' : 'px-3 py-1.5'}`}
                 title="새 게임에 반영되는 프리게임 선수·구단 에디터"
               >
                 <Sliders className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">프리게임 에디터</span>
+                {!isMobileUi && <span className="hidden sm:inline">프리게임 에디터</span>}
                 {preGameChangeCount > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full bg-orange-600 text-white text-[10px] font-mono-stats">
                     {preGameChangeCount}
@@ -201,18 +207,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <button
               type="button"
               onClick={() => setActiveModal('import')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-slate-900/65 text-slate-800 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+              title="세이브 불러오기"
+              className={`inline-flex items-center gap-1.5 rounded-lg text-xs font-semibold border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-slate-900/65 text-slate-800 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors whitespace-nowrap ${isMobileUi ? 'p-2' : 'px-3 py-1.5'}`}
             >
               <Upload className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">세이브 불러오기</span>
+              {!isMobileUi && <span className="hidden sm:inline">세이브 불러오기</span>}
             </button>
             <button
               type="button"
               onClick={() => setActiveModal('settings')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-slate-900/65 text-slate-800 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+              title="환경 설정"
+              className={`inline-flex items-center gap-1.5 rounded-lg text-xs font-semibold border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-slate-900/65 text-slate-800 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors whitespace-nowrap ${isMobileUi ? 'p-2' : 'px-3 py-1.5'}`}
             >
               <Settings className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">설정</span>
+              {!isMobileUi && <span className="hidden sm:inline">설정</span>}
             </button>
             <button
               type="button"
@@ -251,7 +259,146 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
       </header>
 
-      {/* 메인 히어로 섹션 (비대칭 2단 구성) */}
+      {/* 메인 히어로 섹션 (모바일 전용 UI vs 기존 PC/온라인 2단 구성) */}
+      {isMobileUi ? (
+        <main className="relative z-10 flex-1 flex flex-col justify-between px-4 py-5 space-y-5">
+          {/* 모바일 히어로 타이틀 */}
+          <div className="space-y-2.5 pt-1">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-600/15 dark:bg-amber-400/15 border border-orange-500/30 text-[10px] font-extrabold uppercase tracking-[0.18em] text-orange-600 dark:text-amber-300">
+              <Smartphone className="w-3 h-3" />
+              <span>2027 KBO MOBILE FRONT OFFICE</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <KboOfficialLogo variant="emblem" className="w-11 h-11 rounded-xl p-1 shrink-0" />
+              <div className="min-w-0">
+                <h1 className="text-[1.65rem] font-black tracking-tight leading-tight text-slate-950 dark:text-white">
+                  KBO 단장 시뮬레이터
+                </h1>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                  v18 731명 실존 선수 DB · 10구단 & 제11구단 창단
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* 최근 세이브 빠른 이어하기 카드 (모바일 최우선 배치) */}
+          {lastPlayedCareer && latestTeam ? (
+            <div className="rounded-2xl border border-slate-200/90 dark:border-white/15 bg-white/92 dark:bg-slate-950/82 backdrop-blur-xl shadow-xl p-4 space-y-3.5">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-orange-600 dark:text-amber-400">
+                  최근 진행 중인 커리어
+                </span>
+                <span className="text-[11px] font-mono-stats text-slate-500 dark:text-slate-400">
+                  {lastPlayedCareer.season} 시즌
+                </span>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-13 h-13 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center shrink-0">
+                  <TeamLogo teamId={lastPlayedCareer.playerTeamId} size="sm" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-base font-black text-slate-950 dark:text-white truncate">
+                    {lastPlayedCareer.label}
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">
+                    {latestTeam.name} · {formatPhaseLabel(lastPlayedCareer.phase)}
+                  </div>
+                  <div className="text-[11px] font-mono-stats text-slate-500 dark:text-slate-400 mt-0.5">
+                    {lastPlayedCareer.rank ? `${lastPlayedCareer.rank}위 · ` : ''}
+                    {lastPlayedCareer.wins}승 {lastPlayedCareer.losses}패
+                    {lastPlayedCareer.draws > 0 ? ` ${lastPlayedCareer.draws}무` : ''} ({latestWinPct})
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onContinueCareer(lastPlayedCareer.careerId)}
+                className="w-full min-h-[46px] py-3 rounded-xl bg-slate-950 dark:bg-white text-white dark:text-slate-950 active:scale-[0.99] font-extrabold text-sm flex items-center justify-center gap-2 transition-transform cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>프런트 오피스 바로 입장</span>
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-slate-200/90 dark:border-white/15 bg-white/90 dark:bg-slate-950/80 backdrop-blur-xl shadow-xl p-4 flex items-center gap-3.5">
+              <KoreanSeriesTrophyLogo size="sm" season={2027} showCaption={false} />
+              <div className="min-w-0">
+                <div className="text-sm font-black text-slate-950 dark:text-white">
+                  2027 KBO 한국시리즈 우승 도전
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300 mt-0.5">
+                  144경기 정규시즌 · FA · 11R 드래프트 · MLB 스카우팅까지 한 손으로 운영하는 KBO 단장 앱
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* 모바일 풀폭 액션 버튼 스택 */}
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={onStartNewGame}
+              className="w-full min-h-[48px] px-5 py-3.5 rounded-xl bg-orange-600 active:bg-orange-700 text-white font-extrabold text-sm shadow-lg shadow-orange-950/30 flex items-center justify-between cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Plus className="w-4 h-4" />
+                <span>일반 단장 모드 시작</span>
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            {onStartExpansionClub && (
+              <button
+                type="button"
+                onClick={onStartExpansionClub}
+                className="w-full min-h-[48px] px-5 py-3.5 rounded-xl bg-sky-600 active:bg-sky-700 text-white font-extrabold text-sm shadow-lg shadow-sky-950/30 flex items-center justify-between cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>나만의 제11구단 창단</span>
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                savedCareers.length > 0
+                  ? setActiveModal('slots')
+                  : lastPlayedCareer
+                  ? onContinueCareer(lastPlayedCareer.careerId)
+                  : setActiveModal('slots')
+              }
+              className="w-full min-h-[44px] px-5 py-3 rounded-xl bg-white/92 dark:bg-slate-900/85 text-slate-900 dark:text-white border border-slate-300 dark:border-white/20 font-bold text-sm flex items-center justify-center gap-2 backdrop-blur-sm cursor-pointer"
+            >
+              <FolderOpen className="w-4 h-4" />
+              <span>
+                저장된 게임 불러오기{savedCareers.length > 0 ? ` (${savedCareers.length})` : ''}
+              </span>
+            </button>
+          </div>
+
+          {/* KBO 10개 구단 5x2 엠블럼 그리드 */}
+          <div className="pt-3 border-t border-slate-900/10 dark:border-white/15">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300/85 mb-2">
+              2027 KBO League · 10개 참가 구단
+            </div>
+            <div className="grid grid-cols-5 gap-2">
+              {TEAM_IDS.map((tid) => (
+                <div
+                  key={tid}
+                  title={KBO_TEAMS[tid].name}
+                  className="h-10 rounded-lg bg-white/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-white/15 flex items-center justify-center shadow-xs backdrop-blur-xs"
+                >
+                  <TeamLogo teamId={tid} size="xs" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </main>
+      ) : (
+      /* 메인 히어로 섹션 (비대칭 2단 구성 — 기존 PC/온라인 UI 100% 유지) */
       <main className="relative z-10 flex-1 flex items-center">
         <div className="w-full max-w-7xl mx-auto px-5 sm:px-8 py-10 sm:py-14">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
@@ -461,6 +608,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
         </div>
       </main>
+      )}
 
       {/* 하단 정돈된 푸터 */}
       <footer className="relative z-10 w-full border-t border-slate-900/10 dark:border-white/10 bg-white/75 dark:bg-slate-950/65 backdrop-blur-md">
@@ -734,6 +882,40 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   >
                     다크
                   </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <div>
+                  <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Smartphone className="w-3.5 h-3.5 text-orange-500" />
+                    <span>화면 UI 모드</span>
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    자동(PC는 기존 화면, 모바일은 전용 UI) / 모바일 UI / PC UI 중 선택합니다.
+                  </div>
+                </div>
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden text-xs font-bold shrink-0">
+                  {(
+                    [
+                      { id: 'auto', label: '자동' },
+                      { id: 'mobile', label: '모바일' },
+                      { id: 'desktop', label: 'PC' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onUpdateSettings({ ...settings, uiMode: opt.id })}
+                      className={`px-2.5 py-1.5 cursor-pointer ${
+                        currentUiMode === opt.id
+                          ? 'bg-orange-600 text-white'
+                          : 'bg-transparent text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 

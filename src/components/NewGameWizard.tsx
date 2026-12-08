@@ -5,11 +5,13 @@ import { FINAL_RANK_2026, FINAL_STANDINGS_2026_ORDER, KBO_TEAMS } from '../data/
 import { TEAM_UI_THEMES } from '../data/realKboHistories';
 import { DIFFICULTY_CONFIG } from '../engine/deepFranchise';
 import { countPreGameEditorChanges, loadPreGameEditorStore } from '../storage/editorStorage';
-import { GameDifficulty, TeamId } from '../types/kbo';
+import { GameDifficulty, TeamId, UiLayoutMode } from '../types/kbo';
+import { useMobileUi } from '../hooks/useMobileUi';
 import { TeamLogo } from './TeamLogo';
 
 interface NewGameWizardProps {
   defaultEditorEnabled?: boolean;
+  uiMode?: UiLayoutMode;
   onCancel: () => void;
   onOpenPreGameEditor?: () => void;
   onConfirmStart: (
@@ -25,11 +27,13 @@ const DIFFICULTIES: GameDifficulty[] = ['보통', '어려움', '극한'];
 
 export const NewGameWizard: React.FC<NewGameWizardProps> = ({
   defaultEditorEnabled = false,
+  uiMode = 'auto',
   onCancel,
   onOpenPreGameEditor,
   onConfirmStart,
   onPreviewTeamColor,
 }) => {
+  const { isMobileUi } = useMobileUi(uiMode);
   const [selectedTeam, setSelectedTeam] = useState<TeamId>('삼성');
   const [gmName, setGmName] = useState('');
   const [difficulty, setDifficulty] = useState<GameDifficulty>('어려움');
@@ -62,9 +66,11 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
             <ArrowLeft className="w-4 h-4" />
             <span>타이틀로 돌아가기</span>
           </button>
-          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-2">
-            <span>새 게임 시작 · 2027시즌 구단 선택 (2027-01-01 개시)</span>
-            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold team-accent-text">
+          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-2 min-w-0">
+            <span className="truncate">
+              {isMobileUi ? '2027 구단 선택' : '새 게임 시작 · 2027시즌 구단 선택 (2027-01-01 개시)'}
+            </span>
+            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold team-accent-text shrink-0">
               <span
                 className="w-2.5 h-2.5 rounded-full inline-block"
                 style={{ backgroundColor: selectedTheme.primaryLight }}
@@ -75,7 +81,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-6 space-y-5">
+      <main className={`flex-1 max-w-4xl w-full mx-auto px-4 py-6 space-y-5 ${isMobileUi ? 'pb-36' : ''}`}>
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
@@ -267,6 +273,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
         </div>
 
         {/* Selected Team + GM Name + Start CTA */}
+        {!isMobileUi && (
         <div className="border team-accent-border bg-white dark:bg-slate-900 rounded-md p-4 sm:p-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <TeamLogo teamId={selectedTeam} size="md" />
@@ -319,7 +326,54 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
             </button>
           </div>
         </div>
+        )}
       </main>
+
+      {isMobileUi && (
+        <div className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200/95 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3.5 py-3 shadow-[0_-6px_24px_rgba(15,23,42,0.12)] mobile-safe-bottom space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <TeamLogo teamId={selectedTeam} size="xs" />
+              <div className="min-w-0">
+                <div className="text-xs font-black text-slate-900 dark:text-white truncate">
+                  {teamInfo.name} ·{' '}
+                  <span className="font-mono-stats text-emerald-600 dark:text-emerald-400">
+                    {selectedCash}억
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  난이도 {DIFFICULTY_CONFIG[difficulty].label} · {editorEnabled ? '에디터 ON' : '정통 모드'}
+                </div>
+              </div>
+            </div>
+            <input
+              type="text"
+              value={gmName}
+              onChange={(e) => setGmName(e.target.value)}
+              placeholder="단장 이름"
+              maxLength={16}
+              className="w-32 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={starting}
+            onClick={async () => {
+              if (starting) return;
+              setStarting(true);
+              try {
+                await onConfirmStart(selectedTeam, gmName, difficulty, editorEnabled);
+              } finally {
+                setStarting(false);
+              }
+            }}
+            className="w-full min-h-[44px] px-4 py-2.5 text-sm font-extrabold rounded-xl team-accent-btn flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            <span>{starting ? '구단 준비 중...' : `${teamInfo.shortName} 단장 취임 시작`}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

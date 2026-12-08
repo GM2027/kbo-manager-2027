@@ -4187,6 +4187,8 @@ export interface LockedGameLineupPlan {
   homeLineup: LockedGameLineupSlot[];
 }
 
+export type UiLayoutMode = 'auto' | 'mobile' | 'desktop';
+
 export interface AppSettings {
   theme: 'dark' | 'light';
   showDetailedColumnsByDefault: boolean;
@@ -4194,6 +4196,8 @@ export interface AppSettings {
   editorDefaultEnabled?: boolean;
   /** 하드코어 단장용 리얼 스카우팅(안개) 모드: 타 구단·FA 선수 능력치를 추정 범위로 표시 */
   fogOfWarScouting?: boolean;
+  /** 화면 UI 모드: auto(화면 크기 자동 감지 · PC는 기존 UI 그대로), mobile(모바일 전용 UI), desktop(PC UI 강제) */
+  uiMode?: UiLayoutMode;
 }
 
 // =============================================================================
