@@ -254,12 +254,17 @@ export function ensureClubFinancesInPlace(career: CareerSave): void {
 
 /**
  * 매 시리즈/경기 시뮬레이션 직후 AI 9개 구단의 실시간 재정 정산 + 사용자 구단 미러 갱신
+ * - 사용자 구단(simulator.ts)과 동일한 구장 정산·부대수익·유니폼·운영비·구장유지비 기준 적용
  */
 export function updateClubFinancesForSeriesInPlace(
   career: CareerSave,
   seriesGames: GameRecord[],
   seriesFraction: number,
-  completedWholeSeries: boolean
+  completedWholeSeries: boolean,
+  stadiumSettlementByGameId?: Map<
+    string,
+    { clubTicketShareBillion: number; clubAncillaryRevenueBillion: number; gameOperatingCostBillion: number }
+  >
 ): void {
   ensureClubFinancesInPlace(career);
 
@@ -283,11 +288,32 @@ export function updateClubFinancesForSeriesInPlace(
     const demand = teamInfo.ticketDemandMultiplier ?? 1.0;
     const sponsor = resolveAiClubSponsorContract(career, tid);
 
+    // 구단 예산 규모 기반 AI 현실적 시설 투자 수준 (Lv.2~3, 사용자 구단과 동일 계수 적용)
+    const budgetCap = snap.ownerBudgetCapBillion ?? OWNER_BUDGET_CAP_BY_TEAM[tid] ?? 135;
+    const aiFacilityTier = budgetCap >= 145 ? 3 : budgetCap >= 125 ? 2 : 1;
+    const aiStadiumMult = 1 + (aiFacilityTier - 1) * 0.05;
+    const aiMarketingMult = 1 + (aiFacilityTier - 1) * 0.07;
+
     const clubGames = seriesGames.filter((g) => g.homeTeam === tid || g.awayTeam === tid);
     if (clubGames.length === 0) continue;
 
+    const firstTeam = Object.values(career.players).filter(
+      (p) => p.teamId === tid && p.rosterTier === '1군'
+    );
+    const avgFirstAbility =
+      firstTeam.length > 0
+        ? firstTeam.reduce((s, p) => s + p.ability, 0) / firstTeam.length
+        : 74;
+    const topStars = [...firstTeam].sort((a, b) => b.ability - a.ability).slice(0, 3);
+    const starAvg =
+      topStars.length > 0
+        ? topStars.reduce((s, p) => s + p.ability, 0) / topStars.length
+        : 78;
+    const aiStarBoost = Math.max(0.9, Math.min(1.15, starAvg / 80));
+
     let ticketRev = 0;
     let uniformRev = 0;
+    let stadiumOpDelta = 0;
     let homeGames = 0;
     let homeSpectators = 0;
     let wins = 0;
@@ -306,9 +332,17 @@ export function updateClubFinancesForSeriesInPlace(
       if (isHome) {
         homeGames += 1;
         homeSpectators += spectators;
-        // 홈 구단 티켓 72% 배분 + 구장 부대수익(F&B·주차·광고, 객당 ~4,500원)
-        ticketRev += (spectators * (hostInfo.ticketPriceAvg ?? 18000) * 0.56 * 0.72) / 100_000_000;
-        ticketRev += (spectators * 4500) / 100_000_000;
+        const settled = stadiumSettlementByGameId?.get(g.id);
+        if (settled) {
+          ticketRev +=
+            settled.clubTicketShareBillion * aiStadiumMult +
+            settled.clubAncillaryRevenueBillion * 0.55;
+          stadiumOpDelta += settled.gameOperatingCostBillion;
+        } else {
+          ticketRev += (spectators * (hostInfo.ticketPriceAvg ?? 18000) * 0.56 * 0.72 * aiStadiumMult) / 100_000_000;
+          ticketRev += (spectators * 4500) / 100_000_000;
+          stadiumOpDelta += 0.24;
+        }
       } else {
         awayGames += 1;
         // 원정 구단 28% 배분
@@ -317,7 +351,7 @@ export function updateClubFinancesForSeriesInPlace(
 
       const sponsorMerchMult = 1 + (sponsor.merchBoostPct ?? 0) / 100;
       const baseUnits = (130 + pop * 2.0) * demand * (isHome ? 1.32 : 0.56);
-      const unitsSold = Math.round(baseUnits * sponsorMerchMult);
+      const unitsSold = Math.round(baseUnits * aiMarketingMult * sponsorMerchMult * aiStarBoost);
       uniformRev += (unitsSold * 135000) / 100_000_000;
     }
 
@@ -331,11 +365,11 @@ export function updateClubFinancesForSeriesInPlace(
         ? homeSpectators / (teamCapacity * homeGames)
         : 0;
     const attBonus = avgHomeOcc >= 0.75 ? (sponsor.attendanceBonusBillion ?? 0) * seriesFraction : 0;
-    const annualizedSigningBonus =
-      (sponsor.signingBonusBillion / Math.max(1, sponsor.contractYears || 2)) *
-      (seriesFraction / totalScheduleSeries);
+    // 시즌 첫 정산 시 연 환산 메인 스폰서 계약금 선반영 (사용자 스폰서 체결 시점과 동일한 시즌 누적 기준)
+    const annualSigningShare = sponsor.signingBonusBillion / Math.max(1, sponsor.contractYears || 2);
+    const openingSponsorGrant = snap.sponsorRevenueBillion === 0 ? annualSigningShare : 0;
     const sponsorRev = round3(
-      annualizedSigningBonus +
+      openingSponsorGrant +
         sponsor.perSeriesBonusBillion * seriesFraction +
         wins * sponsor.winBonusBillion +
         attBonus
@@ -344,20 +378,16 @@ export function updateClubFinancesForSeriesInPlace(
     const roundedTicket = round3(ticketRev);
     const totalRev = round3(roundedTicket + totalUniformRev + sponsorRev);
 
-    const firstTeam = Object.values(career.players).filter(
-      (p) => p.teamId === tid && p.rosterTier === '1군'
-    );
-    const avgFirstAbility =
-      firstTeam.length > 0
-        ? firstTeam.reduce((s, p) => s + p.ability, 0) / firstTeam.length
-        : 74;
+    const aiFacilityMaintCost = (aiFacilityTier - 1) * 4 * 0.05;
     const rosterPayrollFactor = Math.max(-0.1, (avgFirstAbility - 74) * 0.08);
     const operatingCost = round3(
-      Math.max(1.35, teamInfo.operatingCostPerSeriesBillion * 1.12 + rosterPayrollFactor) * seriesFraction
+      Math.max(1.05, teamInfo.operatingCostPerSeriesBillion * 0.85 + rosterPayrollFactor + aiFacilityMaintCost) *
+        seriesFraction
     );
+    const roundedStadiumOp = round3(stadiumOpDelta);
     const merchCogs = round3(totalUniformRev * 0.56);
     const travelCost = round3(awayGames * 0.14);
-    const opAndCogsTotal = round3(operatingCost + merchCogs + travelCost);
+    const opAndCogsTotal = round3(operatingCost + roundedStadiumOp + merchCogs + travelCost);
 
     let payrollCost = 0;
     if (isPayrollMonth) {

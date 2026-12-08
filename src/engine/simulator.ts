@@ -3194,10 +3194,14 @@ function simulateRegularGames(
   const playerTeamGames: GameRecord[] = [];
   const newInjuries: InjuryLog[] = [];
   const newGrowths: GrowthLog[] = [];
+  const stadiumSettlementByGameId = new Map<
+    string,
+    { clubTicketShareBillion: number; clubAncillaryRevenueBillion: number; gameOperatingCostBillion: number }
+  >();
 
   const inv = next.finances.investments ?? DEFAULT_INVESTMENTS;
-  const stadiumMult = 1 + (inv.stadiumLevel - 1) * 0.1;
-  const marketingMult = 1 + (inv.marketingLevel - 1) * 0.18;
+  const stadiumMult = 1 + (inv.stadiumLevel - 1) * 0.05;
+  const marketingMult = 1 + (inv.marketingLevel - 1) * 0.07;
   const activeSponsorForMerch =
     next.finances.sponsor &&
     next.finances.sponsor.status !== '만료' &&
@@ -3214,7 +3218,7 @@ function simulateRegularGames(
     myTopStars.length > 0
       ? myTopStars.reduce((s, p) => s + p.ability, 0) / myTopStars.length
       : 78;
-  const starBoost = Math.max(0.85, Math.min(1.3, starAvg / 80));
+  const starBoost = Math.max(0.9, Math.min(1.15, starAvg / 80));
 
   let seriesTicketBillion = 0;
   let seriesStadiumAncillaryBillion = 0;
@@ -3465,13 +3469,19 @@ function simulateRegularGames(
         firstHitPlayerName: firstHitName,
         firstHrPlayerName: firstHrName,
       });
+      stadiumSettlementByGameId.set(res.game.id, {
+        clubTicketShareBillion: stadiumSettlement.clubTicketShareBillion,
+        clubAncillaryRevenueBillion: stadiumSettlement.clubAncillaryRevenueBillion,
+        gameOperatingCostBillion: stadiumSettlement.gameOperatingCostBillion,
+      });
 
       if (matchup.home === next.playerTeamId) {
         const ticketBillion = Number(
           (stadiumSettlement.clubTicketShareBillion * stadiumMult * diffRevMult).toFixed(3)
         );
+        // 구장 부대수익 중 유니폼·굿즈(uniformBillion)와 중복되는 머천다이즈 비중을 제외해 순수 식음료·광고·명명권만 정산
         const ancillaryBillion = Number(
-          (stadiumSettlement.clubAncillaryRevenueBillion * diffRevMult).toFixed(3)
+          (stadiumSettlement.clubAncillaryRevenueBillion * 0.55 * diffRevMult).toFixed(3)
         );
         const stadiumUpkeepDelta = Number(
           stadiumSettlement.gameOperatingCostBillion.toFixed(3)
@@ -3676,11 +3686,12 @@ function simulateRegularGames(
       ? myFirstTeamPlayers.reduce((s, p) => s + p.ability, 0) / myFirstTeamPlayers.length
       : 74;
   const facilityMaintCost =
-    ((inv.stadiumLevel - 1) + (inv.marketingLevel - 1) + (inv.academyLevel - 1) + (inv.medicalLevel - 1)) * 0.14;
+    ((inv.stadiumLevel - 1) + (inv.marketingLevel - 1) + (inv.academyLevel - 1) + (inv.medicalLevel - 1)) * 0.05;
   const rosterPayrollFactor = Math.max(-0.1, (avgFirstAbility - 74) * 0.08);
+  // 구장 실운영비(roundedStadiumOpDelta)를 별도 합산하므로 기본 구단 운영비 계수를 0.85로 정규화해 이중계상 방지 (AI 구단 동일 기준)
   const fullSeriesOperatingCost = Math.max(
-    1.35,
-    myTeamInfo.operatingCostPerSeriesBillion * 1.12 + rosterPayrollFactor + facilityMaintCost
+    1.05,
+    myTeamInfo.operatingCostPerSeriesBillion * 0.85 + rosterPayrollFactor + facilityMaintCost
   );
   const seriesOperatingCost = Number((fullSeriesOperatingCost * seriesFraction).toFixed(3));
   const franchiseMerchInfo = computeClubFranchiseMerchandise(next, next.playerTeamId);
@@ -3794,7 +3805,7 @@ function simulateRegularGames(
   const seriesNetBillion = Number((totalSeriesRevWithFranchise - totalSeriesExpense).toFixed(3));
 
   next.finances.ticketRevenueBillion = Number(
-    ((next.finances.ticketRevenueBillion ?? 0) + roundedTicket).toFixed(3)
+    ((next.finances.ticketRevenueBillion ?? 0) + roundedTicket + roundedStadiumAncillary).toFixed(3)
   );
   next.finances.uniformRevenueBillion = Number(
     ((next.finances.uniformRevenueBillion ?? 0) + roundedUniform + franchiseMerchDelta).toFixed(3)
@@ -3847,7 +3858,13 @@ function simulateRegularGames(
       autoSettleUnpaidObligationsInPlace(next, { dateIso: seriesDate });
     }
   }
-  updateClubFinancesForSeriesInPlace(next, allNewGames, seriesFraction, completedWholeSeries);
+  updateClubFinancesForSeriesInPlace(
+    next,
+    allNewGames,
+    seriesFraction,
+    completedWholeSeries,
+    stadiumSettlementByGameId
+  );
   if (seriesDate) {
     next.currentDate = seriesDate;
     syncAllAgesToDateInPlace(next, seriesDate);
@@ -3879,7 +3896,7 @@ function simulateRegularGames(
   }
 
   const financialSummary: SeriesFinancialSummary = {
-    ticketBillion: roundedTicket,
+    ticketBillion: Number((roundedTicket + roundedStadiumAncillary).toFixed(3)),
     uniformBillion: Number((roundedUniform + franchiseMerchDelta).toFixed(3)),
     merchCogsBillion,
     sponsorBillion: seriesSponsorBillion,

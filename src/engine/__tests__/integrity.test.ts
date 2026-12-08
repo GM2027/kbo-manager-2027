@@ -14974,6 +14974,37 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
     totalBreakouts20 >= 1 && totalOwnerInvest20 >= 1,
     `Reduced events must still remain reachable across 20 seasons (breakouts=${totalBreakouts20}, ownerInvest=${totalOwnerInvest20})`
   );
+
+  // --- User vs AI Season Revenue & Operating Expense Parity ---
+  let finParityCareer = createNewCareer({ teamId: '한화', seed: 202766, skipPreGameEditor: true });
+  finParityCareer.finances.cashBalanceBillion = 170;
+  finParityCareer.phase = 'REGULAR_SEASON';
+  finParityCareer.coaches['한화'] = (finParityCareer.coaches['한화'] ?? []).map((c) => ({ ...c, confirmed: true }));
+  for (let i = 0; i < 6; i++) {
+    finParityCareer = simulateNextRegularSeries(finParityCareer).nextCareer;
+  }
+  const finRows = computeAllClubsFinancialStatus(finParityCareer);
+  const myFinRow = finRows.find((r) => r.isPlayerTeam)!;
+  const aiFinRows = finRows.filter((r) => !r.isPlayerTeam);
+  const aiAvgOperat = aiFinRows.reduce((s, r) => s + r.operatingExpenseBillion, 0) / aiFinRows.length;
+  const aiAvgUniform = aiFinRows.reduce((s, r) => s + r.uniformRevenueBillion, 0) / aiFinRows.length;
+  assert.ok(
+    myFinRow.operatingExpenseBillion <= aiAvgOperat * 1.45 &&
+      myFinRow.operatingExpenseBillion >= aiAvgOperat * 0.65,
+    `User operatingExpense (${myFinRow.operatingExpenseBillion}) must stay aligned with AI club average (${aiAvgOperat.toFixed(1)})`
+  );
+  assert.ok(
+    myFinRow.uniformRevenueBillion <= aiAvgUniform * 1.55 &&
+      myFinRow.uniformRevenueBillion >= aiAvgUniform * 0.55,
+    `User uniformRevenue (${myFinRow.uniformRevenueBillion}) must stay aligned with AI club average (${aiAvgUniform.toFixed(1)})`
+  );
+  // 사용자 티켓+구장부대수익이 ticketRevenueBillion에 통합되어 항목 합계와 seasonRevenueBillion이 일치해야 함
+  const itemizedUserRev =
+    myFinRow.ticketRevenueBillion + myFinRow.uniformRevenueBillion + myFinRow.sponsorRevenueBillion;
+  assert.ok(
+    Math.abs(myFinRow.seasonRevenueBillion - itemizedUserRev) <= 2.0,
+    `User itemized revenue (${itemizedUserRev.toFixed(2)}) must match seasonRevenueBillion (${myFinRow.seasonRevenueBillion.toFixed(2)}) without hidden ancillary drift`
+  );
 }
 
 runAllTests();
