@@ -61,8 +61,11 @@ import {
   createExpansionVirtualFreeAgent,
   evaluateExpansionApproval,
   getExpansionFreeAndReleasedPool,
+  getExpansionOfficialFaPool,
   getExpansionSpecialDraftPool,
+  isOfficialKboFaPlayer,
   launchExpansion2027RegularSeason,
+  negotiateExpansionOfficialFa,
   runExpansionExhibitionSeries,
   runExpansionSpringCamp,
   signExpansionFreeAgent,
@@ -15279,6 +15282,132 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
     assert.ok(
       updatedNpbRec!.latestStatLine.startsWith('NPB 1군'),
       `NPB export stat line must stay NPB 1군 (got "${updatedNpbRec!.latestStatLine}")`
+    );
+  }
+
+  // --- Expansion Club Official KBO FA Rules Regression (No Freebie / Unlimited Bypass) ---
+  {
+    const faExpProfile = {
+      franchiseId: 'KBO-EXP-FA-TEST-2027',
+      teamId: '신생' as const,
+      foundedYear: 2027,
+      name: '창단 FA검증단',
+      englishName: 'EXPANSION FA TEST',
+      shortName: '검증',
+      regionId: '울산' as const,
+      cityLabel: '울산광역시',
+      parentCompanyName: '태화중공업',
+      parentCompanyTier: '대기업' as const,
+      primaryColor: '#0284C7',
+      secondaryColor: '#0F172A',
+      accentColor: '#38BDF8',
+      stadiumName: '검증 볼파크',
+      stadiumCapacity: 22000,
+      stadiumDimensions: { leftM: 99, centerM: 122, rightM: 99, fenceHeightM: 3.4, isDome: false },
+      clubGoal: '가을야구 조기 진출' as const,
+      gmName: 'FA규정검증단장',
+      assets: {},
+      identityHistory: [],
+    };
+    const faExpEval = evaluateExpansionApproval(faExpProfile, {
+      corporateCapitalBillion: 100,
+      hasOperatingPlan: true,
+      hasTrainingFacility: true,
+      foundingFundCommittedBillion: 500,
+    });
+    let expFaC = createExpansionCareer(faExpProfile, faExpEval, { seed: 202799 });
+
+    // 1) Released/uncontracted pool must NOT include official A/B/C-grade KBO FAs
+    const releasedPool = getExpansionFreeAndReleasedPool(expFaC);
+    const officialPool = getExpansionOfficialFaPool(expFaC);
+    assert.ok(releasedPool.length > 0, 'Must have released/uncontracted domestic players');
+    assert.ok(officialPool.length >= 3, 'Must have official KBO FA players');
+    assert.equal(
+      releasedPool.some((p) => isOfficialKboFaPlayer(p)),
+      false,
+      'getExpansionFreeAndReleasedPool must exclude official KBO FAs'
+    );
+
+    // 2) Calling signExpansionFreeAgent directly on an official KBO FA must be blocked
+    const topOfficial = officialPool[0];
+    assert.throws(
+      () => signExpansionFreeAgent(expFaC, topOfficial.player.id),
+      /공식 KBO 외부 FA/,
+      'Direct 1-click signExpansionFreeAgent on official KBO FA must throw'
+    );
+
+    // 3) Lowball offer via negotiateExpansionOfficialFa must be rejected; 2 rejections -> 협상 결렬
+    const rej1 = negotiateExpansionOfficialFa(expFaC, topOfficial.player.id, {
+      years: topOfficial.expectedYears,
+      totalBillion: Number((topOfficial.expectedTotalBillion * 0.5).toFixed(1)),
+    });
+    assert.equal(rej1.accepted, false, 'Lowball offer to official FA must be rejected');
+    assert.equal(rej1.attemptsRemaining, 1);
+    expFaC = rej1.nextCareer;
+
+    const rej2 = negotiateExpansionOfficialFa(expFaC, topOfficial.player.id, {
+      years: topOfficial.expectedYears,
+      totalBillion: Number((topOfficial.expectedTotalBillion * 0.6).toFixed(1)),
+    });
+    assert.equal(rej2.accepted, false, 'Second lowball offer must also be rejected');
+    assert.equal(rej2.attemptsRemaining, 0);
+    expFaC = rej2.nextCareer;
+
+    assert.throws(
+      () =>
+        negotiateExpansionOfficialFa(expFaC, topOfficial.player.id, {
+          years: topOfficial.expectedYears,
+          totalBillion: topOfficial.targetTotalBillion * 1.2,
+        }),
+      /결렬/,
+      '3rd negotiation attempt after 2 rejections must be blocked as declined'
+    );
+
+    // 4) Competitive offers succeed for up to MAX_EXTERNAL_FA_PER_CLUB (2), deduct upfront cash + comp, credit former club, and block 3rd official FA
+    const fa1 = officialPool[1];
+    const fa2 = officialPool[2];
+    const fa3 = officialPool[3];
+    const formerClubCashBefore = expFaC.clubFinances?.[fa1.formerTeamId]?.cashBalanceBillion ?? 0;
+
+    const sign1 = negotiateExpansionOfficialFa(expFaC, fa1.player.id, {
+      years: fa1.expectedYears,
+      totalBillion: Number((fa1.targetTotalBillion * 1.1).toFixed(1)),
+    });
+    assert.equal(sign1.accepted, true, `Competitive offer for ${fa1.player.name} must succeed`);
+    expFaC = sign1.nextCareer;
+    assert.equal(getTeamExternalFaSigningCount(expFaC, '신생'), 1);
+    assert.equal(expFaC.players[fa1.player.id].teamId, '신생');
+    assert.ok(
+      (expFaC.clubFinances?.[fa1.formerTeamId]?.cashBalanceBillion ?? 0) >= formerClubCashBefore + fa1.expansionCashCompBillion - 0.05,
+      'Former club must receive expansion FA cash compensation'
+    );
+
+    const sign2 = negotiateExpansionOfficialFa(expFaC, fa2.player.id, {
+      years: fa2.expectedYears,
+      totalBillion: Number((fa2.targetTotalBillion * 1.1).toFixed(1)),
+    });
+    assert.equal(sign2.accepted, true, `Competitive offer for ${fa2.player.name} must succeed`);
+    expFaC = sign2.nextCareer;
+    assert.equal(getTeamExternalFaSigningCount(expFaC, '신생'), MAX_EXTERNAL_FA_PER_CLUB);
+
+    // 3rd official external FA must be strictly blocked by KBO external FA limit (2)
+    assert.throws(
+      () =>
+        negotiateExpansionOfficialFa(expFaC, fa3.player.id, {
+          years: fa3.expectedYears,
+          totalBillion: Number((fa3.targetTotalBillion * 1.15).toFixed(1)),
+        }),
+      /최대 2명/,
+      'Expansion club must not exceed MAX_EXTERNAL_FA_PER_CLUB (2)'
+    );
+
+    // 5) Insufficient funds check: draining cash & initial roster fund blocks further signings
+    expFaC.expansion!.finances.initialRosterFundSpentBillion = expFaC.expansion!.finances.initialRosterFundBillion;
+    expFaC.finances.cashBalanceBillion = 0;
+    assert.throws(
+      () => signExpansionFreeAgent(expFaC, releasedPool[0].id),
+      /자금 부족/,
+      'Released player signing must be blocked when available funds are exhausted'
     );
   }
 }

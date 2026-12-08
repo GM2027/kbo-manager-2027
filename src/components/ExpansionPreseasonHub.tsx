@@ -24,16 +24,25 @@ import {
   autoOrganizeExpansionRosterAndLineup,
   confirmExpansionSpecialDraft,
   createExpansionVirtualFreeAgent,
+  EXPANSION_OFFICIAL_FA_MAX_ATTEMPTS,
   EXPANSION_SETUP_STEPS,
+  ExpansionOfficialFaQuote,
   getExpansionFreeAndReleasedPool,
+  getExpansionOfficialFaPool,
   getExpansionSpecialDraftPool,
   launchExpansion2027RegularSeason,
+  negotiateExpansionOfficialFa,
   runExpansionExhibitionSeries,
   runExpansionSpringCamp,
   setExpansionSetupStep,
   signExpansionFreeAgent,
   validateExpansionRosterReadiness,
 } from '../engine/expansionEngine';
+import {
+  calculateExactFaContractBreakdown,
+  getTeamExternalFaSigningCount,
+  MAX_EXTERNAL_FA_PER_CLUB,
+} from '../engine/faCompetitionEngine';
 import {
   getTeamForeignQuotaLimits,
   KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT,
@@ -96,6 +105,11 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
   const [specialDraftSelections, setSpecialDraftSelections] = useState<Partial<Record<TeamId, string>>>({});
   const [specialDraftPosFilter, setSpecialDraftPosFilter] = useState<'전체' | '투수' | '타자'>('전체');
   const [faPosFilter, setFaPosFilter] = useState<'전체' | '투수' | '타자'>('전체');
+  const [faMarketTab, setFaMarketTab] = useState<'OFFICIAL_FA' | 'RELEASED'>('OFFICIAL_FA');
+  const [negotiatingFaId, setNegotiatingFaId] = useState<string | null>(null);
+  const [offerYears, setOfferYears] = useState<number>(4);
+  const [offerTotalBillion, setOfferTotalBillion] = useState<string>('40.0');
+  const [faFeedback, setFaFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [foreignFilter, setForeignFilter] = useState<'ALL' | 'GENERAL_P' | 'GENERAL_B' | 'ASIA'>('ALL');
   const [coachExtraRole, setCoachExtraRole] = useState<'수석코치' | '배터리코치' | '수비코치'>('수석코치');
   const [localError, setLocalError] = useState<string | null>(null);
@@ -146,6 +160,17 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
     if (faPosFilter === '전체') return list;
     return list.filter((p) => p.role === faPosFilter);
   }, [career, faPosFilter]);
+
+  const officialFaPool = useMemo(() => {
+    const list = getExpansionOfficialFaPool(career);
+    if (faPosFilter === '전체') return list;
+    return list.filter((q) => q.player.role === faPosFilter);
+  }, [career, faPosFilter]);
+
+  const externalFaCount = useMemo(
+    () => getTeamExternalFaSigningCount(career, '신생'),
+    [career]
+  );
 
   const foreignLimits = useMemo(
     () => getTeamForeignQuotaLimits(career, '신생'),
@@ -258,12 +283,49 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
   const handleSignFa = (player: Player) => {
     try {
       setLocalError(null);
+      setFaFeedback(null);
       const { nextCareer, backupSnapshot } = signExpansionFreeAgent(career, player.id);
       onUpdateCareer(nextCareer, backupSnapshot);
-      onNotify(`${player.name}(${player.position} · OVR ${player.ability}) 영입 완료!`, 'success');
+      onNotify(`방출·미계약 ${player.name}(${player.position} · OVR ${player.ability}) 영입 완료!`, 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : '자유계약 영입 실패';
       setLocalError(msg);
+      onNotify(msg, 'error');
+    }
+  };
+
+  const openOfficialFaNegotiation = (q: ExpansionOfficialFaQuote) => {
+    setLocalError(null);
+    setFaFeedback(null);
+    setNegotiatingFaId(q.player.id);
+    setOfferYears(q.expectedYears);
+    setOfferTotalBillion(q.targetTotalBillion.toFixed(1));
+  };
+
+  const handleSubmitOfficialFaOffer = (q: ExpansionOfficialFaQuote) => {
+    try {
+      setLocalError(null);
+      const parsedTotal = Number.parseFloat(offerTotalBillion);
+      const res = negotiateExpansionOfficialFa(career, q.player.id, {
+        years: offerYears,
+        totalBillion: parsedTotal,
+      });
+      onUpdateCareer(res.nextCareer, res.backupSnapshot);
+      if (res.accepted) {
+        setNegotiatingFaId(null);
+        setFaFeedback({ tone: 'success', text: res.message });
+        onNotify(res.message, 'success');
+      } else {
+        setFaFeedback({ tone: 'error', text: res.message });
+        onNotify(res.message, 'error');
+        if (res.attemptsRemaining <= 0) {
+          setNegotiatingFaId(null);
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '공식 FA 협상 중 오류가 발생했습니다.';
+      setLocalError(msg);
+      setFaFeedback({ tone: 'error', text: msg });
       onNotify(msg, 'error');
     }
   };
@@ -912,71 +974,277 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <UserPlus className="w-4 h-4 team-accent-text" />
-                STEP 14 · FA · 방출·미계약 국내 선수 영입
+                STEP 14 · 공식 외부 FA · 방출·미계약 국내 선수 영입
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                기존 구단 선수를 임의 삭제하지 않고, 실제 FA·방출·미계약 자원을 우선 영입합니다. 계약금은 초기 선수단 구성비(100억)에서 우선 집행됩니다.
+                공식 KBO 외부 FA는 <strong>최대 {MAX_EXTERNAL_FA_PER_CLUB}명 한도 · 조건 협상 · 등급별 보상금(A 300% / B 200% / C 150%)</strong>이 엄격 적용되며, 방출·미계약 선수는 한도·보상금 없이 자유 영입할 수 있습니다.
               </p>
             </div>
-            <div className="flex gap-1">
-              {(['전체', '투수', '타자'] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setFaPosFilter(f)}
-                  className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
-                    faPosFilter === f ? 'team-accent-bg' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  {f}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`px-2.5 py-1 rounded text-[11px] font-mono-stats font-extrabold ${
+                  externalFaCount >= MAX_EXTERNAL_FA_PER_CLUB
+                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                    : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30'
+                }`}
+              >
+                외부 FA 한도 {externalFaCount}/{MAX_EXTERNAL_FA_PER_CLUB}명
+              </span>
+              <div className="flex gap-1">
+                {(['전체', '투수', '타자'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFaPosFilter(f)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                      faPosFilter === f ? 'team-accent-bg' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[300px] overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-lg">
-            <table className="w-full text-xs">
-              <thead className="bg-slate-100 dark:bg-slate-800 sticky top-0 text-[11px]">
-                <tr>
-                  <th className="py-2 px-2.5 text-left">선수</th>
-                  <th className="py-2 px-2 text-center">구분</th>
-                  <th className="py-2 px-2 text-center">포지션</th>
-                  <th className="py-2 px-2 text-center">나이</th>
-                  <th className="py-2 px-2 text-center">OVR / POT</th>
-                  <th className="py-2 px-2.5 text-center">영입</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {faPool.slice(0, 60).map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                    <td className="py-2 px-2.5 font-bold">{p.name}</td>
-                    <td className="py-2 px-2 text-center text-[11px] text-slate-500">{p.rosterTier}</td>
-                    <td className="py-2 px-2 text-center font-mono-stats">{p.position}</td>
-                    <td className="py-2 px-2 text-center font-mono-stats">{p.age}세</td>
-                    <td className="py-2 px-2 text-center font-mono-stats font-bold">
-                      {p.ability} / <span className="text-indigo-600 dark:text-indigo-400">{p.potential}</span>
-                    </td>
-                    <td className="py-2 px-2.5 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleSignFa(p)}
-                        className="px-2.5 py-1 rounded team-accent-bg text-[11px] font-bold cursor-pointer"
-                      >
-                        계약 영입
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {faPool.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-6 text-center text-slate-500">
-                      현재 실존 FA/방출 대기 선수가 없습니다. 아래 포지션별 미계약·독립리그 육성 영입을 활용해 주세요.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+            <button
+              type="button"
+              onClick={() => setFaMarketTab('OFFICIAL_FA')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${
+                faMarketTab === 'OFFICIAL_FA'
+                  ? 'team-accent-bg'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              공식 KBO 외부 FA ({officialFaPool.length}명 · 최대 {MAX_EXTERNAL_FA_PER_CLUB}명)
+            </button>
+            <button
+              type="button"
+              onClick={() => setFaMarketTab('RELEASED')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${
+                faMarketTab === 'RELEASED'
+                  ? 'team-accent-bg'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              방출 · 미계약 자유계약 ({faPool.length}명 · 제한/보상 없음)
+            </button>
+            <span className="ml-auto text-[11px] font-mono-stats text-slate-500">
+              가용 자금: 초기구성비 {Math.max(0, exp.finances.initialRosterFundBillion - exp.finances.initialRosterFundSpentBillion).toFixed(1)}억 + 운영현금 {Math.max(0, career.finances.cashBalanceBillion ?? 0).toFixed(1)}억
+            </span>
           </div>
+
+          {faFeedback && (
+            <div
+              className={`p-2.5 rounded-lg border text-xs font-semibold ${
+                faFeedback.tone === 'success'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              {faFeedback.text}
+            </div>
+          )}
+
+          {faMarketTab === 'OFFICIAL_FA' ? (
+            <div className="space-y-2.5">
+              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-800 dark:text-amber-200">
+                <strong>KBO 신생구단 공식 FA 영입 규정:</strong> 기존 구단과 동일하게 단일 시즌 외부 FA는 최대 <strong>{MAX_EXTERNAL_FA_PER_CLUB}명</strong>까지만 영입 가능하며, 선수별 시장가치 협상(최대 {EXPANSION_OFFICIAL_FA_MAX_ATTEMPTS}회) 통과 및 <strong>계약금 + 현금 보상금(A등급 연봉 300% · B등급 200% · C등급 150%)</strong> 즉시 정산이 필요합니다. 프랜차이즈 스타는 신생구단 이적 프리미엄이 요구됩니다.
+              </div>
+              <div className="overflow-x-auto max-h-[360px] overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-lg">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-100 dark:bg-slate-800 sticky top-0 text-[11px]">
+                    <tr>
+                      <th className="py-2 px-2.5 text-left">선수 (원소속)</th>
+                      <th className="py-2 px-2 text-center">등급</th>
+                      <th className="py-2 px-2 text-center">포지션/나이</th>
+                      <th className="py-2 px-2 text-center">OVR / POT</th>
+                      <th className="py-2 px-2 text-right">예상 시장가치</th>
+                      <th className="py-2 px-2 text-right">현금 보상금</th>
+                      <th className="py-2 px-2.5 text-center">협상</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {officialFaPool.map((q) => {
+                      const isNegotiating = negotiatingFaId === q.player.id;
+                      const limitReached = externalFaCount >= MAX_EXTERNAL_FA_PER_CLUB;
+                      const parsedTotal = Number.parseFloat(offerTotalBillion) || 0;
+                      const previewBreak = isNegotiating
+                        ? calculateExactFaContractBreakdown(Math.max(1, parsedTotal), Math.max(1, offerYears), {
+                            age: q.player.age,
+                            injuryHistoryCount: q.player.injuryHistoryCount,
+                            season: career.season,
+                          })
+                        : null;
+                      const previewUpfront = previewBreak
+                        ? Number((previewBreak.signingBonusBillion + q.expansionCashCompBillion).toFixed(1))
+                        : 0;
+                      return (
+                        <React.Fragment key={q.player.id}>
+                          <tr className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                            <td className="py-2 px-2.5 font-bold">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span>{q.player.name}</span>
+                                <span className="text-[10px] font-semibold text-slate-500">
+                                  ({KBO_TEAMS[q.formerTeamId]?.shortName ?? q.formerTeamId})
+                                </span>
+                                {q.isHardToPoach && (
+                                  <span className="px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[9px] font-black">
+                                    핵심·이적난이도 높음
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-2 px-2 text-center">
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+                                  q.grade === 'A'
+                                    ? 'bg-rose-600 text-white'
+                                    : q.grade === 'B'
+                                    ? 'bg-amber-600 text-white'
+                                    : 'bg-sky-600 text-white'
+                                }`}
+                              >
+                                {q.grade}등급
+                              </span>
+                            </td>
+                            <td className="py-2 px-2 text-center font-mono-stats">
+                              {q.player.position} · {q.player.age}세
+                            </td>
+                            <td className="py-2 px-2 text-center font-mono-stats font-bold">
+                              {q.player.ability} / <span className="text-indigo-600 dark:text-indigo-400">{q.player.potential}</span>
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono-stats">
+                              {q.expectedYears}년 {q.expectedTotalBillion.toFixed(1)}억
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono-stats text-amber-700 dark:text-amber-300 font-bold">
+                              {q.expansionCashCompBillion.toFixed(1)}억
+                            </td>
+                            <td className="py-2 px-2.5 text-center">
+                              {q.isDeclined ? (
+                                <span className="text-[10px] font-bold text-rose-500">협상 결렬</span>
+                              ) : limitReached ? (
+                                <span className="text-[10px] font-bold text-slate-400">한도 마감</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    isNegotiating ? setNegotiatingFaId(null) : openOfficialFaNegotiation(q)
+                                  }
+                                  className="px-2.5 py-1 rounded team-accent-bg text-[11px] font-bold cursor-pointer"
+                                >
+                                  {isNegotiating ? '닫기' : `조건 제시 (${q.attemptsRemaining}회)`}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                          {isNegotiating && (
+                            <tr className="bg-indigo-50/60 dark:bg-indigo-950/30">
+                              <td colSpan={7} className="p-3 space-y-2">
+                                <div className="flex flex-wrap items-center gap-3 text-xs">
+                                  <label className="flex items-center gap-1.5 font-bold">
+                                    <span>계약 기간</span>
+                                    <select
+                                      value={offerYears}
+                                      onChange={(e) => setOfferYears(Number(e.target.value))}
+                                      className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-stats"
+                                    >
+                                      {Array.from({ length: q.maxRealisticYears }, (_, idx) => idx + 1).map((yr) => (
+                                        <option key={yr} value={yr}>
+                                          {yr}년
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  <label className="flex items-center gap-1.5 font-bold">
+                                    <span>총액(억)</span>
+                                    <input
+                                      type="number"
+                                      step="0.5"
+                                      min="1"
+                                      value={offerTotalBillion}
+                                      onChange={(e) => setOfferTotalBillion(e.target.value)}
+                                      className="w-24 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-stats"
+                                    />
+                                  </label>
+                                  <div className="text-[11px] text-slate-600 dark:text-slate-300 font-mono-stats">
+                                    예상 즉시 자금: 계약금 {previewBreak?.signingBonusBillion.toFixed(1) ?? '-'}억 + 보상금 {q.expansionCashCompBillion.toFixed(1)}억 ={' '}
+                                    <strong className="text-indigo-700 dark:text-indigo-300">{previewUpfront.toFixed(1)}억</strong>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSubmitOfficialFaOffer(q)}
+                                    className="ml-auto px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer"
+                                  >
+                                    공식 오퍼 제출
+                                  </button>
+                                </div>
+                                <div className="text-[10px] text-slate-500">
+                                  에이전트 가이드: 시장가치 {q.expectedYears}년 {q.expectedTotalBillion.toFixed(1)}억 수준 · 신생구단 이적 설득 권장선 약 {q.targetTotalBillion.toFixed(1)}억 (남은 협상 기회 {q.attemptsRemaining}회)
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                    {officialFaPool.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="py-6 text-center text-slate-500">
+                          현재 협상 가능한 공식 KBO 외부 FA 선수가 없습니다.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="overflow-x-auto max-h-[300px] overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-lg">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-100 dark:bg-slate-800 sticky top-0 text-[11px]">
+                  <tr>
+                    <th className="py-2 px-2.5 text-left">선수</th>
+                    <th className="py-2 px-2 text-center">구분</th>
+                    <th className="py-2 px-2 text-center">포지션</th>
+                    <th className="py-2 px-2 text-center">나이</th>
+                    <th className="py-2 px-2 text-center">OVR / POT</th>
+                    <th className="py-2 px-2.5 text-center">영입</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {faPool.slice(0, 60).map((p) => (
+                    <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td className="py-2 px-2.5 font-bold">{p.name}</td>
+                      <td className="py-2 px-2 text-center text-[11px] text-slate-500">방출·미계약</td>
+                      <td className="py-2 px-2 text-center font-mono-stats">{p.position}</td>
+                      <td className="py-2 px-2 text-center font-mono-stats">{p.age}세</td>
+                      <td className="py-2 px-2 text-center font-mono-stats font-bold">
+                        {p.ability} / <span className="text-indigo-600 dark:text-indigo-400">{p.potential}</span>
+                      </td>
+                      <td className="py-2 px-2.5 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleSignFa(p)}
+                          className="px-2.5 py-1 rounded team-accent-bg text-[11px] font-bold cursor-pointer"
+                        >
+                          자유계약 영입
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {faPool.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-6 text-center text-slate-500">
+                        현재 실존 방출·미계약 대기 선수가 없습니다. 아래 포지션별 미계약·독립리그 육성 영입을 활용해 주세요.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 space-y-2">
             <div className="text-xs font-extrabold text-slate-800 dark:text-slate-200">

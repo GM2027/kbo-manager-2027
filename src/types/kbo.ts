@@ -223,6 +223,10 @@ export interface ExpansionState {
     mvpName: string;
     completedAt: string;
   };
+  /** 창단 준비 단계(STEP 14) 공식 외부 FA 선수별 협상 시도 횟수 (최대 2회) */
+  faNegotiationAttempts?: Record<string, number>;
+  /** 창단 준비 단계(STEP 14) 협상 결렬된 공식 외부 FA 선수 ID 목록 */
+  faDeclinedPlayerIds?: string[];
   /** 창단 전용 최초 기록 및 이벤트 발생 내역 (중복 발생 방지) */
   milestones: Record<string, ExpansionMilestoneRecord>;
   /** 2027~ 역대 시즌 구단 역사 기록 */

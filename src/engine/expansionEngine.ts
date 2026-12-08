@@ -47,6 +47,15 @@ import {
   KBO_EQUAL_OFFICIAL_ROSTER_LIMIT,
   recordExpansionMilestoneInPlace,
 } from './expansionRules';
+import {
+  calculateExactFaContractBreakdown,
+  evaluateFaGradeAndComp,
+  getFaMarketCycleSeason,
+  getMaxRealisticFaYears,
+  getTeamExternalFaSigningCount,
+  markFaNegotiationSignedInPlace,
+  MAX_EXTERNAL_FA_PER_CLUB,
+} from './faCompetitionEngine';
 import { buildInitialOwnerEval, ensureFranchiseState, pushNews } from './franchiseSystems';
 import { appendPlayerTeamHistoryInPlace, ensureDraftPickProvenanceInPlace } from './leagueLifeEngine';
 import {
@@ -915,32 +924,162 @@ export function createExpansionCareer(
   return base;
 }
 
+export const EXPANSION_OFFICIAL_FA_MAX_ATTEMPTS = 2;
+
 /**
- * 창단 구단용 방출·미계약 실존 국내 선수 풀 조회 (기존 구단 소속 선수 임의 삭제·강제 배정 없음)
+ * 공식 KBO FA 대상 선수 여부 (방출·미계약 자유계약 선수 제외)
  */
-export function getExpansionFreeAndReleasedPool(career: CareerSave): Player[] {
-  return Object.values(career.players)
-    .filter(
-      (p) =>
-        p.category === '국내' &&
-        (p.rosterTier === 'FA' || p.rosterTier === '제외후보') &&
-        !isMilitaryServing(p.militaryStatus)
-    )
-    .sort((a, b) => b.ability - a.ability || b.potential - a.potential);
+export function isOfficialKboFaPlayer(p: Player): boolean {
+  return (
+    p.category === '국내' &&
+    p.rosterTier === 'FA' &&
+    !p.releasedAfter2026 &&
+    !isMilitaryServing(p.militaryStatus)
+  );
 }
 
 /**
- * 창단 구단 자유계약·방출 선수 영입 (초기 선수단 구성비 100억 우선 사용, 운영비 중복 차감 방지)
+ * 방출·미계약 자유계약 국내 선수 여부 (외부 FA 한도 및 보상금 미적용 대상)
  */
-export function signExpansionFreeAgent(
+export function isReleasedOrUncontractedDomestic(p: Player): boolean {
+  return (
+    p.category === '국내' &&
+    !isMilitaryServing(p.militaryStatus) &&
+    (p.rosterTier === '제외후보' || (p.rosterTier === 'FA' && Boolean(p.releasedAfter2026)))
+  );
+}
+
+/**
+ * 창단 구단용 방출·미계약 실존 국내 선수 풀 조회 (공식 KBO 외부 FA와 엄격 분리)
+ */
+export function getExpansionFreeAndReleasedPool(career: CareerSave): Player[] {
+  return Object.values(career.players)
+    .filter((p) => isReleasedOrUncontractedDomestic(p))
+    .sort((a, b) => b.ability - a.ability || b.potential - a.potential);
+}
+
+export interface ExpansionOfficialFaQuote {
+  player: Player;
+  formerTeamId: TeamId;
+  grade: 'A' | 'B' | 'C';
+  prevAnnualSalaryBillion: number;
+  /** 신생 구단 창단 첫해 현금 보상 규정: A등급 300% / B등급 200% / C등급 150% (보상선수 면제 대신 현금 보상) */
+  expansionCashCompBillion: number;
+  expectedYears: number;
+  maxRealisticYears: number;
+  expectedTotalBillion: number;
+  minAcceptableTotalBillion: number;
+  /** 신생 구단 이적 설득 기준선 (프랜차이즈 스타·특급 선수는 추가 프리미엄 요구) */
+  targetTotalBillion: number;
+  isHardToPoach: boolean;
+  tierLabel: string;
+  attemptsUsed: number;
+  attemptsRemaining: number;
+  isDeclined: boolean;
+}
+
+/**
+ * 신생 구단 창단 준비 단계(STEP 14) 공식 KBO 외부 FA 1인 조건·보상금·난이도 견적 산출
+ */
+export function quoteExpansionOfficialFa(
+  career: CareerSave,
+  player: Player
+): ExpansionOfficialFaQuote {
+  const val = evaluateFaGradeAndComp(career, player);
+  const formerTeamId = (player.formerTeamId ?? player.teamId) as TeamId;
+  const minSal = getKboMinSalaryBillion(career.season);
+  const prevSal = Math.max(
+    minSal,
+    player.contract.currency === 'KRW' && (player.contract.annualSalary ?? 0) > 0
+      ? player.contract.annualSalary
+      : (player.previousAnnualSalary ?? 0) > 0
+      ? player.previousAnnualSalary!
+      : 1.0
+  );
+  // KBO 신생구단 창단 특례 고증: 보상선수(20인/25인 외) 지명 대신 원소속 구단 현금 보상 상향 (A 300% / B 200% / C 150%)
+  const compMult = val.grade === 'A' ? 3.0 : val.grade === 'B' ? 2.0 : 1.5;
+  const expansionCashCompBillion = Number((prevSal * compMult).toFixed(2));
+
+  const maxRealisticYears =
+    val.maxRealisticYears ??
+    getMaxRealisticFaYears(player.age, player.ability, {
+      isMegaFranchise: val.isMegaFranchise,
+      franchiseScore: val.franchiseScore,
+      potential: player.potential,
+    });
+  const expectedYears = Math.min(maxRealisticYears, Math.max(1, val.fairYears));
+  const expectedTotalBillion = Number(Math.max(1.5, val.fairTotalBillion).toFixed(1));
+  const minAcceptableTotalBillion = Number(
+    Math.max(1.2, Math.min(expectedTotalBillion, val.baseTotalBillion * 0.92)).toFixed(1)
+  );
+  const isHardToPoach =
+    val.isMegaFranchise || val.franchiseScore >= 72 || player.ability >= 82;
+  const expansionPremiumMult =
+    val.isMegaFranchise || player.ability >= 86
+      ? 1.18
+      : isHardToPoach
+      ? 1.12
+      : 1.02;
+  const targetTotalBillion = Number(
+    Math.max(minAcceptableTotalBillion, expectedTotalBillion * expansionPremiumMult).toFixed(1)
+  );
+  const attemptsUsed = career.expansion?.faNegotiationAttempts?.[player.id] ?? 0;
+  const isDeclined =
+    Boolean(career.expansion?.faDeclinedPlayerIds?.includes(player.id)) ||
+    attemptsUsed >= EXPANSION_OFFICIAL_FA_MAX_ATTEMPTS;
+
+  return {
+    player,
+    formerTeamId,
+    grade: val.grade,
+    prevAnnualSalaryBillion: Number(prevSal.toFixed(2)),
+    expansionCashCompBillion,
+    expectedYears,
+    maxRealisticYears,
+    expectedTotalBillion,
+    minAcceptableTotalBillion,
+    targetTotalBillion,
+    isHardToPoach,
+    tierLabel: val.tierLabel,
+    attemptsUsed,
+    attemptsRemaining: isDeclined
+      ? 0
+      : Math.max(0, EXPANSION_OFFICIAL_FA_MAX_ATTEMPTS - attemptsUsed),
+    isDeclined,
+  };
+}
+
+/**
+ * 창단 구단용 공식 KBO 외부 FA 풀 조회 (A/B/C등급 · 시장가치 및 보상금 포함)
+ */
+export function getExpansionOfficialFaPool(career: CareerSave): ExpansionOfficialFaQuote[] {
+  return Object.values(career.players)
+    .filter((p) => isOfficialKboFaPlayer(p))
+    .map((p) => quoteExpansionOfficialFa(career, p))
+    .sort((a, b) => b.player.ability - a.player.ability || b.expectedTotalBillion - a.expectedTotalBillion);
+}
+
+/**
+ * 신생 구단 공식 KBO 외부 FA 협상 및 계약 체결 (KBO 규정 엄격 적용)
+ * - 단일 시즌 외부 FA 영입 상한(MAX_EXTERNAL_FA_PER_CLUB = 2명) 엄수
+ * - 현실적 계약 기간·시장가치 조건 충족 필수 (저가 오퍼·프랜차이즈 스타 설득 실패 시 거절)
+ * - 신생구단 FA 보상금(A 300% / B 200% / C 150%) + 계약금 보유 자금 검증 및 원소속 구단 정산
+ */
+export function negotiateExpansionOfficialFa(
   career: CareerSave,
   playerId: string,
-  options?: { annualSalaryBillion?: number; years?: number; rosterTier?: '1군' | '2군' }
-): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
+  offer: { years: number; totalBillion: number }
+): {
+  accepted: boolean;
+  message: string;
+  attemptsRemaining: number;
+  nextCareer: CareerSave;
+  backupSnapshot: CareerSave;
+} {
   if (!career.expansion) throw new Error('창단 모드에서만 사용할 수 있습니다.');
   const orig = career.players[playerId];
-  if (!orig || (orig.rosterTier !== 'FA' && orig.rosterTier !== '제외후보')) {
-    throw new Error('영입 가능한 FA 또는 방출·미계약 선수가 아닙니다.');
+  if (!orig || !isOfficialKboFaPlayer(orig)) {
+    throw new Error('협상 가능한 공식 KBO 외부 FA 선수가 아닙니다.');
   }
   const clubActiveCount = Object.values(career.players).filter(
     (p) =>
@@ -952,14 +1091,253 @@ export function signExpansionFreeAgent(
     throw new Error(`소속선수 보유 한도(${KBO_EQUAL_OFFICIAL_ROSTER_LIMIT}명)에 도달했습니다.`);
   }
 
+  const faCycleSeason = getFaMarketCycleSeason(career);
+  if (orig.signedAsFaSeason === faCycleSeason) {
+    throw new Error('이미 이번 시즌 FA 계약을 체결한 선수입니다.');
+  }
+  const extCount = getTeamExternalFaSigningCount(career, '신생');
+  if (extCount >= MAX_EXTERNAL_FA_PER_CLUB) {
+    throw new Error(
+      `KBO 규정상 단일 시즌 외부 FA 영입은 최대 ${MAX_EXTERNAL_FA_PER_CLUB}명까지 가능합니다. (현재 ${extCount}/${MAX_EXTERNAL_FA_PER_CLUB}명 영입 완료 · 방출/미계약 선수는 제한 없음)`
+    );
+  }
+
+  const quote = quoteExpansionOfficialFa(career, orig);
+  if (quote.isDeclined) {
+    throw new Error(`${orig.name} 선수는 이미 협상이 결렬되어 재협상이 불가능합니다.`);
+  }
+
+  const years = Math.round(offer.years);
+  if (!Number.isFinite(years) || years < 1 || years > quote.maxRealisticYears) {
+    throw new Error(
+      `계약 기간 규정 위반: 만 ${orig.age}세 ${orig.name} 선수의 현실적 FA 계약 기간은 1~${quote.maxRealisticYears}년입니다.`
+    );
+  }
+  const totalBillion = Number(offer.totalBillion);
+  if (!Number.isFinite(totalBillion) || totalBillion <= 0) {
+    throw new Error('유효한 FA 계약 총액(억 원)을 입력해 주세요.');
+  }
+
+  const breakdown = calculateExactFaContractBreakdown(totalBillion, years, {
+    age: orig.age,
+    injuryHistoryCount: orig.injuryHistoryCount,
+    season: faCycleSeason,
+  });
+  const signingBonus = breakdown.signingBonusBillion;
+  const compCash = quote.expansionCashCompBillion;
+  const upfrontRequired = Number((signingBonus + compCash).toFixed(2));
+
+  const expFinBefore = career.expansion.finances;
+  const availInitFund = Math.max(
+    0,
+    expFinBefore.initialRosterFundBillion - expFinBefore.initialRosterFundSpentBillion
+  );
+  const availOpCash = Math.max(0, career.finances.cashBalanceBillion ?? 0);
+  const totalAvailableCash = Number((availInitFund + availOpCash).toFixed(2));
+  if (upfrontRequired > totalAvailableCash + 0.01) {
+    throw new Error(
+      `자금 부족: 즉시 필요 자금(계약금 ${signingBonus.toFixed(1)}억 + ${quote.grade}등급 보상금 ${compCash.toFixed(1)}억 = ${upfrontRequired.toFixed(1)}억)이 가용 자금(${totalAvailableCash.toFixed(1)}억)을 초과합니다.`
+    );
+  }
+
   const backupSnapshot = career;
   const next = structuredClone(career);
   const p = next.players[playerId];
-  const minSal = getKboMinSalaryBillion(next.season);
-  const salary = Number(Math.max(minSal, options?.annualSalaryBillion ?? Math.max(0.5, (p.ability - 58) * 0.12)).toFixed(2));
-  const years = Math.max(1, Math.min(4, Math.round(options?.years ?? 1)));
+  const dateStr = next.currentDate ?? '2027-02-05';
+  const nextAttempts = (next.expansion!.faNegotiationAttempts?.[playerId] ?? 0) + 1;
+
+  // 현실적 선수 수락/거절 판정 (시장가치 + 신생구단 이적 프리미엄 + 희망 계약기간 반영)
+  const minPreferredYears = quote.isHardToPoach
+    ? Math.min(quote.expectedYears, Math.max(2, quote.expectedYears - 1))
+    : Math.max(1, quote.expectedYears - 1);
+  const yearPenalty = years < minPreferredYears ? 0.9 : 1.0;
+  const offerRatio = (totalBillion * yearPenalty) / Math.max(1, quote.targetTotalBillion);
+
+  const seedHash =
+    (next.seed || 2027) +
+    Array.from(playerId).reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7) +
+    nextAttempts * 97;
+  const rng = new SeededRng(Math.abs(seedHash) || 1);
+
+  let accepted = false;
+  if (offerRatio >= 1.06 && years >= minPreferredYears) {
+    accepted = true;
+  } else if (offerRatio >= 0.97) {
+    const baseChance = quote.isHardToPoach ? 0.42 : 0.62;
+    const bonusChance = (offerRatio - 0.97) * 5.2;
+    accepted = rng.next() < Math.max(0.25, Math.min(0.92, baseChance + bonusChance));
+  } else {
+    accepted = false;
+  }
+
+  if (!accepted) {
+    if (!next.expansion!.faNegotiationAttempts) next.expansion!.faNegotiationAttempts = {};
+    next.expansion!.faNegotiationAttempts[playerId] = nextAttempts;
+    if (nextAttempts >= EXPANSION_OFFICIAL_FA_MAX_ATTEMPTS) {
+      if (!next.expansion!.faDeclinedPlayerIds) next.expansion!.faDeclinedPlayerIds = [];
+      if (!next.expansion!.faDeclinedPlayerIds.includes(playerId)) {
+        next.expansion!.faDeclinedPlayerIds.push(playerId);
+      }
+    }
+    const attemptsRemaining = Math.max(0, EXPANSION_OFFICIAL_FA_MAX_ATTEMPTS - nextAttempts);
+    const reason =
+      years < minPreferredYears
+        ? `${minPreferredYears}년 이상의 안정적 다년 계약을 원합니다`
+        : quote.isHardToPoach
+        ? `원소속팀(${KBO_TEAMS[quote.formerTeamId]?.shortName ?? quote.formerTeamId}) 잔류 의지가 강해 최소 ${quote.targetTotalBillion.toFixed(1)}억 이상 파격 조건이 필요합니다`
+        : `시장가치(${quote.expectedTotalBillion.toFixed(1)}억) 대비 조건이 아쉽습니다 (최소 ${quote.targetTotalBillion.toFixed(1)}억 수준 희망)`;
+    const message =
+      attemptsRemaining > 0
+        ? `[협상 거절] ${p.name} 선수가 ${years}년 ${totalBillion.toFixed(1)}억 제안을 거절했습니다 — ${reason}. (남은 협상 기회 ${attemptsRemaining}회)`
+        : `[협상 결렬] ${p.name} 선수가 제안을 최종 거절하고 협상 테이블을 떠났습니다 — ${reason}.`;
+    next.updatedAt = new Date().toISOString();
+    return {
+      accepted: false,
+      message,
+      attemptsRemaining,
+      nextCareer: next,
+      backupSnapshot,
+    };
+  }
+
+  // 계약 체결 처리
+  p.formerTeamId = quote.formerTeamId;
+  p.teamId = '신생';
+  p.rosterTier = '1군';
+  p.gameDayActive = true;
+  p.acquiredSeason = next.season;
+  p.clubTenureSeasons = 1;
+  p.signedAsFaSeason = faCycleSeason;
+  p.contract = {
+    status: '확정',
+    currency: 'KRW',
+    years,
+    yearsRemaining: years,
+    annualSalary: breakdown.annualSalaryBillion,
+    signingBonus,
+    totalValue: breakdown.totalBillion,
+    startSeason: next.season,
+    endSeason: next.season + years - 1,
+    isFAEligible: false,
+    faGrade: null,
+    note: `2027 제11구단 공식 외부 FA 영입 (${quote.grade}등급 · ${years}년 ${breakdown.totalBillion.toFixed(1)}억 · 보상금 ${compCash.toFixed(1)}억)`,
+  };
+  ensurePlayerUniformNumberUniqueInPlace(next.players, p, []);
+  appendPlayerTeamHistoryInPlace(p, '신생', next.season, `제11구단 공식 FA 입단 (${years}년 ${breakdown.totalBillion.toFixed(1)}억)`, {
+    transferDate: dateStr,
+    moveType: 'FA 이적',
+  });
+
+  // 초기 선수단 구성비 우선 집행 후 운영 현금 차감 (계약금 + FA 보상금 합산)
+  const expFin = next.expansion!.finances;
+  const curAvailInit = Math.max(0, expFin.initialRosterFundBillion - expFin.initialRosterFundSpentBillion);
+  const coveredByInitFund = Math.min(curAvailInit, upfrontRequired);
+  expFin.initialRosterFundSpentBillion = Number(
+    (expFin.initialRosterFundSpentBillion + coveredByInitFund).toFixed(2)
+  );
+  const cashOverflow = Number((upfrontRequired - coveredByInitFund).toFixed(2));
+  if (cashOverflow > 0 && next.finances.cashBalanceBillion !== null) {
+    next.finances.cashBalanceBillion = Number((next.finances.cashBalanceBillion - cashOverflow).toFixed(2));
+  }
+  if (compCash > 0 && quote.formerTeamId !== '신생') {
+    adjustAiClubFinancesInPlace(next, quote.formerTeamId, compCash);
+  }
+
+  // FA 경쟁 시장 및 외부 FA 영입 카운트 동기화 (2명 한도 정합성 보장)
+  markFaNegotiationSignedInPlace(
+    next,
+    playerId,
+    '신생',
+    years,
+    breakdown.totalBillion,
+    false,
+    dateStr,
+    false
+  );
+
+  next.transactionLogs.unshift({
+    id: `tx-exp-official-fa-${p.id}-${Date.now()}`,
+    date: dateStr,
+    type: '계약',
+    teamId: '신생',
+    summary: `[외부 FA 영입] ${p.name}(${p.position} · ${quote.grade}등급) ${years}년 ${breakdown.totalBillion.toFixed(1)}억 계약`,
+    detail: `계약금 ${signingBonus.toFixed(1)}억 + ${quote.grade}등급 현금 보상 ${compCash.toFixed(1)}억(${KBO_TEAMS[quote.formerTeamId]?.shortName ?? quote.formerTeamId} 지급) · 외부 FA ${extCount + 1}/${MAX_EXTERNAL_FA_PER_CLUB}명`,
+  });
+  pushNews(next, {
+    date: dateStr,
+    category: '이적·계약',
+    headline: `[제11구단 공식 FA 영입] ${next.expansion!.profile.name}, ${quote.grade}등급 ${p.name} ${years}년 ${breakdown.totalBillion.toFixed(1)}억 전격 영입!`,
+    body: `${next.expansion!.profile.name}이(가) 전 ${KBO_TEAMS[quote.formerTeamId]?.name ?? quote.formerTeamId} 소속 ${quote.grade}등급 FA ${p.name}(${p.position} · OVR ${p.ability})과 ${years}년 총액 ${breakdown.totalBillion.toFixed(1)}억 원(계약금 ${signingBonus.toFixed(1)}억 · 연봉 ${breakdown.annualSalaryBillion.toFixed(2)}억)에 계약을 체결했습니다. 신생구단 창단 FA 규정에 따라 원소속 구단에 ${compCash.toFixed(1)}억 원의 보상금이 지급됩니다.`,
+    teamId: '신생',
+    isHighlight: true,
+  });
+
+  next.updatedAt = new Date().toISOString();
+  return {
+    accepted: true,
+    message: `[계약 성사] ${p.name}(${quote.grade}등급) ${years}년 ${breakdown.totalBillion.toFixed(1)}억 영입 완료! (계약금 ${signingBonus.toFixed(1)}억 + 보상금 ${compCash.toFixed(1)}억 · 외부 FA ${extCount + 1}/${MAX_EXTERNAL_FA_PER_CLUB}명)`,
+    attemptsRemaining: 0,
+    nextCareer: next,
+    backupSnapshot,
+  };
+}
+
+/**
+ * 창단 구단 방출·미계약 자유계약 선수 영입 (초기 선수단 구성비 100억 우선 사용 · 보유 자금 검증 필수)
+ * - 공식 KBO 외부 FA(A/B/C등급)는 조건 협상 함수(negotiateExpansionOfficialFa)로만 영입 가능
+ */
+export function signExpansionFreeAgent(
+  career: CareerSave,
+  playerId: string,
+  options?: { annualSalaryBillion?: number; years?: number; rosterTier?: '1군' | '2군' }
+): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
+  if (!career.expansion) throw new Error('창단 모드에서만 사용할 수 있습니다.');
+  const orig = career.players[playerId];
+  if (!orig) {
+    throw new Error('영입 가능한 방출·미계약 선수가 아닙니다.');
+  }
+  if (isOfficialKboFaPlayer(orig)) {
+    throw new Error(
+      `공식 KBO 외부 FA 선수(${orig.name})는 무제한 즉시 영입이 불가합니다. 외부 FA 탭에서 시장가치 조건 제시 및 보상금 검증 협상을 진행해 주세요.`
+    );
+  }
+  if (!isReleasedOrUncontractedDomestic(orig)) {
+    throw new Error('영입 가능한 방출·미계약 국내 선수가 아닙니다.');
+  }
+  const clubActiveCount = Object.values(career.players).filter(
+    (p) =>
+      p.teamId === '신생' &&
+      (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+      !isMilitaryServing(p.militaryStatus)
+  ).length;
+  if (clubActiveCount >= KBO_EQUAL_OFFICIAL_ROSTER_LIMIT) {
+    throw new Error(`소속선수 보유 한도(${KBO_EQUAL_OFFICIAL_ROSTER_LIMIT}명)에 도달했습니다.`);
+  }
+
+  const minSal = getKboMinSalaryBillion(career.season);
+  const salary = Number(
+    Math.max(minSal, options?.annualSalaryBillion ?? Math.max(0.5, (orig.ability - 58) * 0.12)).toFixed(2)
+  );
+  const years = Math.max(1, Math.min(2, Math.round(options?.years ?? 1)));
   const bonus = Number((salary * 0.3).toFixed(2));
   const totalValue = Number((salary * years + bonus).toFixed(2));
+
+  // 가용 자금(초기 선수단 구성비 잔액 + 운영 현금) 검증
+  const expFinPre = career.expansion.finances;
+  const availInitPre = Math.max(
+    0,
+    expFinPre.initialRosterFundBillion - expFinPre.initialRosterFundSpentBillion
+  );
+  const availCashPre = Math.max(0, career.finances.cashBalanceBillion ?? 0);
+  if (bonus > availInitPre + availCashPre + 0.01) {
+    throw new Error(
+      `자금 부족: 계약금(${bonus.toFixed(2)}억)이 현재 가용 자금(${(availInitPre + availCashPre).toFixed(2)}억)을 초과합니다.`
+    );
+  }
+
+  const backupSnapshot = career;
+  const next = structuredClone(career);
+  const p = next.players[playerId];
 
   p.teamId = '신생';
   p.rosterTier = options?.rosterTier ?? (p.ability >= 66 ? '1군' : '2군');
@@ -978,12 +1356,12 @@ export function signExpansionFreeAgent(
     endSeason: next.season + years - 1,
     isFAEligible: false,
     faGrade: null,
-    note: `2027 제11구단 창단 자유계약 (${years}년 ${totalValue.toFixed(1)}억)`,
+    note: `2027 제11구단 방출·미계약 자유계약 (${years}년 ${totalValue.toFixed(1)}억)`,
   };
   ensurePlayerUniformNumberUniqueInPlace(next.players, p, []);
-  appendPlayerTeamHistoryInPlace(p, '신생', next.season, '제11구단 창단 자유계약 입단', {
+  appendPlayerTeamHistoryInPlace(p, '신생', next.season, '제11구단 방출·미계약 자유계약 입단', {
     transferDate: next.currentDate ?? '2027-02-05',
-    moveType: 'FA 이적',
+    moveType: '방출 후 영입',
   });
 
   // 초기 선수단 구성비(100억)에서 계약금 우선 집행 -> 초과분만 운영 현금 차감 (이중 차감 원천 방지)
@@ -1001,7 +1379,7 @@ export function signExpansionFreeAgent(
     date: next.currentDate ?? '2027-02-05',
     type: '계약',
     teamId: '신생',
-    summary: `창단 자유계약 영입: ${p.name}(${p.position} · OVR ${p.ability}) ${years}년 ${totalValue.toFixed(1)}억`,
+    summary: `방출·미계약 영입: ${p.name}(${p.position} · OVR ${p.ability}) ${years}년 ${totalValue.toFixed(1)}억`,
     detail: coveredByInitFund > 0 ? `계약금 ${coveredByInitFund.toFixed(2)}억 초기 선수단 구성비 집행` : undefined,
   });
 
