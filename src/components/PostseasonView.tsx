@@ -30,6 +30,7 @@ interface PostseasonViewProps {
   onUpdateCareer?: (next: CareerSave, backup?: CareerSave) => void;
   onSelectPlayer?: (playerId: string) => void;
   onOpenAwardsCeremony?: () => void;
+  onReplayChampionCinematic?: () => void;
 }
 
 const STAGE_META: {
@@ -86,6 +87,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
   onUpdateCareer,
   onSelectPlayer,
   onOpenAwardsCeremony,
+  onReplayChampionCinematic,
 }) => {
   const ps = career.postseason;
   const [inspectedRound, setInspectedRound] = useState<PostseasonRound | null>(null);
@@ -233,17 +235,31 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
             ) : null}
           </div>
 
-          {isFinished && ps.champion && onOpenAwardsCeremony && (
+          {isFinished && ps.champion && (onOpenAwardsCeremony || onReplayChampionCinematic) && (
             <div className="flex flex-col items-stretch sm:items-end gap-2">
-              <button
-                type="button"
-                onClick={onOpenAwardsCeremony}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-sm transition-all shadow-lg cursor-pointer"
-              >
-                <Trophy className="w-4 h-4" />
-                <span>{career.season} KBO 공식 시상식 입장</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {onReplayChampionCinematic && (
+                  <button
+                    type="button"
+                    onClick={onReplayChampionCinematic}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-amber-400/45 text-amber-200 font-extrabold text-xs transition-all cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>우승 시네마틱 · 포스터</span>
+                  </button>
+                )}
+                {onOpenAwardsCeremony && (
+                  <button
+                    type="button"
+                    onClick={onOpenAwardsCeremony}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-sm transition-all shadow-lg cursor-pointer"
+                  >
+                    <Trophy className="w-4 h-4" />
+                    <span>{career.season} KBO 공식 시상식 입장</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
               <span className="text-[11px] text-amber-200/85">
                 MVP · 신인왕 · 골든글러브 10인 시상식 확인 후 오프시즌으로 이동합니다
               </span>

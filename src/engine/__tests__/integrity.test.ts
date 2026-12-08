@@ -8,6 +8,11 @@ import { joinPendingDraftedRookiesInPlace } from '../rookieJoinEngine';
 import { buildPreGameAnalysis } from '../preGameAnalysisEngine';
 import { getRookieDraftScheduleInfo } from '../calendarEngine';
 import {
+  buildChampionshipCinematicData,
+  OFFICIAL_KS_TROPHY_ASSET_PATH,
+  resolveChampionshipClubTheme,
+} from '../championshipCinematicEngine';
+import {
   buildStoveLeagueReport,
   executeStoveLeagueProgram,
   MAX_STOVE_LEAGUE_PROGRAMS_PER_SEASON,
@@ -15761,6 +15766,136 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
       rookieBae.id,
       'KBO rookie draft news about rookie homonym must still match the drafted rookie'
     );
+
+    // 9) 한국시리즈 우승 시네마틱: 기존 트로피 에셋 재사용 · 11개 구단 테마 · 7종 특별 우승 연출 검증
+    const trophyDiskPath = path.resolve(
+      process.cwd(),
+      'public',
+      OFFICIAL_KS_TROPHY_ASSET_PATH.replace(/^\//, '').split('?')[0]
+    );
+    assert.ok(existsSync(trophyDiskPath) && statSync(trophyDiskPath).size > 10000, 'Official KBO trophy PNG must exist');
+
+    for (const tid of ALL_TEAM_IDS) {
+      const th = resolveChampionshipClubTheme(tid);
+      assert.ok(th.primaryHex.startsWith('#') && th.confettiColors.length >= 4, `Theme for ${tid} must be complete`);
+    }
+
+    // (a) 한화: 1999년 이후 장기간 무관 탈출 + 통합우승
+    const cCineHanwha = createNewCareer({ teamId: '한화', gmName: '이글스단장', seed: 202781 });
+    cCineHanwha.postseason.standingsSeed = ['한화', 'LG', '삼성', 'KIA', 'SSG'];
+    cCineHanwha.postseason.champion = '한화';
+    cCineHanwha.postseason.championEvent = {
+      season: 2027,
+      championTeamId: '한화',
+      runnerUpTeamId: 'LG',
+      seriesScore: '4승 2패',
+      headline: '2027 KBO 한국시리즈 한화 우승',
+      details: ['통합우승'],
+      acknowledged: false,
+      isPlayerChampion: true,
+      rewardCashBillion: 25,
+      popularityBoost: 10,
+      ksMvp: {
+        category: '한국시리즈 MVP',
+        playerId: 'p1',
+        playerName: '노시환',
+        teamId: '한화',
+        statSummary: '.375 3HR 9RBI',
+      },
+    };
+    const dHanwha = buildChampionshipCinematicData(cCineHanwha)!;
+    assert.ok(dHanwha.trophyImageUrl.includes('kbo_korean_series_trophy.png'));
+    assert.equal(dHanwha.primarySpecial, 'LONG_DROUGHT_BROKEN');
+    assert.equal(dHanwha.isIntegratedChampion, true);
+    assert.ok(dHanwha.specialBadges.some((b) => b.type === 'LONG_DROUGHT_BROKEN'));
+    assert.ok(dHanwha.specialBadges.some((b) => b.type === 'INTEGRATED'));
+    assert.equal(dHanwha.gmName, '이글스');
+
+    // (b) 키움: 창단 첫 우승
+    const cCineKiwoom = createNewCareer({ teamId: '키움', gmName: '히어로즈', seed: 202782 });
+    cCineKiwoom.postseason.standingsSeed = ['LG', '키움', '삼성', 'KIA', 'SSG'];
+    cCineKiwoom.postseason.champion = '키움';
+    cCineKiwoom.postseason.championEvent = {
+      season: 2027,
+      championTeamId: '키움',
+      runnerUpTeamId: 'LG',
+      seriesScore: '4승 3패',
+      headline: '키움 창단 첫 우승',
+      details: [],
+      acknowledged: false,
+      isPlayerChampion: true,
+      rewardCashBillion: 25,
+      popularityBoost: 10,
+      ksMvp: null,
+    };
+    const dKiwoom = buildChampionshipCinematicData(cCineKiwoom)!;
+    assert.equal(dKiwoom.primarySpecial, 'FRANCHISE_FIRST');
+    assert.equal(dKiwoom.totalTitles, 1);
+
+    // (c) 삼성: 2연패(2026+2027) -> 3연패(2028) -> 4연패 왕조(2029)
+    const cCineDyn = createNewCareer({ teamId: '삼성', gmName: '라이온즈', seed: 202783 });
+    cCineDyn.championHistory = [
+      ...(cCineDyn.championHistory ?? []),
+      { season: 2027, championTeamId: '삼성', runnerUpTeamId: 'LG', seriesScore: '4승 1패', ksMvpName: '구자욱', ksMvpSummary: '.400', rewardCashBillion: 25, date: '2027-10-30' },
+      { season: 2028, championTeamId: '삼성', runnerUpTeamId: 'KIA', seriesScore: '4승 2패', ksMvpName: '구자욱', ksMvpSummary: '.380', rewardCashBillion: 25, date: '2028-10-30' },
+      { season: 2029, championTeamId: '삼성', runnerUpTeamId: '한화', seriesScore: '4승 0패', ksMvpName: '구자욱', ksMvpSummary: '.420', rewardCashBillion: 25, date: '2029-10-30' },
+    ];
+    const d2Peat = buildChampionshipCinematicData(cCineDyn, {
+      historyEntry: cCineDyn.championHistory.find((h) => h.season === 2027),
+    })!;
+    assert.equal(d2Peat.primarySpecial, 'BACK_TO_BACK');
+    const d3Peat = buildChampionshipCinematicData(cCineDyn, {
+      historyEntry: cCineDyn.championHistory.find((h) => h.season === 2028),
+    })!;
+    assert.equal(d3Peat.primarySpecial, 'THREE_PEAT');
+    const d4Dyn = buildChampionshipCinematicData(cCineDyn, {
+      historyEntry: cCineDyn.championHistory.find((h) => h.season === 2029),
+    })!;
+    assert.equal(d4Dyn.primarySpecial, 'DYNASTY_4PLUS');
+    assert.equal(d4Dyn.consecutiveTitles, 4);
+
+    // (d) 제11구단 신규 창단 첫 우승 + 커스텀 팀 컬러
+    const expProf = {
+      franchiseId: 'EXP-2027-ULSAN',
+      teamId: '신생' as const,
+      foundedYear: 2027,
+      name: '울산 돌핀스',
+      englishName: 'Ulsan Dolphins',
+      shortName: '울산',
+      regionId: '울산' as const,
+      cityLabel: '울산',
+      parentCompanyName: '현대중공업',
+      parentCompanyTier: '대기업' as const,
+      primaryColor: '#0284C7',
+      secondaryColor: '#0F172A',
+      accentColor: '#38BDF8',
+      assets: {},
+      stadiumName: '울산 문수 신구장',
+      stadiumCapacity: 24000,
+      stadiumDimensions: { leftM: 100, centerM: 122, rightM: 100, fenceHeightM: 3.2, isDome: false },
+      clubGoal: '공격적 투자로 우승 도전' as const,
+      gmName: '돌핀스단장',
+    };
+    const expEval = evaluateExpansionApproval(expProf);
+    const cCineExp = createExpansionCareer(expProf, expEval, { seed: 202784 });
+    cCineExp.postseason.champion = '신생';
+    cCineExp.postseason.championEvent = {
+      season: 2027,
+      championTeamId: '신생',
+      runnerUpTeamId: 'LG',
+      seriesScore: '4승 2패',
+      headline: '울산 돌핀스 창단 첫 우승',
+      details: [],
+      acknowledged: false,
+      isPlayerChampion: true,
+      rewardCashBillion: 25,
+      popularityBoost: 10,
+      ksMvp: null,
+    };
+    const dExp = buildChampionshipCinematicData(cCineExp)!;
+    assert.equal(dExp.primarySpecial, 'EXPANSION_FIRST');
+    assert.equal(dExp.theme.primaryHex, '#0284C7');
+    assert.equal(dExp.championTeamName, '울산 돌핀스');
   }
 }
 

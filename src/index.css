@@ -1044,9 +1044,180 @@
   .kbo-weather-wind-streak,
   .kbo-victory-spark,
   .kbo-diamond-pulse,
-  .kbo-confetti-piece {
+  .kbo-confetti-piece,
+  .ks-cine-camera-zoom,
+  .ks-cine-beam-left,
+  .ks-cine-beam-right,
+  .ks-cine-trophy-sheen,
+  .ks-cine-lens-flare,
+  .ks-cine-chrome-sweep,
+  .ks-cine-crown-pulse {
     animation: none !important;
   }
 }
+
+/* =========================================================================
+ * KBO Korean Series Championship Broadcast Cinema Keyframes (GPU-Accelerated)
+ * ========================================================================= */
+@keyframes ksCineCameraDrift {
+  0% {
+    transform: scale(1.17) translate3d(0, 1.5%, 0);
+  }
+  38% {
+    transform: scale(1.08) translate3d(0, 0.3%, 0);
+  }
+  72% {
+    transform: scale(1.04) translate3d(0, -0.4%, 0);
+  }
+  100% {
+    transform: scale(1.01) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ksCineBeamLeft {
+  0%, 100% {
+    transform: rotate(-24deg) translate3d(-4%, 0, 0);
+    opacity: 0.42;
+  }
+  50% {
+    transform: rotate(-11deg) translate3d(3%, 0, 0);
+    opacity: 0.72;
+  }
+}
+
+@keyframes ksCineBeamRight {
+  0%, 100% {
+    transform: rotate(24deg) translate3d(4%, 0, 0);
+    opacity: 0.42;
+  }
+  50% {
+    transform: rotate(11deg) translate3d(-3%, 0, 0);
+    opacity: 0.72;
+  }
+}
+
+@keyframes ksCineTrophySheen {
+  0% {
+    transform: translate3d(-155%, -10%, 0) rotate(22deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.92;
+  }
+  52% {
+    opacity: 0.85;
+  }
+  75%, 100% {
+    transform: translate3d(175%, 10%, 0) rotate(22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ksCineLensFlare {
+  0% {
+    opacity: 0;
+    transform: translate3d(-18%, 0, 0) scaleX(0.45);
+  }
+  25% {
+    opacity: 0.92;
+    transform: translate3d(0, 0, 0) scaleX(1.08);
+  }
+  65% {
+    opacity: 0.62;
+    transform: translate3d(8%, 0, 0) scaleX(0.95);
+  }
+  100% {
+    opacity: 0.42;
+    transform: translate3d(0, 0, 0) scaleX(0.88);
+  }
+}
+
+@keyframes ksCineChromeSweep {
+  0% {
+    background-position: -180% 50%;
+  }
+  100% {
+    background-position: 220% 50%;
+  }
+}
+
+@keyframes ksCineCrownPulse {
+  0%, 100% {
+    opacity: 0.48;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.86;
+    transform: scale(1.05);
+  }
+}
+
+.ks-cine-camera-zoom {
+  animation: ksCineCameraDrift 6.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+.ks-cine-beam-left {
+  animation: ksCineBeamLeft 7.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ks-cine-beam-right {
+  animation: ksCineBeamRight 8.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ks-cine-trophy-sheen {
+  animation: ksCineTrophySheen 3.8s cubic-bezier(0.37, 0, 0.63, 1) 1.2s infinite;
+  will-change: transform, opacity;
+}
+
+.ks-cine-lens-flare {
+  animation: ksCineLensFlare 5.2s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+.ks-cine-chrome-text {
+  background-image: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #f1f5f9 24%,
+    #cbd5e1 44%,
+    #7f8ea3 52%,
+    #f8fafc 64%,
+    var(--ks-chrome-tint, #fde68a) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 22px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 28px var(--ks-chrome-glow, rgba(250, 204, 21, 0.38)));
+}
+
+.ks-cine-chrome-sweep {
+  background-image: linear-gradient(
+    110deg,
+    transparent 34%,
+    rgba(255, 255, 255, 0.92) 48%,
+    rgba(255, 255, 255, 0.25) 54%,
+    transparent 66%
+  );
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ksCineChromeSweep 3.4s ease-in-out 2.2s infinite;
+}
+
+.ks-cine-crown-pulse {
+  animation: ksCineCrownPulse 4.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ks-cine-film-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.65'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  opacity: 0.055;
+}
+
 
 

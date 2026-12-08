@@ -104,10 +104,10 @@ export const SOUND_EVENT_CATALOG: SoundEventMeta[] = [
   {
     id: 'korean_series_champion',
     label: '한국시리즈 우승',
-    description: '우승 팡파르 · 폭죽 · 관중 함성',
+    description: '웅장한 오케스트라 우승 팡파르 · 폭죽 · 관중 함성',
     category: 'ceremony',
     usesCrowd: true,
-    durationMs: 2900,
+    durationMs: 6500,
   },
   {
     id: 'golden_glove',
@@ -1001,34 +1001,75 @@ export class AudioManager {
       }
 
       case 'korean_series_champion': {
-        totalDurationMs = 2950;
-        // Grand Championship Fanfare + Staggered Fireworks + Stadium Crowd Roar
-        scheduleNoise({ start: 0.05, dur: 2.8, gain: 0.32, bandHz: 980, q: 0.65, bus: 'crowd', attack: 0.28 });
-        scheduleNoise({ start: 0.2, dur: 2.55, gain: 0.18, bandHz: 2100, q: 1.1, bus: 'crowd', attack: 0.35 });
+        totalDurationMs = 6600;
+        // Broadcast-grade Original Orchestral Fanfare + Timpani + Stadium Roar + Staggered Fireworks
+        // 1) Stadium crowd roar swell (2 layered bands)
+        scheduleNoise({ start: 0.08, dur: 6.2, gain: 0.28, bandHz: 940, q: 0.6, bus: 'crowd', attack: 0.65 });
+        scheduleNoise({ start: 0.45, dur: 5.7, gain: 0.16, bandHz: 2150, q: 1.05, bus: 'crowd', attack: 0.75 });
 
-        // Epic brass fanfare (Bb major / C major heroic cadence)
-        const ksFanfare: Array<[number, number, number]> = [
-          [392.0, 0.04, 0.18],
-          [523.25, 0.22, 0.18],
-          [659.25, 0.40, 0.18],
-          [783.99, 0.58, 0.42],
-          [659.25, 1.02, 0.16],
-          [783.99, 1.20, 0.22],
-          [1046.5, 1.44, 1.25],
+        // 2) Opening timpani roll & dramatic low brass pedal (Act 1: 0.0s ~ 1.5s)
+        [0.05, 0.22, 0.39, 0.56, 0.73, 0.90, 1.06, 1.22].forEach((t, idx) => {
+          scheduleTone({
+            freq: idx % 2 === 0 ? 98.0 : 130.81,
+            endFreq: 82.41,
+            start: t,
+            dur: 0.24,
+            type: 'sine',
+            gain: 0.16 + idx * 0.02,
+            attack: 0.006,
+          });
+        });
+        [130.81, 196.0].forEach((f) => {
+          scheduleTone({ freq: f, start: 0.12, dur: 1.45, type: 'sawtooth', gain: 0.08, attack: 0.18, filterHz: 900 });
+        });
+
+        // 3) Heroic original brass theme (Act 2 Trophy Ascension -> Act 3 CHAMPIONS Climax)
+        const ksFanfare: Array<[number, number, number, number]> = [
+          // [freq, startSec, durSec, gain]
+          [392.0, 1.35, 0.26, 0.14], // G4
+          [523.25, 1.62, 0.26, 0.15], // C5
+          [659.25, 1.90, 0.28, 0.15], // E5
+          [783.99, 2.20, 0.62, 0.17], // G5
+          [659.25, 2.86, 0.22, 0.14], // E5
+          [783.99, 3.10, 0.28, 0.16], // G5
+          [880.0, 3.40, 0.32, 0.16], // A5
+          [987.77, 3.74, 0.34, 0.17], // B5
+          [1046.5, 4.10, 2.15, 0.19], // C6 grand climax sustain
         ];
-        ksFanfare.forEach(([f, st, d]) => {
-          scheduleTone({ freq: f, start: st, dur: d, type: 'sawtooth', gain: 0.14, attack: 0.02, filterHz: 2500 });
-          scheduleTone({ freq: f * 0.5, start: st, dur: d, type: 'sawtooth', gain: 0.11, attack: 0.02, filterHz: 1400 });
-        });
-        // Final majestic chord pad
-        [261.63, 329.63, 392.0, 523.25].forEach((f) => {
-          scheduleTone({ freq: f, start: 1.44, dur: 1.35, type: 'triangle', gain: 0.11, attack: 0.06 });
+        ksFanfare.forEach(([f, st, d, g]) => {
+          scheduleTone({ freq: f, start: st, dur: d, type: 'sawtooth', gain: g, attack: 0.025, filterHz: 2700 });
+          scheduleTone({ freq: f * 0.5, start: st, dur: d, type: 'sawtooth', gain: g * 0.78, attack: 0.025, filterHz: 1450 });
+          scheduleTone({ freq: f * 1.003, start: st, dur: d, type: 'triangle', gain: g * 0.42, attack: 0.03 });
         });
 
-        // 3 firework launches + pops + crackle bursts
-        [0.45, 1.15, 1.85].forEach((t) => {
-          scheduleTone({ freq: 140, endFreq: 42, start: t, dur: 0.28, type: 'sine', gain: 0.34, attack: 0.005 });
-          scheduleNoise({ start: t + 0.04, dur: 0.38, gain: 0.24, bandHz: 2600, q: 0.9, filterType: 'highpass', attack: 0.01 });
+        // 4) Majestic final C-major orchestral chord + shimmering crystalline chimes
+        [130.81, 261.63, 329.63, 392.0, 523.25, 659.25].forEach((f) => {
+          scheduleTone({ freq: f, start: 4.10, dur: 2.35, type: 'triangle', gain: 0.095, attack: 0.08 });
+        });
+        [1567.98, 2093.0, 2637.02].forEach((f, idx) => {
+          scheduleTone({ freq: f, start: 4.16 + idx * 0.09, dur: 1.5, type: 'sine', gain: 0.055, attack: 0.01 });
+        });
+
+        // 5) Staggered stadium firework booms & sky crackle bursts
+        [1.40, 2.25, 3.45, 4.15, 4.85, 5.45].forEach((t, idx) => {
+          scheduleTone({
+            freq: 145 - idx * 6,
+            endFreq: 38,
+            start: t,
+            dur: 0.32,
+            type: 'sine',
+            gain: idx >= 3 ? 0.34 : 0.25,
+            attack: 0.005,
+          });
+          scheduleNoise({
+            start: t + 0.04,
+            dur: 0.44,
+            gain: idx >= 3 ? 0.24 : 0.16,
+            bandHz: 2500 + idx * 140,
+            q: 0.85,
+            filterType: 'highpass',
+            attack: 0.01,
+          });
         });
         break;
       }

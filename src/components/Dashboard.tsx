@@ -82,7 +82,12 @@ import { CareerSummaryItem, getLastSaveError, saveManualCareer } from '../storag
 import { getLiveCareerStats, getTwoWayLiveCareerStats } from '../data/playerMetadata';
 import { AppSettings, CareerBatterStats, CareerPitcherStats, CareerSave, GameRecord, LockedGameLineupPlan, OffseasonStep, TeamId } from '../types/kbo';
 import { AnimatedNumber } from './AnimatedNumber';
+import {
+  buildChampionshipCinematicData,
+  ChampionshipCinematicData,
+} from '../engine/championshipCinematicEngine';
 import { GameEventAnimationPayload, GameEventAnimations } from './GameEventAnimations';
+import { KoreanSeriesChampionCinematic } from './KoreanSeriesChampionCinematic';
 import { SeasonOpeningTransitionModal } from './SeasonOpeningTransitionModal';
 import { getPendingIncomingTradeOffers } from '../engine/incomingTradeEngine';
 import { OnboardingFlow } from './OnboardingFlow';
@@ -449,6 +454,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
     toSeason: number;
   } | null>(null);
   const [eventAnimQueue, setEventAnimQueue] = useState<GameEventAnimationPayload[]>([]);
+  const [replayChampionCinematic, setReplayChampionCinematic] =
+    useState<ChampionshipCinematicData | null>(null);
   const [draftFocusNonce, setDraftFocusNonce] = useState(0);
   const [soundModalOpen, setSoundModalOpen] = useState(false);
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => audioManager.getSettings());
@@ -516,7 +523,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           }
         }
 
-        // 2. 한국시리즈 우승 애니메이션 (확정 직후 1회)
+        // 2. 한국시리즈 우승 시네마틱 (확정 직후 전용 방송급 시네마틱 KoreanSeriesChampionCinematic으로 재생)
         const prevChampKey = prev.postseason.championEvent
           ? `${prev.postseason.championEvent.season}-${prev.postseason.championEvent.championTeamId}`
           : prev.postseason.champion
@@ -530,14 +537,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
           const animKey = `ks-champ-${nextChampKey}`;
           if (!played.has(animKey)) {
             played.add(animKey);
-            queued.push({
-              id: animKey,
-              type: 'KOREAN_SERIES_CHAMPION',
-              season: nextChampSeason,
-              teamId: nextChampTeam,
-              seriesScore: nextChampEvent?.seriesScore ?? '4승',
-              ksMvpName: nextChampEvent?.ksMvp?.playerName,
-            });
+            if (!nextChampEvent) {
+              queued.push({
+                id: animKey,
+                type: 'KOREAN_SERIES_CHAMPION',
+                season: nextChampSeason,
+                teamId: nextChampTeam,
+                seriesScore: '4승',
+              });
+            }
           }
         }
 
@@ -1472,6 +1480,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
     career.postseason.championEvent && !career.postseason.championEvent.acknowledged
       ? career.postseason.championEvent
       : null;
+
+  const activeChampionCinematicData = useMemo(() => {
+    if (replayChampionCinematic) return replayChampionCinematic;
+    if (!activeChampionEvent) return null;
+    return buildChampionshipCinematicData(career, { championEvent: activeChampionEvent });
+  }, [replayChampionCinematic, activeChampionEvent, career]);
+
+  const showChampionCinematic = Boolean(
+    activeChampionCinematicData &&
+      !seasonTransition &&
+      (Boolean(replayChampionCinematic) || !matchAnimState)
+  );
 
   const currentCalendarDate = useMemo(() => getCurrentCareerDate(career), [career]);
   const tradeWindow = useMemo(() => getTradeWindowStatus(career), [career]);
@@ -3442,6 +3462,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
               onUpdateCareer={applyCareerUpdate}
               onSelectPlayer={setSelectedPlayerId}
               onOpenAwardsCeremony={() => setActiveTab('awards')}
+              onReplayChampionCinematic={() => {
+                const cineData = buildChampionshipCinematicData(career);
+                if (cineData) setReplayChampionCinematic(cineData);
+              }}
             />
           )}
 
@@ -3879,8 +3903,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
         />
       )}
 
-      {/* KBO Event Animations Overlay Queue (Opening Day / Mega FA / Blockbuster Trade / Manager Change / KS Champion / Golden Glove / MVP·ROY / Retirement) */}
-      {eventAnimQueue.length > 0 && !seasonTransition && (
+      {/* KBO Event Animations Overlay Queue (Opening Day / Mega FA / Blockbuster Trade / Manager Change / Golden Glove / MVP·ROY / Retirement) */}
+      {eventAnimQueue.length > 0 && !seasonTransition && !showChampionCinematic && (
         <GameEventAnimations
           key={eventAnimQueue[0].id}
           event={eventAnimQueue[0]}
@@ -3891,7 +3915,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       {/* Match Broadcast Progression Animation Modal */}
       <AnimatePresence>
-        {matchAnimState && eventAnimQueue.length === 0 && !seasonTransition && (
+        {matchAnimState && eventAnimQueue.length === 0 && !seasonTransition && !replayChampionCinematic && (
           <SeriesProgressModal
             title={matchAnimState.title}
             games={matchAnimState.games}
@@ -3902,76 +3926,37 @@ export const Dashboard: React.FC<DashboardProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Korean Series Championship Celebration Event Modal */}
-      {activeChampionEvent && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-amber-500/60 rounded-md overflow-hidden">
-            <div className="px-5 py-4 bg-amber-500/10 border-b border-amber-500/30 flex items-center gap-4">
-              <KoreanSeriesTrophyLogo
-                teamId={activeChampionEvent.championTeamId}
-                season={activeChampionEvent.season}
-                titleCount={getClubTitleCount(career, activeChampionEvent.championTeamId)}
-                size="md"
-                showCaption={false}
-              />
-              <div>
-                <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300 flex items-center gap-1">
-                  <Crown className="w-4 h-4" />
-                  <span>
-                    {activeChampionEvent.season} KBO 한국시리즈 우승 · V{getClubTitleCount(career, activeChampionEvent.championTeamId)}
-                  </span>
-                </div>
-                <h3 className="text-lg font-extrabold mt-0.5">{activeChampionEvent.headline}</h3>
-                <div className="text-xs text-slate-600 dark:text-slate-300 font-mono-stats mt-0.5">
-                  준우승 {KBO_TEAMS[activeChampionEvent.runnerUpTeamId].shortName} 상대 {activeChampionEvent.seriesScore}
-                </div>
-              </div>
-            </div>
-
-            <div className="p-5 space-y-4 text-xs">
-              {activeChampionEvent.ksMvp && (
-                <div className="p-3 rounded border team-accent-surface flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[11px] font-bold team-accent-text">
-                      한국시리즈 MVP
-                    </div>
-                    <div className="text-sm font-extrabold mt-0.5">
-                      {activeChampionEvent.ksMvp.playerName} ({activeChampionEvent.ksMvp.teamId})
-                    </div>
-                  </div>
-                  <div className="font-mono-stats text-slate-600 dark:text-slate-300 text-right">
-                    {activeChampionEvent.ksMvp.statSummary}
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                {activeChampionEvent.details.map((line, i) => (
-                  <div
-                    key={i}
-                    className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 font-medium"
-                  >
-                    {line}
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleAcknowledgeChampion();
-                    setActiveTab('awards');
-                  }}
-                  className="px-4 py-2 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-black flex items-center gap-1.5 shadow-sm"
-                >
-                  <Trophy className="w-4 h-4" />
-                  <span>{activeChampionEvent.season} KBO 공식 시상식 입장</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* Broadcast-Grade Korean Series Championship Cinematic */}
+      {showChampionCinematic && activeChampionCinematicData && (
+        <KoreanSeriesChampionCinematic
+          data={activeChampionCinematicData}
+          awardsPending={career.pendingAwardsCeremonySeason === activeChampionCinematicData.season}
+          onViewNews={() => {
+            if (replayChampionCinematic) {
+              setReplayChampionCinematic(null);
+            } else if (activeChampionEvent) {
+              applyCareerUpdate(acknowledgeChampionEvent(career));
+            }
+            setActiveTab('news');
+          }}
+          onReturnToOffice={() => {
+            if (replayChampionCinematic) {
+              setReplayChampionCinematic(null);
+            } else if (activeChampionEvent) {
+              applyCareerUpdate(acknowledgeChampionEvent(career));
+            }
+            setActiveTab('home');
+          }}
+          onEnterAwards={() => {
+            if (replayChampionCinematic) {
+              setReplayChampionCinematic(null);
+              setActiveTab('awards');
+            } else {
+              handleAcknowledgeChampion();
+              setActiveTab('awards');
+            }
+          }}
+        />
       )}
       <SoundSettingsModal
         open={soundModalOpen}
