@@ -363,6 +363,23 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
     [career, myTeam, fogOfWarScouting]
   );
 
+  const allSangmuOnlyCount = useMemo(
+    () => allSangmuServing.filter((p) => p.militaryServiceBranch !== '현역').length,
+    [allSangmuServing]
+  );
+  const allActiveDutyCount = useMemo(
+    () => allSangmuServing.filter((p) => p.militaryServiceBranch === '현역').length,
+    [allSangmuServing]
+  );
+  const mySangmuOnlyCount = useMemo(
+    () => sangmuServing.filter((p) => p.militaryServiceBranch !== '현역').length,
+    [sangmuServing]
+  );
+  const myActiveDutyCount = useMemo(
+    () => sangmuServing.filter((p) => p.militaryServiceBranch === '현역').length,
+    [sangmuServing]
+  );
+
   const ulsanWindowStatus = useMemo(() => getUlsanTransferWindowStatus(career), [career]);
   const ulsanActiveRoster = useMemo(
     () => (career.ulsanWhales?.roster ?? []).filter((p) => !p.transferredToTeamId),
@@ -561,7 +578,10 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                 ]
               : [
                   { id: 'futures' as const, label: '2군 퓨처스리그' },
-                  { id: 'sangmu' as const, label: `상무 피닉스 (${allSangmuServing.length})` },
+                  {
+                    id: 'sangmu' as const,
+                    label: `상무 · 병역 (${allSangmuOnlyCount}${allActiveDutyCount > 0 ? `+${allActiveDutyCount}` : ''})`,
+                  },
                   { id: 'ulsan' as const, label: `울산 웨일즈 (${ulsanActiveRoster.length})` },
                   { id: 'national' as const, label: '국가대표 차출' },
                   {
@@ -1041,7 +1061,8 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                     상무 피닉스 야구단 (국군체육부대 · 북부리그)
                   </div>
                   <div className="text-[11px] font-normal text-slate-500">
-                    전체 복무 {allSangmuServing.length}명 · 우리 구단 {sangmuServing.length}명 · 복무 종료 시 원소속팀 자동 복귀
+                    상무 피닉스 {allSangmuOnlyCount}명{allActiveDutyCount > 0 ? ` · 현역 복무 ${allActiveDutyCount}명` : ''} · 우리 구단{' '}
+                    {mySangmuOnlyCount}명{myActiveDutyCount > 0 ? ` (현역 ${myActiveDutyCount}명)` : ''} · 복무 종료 시 원소속팀 자동 복귀
                   </div>
                 </div>
               </h3>
@@ -1055,7 +1076,7 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                       : 'hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  전체 상무 ({allSangmuServing.length})
+                  전체 복무 (상무 {allSangmuOnlyCount}{allActiveDutyCount > 0 ? ` · 현역 ${allActiveDutyCount}` : ''})
                 </button>
                 <button
                   type="button"

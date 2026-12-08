@@ -4648,6 +4648,7 @@ export function reconcileNationalTeamMilitaryExemptionsInPlace(career: CareerSav
       ref.militaryNote = `${ev.tournamentName} ${ev.resultTitle} (예술·체육요원)`;
       if (wasServing) {
         if (ref.rosterTier === '대기') ref.rosterTier = '2군';
+        ref.militaryServiceBranch = undefined;
         ref.militaryEnlistDate = undefined;
         ref.militaryDischargeDate = undefined;
         ref.militaryEnlistedSeason = undefined;
@@ -4747,6 +4748,7 @@ export function reconcileNationalTeamMilitaryExemptionsInPlace(career: CareerSav
       p.militaryNote = `${hit.tournamentName} ${hit.resultTitle} (예술·체육요원)`;
       if (wasServing) {
         if (p.rosterTier === '대기') p.rosterTier = '2군';
+        p.militaryServiceBranch = undefined;
         p.militaryEnlistDate = undefined;
         p.militaryDischargeDate = undefined;
         p.militaryEnlistedSeason = undefined;

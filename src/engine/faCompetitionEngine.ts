@@ -2514,6 +2514,45 @@ function finalizeAiClubFaSigningInPlace(
  * 사용자 구단 단장이 FA 선수에게 공식 입찰 제안 제출
  * - 사용자 구단 FA 계약은 절대 자동 확정되지 않으며, 선수 선택 시 '단장승인대기'로 전환 후 단장 최종 승인 시에만 체결
  */
+/**
+ * 특정 구단(원소속 / 외부) · 난이도 · 원클럽맨 종신 잔류 여부를 모두 반영한
+ * 실제 FA 수락 최소 연평균(AAV, 억원) 기준 산출 (엔진 심사 & UI 표시 단일 진실 공급원)
+ */
+export function computeClubMinFaAavBillion(
+  career: CareerSave,
+  p: Player,
+  comp: Pick<RealisticFaValuation, 'fairTotalBillion' | 'fairYears' | 'fairAavBillion' | 'isMegaFranchise' | 'tierLabel'>,
+  isOriginalClub: boolean
+): { minRequiredAavBillion: number; minAcceptRatio: number } {
+  const isReleasedFreeAgent = Boolean(p.releasedAfter2026);
+  const originTeam = p.formerTeamId ?? p.teamId;
+  const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(career, p, originTeam);
+  const isExternalLifetimeAnchor = !isOriginalClub && !isReleasedFreeAgent && lifetimeRetention.isLifetimeAnchor;
+  const diffCfg = DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움'];
+  const diffAavAdj = clamp((diffCfg.agentSelectivity - 1.0) * 0.14, -0.02, 0.06);
+  const minAcceptRatio = isExternalLifetimeAnchor
+    ? 1.38
+    : isOriginalClub && lifetimeRetention.isLifetimeAnchor
+    ? 0.86
+    : comp.isMegaFranchise
+    ? isOriginalClub
+      ? 0.92
+      : 0.98
+    : comp.tierLabel === '정상급 특급'
+    ? isOriginalClub
+      ? 0.9
+      : 0.96
+    : isOriginalClub
+    ? 0.88
+    : 0.94;
+  const minAcceptAavRatio = Number(clamp(minAcceptRatio + diffAavAdj, 0.84, 1.45).toFixed(3));
+  const fairAav = comp.fairAavBillion || Number((comp.fairTotalBillion / Math.max(1, comp.fairYears)).toFixed(2));
+  const minRequiredAavBillion = Number(
+    Math.max(isReleasedFreeAgent ? 0.4 : 1.8, fairAav * minAcceptAavRatio).toFixed(2)
+  );
+  return { minRequiredAavBillion, minAcceptRatio };
+}
+
 export function submitUserClubFaBid(
   career: CareerSave,
   playerId: string,
@@ -2625,28 +2664,11 @@ export function submitUserClubFaBid(
   neg.roundCount += 1;
 
   const topBid = neg.bids[0];
-  const diffCfg = DIFFICULTY_CONFIG[next.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움'];
-  const diffAavAdj = clamp((diffCfg.agentSelectivity - 1.0) * 0.14, -0.02, 0.06);
-  const minAcceptRatio =
-    isExternalLifetimeAnchor
-      ? 1.38
-      : isOriginalClub && lifetimeRetention.isLifetimeAnchor
-      ? 0.86
-      : comp.isMegaFranchise
-      ? isOriginalClub
-        ? 0.92
-        : 0.98
-      : comp.tierLabel === '정상급 특급'
-      ? isOriginalClub
-        ? 0.9
-        : 0.96
-      : isOriginalClub
-      ? 0.88
-      : 0.94;
-  const minAcceptAavRatio = Number(clamp(minAcceptRatio + diffAavAdj, 0.84, 1.45).toFixed(3));
-  const fairAav = comp.fairAavBillion || Number((comp.fairTotalBillion / Math.max(1, comp.fairYears)).toFixed(2));
-  const minRequiredAav = Number(
-    Math.max(isReleasedFreeAgent ? 0.4 : 1.8, fairAav * minAcceptAavRatio).toFixed(2)
+  const { minRequiredAavBillion: minRequiredAav, minAcceptRatio } = computeClubMinFaAavBillion(
+    next,
+    p,
+    comp,
+    isOriginalClub
   );
   const minAcceptYears =
     comp.isMegaFranchise && p.age <= 33

@@ -66,6 +66,7 @@ import {
 import {
   advanceFaCompetitionRound,
   calculateExactFaContractBreakdown,
+  computeClubMinFaAavBillion,
   declinePendingUserFaApproval,
   getClubFaBidSummary,
   getFaMarketCycleSeason,
@@ -349,9 +350,23 @@ const FaMarketOfferRow: React.FC<FaMarketOfferRowProps> = React.memo(
             )}
           </div>
           <div className="text-[11px] text-slate-500">
-            {mode === 'own'
-              ? `원소속팀 재계약 보상 없음 · 적정 기준 ${item.fairYears}년 ${item.fairTotalBillion.toFixed(1)}억 (연평균 AAV ${item.fairAavBillion.toFixed(1)}억 · 최소 AAV 약 ${item.minAcceptableAavBillion.toFixed(1)}억 · 최대 ${item.maxRealisticYears}년) · ${item.valuationSummary}`
-              : `${item.compensationRule} · 기준 ${item.fairYears}년 ${item.fairTotalBillion.toFixed(1)}억 (연평균 AAV ${item.fairAavBillion.toFixed(1)}억 · 최소 AAV 약 ${item.minAcceptableAavBillion.toFixed(1)}억 · 최대 ${item.maxRealisticYears}년) · ${item.valuationSummary}`}
+            {(() => {
+              const { minRequiredAavBillion } = computeClubMinFaAavBillion(
+                career,
+                p,
+                {
+                  fairTotalBillion: item.fairTotalBillion,
+                  fairYears: item.fairYears,
+                  fairAavBillion: item.fairAavBillion,
+                  isMegaFranchise: item.isMegaFranchise,
+                  tierLabel: item.tierLabel,
+                },
+                mode === 'own'
+              );
+              return mode === 'own'
+                ? `원소속팀 재계약 보상 없음 · 적정 기준 ${item.fairYears}년 ${item.fairTotalBillion.toFixed(1)}억 (연평균 AAV ${item.fairAavBillion.toFixed(1)}억 · 최소 요구 AAV ${minRequiredAavBillion.toFixed(1)}억 · 최대 ${item.maxRealisticYears}년) · ${item.valuationSummary}`
+                : `${item.compensationRule} · 기준 ${item.fairYears}년 ${item.fairTotalBillion.toFixed(1)}억 (연평균 AAV ${item.fairAavBillion.toFixed(1)}억 · 최소 요구 AAV ${minRequiredAavBillion.toFixed(1)}억 · 최대 ${item.maxRealisticYears}년) · ${item.valuationSummary}`;
+            })()}
           </div>
           <div className="text-[10px] font-mono-stats text-slate-500 dark:text-slate-400">
             제안 구성: 연평균(AAV) {(validAmt / Math.max(1, effectiveYears)).toFixed(2)}억 · 계약금 {exactOffer.signingBonusBillion.toFixed(2)}억 + 연봉{' '}
@@ -3016,7 +3031,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   const meta = tp.tempForeignReplacement!;
                   const orig = career.players[meta.originalPlayerId];
                   const gamesElapsed = Math.max(0, career.gamesPlayed - meta.startRound);
+                  const remainMinGames = Math.max(0, meta.minReturnRound - career.gamesPlayed);
                   const origRecovered = !orig?.injury || orig.injury.daysRemaining <= 0;
+                  const canReturnNow = origRecovered && remainMinGames === 0;
                   return (
                     <div key={tp.id} className="p-2 rounded bg-white/80 dark:bg-slate-900/80 border border-amber-300/50 space-y-1.5">
                       <div className="flex items-center justify-between gap-1 font-bold">
@@ -3027,22 +3044,26 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       </div>
                       <div className="text-[11px] text-slate-600 dark:text-slate-300">
                         원소속 재활: <strong>{meta.originalPlayerName}</strong> ·{' '}
-                        {origRecovered
-                          ? '부상 완치 (복귀 가능)'
-                          : `재활 중 (잔여 ${orig?.injury?.daysRemaining ?? 0}일)`}
+                        {!origRecovered
+                          ? `재활 중 (잔여 ${orig?.injury?.daysRemaining ?? 0}일)`
+                          : remainMinGames > 0
+                          ? `완치 · 6주 의무 경과 잔여 ${remainMinGames}경기`
+                          : '완치 · 6주 경과 (복귀 가능)'}
                       </div>
                       <div className="flex gap-1.5">
                         <button
                           type="button"
-                          disabled={!origRecovered}
+                          disabled={!canReturnNow}
                           onClick={() => handleResolveTempForeign(tp.id, 'return_original')}
                           className={`flex-1 py-1 px-2 rounded text-[11px] font-bold ${
-                            origRecovered
+                            canReturnNow
                               ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
                               : 'border border-slate-300 dark:border-slate-700 text-slate-400 cursor-not-allowed'
                           }`}
                         >
-                          원소속 복귀 (0회 차감)
+                          {remainMinGames > 0 && origRecovered
+                            ? `원소속 복귀 (${remainMinGames}G 남음)`
+                            : '원소속 복귀 (0회 차감)'}
                         </button>
                         <button
                           type="button"
@@ -3493,13 +3514,30 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     </div>
 
                     {tempInjuryReplaceId && c.category === '외국인' ? (
-                      <button
-                        type="button"
-                        onClick={() => handleSignTempInjuryForeign(c, tempInjuryReplaceId)}
-                        className="w-full py-1.5 rounded font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-                      >
-                        6주 부상 대체 단기 영입 (교체 0회 차감)
-                      </button>
+                      (() => {
+                        const sixWeekUsd = Math.max(
+                          50_000,
+                          Math.min(150_000, Math.round((c.suggestedTotalUsd * 0.15) / 10_000) * 10_000)
+                        );
+                        const sixWeekKrw = usdToKrwBillion(sixWeekUsd);
+                        const tempExceedsCash = cashBalance !== null && sixWeekKrw > cashBalance;
+                        return (
+                          <button
+                            type="button"
+                            disabled={tempExceedsCash}
+                            onClick={() => handleSignTempInjuryForeign(c, tempInjuryReplaceId)}
+                            className={`w-full py-1.5 rounded font-bold ${
+                              tempExceedsCash
+                                ? 'border border-red-400/50 text-red-500 opacity-70 cursor-not-allowed'
+                                : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                            }`}
+                          >
+                            {tempExceedsCash
+                              ? `보유 자금 부족 (6주 필요 ${sixWeekKrw.toFixed(2)}억)`
+                              : `6주 부상 대체 단기 영입 ($${(sixWeekUsd / 1000).toFixed(0)}k · 0회 차감)`}
+                          </button>
+                        );
+                      })()
                     ) : (
                       <button
                         type="button"

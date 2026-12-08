@@ -1539,6 +1539,11 @@ export function renewForeignPlayerContract(
   ) {
     throw new Error('이미 이탈하거나 계약 해지된 선수는 재계약할 수 없습니다.');
   }
+  if (prePlayer.tempForeignReplacement) {
+    throw new Error(
+      `${prePlayer.name} 선수는 6주 단기 부상 대체 외국인 선수입니다. 먼저 [정식 전환]을 완료한 뒤 재계약을 진행해 주세요.`
+    );
+  }
 
   const quote = quoteForeignPlayerRenewal(career, prePlayer);
   if (quote.alreadyRenewedForTarget) {
@@ -1561,6 +1566,7 @@ export function renewForeignPlayerContract(
           x.id !== p.id &&
           x.teamId === next.playerTeamId &&
           x.category === '외국인' &&
+          !(Boolean(x.rehabReplacedByPlayerId) && x.rosterTier === '대기') &&
           x.rosterTier !== '제외후보' &&
           x.rosterTier !== 'FA' &&
           x.rosterTier !== '은퇴' &&

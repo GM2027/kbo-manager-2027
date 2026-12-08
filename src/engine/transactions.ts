@@ -2318,6 +2318,15 @@ export function resolveTempInjuryForeign(
           `원소속 외국인 ${origP.name} 선수가 아직 부상 재활 중입니다 (잔여 ${origP.injury.daysRemaining}일). 완치 후 복귀하거나 대체 외인 정식 전환을 선택해 주세요.`
         );
       }
+      if (
+        (next.phase === 'REGULAR_SEASON' || next.phase === 'POSTSEASON') &&
+        next.gamesPlayed < meta.minReturnRound
+      ) {
+        const remainGames = meta.minReturnRound - next.gamesPlayed;
+        throw new Error(
+          `[공식 KBO 규정] 6주 부상 대체 외국인 투입 후 원소속 외국인 복귀는 최소 6주(36경기) 경과 시점부터 가능합니다 (잔여 ${remainGames}경기). 조기 전환이 필요하면 [정식 전환]을 선택하세요.`
+        );
+      }
 
       // 단기 대체 외인 계약 종료 (교체 횟수 0회 차감!)
       tempP.tempForeignReplacement = null;
@@ -4938,11 +4947,17 @@ export function callUpPlayer(career: CareerSave, playerId: string): CareerSave {
   if (pCur.rosterTier === '육성') {
     throw new Error(`${pCur.name} 선수는 육성선수(등번호 #${pCur.uniformNumber ?? '100+'})입니다. 먼저 '정식선수 전환'을 완료해야 1군 콜업이 가능합니다.`);
   }
+  if (pCur.rehabReplacedByPlayerId) {
+    throw new Error(
+      `${pCur.name} 선수는 현재 6주 부상 대체 외국인이 투입되어 재활 명단(대기)에 등록 중입니다. 계약·트레이드 > 외국인 탭의 [원소속 복귀] 버튼으로 복귀해 주세요.`
+    );
+  }
   if (
     pCur.rosterTier === '은퇴' ||
     pCur.rosterTier === '해외이적' ||
     pCur.rosterTier === '제외후보' ||
-    pCur.rosterTier === 'FA'
+    pCur.rosterTier === 'FA' ||
+    pCur.rosterTier === '대기'
   ) {
     throw new Error(`${pCur.name} 선수는 현재 1군 콜업 대상이 아닙니다.`);
   }
@@ -10492,7 +10507,8 @@ export function signExternalFaPlayer(
           p,
           offerTotalBillion,
           offerYears,
-          isOwnFormerFa ? ownClubFairBase : externalFairBase
+          isOwnFormerFa ? ownClubFairBase : externalFairBase,
+          listing.fairYears
         );
     if (!evalRes.accepted) {
       return {
