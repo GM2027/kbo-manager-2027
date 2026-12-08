@@ -1821,7 +1821,7 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
                     <Users className="w-4 h-4 team-accent-text" />
-                    {career.season} 시즌 KBO 10개 구단 공식 신규 유니폼
+                    {career.season} 시즌 KBO {getActiveTeamIds(career).length}개 구단 공식 신규 유니폼
                   </div>
                   <span className="text-xs text-slate-500 dark:text-slate-400">
                     매년 새 시즌 개막 전 전 구단 신규 유니폼 자동 공개

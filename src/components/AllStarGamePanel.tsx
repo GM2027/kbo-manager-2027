@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Award, Flame, Sparkles, Star, Trophy } from 'lucide-react';
-import { KBO_TEAMS } from '../data/kboTeams';
+import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   DREAM_ALL_STAR_TEAMS,
   getCareerAllStarScheduleInfo,
@@ -52,6 +52,11 @@ export const AllStarGamePanel: React.FC<AllStarGamePanelProps> = ({
     }
   };
 
+  const hasExpansionClub = getActiveTeamIds(career).includes('신생');
+  const nanumDisplayNames = hasExpansionClub
+    ? [...NANUM_ALL_STAR_TEAMS, KBO_TEAMS['신생'].shortName]
+    : NANUM_ALL_STAR_TEAMS;
+
   return (
     <div className="space-y-4 text-xs">
       {/* Header Banner */}
@@ -66,7 +71,7 @@ export const AllStarGamePanel: React.FC<AllStarGamePanelProps> = ({
               {career.season} KBO 올스타전 (드림 vs 나눔 베스트12 · 홈런더비)
             </h2>
             <p className="text-[11px] text-slate-300 mt-1">
-              드림({DREAM_ALL_STAR_TEAMS.join('·')}) vs 나눔({NANUM_ALL_STAR_TEAMS.join('·')}) — 공식 개최일{' '}
+              드림({DREAM_ALL_STAR_TEAMS.join('·')}) vs 나눔({nanumDisplayNames.join('·')}) — 공식 개최일{' '}
               <strong className="text-amber-300">{allStarSchedule.formattedDate}</strong> (올스타 브레이크 기간) 도달 시 전반기 성적 기준으로 자동 개최됩니다.
             </p>
           </div>
@@ -215,8 +220,8 @@ export const AllStarGamePanel: React.FC<AllStarGamePanelProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {(
               [
-                { side: '드림', label: '드림 올스타 베스트12 (두산·롯데·삼성·SSG·KT)', list: activeRecord.dreamBest12, accent: 'text-sky-600 dark:text-sky-400' },
-                { side: '나눔', label: '나눔 올스타 베스트12 (KIA·LG·NC·한화·키움)', list: activeRecord.nanumBest12, accent: 'text-rose-600 dark:text-rose-400' },
+                { side: '드림', label: `드림 올스타 베스트12 (${DREAM_ALL_STAR_TEAMS.join('·')})`, list: activeRecord.dreamBest12, accent: 'text-sky-600 dark:text-sky-400' },
+                { side: '나눔', label: `나눔 올스타 베스트12 (${nanumDisplayNames.join('·')})`, list: activeRecord.nanumBest12, accent: 'text-rose-600 dark:text-rose-400' },
               ] as const
             ).map((group) => (
               <div

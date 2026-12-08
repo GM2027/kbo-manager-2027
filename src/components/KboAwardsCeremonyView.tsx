@@ -898,8 +898,11 @@ export const KboAwardsCeremonyView: React.FC<KboAwardsCeremonyViewProps> = ({
                         {activeAwards.rookieOfYear.votePoints !== undefined && (
                           <span className="ml-2 font-mono-stats text-emerald-300">
                             · 1위표 {activeAwards.rookieOfYear.firstPlaceVotes ?? 0}표 / 총{' '}
-                            {activeAwards.rookieOfYear.votePoints}점 (득표율{' '}
-                            {activeAwards.rookieOfYear.voteSharePct?.toFixed(1) ?? activeAwards.rookieOfYear.votes}%)
+                            {activeAwards.rookieOfYear.votePoints}점 (
+                            {activeAwards.rookieOfYear.voteSharePct !== undefined
+                              ? `득표율 ${activeAwards.rookieOfYear.voteSharePct.toFixed(1)}%`
+                              : `득표 ${activeAwards.rookieOfYear.votes}표`}
+                            )
                           </span>
                         )}
                       </div>

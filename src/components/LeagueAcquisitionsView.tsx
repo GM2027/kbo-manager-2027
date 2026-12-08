@@ -83,7 +83,7 @@ export const LeagueAcquisitionsView: React.FC<LeagueAcquisitionsViewProps> = ({
               </span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              KBO 전체 10개 구단(AI 구단 포함)의 확정된 FA·트레이드·외국인/아시아쿼터·신인·방출선수 영입 내역을 한눈에 확인합니다.
+              KBO 전체 {getActiveTeamIds(career).length}개 구단(AI 구단 포함)의 확정된 FA·트레이드·외국인/아시아쿼터·신인·방출선수 영입 내역을 한눈에 확인합니다.
             </p>
           </div>
         </div>
@@ -126,7 +126,7 @@ export const LeagueAcquisitionsView: React.FC<LeagueAcquisitionsViewProps> = ({
             onChange={(e) => setTeamFilter(e.target.value as TeamId | 'ALL')}
             className="px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
           >
-            <option value="ALL">전체 10개 구단</option>
+            <option value="ALL">전체 {getActiveTeamIds(career).length}개 구단</option>
             {getActiveTeamIds(career).map((tid) => (
               <option key={tid} value={tid}>
                 {KBO_TEAMS[tid].name}

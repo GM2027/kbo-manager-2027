@@ -420,7 +420,7 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
             </div>
             {breakoutSpotlight.length === 0 ? (
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-                아직 리그 화제의 각성 선수가 등장하지 않았습니다. 시즌 경기(20경기 이후)가 진행되면 10개 구단 전체에서 낮은 확률로 예상치 못한 스타가 탄생합니다.
+                아직 리그 화제의 각성 선수가 등장하지 않았습니다. 시즌 경기(20경기 이후)가 진행되면 {activeTeamIds.length}개 구단 전체에서 낮은 확률로 예상치 못한 스타가 탄생합니다.
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-2.5">

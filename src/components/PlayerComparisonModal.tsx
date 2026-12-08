@@ -783,7 +783,7 @@ export const PlayerComparisonModal: React.FC<PlayerComparisonModalProps> = ({
                   onChange={(e) => setTeamFilter(e.target.value as TeamId | 'ALL')}
                   className="px-2 py-1 rounded text-xs border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
                 >
-                  <option value="ALL">전 10구단</option>
+                  <option value="ALL">전 {getActiveTeamIds(career).length}구단</option>
                   {getActiveTeamIds(career).map((tid) => (
                     <option key={tid} value={tid}>
                       {KBO_TEAMS[tid].shortName}

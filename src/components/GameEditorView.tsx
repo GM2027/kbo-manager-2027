@@ -1069,7 +1069,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                 onChange={(e) => setTeamFilter(e.target.value as TeamId | 'ALL')}
                 className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
               >
-                <option value="ALL">전체 10개 구단</option>
+                <option value="ALL">전체 {editorTeamIds.length}개 구단</option>
                 {editorTeamIds.map((tid) => (
                   <option key={tid} value={tid}>
                     {KBO_TEAMS[tid].name}
@@ -3283,7 +3283,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
             <div>
               <h3 className="text-sm font-black flex items-center gap-2">
                 <ImageIcon className="w-4 h-4 team-accent-text" />
-                <span>KBO 10개 구단 로고 이미지 커스터마이징</span>
+                <span>KBO {editorTeamIds.length}개 구단 로고 이미지 커스터마이징</span>
                 {customizedLogoCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
                     사용자 로고 {customizedLogoCount}개 적용 중
