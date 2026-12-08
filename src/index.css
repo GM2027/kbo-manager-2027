@@ -1219,5 +1219,58 @@
   opacity: 0.055;
 }
 
+/* =========================================================================
+ * GM Inauguration Press Conference Cinematic Keyframes
+ * ========================================================================= */
+@keyframes gmPressFlash {
+  0%, 100% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.28;
+  }
+  16% {
+    opacity: 0;
+  }
+  34% {
+    opacity: 0.22;
+  }
+  42% {
+    opacity: 0;
+  }
+}
+
+@keyframes gmSealStamp {
+  0% {
+    opacity: 0;
+    transform: scale(2.1) rotate(-18deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-8deg);
+  }
+}
+
+.gm-inaug-flash {
+  animation: gmPressFlash 4.2s ease-out infinite;
+  will-change: opacity;
+}
+
+.gm-inaug-seal {
+  animation: gmSealStamp 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-inaug-flash,
+  .gm-inaug-seal {
+    animation: none !important;
+  }
+}
+
 
 

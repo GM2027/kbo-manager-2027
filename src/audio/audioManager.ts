@@ -23,7 +23,8 @@ export type SoundEventId =
   | 'golden_glove'
   | 'mvp_roy'
   | 'retirement_ceremony'
-  | 'season_transition';
+  | 'season_transition'
+  | 'gm_inauguration';
 
 export interface SoundEventMeta {
   id: SoundEventId;
@@ -49,6 +50,14 @@ export const SOUND_EVENT_CATALOG: SoundEventMeta[] = [
     description: '웅장한 구단 출범 전환음',
     category: 'transition',
     durationMs: 1800,
+  },
+  {
+    id: 'gm_inauguration',
+    label: '단장 취임식',
+    description: '취임 기자회견 카메라 플래시 · 취임 팡파르 · 임명장 날인',
+    category: 'ceremony',
+    usesCrowd: true,
+    durationMs: 4200,
   },
   {
     id: 'contract_sign',
@@ -996,6 +1005,47 @@ export class AudioManager {
         melody.forEach(([f, st, d]) => {
           scheduleTone({ freq: f, start: st, dur: d, type: 'triangle', gain: 0.18, attack: 0.012 });
           scheduleTone({ freq: f * 0.5, start: st, dur: d, type: 'sawtooth', gain: 0.08, attack: 0.02, filterHz: 1600 });
+        });
+        break;
+      }
+
+      case 'gm_inauguration': {
+        totalDurationMs = 4300;
+        // Press conference camera shutter pops + dignified brass inauguration chord + warm applause
+        [0.12, 0.42, 0.78, 1.32].forEach((t) => {
+          scheduleNoise({
+            start: t,
+            dur: 0.045,
+            gain: 0.14,
+            bandHz: 3400,
+            q: 1.8,
+            filterType: 'highpass',
+            attack: 0.002,
+          });
+        });
+
+        // Dignified orchestral welcome theme (D major / A major uplifting cadence)
+        const inaugTheme: Array<[number, number, number]> = [
+          [293.66, 0.35, 0.28], // D4
+          [369.99, 0.65, 0.28], // F#4
+          [440.0, 0.95, 0.32],  // A4
+          [587.33, 1.30, 0.55], // D5
+          [523.25, 1.90, 0.22], // C#5/C5 lift
+          [587.33, 2.15, 0.32], // D5
+          [739.99, 2.50, 1.45], // F#5 dignified hold
+        ];
+        inaugTheme.forEach(([f, st, d]) => {
+          scheduleTone({ freq: f, start: st, dur: d, type: 'triangle', gain: 0.14, attack: 0.02 });
+          scheduleTone({ freq: f * 0.5, start: st, dur: d, type: 'sawtooth', gain: 0.08, attack: 0.025, filterHz: 1400 });
+        });
+
+        // Official appointment seal thump at 2.48s
+        scheduleTone({ freq: 135, endFreq: 46, start: 2.48, dur: 0.22, type: 'sine', gain: 0.28, attack: 0.004 });
+
+        // Warm press room & fan applause swell
+        scheduleNoise({ start: 2.35, dur: 1.85, gain: 0.18, bandHz: 1450, q: 0.85, bus: 'crowd', attack: 0.25 });
+        [293.66, 369.99, 440.0, 587.33].forEach((f) => {
+          scheduleTone({ freq: f, start: 2.50, dur: 1.65, type: 'triangle', gain: 0.08, attack: 0.08 });
         });
         break;
       }

@@ -10,6 +10,11 @@ const Dashboard = lazy(() =>
 const ClubIntroAnimation = lazy(() =>
   import('./components/ClubIntroAnimation').then((m) => ({ default: m.ClubIntroAnimation }))
 );
+const GmInaugurationAnimation = lazy(() =>
+  import('./components/GmInaugurationAnimation').then((m) => ({
+    default: m.GmInaugurationAnimation,
+  }))
+);
 const GameEditorView = lazy(() =>
   import('./components/GameEditorView').then((m) => ({ default: m.GameEditorView }))
 );
@@ -50,7 +55,14 @@ import {
 import { setActiveCustomTeamLogos } from './utils/customTeamLogoRegistry';
 import { syncExpansionClubIdentity } from './utils/expansionClubSync';
 
-type ScreenState = 'TITLE' | 'NEW_GAME' | 'EXPANSION_CREATE' | 'PREGAME_EDITOR' | 'CLUB_INTRO' | 'CAREER';
+type ScreenState =
+  | 'TITLE'
+  | 'NEW_GAME'
+  | 'EXPANSION_CREATE'
+  | 'PREGAME_EDITOR'
+  | 'CLUB_INTRO'
+  | 'GM_INAUGURATION'
+  | 'CAREER';
 
 export default function App() {
   const [screen, setScreen] = useState<ScreenState>('TITLE');
@@ -411,6 +423,29 @@ export default function App() {
               <ClubIntroAnimation
                 teamId={activeCareer.playerTeamId}
                 gmName={activeCareer.gmName}
+                onComplete={() => setScreen('GM_INAUGURATION')}
+              />
+            </Suspense>
+          </motion.div>
+        )}
+
+        {screen === 'GM_INAUGURATION' && activeCareer && (
+          <motion.div
+            key={`screen-gm-inauguration-${getBaseCareerId(activeCareer.careerId)}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center bg-slate-950 text-xs font-semibold text-slate-300">
+                  단장 취임식 준비 중...
+                </div>
+              }
+            >
+              <GmInaugurationAnimation
+                career={activeCareer}
                 onComplete={() => setScreen('CAREER')}
               />
             </Suspense>
