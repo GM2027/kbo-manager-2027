@@ -186,6 +186,8 @@ export const ClubTrophyHallShowcase: React.FC<ClubTrophyHallShowcaseProps> = ({
 }) => {
   const [selectedTeamId, setSelectedTeamId] = useState<TeamId>(career.playerTeamId);
   const [selectedTrophyId, setSelectedTrophyId] = useState<string | null>(null);
+  const [selectedAwardCat, setSelectedAwardCat] = useState<'ALL' | 'MVP' | 'ROY' | 'GG' | 'ALLSTAR' | 'CLUB'>('ALL');
+  const [showAllAwards, setShowAllAwards] = useState(false);
   const [selectedRetiredKey, setSelectedRetiredKey] = useState<string | null>(null);
   const [replayRetiredEvent, setReplayRetiredEvent] = useState<GameEventAnimationPayload | null>(null);
 
@@ -348,6 +350,29 @@ export const ClubTrophyHallShowcase: React.FC<ClubTrophyHallShowcaseProps> = ({
       .sort((a, b) => b.inductedSeason - a.inductedSeason);
   }, [career.leagueHistory?.hallOfFame, selectedTeamId]);
 
+  const awardCategoryGroups = useMemo(() => {
+    const groups = {
+      MVP: [] as ShowcaseTrophyItem[],
+      ROY: [] as ShowcaseTrophyItem[],
+      GG: [] as ShowcaseTrophyItem[],
+      ALLSTAR: [] as ShowcaseTrophyItem[],
+      CLUB: [] as ShowcaseTrophyItem[],
+    };
+    for (const item of clubAwardTrophies) {
+      if (item.kind === 'MVP') groups.MVP.push(item);
+      else if (item.kind === 'ROY') groups.ROY.push(item);
+      else if (item.kind === 'GG') groups.GG.push(item);
+      else if (item.kind === 'ALLSTAR') groups.ALLSTAR.push(item);
+      else groups.CLUB.push(item);
+    }
+    return groups;
+  }, [clubAwardTrophies]);
+
+  const filteredAwardTrophies = useMemo(() => {
+    if (selectedAwardCat === 'ALL') return clubAwardTrophies;
+    return awardCategoryGroups[selectedAwardCat];
+  }, [awardCategoryGroups, clubAwardTrophies, selectedAwardCat]);
+
   const allTrophies = [...clubKsTrophies, ...clubAwardTrophies];
   const activeTrophy =
     allTrophies.find((t) => t.id === selectedTrophyId) ?? allTrophies[0] ?? null;
@@ -413,6 +438,8 @@ export const ClubTrophyHallShowcase: React.FC<ClubTrophyHallShowcaseProps> = ({
                     onClick={() => {
                       setSelectedTeamId(tid);
                       setSelectedTrophyId(null);
+                      setSelectedAwardCat('ALL');
+                      setShowAllAwards(false);
                       setSelectedRetiredKey(null);
                     }}
                     className={`px-2 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer border ${
@@ -582,60 +609,151 @@ export const ClubTrophyHallShowcase: React.FC<ClubTrophyHallShowcaseProps> = ({
           </div>
         </div>
 
-        {/* Shelf 2: Individual Awards & Club Achievement Trophies */}
+        {/* Shelf 2: Compact Summary Cabinet for Individual Awards & Club Achievements */}
         <div className="relative z-10 space-y-2">
-          <div className="text-[11px] font-bold text-sky-300/90 flex items-center gap-1.5">
-            <Award className="w-3.5 h-3.5" />
-            <span>
-              2층 진열대 · MVP · 신인왕 · 골든글러브 · 올스타 · 구단 업적 ({clubAwardTrophies.length})
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="font-bold text-sky-300/90 flex items-center gap-1.5">
+              <Award className="w-3.5 h-3.5" />
+              <span>2층 진열대 · 개인 수상 · 구단 업적 ({clubAwardTrophies.length})</span>
+            </div>
+            {selectedAwardCat !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedAwardCat('ALL');
+                  setShowAllAwards(false);
+                }}
+                className="text-[10px] font-bold text-slate-300 hover:text-white underline cursor-pointer"
+              >
+                전체 보기
+              </button>
+            )}
           </div>
-          <div className="rounded-xl border border-white/10 bg-white/[0.03] backdrop-blur-xs px-4 pt-4 pb-3">
-            {clubAwardTrophies.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-400">
-                커리어 진행 중 MVP · 신인왕 · 골든글러브 · 올스타 MVP · 스윕/흑자 업적을 달성하면 이 유리 진열장에 자동 전시됩니다.
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] backdrop-blur-xs px-3.5 pt-3.5 pb-2.5 space-y-3">
+            {/* 5-Category Compact Pedestal Summary */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {(
+                [
+                  { key: 'MVP', label: 'MVP', count: awardCategoryGroups.MVP.length },
+                  { key: 'ROY', label: '신인왕', count: awardCategoryGroups.ROY.length },
+                  { key: 'GG', label: '골든글러브', count: awardCategoryGroups.GG.length },
+                  { key: 'ALLSTAR', label: '올스타', count: awardCategoryGroups.ALLSTAR.length },
+                  { key: 'CLUB', label: '구단 업적', count: awardCategoryGroups.CLUB.length },
+                ] as const
+              ).map((cat) => {
+                const isActive = selectedAwardCat === cat.key;
+                const latest = awardCategoryGroups[cat.key][0];
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => {
+                      const nextCat = isActive ? 'ALL' : cat.key;
+                      setSelectedAwardCat(nextCat);
+                      setShowAllAwards(false);
+                      if (nextCat !== 'ALL' && latest) {
+                        setSelectedTrophyId(latest.id);
+                      }
+                    }}
+                    className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 border text-left transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-sky-400/15 border-sky-400/60 shadow-[0_0_16px_rgba(56,189,248,0.2)]'
+                        : cat.count > 0
+                        ? 'bg-white/[0.03] border-white/10 hover:bg-white/[0.08]'
+                        : 'bg-white/[0.01] border-white/5 opacity-55 hover:opacity-80'
+                    }`}
+                  >
+                    <div className="w-7 h-7 flex items-center justify-center shrink-0">
+                      {cat.key === 'MVP' ? (
+                        <KboMvpTrophyIcon className="w-6 h-7" />
+                      ) : cat.key === 'ROY' ? (
+                        <KboRoyTrophyIcon className="w-6 h-7" />
+                      ) : cat.key === 'GG' ? (
+                        <GoldenGloveIcon className="w-6 h-6" />
+                      ) : cat.key === 'ALLSTAR' ? (
+                        <Star className="w-5 h-5 text-amber-300 fill-amber-300/40" />
+                      ) : (
+                        <Shield className="w-5 h-5 text-emerald-400 fill-emerald-400/20" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-extrabold text-white truncate">
+                        {cat.label}
+                      </div>
+                      <div className="text-[10px] font-mono-stats text-amber-300/90 font-bold">
+                        {cat.count}건
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Compact Recent Award Chips (Max 6 by default + Toggle) */}
+            {filteredAwardTrophies.length === 0 ? (
+              <div className="py-2 text-center text-[11px] text-slate-400">
+                {selectedAwardCat === 'ALL'
+                  ? '아직 수상 기록이 없습니다. MVP · 신인왕 · 골든글러브 · 올스타 · 구단 업적 달성 시 자동 진열됩니다.'
+                  : '선택한 부문의 수상 기록이 아직 없습니다.'}
               </div>
             ) : (
-              <div className="flex flex-wrap items-end gap-3.5 min-h-[96px]">
-                {clubAwardTrophies.map((item) => {
-                  const isSel = activeTrophy?.id === item.id;
-                  return (
-                    <motion.button
-                      key={item.id}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(showAllAwards
+                    ? filteredAwardTrophies
+                    : filteredAwardTrophies.slice(0, 6)
+                  ).map((item) => {
+                    const isSel = activeTrophy?.id === item.id;
+                    const shortKind =
+                      item.kind === 'MVP'
+                        ? 'MVP'
+                        : item.kind === 'ROY'
+                        ? '신인왕'
+                        : item.kind === 'GG'
+                        ? 'GG'
+                        : item.kind === 'ALLSTAR'
+                        ? '올스타'
+                        : '업적';
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSelectedTrophyId(item.id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] border transition-all cursor-pointer ${
+                          isSel
+                            ? 'bg-sky-400/20 border-sky-400/70 text-white font-bold'
+                            : 'bg-white/[0.04] border-white/10 text-slate-200 hover:bg-white/10'
+                        }`}
+                      >
+                        <span className="font-mono-stats text-amber-300 font-bold">
+                          {item.season}
+                        </span>
+                        <span className="text-[10px] text-sky-300/90 font-bold">
+                          {shortKind}
+                        </span>
+                        <span className="truncate max-w-[140px]">
+                          {item.kind === 'CLUB' || item.kind === 'PENNANT'
+                            ? item.title.replace(`${item.season} `, '')
+                            : item.subtitle}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {filteredAwardTrophies.length > 6 && (
+                    <button
                       type="button"
-                      whileHover={{ y: -3, scale: 1.04 }}
-                      onClick={() => setSelectedTrophyId(item.id)}
-                      className={`flex flex-col items-center cursor-pointer rounded-lg px-2.5 py-2 min-w-[82px] transition-all ${
-                        isSel
-                          ? 'bg-sky-400/15 ring-1 ring-sky-400/60'
-                          : 'bg-white/[0.02] hover:bg-white/10'
-                      }`}
+                      onClick={() => setShowAllAwards((prev) => !prev)}
+                      className="px-2.5 py-1 rounded-full text-[10px] font-bold border border-dashed border-white/25 text-slate-300 hover:text-white hover:border-white/45 cursor-pointer"
                     >
-                      <div className="h-10 flex items-center justify-center">
-                        {item.kind === 'MVP' ? (
-                          <KboMvpTrophyIcon className="w-9 h-10" />
-                        ) : item.kind === 'ROY' ? (
-                          <KboRoyTrophyIcon className="w-9 h-10" />
-                        ) : item.kind === 'GG' ? (
-                          <GoldenGloveIcon className="w-9 h-9" />
-                        ) : item.kind === 'ALLSTAR' ? (
-                          <Star className="w-8 h-8 text-amber-300 fill-amber-300/40 drop-shadow" />
-                        ) : (
-                          <Shield className="w-8 h-8 text-emerald-400 fill-emerald-400/20" />
-                        )}
-                      </div>
-                      <div className="mt-1 text-[10px] font-black text-white truncate max-w-[92px]">
-                        {item.subtitle}
-                      </div>
-                      <div className="text-[9px] font-mono-stats text-amber-300/90 truncate max-w-[92px]">
-                        {item.title}
-                      </div>
-                    </motion.button>
-                  );
-                })}
+                      {showAllAwards
+                        ? '간단히 접기'
+                        : `+${filteredAwardTrophies.length - 6}건 더 보기`}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
-            <div className="mt-2 h-2 rounded-full bg-gradient-to-r from-transparent via-amber-200/25 to-transparent border-t border-white/20" />
+            <div className="h-1.5 rounded-full bg-gradient-to-r from-transparent via-amber-200/25 to-transparent border-t border-white/20" />
           </div>
         </div>
 
