@@ -60,6 +60,7 @@ import {
   recruitDevelopmentalCandidate,
 } from '../engine/franchiseSystems';
 import { getClubGmRecommendations, GmRecommendationItem } from '../engine/recommendations';
+import { getEffectiveTeamStadium } from '../engine/stadiumCustomEngine';
 import {
   simulateNextPostseasonGame,
   simulateNextRegularGame,
@@ -585,6 +586,32 @@ export const Dashboard: React.FC<DashboardProps> = ({
               position: cer.position,
               teamId: cer.teamId,
               careerSummary: cer.careerSummary,
+            });
+          }
+        }
+
+        // 4b. 공식 영구결번 헌정식 시네마틱 애니메이션 (단장 직권·오프시즌 은퇴식·AI 자동 지정 모두 감지)
+        const prevRetiredKeys = new Set(
+          (prev.leagueHistory?.retiredNumbers ?? []).map((r) => `${r.teamId}-${r.number}`)
+        );
+        const newlyRetiredNumbers = (next.leagueHistory?.retiredNumbers ?? [])
+          .filter((r) => !prevRetiredKeys.has(`${r.teamId}-${r.number}`))
+          .sort((a, b) => (a.teamId === next.playerTeamId ? -1 : b.teamId === next.playerTeamId ? 1 : 0));
+        for (const rn of newlyRetiredNumbers.slice(0, 2)) {
+          const rnKey = `retired-num-cer-${rn.teamId}-${rn.number}-${rn.retiredSeason}`;
+          if (!played.has(rnKey)) {
+            played.add(rnKey);
+            const effectiveStad = getEffectiveTeamStadium(next, rn.teamId);
+            queued.push({
+              id: rnKey,
+              type: 'RETIRED_NUMBER_CEREMONY',
+              teamId: rn.teamId,
+              uniformNumber: rn.number,
+              playerName: rn.playerName,
+              position: rn.position,
+              retiredSeason: rn.retiredSeason,
+              careerSummary: rn.careerSummary,
+              stadiumName: effectiveStad?.stadiumName ?? KBO_TEAMS[rn.teamId]?.stadium,
             });
           }
         }

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Award, CalendarClock, Crown, FastForward, Sparkles, Trophy } from 'lucide-react';
+import { motion } from 'motion/react';
+import { ArrowRight, Award, CalendarClock, Crown, FastForward, Shield, Sparkles, Trophy } from 'lucide-react';
 import { audioManager, SoundEventId } from '../audio/audioManager';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { AwardEntry, TeamId } from '../types/kbo';
@@ -73,6 +74,17 @@ export type GameEventAnimationPayload =
       position: string;
       teamId: TeamId;
       careerSummary: string;
+    }
+  | {
+      id: string;
+      type: 'RETIRED_NUMBER_CEREMONY';
+      teamId: TeamId;
+      uniformNumber: number;
+      playerName: string;
+      position: string;
+      retiredSeason: number;
+      careerSummary: string;
+      stadiumName?: string;
     }
   | {
       id: string;
@@ -291,6 +303,8 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
         return 2200;
       case 'RETIREMENT_CEREMONY':
         return 3000;
+      case 'RETIRED_NUMBER_CEREMONY':
+        return 6400;
       case 'MILESTONE_RECORD':
         return 3200;
       case 'ALL_STAR_SPOTLIGHT':
@@ -319,6 +333,8 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
       case 'MVP_ROY':
         return 'mvp_roy';
       case 'RETIREMENT_CEREMONY':
+        return 'retirement_ceremony';
+      case 'RETIRED_NUMBER_CEREMONY':
         return 'retirement_ceremony';
       case 'MILESTONE_RECORD':
         return 'mvp_roy';
@@ -1474,6 +1490,299 @@ export const GameEventAnimations: React.FC<GameEventAnimationsProps> = ({
             />
           </div>
         </div>
+      </div>
+    );
+  }
+
+  // 8b. 공식 영구결번 헌정식 시네마틱 애니메이션 (유니폼 게양 · 스포트라이트 · 영구 봉인 동판 공개)
+  if (event.type === 'RETIRED_NUMBER_CEREMONY') {
+    const rTeam = KBO_TEAMS[event.teamId];
+    const primary = rTeam.primaryColor;
+    const accent = rTeam.accentColor || '#FACC15';
+    const stadiumLabel = event.stadiumName || rTeam.stadium;
+    const svgGradId = `ceremony-jersey-${event.teamId}-${event.uniformNumber}`;
+    return (
+      <div
+        className="fixed inset-0 z-[95] flex flex-col items-center justify-center overflow-hidden select-none text-white px-4 py-6"
+        style={{
+          background: `radial-gradient(ellipse at 50% 22%, rgba(250,204,21,0.28) 0%, ${primary}38 34%, rgba(6,9,18,0.97) 72%, #020409 100%)`,
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${rTeam.name} No.${event.uniformNumber} ${event.playerName} 영구결번 헌정식`}
+      >
+        {/* Night-stadium sweeping overhead floodlight cones */}
+        <motion.div
+          initial={{ opacity: 0, rotate: -14 }}
+          animate={{ opacity: [0, 0.55, 0.38, 0.52], rotate: [-14, -4, -10, -5] }}
+          transition={{ duration: 4.8, ease: 'easeInOut' }}
+          className="pointer-events-none absolute -top-24 left-1/4 w-72 h-[120vh] origin-top blur-2xl"
+          style={{
+            background: `linear-gradient(180deg, rgba(253,224,71,0.34) 0%, ${primary}22 45%, transparent 82%)`,
+            clipPath: 'polygon(42% 0%, 58% 0%, 100% 100%, 0% 100%)',
+          }}
+        />
+        <motion.div
+          initial={{ opacity: 0, rotate: 14 }}
+          animate={{ opacity: [0, 0.55, 0.38, 0.52], rotate: [14, 4, 10, 5] }}
+          transition={{ duration: 4.8, ease: 'easeInOut' }}
+          className="pointer-events-none absolute -top-24 right-1/4 w-72 h-[120vh] origin-top blur-2xl"
+          style={{
+            background: `linear-gradient(180deg, rgba(253,224,71,0.34) 0%, ${primary}22 45%, transparent 82%)`,
+            clipPath: 'polygon(42% 0%, 58% 0%, 100% 100%, 0% 100%)',
+          }}
+        />
+
+        {/* Giant backlit uniform number silhouette */}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.78 }}
+          animate={{ opacity: [0, 0.14, 0.09], scale: [0.78, 1.04, 1] }}
+          transition={{ duration: 2.2, ease: 'easeOut' }}
+          className="pointer-events-none absolute inset-0 flex items-center justify-center font-mono-stats font-black text-[18rem] sm:text-[24rem] leading-none tracking-tighter text-amber-300/20"
+        >
+          {event.uniformNumber}
+        </motion.div>
+
+        {/* Golden & club-colored celebratory confetti embers */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          {CONFETTI_SEEDS.map((c, idx) => (
+            <span
+              key={idx}
+              className="kbo-confetti-piece"
+              style={{
+                left: `${c.left}%`,
+                width: `${c.size}px`,
+                height: `${c.round ? c.size : c.size * 1.5}px`,
+                borderRadius: c.round ? '9999px' : '2px',
+                backgroundColor:
+                  idx % 3 === 0 ? '#FACC15' : idx % 3 === 1 ? '#FEF08A' : primary,
+                animationDelay: `${0.6 + c.delay * 0.7}s`,
+                animationDuration: `${c.dur + 0.6}s`,
+                ['--drift' as string]: `${c.drift}px`,
+              }}
+            />
+          ))}
+        </div>
+
+        {/* Skip / Confirm button */}
+        <button
+          type="button"
+          data-no-click-sound="true"
+          onClick={handleSkipAll}
+          className="absolute top-5 right-5 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-300/40 bg-slate-950/60 hover:bg-amber-400/20 text-xs font-bold text-amber-100 cursor-pointer backdrop-blur-sm transition-colors"
+        >
+          <span>건너뛰기</span>
+          <FastForward className="w-3.5 h-3.5" />
+        </button>
+
+        {/* Main Ceremony Stage */}
+        <motion.div
+          initial={{ opacity: 0, y: 18, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.55, ease: 'easeOut' }}
+          className="relative z-10 w-full max-w-2xl rounded-2xl border border-amber-400/45 bg-slate-950/88 p-6 sm:p-8 text-center shadow-[0_32px_90px_rgba(0,0,0,0.88)] backdrop-blur-md space-y-5 overflow-hidden"
+        >
+          {/* Header: Stadium + Official Ceremony Pill */}
+          <div className="flex flex-col items-center gap-2">
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45 }}
+              className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/15 border border-amber-300/45 text-amber-200 text-[11px] font-black tracking-[0.22em] uppercase"
+            >
+              <Crown className="w-3.5 h-3.5 text-amber-300" />
+              <span>FOREVER RETIRED · 영구결번 헌정식</span>
+            </motion.div>
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-300">
+              <TeamLogo teamId={event.teamId} size="xs" bare />
+              <span>
+                {rTeam.name} · {stadiumLabel}
+              </span>
+            </div>
+          </div>
+
+          {/* Stadium Rafter Beam + Hoisting Retired Jersey */}
+          <div className="relative pt-3 pb-2 flex flex-col items-center">
+            {/* Illuminated Rafter Beam */}
+            <motion.div
+              initial={{ scaleX: 0, opacity: 0 }}
+              animate={{ scaleX: 1, opacity: 1 }}
+              transition={{ duration: 0.7, ease: 'easeOut' }}
+              className="w-full max-w-md h-1.5 rounded-full bg-gradient-to-r from-transparent via-amber-400/85 to-transparent shadow-[0_0_24px_rgba(250,204,21,0.7)]"
+            />
+            {/* Expanding golden halo ring when jersey reaches the rafters */}
+            <motion.div
+              initial={{ scale: 0.4, opacity: 0 }}
+              animate={{ scale: [0.4, 1.35, 1.65], opacity: [0, 0.65, 0] }}
+              transition={{ delay: 1.05, duration: 1.5, ease: 'easeOut' }}
+              className="pointer-events-none absolute top-14 w-44 h-44 rounded-full border-2 border-amber-300/80"
+            />
+            {/* Hoisting Jersey Animation */}
+            <motion.div
+              initial={{ y: 110, scale: 0.66, opacity: 0 }}
+              animate={{ y: 0, scale: [0.66, 1.06, 1], opacity: 1 }}
+              transition={{
+                y: { type: 'spring', stiffness: 58, damping: 14, delay: 0.25 },
+                scale: { duration: 1.25, delay: 0.25, ease: 'easeOut' },
+                opacity: { duration: 0.55, delay: 0.2 },
+              }}
+              className="relative -mt-1 flex flex-col items-center"
+            >
+              <svg
+                viewBox="0 0 120 136"
+                className="w-36 h-40 sm:w-44 sm:h-48 drop-shadow-[0_18px_36px_rgba(250,204,21,0.35)]"
+                role="img"
+                aria-label={`${rTeam.shortName} 영구결번 ${event.uniformNumber}번 ${event.playerName} 유니폼`}
+              >
+                <defs>
+                  <linearGradient id={svgGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor="#FFFFFF" />
+                    <stop offset="65%" stopColor="#E2E8F0" />
+                    <stop offset="100%" stopColor="#CBD5E1" />
+                  </linearGradient>
+                  <linearGradient id={`${svgGradId}-spot`} x1="50%" y1="0%" x2="50%" y2="100%">
+                    <stop offset="0%" stopColor="rgba(254,240,138,0.45)" />
+                    <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+                  </linearGradient>
+                </defs>
+                {/* Golden Hanger Hook & Bar */}
+                <path
+                  d="M 60 8 Q 60 2 65 3.5 Q 68 6 63.5 9.5"
+                  fill="none"
+                  stroke="#FACC15"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 36 22 L 60 10 L 84 22"
+                  fill="none"
+                  stroke="#EAB308"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                />
+                {/* Main Jersey Silhouette */}
+                <path
+                  d="M 42 18 L 22 28 L 10 52 L 26 60 L 31 48 L 31 120 Q 60 126 89 120 L 89 48 L 94 60 L 110 52 L 98 28 L 78 18 Q 60 27 42 18 Z"
+                  fill={`url(#${svgGradId})`}
+                  stroke={primary}
+                  strokeWidth="2.2"
+                />
+                {/* Sleeve Stripes */}
+                <path d="M 10 52 L 26 60 L 28 55 L 13 47 Z" fill={primary} />
+                <path d="M 110 52 L 94 60 L 92 55 L 107 47 Z" fill={primary} />
+                <path d="M 14 45 L 29 53" stroke={accent} strokeWidth="2.2" />
+                <path d="M 106 45 L 91 53" stroke={accent} strokeWidth="2.2" />
+                {/* Collar Piping */}
+                <path
+                  d="M 42 18 Q 60 28 78 18"
+                  fill="none"
+                  stroke={primary}
+                  strokeWidth="4.4"
+                  strokeLinecap="round"
+                />
+                <path d="M 44 21 Q 60 30 76 21" fill="none" stroke={accent} strokeWidth="1.5" />
+                {/* Side Panels */}
+                <path d="M 31 54 L 35.5 54 L 35.5 119 L 31 120 Z" fill={primary} opacity="0.88" />
+                <path d="M 84.5 54 L 89 54 L 89 120 L 84.5 119 Z" fill={primary} opacity="0.88" />
+                {/* Overhead Golden Sheen */}
+                <path
+                  d="M 42 18 L 22 28 L 10 52 L 26 60 L 31 48 L 31 120 Q 60 126 89 120 L 89 48 L 94 60 L 110 52 L 98 28 L 78 18 Q 60 27 42 18 Z"
+                  fill={`url(#${svgGradId}-spot)`}
+                />
+                {/* Back Name */}
+                <text
+                  x="60"
+                  y="46"
+                  textAnchor="middle"
+                  fill={primary}
+                  fontSize={event.playerName.length >= 4 ? '10.5' : '12.5'}
+                  fontWeight="900"
+                  letterSpacing="1.8"
+                >
+                  {event.playerName}
+                </text>
+                {/* Stitched Uniform Number */}
+                <text
+                  x="60"
+                  y="93"
+                  textAnchor="middle"
+                  fill={primary}
+                  stroke="#FACC15"
+                  strokeWidth="1.6"
+                  paintOrder="stroke"
+                  fontSize="38"
+                  fontWeight="900"
+                  className="font-mono-stats"
+                >
+                  {event.uniformNumber}
+                </text>
+                {/* Permanent Gold Jock Tag */}
+                <rect x="43" y="107" width="34" height="8" rx="2.5" fill="#0F172A" opacity="0.92" />
+                <text
+                  x="60"
+                  y="113"
+                  textAnchor="middle"
+                  fill="#FDE047"
+                  fontSize="5.4"
+                  fontWeight="900"
+                  letterSpacing="0.9"
+                >
+                  RETIRED
+                </text>
+              </svg>
+            </motion.div>
+          </div>
+
+          {/* Legend Identity & Engraved Plaque */}
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.95, duration: 0.55 }}
+            className="space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <span
+                className="px-3 py-1 rounded-md font-mono-stats text-sm sm:text-base font-black text-white shadow-lg ring-1 ring-amber-300/60"
+                style={{ backgroundColor: primary }}
+              >
+                No.{event.uniformNumber}
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+                {event.playerName}
+              </h2>
+              <span className="text-sm sm:text-base font-bold text-amber-300">
+                ({event.position} · {event.retiredSeason}년 헌정)
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-amber-400/35 bg-gradient-to-b from-amber-950/40 via-slate-900/90 to-slate-950/95 px-5 py-3.5 text-xs sm:text-sm text-amber-50/95 leading-relaxed shadow-inner">
+              {event.careerSummary}
+            </div>
+
+            <div className="flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold text-amber-300">
+              <Shield className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>&ldquo;등번호 {event.uniformNumber}번은 {rTeam.name}의 역사 속에 영원히 봉인됩니다&rdquo;</span>
+            </div>
+          </motion.div>
+
+          {/* Progress bar + Confirm button */}
+          <div className="pt-1 flex flex-col items-center gap-2.5">
+            <div className="h-1 w-64 rounded-full bg-white/15 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-amber-400 via-yellow-200 to-amber-400 kbo-anim-progress"
+                style={{ ['--anim-ms' as string]: `${durationMs}ms` }}
+              />
+            </div>
+            <button
+              type="button"
+              data-no-click-sound="true"
+              onClick={handleSkipAll}
+              className="px-5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black tracking-wide shadow-md cursor-pointer transition-colors"
+            >
+              헌정식 확인
+            </button>
+          </div>
+        </motion.div>
       </div>
     );
   }

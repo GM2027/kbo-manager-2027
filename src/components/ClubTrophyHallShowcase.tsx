@@ -11,6 +11,7 @@ import {
   TrophyRecord,
 } from '../types/kbo';
 import { GoldenGloveIcon } from './GoldenGloveIcon';
+import { GameEventAnimationPayload, GameEventAnimations } from './GameEventAnimations';
 import { KboMvpTrophyIcon, KboRoyTrophyIcon } from './KboAwardTrophyIcons';
 import { KboOfficialTrophySvg } from './KoreanSeriesTrophyLogo';
 import { TeamLogo } from './TeamLogo';
@@ -186,6 +187,7 @@ export const ClubTrophyHallShowcase: React.FC<ClubTrophyHallShowcaseProps> = ({
   const [selectedTeamId, setSelectedTeamId] = useState<TeamId>(career.playerTeamId);
   const [selectedTrophyId, setSelectedTrophyId] = useState<string | null>(null);
   const [selectedRetiredKey, setSelectedRetiredKey] = useState<string | null>(null);
+  const [replayRetiredEvent, setReplayRetiredEvent] = useState<GameEventAnimationPayload | null>(null);
 
   const club = KBO_TEAMS[selectedTeamId];
   const primary = club.primaryColor;
@@ -778,19 +780,49 @@ export const ClubTrophyHallShowcase: React.FC<ClubTrophyHallShowcaseProps> = ({
                   {activeRetired.careerSummary}
                 </p>
               </div>
-              {activeRetiredCareerPlayer && onSelectPlayer && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => onSelectPlayer(activeRetiredCareerPlayer.id)}
-                  className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  onClick={() =>
+                    setReplayRetiredEvent({
+                      id: `replay-retired-${activeRetired.teamId}-${activeRetired.number}-${Date.now()}`,
+                      type: 'RETIRED_NUMBER_CEREMONY',
+                      teamId: activeRetired.teamId,
+                      uniformNumber: activeRetired.number,
+                      playerName: activeRetired.playerName,
+                      position: activeRetired.position,
+                      retiredSeason: activeRetired.retiredSeason,
+                      careerSummary: activeRetired.careerSummary,
+                      stadiumName: getTeamStadium(career, activeRetired.teamId)?.name || club.stadium,
+                    })
+                  }
+                  className="px-3 py-1.5 rounded-lg border border-amber-300/60 bg-amber-500/20 hover:bg-amber-400/35 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>선수 상세 보기</span>
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                  <span>영구결번식 보기</span>
                 </button>
-              )}
+                {activeRetiredCareerPlayer && onSelectPlayer && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectPlayer(activeRetiredCareerPlayer.id)}
+                    className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>선수 상세 보기</span>
+                  </button>
+                )}
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
+
+        {replayRetiredEvent && (
+          <GameEventAnimations
+            event={replayRetiredEvent}
+            season={career.season}
+            onComplete={() => setReplayRetiredEvent(null)}
+          />
+        )}
 
         {/* Hall of Fame Bronze Plaques for Selected Club */}
         {clubHof.length > 0 && (
