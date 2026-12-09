@@ -1,0 +1,1648 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Bot,
+  ChevronRight,
+  FastForward,
+  Flag,
+  Footprints,
+  Pause,
+  Play,
+  Radio,
+  Repeat2,
+  Shield,
+  SkipForward,
+  Trophy,
+  UserPlus,
+  Volume2,
+  VolumeX,
+  X,
+  Zap,
+} from 'lucide-react';
+import { audioManager, SoundEventId } from '../audio/audioManager';
+import { KBO_TEAMS } from '../data/kboTeams';
+import { RealisticGameSimResult } from '../engine/gamePlayEngine';
+import {
+  LIVE_ALIGNMENT_LABEL,
+  LIVE_POSITION_LABEL,
+  LIVE_TACTIC_LABEL,
+  LiveBaseballGame,
+  LiveDefenseAlignment,
+  LiveLogEntry,
+  LiveOffenseTactic,
+  LivePitch,
+} from '../engine/liveGameEngine';
+import { getPositionProficiency } from '../engine/positionEngine';
+import type { PreparedLiveUserGame } from '../engine/simulator';
+import { BatterStats, BoxscoreBatterLine, BoxscorePitcherLine, PitcherStats, Player, TeamId } from '../types/kbo';
+import { PlayerPortrait } from './PlayerPortrait';
+import { TeamLogo } from './TeamLogo';
+
+interface LiveGameViewProps {
+  prepared: PreparedLiveUserGame;
+  userTeam: TeamId;
+  season: number;
+  onFinish: (result: RealisticGameSimResult) => void;
+}
+
+type Speed = 'slow' | 'normal' | 'fast';
+const SPEED_MS: Record<Speed, number> = { slow: 1600, normal: 900, fast: 420 };
+const SPEED_LABEL: Record<Speed, string> = { slow: '느리게', normal: '보통', fast: '빠르게' };
+
+type SubModal =
+  | { type: 'pinch_hit' }
+  | { type: 'pinch_run' }
+  | { type: 'pitcher' }
+  | { type: 'def_sub'; slotIdx?: number }
+  | null;
+
+// ───────────────────────────── Formatting helpers ─────────────────────────────
+
+function fmt3(v: number): string {
+  if (!Number.isFinite(v)) return '.000';
+  return v.toFixed(3).replace(/^0/, '');
+}
+
+function fmtIp(outs: number): string {
+  const whole = Math.floor(outs / 3);
+  const rem = outs % 3;
+  return rem ? `${whole}.${rem}` : `${whole}`;
+}
+
+function teamColor(tid: TeamId): string {
+  return (KBO_TEAMS as Record<string, { primaryColor?: string }>)[tid]?.primaryColor ?? '#334155';
+}
+
+function teamShort(tid: TeamId): string {
+  return (KBO_TEAMS as Record<string, { shortName?: string }>)[tid]?.shortName ?? tid;
+}
+
+function batterSeason(p: Player): { avg: string; hr: number; rbi: number; ops: string; sb: number } | null {
+  const s = p.stats as Partial<BatterStats> | undefined;
+  if (!s || !('AB' in s)) return null;
+  const ab = s.AB ?? 0;
+  const h = s.H ?? 0;
+  const bb = s.BB ?? 0;
+  const hbp = s.HBP ?? 0;
+  const sf = s.SF ?? 0;
+  const tb = s.TB ?? 0;
+  const obpDen = ab + bb + hbp + sf;
+  const obp = obpDen > 0 ? (h + bb + hbp) / obpDen : 0;
+  const slg = ab > 0 ? tb / ab : 0;
+  return { avg: fmt3(ab > 0 ? h / ab : 0), hr: s.HR ?? 0, rbi: s.RBI ?? 0, ops: fmt3(obp + slg), sb: s.SB ?? 0 };
+}
+
+function pitcherSeason(p: Player): { era: string; w: number; l: number; so: number; sv: number; hld: number; ip: string } | null {
+  const s = p.stats as Partial<PitcherStats> | undefined;
+  if (!s || !('outs' in s)) return null;
+  const outs = s.outs ?? 0;
+  const er = s.ER ?? 0;
+  return {
+    era: outs > 0 ? ((er * 27) / outs).toFixed(2) : '-.--',
+    w: s.W ?? 0,
+    l: s.L ?? 0,
+    so: s.SO ?? 0,
+    sv: s.SV ?? 0,
+    hld: s.HLD ?? 0,
+    ip: fmtIp(outs),
+  };
+}
+
+function batterToday(line?: BoxscoreBatterLine): string {
+  if (!line || line.PA === 0) return '오늘 첫 타석';
+  const parts = [`${line.AB}타수 ${line.H}안타`];
+  if (line.HR) parts.push(`${line.HR}홈런`);
+  if (line.RBI) parts.push(`${line.RBI}타점`);
+  if (line.BB) parts.push(`${line.BB}볼넷`);
+  if (line.SO) parts.push(`${line.SO}삼진`);
+  return parts.join(' ');
+}
+
+function pitcherToday(line: BoxscorePitcherLine): string {
+  return `${fmtIp(line.outs)}이닝 ${line.H}피안타 ${line.R}실점 ${line.SO}K ${line.BB}볼넷`;
+}
+
+function handLabel(p: Player, asPitcher: boolean): string {
+  if (asPitcher) {
+    const t = p.pitchRepertoire?.throws;
+    if (t) return t;
+    return p.throws === 'L' ? '좌투' : '우투';
+  }
+  if (p.bats === 'L') return '좌타';
+  if (p.bats === 'S') return '양타';
+  if (p.bats === 'R') return '우타';
+  return p.battingProfile?.bats ?? '우타';
+}
+
+function pitchColor(p: LivePitch): string {
+  switch (p.result) {
+    case 'ball':
+      return '#22c55e';
+    case 'called_strike':
+      return '#facc15';
+    case 'swinging_strike':
+      return '#f97316';
+    case 'foul':
+    case 'bunt_foul':
+      return '#a78bfa';
+    case 'in_play':
+      return '#38bdf8';
+    case 'hbp':
+      return '#ef4444';
+    default:
+      return '#e2e8f0';
+  }
+}
+
+// ───────────────────────────── Field geometry ─────────────────────────────
+
+const FIELD_SCALE = 3.25;
+const HOME_X = 300;
+const HOME_Y = 505;
+
+function polar(deg: number, meters: number): { x: number; y: number } {
+  const rad = (deg * Math.PI) / 180;
+  return { x: HOME_X + Math.sin(rad) * meters * FIELD_SCALE, y: HOME_Y - Math.cos(rad) * meters * FIELD_SCALE };
+}
+
+function fenceDistance(deg: number): number {
+  const a = Math.abs(deg);
+  if (a <= 22) return 122 - (a / 22) * 9;
+  return 113 - ((a - 22) / 23) * 14;
+}
+
+const FENCE_PATH = (() => {
+  const pts: string[] = [];
+  for (let d = -45; d <= 45; d += 3) {
+    const p = polar(d, fenceDistance(d));
+    pts.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+  }
+  return pts;
+})();
+
+const BASE_POS = {
+  1: polar(45, 27.43),
+  2: polar(0, 38.8),
+  3: polar(-45, 27.43),
+} as const;
+
+const FIELDER_SPOT: Record<string, [number, number]> = {
+  P: [0, 18.4],
+  C: [0, -6.5],
+  '1B': [32, 30],
+  '2B': [14, 40],
+  SS: [-14, 40],
+  '3B': [-32, 30],
+  LF: [-28, 86],
+  CF: [0, 98],
+  RF: [28, 86],
+};
+
+function fielderSpot(pos: string, alignment: LiveDefenseAlignment): { x: number; y: number } {
+  const base = FIELDER_SPOT[pos] ?? [0, 50];
+  let [deg, m] = base;
+  if (alignment === 'infield_in' && (pos === '1B' || pos === '2B' || pos === 'SS' || pos === '3B')) m *= 0.8;
+  if (alignment === 'dp_depth' && (pos === '2B' || pos === 'SS')) {
+    deg = deg > 0 ? 9 : -9;
+    m = 37;
+  }
+  return polar(deg, m);
+}
+
+// ───────────────────────────── Sub components ─────────────────────────────
+
+const CountDots: React.FC<{ label: string; count: number; max: number; color: string }> = ({ label, count, max, color }) => (
+  <div className="flex items-center gap-1">
+    <span className="w-3 text-[11px] font-black text-slate-300">{label}</span>
+    {Array.from({ length: max }).map((_, i) => (
+      <span
+        key={i}
+        className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border border-white/20 transition-colors"
+        style={{ background: i < count ? color : 'rgba(255,255,255,0.08)' }}
+      />
+    ))}
+  </div>
+);
+
+const MiniDiamond: React.FC<{ b1: boolean; b2: boolean; b3: boolean }> = ({ b1, b2, b3 }) => {
+  const sq = (on: boolean, x: number, y: number) => (
+    <rect x={x} y={y} width="11" height="11" transform={`rotate(45 ${x + 5.5} ${y + 5.5})`} fill={on ? '#facc15' : 'rgba(255,255,255,0.12)'} stroke="rgba(255,255,255,0.45)" strokeWidth="1" />
+  );
+  return (
+    <svg viewBox="0 0 44 34" className="w-11 h-9">
+      {sq(b2, 16.5, 2)}
+      {sq(b3, 4, 14)}
+      {sq(b1, 29, 14)}
+    </svg>
+  );
+};
+
+const StrikeZone: React.FC<{ pitches: LivePitch[]; batterIsLefty: boolean; dim: boolean }> = ({ pitches, batterIsLefty, dim }) => {
+  const px = (x: number) => 100 + x * 48;
+  const py = (y: number) => 108 - y * 58;
+  return (
+    <svg viewBox="0 0 200 228" className="w-full max-w-[220px] mx-auto">
+      <rect x="0" y="0" width="200" height="228" rx="10" fill="rgba(15,23,42,0.6)" />
+      {/* batter silhouette side */}
+      <g opacity="0.22">
+        <rect x={batterIsLefty ? 168 : 10} y="36" width="22" height="150" rx="10" fill="#94a3b8" />
+      </g>
+      <text x={batterIsLefty ? 179 : 21} y="200" textAnchor="middle" fontSize="10" fill="#94a3b8" fontWeight="700">
+        {batterIsLefty ? '좌타' : '우타'}
+      </text>
+      <rect x={px(-1)} y={py(1)} width={px(1) - px(-1)} height={py(-1) - py(1)} fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.75)" strokeWidth="1.6" />
+      {[1, 2].map((i) => (
+        <g key={i} stroke="rgba(255,255,255,0.18)" strokeWidth="1">
+          <line x1={px(-1 + (2 / 3) * i)} y1={py(1)} x2={px(-1 + (2 / 3) * i)} y2={py(-1)} />
+          <line x1={px(-1)} y1={py(1 - (2 / 3) * i)} x2={px(1)} y2={py(1 - (2 / 3) * i)} />
+        </g>
+      ))}
+      <polygon points="78,212 122,212 122,218 100,226 78,218" fill="rgba(255,255,255,0.85)" />
+      <g opacity={dim ? 0.55 : 1}>
+        {pitches.map((p, i) => {
+          const isLast = i === pitches.length - 1;
+          return (
+            <g key={p.id}>
+              {isLast && !dim && (
+                <motion.circle
+                  cx={px(p.x)}
+                  cy={py(p.y)}
+                  r={10}
+                  fill="none"
+                  stroke={pitchColor(p)}
+                  strokeWidth="2"
+                  initial={{ r: 10, opacity: 0.9 }}
+                  animate={{ r: 18, opacity: 0 }}
+                  transition={{ duration: 1.1, repeat: Infinity }}
+                />
+              )}
+              <motion.circle
+                cx={px(p.x)}
+                cy={py(p.y)}
+                r={9}
+                fill={pitchColor(p)}
+                stroke="rgba(0,0,0,0.45)"
+                strokeWidth="1"
+                initial={isLast && !dim ? { scale: 0.2, opacity: 0 } : false}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 0.25 }}
+              />
+              <text x={px(p.x)} y={py(p.y) + 3.6} textAnchor="middle" fontSize="10" fontWeight="900" fill="#0f172a">
+                {p.paSeq}
+              </text>
+            </g>
+          );
+        })}
+      </g>
+    </svg>
+  );
+};
+
+const FieldView: React.FC<{ g: LiveBaseballGame; tick: number }> = ({ g }) => {
+  const def = g.fieldingSide;
+  const bat = g.battingSide;
+  const defColor = teamColor(def.teamId);
+  const batColor = teamColor(bat.teamId);
+  const alignment: LiveDefenseAlignment = def.teamId === g.userTeam ? g.defenseAlignment : 'normal';
+  const play = g.lastPlay;
+  const bb = play?.battedBall ?? null;
+  const landing = bb ? polar(bb.sprayDeg, bb.distanceM) : null;
+  const landingClamped = landing ? { x: Math.max(8, Math.min(592, landing.x)), y: Math.max(8, landing.y) } : null;
+  const isAir = bb ? bb.kind === 'fly' || bb.kind === 'line' || bb.kind === 'popup' : false;
+  const dur = bb ? Math.min(1.6, 0.45 + bb.distanceM / 110) : 0;
+  const fielders: { pos: string; name: string }[] = [
+    { pos: 'P', name: def.currentPitcher.player.name },
+    ...def.activeLineup.filter((s) => s.pos !== 'DH').map((s) => ({ pos: s.pos as string, name: s.player.name })),
+  ];
+  const runners: { base: 1 | 2 | 3; id: string; name: string }[] = [];
+  if (g.base1) runners.push({ base: 1, id: g.base1.batterId, name: g.lookupPlayer(g.base1.batterId)?.name ?? '' });
+  if (g.base2) runners.push({ base: 2, id: g.base2.batterId, name: g.lookupPlayer(g.base2.batterId)?.name ?? '' });
+  if (g.base3) runners.push({ base: 3, id: g.base3.batterId, name: g.lookupPlayer(g.base3.batterId)?.name ?? '' });
+  const batterSlot = g.phase === 'PRE_PA' || g.phase === 'IN_PA' ? g.currentBatterSlot : null;
+  const batterLefty = batterSlot ? handLabel(batterSlot.player, false) === '좌타' : false;
+  const infield = [polar(0, 0), BASE_POS[1], BASE_POS[2], BASE_POS[3]];
+  const dirtArc = (() => {
+    const pts: string[] = [];
+    for (let d = -45; d <= 45; d += 5) {
+      const p = polar(d, 44);
+      pts.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+    }
+    return pts;
+  })();
+
+  return (
+    <svg viewBox="0 0 600 540" className="w-full h-auto select-none">
+      <defs>
+        <radialGradient id="lgv-grass" cx="50%" cy="95%" r="95%">
+          <stop offset="0%" stopColor="#1f7a3a" />
+          <stop offset="100%" stopColor="#0f4d25" />
+        </radialGradient>
+        <pattern id="lgv-stripes" width="36" height="36" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="18" height="36" fill="rgba(255,255,255,0.045)" />
+        </pattern>
+        <filter id="lgv-glow">
+          <feGaussianBlur stdDeviation="3" result="b" />
+          <feMerge>
+            <feMergeNode in="b" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      <rect x="0" y="0" width="600" height="540" fill="#07111f" />
+      {/* stands */}
+      <polygon points={`${HOME_X},${HOME_Y + 30} ${polar(-52, 150).x},${polar(-52, 150).y} ${polar(52, 150).x},${polar(52, 150).y}`} fill="#0b1a2e" />
+      <polygon points={`${HOME_X},${HOME_Y} ${FENCE_PATH.join(' ')}`} fill="url(#lgv-grass)" />
+      <polygon points={`${HOME_X},${HOME_Y} ${FENCE_PATH.join(' ')}`} fill="url(#lgv-stripes)" />
+      <polyline points={FENCE_PATH.join(' ')} fill="none" stroke="#1e3a5f" strokeWidth="7" />
+      <polyline points={FENCE_PATH.join(' ')} fill="none" stroke="#fbbf24" strokeWidth="1.5" opacity="0.6" />
+      {/* infield dirt */}
+      <polygon points={`${HOME_X},${HOME_Y} ${dirtArc.join(' ')}`} fill="#b07a4a" opacity="0.9" />
+      <polygon points={infield.map((p) => `${p.x},${p.y}`).join(' ')} fill="#1b6e35" />
+      <circle cx={polar(0, 18.4).x} cy={polar(0, 18.4).y} r="12" fill="#b07a4a" />
+      <circle cx={HOME_X} cy={HOME_Y - 2} r="20" fill="#b07a4a" />
+      {/* foul lines */}
+      <line x1={HOME_X} y1={HOME_Y} x2={polar(-45, 99).x} y2={polar(-45, 99).y} stroke="white" strokeWidth="2" opacity="0.8" />
+      <line x1={HOME_X} y1={HOME_Y} x2={polar(45, 99).x} y2={polar(45, 99).y} stroke="white" strokeWidth="2" opacity="0.8" />
+      {/* bases */}
+      {([1, 2, 3] as const).map((b) => (
+        <rect key={b} x={BASE_POS[b].x - 6} y={BASE_POS[b].y - 6} width="12" height="12" fill="white" transform={`rotate(45 ${BASE_POS[b].x} ${BASE_POS[b].y})`} />
+      ))}
+      <polygon points={`${HOME_X - 7},${HOME_Y - 6} ${HOME_X + 7},${HOME_Y - 6} ${HOME_X + 7},${HOME_Y} ${HOME_X},${HOME_Y + 6} ${HOME_X - 7},${HOME_Y}`} fill="white" />
+      {/* distance labels */}
+      <text x={polar(-45, 99).x + 6} y={polar(-45, 99).y - 8} fontSize="11" fill="#cbd5e1" opacity="0.6">99m</text>
+      <text x={polar(0, 122).x} y={polar(0, 122).y + 18} fontSize="11" fill="#cbd5e1" opacity="0.6" textAnchor="middle">122m</text>
+      <text x={polar(45, 99).x - 30} y={polar(45, 99).y - 8} fontSize="11" fill="#cbd5e1" opacity="0.6">99m</text>
+
+      {/* fielders */}
+      {fielders.map((f) => {
+        const p = fielderSpot(f.pos, alignment);
+        const isCatcher = f.pos === 'C';
+        const catcherLabelRight = !batterLefty;
+        return (
+          <motion.g key={`${f.pos}-${f.name}`} initial={false} animate={{ x: p.x, y: p.y }} transition={{ type: 'spring', stiffness: 120, damping: 18 }}>
+            <circle r="10.5" fill={defColor} stroke="white" strokeWidth="2" />
+            <text y="3.5" textAnchor="middle" fontSize="9" fontWeight="900" fill="white">
+              {f.pos === 'P' ? 'P' : f.pos}
+            </text>
+            <text
+              x={isCatcher ? (catcherLabelRight ? 15 : -15) : 0}
+              y={isCatcher ? 4 : 23}
+              textAnchor={isCatcher ? (catcherLabelRight ? 'start' : 'end') : 'middle'}
+              fontSize="11"
+              fontWeight="700"
+              fill="white"
+              stroke="rgba(0,0,0,0.65)"
+              strokeWidth="3"
+              paintOrder="stroke"
+            >
+              {f.name}
+            </text>
+          </motion.g>
+        );
+      })}
+
+      {/* batter */}
+      {batterSlot && (
+        <g>
+          <circle cx={HOME_X + (batterLefty ? 26 : -26)} cy={HOME_Y - 8} r="9" fill={batColor} stroke="#facc15" strokeWidth="2.5" />
+          <text x={HOME_X + (batterLefty ? 26 : -26)} y={HOME_Y - 22} textAnchor="middle" fontSize="11" fontWeight="800" fill="#facc15" stroke="rgba(0,0,0,0.7)" strokeWidth="3" paintOrder="stroke">
+            {batterSlot.player.name}
+          </text>
+        </g>
+      )}
+
+      {/* runners */}
+      <AnimatePresence>
+        {runners.map((r) => {
+          const bp = BASE_POS[r.base];
+          return (
+            <motion.g
+              key={r.id}
+              initial={{ x: HOME_X, y: HOME_Y, opacity: 0 }}
+              animate={{ x: bp.x, y: bp.y - 2, opacity: 1 }}
+              exit={{ x: HOME_X, y: HOME_Y, opacity: 0 }}
+              transition={{ duration: 0.7, ease: 'easeInOut' }}
+            >
+              <circle r="9.5" fill={batColor} stroke="#fde047" strokeWidth="2.5" filter="url(#lgv-glow)" />
+              <text y="-15" textAnchor="middle" fontSize="11" fontWeight="800" fill="#fde047" stroke="rgba(0,0,0,0.75)" strokeWidth="3" paintOrder="stroke">
+                {r.name}
+              </text>
+            </motion.g>
+          );
+        })}
+      </AnimatePresence>
+
+      {/* batted ball */}
+      {bb && landingClamped && (
+        <g key={`play-${play?.seq}`}>
+          <motion.line
+            x1={HOME_X}
+            y1={HOME_Y}
+            x2={landingClamped.x}
+            y2={landingClamped.y}
+            stroke={bb.outcome === 'hr' ? '#fde047' : play?.isHit ? '#38bdf8' : 'rgba(255,255,255,0.55)'}
+            strokeWidth={bb.outcome === 'hr' ? 3 : 2}
+            strokeDasharray="6 5"
+            initial={{ pathLength: 0, opacity: 0.9 }}
+            animate={{ pathLength: 1, opacity: 0.85 }}
+            transition={{ duration: dur, ease: 'easeOut' }}
+          />
+          {isAir && (
+            <motion.circle
+              r={3}
+              fill="rgba(0,0,0,0.45)"
+              initial={{ cx: HOME_X, cy: HOME_Y }}
+              animate={{ cx: landingClamped.x, cy: landingClamped.y }}
+              transition={{ duration: dur, ease: 'easeOut' }}
+            />
+          )}
+          <motion.circle
+            fill="white"
+            stroke="#ef4444"
+            strokeWidth="1"
+            initial={{ cx: HOME_X, cy: HOME_Y, r: 4 }}
+            animate={{
+              cx: landingClamped.x,
+              cy: isAir ? [HOME_Y, (HOME_Y + landingClamped.y) / 2 - Math.min(70, bb.distanceM * 0.5), landingClamped.y] : landingClamped.y,
+              r: isAir ? [4, bb.kind === 'popup' ? 9 : 8, 4] : 4,
+            }}
+            transition={{ duration: dur, ease: 'easeOut' }}
+          />
+          <motion.g initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: dur, duration: 0.3 }} style={{ transformOrigin: `${landingClamped.x}px ${landingClamped.y}px` }}>
+            {play?.isHit || bb.outcome === 'hr' ? (
+              <circle cx={landingClamped.x} cy={landingClamped.y} r="11" fill="none" stroke={bb.outcome === 'hr' ? '#fde047' : '#38bdf8'} strokeWidth="3" />
+            ) : (
+              <g stroke="#f87171" strokeWidth="3.5" strokeLinecap="round">
+                <line x1={landingClamped.x - 7} y1={landingClamped.y - 7} x2={landingClamped.x + 7} y2={landingClamped.y + 7} />
+                <line x1={landingClamped.x + 7} y1={landingClamped.y - 7} x2={landingClamped.x - 7} y2={landingClamped.y + 7} />
+              </g>
+            )}
+          </motion.g>
+          {bb.outcome === 'hr' && (
+            <motion.text
+              x={Math.max(70, Math.min(530, landingClamped.x))}
+              y={Math.max(30, landingClamped.y + 4)}
+              textAnchor="middle"
+              fontSize="22"
+              fontWeight="900"
+              fill="#fde047"
+              stroke="#7c2d12"
+              strokeWidth="4"
+              paintOrder="stroke"
+              initial={{ opacity: 0, y: landingClamped.y + 30 }}
+              animate={{ opacity: 1, y: Math.max(30, landingClamped.y + 4) }}
+              transition={{ delay: dur, duration: 0.5 }}
+            >
+              HOME RUN · {bb.distanceM}m
+            </motion.text>
+          )}
+        </g>
+      )}
+
+      {/* batted ball info chip */}
+      {bb && (
+        <g>
+          <rect x="10" y="10" width="190" height="44" rx="8" fill="rgba(2,6,23,0.72)" stroke="rgba(255,255,255,0.12)" />
+          <text x="20" y="28" fontSize="11" fill="#94a3b8" fontWeight="700">
+            타구속도 {bb.exitVeloKmh}km/h · 발사각 {bb.launchDeg}°
+          </text>
+          <text x="20" y="45" fontSize="11" fill="#e2e8f0" fontWeight="800">
+            비거리 {bb.distanceM}m · {bb.kind === 'ground' ? '땅볼' : bb.kind === 'line' ? '라인드라이브' : bb.kind === 'popup' ? '팝플라이' : bb.kind === 'bunt' ? '번트' : '뜬공'}
+          </text>
+        </g>
+      )}
+      {alignment !== 'normal' && (
+        <g>
+          <rect x="410" y="10" width="180" height="26" rx="13" fill="rgba(234,88,12,0.85)" />
+          <text x="500" y="27" textAnchor="middle" fontSize="12" fill="white" fontWeight="900">
+            {LIVE_ALIGNMENT_LABEL[alignment]}
+          </text>
+        </g>
+      )}
+    </svg>
+  );
+};
+
+const LOG_TONE_CLASS: Record<string, string> = {
+  pitch: 'text-slate-400',
+  normal: 'text-slate-200 font-semibold',
+  good: 'text-emerald-300 font-semibold',
+  bad: 'text-rose-300 font-semibold',
+  score: 'text-amber-300 font-black',
+  homerun: 'text-yellow-300 font-black text-[13px]',
+  system: 'text-sky-300 font-bold',
+  sub: 'text-violet-300 font-bold',
+  inning: 'text-white font-black bg-white/5 rounded px-1.5 py-1 mt-1',
+};
+
+// ───────────────────────────── Main component ─────────────────────────────
+
+export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, season, onFinish }) => {
+  const teamNames = useMemo(() => {
+    const out: Record<string, string> = {};
+    out[prepared.ctx.awayTeam] = teamShort(prepared.ctx.awayTeam);
+    out[prepared.ctx.homeTeam] = teamShort(prepared.ctx.homeTeam);
+    return out;
+  }, [prepared]);
+  const engineRef = useRef<LiveBaseballGame | null>(null);
+  if (!engineRef.current) {
+    engineRef.current = new LiveBaseballGame(prepared.input, userTeam, prepared.seed, teamNames);
+  }
+  const g = engineRef.current;
+
+  const [tick, setTick] = useState(0);
+  const [autoPlay, setAutoPlay] = useState(false);
+  const [speed, setSpeed] = useState<Speed>('normal');
+  const [pauseOnKey, setPauseOnKey] = useState(true);
+  const [ackKey, setAckKey] = useState<string | null>(null);
+  const [soundOn, setSoundOn] = useState(true);
+  const [rightTab, setRightTab] = useState<'log' | 'box' | 'lineup'>('log');
+  const [modal, setModal] = useState<SubModal>(null);
+  const [pinchRunBase, setPinchRunBase] = useState<1 | 2 | 3 | null>(null);
+  const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'err' | 'info' } | null>(null);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const [showFinal, setShowFinal] = useState(true);
+  const [bannerVisibleSeq, setBannerVisibleSeq] = useState<number | null>(null);
+  const logEndRef = useRef<HTMLDivElement | null>(null);
+
+  const bump = useCallback(() => setTick((t) => t + 1), []);
+
+  useEffect(() => {
+    audioManager.setSimulationMode(false);
+  }, []);
+
+  const play = useCallback(
+    (id: SoundEventId, volumeScale?: number) => {
+      if (!soundOn) return;
+      audioManager.play(id, volumeScale ? { volumeScale } : undefined);
+    },
+    [soundOn]
+  );
+
+  const showToast = useCallback((text: string, tone: 'ok' | 'err' | 'info' = 'info') => {
+    setToast({ text, tone });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // 단일 진행 + 효과음
+  const step = useCallback(
+    (action: () => void, withFeedback = true) => {
+      const prevPitchId = g.lastRevealedPitch?.id ?? null;
+      const prevPlaySeq = g.lastPlay?.seq ?? null;
+      const prevBannerSeq = g.banner?.seq ?? null;
+      action();
+      if (withFeedback) {
+        const banner = g.banner;
+        const newBanner = banner && banner.seq !== prevBannerSeq ? banner : null;
+        const newPlay = g.lastPlay && g.lastPlay.seq !== prevPlaySeq ? g.lastPlay : null;
+        const newPitch = g.lastRevealedPitch && g.lastRevealedPitch.id !== prevPitchId ? g.lastRevealedPitch : null;
+        if (newBanner && (newBanner.kind === 'homerun' || newBanner.kind === 'walkoff')) {
+          play('live_homerun');
+        } else if (newPlay) {
+          const t = newPitch;
+          if (!newPlay.battedBall && newPlay.isOut && t && (t.result === 'called_strike' || t.result === 'swinging_strike')) {
+            play('live_strikeout');
+          } else if (newPlay.battedBall) {
+            play('live_bat_crack');
+            if (newPlay.isHit || newPlay.scoredRunnerIds.length > 0) {
+              setTimeout(() => play('live_crowd_cheer', newPlay.scoredRunnerIds.length > 0 ? 1.15 : 0.8), 180);
+            }
+          } else {
+            play('live_mitt_pop', 0.8);
+            if (newPlay.scoredRunnerIds.length > 0) setTimeout(() => play('live_crowd_cheer', 0.9), 150);
+          }
+        } else if (newPitch) {
+          if (newPitch.result === 'foul' || newPitch.result === 'bunt_foul') play('live_bat_crack', 0.45);
+          else play('live_mitt_pop', newPitch.result === 'ball' ? 0.55 : 0.85);
+        }
+        if (newBanner) {
+          setBannerVisibleSeq(newBanner.seq);
+          if (newBanner.kind === 'final') play('postseason_clinch', 0.8);
+        }
+      }
+      bump();
+    },
+    [g, play, bump]
+  );
+
+  const doAdvance = useCallback(() => step(() => g.advance()), [g, step]);
+
+  // 배너 자동 숨김
+  useEffect(() => {
+    if (bannerVisibleSeq === null) return;
+    const t = setTimeout(() => setBannerVisibleSeq(null), 2300);
+    return () => clearTimeout(t);
+  }, [bannerVisibleSeq]);
+
+  // 자동 진행 루프
+  useEffect(() => {
+    if (!autoPlay || g.isFinal || modal) return;
+    const km = g.getKeyMoment();
+    if (pauseOnKey && km && km.key !== ackKey) {
+      setAutoPlay(false);
+      setAckKey(km.key);
+      showToast(`⚡ 승부처 — ${km.reason}`, 'info');
+      return;
+    }
+    const base = SPEED_MS[speed];
+    const delay = g.phase === 'HALF_END' ? base * 1.8 : g.phase === 'PRE_PA' ? base * 0.9 : base;
+    const t = setTimeout(() => doAdvance(), delay);
+    return () => clearTimeout(t);
+  }, [autoPlay, tick, speed, pauseOnKey, ackKey, modal, g, doAdvance, showToast]);
+
+  useEffect(() => {
+    if (g.isFinal) setAutoPlay(false);
+  }, [tick, g]);
+
+  // 키보드 단축키 (Space: 다음 투구, A: 자동 진행)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (modal || confirmExit) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!g.isFinal) doAdvance();
+      } else if (e.key === 'a' || e.key === 'A') {
+        setAutoPlay((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modal, confirmExit, g, doAdvance]);
+
+  useEffect(() => {
+    if (rightTab === 'log') logEndRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [tick, rightTab]);
+
+  const runBatch = (fn: () => void, label: string) => {
+    setAutoPlay(false);
+    step(fn, false);
+    if (g.banner) setBannerVisibleSeq(g.banner.seq);
+    showToast(label, 'info');
+  };
+
+  const act = (res: { ok: boolean; message: string }) => {
+    showToast(res.message, res.ok ? 'ok' : 'err');
+    bump();
+  };
+
+  // ─────────────────────────── Derived view data ───────────────────────────
+  const awayTeam = g.awayTeam;
+  const homeTeam = g.homeTeam;
+  const linescore = g.getLinescore();
+  const inningCols = Math.max(9, linescore.away.length, linescore.home.length);
+  const batterSlot = g.currentBatterSlot;
+  const pitcherRt = g.currentPitcher;
+  const batSide = g.battingSide;
+  const userBat = g.userIsBatting;
+  const canAct = g.phase === 'PRE_PA' && !g.autoManageUser;
+  const av = g.getTacticAvailability();
+  const keyMoment = g.getKeyMoment();
+  const displayPitches = g.phase === 'IN_PA' ? g.currentPitches : g.lastPaPitches;
+  const lastPitch = displayPitches[displayPitches.length - 1] ?? null;
+  const batterIsLefty = batterSlot ? handLabel(batterSlot.player, false) === '좌타' || (handLabel(batterSlot.player, false) === '양타' && handLabel(pitcherRt.player, true) !== '좌투') : false;
+  const pitcherStaminaLimit = pitcherRt.line.GS === 1 ? 100 : pitcherRt.player.pitchRole === '롱릴리프' ? 45 : 26;
+  const staminaPct = Math.max(0, Math.min(1, 1 - pitcherRt.line.PC / (pitcherStaminaLimit + 12)));
+  const awayErrors = g.away.errors;
+  const homeErrors = g.home.errors;
+  const banner = g.banner && bannerVisibleSeq === g.banner.seq ? g.banner : null;
+  const result = g.isFinal ? g.getResult() : null;
+
+  const halfLabel = `${g.inning}회${g.half === 'top' ? '초' : '말'}`;
+  const isPost = prepared.ctx.isPostseason;
+
+  const logGroups = useMemo(() => {
+    const entries = [...g.log].reverse().slice(0, 220);
+    return entries;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, g]);
+
+  // ─────────────────────────── Render helpers ───────────────────────────
+  const tacticBtn = (t: LiveOffenseTactic, enabled: boolean) => (
+    <button
+      key={t}
+      type="button"
+      disabled={!canAct || !userBat || !enabled}
+      onClick={() => act(g.setOffenseTactic(t))}
+      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer ${
+        g.offenseTactic === t && userBat
+          ? 'bg-amber-400 text-slate-950 border-amber-300'
+          : 'bg-white/5 text-slate-100 border-white/10 hover:bg-white/10'
+      }`}
+    >
+      {LIVE_TACTIC_LABEL[t]}
+    </button>
+  );
+
+  const alignBtn = (a: LiveDefenseAlignment, enabled: boolean) => (
+    <button
+      key={a}
+      type="button"
+      disabled={!canAct || userBat || !enabled}
+      onClick={() => act(g.setDefenseAlignment(a))}
+      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer ${
+        g.defenseAlignment === a && !userBat
+          ? 'bg-sky-400 text-slate-950 border-sky-300'
+          : 'bg-white/5 text-slate-100 border-white/10 hover:bg-white/10'
+      }`}
+    >
+      {LIVE_ALIGNMENT_LABEL[a]}
+    </button>
+  );
+
+  const renderPlayerCard = (p: Player, mode: 'pitcher' | 'batter') => {
+    if (mode === 'pitcher') {
+      const ss = pitcherSeason(p);
+      return (
+        <div className="flex items-start gap-2.5 min-w-0">
+          <PlayerPortrait player={p} season={season} size="sm" showSourceTag={false} />
+          <div className="min-w-0 flex-1">
+            <div className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full" style={{ background: teamColor(g.fieldingSide.teamId) }} />
+              {teamShort(g.fieldingSide.teamId)} · 투수 · {handLabel(p, true)}
+              {typeof p.uniformNumber === 'number' ? ` · #${p.uniformNumber}` : ''}
+            </div>
+            <div className="text-base sm:text-lg font-black text-white truncate">{p.name}</div>
+            <div className="text-[11px] text-slate-300 font-semibold">{pitcherToday(pitcherRt.line)}</div>
+            <div className="text-[10px] text-slate-400">
+              {ss ? `시즌 ${ss.era} · ${ss.w}승 ${ss.l}패${ss.sv ? ` ${ss.sv}세` : ''}${ss.hld ? ` ${ss.hld}홀드` : ''} · ${ss.so}K` : '시즌 기록 없음'}
+            </div>
+            <div className="mt-1.5 flex items-center gap-2">
+              <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${Math.round(staminaPct * 100)}%`,
+                    background: staminaPct > 0.5 ? '#22c55e' : staminaPct > 0.25 ? '#facc15' : '#ef4444',
+                  }}
+                />
+              </div>
+              <span className="text-[11px] font-black text-white tabular-nums">{pitcherRt.line.PC}구</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    const ss = batterSeason(p);
+    const line = g.getBatterLine(batSide, p.id);
+    return (
+      <div className="flex items-start gap-2.5 min-w-0 flex-row-reverse text-right">
+        <PlayerPortrait player={p} season={season} size="sm" showSourceTag={false} />
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] font-bold text-slate-400 flex items-center justify-end gap-1">
+            {teamShort(batSide.teamId)} · {batterSlot ? `${batterSlot.slotIndex + 1}번 ${LIVE_POSITION_LABEL[batterSlot.pos] ?? batterSlot.pos}` : ''} · {handLabel(p, false)}
+            <span className="w-2 h-2 rounded-full" style={{ background: teamColor(batSide.teamId) }} />
+          </div>
+          <div className="text-base sm:text-lg font-black text-white truncate">{p.name}</div>
+          <div className="text-[11px] text-slate-300 font-semibold">{batterToday(line)}</div>
+          <div className="text-[10px] text-slate-400">
+            {ss ? `시즌 타율 ${ss.avg} · ${ss.hr}홈런 · ${ss.rbi}타점 · OPS ${ss.ops}` : '시즌 기록 없음'}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderBoxScore = (side: typeof g.away) => {
+    const lines = side.batterOrder.map((id) => side.batterMap.get(id)!).filter(Boolean);
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center gap-2 text-xs font-black text-white">
+          <TeamLogo teamId={side.teamId} size="xs" />
+          {teamShort(side.teamId)}
+        </div>
+        <table className="w-full text-[11px] tabular-nums">
+          <thead className="text-slate-400">
+            <tr>
+              <th className="text-left font-bold py-0.5">타자</th>
+              <th className="font-bold">타수</th>
+              <th className="font-bold">안타</th>
+              <th className="font-bold">타점</th>
+              <th className="font-bold">득점</th>
+              <th className="font-bold">볼넷</th>
+              <th className="font-bold">삼진</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => (
+              <tr key={l.playerId} className={`border-t border-white/5 ${side.removedIds.has(l.playerId) ? 'text-slate-500' : 'text-slate-200'}`}>
+                <td className="py-0.5 text-left">
+                  <span className="text-slate-500 mr-1">{l.battingOrder}</span>
+                  {l.isSubstitute ? <span className="text-violet-300 mr-0.5">↳</span> : null}
+                  {l.name}
+                  <span className="text-slate-500 ml-1">{l.position}</span>
+                </td>
+                <td className="text-center">{l.AB}</td>
+                <td className="text-center">{l.H}</td>
+                <td className="text-center">{l.RBI}</td>
+                <td className="text-center">{l.R}</td>
+                <td className="text-center">{l.BB}</td>
+                <td className="text-center">{l.SO}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <table className="w-full text-[11px] tabular-nums">
+          <thead className="text-slate-400">
+            <tr>
+              <th className="text-left font-bold py-0.5">투수</th>
+              <th className="font-bold">이닝</th>
+              <th className="font-bold">피안타</th>
+              <th className="font-bold">실점</th>
+              <th className="font-bold">자책</th>
+              <th className="font-bold">볼넷</th>
+              <th className="font-bold">삼진</th>
+              <th className="font-bold">투구</th>
+            </tr>
+          </thead>
+          <tbody>
+            {side.pitchers.map((pr) => (
+              <tr key={pr.player.id} className="border-t border-white/5 text-slate-200">
+                <td className="py-0.5 text-left">
+                  {pr.player.name}
+                  {pr.line.W ? <span className="ml-1 text-emerald-300">승</span> : null}
+                  {pr.line.L ? <span className="ml-1 text-rose-300">패</span> : null}
+                  {pr.line.SV ? <span className="ml-1 text-sky-300">세</span> : null}
+                  {pr.line.HLD ? <span className="ml-1 text-amber-300">홀</span> : null}
+                </td>
+                <td className="text-center">{fmtIp(pr.line.outs)}</td>
+                <td className="text-center">{pr.line.H}</td>
+                <td className="text-center">{pr.line.R}</td>
+                <td className="text-center">{pr.line.ER}</td>
+                <td className="text-center">{pr.line.BB}</td>
+                <td className="text-center">{pr.line.SO}</td>
+                <td className="text-center">{pr.line.PC}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  const renderLineupPanel = () => {
+    const side = g.userSide;
+    const bench = g.getAvailableBench(side);
+    const pen = g.getBullpen(side);
+    return (
+      <div className="space-y-3 text-[11px]">
+        <div>
+          <div className="font-black text-white mb-1">우리 팀 라인업</div>
+          {side.activeLineup.map((s, i) => {
+            const line = side.batterMap.get(s.player.id);
+            const isUp = side === g.battingSide && batterSlot?.player.id === s.player.id;
+            return (
+              <div key={s.player.id} className={`flex items-center justify-between py-0.5 px-1 rounded ${isUp ? 'bg-amber-400/15 text-amber-200' : 'text-slate-200'}`}>
+                <span>
+                  <span className="text-slate-500 mr-1">{i + 1}</span>
+                  {s.player.name}
+                  <span className="text-slate-500 ml-1">{s.pos}</span>
+                </span>
+                <span className="text-slate-400 tabular-nums">{line ? `${line.AB}-${line.H}${line.RBI ? ` ${line.RBI}타점` : ''}` : ''}</span>
+              </div>
+            );
+          })}
+        </div>
+        <div>
+          <div className="font-black text-white mb-1">벤치 ({bench.length})</div>
+          <div className="flex flex-wrap gap-1">
+            {bench.map((b) => (
+              <span key={b.id} className="px-1.5 py-0.5 rounded bg-white/5 text-slate-300">
+                {b.name} <span className="text-slate-500">{b.position}</span>
+              </span>
+            ))}
+            {bench.length === 0 && <span className="text-slate-500">남은 야수 없음</span>}
+          </div>
+        </div>
+        <div>
+          <div className="font-black text-white mb-1">불펜</div>
+          {pen.map(({ player: r, used }) => (
+            <div key={r.id} className={`flex items-center justify-between py-0.5 px-1 ${used ? 'text-slate-500 line-through' : 'text-slate-200'}`}>
+              <span>
+                {r.name} <span className="text-slate-500">{r.pitchRole ?? '불펜'}</span>
+              </span>
+              <span className="text-slate-400">피로 {Math.round(r.fatigue ?? 0)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  // ─────────────────────────── Modals ───────────────────────────
+  const renderModal = () => {
+    if (!modal) return null;
+    const side = g.userSide;
+    let title = '';
+    let body: React.ReactNode = null;
+    const close = () => {
+      setModal(null);
+      setPinchRunBase(null);
+    };
+
+    if (modal.type === 'pitcher') {
+      title = '투수 교체';
+      const pen = g.getBullpen(side);
+      body = (
+        <div className="space-y-1.5">
+          {pen.map(({ player: r, used }) => {
+            const ss = pitcherSeason(r);
+            return (
+              <button
+                key={r.id}
+                type="button"
+                disabled={used || Boolean(r.injury)}
+                onClick={() => {
+                  act(g.changePitcher(r.id));
+                  close();
+                }}
+                className="w-full flex items-center gap-3 p-2 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed text-left cursor-pointer"
+              >
+                <PlayerPortrait player={r} season={season} size="xs" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-black text-white">
+                    {r.name} <span className="text-[11px] text-amber-300 font-bold">{r.pitchRole ?? '불펜'}</span>
+                    <span className="text-[11px] text-slate-400 font-semibold ml-1">{handLabel(r, true)}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {ss ? `평균자책 ${ss.era} · ${ss.ip}이닝 · ${ss.so}K${ss.sv ? ` · ${ss.sv}세이브` : ''}${ss.hld ? ` · ${ss.hld}홀드` : ''}` : '시즌 기록 없음'}
+                  </div>
+                </div>
+                <div className="text-right text-[11px]">
+                  <div className="font-black text-white">OVR {Math.round(r.ability)}</div>
+                  <div className={(r.fatigue ?? 0) >= 55 ? 'text-rose-300' : 'text-slate-400'}>
+                    피로 {Math.round(r.fatigue ?? 0)}
+                    {(r.consecutivePitchDays ?? 0) > 0 ? ` · 연투 ${r.consecutivePitchDays}일` : ''}
+                  </div>
+                  {used && <div className="text-slate-500">등판 완료</div>}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      );
+    } else if (modal.type === 'pinch_hit') {
+      title = `대타 기용 — ${batterSlot?.player.name ?? ''} 타석`;
+      const bench = g.getAvailableBench(side);
+      const vsLefty = handLabel(pitcherRt.player, true) === '좌투';
+      body = (
+        <div className="space-y-1.5">
+          <div className="text-[11px] text-slate-400 mb-1">상대 투수 {pitcherRt.player.name} ({handLabel(pitcherRt.player, true)}) — {vsLefty ? '우타자' : '좌타자'}가 상대적으로 유리합니다.</div>
+          {bench.map((b) => {
+            const ss = batterSeason(b);
+            const hand = handLabel(b, false);
+            const favorable = vsLefty ? hand !== '좌타' : hand !== '우타';
+            const blocked = batterSlot?.pos === 'C' && getPositionProficiency(b, 'C') < 45;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                disabled={blocked}
+                onClick={() => {
+                  act(g.pinchHit(b.id));
+                  close();
+                }}
+                className="w-full flex items-center gap-3 p-2 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-35 text-left cursor-pointer"
+              >
+                <PlayerPortrait player={b} season={season} size="xs" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-black text-white">
+                    {b.name} <span className="text-[11px] text-slate-400 font-semibold">{b.position} · {hand}</span>
+                    {favorable && <span className="ml-1 text-[10px] px-1 rounded bg-emerald-500/20 text-emerald-300 font-bold">매치업 유리</span>}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {ss ? `타율 ${ss.avg} · ${ss.hr}홈런 · OPS ${ss.ops}` : '시즌 기록 없음'}
+                    {blocked ? ' · 포수 수비 불가' : ''}
+                  </div>
+                </div>
+                <div className="text-right text-[11px] font-black text-white">OVR {Math.round(b.ability)}</div>
+              </button>
+            );
+          })}
+          {bench.length === 0 && <div className="text-xs text-slate-400">기용 가능한 벤치 야수가 없습니다.</div>}
+        </div>
+      );
+    } else if (modal.type === 'pinch_run') {
+      title = '대주자 기용';
+      const runners: { base: 1 | 2 | 3; name: string }[] = [];
+      if (g.base1) runners.push({ base: 1, name: g.lookupPlayer(g.base1.batterId)?.name ?? '' });
+      if (g.base2) runners.push({ base: 2, name: g.lookupPlayer(g.base2.batterId)?.name ?? '' });
+      if (g.base3) runners.push({ base: 3, name: g.lookupPlayer(g.base3.batterId)?.name ?? '' });
+      const selBase = pinchRunBase ?? runners[0]?.base ?? null;
+      const bench = [...g.getAvailableBench(side)].sort(
+        (a, b) => (b.ootpRatings?.baserunning?.speed ?? 50) - (a.ootpRatings?.baserunning?.speed ?? 50)
+      );
+      body = (
+        <div className="space-y-2">
+          <div className="flex gap-1.5">
+            {runners.map((r) => (
+              <button
+                key={r.base}
+                type="button"
+                onClick={() => setPinchRunBase(r.base)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${selBase === r.base ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-white/5 text-white border-white/10'}`}
+              >
+                {r.base}루 {r.name}
+              </button>
+            ))}
+          </div>
+          {selBase &&
+            bench.map((b) => {
+              const ss = batterSeason(b);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => {
+                    act(g.pinchRun(selBase, b.id));
+                    close();
+                  }}
+                  className="w-full flex items-center gap-3 p-2 rounded-lg bg-white/5 hover:bg-white/10 text-left cursor-pointer"
+                >
+                  <PlayerPortrait player={b} season={season} size="xs" />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-black text-white">
+                      {b.name} <span className="text-[11px] text-slate-400 font-semibold">{b.position}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-400">시즌 도루 {ss?.sb ?? 0}</div>
+                  </div>
+                  <div className="text-right text-[11px]">
+                    <div className="font-black text-white">주력 {Math.round(b.ootpRatings?.baserunning?.speed ?? 50)}</div>
+                    <div className="text-slate-400">도루 {Math.round(b.ootpRatings?.baserunning?.stealAbility ?? 50)}</div>
+                  </div>
+                </button>
+              );
+            })}
+        </div>
+      );
+    } else if (modal.type === 'def_sub') {
+      title = '대수비 기용';
+      const defSide = g.fieldingSide;
+      const slots = defSide.activeLineup.map((s, i) => ({ ...s, idx: i })).filter((s) => s.pos !== 'DH');
+      const sel = modal.slotIdx;
+      const selSlot = sel !== undefined ? defSide.activeLineup[sel] : null;
+      const bench = g.getAvailableBench(defSide);
+      body = (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-1.5">
+            {slots.map((s) => (
+              <button
+                key={s.player.id}
+                type="button"
+                onClick={() => setModal({ type: 'def_sub', slotIdx: s.idx })}
+                className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${sel === s.idx ? 'bg-sky-400 text-slate-950 border-sky-300' : 'bg-white/5 text-white border-white/10'}`}
+              >
+                {s.pos} {s.player.name}
+              </button>
+            ))}
+          </div>
+          {selSlot &&
+            [...bench]
+              .sort((a, b) => getPositionProficiency(b, selSlot.pos) - getPositionProficiency(a, selSlot.pos))
+              .map((b) => {
+                const prof = Math.round(getPositionProficiency(b, selSlot.pos));
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    disabled={selSlot.pos === 'C' && prof < 45}
+                    onClick={() => {
+                      act(g.defensiveSub(sel!, b.id));
+                      close();
+                    }}
+                    className="w-full flex items-center gap-3 p-2 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-35 text-left cursor-pointer"
+                  >
+                    <PlayerPortrait player={b} season={season} size="xs" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-black text-white">
+                        {b.name} <span className="text-[11px] text-slate-400 font-semibold">주 포지션 {b.position}</span>
+                      </div>
+                    </div>
+                    <div className={`text-right text-[11px] font-black ${prof >= 70 ? 'text-emerald-300' : prof >= 50 ? 'text-amber-300' : 'text-rose-300'}`}>
+                      {selSlot.pos} 숙련도 {prof}
+                    </div>
+                  </button>
+                );
+              })}
+        </div>
+      );
+    }
+
+    return (
+      <div className="fixed inset-0 z-[95] bg-black/70 flex items-center justify-center p-3" onClick={close}>
+        <div className="w-full max-w-lg max-h-[82vh] overflow-y-auto rounded-2xl bg-[#0b1424] border border-white/10 shadow-2xl p-4" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center justify-between mb-3">
+            <div className="text-sm font-black text-white">{title}</div>
+            <button type="button" onClick={close} className="p-1 rounded-lg hover:bg-white/10 text-slate-300 cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {body}
+        </div>
+      </div>
+    );
+  };
+
+  const renderFinal = () => {
+    if (!result || !showFinal) return null;
+    const allP = [...result.awayPitchers, ...result.homePitchers];
+    const win = allP.find((p) => p.W);
+    const loss = allP.find((p) => p.L);
+    const save = allP.find((p) => p.SV);
+    const userRuns = userTeam === awayTeam ? result.awayRuns : result.homeRuns;
+    const oppRuns = userTeam === awayTeam ? result.homeRuns : result.awayRuns;
+    const outcome = userRuns > oppRuns ? 'WIN' : userRuns < oppRuns ? 'LOSE' : 'DRAW';
+    const topBatters = [...result.awayBatters, ...result.homeBatters]
+      .sort((a, b) => b.HR * 4 + b.RBI * 2 + b.H - (a.HR * 4 + a.RBI * 2 + a.H))
+      .slice(0, 3);
+    return (
+      <div className="fixed inset-0 z-[96] bg-black/75 flex items-center justify-center p-3">
+        <motion.div
+          initial={{ scale: 0.92, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          className="w-full max-w-xl rounded-2xl overflow-hidden border border-white/10 bg-gradient-to-b from-[#0f1d36] to-[#070d19] shadow-2xl"
+        >
+          <div className={`px-5 py-3 text-center text-xs font-black tracking-widest ${outcome === 'WIN' ? 'bg-emerald-500 text-slate-950' : outcome === 'LOSE' ? 'bg-rose-600 text-white' : 'bg-slate-500 text-white'}`}>
+            {outcome === 'WIN' ? '승리!' : outcome === 'LOSE' ? '패배' : '무승부'} · 경기 종료{result.isWalkOff ? ' (끝내기)' : ''}
+          </div>
+          <div className="p-5 space-y-4">
+            <div className="flex items-center justify-center gap-6">
+              <div className="flex flex-col items-center gap-1">
+                <TeamLogo teamId={awayTeam} size="lg" />
+                <span className="text-xs font-bold text-slate-300">{teamShort(awayTeam)}</span>
+              </div>
+              <div className="text-5xl font-black text-white tabular-nums">
+                {result.awayRuns} <span className="text-slate-500">:</span> {result.homeRuns}
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <TeamLogo teamId={homeTeam} size="lg" />
+                <span className="text-xs font-bold text-slate-300">{teamShort(homeTeam)}</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+              <div className="rounded-lg bg-white/5 p-2">
+                <div className="text-emerald-300 font-black">승리 투수</div>
+                <div className="text-white font-bold">{win ? `${win.name} (${fmtIp(win.outs)}이닝 ${win.ER}자책)` : '-'}</div>
+              </div>
+              <div className="rounded-lg bg-white/5 p-2">
+                <div className="text-rose-300 font-black">패전 투수</div>
+                <div className="text-white font-bold">{loss ? `${loss.name} (${fmtIp(loss.outs)}이닝 ${loss.ER}자책)` : '-'}</div>
+              </div>
+              <div className="rounded-lg bg-white/5 p-2">
+                <div className="text-sky-300 font-black">세이브</div>
+                <div className="text-white font-bold">{save ? save.name : '-'}</div>
+              </div>
+            </div>
+            <div className="rounded-lg bg-white/5 p-3">
+              <div className="text-[11px] font-black text-amber-300 mb-1">수훈 선수</div>
+              {topBatters.map((b) => (
+                <div key={b.playerId} className="text-xs text-slate-200 flex justify-between">
+                  <span className="font-bold">{b.name}</span>
+                  <span className="text-slate-400">
+                    {b.AB}타수 {b.H}안타{b.HR ? ` ${b.HR}홈런` : ''} {b.RBI}타점
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => setShowFinal(false)}
+                className="flex-1 px-4 py-2.5 rounded-xl border border-white/15 text-slate-200 text-xs font-bold hover:bg-white/5 cursor-pointer"
+              >
+                문자중계 다시 보기
+              </button>
+              <button
+                type="button"
+                data-testid="live-commit-btn"
+                onClick={() => onFinish(result)}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Trophy className="w-4 h-4" />
+                결과 확정하고 경기 리포트 보기
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      </div>
+    );
+  };
+
+  // ─────────────────────────── Layout ───────────────────────────
+  return (
+    <div className="fixed inset-0 z-[90] bg-[#050a14] text-white overflow-y-auto" data-testid="live-game-view">
+      {/* Header */}
+      <div className="sticky top-0 z-20 bg-[#050a14]/95 backdrop-blur border-b border-white/10">
+        <div className="max-w-[1500px] mx-auto px-3 py-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-600 text-[10px] font-black tracking-wider">
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" /> LIVE
+            </span>
+            <Radio className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span className="text-[11px] text-slate-300 font-semibold truncate">
+              {season} {isPost ? '포스트시즌' : '정규시즌'} · {prepared.ctx.stadiumName} · {prepared.ctx.weather.condition} {prepared.ctx.weather.tempC}°C
+              {prepared.ctx.rivalryName ? ` · ${prepared.ctx.rivalryName}` : ''}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button type="button" onClick={() => setSoundOn((v) => !v)} className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 cursor-pointer" title="효과음">
+              {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            {g.isFinal ? (
+              <button type="button" onClick={() => setShowFinal(true)} className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer">
+                결과 확정
+              </button>
+            ) : (
+              <button type="button" onClick={() => setConfirmExit(true)} className="px-2.5 py-1.5 rounded-lg border border-white/15 text-[11px] font-bold text-slate-200 hover:bg-white/5 inline-flex items-center gap-1 cursor-pointer">
+                <X className="w-3.5 h-3.5" /> 중계 종료
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Scoreboard */}
+        <div className="max-w-[1500px] mx-auto px-3 pb-2">
+          <div className="rounded-xl overflow-hidden border border-white/10 bg-gradient-to-r from-[#0d1830] via-[#0a1222] to-[#0d1830] flex items-stretch">
+            <div className="flex items-center gap-2 px-3 py-2 flex-1 min-w-0" style={{ borderLeft: `5px solid ${teamColor(awayTeam)}` }}>
+              <TeamLogo teamId={awayTeam} size="sm" />
+              <span className="text-sm sm:text-base font-black truncate">{teamShort(awayTeam)}</span>
+              {g.half === 'top' && !g.isFinal && <span className="text-amber-300 text-[10px]">▶ 공격</span>}
+              <span className="ml-auto text-2xl sm:text-3xl font-black tabular-nums">{g.awayRuns}</span>
+            </div>
+            <div className="flex items-center gap-3 px-3 sm:px-4 bg-black/30 border-x border-white/10">
+              <div className="text-center">
+                <div className="text-[10px] text-slate-400 font-bold">{g.isFinal ? '경기 종료' : g.half === 'top' ? '▲' : '▼'}</div>
+                <div className="text-sm font-black">{g.isFinal ? 'FINAL' : `${g.inning}회`}</div>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <CountDots label="B" count={g.balls} max={3} color="#22c55e" />
+                <CountDots label="S" count={g.strikes} max={2} color="#facc15" />
+                <CountDots label="O" count={g.phase === 'HALF_END' ? 0 : g.outs} max={2} color="#ef4444" />
+              </div>
+              <MiniDiamond b1={Boolean(g.base1)} b2={Boolean(g.base2)} b3={Boolean(g.base3)} />
+            </div>
+            <div className="flex items-center gap-2 px-3 py-2 flex-1 min-w-0 flex-row-reverse" style={{ borderRight: `5px solid ${teamColor(homeTeam)}` }}>
+              <TeamLogo teamId={homeTeam} size="sm" />
+              <span className="text-sm sm:text-base font-black truncate">{teamShort(homeTeam)}</span>
+              {g.half === 'bottom' && !g.isFinal && <span className="text-amber-300 text-[10px]">공격 ◀</span>}
+              <span className="mr-auto text-2xl sm:text-3xl font-black tabular-nums">{g.homeRuns}</span>
+            </div>
+          </div>
+          {/* Linescore */}
+          <div className="mt-1.5 overflow-x-auto">
+            <table className="w-full text-[11px] tabular-nums min-w-[520px]">
+              <thead>
+                <tr className="text-slate-500">
+                  <th className="text-left font-bold px-1 w-16">팀</th>
+                  {Array.from({ length: inningCols }).map((_, i) => (
+                    <th key={i} className={`font-bold w-6 ${g.inning === i + 1 && !g.isFinal ? 'text-amber-300' : ''}`}>
+                      {i + 1}
+                    </th>
+                  ))}
+                  <th className="font-black text-white w-7">R</th>
+                  <th className="font-bold w-7">H</th>
+                  <th className="font-bold w-7">E</th>
+                </tr>
+              </thead>
+              <tbody>
+                {([
+                  [awayTeam, linescore.away, g.awayRuns, g.awayHits, awayErrors],
+                  [homeTeam, linescore.home, g.homeRuns, g.homeHits, homeErrors],
+                ] as const).map(([tid, inn, r, h, e]) => (
+                  <tr key={tid} className="text-slate-200">
+                    <td className="text-left font-black px-1">{teamShort(tid)}</td>
+                    {Array.from({ length: inningCols }).map((_, i) => (
+                      <td key={i} className="text-center">
+                        {inn[i] === undefined ? '' : inn[i] === null ? 'X' : inn[i]}
+                      </td>
+                    ))}
+                    <td className="text-center font-black text-white">{r}</td>
+                    <td className="text-center">{h}</td>
+                    <td className="text-center">{e}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* Main */}
+      <div className="max-w-[1500px] mx-auto px-3 py-3 grid grid-cols-1 lg:grid-cols-12 gap-3 pb-56">
+        {/* Field */}
+        <div className="lg:col-span-5 rounded-xl border border-white/10 bg-[#07111f] overflow-hidden relative">
+          <FieldView g={g} tick={tick} />
+          <AnimatePresence>
+            {banner && (
+              <motion.div
+                key={banner.seq}
+                initial={{ opacity: 0, y: 20, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10 }}
+                className="absolute left-1/2 top-1/3 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+              >
+                <div
+                  className="px-6 py-3 rounded-2xl text-center shadow-2xl border border-white/20"
+                  style={{
+                    background:
+                      banner.kind === 'homerun' || banner.kind === 'walkoff'
+                        ? 'linear-gradient(135deg,#f59e0b,#dc2626)'
+                        : `linear-gradient(135deg, ${teamColor(banner.teamId ?? awayTeam)}, #0f172a)`,
+                  }}
+                >
+                  <div className="text-2xl sm:text-3xl font-black tracking-tight drop-shadow">{banner.title}</div>
+                  {banner.subtitle && <div className="text-xs font-bold text-white/85 mt-0.5">{banner.subtitle}</div>}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {g.phase === 'HALF_END' && !g.isFinal && (
+            <div className="absolute inset-x-0 top-14 flex justify-center pointer-events-none">
+              <div className="px-4 py-1.5 rounded-full bg-black/70 border border-white/15 text-xs font-black">공수 교대 — 다음 진행 시 {g.half === 'top' ? `${g.inning}회말` : `${g.inning + 1}회초`} 시작</div>
+            </div>
+          )}
+        </div>
+
+        {/* Matchup + zone */}
+        <div className="lg:col-span-4 space-y-3">
+          <div className="rounded-xl border border-white/10 bg-[#0a1424] p-3">
+            <div className="grid grid-cols-2 gap-3">
+              {renderPlayerCard(pitcherRt.player, 'pitcher')}
+              {batterSlot ? renderPlayerCard(batterSlot.player, 'batter') : <div />}
+            </div>
+            <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400">
+              <span>{halfLabel} · {g.outs}아웃</span>
+              <span>다음 타자: {g.onDeckSlot?.player.name ?? '-'}</span>
+            </div>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#0a1424] p-3">
+            <div className="flex items-start gap-3">
+              <div className="w-[48%] shrink-0">
+                <StrikeZone pitches={displayPitches} batterIsLefty={batterIsLefty} dim={g.phase !== 'IN_PA'} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-[10px] text-slate-400 font-bold">{g.phase === 'IN_PA' ? '현재 타석' : '직전 타석'} · 마지막 투구</div>
+                {lastPitch ? (
+                  <>
+                    <div className="text-3xl font-black tabular-nums leading-tight" style={{ color: pitchColor(lastPitch) }}>
+                      {lastPitch.velocityKmh}
+                      <span className="text-sm text-slate-300 ml-1">km/h</span>
+                    </div>
+                    <div className="text-sm font-black text-white">{lastPitch.pitchType} · {lastPitch.label}</div>
+                  </>
+                ) : (
+                  <div className="text-sm text-slate-500 mt-1">투구 대기 중</div>
+                )}
+                <div className="mt-2 space-y-0.5 max-h-36 overflow-y-auto pr-1">
+                  {displayPitches.map((p) => (
+                    <div key={p.id} className="flex items-center gap-1.5 text-[11px]">
+                      <span className="w-4 h-4 rounded-full text-[9px] font-black text-slate-950 flex items-center justify-center" style={{ background: pitchColor(p) }}>
+                        {p.paSeq}
+                      </span>
+                      <span className="text-slate-200 font-semibold w-14">{p.label}</span>
+                      <span className="text-slate-400">{p.velocityKmh}km {p.pitchType}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right tabs */}
+        <div className="lg:col-span-3 rounded-xl border border-white/10 bg-[#0a1424] flex flex-col min-h-[320px] lg:max-h-[calc(100vh-260px)]">
+          <div className="flex border-b border-white/10">
+            {([
+              ['log', '문자중계'],
+              ['box', '박스스코어'],
+              ['lineup', '라인업·불펜'],
+            ] as const).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setRightTab(k)}
+                className={`flex-1 py-2 text-[11px] font-black cursor-pointer ${rightTab === k ? 'text-white border-b-2 border-amber-400' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex-1 overflow-y-auto p-2.5 text-[12px] leading-relaxed">
+            {rightTab === 'log' && (
+              <div className="space-y-0.5">
+                <div ref={logEndRef} />
+                {logGroups.map((l: LiveLogEntry) => (
+                  <div key={l.id} className={LOG_TONE_CLASS[l.tone] ?? 'text-slate-200'}>
+                    {l.text}
+                  </div>
+                ))}
+              </div>
+            )}
+            {rightTab === 'box' && (
+              <div className="space-y-4">
+                {renderBoxScore(g.away)}
+                {renderBoxScore(g.home)}
+              </div>
+            )}
+            {rightTab === 'lineup' && renderLineupPanel()}
+          </div>
+        </div>
+      </div>
+
+      {/* Control dock */}
+      <div className="fixed bottom-0 inset-x-0 z-30 bg-[#050a14]/97 backdrop-blur border-t border-white/10">
+        <div className="max-w-[1500px] mx-auto px-3 py-2 space-y-2">
+          {keyMoment && !g.isFinal && (
+            <div className="flex items-center gap-1.5 text-[11px] font-black text-amber-300">
+              <Zap className="w-3.5 h-3.5" /> 승부처: {keyMoment.reason}
+            </div>
+          )}
+          {/* tempo */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="live-next-pitch-btn"
+              disabled={g.isFinal}
+              onClick={doAdvance}
+              className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              {g.phase === 'HALF_END' ? '다음 이닝' : g.phase === 'PRE_PA' ? '타석 시작 (Space)' : '다음 투구 (Space)'}
+            </button>
+            <button type="button" disabled={g.isFinal} onClick={() => runBatch(() => g.advanceToEndOfPa(), '타석 종료까지 진행')} className="px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer">
+              <SkipForward className="w-3.5 h-3.5" /> 타석 종료
+            </button>
+            <button type="button" disabled={g.isFinal} onClick={() => runBatch(() => g.advanceToEndOfHalf(), '이닝 종료까지 진행')} className="px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer">
+              <FastForward className="w-3.5 h-3.5" /> 이닝 종료
+            </button>
+            <button
+              type="button"
+              disabled={g.isFinal}
+              onClick={() => {
+                setAutoPlay(false);
+                let reason: string | null = null;
+                step(() => {
+                  reason = g.advanceToKeyMoment();
+                }, false);
+                const km = g.getKeyMoment();
+                if (km) setAckKey(km.key);
+                showToast(reason ? `⚡ 승부처 — ${reason}` : '경기가 끝났습니다', 'info');
+              }}
+              className="px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5" /> 승부처까지
+            </button>
+            <button type="button" disabled={g.isFinal} onClick={() => setConfirmExit(true)} className="px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer">
+              <Flag className="w-3.5 h-3.5" /> 경기 끝까지
+            </button>
+            <div className="w-px h-6 bg-white/10 mx-1" />
+            <button
+              type="button"
+              disabled={g.isFinal}
+              onClick={() => setAutoPlay((v) => !v)}
+              className={`px-3 py-2 rounded-lg text-[11px] font-black inline-flex items-center gap-1 border disabled:opacity-40 cursor-pointer ${autoPlay ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
+            >
+              {autoPlay ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              {autoPlay ? '일시정지 (A)' : '자동 중계 (A)'}
+            </button>
+            <div className="inline-flex rounded-lg border border-white/10 overflow-hidden">
+              {(['slow', 'normal', 'fast'] as Speed[]).map((s) => (
+                <button key={s} type="button" onClick={() => setSpeed(s)} className={`px-2 py-2 text-[11px] font-bold cursor-pointer ${speed === s ? 'bg-white/15 text-white' : 'text-slate-400 hover:bg-white/5'}`}>
+                  {SPEED_LABEL[s]}
+                </button>
+              ))}
+            </div>
+            <label className="inline-flex items-center gap-1 text-[11px] text-slate-300 font-semibold cursor-pointer">
+              <input type="checkbox" checked={pauseOnKey} onChange={(e) => setPauseOnKey(e.target.checked)} className="accent-amber-400" />
+              승부처 자동 정지
+            </label>
+          </div>
+
+          {/* manager */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${userBat ? 'bg-amber-400/20 text-amber-300' : 'bg-sky-400/20 text-sky-300'}`}>
+              {userBat ? '공격 작전' : '수비 작전'}
+            </span>
+            {g.autoManageUser ? (
+              <span className="text-[11px] text-slate-400 font-semibold">AI 감독이 작전과 교체를 지휘 중입니다</span>
+            ) : g.phase !== 'PRE_PA' ? (
+              <span className="text-[11px] text-slate-500 font-semibold">{g.phase === 'IN_PA' ? '투구 진행 중 — 타석 종료 후 작전 지시 가능' : g.isFinal ? '경기 종료' : '공수 교대 중'}</span>
+            ) : userBat ? (
+              <>
+                {tacticBtn('normal', true)}
+                {tacticBtn('contact', true)}
+                {tacticBtn('power', true)}
+                {tacticBtn('hit_and_run', av.hitAndRun)}
+                {tacticBtn('sac_bunt', av.sacBunt)}
+                {tacticBtn('squeeze', av.squeeze)}
+                {tacticBtn('bunt_hit', av.buntHit)}
+                <div className="w-px h-6 bg-white/10 mx-0.5" />
+                <button type="button" disabled={!av.steal2} onClick={() => step(() => act(g.orderSteal(2)))} className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-35 cursor-pointer">
+                  <Footprints className="w-3.5 h-3.5" /> 2루 도루
+                </button>
+                <button type="button" disabled={!av.steal3} onClick={() => step(() => act(g.orderSteal(3)))} className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-35 cursor-pointer">
+                  <Footprints className="w-3.5 h-3.5" /> 3루 도루
+                </button>
+                <button type="button" onClick={() => setModal({ type: 'pinch_hit' })} className="px-2.5 py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/30 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <UserPlus className="w-3.5 h-3.5" /> 대타
+                </button>
+                <button type="button" disabled={!(g.base1 || g.base2 || g.base3)} onClick={() => setModal({ type: 'pinch_run' })} className="px-2.5 py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/30 text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-35 cursor-pointer">
+                  <Repeat2 className="w-3.5 h-3.5" /> 대주자
+                </button>
+                <label className="inline-flex items-center gap-1 text-[11px] text-slate-300 font-semibold cursor-pointer ml-1">
+                  <input type="checkbox" checked={g.greenLight} onChange={(e) => { g.setGreenLight(e.target.checked); bump(); }} className="accent-amber-400" />
+                  주자 그린라이트
+                </label>
+              </>
+            ) : (
+              <>
+                {alignBtn('normal', true)}
+                {alignBtn('infield_in', av.infieldIn)}
+                {alignBtn('dp_depth', av.dpDepth)}
+                <div className="w-px h-6 bg-white/10 mx-0.5" />
+                <button type="button" onClick={() => setModal({ type: 'pitcher' })} className="px-2.5 py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/30 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Repeat2 className="w-3.5 h-3.5" /> 투수 교체
+                </button>
+                <button type="button" onClick={() => step(() => act(g.intentionalWalk()))} className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <ChevronRight className="w-3.5 h-3.5" /> 고의사구
+                </button>
+                <button type="button" onClick={() => setModal({ type: 'def_sub' })} className="px-2.5 py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/30 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Shield className="w-3.5 h-3.5" /> 대수비
+                </button>
+              </>
+            )}
+            <div className="ml-auto" />
+            <button
+              type="button"
+              disabled={g.isFinal}
+              onClick={() => {
+                g.setAutoManageUser(!g.autoManageUser);
+                bump();
+              }}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black inline-flex items-center gap-1 border disabled:opacity-40 cursor-pointer ${g.autoManageUser ? 'bg-sky-500 text-slate-950 border-sky-400' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
+            >
+              <Bot className="w-3.5 h-3.5" /> {g.autoManageUser ? 'AI 위임 중' : 'AI 감독 위임'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Toast */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.text}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className={`fixed left-1/2 -translate-x-1/2 ${g.isFinal ? 'top-20' : 'bottom-36'} z-[97] pointer-events-none px-4 py-2 rounded-full text-xs font-black shadow-xl ${
+              toast.tone === 'err' ? 'bg-rose-600 text-white' : toast.tone === 'ok' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-100 text-slate-900'
+            }`}
+          >
+            {toast.text}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Exit confirm */}
+      {confirmExit && (
+        <div className="fixed inset-0 z-[96] bg-black/70 flex items-center justify-center p-3">
+          <div className="w-full max-w-sm rounded-2xl bg-[#0b1424] border border-white/10 p-5 space-y-3">
+            <div className="text-sm font-black text-white">남은 경기를 AI 감독이 진행할까요?</div>
+            <div className="text-xs text-slate-300 leading-relaxed">
+              중계를 종료하면 남은 이닝은 AI 감독이 자동으로 진행하며, 최종 결과는 그대로 시즌 기록에 반영됩니다. (경기 결과를 되돌릴 수 없습니다)
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setConfirmExit(false)} className="flex-1 px-3 py-2 rounded-lg border border-white/15 text-xs font-bold text-slate-200 cursor-pointer">
+                계속 중계 보기
+              </button>
+              <button
+                type="button"
+                data-testid="live-run-to-end-btn"
+                onClick={() => {
+                  setConfirmExit(false);
+                  runBatch(() => g.runToEnd(), 'AI 감독이 남은 경기를 진행했습니다');
+                  setShowFinal(true);
+                }}
+                className="flex-1 px-3 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-black cursor-pointer"
+              >
+                AI로 경기 끝내기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {renderModal()}
+      {renderFinal()}
+    </div>
+  );
+};
+
+export default LiveGameView;

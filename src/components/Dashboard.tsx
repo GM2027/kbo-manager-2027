@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -64,10 +65,14 @@ import {
 import { getClubGmRecommendations, GmRecommendationItem } from '../engine/recommendations';
 import { getEffectiveTeamStadium } from '../engine/stadiumCustomEngine';
 import {
+  applyLiveUserGameResult,
+  prepareLiveUserGame,
+  PreparedLiveUserGame,
   simulateNextPostseasonGame,
   simulateNextRegularGame,
   simulateNextRegularSeries,
 } from '../engine/simulator';
+import type { RealisticGameSimResult } from '../engine/gamePlayEngine';
 import { computeStandings } from '../engine/stats';
 import {
   acknowledgeChampionEvent,
@@ -132,6 +137,7 @@ const LeagueHubView = lazy(() => import('./LeagueHubView').then((m) => ({ defaul
 const NewsAndEventsView = lazy(() => import('./NewsAndEventsView').then((m) => ({ default: m.NewsAndEventsView })));
 const OffseasonHubView = lazy(() => import('./OffseasonHubView').then((m) => ({ default: m.OffseasonHubView })));
 const PostseasonView = lazy(() => import('./PostseasonView').then((m) => ({ default: m.PostseasonView })));
+const LiveGameView = lazy(() => import('./LiveGameView').then((m) => ({ default: m.LiveGameView })));
 const PreGameAnalysisView = lazy(() => import('./PreGameAnalysisView').then((m) => ({ default: m.PreGameAnalysisView })));
 const RosterLineupView = lazy(() => import('./RosterLineupView').then((m) => ({ default: m.RosterLineupView })));
 const SeriesReportView = lazy(() => import('./SeriesReportView').then((m) => ({ default: m.SeriesReportView })));
@@ -472,6 +478,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => audioManager.getSettings());
   const [pendingMatchMode, setPendingMatchMode] = useState<'game' | 'series' | 'postseason'>('game');
   const [returnToPreGame, setReturnToPreGame] = useState(false);
+  // 실시간 중계(감독 모드) 진행 중인 경기: baseCareer는 경기 직전 상태(우천·휴식 시리즈 처리 후)로 결과 반영 시 그대로 사용
+  const [liveSession, setLiveSession] = useState<{
+    prepared: PreparedLiveUserGame;
+    sourceCareer: CareerSave;
+    baseCareer: CareerSave;
+    advancedBye: boolean;
+    wasDraftLocked: boolean;
+    lockedPlan?: LockedGameLineupPlan;
+  } | null>(null);
 
   useEffect(() => {
     return audioManager.subscribe((next) => setAudioSettings(next));
@@ -1293,6 +1308,89 @@ export const Dashboard: React.FC<DashboardProps> = ({
       }
     },
     [applyCareerUpdate, setActiveTab]
+  );
+
+  /** 실시간 중계(감독 모드)로 다음 1경기 시작 — 사용자 구단 경기가 없으면 일반 진행으로 대체 */
+  const startLiveGame = useCallback(
+    (sourceCareer: CareerSave, lockedPlan?: LockedGameLineupPlan) => {
+      try {
+        setActionError(null);
+        setReturnToPreGame(false);
+        if (sourceCareer.phase === 'POSTSEASON') {
+          const prepared = prepareLiveUserGame(sourceCareer, { lockedPlan });
+          if (!prepared) {
+            runPostseasonGameNow(sourceCareer, lockedPlan);
+            return;
+          }
+          setLiveSession({
+            prepared,
+            sourceCareer,
+            baseCareer: sourceCareer,
+            advancedBye: false,
+            wasDraftLocked: false,
+            lockedPlan,
+          });
+          return;
+        }
+        const wasDraftLocked = getRookieDraftScheduleInfo(sourceCareer).isLockedBeforeDate;
+        const byeRes = advancePastByeSeriesIfNeeded(sourceCareer);
+        if (
+          byeRes.didDraftJustOpen ||
+          byeRes.careerAfterBye.phase !== 'REGULAR_SEASON' ||
+          byeRes.careerAfterBye.currentSeriesIndex >= byeRes.careerAfterBye.schedule.length
+        ) {
+          runRegularGameNow(sourceCareer, lockedPlan);
+          return;
+        }
+        const prepared = prepareLiveUserGame(byeRes.careerAfterBye, { lockedPlan });
+        if (!prepared) {
+          runRegularGameNow(sourceCareer, lockedPlan);
+          return;
+        }
+        setLiveSession({
+          prepared,
+          sourceCareer,
+          baseCareer: byeRes.careerAfterBye,
+          advancedBye: byeRes.advancedBye,
+          wasDraftLocked,
+          lockedPlan,
+        });
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : '실시간 중계 준비 오류');
+      }
+    },
+    [advancePastByeSeriesIfNeeded, runPostseasonGameNow, runRegularGameNow]
+  );
+
+  /** 중계 종료 → 결과를 시즌 기록에 반영 (다른 구단 경기는 평소처럼 함께 진행) */
+  const finishLiveGame = useCallback(
+    (result: RealisticGameSimResult) => {
+      const session = liveSession;
+      if (!session) return;
+      setLiveSession(null);
+      try {
+        const { nextCareer, backupSnapshot } = applyLiveUserGameResult(session.baseCareer, result, {
+          lockedPlan: session.lockedPlan,
+        });
+        applyCareerUpdate(nextCareer, session.advancedBye ? session.sourceCareer : backupSnapshot);
+        if (nextCareer.phase === 'OFFSEASON' && session.baseCareer.phase === 'POSTSEASON') {
+          setActiveTab(
+            nextCareer.pendingAwardsCeremonySeason === nextCareer.season &&
+              !(nextCareer.postseason.championEvent && !nextCareer.postseason.championEvent.acknowledged)
+              ? 'awards'
+              : 'postseason'
+          );
+        } else if (session.baseCareer.phase === 'POSTSEASON') {
+          setActiveTab('postseason');
+        } else if (!(session.wasDraftLocked && getRookieDraftScheduleInfo(nextCareer).isOpen)) {
+          setActiveTab('report');
+        }
+        setToast({ text: '실시간 중계 경기 결과가 시즌 기록에 반영되었습니다.', tone: 'success' });
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : '중계 결과 반영 오류');
+      }
+    },
+    [liveSession, applyCareerUpdate, setActiveTab]
   );
 
   const handleSimulatePostseason = () => {
@@ -3493,6 +3591,26 @@ export const Dashboard: React.FC<DashboardProps> = ({
               </div>
             }
           >
+          {liveSession &&
+            createPortal(
+              <Suspense
+                fallback={
+                  <div className="fixed inset-0 z-[90] bg-[#050a14] text-white flex items-center justify-center text-xs font-bold">
+                    실시간 중계 준비 중...
+                  </div>
+                }
+              >
+                <LiveGameView
+                  key={`${liveSession.prepared.ctx.round}-${liveSession.prepared.seed}`}
+                  prepared={liveSession.prepared}
+                  userTeam={career.playerTeamId}
+                  season={career.season}
+                  onFinish={finishLiveGame}
+                />
+              </Suspense>,
+              document.body
+            )}
+
           {activeTab === 'pregame' && (
             <PreGameAnalysisView
               career={career}
@@ -3502,6 +3620,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 if (career.phase === 'POSTSEASON') runPostseasonGameNow(career, lockedPlan);
                 else runRegularGameNow(career, lockedPlan);
               }}
+              onStartLiveGame={(lockedPlan) => startLiveGame(career, lockedPlan)}
               onStartSeries={(lockedPlan) => runRegularSeriesNow(career, lockedPlan)}
               onSkipAnalysis={(lockedPlan) => {
                 if (career.phase === 'POSTSEASON') runPostseasonGameNow(career, lockedPlan);

@@ -24,7 +24,13 @@ export type SoundEventId =
   | 'mvp_roy'
   | 'retirement_ceremony'
   | 'season_transition'
-  | 'gm_inauguration';
+  | 'gm_inauguration'
+  // 실시간 중계(LiveGameView) 전용 짧은 경기 효과음 — 설정 화면 미리 듣기 목록(SOUND_EVENT_CATALOG)에는 포함하지 않음
+  | 'live_mitt_pop'
+  | 'live_bat_crack'
+  | 'live_crowd_cheer'
+  | 'live_strikeout'
+  | 'live_homerun';
 
 export interface SoundEventMeta {
   id: SoundEventId;
@@ -1227,6 +1233,54 @@ export class AudioManager {
             bus: idx < 2 ? 'bgm' : 'sfx',
           });
         });
+        break;
+      }
+
+      case 'live_mitt_pop': {
+        totalDurationMs = 160;
+        // 포수 미트에 공이 꽂히는 짧고 둔탁한 '퍽' 소리
+        scheduleNoise({ start: 0, dur: 0.07, gain: 0.26, bandHz: 900, q: 1.1, attack: 0.002 });
+        scheduleTone({ freq: 190, endFreq: 90, start: 0, dur: 0.08, type: 'sine', gain: 0.24, attack: 0.002 });
+        break;
+      }
+
+      case 'live_bat_crack': {
+        totalDurationMs = 260;
+        // 배트에 맞는 날카로운 '딱' 타구음
+        scheduleNoise({ start: 0, dur: 0.05, gain: 0.32, bandHz: 2600, q: 2.4, attack: 0.001 });
+        scheduleTone({ freq: 1250, endFreq: 640, start: 0, dur: 0.09, type: 'triangle', gain: 0.16, attack: 0.001 });
+        scheduleTone({ freq: 320, endFreq: 140, start: 0, dur: 0.14, type: 'sine', gain: 0.14, attack: 0.002 });
+        break;
+      }
+
+      case 'live_crowd_cheer': {
+        totalDurationMs = 1500;
+        // 안타·득점 시 관중 환호
+        scheduleNoise({ start: 0, dur: 1.4, gain: 0.2, bandHz: 1100, q: 0.7, bus: 'crowd', attack: 0.16 });
+        scheduleNoise({ start: 0.05, dur: 1.2, gain: 0.1, bandHz: 2400, q: 1.0, bus: 'crowd', attack: 0.2 });
+        break;
+      }
+
+      case 'live_strikeout': {
+        totalDurationMs = 520;
+        // 미트 소리 + 삼진 콜 강조음
+        scheduleNoise({ start: 0, dur: 0.07, gain: 0.28, bandHz: 900, q: 1.1, attack: 0.002 });
+        scheduleTone({ freq: 190, endFreq: 90, start: 0, dur: 0.08, type: 'sine', gain: 0.24, attack: 0.002 });
+        scheduleTone({ freq: 659.25, start: 0.1, dur: 0.16, type: 'square', gain: 0.07, attack: 0.005, filterHz: 2200 });
+        scheduleTone({ freq: 493.88, start: 0.24, dur: 0.24, type: 'square', gain: 0.07, attack: 0.005, filterHz: 2200 });
+        break;
+      }
+
+      case 'live_homerun': {
+        totalDurationMs = 2600;
+        // 큰 타구음 → 상승 오르간 → 관중 함성
+        scheduleNoise({ start: 0, dur: 0.06, gain: 0.36, bandHz: 2600, q: 2.4, attack: 0.001 });
+        scheduleTone({ freq: 1250, endFreq: 600, start: 0, dur: 0.1, type: 'triangle', gain: 0.18, attack: 0.001 });
+        [392.0, 523.25, 659.25, 783.99].forEach((f, idx) => {
+          scheduleTone({ freq: f, start: 0.25 + idx * 0.12, dur: 0.5, type: 'sawtooth', gain: 0.08, attack: 0.03, filterHz: 1900 });
+        });
+        scheduleTone({ freq: 1046.5, start: 0.75, dur: 0.9, type: 'sawtooth', gain: 0.09, attack: 0.05, filterHz: 2200 });
+        scheduleNoise({ start: 0.15, dur: 2.3, gain: 0.24, bandHz: 1100, q: 0.7, bus: 'crowd', attack: 0.3 });
         break;
       }
     }

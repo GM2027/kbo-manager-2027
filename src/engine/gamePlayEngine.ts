@@ -25,7 +25,7 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-interface BatterSkills {
+export interface BatterSkills {
   babip: number;
   avoidK: number;
   gapPower: number;
@@ -42,7 +42,7 @@ interface BatterSkills {
   batsHand: '우타' | '좌타' | '양타';
 }
 
-interface PitcherSkills {
+export interface PitcherSkills {
   stuff: number;
   control: number;
   hrPrevent: number;
@@ -55,7 +55,7 @@ interface PitcherSkills {
   throwsLeft: boolean;
 }
 
-function getBatterSkills(
+export function getBatterSkills(
   p: Player,
   formDelta: number,
   coachEdge: number,
@@ -108,7 +108,7 @@ function getBatterSkills(
   };
 }
 
-function getPitcherSkills(
+export function getPitcherSkills(
   p: Player,
   formDelta: number,
   coachEdge: number,
@@ -186,7 +186,7 @@ function getPitcherSkills(
   };
 }
 
-interface RunnerOnBase {
+export interface RunnerOnBase {
   batterId: string;
   responsiblePitcherId: string;
   isEarned: boolean;
@@ -196,7 +196,7 @@ interface RunnerOnBase {
   baserunning: number;
 }
 
-interface ActivePitcherRuntime {
+export interface ActivePitcherRuntime {
   player: Player;
   line: BoxscorePitcherLine;
   enteredInning: number;
@@ -207,7 +207,7 @@ interface ActivePitcherRuntime {
   blownSaveRecorded: boolean;
 }
 
-interface SideRuntime {
+export interface SideRuntime {
   teamId: TeamId;
   activeLineup: { player: Player; pos: Position; slotIndex: number }[];
   removedIds: Set<string>;
@@ -228,7 +228,7 @@ interface SideRuntime {
   errors: number;
 }
 
-function createEmptyBatterLine(
+export function createEmptyBatterLine(
   p: Player,
   pos: Position,
   orderSlot: number,
@@ -264,7 +264,7 @@ function createEmptyBatterLine(
   };
 }
 
-function createEmptyPitcherLine(p: Player, isStarter: boolean, starterUsageType?: Player['starterUsageType']): BoxscorePitcherLine {
+export function createEmptyPitcherLine(p: Player, isStarter: boolean, starterUsageType?: Player['starterUsageType']): BoxscorePitcherLine {
   return {
     playerId: p.id,
     name: p.name,
@@ -293,7 +293,7 @@ function createEmptyPitcherLine(p: Player, isStarter: boolean, starterUsageType?
   };
 }
 
-function initSideRuntime(
+export function initSideRuntime(
   teamId: TeamId,
   batPlan: GameBatterPlan,
   pitchPlan: PitcherGamePlan
@@ -344,7 +344,7 @@ function initSideRuntime(
   };
 }
 
-function isSaveSituation(_inning: number, scoreDiff: number, runnersCount: number): boolean {
+export function isSaveSituation(_inning: number, scoreDiff: number, runnersCount: number): boolean {
   if (scoreDiff <= 0) return false;
   if (scoreDiff <= 3) return true;
   if (scoreDiff <= runnersCount + 2) return true;
@@ -422,7 +422,7 @@ function selectNextReliever(
   return pickByRole(['추격조', '중간계투', '중간', '롱릴리프']) ?? nonCloserFallback();
 }
 
-function shouldHookCurrentPitcher(
+export function shouldHookCurrentPitcher(
   pitcherRt: ActivePitcherRuntime,
   inning: number,
   isBetweenInnings: boolean,
@@ -487,7 +487,7 @@ function shouldHookCurrentPitcher(
   return false;
 }
 
-function bringInReliever(
+export function bringInReliever(
   defSide: SideRuntime,
   inning: number,
   ownScore: number,
@@ -513,7 +513,7 @@ function bringInReliever(
   return true;
 }
 
-function maybePinchHit(
+export function maybePinchHit(
   batSide: SideRuntime,
   slotIdx: number,
   inning: number,
@@ -577,7 +577,7 @@ function maybePinchHit(
   );
 }
 
-function maybePinchRun(
+export function maybePinchRun(
   batSide: SideRuntime,
   runner: RunnerOnBase | null,
   baseNum: 1 | 2,
@@ -648,7 +648,7 @@ function maybePinchRun(
   };
 }
 
-function maybeDefensiveSub(
+export function maybeDefensiveSub(
   defSide: SideRuntime,
   inning: number,
   ownScore: number,
@@ -700,6 +700,87 @@ function maybeDefensiveSub(
     defSide.batterOrder.push(sub.id);
   }
   defSide.substitutionNotes.push(`${inning}회 대수비: ${weakSlot.player.name} → ${sub.name} (${weakSlot.pos})`);
+}
+
+export interface TeamDefenseMetrics {
+  avgDefense: number;
+  errorRateMult: number;
+  infieldRange: number;
+  infieldError: number;
+  infieldArm: number;
+  turnDP: number;
+  outfieldRange: number;
+  outfieldError: number;
+  outfieldArm: number;
+  catcherBlocking: number;
+  catcherFraming: number;
+  catcherArm: number;
+}
+
+/** 수비 라인업(지명타자 제외)의 포지션별 수비 지표 — 시즌 시뮬레이터와 실시간 중계 엔진이 공유 */
+export function computeTeamDefenseMetrics(
+  side: SideRuntime
+): TeamDefenseMetrics {
+  const fielders = side.activeLineup.filter((s) => s.pos !== 'DH');
+  if (fielders.length === 0) {
+    return {
+      avgDefense: 65,
+      errorRateMult: 1.0,
+      infieldRange: 64,
+      infieldError: 64,
+      infieldArm: 64,
+      turnDP: 64,
+      outfieldRange: 64,
+      outfieldError: 64,
+      outfieldArm: 64,
+      catcherBlocking: 64,
+      catcherFraming: 64,
+      catcherArm: 64,
+    };
+  }
+  let sumDef = 0;
+  let sumErrMult = 0;
+  let ifR = 0, ifE = 0, ifA = 0, ifDP = 0, ifCnt = 0;
+  let ofR = 0, ofE = 0, ofA = 0, ofCnt = 0;
+  let cBlk = 64, cFrm = 64, cArm = 64;
+
+  for (const s of fielders) {
+    const eff = computeEffectiveFieldingAtPosition(s.player, s.pos);
+    sumDef += eff.effectiveFielding;
+    sumErrMult += eff.errorRateMult;
+    const d = s.player.ootpRatings?.defense;
+    const pen = eff.penalty;
+    if (s.pos === 'C') {
+      cBlk = clamp((d?.catcherBlocking ?? eff.baseFielding) - pen * 0.8, 20, 99);
+      cFrm = clamp((d?.catcherFraming ?? eff.baseFielding) - pen * 0.8, 20, 99);
+      cArm = clamp((d?.catcherArm ?? eff.baseFielding) - pen * 0.8, 20, 99);
+    } else if (s.pos === '1B' || s.pos === '2B' || s.pos === '3B' || s.pos === 'SS') {
+      ifR += clamp((d?.infieldRange ?? eff.baseFielding) - pen, 20, 99);
+      ifE += clamp((d?.infieldError ?? eff.baseFielding) - pen * 0.9, 20, 99);
+      ifA += clamp((d?.infieldArm ?? eff.baseFielding) - pen * 0.6, 20, 99);
+      ifDP += clamp((d?.turnDP ?? eff.baseFielding) - pen * 0.8, 20, 99);
+      ifCnt += 1;
+    } else if (s.pos === 'LF' || s.pos === 'CF' || s.pos === 'RF') {
+      ofR += clamp((d?.outfieldRange ?? eff.baseFielding) - pen, 20, 99);
+      ofE += clamp((d?.outfieldError ?? eff.baseFielding) - pen * 0.9, 20, 99);
+      ofA += clamp((d?.outfieldArm ?? eff.baseFielding) - pen * 0.6, 20, 99);
+      ofCnt += 1;
+    }
+  }
+  return {
+    avgDefense: sumDef / fielders.length,
+    errorRateMult: sumErrMult / fielders.length,
+    infieldRange: ifCnt > 0 ? ifR / ifCnt : 64,
+    infieldError: ifCnt > 0 ? ifE / ifCnt : 64,
+    infieldArm: ifCnt > 0 ? ifA / ifCnt : 64,
+    turnDP: ifCnt > 0 ? ifDP / ifCnt : 64,
+    outfieldRange: ofCnt > 0 ? ofR / ofCnt : 64,
+    outfieldError: ofCnt > 0 ? ofE / ofCnt : 64,
+    outfieldArm: ofCnt > 0 ? ofA / ofCnt : 64,
+    catcherBlocking: cBlk,
+    catcherFraming: cFrm,
+    catcherArm: cArm,
+  };
 }
 
 export interface RealisticGameSimInput {
@@ -827,83 +908,7 @@ export function simulateRealisticBaseballGame(
   const awayBatDayNoise = sampleGameDayNoise(5.2, 11.5);
   const homeBatDayNoise = sampleGameDayNoise(5.2, 11.5);
 
-  const getTeamDefenseMetrics = (
-    side: SideRuntime
-  ): {
-    avgDefense: number;
-    errorRateMult: number;
-    infieldRange: number;
-    infieldError: number;
-    infieldArm: number;
-    turnDP: number;
-    outfieldRange: number;
-    outfieldError: number;
-    outfieldArm: number;
-    catcherBlocking: number;
-    catcherFraming: number;
-    catcherArm: number;
-  } => {
-    const fielders = side.activeLineup.filter((s) => s.pos !== 'DH');
-    if (fielders.length === 0) {
-      return {
-        avgDefense: 65,
-        errorRateMult: 1.0,
-        infieldRange: 64,
-        infieldError: 64,
-        infieldArm: 64,
-        turnDP: 64,
-        outfieldRange: 64,
-        outfieldError: 64,
-        outfieldArm: 64,
-        catcherBlocking: 64,
-        catcherFraming: 64,
-        catcherArm: 64,
-      };
-    }
-    let sumDef = 0;
-    let sumErrMult = 0;
-    let ifR = 0, ifE = 0, ifA = 0, ifDP = 0, ifCnt = 0;
-    let ofR = 0, ofE = 0, ofA = 0, ofCnt = 0;
-    let cBlk = 64, cFrm = 64, cArm = 64;
-
-    for (const s of fielders) {
-      const eff = computeEffectiveFieldingAtPosition(s.player, s.pos);
-      sumDef += eff.effectiveFielding;
-      sumErrMult += eff.errorRateMult;
-      const d = s.player.ootpRatings?.defense;
-      const pen = eff.penalty;
-      if (s.pos === 'C') {
-        cBlk = clamp((d?.catcherBlocking ?? eff.baseFielding) - pen * 0.8, 20, 99);
-        cFrm = clamp((d?.catcherFraming ?? eff.baseFielding) - pen * 0.8, 20, 99);
-        cArm = clamp((d?.catcherArm ?? eff.baseFielding) - pen * 0.8, 20, 99);
-      } else if (s.pos === '1B' || s.pos === '2B' || s.pos === '3B' || s.pos === 'SS') {
-        ifR += clamp((d?.infieldRange ?? eff.baseFielding) - pen, 20, 99);
-        ifE += clamp((d?.infieldError ?? eff.baseFielding) - pen * 0.9, 20, 99);
-        ifA += clamp((d?.infieldArm ?? eff.baseFielding) - pen * 0.6, 20, 99);
-        ifDP += clamp((d?.turnDP ?? eff.baseFielding) - pen * 0.8, 20, 99);
-        ifCnt += 1;
-      } else if (s.pos === 'LF' || s.pos === 'CF' || s.pos === 'RF') {
-        ofR += clamp((d?.outfieldRange ?? eff.baseFielding) - pen, 20, 99);
-        ofE += clamp((d?.outfieldError ?? eff.baseFielding) - pen * 0.9, 20, 99);
-        ofA += clamp((d?.outfieldArm ?? eff.baseFielding) - pen * 0.6, 20, 99);
-        ofCnt += 1;
-      }
-    }
-    return {
-      avgDefense: sumDef / fielders.length,
-      errorRateMult: sumErrMult / fielders.length,
-      infieldRange: ifCnt > 0 ? ifR / ifCnt : 64,
-      infieldError: ifCnt > 0 ? ifE / ifCnt : 64,
-      infieldArm: ifCnt > 0 ? ifA / ifCnt : 64,
-      turnDP: ifCnt > 0 ? ifDP / ifCnt : 64,
-      outfieldRange: ofCnt > 0 ? ofR / ofCnt : 64,
-      outfieldError: ofCnt > 0 ? ofE / ofCnt : 64,
-      outfieldArm: ofCnt > 0 ? ofA / ofCnt : 64,
-      catcherBlocking: cBlk,
-      catcherFraming: cFrm,
-      catcherArm: cArm,
-    };
-  };
+  const getTeamDefenseMetrics = computeTeamDefenseMetrics;
 
   const getPitcherLineById = (defSide: SideRuntime, pid: string): BoxscorePitcherLine => {
     const found = defSide.pitchers.find((x) => x.player.id === pid);

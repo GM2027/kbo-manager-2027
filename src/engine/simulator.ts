@@ -22,7 +22,11 @@ import {
 import {
   advanceFaCompetitionRoundInPlace,
 } from './faCompetitionEngine';
-import { simulateRealisticBaseballGame } from './gamePlayEngine';
+import {
+  RealisticGameSimInput,
+  RealisticGameSimResult,
+  simulateRealisticBaseballGame,
+} from './gamePlayEngine';
 import {
   optimizeBattingLineup,
   optimizeOrderForFixedNineStarters,
@@ -1675,6 +1679,88 @@ function applyLockedStarterOverride(
   };
 }
 
+// ───────────────────────────── 실시간 중계 (감독 모드) 연동 ─────────────────────────────
+
+/** 실시간 중계 화면에 넘기는 사용자 구단 경기의 경기 직전 상태 */
+export interface PreparedLiveUserGame {
+  input: RealisticGameSimInput;
+  seed: number;
+  ctx: {
+    awayTeam: TeamId;
+    homeTeam: TeamId;
+    isPostseason: boolean;
+    round: number;
+    date: string;
+    stadiumName: string;
+    weather: RealisticGameSimInput['weather'];
+    rivalryName?: string;
+    awayStarterId: string;
+    homeStarterId: string;
+    awayLineupIds: string[];
+    homeLineupIds: string[];
+  };
+}
+
+type LiveGameHookState =
+  | { mode: 'capture'; userTeam: TeamId; captured: PreparedLiveUserGame | null }
+  | { mode: 'apply'; userTeam: TeamId; result: RealisticGameSimResult; applied: boolean };
+
+let activeLiveGameHook: LiveGameHookState | null = null;
+const LIVE_CAPTURE_SIGNAL = { liveCaptureSignal: true } as const;
+
+/**
+ * 다음 경기(정규시즌 1경기 또는 포스트시즌 1경기)의 사용자 구단 경기를 실시간 중계용으로 준비합니다.
+ * - 원본 career는 변경하지 않습니다 (시뮬레이터 내부 복제본에서 경기 직전까지만 진행).
+ * - 같은 career로 applyLiveUserGameResult를 호출하면 동일한 시드로 다시 진행되어, 중계 결과가 그대로 기록됩니다.
+ * - 이번 라운드에 사용자 구단 경기가 없으면 null.
+ */
+export function prepareLiveUserGame(
+  career: CareerSave,
+  options?: { lockedPlan?: LockedGameLineupPlan }
+): PreparedLiveUserGame | null {
+  const hook: LiveGameHookState = { mode: 'capture', userTeam: career.playerTeamId, captured: null };
+  activeLiveGameHook = hook;
+  try {
+    if (career.phase === 'POSTSEASON') simulateNextPostseasonGame(career, options);
+    else simulateNextRegularGame(career, options);
+  } catch (err) {
+    if (err !== LIVE_CAPTURE_SIGNAL) throw err;
+  } finally {
+    activeLiveGameHook = null;
+  }
+  return hook.captured;
+}
+
+/**
+ * 실시간 중계로 끝난 경기 결과를 반영해 다음 경기를 진행합니다.
+ * (다른 구단 경기는 평소처럼 시뮬레이션되고, 사용자 구단 경기만 중계 결과로 대체)
+ */
+export function applyLiveUserGameResult(
+  career: CareerSave,
+  liveResult: RealisticGameSimResult,
+  options?: { lockedPlan?: LockedGameLineupPlan }
+): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
+  const hook: LiveGameHookState = {
+    mode: 'apply',
+    userTeam: career.playerTeamId,
+    result: liveResult,
+    applied: false,
+  };
+  activeLiveGameHook = hook;
+  try {
+    const out =
+      career.phase === 'POSTSEASON'
+        ? simulateNextPostseasonGame(career, options)
+        : simulateNextRegularGame(career, options);
+    if (!hook.applied) {
+      throw new Error('실시간 중계 결과를 반영할 사용자 구단 경기를 찾지 못했습니다.');
+    }
+    return out;
+  } finally {
+    activeLiveGameHook = null;
+  }
+}
+
 function simulateSingleGame(
   career: CareerSave,
   rng: SeededRng,
@@ -1976,7 +2062,7 @@ function simulateSingleGame(
   const ruleMods = getActiveKboRuleModifiers(career);
   const envRunMult = (leagueEnv?.runMultiplier ?? 1.0) * (0.96 + weather.hrMult * 0.04);
 
-  const gamePlay = simulateRealisticBaseballGame({
+  const simInput: RealisticGameSimInput = {
     career,
     awayTeam,
     homeTeam,
@@ -2026,7 +2112,39 @@ function simulateSingleGame(
       return baseDelta + rivalryBonus + traitEdge;
     },
     rng,
-  });
+  };
+
+  // 실시간 중계(감독 모드): 사용자 구단 경기는 경기 직전 상태를 넘기거나, 중계로 끝난 결과를 그대로 반영
+  const liveHook = activeLiveGameHook;
+  const isLiveTarget = Boolean(liveHook) && (awayTeam === liveHook!.userTeam || homeTeam === liveHook!.userTeam);
+  if (liveHook && isLiveTarget && liveHook.mode === 'capture') {
+    liveHook.captured = {
+      input: simInput,
+      seed: Math.floor(rng.next() * 0xffffffff) >>> 0,
+      ctx: {
+        awayTeam,
+        homeTeam,
+        isPostseason,
+        round,
+        date,
+        stadiumName: effectiveHomeStadium.stadiumName,
+        weather,
+        rivalryName: rivalryProfile?.rivalry.name,
+        awayStarterId: awayPitchPlan.starter.id,
+        homeStarterId: homePitchPlan.starter.id,
+        awayLineupIds: awayBatPlan.starters.map((s) => s.player.id),
+        homeLineupIds: homeBatPlan.starters.map((s) => s.player.id),
+      },
+    };
+    throw LIVE_CAPTURE_SIGNAL;
+  }
+  let gamePlay: RealisticGameSimResult;
+  if (liveHook && isLiveTarget && liveHook.mode === 'apply' && !liveHook.applied) {
+    liveHook.applied = true;
+    gamePlay = liveHook.result;
+  } else {
+    gamePlay = simulateRealisticBaseballGame(simInput);
+  }
 
   const awayInnings = gamePlay.awayInnings;
   const homeInnings = gamePlay.homeInnings;
