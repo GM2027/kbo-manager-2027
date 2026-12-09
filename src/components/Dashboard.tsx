@@ -3616,11 +3616,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               career={career}
               pendingMode={pendingMatchMode}
               fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
-              onStartSingleGame={(lockedPlan) => {
-                if (career.phase === 'POSTSEASON') runPostseasonGameNow(career, lockedPlan);
-                else runRegularGameNow(career, lockedPlan);
-              }}
-              onStartLiveGame={(lockedPlan) => startLiveGame(career, lockedPlan)}
+              onStartSingleGame={(lockedPlan) => startLiveGame(career, lockedPlan)}
               onStartSeries={(lockedPlan) => runRegularSeriesNow(career, lockedPlan)}
               onSkipAnalysis={(lockedPlan) => {
                 if (career.phase === 'POSTSEASON') runPostseasonGameNow(career, lockedPlan);

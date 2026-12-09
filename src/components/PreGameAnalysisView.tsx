@@ -10,7 +10,6 @@ import {
   HeartPulse,
   MapPin,
   Play,
-  Radio,
   Shield,
   SkipForward,
   Sparkles,
@@ -38,8 +37,6 @@ interface PreGameAnalysisViewProps {
   pendingMode: 'game' | 'series' | 'postseason';
   fogOfWarScouting?: boolean;
   onStartSingleGame: (lockedPlan?: LockedGameLineupPlan) => void;
-  /** 실시간 중계(감독 모드)로 1경기 진행 */
-  onStartLiveGame?: (lockedPlan?: LockedGameLineupPlan) => void;
   onStartSeries: (lockedPlan?: LockedGameLineupPlan) => void;
   onSkipAnalysis: (lockedPlan?: LockedGameLineupPlan) => void;
   onEditMyLineup: () => void;
@@ -376,7 +373,6 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
   pendingMode,
   fogOfWarScouting = false,
   onStartSingleGame,
-  onStartLiveGame,
   onStartSeries,
   onSkipAnalysis,
   onEditMyLineup,
@@ -513,18 +509,6 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>경기 시작</span>
           </button>
-          {onStartLiveGame && (
-            <button
-              type="button"
-              data-testid="pregame-start-live-btn"
-              onClick={() => onStartLiveGame(analysis.lockedPlan)}
-              className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
-              title="문자중계를 보며 작전·투수 교체·대타를 직접 지휘합니다"
-            >
-              <Radio className="w-3.5 h-3.5" />
-              <span>실시간 중계 (감독 모드)</span>
-            </button>
-          )}
 
           {!analysis.isPostseason && (
             <button
@@ -1243,18 +1227,6 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>경기 시작</span>
           </button>
-          {onStartLiveGame && (
-            <button
-              type="button"
-              data-testid="pregame-start-live-btn"
-              onClick={() => onStartLiveGame(analysis.lockedPlan)}
-              className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
-              title="문자중계를 보며 작전·투수 교체·대타를 직접 지휘합니다"
-            >
-              <Radio className="w-3.5 h-3.5" />
-              <span>실시간 중계 (감독 모드)</span>
-            </button>
-          )}
           {!analysis.isPostseason && (
             <button
               type="button"
