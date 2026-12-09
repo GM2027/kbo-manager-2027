@@ -463,6 +463,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   } | null>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [showManagerRecDetails, setShowManagerRecDetails] = useState(false);
   const [compareModal, setCompareModal] = useState<{ open: boolean; leftId: string | null }>({
     open: false,
     leftId: null,
@@ -2394,28 +2395,60 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 />
               ) : (
                 <>
-                  {/* Club Executive Hero Briefing Banner */}
-                  <div className="gm-hero-banner px-5 py-4">
-                    <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="p-1.5 rounded-xl bg-white/95 shadow-md shrink-0">
-                          <TeamLogo teamId={career.playerTeamId} size="md" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-white/85">
-                            <span className="px-2 py-0.5 rounded-full bg-black/25 backdrop-blur-xs">
-                              {career.season} KBO 리그 · {currentCalendarDate.phaseLabel}
-                            </span>
-                            <span>{career.gmName.endsWith('단장') ? `${career.gmName}실` : `${career.gmName} 단장실`}</span>
-                            <span>·</span>
-                            <span className="font-mono-stats">
-                              난이도 {(DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움']).shortLabel}
-                            </span>
+                  {/* Club Hero: 시즌 성적 · 순위 · 다음 경기 (대시보드 핵심 요약) */}
+                  <div className="gm-hero-banner p-5">
+                    <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-5">
+                      <div className="flex flex-col justify-between gap-4 min-w-0">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="p-1.5 rounded-xl bg-white/95 shadow-md shrink-0">
+                            <TeamLogo teamId={career.playerTeamId} size="md" />
                           </div>
-                          <h1 className="text-lg sm:text-xl font-black tracking-tight text-white mt-0.5 truncate">
-                            {teamInfo.name} 프런트 브리핑
-                          </h1>
-                          <div className="mt-1.5 flex items-center gap-2.5 max-w-md">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-white/85">
+                              <span className="px-2 py-0.5 rounded-full bg-black/25 backdrop-blur-xs">
+                                {career.season} KBO 리그 · {currentCalendarDate.phaseLabel}
+                              </span>
+                              <span>{career.gmName.endsWith('단장') ? `${career.gmName}실` : `${career.gmName} 단장실`}</span>
+                              <span>·</span>
+                              <span>
+                                난이도 {(DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움']).shortLabel}
+                              </span>
+                            </div>
+                            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white mt-0.5 truncate">
+                              {teamInfo.name}
+                            </h1>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+                          <div>
+                            <div className="text-[11px] font-bold text-white/70">시즌 성적</div>
+                            <div className="text-3xl font-black font-mono-stats tracking-tight text-white leading-tight">
+                              <AnimatedNumber value={myStanding?.wins ?? 0} />승{' '}
+                              <AnimatedNumber value={myStanding?.losses ?? 0} />패
+                              {myStanding && myStanding.draws > 0 ? ` ${myStanding.draws}무` : ''}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] font-bold text-white/70">리그 순위</div>
+                            <div className="text-3xl font-black font-mono-stats tracking-tight text-white leading-tight">
+                              {myStanding?.games ? `${myStanding.isTied ? '공동 ' : ''}${myStanding.rank}위` : '—'}
+                            </div>
+                          </div>
+                          <div className="pb-1 text-xs font-bold text-white/85 font-mono-stats">
+                            {myStanding?.games ? (
+                              <>
+                                승률 <AnimatedNumber value={myStanding.pct} decimals={3} /> · 승차{' '}
+                                {myStanding.gb === 0 ? '선두' : <AnimatedNumber value={myStanding.gb} decimals={1} />}
+                              </>
+                            ) : (
+                              '개막 준비'
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-2.5 max-w-lg">
                             <div className="flex-1 h-1.5 rounded-full bg-black/25 overflow-hidden">
                               <div
                                 className="h-full rounded-full bg-white/90 transition-all duration-500"
@@ -2429,621 +2462,128 @@ export const Dashboard: React.FC<DashboardProps> = ({
                               {Math.round((career.gamesPlayed / Math.max(1, career.totalRegularGames)) * 100)}%)
                             </span>
                           </div>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('roster')}
-                          className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold transition-colors"
-                        >
-                          선수단 · 타순
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('analytics')}
-                          className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold transition-colors"
-                        >
-                          데이터 분석실
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('contracts')}
-                          className="px-3 py-1.5 rounded-lg bg-white text-slate-900 hover:bg-white/90 text-xs font-extrabold shadow-sm transition-colors"
-                        >
-                          FA · 트레이드
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Executive Club Home KPI Row */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                    <div className="gm-kpi-card p-4">
-                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-semibold flex items-center gap-1.5">
-                          <Trophy className="w-3.5 h-3.5 team-accent-text" />
-                          <span>시즌 성적 · 순위</span>
-                        </span>
-                        <span className="text-[10px] font-mono-stats font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                          {myStanding?.games ? `${myStanding.isTied ? '공동 ' : ''}${myStanding.rank}위` : '대기'}
-                        </span>
-                      </div>
-                      <div className="text-xl font-black font-mono-stats mt-2 tracking-tight text-slate-900 dark:text-white">
-                        <AnimatedNumber value={myStanding?.wins ?? 0} />승{' '}
-                        <AnimatedNumber value={myStanding?.losses ?? 0} />패
-                        {myStanding && myStanding.draws > 0 ? ` ${myStanding.draws}무` : ''}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono-stats">
-                        {myStanding?.games ? (
-                          <>
-                            승률 <AnimatedNumber value={myStanding.pct} decimals={3} /> · 승차{' '}
-                            {myStanding.gb === 0 ? '선두' : <AnimatedNumber value={myStanding.gb} decimals={1} />}
-                          </>
-                        ) : (
-                          `0/${career.totalRegularGames || 144}경기 (개막 준비)`
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="gm-kpi-card p-4">
-                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-semibold flex items-center gap-1.5">
-                          <Users className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                          <span>1군 · 2군 엔트리</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('roster')}
-                          className="text-[11px] font-bold team-accent-text hover:underline"
-                        >
-                          콜업·강등
-                        </button>
-                      </div>
-                      <div className="text-xl font-black font-mono-stats mt-2 tracking-tight text-slate-900 dark:text-white">
-                        1군 <AnimatedNumber value={firstCount} />인{' '}
-                        <span className="text-sm font-bold text-slate-400">
-                          · 2군 <AnimatedNumber value={futuresCount} />인
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5 flex-wrap">
-                        <span>출장 {activeCount}인</span>
-                        <span className="opacity-40">·</span>
-                        <span className={injuredList.length > 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : ''}>
-                          부상 {injuredList.length}명
-                        </span>
-                        <span className="opacity-40">·</span>
-                        <span>사기 {teamState.atmosphere}</span>
-                      </div>
-                    </div>
-
-                    <div className="gm-kpi-card p-4">
-                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-semibold flex items-center gap-1.5">
-                          <Wallet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          <span>구단 보유 현금</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('finances')}
-                          className="text-[11px] font-bold team-accent-text hover:underline"
-                        >
-                          투자·스폰서
-                        </button>
-                      </div>
-                      <div className="text-xl font-black font-mono-stats mt-2 tracking-tight text-emerald-700 dark:text-emerald-400">
-                        {career.finances.cashBalanceBillion === null ? (
-                          '자금 미편성'
-                        ) : (
-                          <AnimatedNumber
-                            value={career.finances.cashBalanceBillion}
-                            decimals={2}
-                            suffix="억 원"
-                          />
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate font-mono-stats">
-                        {career.finances.sponsor ? (
-                          <span className={career.finances.sponsor.status === '만료' ? 'text-red-600 dark:text-red-400 font-bold' : ''}>
-                            {career.finances.sponsor.name}
-                            {career.finances.sponsor.status === '만료'
-                              ? ' (만료·재계약)'
-                              : ` (${career.finances.sponsor.yearsRemaining ?? career.finances.sponsor.contractYears ?? 1}년)`}
-                          </span>
-                        ) : (
-                          '스폰서 미계약'
-                        )}{' '}
-                        · 미지급 {career.finances.krwUnpaidBillion.toFixed(1)}억
-                      </div>
-                    </div>
-
-                    <div className="gm-kpi-card p-4 flex flex-col justify-between">
-                      <div>
-                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                          <CalendarDays className="w-3.5 h-3.5 team-accent-text" />
-                          <span>다음 경기 일정</span>
-                        </div>
-                        <div className="text-base font-black tracking-tight mt-1.5 text-slate-900 dark:text-white">
-                          {career.phase === 'POSTSEASON' && career.postseason.currentSeries
-                            ? career.postseason.currentSeries.label
-                            : career.phase === 'OFFSEASON'
-                            ? '시즌 종료 · 시상식/차기시즌 대기'
-                            : nextOpponent
-                            ? `${nextOpponent} ${nextSeries?.dates.length ?? 3}연전`
-                            : career.phase === 'REGULAR_SEASON' && career.currentSeriesIndex < career.schedule.length
-                            ? '우리 구단 일정 완료 · 타 구단 잔여 경기 대기'
-                            : '정규시즌 완료'}
-                        </div>
-                        {isCurrentSeriesBye && (
-                          <div className="text-[11px] font-bold text-sky-600 dark:text-sky-400 mt-0.5">
-                            이번 시리즈 순환 휴식 · 휴식 정산 후 바로 위 일정 출격
-                          </div>
-                        )}
-                        {career.phase === 'REGULAR_SEASON' && myNextStarter && oppNextStarter && (
-                          <div className="text-[11px] text-slate-500 font-mono-stats mt-0.5 truncate">
-                            예고 선발: {myNextStarter.name}({myNextStarter.ability}) vs {oppNextStarter.name}(
-                            {getScoutedRatingDisplay(career, oppNextStarter, Boolean(settings.fogOfWarScouting)).ovrText})
-                          </div>
-                        )}
-                        {nextRivalryProfile && (
-                          <div className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1 flex items-center gap-1 truncate">
-                            <Flame className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">
-                              {nextRivalryProfile.rivalry.name} · 열기{' '}
-                              <span className="font-mono-stats">{nextRivalryProfile.rivalry.intensity}</span> · 투지 +
-                              <span className="font-mono-stats">{nextRivalryProfile.spiritPowerBonus.toFixed(1)}</span> · 관중 +
-                              <span className="font-mono-stats">
-                                {Math.round((nextRivalryProfile.attendanceMult - 1) * 100)}%
-                              </span>
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      {career.phase === 'REGULAR_SEASON' && career.gamesPlayed < career.totalRegularGames && (
-                        <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-                          <button
-                            type="button"
-                            onClick={handleSimulateNextGame}
-                            className="py-1.5 rounded-lg team-accent-outline text-xs font-bold flex items-center justify-center gap-1"
-                          >
-                            <Play className="w-3 h-3" />
-                            <span>1경기 진행</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleSimulateNextSeries}
-                            className="py-1.5 rounded-lg team-accent-btn text-xs font-bold flex items-center justify-center gap-1"
-                          >
-                            <CalendarDays className="w-3.5 h-3.5" />
-                            <span>{nextSeries?.dates.length ?? 3}연전 진행</span>
-                          </button>
-                        </div>
-                      )}
-                      {career.phase === 'REGULAR_SEASON' &&
-                        career.gamesPlayed >= career.totalRegularGames &&
-                        career.currentSeriesIndex < career.schedule.length && (
-                          <button
-                            type="button"
-                            onClick={() => runRegularSeriesNow(career)}
-                            className="mt-2.5 w-full py-1.5 rounded-lg team-accent-btn text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
-                          >
-                            <Play className="w-3 h-3" />
-                            <span>타 구단 잔여 일정 완료 · 포스트시즌 진입</span>
-                          </button>
-                        )}
-                      {career.phase === 'POSTSEASON' && career.postseason.currentSeries && (
-                        <button
-                          type="button"
-                          onClick={handleSimulatePostseason}
-                          className="mt-2.5 w-full py-1.5 rounded-lg team-accent-btn text-xs font-bold"
-                        >
-                          포스트시즌 1경기 진행
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Owner Goal · Fan Sentiment · Coach Live Condition Strip */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                    <div className="gm-card px-4 py-3 flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>구단주 목표 · 신뢰도</span>
-                        </div>
-                        <div className="font-bold truncate mt-0.5">
-                          {ownerEval.targetRankLabel} · 평가{' '}
-                          <span className="font-mono-stats team-accent-text">
-                            {liveOwnerReport.projectedGrade}({liveOwnerReport.totalScore}점)
-                          </span>{' '}
-                          · 신뢰 <span className="font-mono-stats">{ownerEval.ownerTrust}</span>
-                        </div>
-                        <div className="mt-1.5 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              ownerEval.ownerTrust >= 70
-                                ? 'bg-emerald-500'
-                                : ownerEval.ownerTrust >= 45
-                                  ? 'bg-amber-500'
-                                  : 'bg-rose-500'
-                            }`}
-                            style={{ width: `${Math.max(4, Math.min(100, ownerEval.ownerTrust))}%` }}
-                          />
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('news')}
-                        className="text-[11px] font-bold team-accent-text hover:underline shrink-0"
-                      >
-                        평가·이직
-                      </button>
-                    </div>
-
-                    <div className="gm-card px-4 py-3 flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                          <Heart className="w-3.5 h-3.5 text-rose-500" />
-                          <span>팬 여론 · 티켓 정책</span>
-                        </div>
-                        <div className="font-bold truncate mt-0.5">
-                          여론 <span className="font-mono-stats">{fanSentiment}/100</span> · 티켓{' '}
-                          {career.finances.ticketPricePolicy ?? '표준'}
-                        </div>
-                        <div className="mt-1.5 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              fanSentiment >= 70
-                                ? 'bg-rose-500'
-                                : fanSentiment >= 45
-                                  ? 'bg-amber-500'
-                                  : 'bg-slate-400'
-                            }`}
-                            style={{ width: `${Math.max(4, Math.min(100, fanSentiment))}%` }}
-                          />
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('finances')}
-                        className="text-[11px] font-bold team-accent-text hover:underline shrink-0"
-                      >
-                        가격조정
-                      </button>
-                    </div>
-
-                    <div className="gm-card px-4 py-3 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                          <ClipboardCheck className="w-3.5 h-3.5 team-accent-text" />
-                          <span>코칭스태프 실시간 보고</span>
-                        </div>
-                        {activeCoachSwap ? (
-                          <div className="font-bold truncate mt-0.5 text-amber-700 dark:text-amber-300">
-                            {activeCoachSwap.slumpingPlayerName} → {activeCoachSwap.recommendedPlayerName} 교체 건의
-                          </div>
-                        ) : (
-                          <div className="font-semibold text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                            {pendingNewsBadge > 0
-                              ? `미확인 사건·면담 ${pendingNewsBadge}건 대기`
-                              : '전원 컨디션 정상 · 특이사항 없음'}
-                          </div>
-                        )}
-                      </div>
-                      {activeCoachSwap ? (
-                        <button
-                          type="button"
-                          onClick={() => handleQuickApplyCoachSwap(activeCoachSwap.id)}
-                          className="px-2.5 py-1 rounded-lg team-accent-btn text-[11px] font-bold shrink-0"
-                        >
-                          추천 교체
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('news')}
-                          className="text-[11px] font-bold team-accent-text hover:underline shrink-0"
-                        >
-                          보고함
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* #5: National Team Active Call-Up Banner */}
-                  {nationalDutyMyPlayers.length > 0 && (
-                    <div className="border border-blue-500/50 bg-blue-500/10 rounded-md p-3.5 space-y-2 text-xs">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-extrabold text-blue-800 dark:text-blue-200">
-                          🇰🇷 국가대표 소집 진행 중 ({nationalDutyMyPlayers[0].nationalTeamDuty?.tournamentName}) — 소속 {nationalDutyMyPlayers.length}명 정규시즌 출장 제외
-                        </div>
-                        <span className="font-mono-stats font-bold text-blue-700 dark:text-blue-300">
-                          R{nationalDutyMyPlayers[0].nationalTeamDuty?.endRound} 종료 후 자동 복귀
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {nationalDutyMyPlayers.map((np) => (
-                          <span
-                            key={np.id}
-                            className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-blue-400/50 font-bold text-blue-800 dark:text-blue-200"
-                          >
-                            🇰🇷 {np.name} ({np.position} · 잔여 {Math.max(0, (np.nationalTeamDuty?.endRound ?? 0) - career.gamesPlayed)}G)
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* #11 & #8: Pre-Game Manager Lineup/Rotation Recommendation + Coach Form Alert */}
-                  {managerPreGameRec && (
-                    <div className="border team-accent-border bg-white dark:bg-slate-900 rounded-md p-4 space-y-2.5 text-xs">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-extrabold team-accent-text flex flex-wrap items-center gap-1.5">
-                          <ClipboardCheck className="w-4 h-4 shrink-0" />
-                          <span>
-                            경기 전 {managerPreGameRec.managerName} 감독 타순 · 선발 로테이션 추천
-                            {coachFormRecs.length > 0 ? ` · 코치 폼 교체 ${coachFormRecs.length}건` : ''}
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-bold">
-                            {managerPreGameRec.tacticalStyle}
-                          </span>
-                          {managerPreGameRec.opponentStarterLabel && (
-                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
-                              vs {managerPreGameRec.opponentStarterLabel}
-                            </span>
-                          )}
-                          {managerPreGameRec.isPostseason && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
-                              가을야구 {managerPreGameRec.recommendedRotation.length}선발
-                            </span>
-                          )}
-                          {typeof managerPreGameRec.lineupProductionScore === 'number' && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono-stats font-bold">
-                              타선 {managerPreGameRec.lineupProductionScore}점
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {coachFormRecs.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => {
-                                const { nextCareer, appliedCount } = applyAllCoachFormRecommendations(career);
-                                onUpdateCareer(nextCareer);
-                                handleNotify(`코치 폼 기반 선발 교체 ${appliedCount}건을 일괄 적용했습니다.`, 'success');
-                              }}
-                              className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]"
+                              onClick={() => setActiveTab('roster')}
+                              className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold transition-colors"
                             >
-                              폼 추천 교체 ({coachFormRecs.length}건)
+                              선수단 · 타순
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('analytics')}
+                              className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold transition-colors"
+                            >
+                              데이터 분석실
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('contracts')}
+                              className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold transition-colors"
+                            >
+                              FA · 트레이드
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 다음 경기 패널 */}
+                      <div className="rounded-xl bg-white/95 dark:bg-slate-950/85 backdrop-blur-sm text-slate-900 dark:text-white p-4 shadow-lg flex flex-col justify-between">
+                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                          <CalendarDays className="w-3.5 h-3.5 team-accent-text" />
+                          <span>다음 경기</span>
+                        </div>
+  <div>
+                          <div className="text-lg font-black tracking-tight mt-2 text-slate-900 dark:text-white flex items-center gap-2 min-w-0">
+                            {nextOpponentTeamId && career.phase === 'REGULAR_SEASON' && (
+                              <TeamLogo teamId={nextOpponentTeamId} size="sm" />
+                            )}
+                            <span className="truncate">
+                            {career.phase === 'POSTSEASON' && career.postseason.currentSeries
+                              ? career.postseason.currentSeries.label
+                              : career.phase === 'OFFSEASON'
+                              ? '시즌 종료 · 시상식/차기시즌 대기'
+                              : nextOpponent
+                              ? `${nextOpponent} ${nextSeries?.dates.length ?? 3}연전`
+                              : career.phase === 'REGULAR_SEASON' && career.currentSeriesIndex < career.schedule.length
+                              ? '우리 구단 일정 완료 · 타 구단 잔여 경기 대기'
+                              : '정규시즌 완료'}
+                            </span>
+                          </div>
+                          {isCurrentSeriesBye && (
+                            <div className="text-[11px] font-bold text-sky-600 dark:text-sky-400 mt-0.5">
+                              이번 시리즈 순환 휴식 · 휴식 정산 후 바로 위 일정 출격
+                            </div>
+                          )}
+                          {career.phase === 'REGULAR_SEASON' && myNextStarter && oppNextStarter && (
+                            <div className="text-[11px] text-slate-500 font-mono-stats mt-0.5 truncate">
+                              예고 선발: {myNextStarter.name}({myNextStarter.ability}) vs {oppNextStarter.name}(
+                              {getScoutedRatingDisplay(career, oppNextStarter, Boolean(settings.fogOfWarScouting)).ovrText})
+                            </div>
+                          )}
+                          {nextRivalryProfile && (
+                            <div className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1 flex items-center gap-1 truncate">
+                              <Flame className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">
+                                {nextRivalryProfile.rivalry.name} · 열기{' '}
+                                <span className="font-mono-stats">{nextRivalryProfile.rivalry.intensity}</span> · 투지 +
+                                <span className="font-mono-stats">{nextRivalryProfile.spiritPowerBonus.toFixed(1)}</span> · 관중 +
+                                <span className="font-mono-stats">
+                                  {Math.round((nextRivalryProfile.attendanceMult - 1) * 100)}%
+                                </span>
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                        {career.phase === 'REGULAR_SEASON' && career.gamesPlayed < career.totalRegularGames && (
+                          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleSimulateNextGame}
+                              className="py-1.5 rounded-lg team-accent-outline text-xs font-bold flex items-center justify-center gap-1"
+                            >
+                              <Play className="w-3 h-3" />
+                              <span>1경기 진행</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleSimulateNextSeries}
+                              className="py-1.5 rounded-lg team-accent-btn text-xs font-bold flex items-center justify-center gap-1"
+                            >
+                              <CalendarDays className="w-3.5 h-3.5" />
+                              <span>{nextSeries?.dates.length ?? 3}연전 진행</span>
+                            </button>
+                          </div>
+                        )}
+                        {career.phase === 'REGULAR_SEASON' &&
+                          career.gamesPlayed >= career.totalRegularGames &&
+                          career.currentSeriesIndex < career.schedule.length && (
+                            <button
+                              type="button"
+                              onClick={() => runRegularSeriesNow(career)}
+                              className="mt-2.5 w-full py-1.5 rounded-lg team-accent-btn text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Play className="w-3 h-3" />
+                              <span>타 구단 잔여 일정 완료 · 포스트시즌 진입</span>
                             </button>
                           )}
+                        {career.phase === 'POSTSEASON' && career.postseason.currentSeries && (
                           <button
                             type="button"
-                            disabled={!managerPreGameRec.hasLineupDiff}
-                            onClick={() => {
-                              onUpdateCareer(applyManagerPreGameRecommendation(career, 'lineup'));
-                              handleNotify(`${managerPreGameRec.managerName} 감독 추천 타순을 적용했습니다.`, 'success');
-                            }}
-                            className="px-2.5 py-1 rounded team-accent-outline font-bold text-[11px] disabled:opacity-45 disabled:cursor-not-allowed"
+                            onClick={handleSimulatePostseason}
+                            className="mt-2.5 w-full py-1.5 rounded-lg team-accent-btn text-xs font-bold"
                           >
-                            {managerPreGameRec.hasLineupDiff ? '타순 적용' : '타순 최적 유지중'}
+                            포스트시즌 1경기 진행
                           </button>
-                          <button
-                            type="button"
-                            disabled={!managerPreGameRec.hasRotationDiff}
-                            onClick={() => {
-                              onUpdateCareer(applyManagerPreGameRecommendation(career, 'rotation'));
-                              handleNotify(`${managerPreGameRec.managerName} 감독 추천 선발 로테이션을 적용했습니다.`, 'success');
-                            }}
-                            className="px-2.5 py-1 rounded team-accent-outline font-bold text-[11px] disabled:opacity-45 disabled:cursor-not-allowed"
-                          >
-                            {managerPreGameRec.hasRotationDiff ? '선발 적용' : '선발 최적 유지중'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!managerPreGameRec.hasLineupDiff && !managerPreGameRec.hasRotationDiff}
-                            onClick={() => {
-                              onUpdateCareer(applyManagerPreGameRecommendation(career, 'both'));
-                              handleNotify(`${managerPreGameRec.managerName} 감독 추천 타순·선발을 일괄 적용했습니다.`, 'success');
-                            }}
-                            className="px-3 py-1 rounded team-accent-btn font-bold text-[11px] disabled:opacity-45 disabled:cursor-not-allowed"
-                          >
-                            감독 추천 일괄 적용
-                          </button>
-                        </div>
+                        )}
                       </div>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300">{managerPreGameRec.briefing}</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {managerPreGameRec.recommendedLineup.map((item) => {
-                          const batShort = item.bats === '좌타' ? '좌' : item.bats === '양타' ? '양' : '우';
-                          return (
-                            <span
-                              key={item.playerId}
-                              title={`${item.order}번 적합도 ${item.slotScore}점 · ${item.reason}${item.opsLabel ? ` · ${item.opsLabel}` : ''}`}
-                              className={`px-2 py-0.5 rounded border font-mono-stats text-[11px] ${
-                                item.changedFromCurrent
-                                  ? 'border-sky-500/70 bg-sky-500/10 text-sky-900 dark:text-sky-100 font-bold'
-                                  : item.assignedPosition === 'DH'
-                                    ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 font-bold'
-                                    : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950'
-                              }`}
-                            >
-                              {item.order}. {item.playerName}
-                              <span className="text-[10px] text-slate-400 ml-0.5">{batShort}</span> (
-                              {item.assignedPosition === 'DH' && item.naturalPosition !== 'DH'
-                                ? `${item.naturalPosition}→DH`
-                                : item.assignedPosition}
-                              )
-                              {item.changedFromCurrent && (
-                                <span className="ml-1 text-[9px] text-sky-600 dark:text-sky-300 font-sans">변경</span>
-                              )}
-                            </span>
-                          );
-                        })}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono-stats text-slate-500">
-                        <span className="font-sans font-bold text-slate-700 dark:text-slate-300">
-                          추천 선발진({managerPreGameRec.recommendedRotation.length}인):
-                        </span>
-                        {managerPreGameRec.recommendedRotation.map((sp) => {
-                          const restLabel = sp.restDays >= 10 ? '충분휴식' : `${sp.restDays}일휴식`;
-                          return (
-                            <span
-                              key={sp.playerId}
-                              title={`${sp.reason} · ${sp.eraLabel} · 체력 ${sp.stamina} · ${restLabel}`}
-                              className={`px-2 py-0.5 rounded border ${
-                                sp.isNextStarter
-                                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 font-bold'
-                                  : sp.changedFromCurrent
-                                    ? 'border-sky-500/60 bg-sky-500/10 text-sky-800 dark:text-sky-200 font-semibold'
-                                    : 'border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
-                              }`}
-                            >
-                              {sp.slot}선발 {sp.playerName}
-                              <span className="text-[10px] opacity-75 ml-0.5">
-                                ({sp.throwsLabel === '좌투' ? '좌' : '우'}·{sp.ability}·{sp.eraLabel})
-                              </span>
-                              {sp.isNextStarter && (
-                                <span className="ml-1 px-1 py-px rounded bg-emerald-600 text-white text-[9px] font-sans">
-                                  다음등판·{restLabel}
-                                </span>
-                              )}
-                            </span>
-                          );
-                        })}
-                      </div>
-                      {(managerPreGameRec.lineupChangeNotes.length > 0 ||
-                        managerPreGameRec.rotationChangeNotes.length > 0) && (
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5 border-t border-slate-100 dark:border-slate-800/80">
-                          {managerPreGameRec.lineupChangeNotes.map((note, idx) => (
-                            <span key={`ln-${idx}`}>· {note}</span>
-                          ))}
-                          {managerPreGameRec.rotationChangeNotes.map((note, idx) => (
-                            <span key={`rn-${idx}`}>· {note}</span>
-                          ))}
-                        </div>
-                      )}
                     </div>
-                  )}
-
-                  {/* #9: Season-Start GM Developmental Recruit & Official Conversion Banner */}
-                  {coachDevAdvice &&
-                    (coachDevAdvice.recruitRecommendations.length > 0 ||
-                      coachDevAdvice.conversionRecommendations.length > 0) && (
-                      <div className="border border-indigo-500/40 bg-indigo-50/40 dark:bg-indigo-950/15 rounded-md p-3.5 space-y-2 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="font-extrabold text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5">
-                            <Sparkles className="w-4 h-4" />
-                            <span>{career.season}시즌 단장 육성선수 관리: 영입 · 정식선수 전환</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('roster')}
-                            className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer"
-                          >
-                            전체 육성 명단·관리 보기
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                          {coachDevAdvice.recruitRecommendations.slice(0, 2).map(({ candidate, reason }) => (
-                            <div
-                              key={candidate.id}
-                              className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
-                            >
-                              <div className="min-w-0">
-                                <div className="font-bold truncate">
-                                  [영입 후보] {candidate.name} ({candidate.position} ·{' '}
-                                  {settings.fogOfWarScouting
-                                    ? `${formatFoggedRatingRange(`${career.careerId}:dev:${candidate.id}:ovr`, candidate.ability, 4)}/${formatFoggedRatingRange(`${career.careerId}:dev:${candidate.id}:pot`, candidate.potential, 5)}`
-                                    : `${candidate.ability}/${candidate.potential}`}{' '}
-                                  · {formatKrwBillionKorean(candidate.signingCostBillion)})
-                                </div>
-                                <div className="text-[11px] text-slate-500 truncate">{reason}</div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  try {
-                                    const { nextCareer, backupSnapshot, player } =
-                                      recruitDevelopmentalCandidate(career, candidate.id);
-                                    onUpdateCareer(nextCareer, backupSnapshot);
-                                    handleNotify(
-                                      `${player.name} 육성선수(#${player.uniformNumber}) 영입 완료!`,
-                                      'success'
-                                    );
-                                  } catch (err) {
-                                    handleNotify(
-                                      err instanceof Error ? err.message : '육성선수 영입 실패',
-                                      'error'
-                                    );
-                                  }
-                                }}
-                                className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] shrink-0 cursor-pointer"
-                              >
-                                육성 영입
-                              </button>
-                            </div>
-                          ))}
-                          {coachDevAdvice.conversionRecommendations.slice(0, 2).map(({ player, reason }) => {
-                            const audit = checkDevelopmentalConversionEligibility(
-                              career,
-                              player.id,
-                              career.playerTeamId
-                            );
-                            return (
-                              <div
-                                key={player.id}
-                                className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
-                              >
-                                <div className="min-w-0">
-                                  <div className="font-bold truncate">
-                                    [정식 전환 검토] {player.name} ({player.position} · {player.ability}/{player.potential})
-                                  </div>
-                                  <div className="text-[11px] text-slate-500 truncate">{reason}</div>
-                                </div>
-                                <button
-                                  type="button"
-                                  disabled={!audit.eligible}
-                                  title={
-                                    audit.eligible
-                                      ? `정식선수(2군)로 전환합니다. (${audit.draftAuditNote})`
-                                      : audit.reasons.join(' / ')
-                                  }
-                                  onClick={() => {
-                                    try {
-                                      const nextCareer = convertDevelopmentalPlayer(career, player.id);
-                                      onUpdateCareer(nextCareer);
-                                      const conv = nextCareer.players[player.id];
-                                      handleNotify(
-                                        `${player.name} 선수를 정식선수(2군 · #${conv?.uniformNumber ?? '-'})로 전환했습니다!`,
-                                        'success'
-                                      );
-                                    } catch (err) {
-                                      handleNotify(
-                                        err instanceof Error ? err.message : '정식선수 전환 실패',
-                                        'error'
-                                      );
-                                    }
-                                  }}
-                                  className={`px-2.5 py-1 rounded font-bold text-[11px] shrink-0 ${
-                                    audit.eligible
-                                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
-                                      : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
-                                  }`}
-                                >
-                                  {audit.eligible ? '정식 전환' : !audit.isAfterMay1 ? '5/1 이후' : '정원 초과'}
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
+                  </div>
 
                   {/* Offseason / Awards Ceremony Entry Banner (Dedicated Screens) */}
                   {career.phase === 'OFFSEASON' && (
-                    <div className="team-banner-grad rounded-lg p-4 sm:p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="team-banner-grad rounded-xl p-4 sm:p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div className="space-y-1">
                         <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white/15 border border-white/25 text-[11px] font-bold text-white">
                           {isAwardsCeremonyPending ? (
@@ -3111,508 +2651,999 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </div>
                   )}
 
-                  {/* League Environment · Difficulty · Salary Cap Compact Strip */}
-                  {(() => {
-                    const cap = computeSalaryCapSummary(career, career.playerTeamId);
-                    const diffLabel = (DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움']).label;
-                    const env = career.leagueEnv;
-                    return (
-                      <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-300">
-                          <span>
-                            난이도 <strong className="text-slate-900 dark:text-white">{diffLabel}</strong>
-                          </span>
-                          <span>·</span>
-                          <span>
-                            시즌 환경{' '}
-                            <strong className="text-indigo-600 dark:text-indigo-400">
-                              {env?.regime ?? '균형'} (반발계수 {env?.ballCOR?.toFixed(3) ?? '0.415'})
-                            </strong>
-                          </span>
-                          <span>·</span>
-                          <span className="font-mono-stats">
-                            샐러리캡 {cap.teamTop40PayrollBillion.toFixed(1)}억 / {cap.capBillion.toFixed(1)}억
-                            {cap.overCapBillion > 0 ? (
-                              <strong className="text-rose-600 dark:text-rose-400 ml-1">
-                                (초과 +{cap.overCapBillion.toFixed(1)}억)
-                              </strong>
-                            ) : (
-                              <strong className="text-emerald-600 dark:text-emerald-400 ml-1">(정상)</strong>
-                            )}
-                          </span>
+                  {/* #5: National Team Active Call-Up Banner */}
+                  {nationalDutyMyPlayers.length > 0 && (
+                    <div className="border border-blue-500/50 bg-blue-500/10 rounded-xl p-3.5 space-y-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-extrabold text-blue-800 dark:text-blue-200">
+                          🇰🇷 국가대표 소집 진행 중 ({nationalDutyMyPlayers[0].nationalTeamDuty?.tournamentName}) — 소속 {nationalDutyMyPlayers.length}명 정규시즌 출장 제외
                         </div>
-                        <div className="flex items-center gap-2">
-                          {career.phase === 'POSTSEASON' && (
-                            <button
-                              type="button"
-                              onClick={() => setActiveTab('postseason')}
-                              className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px]"
-                            >
-                              가을야구 중계실 열기
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('analytics')}
-                            className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
-                          >
-                            데이터 분석센터 →
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {/* AI GM Recommendations TOP 3 + KBO Champions Strip */}
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    <div className="lg:col-span-2 border team-accent-surface rounded-md p-4 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-sm font-extrabold team-accent-text">
-                          <Lightbulb className="w-4 h-4" />
-                          <span>단장 전략 선택지 추천 TOP 3</span>
-                        </div>
-                        <span className="text-[11px] text-slate-500">
-                          현재 구단 전력·자금·엔트리 기준 자동 분석
+                        <span className="font-mono-stats font-bold text-blue-700 dark:text-blue-300">
+                          R{nationalDutyMyPlayers[0].nationalTeamDuty?.endRound} 종료 후 자동 복귀
                         </span>
                       </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                        {gmRecommendations.map((rec) => (
-                          <div
-                            key={rec.id}
-                            className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col justify-between gap-2"
+                      <div className="flex flex-wrap gap-1.5">
+                        {nationalDutyMyPlayers.map((np) => (
+                          <span
+                            key={np.id}
+                            className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-blue-400/50 font-bold text-blue-800 dark:text-blue-200"
                           >
-                            <div className="space-y-1">
-                              <div className="flex items-center gap-1.5 text-[10px] font-bold">
-                                <span
-                                  className={`px-1.5 py-0.5 rounded ${
-                                    rec.priority === '긴급'
-                                      ? 'bg-red-600 text-white'
-                                      : rec.priority === '추천'
-                                      ? 'team-accent-bg'
-                                      : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
-                                  }`}
-                                >
-                                  {rec.priority}
-                                </span>
-                                <span className="text-slate-500">{rec.category}</span>
-                              </div>
-                              <div className="text-xs font-extrabold leading-snug">{rec.title}</div>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                                {rec.description}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRecommendationClick(rec)}
-                              className="w-full py-1.5 px-2 rounded team-accent-outline text-[11px] font-bold flex items-center justify-center gap-1"
-                            >
-                              <span>{rec.ctaLabel}</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
-                          </div>
+                            🇰🇷 {np.name} ({np.position} · 잔여 {Math.max(0, (np.nationalTeamDuty?.endRound ?? 0) - career.gamesPlayed)}G)
+                          </span>
                         ))}
-                      </div>
-                    </div>
-
-                    {/* KBO Champion Status Card */}
-                    <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 flex flex-col justify-between gap-3">
-                      <div className="space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5 text-sm font-bold">
-                            <Crown className="w-4 h-4 text-amber-500" />
-                            <span>KBO 우승 구단 현황</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('standings')}
-                            className="text-[11px] font-semibold team-accent-text hover:underline"
-                          >
-                            우승 기록
-                          </button>
-                        </div>
-
-                        {latestSimulatedChampion ? (
-                          <div className="p-2.5 rounded border border-amber-500/40 bg-amber-500/5 space-y-1 text-xs">
-                            <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                              최근 시뮬레이션 우승 ({latestSimulatedChampion.season} 시즌)
-                            </div>
-                            <div className="flex items-center gap-2 font-extrabold text-sm">
-                              <TeamLogo teamId={latestSimulatedChampion.championTeamId} size="sm" />
-                              <span>{KBO_TEAMS[latestSimulatedChampion.championTeamId].name}</span>
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {latestSimulatedChampion.seriesScore} · KS MVP {latestSimulatedChampion.ksMvpName}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs space-y-0.5">
-                            <div className="font-bold">{career.season} 시즌 우승팀 미확정</div>
-                            <div className="text-[11px] text-slate-500">
-                              정규시즌 144G + 포스트시즌 완료 시 한국시리즈 우승팀과 MVP가 기록됩니다.
-                            </div>
-                          </div>
-                        )}
-
-                        {defendingBaselineChampion && !latestSimulatedChampion && (
-                          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs space-y-1">
-                            <div className="text-[10px] font-semibold text-slate-400">
-                              직전 {defendingBaselineChampion.season} 디펜딩 챔피언
-                            </div>
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 font-bold">
-                                <TeamLogo teamId={defendingBaselineChampion.championTeamId} size="xs" />
-                                <span>{KBO_TEAMS[defendingBaselineChampion.championTeamId].name}</span>
-                              </div>
-                              <span className="font-mono-stats text-[11px] text-slate-500">
-                                vs{' '}
-                                {defendingBaselineChampion.runnerUpTeamId
-                                  ? KBO_TEAMS[defendingBaselineChampion.runnerUpTeamId].shortName
-                                  : '준우승'}{' '}
-                                {defendingBaselineChampion.seriesScore}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 은퇴 예정 선수 & FA 계약 만료 자동 알림 스트립 */}
-                  {(() => {
-                    const retireAlerts = getRetirementCandidateAlerts(career, career.playerTeamId);
-                    const contractAlerts = getContractExpiryAlerts(career, career.playerTeamId);
-                    const faAlerts = contractAlerts.filter((c) => c.kind === 'FA 자격 만료');
-                    const foreignAlerts = contractAlerts.filter((c) => c.kind === '외국인 계약 만료');
-                    if (retireAlerts.length === 0 && faAlerts.length === 0 && foreignAlerts.length === 0) {
-                      return null;
-                    }
-                    return (
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
-                        <div className="border border-rose-200 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/20 rounded-md p-3.5 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 font-bold text-rose-700 dark:text-rose-300">
-                              <Clock className="w-3.5 h-3.5" />
-                              <span>
-                                {career.season}시즌 FA·외국인 계약 만료 알림 (FA {faAlerts.length}명 · 외국인{' '}
-                                {foreignAlerts.length}명)
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setContractsSubTab('contracts');
-                                setActiveTab('contracts');
-                              }}
-                              className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
-                            >
-                              계약 관리 →
-                            </button>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {[...faAlerts, ...foreignAlerts].slice(0, 6).map((item) => (
-                              <button
-                                key={item.player.id}
-                                type="button"
-                                onClick={() => setSelectedPlayerId(item.player.id)}
-                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-rose-400 text-[11px] cursor-pointer"
-                              >
-                                <CountryFlag nationality={item.player.nationality ?? '한국'} size="xs" />
-                                <span className="font-bold text-slate-900 dark:text-white">{item.player.name}</span>
-                                <span
-                                  className={`font-semibold ${
-                                    item.kind === 'FA 자격 만료'
-                                      ? 'text-rose-600 dark:text-rose-400'
-                                      : 'text-sky-600 dark:text-sky-400'
-                                  }`}
-                                >
-                                  {item.kind === 'FA 자격 만료' ? `FA ${item.faGrade}` : '외국인 만료'}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="border border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20 rounded-md p-3.5 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 font-bold text-amber-800 dark:text-amber-300">
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                              <span>은퇴 예정 · 검토 선수 알림 ({retireAlerts.length}명)</span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setActiveTab('roster')}
-                              className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
-                            >
-                              선수단 확인 →
-                            </button>
-                          </div>
-                          {retireAlerts.length === 0 ? (
-                            <p className="text-[11px] text-slate-500">현재 은퇴 가능성이 높은 베테랑이 없습니다.</p>
-                          ) : (
-                            <div className="flex flex-wrap gap-1.5">
-                              {retireAlerts.slice(0, 6).map((item) => (
-                                <button
-                                  key={item.player.id}
-                                  type="button"
-                                  onClick={() => setSelectedPlayerId(item.player.id)}
-                                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 text-[11px] cursor-pointer"
-                                >
-                                  <CountryFlag nationality={item.player.nationality ?? '한국'} size="xs" />
-                                  <span className="font-bold text-slate-900 dark:text-white">{item.player.name}</span>
-                                  <span className="text-slate-500 font-mono-stats">{item.player.age}세</span>
-                                  <span
-                                    className={`font-bold ${
-                                      item.level === '은퇴 유력'
-                                        ? 'text-rose-600 dark:text-rose-400'
-                                        : 'text-amber-700 dark:text-amber-300'
-                                    }`}
-                                  >
-                                    {item.level} {item.probabilityPct}%
-                                  </span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Club Rivalry Summary Strip */}
-                  {myRivalries.length > 0 && (
-                    <div className="gm-card p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-sm font-bold">
-                          <Flame className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                          <span>우리 구단 주요 라이벌 관계</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('standings')}
-                          className="text-xs font-semibold team-accent-text hover:underline whitespace-nowrap"
-                        >
-                          라이벌 현황 · 중점 지정 →
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                        {myRivalries.slice(0, 3).map((riv) => {
-                          const oppId = getRivalryOpponent(riv, career.playerTeamId);
-                          const rec = getRivalryRecordForTeam(riv, career.playerTeamId);
-                          const effInt = Math.min(100, riv.intensity + (riv.userFocused ? 6 : 0));
-                          const tier = getRivalryTier(effInt);
-                          const prof = getRivalryEffectProfile(career, career.playerTeamId, oppId);
-                          return (
-                            <div
-                              key={riv.id}
-                              className="p-3 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 hover:border-rose-300/70 dark:hover:border-rose-500/40 transition-colors space-y-1.5"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <TeamLogo teamId={oppId} size="xs" />
-                                  <span className="font-extrabold truncate">
-                                    vs {KBO_TEAMS[oppId].shortName} · {riv.name}
-                                  </span>
-                                </div>
-                                <span className="px-1.5 py-0.5 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 font-mono-stats text-[11px] font-bold shrink-0">
-                                  열기 {riv.intensity}
-                                </span>
-                              </div>
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-stats">
-                                {getRivalryTierLabel(tier)}
-                                {riv.userFocused ? ' · 중점 지정' : ''} · 시즌 {rec.seasonWins}승 {rec.seasonLosses}패
-                                {rec.seasonDraws > 0 ? ` ${rec.seasonDraws}무` : ''}
-                              </div>
-                              {prof && (
-                                <div className="text-[11px] text-slate-600 dark:text-slate-300 font-mono-stats">
-                                  투지 +{prof.spiritPowerBonus.toFixed(1)} · 관중 +{Math.round((prof.attendanceMult - 1) * 100)}% · MD +{Math.round((prof.merchMult - 1) * 100)}%
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
                       </div>
                     </div>
                   )}
 
-                  {/* Two-Column Operational Summary: Fixed Vertical Lineup + Top 10 Standings */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className="gm-card p-4 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100 dark:border-slate-800/80">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-extrabold tracking-tight">현재 선발 타순 (1~9번)</h3>
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                            선수 클릭 시 상세
-                          </span>
-                        </div>
+                  {/* KPI: 엔트리 · 자금 · 구단주 · 팬 */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+                    <div className="gm-kpi-card p-4">
+                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-semibold flex items-center gap-1.5">
+                          <Users className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                          <span>1군 · 2군 엔트리</span>
+                        </span>
                         <button
                           type="button"
                           onClick={() => setActiveTab('roster')}
-                          className="text-xs font-semibold team-accent-text hover:underline"
+                          className="text-[11px] font-bold team-accent-text hover:underline"
                         >
-                          타순 · 로테이션 편집
+                          콜업·강등
                         </button>
                       </div>
-                      <div className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
-                        {teamState.lineupOrder.map((pid, idx) => {
-                          const p = career.players[pid];
-                          if (!p) return null;
-                          const pos = teamState.lineupPositions[p.id] ?? p.position;
-                          const isSecondaryPos = pos !== 'DH' && pos !== p.position;
-                          const ovrBadgeCls =
-                            p.ability >= 84
-                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                              : p.ability >= 74
-                              ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
-                          const formCls =
-                            p.form >= 2
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : p.form <= -2
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-slate-400 dark:text-slate-500';
-                          return (
-                            <button
-                              key={`${pid}-${idx}`}
-                              type="button"
-                              onClick={() => setSelectedPlayerId(p.id)}
-                              className="w-full py-2 px-1.5 -mx-1.5 rounded-md flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
-                            >
-                              <span className="font-semibold flex items-center gap-1.5 min-w-0 whitespace-nowrap">
-                                <span className="w-5 h-5 rounded-md team-accent-soft border text-[11px] font-mono-stats font-bold inline-flex items-center justify-center shrink-0">
-                                  {idx + 1}
-                                </span>
-                                {p.uniformNumber !== undefined && (
-                                  <span className="font-mono-stats text-[11px] text-slate-400 shrink-0">
-                                    #{p.uniformNumber}
-                                  </span>
-                                )}
-                                <span className="truncate font-bold text-slate-900 dark:text-slate-100">
-                                  {p.name}
-                                </span>
-                                <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
-                                <PlayerForeignFlag player={p} />
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                                    pos === 'DH'
-                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                      : isSecondaryPos
-                                      ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                                  }`}
-                                >
-                                  {pos === 'DH' && p.position !== 'DH' ? `${p.position}→DH` : pos}
-                                </span>
-                                <PlayerCompactTag career={career} player={p} />
-                              </span>
-                              <span className="flex items-center gap-1.5 font-mono-stats shrink-0">
-                                <span className={`px-1.5 py-0.5 rounded border text-[11px] font-bold ${ovrBadgeCls}`}>
-                                  {p.ability}
-                                  <span className="opacity-65 font-medium">/{p.potential}</span>
-                                </span>
-                                <span className={`text-[11px] font-bold w-6 text-right ${formCls}`}>
-                                  {p.form >= 0 ? `+${p.form}` : p.form}
-                                </span>
-                              </span>
-                            </button>
-                          );
-                        })}
+                      <div className="text-xl font-black font-mono-stats mt-2 tracking-tight text-slate-900 dark:text-white">
+                        1군 <AnimatedNumber value={firstCount} />인{' '}
+                        <span className="text-sm font-bold text-slate-400">
+                          · 2군 <AnimatedNumber value={futuresCount} />인
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5 flex-wrap">
+                        <span>출장 {activeCount}인</span>
+                        <span className="opacity-40">·</span>
+                        <span className={injuredList.length > 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : ''}>
+                          부상 {injuredList.length}명
+                        </span>
+                        <span className="opacity-40">·</span>
+                        <span>사기 {teamState.atmosphere}</span>
                       </div>
                     </div>
-
-                    <div className="gm-card p-4 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100 dark:border-slate-800/80">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-extrabold tracking-tight">리그 순위 요약</h3>
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                            5강 PS 컷라인
-                          </span>
-                        </div>
+                    <div className="gm-kpi-card p-4">
+                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-semibold flex items-center gap-1.5">
+                          <Wallet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <span>구단 보유 현금</span>
+                        </span>
                         <button
                           type="button"
-                          onClick={() => setActiveTab('standings')}
-                          className="text-xs font-semibold team-accent-text hover:underline"
+                          onClick={() => setActiveTab('finances')}
+                          className="text-[11px] font-bold team-accent-text hover:underline"
                         >
-                          {getActiveTeamIds(career).length}구단 전체 보기
+                          투자·스폰서
                         </button>
                       </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs text-left font-mono-stats">
-                          <thead className="bg-slate-50/90 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-                            <tr>
-                              <th className="py-2 px-2 font-sans font-semibold">순위</th>
-                              <th className="py-2 px-2 font-sans font-semibold">구단</th>
-                              <th className="py-2 px-2 text-right font-sans font-semibold">승</th>
-                              <th className="py-2 px-2 text-right font-sans font-semibold">패</th>
-                              <th className="py-2 px-2 text-right font-sans font-semibold">승률</th>
-                              <th className="py-2 px-2 text-right font-sans font-semibold">게임차</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                            {standings.map((r, rowIdx) => {
-                              const prevRank = career.previousStandingsRanks?.[r.teamId];
-                              const rankDelta =
-                                typeof prevRank === 'number' && r.games > 0 ? prevRank - r.rank : 0;
-                              const isMyTeam = r.teamId === career.playerTeamId;
+                      <div className="text-xl font-black font-mono-stats mt-2 tracking-tight text-emerald-700 dark:text-emerald-400">
+                        {career.finances.cashBalanceBillion === null ? (
+                          '자금 미편성'
+                        ) : (
+                          <AnimatedNumber
+                            value={career.finances.cashBalanceBillion}
+                            decimals={2}
+                            suffix="억 원"
+                          />
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate font-mono-stats">
+                        {career.finances.sponsor ? (
+                          <span className={career.finances.sponsor.status === '만료' ? 'text-red-600 dark:text-red-400 font-bold' : ''}>
+                            {career.finances.sponsor.name}
+                            {career.finances.sponsor.status === '만료'
+                              ? ' (만료·재계약)'
+                              : ` (${career.finances.sponsor.yearsRemaining ?? career.finances.sponsor.contractYears ?? 1}년)`}
+                          </span>
+                        ) : (
+                          '스폰서 미계약'
+                        )}{' '}
+                        · 미지급 {career.finances.krwUnpaidBillion.toFixed(1)}억
+                      </div>
+                    </div>
+                    <div className="gm-kpi-card p-4 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>구단주 목표 · 신뢰도</span>
+                        </div>
+                        <div className="font-bold truncate mt-0.5">
+                          {ownerEval.targetRankLabel} · 평가{' '}
+                          <span className="font-mono-stats team-accent-text">
+                            {liveOwnerReport.projectedGrade}({liveOwnerReport.totalScore}점)
+                          </span>{' '}
+                          · 신뢰 <span className="font-mono-stats">{ownerEval.ownerTrust}</span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              ownerEval.ownerTrust >= 70
+                                ? 'bg-emerald-500'
+                                : ownerEval.ownerTrust >= 45
+                                  ? 'bg-amber-500'
+                                  : 'bg-rose-500'
+                            }`}
+                            style={{ width: `${Math.max(4, Math.min(100, ownerEval.ownerTrust))}%` }}
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('news')}
+                        className="text-[11px] font-bold team-accent-text hover:underline shrink-0"
+                      >
+                        평가·이직
+                      </button>
+                    </div>
+                    <div className="gm-kpi-card p-4 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                          <Heart className="w-3.5 h-3.5 text-rose-500" />
+                          <span>팬 여론 · 티켓 정책</span>
+                        </div>
+                        <div className="font-bold truncate mt-0.5">
+                          여론 <span className="font-mono-stats">{fanSentiment}/100</span> · 티켓{' '}
+                          {career.finances.ticketPricePolicy ?? '표준'}
+                        </div>
+                        <div className="mt-1.5 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              fanSentiment >= 70
+                                ? 'bg-rose-500'
+                                : fanSentiment >= 45
+                                  ? 'bg-amber-500'
+                                  : 'bg-slate-400'
+                            }`}
+                            style={{ width: `${Math.max(4, Math.min(100, fanSentiment))}%` }}
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('finances')}
+                        className="text-[11px] font-bold team-accent-text hover:underline shrink-0"
+                      >
+                        가격조정
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 본문: 업무(좌) + 현황(우) */}
+                  <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_400px] gap-4 items-start">
+                    <div className="space-y-4 min-w-0">
+                      {/* #11 & #8: Pre-Game Manager Lineup/Rotation Recommendation + Coach Form Alert */}
+                      {managerPreGameRec && (
+                        <div className="gm-card p-4 space-y-2.5 text-xs border-l-4" style={{ borderLeftColor: 'var(--team-primary)' }}>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="font-extrabold team-accent-text flex flex-wrap items-center gap-1.5">
+                              <ClipboardCheck className="w-4 h-4 shrink-0" />
+                              <span>
+                                경기 전 {managerPreGameRec.managerName} 감독 타순 · 선발 로테이션 추천
+                                {coachFormRecs.length > 0 ? ` · 코치 폼 교체 ${coachFormRecs.length}건` : ''}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-bold">
+                                {managerPreGameRec.tacticalStyle}
+                              </span>
+                              {managerPreGameRec.opponentStarterLabel && (
+                                <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
+                                  vs {managerPreGameRec.opponentStarterLabel}
+                                </span>
+                              )}
+                              {managerPreGameRec.isPostseason && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                                  가을야구 {managerPreGameRec.recommendedRotation.length}선발
+                                </span>
+                              )}
+                              {typeof managerPreGameRec.lineupProductionScore === 'number' && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono-stats font-bold">
+                                  타선 {managerPreGameRec.lineupProductionScore}점
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {coachFormRecs.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const { nextCareer, appliedCount } = applyAllCoachFormRecommendations(career);
+                                    onUpdateCareer(nextCareer);
+                                    handleNotify(`코치 폼 기반 선발 교체 ${appliedCount}건을 일괄 적용했습니다.`, 'success');
+                                  }}
+                                  className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]"
+                                >
+                                  폼 추천 교체 ({coachFormRecs.length}건)
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={!managerPreGameRec.hasLineupDiff}
+                                onClick={() => {
+                                  onUpdateCareer(applyManagerPreGameRecommendation(career, 'lineup'));
+                                  handleNotify(`${managerPreGameRec.managerName} 감독 추천 타순을 적용했습니다.`, 'success');
+                                }}
+                                className="px-2.5 py-1 rounded team-accent-outline font-bold text-[11px] disabled:opacity-45 disabled:cursor-not-allowed"
+                              >
+                                {managerPreGameRec.hasLineupDiff ? '타순 적용' : '타순 최적 유지중'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!managerPreGameRec.hasRotationDiff}
+                                onClick={() => {
+                                  onUpdateCareer(applyManagerPreGameRecommendation(career, 'rotation'));
+                                  handleNotify(`${managerPreGameRec.managerName} 감독 추천 선발 로테이션을 적용했습니다.`, 'success');
+                                }}
+                                className="px-2.5 py-1 rounded team-accent-outline font-bold text-[11px] disabled:opacity-45 disabled:cursor-not-allowed"
+                              >
+                                {managerPreGameRec.hasRotationDiff ? '선발 적용' : '선발 최적 유지중'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!managerPreGameRec.hasLineupDiff && !managerPreGameRec.hasRotationDiff}
+                                onClick={() => {
+                                  onUpdateCareer(applyManagerPreGameRecommendation(career, 'both'));
+                                  handleNotify(`${managerPreGameRec.managerName} 감독 추천 타순·선발을 일괄 적용했습니다.`, 'success');
+                                }}
+                                className="px-3 py-1 rounded team-accent-btn font-bold text-[11px] disabled:opacity-45 disabled:cursor-not-allowed"
+                              >
+                                감독 추천 일괄 적용
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setShowManagerRecDetails((v) => !v)}
+                                aria-expanded={showManagerRecDetails}
+                                className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-[11px]"
+                              >
+                                {showManagerRecDetails ? '상세 접기' : '타순·선발 상세'}
+                              </button>
+                            </div>
+                          </div>
+                          <p className={`text-[11px] text-slate-600 dark:text-slate-300 ${showManagerRecDetails ? '' : 'line-clamp-2'}`}>
+                            {managerPreGameRec.briefing}
+                          </p>
+                          {showManagerRecDetails && (
+                          <>
+                          <div className="flex flex-wrap gap-1.5">
+                            {managerPreGameRec.recommendedLineup.map((item) => {
+                              const batShort = item.bats === '좌타' ? '좌' : item.bats === '양타' ? '양' : '우';
                               return (
-                                <tr
-                                  key={r.teamId}
-                                  className={`transition-colors ${
-                                    isMyTeam
-                                      ? 'team-accent-row font-bold'
-                                      : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
-                                  } ${
-                                    rowIdx === 4
-                                      ? 'border-b-2 border-b-emerald-500/45 dark:border-b-emerald-400/40'
-                                      : ''
+                                <span
+                                  key={item.playerId}
+                                  title={`${item.order}번 적합도 ${item.slotScore}점 · ${item.reason}${item.opsLabel ? ` · ${item.opsLabel}` : ''}`}
+                                  className={`px-2 py-0.5 rounded border font-mono-stats text-[11px] ${
+                                    item.changedFromCurrent
+                                      ? 'border-sky-500/70 bg-sky-500/10 text-sky-900 dark:text-sky-100 font-bold'
+                                      : item.assignedPosition === 'DH'
+                                        ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 font-bold'
+                                        : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950'
                                   }`}
                                 >
-                                  <td className="py-2 px-2 whitespace-nowrap">
-                                    <div className="inline-flex items-center gap-1">
-                                      <span className={r.rank <= 5 ? 'text-slate-900 dark:text-slate-100 font-bold' : 'text-slate-500'}>
-                                        {r.isTied ? `공동 ${r.rank}` : r.rank}
-                                      </span>
-                                      {typeof prevRank === 'number' && r.games > 0 && (
-                                        <span
-                                          className={`text-[10px] font-bold ${
-                                            rankDelta > 0
-                                              ? 'text-emerald-600 dark:text-emerald-400'
-                                              : rankDelta < 0
-                                              ? 'text-rose-600 dark:text-rose-400'
-                                              : 'text-slate-400'
-                                          }`}
-                                          title={`직전 순위 ${prevRank}위 → 현재 ${r.rank}위`}
-                                        >
-                                          {rankDelta > 0
-                                            ? `▲${rankDelta}`
-                                            : rankDelta < 0
-                                            ? `▼${Math.abs(rankDelta)}`
-                                            : '—'}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </td>
-                                  <td className="py-2 px-2 font-sans">
-                                    <div className="flex items-center gap-2">
-                                      <TeamLogo teamId={r.teamId} size="xs" />
-                                      <span className={isMyTeam ? 'font-extrabold' : 'font-semibold'}>
-                                        {KBO_TEAMS[r.teamId].shortName}
-                                      </span>
-                                    </div>
-                                  </td>
-                                  <td className="py-2 px-2 text-right">{r.wins}</td>
-                                  <td className="py-2 px-2 text-right">{r.losses}</td>
-                                  <td className="py-2 px-2 text-right">{r.pct.toFixed(3)}</td>
-                                  <td className="py-2 px-2 text-right text-slate-500 dark:text-slate-400">
-                                    {r.gb === 0 ? '—' : r.gb.toFixed(1)}
-                                  </td>
-                                </tr>
+                                  {item.order}. {item.playerName}
+                                  <span className="text-[10px] text-slate-400 ml-0.5">{batShort}</span> (
+                                  {item.assignedPosition === 'DH' && item.naturalPosition !== 'DH'
+                                    ? `${item.naturalPosition}→DH`
+                                    : item.assignedPosition}
+                                  )
+                                  {item.changedFromCurrent && (
+                                    <span className="ml-1 text-[9px] text-sky-600 dark:text-sky-300 font-sans">변경</span>
+                                  )}
+                                </span>
                               );
                             })}
-                          </tbody>
-                        </table>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono-stats text-slate-500">
+                            <span className="font-sans font-bold text-slate-700 dark:text-slate-300">
+                              추천 선발진({managerPreGameRec.recommendedRotation.length}인):
+                            </span>
+                            {managerPreGameRec.recommendedRotation.map((sp) => {
+                              const restLabel = sp.restDays >= 10 ? '충분휴식' : `${sp.restDays}일휴식`;
+                              return (
+                                <span
+                                  key={sp.playerId}
+                                  title={`${sp.reason} · ${sp.eraLabel} · 체력 ${sp.stamina} · ${restLabel}`}
+                                  className={`px-2 py-0.5 rounded border ${
+                                    sp.isNextStarter
+                                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 font-bold'
+                                      : sp.changedFromCurrent
+                                        ? 'border-sky-500/60 bg-sky-500/10 text-sky-800 dark:text-sky-200 font-semibold'
+                                        : 'border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                                  }`}
+                                >
+                                  {sp.slot}선발 {sp.playerName}
+                                  <span className="text-[10px] opacity-75 ml-0.5">
+                                    ({sp.throwsLabel === '좌투' ? '좌' : '우'}·{sp.ability}·{sp.eraLabel})
+                                  </span>
+                                  {sp.isNextStarter && (
+                                    <span className="ml-1 px-1 py-px rounded bg-emerald-600 text-white text-[9px] font-sans">
+                                      다음등판·{restLabel}
+                                    </span>
+                                  )}
+                                </span>
+                              );
+                            })}
+                          </div>
+                          {(managerPreGameRec.lineupChangeNotes.length > 0 ||
+                            managerPreGameRec.rotationChangeNotes.length > 0) && (
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5 border-t border-slate-100 dark:border-slate-800/80">
+                              {managerPreGameRec.lineupChangeNotes.map((note, idx) => (
+                                <span key={`ln-${idx}`}>· {note}</span>
+                              ))}
+                              {managerPreGameRec.rotationChangeNotes.map((note, idx) => (
+                                <span key={`rn-${idx}`}>· {note}</span>
+                              ))}
+                            </div>
+                          )}
+                          </>
+                          )}
+                        </div>
+                      )}
+                      <div className="gm-card p-4 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100 dark:border-slate-800/80">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-extrabold tracking-tight">현재 선발 타순 (1~9번)</h3>
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                              선수 클릭 시 상세
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('roster')}
+                            className="text-xs font-semibold team-accent-text hover:underline"
+                          >
+                            타순 · 로테이션 편집
+                          </button>
+                        </div>
+                        <div className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
+                          {teamState.lineupOrder.map((pid, idx) => {
+                            const p = career.players[pid];
+                            if (!p) return null;
+                            const pos = teamState.lineupPositions[p.id] ?? p.position;
+                            const isSecondaryPos = pos !== 'DH' && pos !== p.position;
+                            const ovrBadgeCls =
+                              p.ability >= 84
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                : p.ability >= 74
+                                ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+                            const formCls =
+                              p.form >= 2
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : p.form <= -2
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-slate-400 dark:text-slate-500';
+                            return (
+                              <button
+                                key={`${pid}-${idx}`}
+                                type="button"
+                                onClick={() => setSelectedPlayerId(p.id)}
+                                className="w-full py-2 px-1.5 -mx-1.5 rounded-md flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                              >
+                                <span className="font-semibold flex items-center gap-1.5 min-w-0 whitespace-nowrap">
+                                  <span className="w-5 h-5 rounded-md team-accent-soft border text-[11px] font-mono-stats font-bold inline-flex items-center justify-center shrink-0">
+                                    {idx + 1}
+                                  </span>
+                                  {p.uniformNumber !== undefined && (
+                                    <span className="font-mono-stats text-[11px] text-slate-400 shrink-0">
+                                      #{p.uniformNumber}
+                                    </span>
+                                  )}
+                                  <span className="truncate font-bold text-slate-900 dark:text-slate-100">
+                                    {p.name}
+                                  </span>
+                                  <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
+                                  <PlayerForeignFlag player={p} />
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                      pos === 'DH'
+                                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                        : isSecondaryPos
+                                        ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    {pos === 'DH' && p.position !== 'DH' ? `${p.position}→DH` : pos}
+                                  </span>
+                                  <PlayerCompactTag career={career} player={p} />
+                                </span>
+                                <span className="flex items-center gap-1.5 font-mono-stats shrink-0">
+                                  <span className={`px-1.5 py-0.5 rounded border text-[11px] font-bold ${ovrBadgeCls}`}>
+                                    {p.ability}
+                                    <span className="opacity-65 font-medium">/{p.potential}</span>
+                                  </span>
+                                  <span className={`text-[11px] font-bold w-6 text-right ${formCls}`}>
+                                    {p.form >= 0 ? `+${p.form}` : p.form}
+                                  </span>
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      {/* #9: Season-Start GM Developmental Recruit & Official Conversion Banner */}
+                      {coachDevAdvice &&
+                        (coachDevAdvice.recruitRecommendations.length > 0 ||
+                          coachDevAdvice.conversionRecommendations.length > 0) && (
+                          <div className="border border-indigo-500/40 bg-indigo-50/40 dark:bg-indigo-950/15 rounded-xl p-3.5 space-y-2 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="font-extrabold text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5">
+                                <Sparkles className="w-4 h-4" />
+                                <span>{career.season}시즌 단장 육성선수 관리: 영입 · 정식선수 전환</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab('roster')}
+                                className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer"
+                              >
+                                전체 육성 명단·관리 보기
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                              {coachDevAdvice.recruitRecommendations.slice(0, 2).map(({ candidate, reason }) => (
+                                <div
+                                  key={candidate.id}
+                                  className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-bold truncate">
+                                      [영입 후보] {candidate.name} ({candidate.position} ·{' '}
+                                      {settings.fogOfWarScouting
+                                        ? `${formatFoggedRatingRange(`${career.careerId}:dev:${candidate.id}:ovr`, candidate.ability, 4)}/${formatFoggedRatingRange(`${career.careerId}:dev:${candidate.id}:pot`, candidate.potential, 5)}`
+                                        : `${candidate.ability}/${candidate.potential}`}{' '}
+                                      · {formatKrwBillionKorean(candidate.signingCostBillion)})
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 truncate">{reason}</div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      try {
+                                        const { nextCareer, backupSnapshot, player } =
+                                          recruitDevelopmentalCandidate(career, candidate.id);
+                                        onUpdateCareer(nextCareer, backupSnapshot);
+                                        handleNotify(
+                                          `${player.name} 육성선수(#${player.uniformNumber}) 영입 완료!`,
+                                          'success'
+                                        );
+                                      } catch (err) {
+                                        handleNotify(
+                                          err instanceof Error ? err.message : '육성선수 영입 실패',
+                                          'error'
+                                        );
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] shrink-0 cursor-pointer"
+                                  >
+                                    육성 영입
+                                  </button>
+                                </div>
+                              ))}
+                              {coachDevAdvice.conversionRecommendations.slice(0, 2).map(({ player, reason }) => {
+                                const audit = checkDevelopmentalConversionEligibility(
+                                  career,
+                                  player.id,
+                                  career.playerTeamId
+                                );
+                                return (
+                                  <div
+                                    key={player.id}
+                                    className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="font-bold truncate">
+                                        [정식 전환 검토] {player.name} ({player.position} · {player.ability}/{player.potential})
+                                      </div>
+                                      <div className="text-[11px] text-slate-500 truncate">{reason}</div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      disabled={!audit.eligible}
+                                      title={
+                                        audit.eligible
+                                          ? `정식선수(2군)로 전환합니다. (${audit.draftAuditNote})`
+                                          : audit.reasons.join(' / ')
+                                      }
+                                      onClick={() => {
+                                        try {
+                                          const nextCareer = convertDevelopmentalPlayer(career, player.id);
+                                          onUpdateCareer(nextCareer);
+                                          const conv = nextCareer.players[player.id];
+                                          handleNotify(
+                                            `${player.name} 선수를 정식선수(2군 · #${conv?.uniformNumber ?? '-'})로 전환했습니다!`,
+                                            'success'
+                                          );
+                                        } catch (err) {
+                                          handleNotify(
+                                            err instanceof Error ? err.message : '정식선수 전환 실패',
+                                            'error'
+                                          );
+                                        }
+                                      }}
+                                      className={`px-2.5 py-1 rounded font-bold text-[11px] shrink-0 ${
+                                        audit.eligible
+                                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                                          : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                                      }`}
+                                    >
+                                      {audit.eligible ? '정식 전환' : !audit.isAfterMay1 ? '5/1 이후' : '정원 초과'}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                    </div>
+                    <div className="space-y-4 min-w-0">
+                      <div className="gm-card p-4 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100 dark:border-slate-800/80">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-extrabold tracking-tight">리그 순위 요약</h3>
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                              5강 PS 컷라인
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('standings')}
+                            className="text-xs font-semibold team-accent-text hover:underline"
+                          >
+                            {getActiveTeamIds(career).length}구단 전체 보기
+                          </button>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs text-left font-mono-stats">
+                            <thead className="bg-slate-50/90 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                              <tr>
+                                <th className="py-2 px-1.5 font-sans font-semibold">순위</th>
+                                <th className="py-2 px-1.5 font-sans font-semibold">구단</th>
+                                <th className="py-2 px-1.5 text-right font-sans font-semibold">승</th>
+                                <th className="py-2 px-1.5 text-right font-sans font-semibold">패</th>
+                                <th className="py-2 px-1.5 text-right font-sans font-semibold">승률</th>
+                                <th className="py-2 px-1.5 text-right font-sans font-semibold">게임차</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                              {standings.map((r, rowIdx) => {
+                                const prevRank = career.previousStandingsRanks?.[r.teamId];
+                                const rankDelta =
+                                  typeof prevRank === 'number' && r.games > 0 ? prevRank - r.rank : 0;
+                                const isMyTeam = r.teamId === career.playerTeamId;
+                                return (
+                                  <tr
+                                    key={r.teamId}
+                                    className={`transition-colors ${
+                                      isMyTeam
+                                        ? 'team-accent-row font-bold'
+                                        : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
+                                    } ${
+                                      rowIdx === 4
+                                        ? 'border-b-2 border-b-emerald-500/45 dark:border-b-emerald-400/40'
+                                        : ''
+                                    }`}
+                                  >
+                                    <td className="py-2 px-1.5 whitespace-nowrap">
+                                      <div className="inline-flex items-center gap-1">
+                                        <span className={r.rank <= 5 ? 'text-slate-900 dark:text-slate-100 font-bold' : 'text-slate-500'}>
+                                          {r.isTied ? `공동 ${r.rank}` : r.rank}
+                                        </span>
+                                        {typeof prevRank === 'number' && r.games > 0 && (
+                                          <span
+                                            className={`text-[10px] font-bold ${
+                                              rankDelta > 0
+                                                ? 'text-emerald-600 dark:text-emerald-400'
+                                                : rankDelta < 0
+                                                ? 'text-rose-600 dark:text-rose-400'
+                                                : 'text-slate-400'
+                                            }`}
+                                            title={`직전 순위 ${prevRank}위 → 현재 ${r.rank}위`}
+                                          >
+                                            {rankDelta > 0
+                                              ? `▲${rankDelta}`
+                                              : rankDelta < 0
+                                              ? `▼${Math.abs(rankDelta)}`
+                                              : '—'}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td className="py-2 px-1.5 font-sans">
+                                      <div className="flex items-center gap-2">
+                                        <TeamLogo teamId={r.teamId} size="xs" />
+                                        <span className={isMyTeam ? 'font-extrabold' : 'font-semibold'}>
+                                          {KBO_TEAMS[r.teamId].shortName}
+                                        </span>
+                                      </div>
+                                    </td>
+                                    <td className="py-2 px-1.5 text-right">{r.wins}</td>
+                                    <td className="py-2 px-1.5 text-right">{r.losses}</td>
+                                    <td className="py-2 px-1.5 text-right">{r.pct.toFixed(3)}</td>
+                                    <td className="py-2 px-1.5 text-right text-slate-500 dark:text-slate-400">
+                                      {r.gb === 0 ? '—' : r.gb.toFixed(1)}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                      <div className="gm-card px-4 py-3 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                            <ClipboardCheck className="w-3.5 h-3.5 team-accent-text" />
+                            <span>코칭스태프 실시간 보고</span>
+                          </div>
+                          {activeCoachSwap ? (
+                            <div className="font-bold truncate mt-0.5 text-amber-700 dark:text-amber-300">
+                              {activeCoachSwap.slumpingPlayerName} → {activeCoachSwap.recommendedPlayerName} 교체 건의
+                            </div>
+                          ) : (
+                            <div className="font-semibold text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                              {pendingNewsBadge > 0
+                                ? `미확인 사건·면담 ${pendingNewsBadge}건 대기`
+                                : '전원 컨디션 정상 · 특이사항 없음'}
+                            </div>
+                          )}
+                        </div>
+                        {activeCoachSwap ? (
+                          <button
+                            type="button"
+                            onClick={() => handleQuickApplyCoachSwap(activeCoachSwap.id)}
+                            className="px-2.5 py-1 rounded-lg team-accent-btn text-[11px] font-bold shrink-0"
+                          >
+                            추천 교체
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('news')}
+                            className="text-[11px] font-bold team-accent-text hover:underline shrink-0"
+                          >
+                            보고함
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
+
+                  {/* 참고 정보: 기본 접힘 (계약 만료·은퇴 알림 · 전략 추천 · 라이벌 · 우승 현황 · 리그 환경) */}
+                  <details className="group gm-card overflow-hidden">
+                    <summary className="list-none cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-2 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/40 [&::-webkit-details-marker]:hidden">
+                      <span className="flex items-center gap-2">
+                        <Lightbulb className="w-4 h-4 team-accent-text" />
+                        <span>구단 운영 참고 정보</span>
+                        <span className="hidden md:inline text-[11px] font-semibold text-slate-400">
+                          계약 만료·은퇴 알림 · 단장 전략 추천 · 라이벌 · 우승 현황 · 리그 환경
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-bold team-accent-text group-open:hidden">펼치기</span>
+                      <span className="text-[11px] font-bold text-slate-400 hidden group-open:inline">접기</span>
+                    </summary>
+                    <div className="p-4 pt-1 space-y-4 border-t border-slate-100 dark:border-slate-800/80">
+                      {/* 은퇴 예정 선수 & FA 계약 만료 자동 알림 스트립 */}
+                      {(() => {
+                        const retireAlerts = getRetirementCandidateAlerts(career, career.playerTeamId);
+                        const contractAlerts = getContractExpiryAlerts(career, career.playerTeamId);
+                        const faAlerts = contractAlerts.filter((c) => c.kind === 'FA 자격 만료');
+                        const foreignAlerts = contractAlerts.filter((c) => c.kind === '외국인 계약 만료');
+                        if (retireAlerts.length === 0 && faAlerts.length === 0 && foreignAlerts.length === 0) {
+                          return null;
+                        }
+                        return (
+                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+                            <div className="border border-rose-200 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/20 rounded-xl p-3.5 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 font-bold text-rose-700 dark:text-rose-300">
+                                  <Clock className="w-3.5 h-3.5" />
+                                  <span>
+                                    {career.season}시즌 FA·외국인 계약 만료 알림 (FA {faAlerts.length}명 · 외국인{' '}
+                                    {foreignAlerts.length}명)
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setContractsSubTab('contracts');
+                                    setActiveTab('contracts');
+                                  }}
+                                  className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
+                                >
+                                  계약 관리 →
+                                </button>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {[...faAlerts, ...foreignAlerts].slice(0, 6).map((item) => (
+                                  <button
+                                    key={item.player.id}
+                                    type="button"
+                                    onClick={() => setSelectedPlayerId(item.player.id)}
+                                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-rose-400 text-[11px] cursor-pointer"
+                                  >
+                                    <CountryFlag nationality={item.player.nationality ?? '한국'} size="xs" />
+                                    <span className="font-bold text-slate-900 dark:text-white">{item.player.name}</span>
+                                    <span
+                                      className={`font-semibold ${
+                                        item.kind === 'FA 자격 만료'
+                                          ? 'text-rose-600 dark:text-rose-400'
+                                          : 'text-sky-600 dark:text-sky-400'
+                                      }`}
+                                    >
+                                      {item.kind === 'FA 자격 만료' ? `FA ${item.faGrade}` : '외국인 만료'}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="border border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20 rounded-xl p-3.5 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 font-bold text-amber-800 dark:text-amber-300">
+                                  <AlertTriangle className="w-3.5 h-3.5" />
+                                  <span>은퇴 예정 · 검토 선수 알림 ({retireAlerts.length}명)</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveTab('roster')}
+                                  className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
+                                >
+                                  선수단 확인 →
+                                </button>
+                              </div>
+                              {retireAlerts.length === 0 ? (
+                                <p className="text-[11px] text-slate-500">현재 은퇴 가능성이 높은 베테랑이 없습니다.</p>
+                              ) : (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {retireAlerts.slice(0, 6).map((item) => (
+                                    <button
+                                      key={item.player.id}
+                                      type="button"
+                                      onClick={() => setSelectedPlayerId(item.player.id)}
+                                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 text-[11px] cursor-pointer"
+                                    >
+                                      <CountryFlag nationality={item.player.nationality ?? '한국'} size="xs" />
+                                      <span className="font-bold text-slate-900 dark:text-white">{item.player.name}</span>
+                                      <span className="text-slate-500 font-mono-stats">{item.player.age}세</span>
+                                      <span
+                                        className={`font-bold ${
+                                          item.level === '은퇴 유력'
+                                            ? 'text-rose-600 dark:text-rose-400'
+                                            : 'text-amber-700 dark:text-amber-300'
+                                        }`}
+                                      >
+                                        {item.level} {item.probabilityPct}%
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                      <div className="gm-card p-4 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 text-sm font-extrabold team-accent-text">
+                            <Lightbulb className="w-4 h-4" />
+                            <span>단장 전략 선택지 추천 TOP 3</span>
+                          </div>
+                          <span className="text-[11px] text-slate-500">
+                            현재 구단 전력·자금·엔트리 기준 자동 분석
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                          {gmRecommendations.map((rec) => (
+                            <div
+                              key={rec.id}
+                              className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex flex-col justify-between gap-2"
+                            >
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded ${
+                                      rec.priority === '긴급'
+                                        ? 'bg-red-600 text-white'
+                                        : rec.priority === '추천'
+                                        ? 'team-accent-bg'
+                                        : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                                    }`}
+                                  >
+                                    {rec.priority}
+                                  </span>
+                                  <span className="text-slate-500">{rec.category}</span>
+                                </div>
+                                <div className="text-xs font-extrabold leading-snug">{rec.title}</div>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                                  {rec.description}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRecommendationClick(rec)}
+                                className="w-full py-1.5 px-2 rounded team-accent-outline text-[11px] font-bold flex items-center justify-center gap-1"
+                              >
+                                <span>{rec.ctaLabel}</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      {/* Club Rivalry Summary Strip */}
+                      {myRivalries.length > 0 && (
+                        <div className="gm-card p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 text-sm font-bold">
+                              <Flame className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                              <span>우리 구단 주요 라이벌 관계</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('standings')}
+                              className="text-xs font-semibold team-accent-text hover:underline whitespace-nowrap"
+                            >
+                              라이벌 현황 · 중점 지정 →
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                            {myRivalries.slice(0, 3).map((riv) => {
+                              const oppId = getRivalryOpponent(riv, career.playerTeamId);
+                              const rec = getRivalryRecordForTeam(riv, career.playerTeamId);
+                              const effInt = Math.min(100, riv.intensity + (riv.userFocused ? 6 : 0));
+                              const tier = getRivalryTier(effInt);
+                              const prof = getRivalryEffectProfile(career, career.playerTeamId, oppId);
+                              return (
+                                <div
+                                  key={riv.id}
+                                  className="p-3 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 hover:border-rose-300/70 dark:hover:border-rose-500/40 transition-colors space-y-1.5"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <TeamLogo teamId={oppId} size="xs" />
+                                      <span className="font-extrabold truncate">
+                                        vs {KBO_TEAMS[oppId].shortName} · {riv.name}
+                                      </span>
+                                    </div>
+                                    <span className="px-1.5 py-0.5 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 font-mono-stats text-[11px] font-bold shrink-0">
+                                      열기 {riv.intensity}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-stats">
+                                    {getRivalryTierLabel(tier)}
+                                    {riv.userFocused ? ' · 중점 지정' : ''} · 시즌 {rec.seasonWins}승 {rec.seasonLosses}패
+                                    {rec.seasonDraws > 0 ? ` ${rec.seasonDraws}무` : ''}
+                                  </div>
+                                  {prof && (
+                                    <div className="text-[11px] text-slate-600 dark:text-slate-300 font-mono-stats">
+                                      투지 +{prof.spiritPowerBonus.toFixed(1)} · 관중 +{Math.round((prof.attendanceMult - 1) * 100)}% · MD +{Math.round((prof.merchMult - 1) * 100)}%
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      {/* KBO Champion Status Card */}
+                      <div className="gm-card p-4 flex flex-col justify-between gap-3">
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-1.5 text-sm font-bold">
+                              <Crown className="w-4 h-4 text-amber-500" />
+                              <span>KBO 우승 구단 현황</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('standings')}
+                              className="text-[11px] font-semibold team-accent-text hover:underline"
+                            >
+                              우승 기록
+                            </button>
+                          </div>
+
+                          {latestSimulatedChampion ? (
+                            <div className="p-2.5 rounded border border-amber-500/40 bg-amber-500/5 space-y-1 text-xs">
+                              <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                                최근 시뮬레이션 우승 ({latestSimulatedChampion.season} 시즌)
+                              </div>
+                              <div className="flex items-center gap-2 font-extrabold text-sm">
+                                <TeamLogo teamId={latestSimulatedChampion.championTeamId} size="sm" />
+                                <span>{KBO_TEAMS[latestSimulatedChampion.championTeamId].name}</span>
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {latestSimulatedChampion.seriesScore} · KS MVP {latestSimulatedChampion.ksMvpName}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="p-2.5 rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs space-y-0.5">
+                              <div className="font-bold">{career.season} 시즌 우승팀 미확정</div>
+                              <div className="text-[11px] text-slate-500">
+                                정규시즌 144G + 포스트시즌 완료 시 한국시리즈 우승팀과 MVP가 기록됩니다.
+                              </div>
+                            </div>
+                          )}
+
+                          {defendingBaselineChampion && !latestSimulatedChampion && (
+                            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs space-y-1">
+                              <div className="text-[10px] font-semibold text-slate-400">
+                                직전 {defendingBaselineChampion.season} 디펜딩 챔피언
+                              </div>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 font-bold">
+                                  <TeamLogo teamId={defendingBaselineChampion.championTeamId} size="xs" />
+                                  <span>{KBO_TEAMS[defendingBaselineChampion.championTeamId].name}</span>
+                                </div>
+                                <span className="font-mono-stats text-[11px] text-slate-500">
+                                  vs{' '}
+                                  {defendingBaselineChampion.runnerUpTeamId
+                                    ? KBO_TEAMS[defendingBaselineChampion.runnerUpTeamId].shortName
+                                    : '준우승'}{' '}
+                                  {defendingBaselineChampion.seriesScore}
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      {/* League Environment · Difficulty · Salary Cap Compact Strip */}
+                      {(() => {
+                        const cap = computeSalaryCapSummary(career, career.playerTeamId);
+                        const diffLabel = (DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움']).label;
+                        const env = career.leagueEnv;
+                        return (
+                          <div className="gm-card px-4 py-3 space-y-2 text-xs">
+                            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">리그 환경</div>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-300">
+                              <span>
+                                난이도 <strong className="text-slate-900 dark:text-white">{diffLabel}</strong>
+                              </span>
+                              <span>·</span>
+                              <span>
+                                시즌 환경{' '}
+                                <strong className="text-indigo-600 dark:text-indigo-400">
+                                  {env?.regime ?? '균형'} (반발계수 {env?.ballCOR?.toFixed(3) ?? '0.415'})
+                                </strong>
+                              </span>
+                              <span>·</span>
+                              <span className="font-mono-stats">
+                                샐러리캡 {cap.teamTop40PayrollBillion.toFixed(1)}억 / {cap.capBillion.toFixed(1)}억
+                                {cap.overCapBillion > 0 ? (
+                                  <strong className="text-rose-600 dark:text-rose-400 ml-1">
+                                    (초과 +{cap.overCapBillion.toFixed(1)}억)
+                                  </strong>
+                                ) : (
+                                  <strong className="text-emerald-600 dark:text-emerald-400 ml-1">(정상)</strong>
+                                )}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {career.phase === 'POSTSEASON' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveTab('postseason')}
+                                  className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px]"
+                                >
+                                  가을야구 중계실 열기
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab('analytics')}
+                                className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                              >
+                                데이터 분석센터 →
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                      </div>
+                    </div>
+                  </details>
                 </>
               )}
             </div>
