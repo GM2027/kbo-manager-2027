@@ -1786,10 +1786,13 @@ export function signForeignCandidate(
         return s + Math.max(0, effTenure - 1) * 100000;
       }, 0);
       const clubForeignCapUsd = foreignQuota.baseSalaryCapUsd + reSignBonusCap;
-      const existingUsd = activeRegulars.reduce((s, p) => s + (p.contract.totalValue || 0), 0);
+      const existingUsd = activeRegulars.reduce(
+        (s, p) => s + Math.round((p.contract.totalValue || 0) / Math.max(1, p.contract.years || 1)),
+        0
+      );
       if (existingUsd + candidate.suggestedTotalUsd > clubForeignCapUsd) {
         throw new Error(
-          `[공식 KBO 규정] 구단 일반 외국인 총액 상한($${clubForeignCapUsd.toLocaleString()})을 초과합니다. (기존 $${existingUsd.toLocaleString()} + 신규 $${candidate.suggestedTotalUsd.toLocaleString()})`
+          `[공식 KBO 규정] 구단 일반 외국인 총액 상한($${clubForeignCapUsd.toLocaleString()})을 초과합니다. (기존 연간 합산 $${existingUsd.toLocaleString()} + 신규 $${candidate.suggestedTotalUsd.toLocaleString()})`
         );
       }
     }
@@ -10378,10 +10381,6 @@ export function signExternalFaPlayer(
     ensureDeepFranchiseState(next);
     ensureCompetitiveBalanceState(next);
 
-    if (next.pendingFaProtection) {
-      throw new Error('먼저 진행 중인 FA 보상선수 보호명단 제출을 완료해야 다음 FA 계약을 체결할 수 있습니다.');
-    }
-
     const p = next.players[playerId];
     if (!p) throw new Error('대상 FA 선수를 찾을 수 없습니다.');
     if (p.rosterTier === '해외이적' || p.rosterTier === '은퇴' || p.rosterTier === '제외후보') {
@@ -10420,6 +10419,9 @@ export function signExternalFaPlayer(
       Boolean(p.contract.isFAEligible);
     const isOwnFormerFa =
       (p.rosterTier === 'FA' && originTeam === next.playerTeamId) || isOwnOffseasonExpiringFa;
+    if (next.pendingFaProtection && !isOwnFormerFa) {
+      throw new Error('먼저 진행 중인 FA 보상선수 보호명단 제출을 완료해야 다음 외부 FA 계약을 체결할 수 있습니다.');
+    }
     const isReleasedFreeAgent = Boolean(p.releasedAfter2026);
     const lifetimeRetention = isLifetimeOneClubFaRetentionPlayer(next, p, originTeam);
     const isExternalLifetimeAnchor =
@@ -10781,7 +10783,7 @@ export function signExternalFaPlayer(
         ? `FA 시장에 나왔던 ${p.name} 선수가 원소속팀 ${KBO_TEAMS[next.playerTeamId].name}와 잔류 계약을 체결했습니다.`
         : `${evalRes.reason} ${listing.compensationRule}`,
       teamId: next.playerTeamId,
-      fromTeamId: p.formerTeamId,
+      fromTeamId: fromTeam,
       toTeamId: next.playerTeamId,
       articleTeamId: next.playerTeamId,
       playerId: p.id,

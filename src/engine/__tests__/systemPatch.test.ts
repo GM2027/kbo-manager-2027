@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { TEAM_IDS } from '../../data/kboTeams';
 import { createPreservedHanwhaCareer } from '../../data/masterImport';
 import { createNewCareer } from '../../data/newGameTemplate';
+import { REAL_KBO_RETIRED_NUMBERS } from '../../data/playerMetadata';
+import { ensureDeepFranchiseState } from '../deepFranchise';
 import {
   evaluateFaGradeAndComp,
   getFaMarketCycleSeason,
@@ -9,6 +11,11 @@ import {
   MAX_EXTERNAL_FA_PER_CLUB,
   syncFaCompetitionMarketInPlace,
 } from '../faCompetitionEngine';
+import {
+  quoteForeignPlayerRenewal,
+  renewForeignPlayerContract,
+} from '../foreignLifecycleEngine';
+import { resolvePlayerPortraitSync } from '../playerPortraitEngine';
 import { simulateNextRegularGame } from '../simulator';
 import {
   advanceToNextSeason,
@@ -17,6 +24,7 @@ import {
   reorderLineupOrder,
   reorderStartingRotation,
   signExternalFaPlayer,
+  signForeignCandidate,
 } from '../transactions';
 import {
   __resetStorageMemoryCacheForTests,
@@ -799,6 +807,128 @@ function testRealistic2027FaMarketCalibration() {
   );
 }
 
+function testAuditBugfixRegressions() {
+  // 1) SSG 다년 계약 외국인(페드로 아빌라 2년 $3.1M) 연간 상한 합산 & 재계약 연평균 기준 검증
+  const ssg = createNewCareer({ teamId: 'SSG', seed: 202708, difficulty: '어려움', skipPreGameEditor: true });
+  assert.ok(
+    ssg.transactionLogs[0]?.summary.includes('스탠다드'),
+    `신규 취임 로그에 변경된 난이도 라벨(스탠다드)이 표시되어야 함: ${ssg.transactionLogs[0]?.summary}`
+  );
+  const rich = Object.values(ssg.players).find((p) => p.teamId === 'SSG' && p.name === '라이언 리차드슨');
+  const hinds = Object.values(ssg.players).find((p) => p.teamId === 'SSG' && p.name === '리스 하인즈');
+  const avila = Object.values(ssg.players).find((p) => p.teamId === 'SSG' && p.name === '페드로 아빌라');
+  assert.ok(rich && hinds && avila, 'SSG 3 foreigns must exist');
+
+  const spCand = (ssg.virtualForeignMarket ?? []).find(
+    (c) => c.category === '외국인' && c.role === '투수'
+  );
+  assert.ok(spCand, 'Virtual foreign pitcher candidate must exist');
+  const replaced = signForeignCandidate(ssg, { ...spCand, suggestedTotalUsd: 1_000_000, suggestedSalaryUsd: 800_000, suggestedSigningBonusUsd: 200_000 }, rich.id);
+  assert.ok(replaced.nextCareer, 'SSG must be able to replace Richardson with $1M SP without Avila 2yr total blocking cap');
+
+  const ssgOff = structuredClone(ssg);
+  ssgOff.phase = 'OFFSEASON';
+  const renewHinds = renewForeignPlayerContract(ssgOff, hinds.id);
+  assert.ok(renewHinds.nextCareer, 'SSG must be able to renew Hinds in offseason');
+
+  const avilaSlump = structuredClone(avila);
+  avilaSlump.stats = {
+    ...(avilaSlump.stats as PitcherStats),
+    G: 20,
+    GS: 20,
+    outs: 300,
+    ER: 70,
+    H: 130,
+    BB: 55,
+    SO: 65,
+  };
+  const avilaQuote = quoteForeignPlayerRenewal(ssgOff, avilaSlump);
+  assert.ok(
+    avilaQuote.suggestedTotalUsd < 1_550_000,
+    `아빌라 부진 재계약 견적은 연평균($1.55M) 기준 할인되어야 함 (got $${avilaQuote.suggestedTotalUsd})`
+  );
+
+  // 2) 가상 외국인 포트레이트 배지 ('가상 프로필') 및 병역 ('해당 없음') 확인
+  const vKeller = ssg.players['vfor-2027-SS-SP1'];
+  assert.ok(vKeller, 'Virtual foreign Keller must exist');
+  assert.equal(vKeller.militaryStatus, '해당 없음', 'Foreign militaryStatus must be 해당 없음');
+  const kellerPortrait = resolvePlayerPortraitSync(vKeller);
+  assert.equal(kellerPortrait.badgeLabel, '가상 프로필', `Expected 가상 프로필, got ${kellerPortrait.badgeLabel}`);
+
+  // 3) 구버전(v49 -> v50) 세이브 마이그레이션 후 1군 28명·정식 68명·영구결번·재수화 검증
+  const mockStorage = new MockLocalStorage(50 * 1024 * 1024);
+  const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  (globalThis as { localStorage?: Storage }).localStorage = mockStorage;
+  try {
+    __resetStorageMemoryCacheForTests();
+    const legacyV49 = structuredClone(ssg);
+    legacyV49.careerId = 'manual_slot__regression_v49';
+    legacyV49.databaseVersion = 'v49_2027_won_taein_koo_jawook_fa_signed';
+    for (const id of Object.keys(legacyV49.players)) {
+      if (id.startsWith('vfor-2027-')) delete legacyV49.players[id];
+    }
+    for (const tid of TEAM_IDS) {
+      const ts = legacyV49.teams[tid];
+      ts.rotationOrder = ts.rotationOrder.filter((id) => Boolean(legacyV49.players[id]));
+      ts.bullpenOrder = ts.bullpenOrder.filter((id) => Boolean(legacyV49.players[id]));
+      ts.lineupOrder = ts.lineupOrder.filter((id) => Boolean(legacyV49.players[id]));
+      ts.benchOrder = ts.benchOrder.filter((id) => Boolean(legacyV49.players[id]));
+    }
+    saveManualCareer(legacyV49);
+    const loadedV50Raw = loadCareerById(legacyV49.careerId);
+    assert.ok(loadedV50Raw, 'Migrated v49 save must load');
+    const loadedV50: CareerSave = loadedV50Raw;
+    assert.equal(loadedV50.databaseVersion, 'v50_2027_fill_vacant_foreign_slots');
+    for (const tid of ['삼성', 'KT', '두산', 'NC'] as const) {
+      const ts = loadedV50.teams[tid];
+      const active1 = Object.values(loadedV50.players).filter((p) => p.teamId === tid && p.rosterTier === '1군');
+      const official = Object.values(loadedV50.players).filter(
+        (p) => p.teamId === tid && (p.rosterTier === '1군' || p.rosterTier === '2군')
+      );
+      assert.equal(active1.length, 28, `${tid} migrated 1군 must be exact 28 (got ${active1.length})`);
+      assert.ok(official.length <= 68, `${tid} migrated official cap <= 68 (got ${official.length})`);
+      assert.equal(ts.rotationOrder.length, 5);
+      assert.equal(ts.bullpenOrder.length, 8);
+      assert.equal(ts.lineupOrder.length, 9);
+      assert.equal(ts.benchOrder.length, 6);
+      const retired = new Set(REAL_KBO_RETIRED_NUMBERS[tid] ?? []);
+      for (const pl of active1) {
+        if (typeof pl.uniformNumber === 'number') {
+          assert.ok(!retired.has(pl.uniformNumber), `${tid} ${pl.name} must not wear retired #${pl.uniformNumber}`);
+        }
+      }
+    }
+    const migratedSoler = loadedV50.players['vfor-2027-NC-1B1'];
+    assert.ok(migratedSoler?.permanentId, 'Newly migrated virtual foreign must receive permanentId immediately');
+    assert.ok(migratedSoler?.agent, 'Newly migrated virtual foreign must receive deep-franchise agent immediately');
+
+    // 4) 손상된 JSON 임포트 차단 검증
+    assert.throws(
+      () =>
+        importCareerJson(
+          JSON.stringify({
+            playerTeamId: 'FAKE_TEAM',
+            players: {},
+            teams: { FAKE_TEAM: {} },
+            season: 2027,
+            gamesLedger: [],
+            schedule: [],
+          })
+        ),
+      /올바른 KBO GM 세이브 JSON 형식이 아닙니다/
+    );
+
+    // 5) 유효하지 않은 난이도 키 안전 보정 검증
+    const badDiff = structuredClone(ssg);
+    (badDiff as { difficulty?: string }).difficulty = '존재하지않는난이도';
+    ensureDeepFranchiseState(badDiff);
+    assert.equal(badDiff.difficulty, '어려움', 'Invalid difficulty key must normalize to 어려움');
+  } finally {
+    __resetStorageMemoryCacheForTests();
+    (globalThis as { localStorage?: Storage }).localStorage = prevStorage;
+  }
+}
+
 function runSystemPatchTests() {
   testRotationLineupBullpenReordering();
   console.log('[PASS] 1. Starting Rotation (1~5), Lineup (1~9), Bullpen Drag/Direct Reordering & Turn Preservation');
@@ -820,6 +950,9 @@ function runSystemPatchTests() {
 
   testRealistic2027FaMarketCalibration();
   console.log('[PASS] 7. 2027 Real-Life KBO FA Market & Salary Scale Calibration');
+
+  testAuditBugfixRegressions();
+  console.log('[PASS] 8. 2027 Comprehensive Bugfix Regression Suite (Foreign Cap, Migrations, Portraits, Storage)');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }

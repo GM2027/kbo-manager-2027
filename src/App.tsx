@@ -41,6 +41,8 @@ import {
   saveCareer,
   saveCareerAsNewSlot,
   saveSettings,
+  setLastPlayedCareerId,
+  subscribeStorageErrors,
 } from './storage/careerStorage';
 import { cleanupLegacyPortraitCaches } from './storage/portraitCacheStorage';
 import { loadPreGameEditorStore } from './storage/editorStorage';
@@ -76,6 +78,7 @@ export default function App() {
   const [refreshTick, setRefreshTick] = useState(0);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const creatingCareerRef = useRef(false);
+  const continueReqIdRef = useRef(0);
   const { isMobileUi, isSimulatedMobileFrame } = useMobileUi(settings.uiMode);
 
   useEffect(() => {
@@ -89,6 +92,13 @@ export default function App() {
     void hydrateCareersFromIndexedDb().then((count) => {
       if (count > 0) setRefreshTick((t) => t + 1);
     });
+    const unsubscribeStorageErrors = subscribeStorageErrors((message) => {
+      setGlobalError(message);
+      setRefreshTick((t) => t + 1);
+    });
+    return () => {
+      unsubscribeStorageErrors();
+    };
   }, []);
 
   useEffect(() => {
@@ -229,20 +239,30 @@ export default function App() {
   };
 
   const handleContinueCareer = async (careerId: string) => {
+    const reqId = ++continueReqIdRef.current;
     setGlobalError(null);
-    const loaded = loadCareerById(careerId) ?? (await loadCareerByIdAsync(careerId));
-    if (!loaded) {
-      setGlobalError('선택한 세이브 슬롯을 불러올 수 없습니다.');
-      return;
+    try {
+      const loaded = loadCareerById(careerId) ?? (await loadCareerByIdAsync(careerId));
+      if (reqId !== continueReqIdRef.current) return;
+      if (!loaded) {
+        setGlobalError('선택한 세이브 슬롯을 불러올 수 없습니다.');
+        return;
+      }
+      setLastPlayedCareerId(loaded.careerId);
+      if (!activeCareer || activeCareer.careerId !== loaded.careerId || screen !== 'CAREER') {
+        setCareerSessionKey((k) => k + 1);
+      }
+      setActiveCareer(loaded);
+      setScreen('CAREER');
+      setRefreshTick((t) => t + 1);
+    } catch (err) {
+      if (reqId !== continueReqIdRef.current) return;
+      setGlobalError(
+        err instanceof Error
+          ? `세이브를 불러오는 중 오류가 발생했습니다: ${err.message}`
+          : '선택한 세이브 슬롯을 불러오는 중 오류가 발생했습니다.'
+      );
     }
-    if (
-      !activeCareer ||
-      getBaseCareerId(activeCareer.careerId) !== getBaseCareerId(loaded.careerId)
-    ) {
-      setCareerSessionKey((k) => k + 1);
-    }
-    setActiveCareer(loaded);
-    setScreen('CAREER');
   };
 
   const handleDeleteCareer = (careerId: string) => {

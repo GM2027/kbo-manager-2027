@@ -2982,7 +2982,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   {/* League Environment · Difficulty · Salary Cap Compact Strip */}
                   {(() => {
                     const cap = computeSalaryCapSummary(career, career.playerTeamId);
-                    const diffLabel = DIFFICULTY_CONFIG[career.difficulty ?? '어려움'].label;
+                    const diffLabel = (DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움']).label;
                     const env = career.leagueEnv;
                     return (
                       <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">

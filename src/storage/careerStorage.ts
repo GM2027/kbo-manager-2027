@@ -1,11 +1,15 @@
 import { createPreservedHanwhaCareer } from '../data/masterImport';
-import { sanitizePlayerAgeAndServiceYearsInPlace } from '../data/playerMetadata';
+import {
+  deduplicateAllTeamsUniformNumbersInPlace,
+  sanitizePlayerAgeAndServiceYearsInPlace,
+} from '../data/playerMetadata';
 import { sanitizeCareerOvrPotInPlace } from '../data/v18Importer';
 import { ensureVirtualForeignPortraitsInPlace } from '../data/virtualForeignPortraits';
 import { ensureVirtualDraftedRookiePortraitsInPlace } from '../data/virtualRookiePortraits';
 import { ensureBenchCoachesInPlace } from '../data/coachesData';
 import { ensureAmateurAndOverseasStateInPlace } from '../engine/amateurOverseasEngine';
 import { ensureClubFinancesInPlace } from '../engine/clubFinancesEngine';
+import { ensureDeepFranchiseState } from '../engine/deepFranchise';
 import { sanitizeDepartedPlayersInPlace } from '../engine/departedPlayerCleanup';
 import { reconcileNationalTeamMilitaryExemptionsInPlace } from '../engine/franchiseSystems';
 import { ensureLeagueAcquisitionsInPlace } from '../engine/leagueAcquisitionsEngine';
@@ -13,7 +17,7 @@ import { ensureGlobalPlayerRegistryInPlace } from '../engine/playerRegistry';
 import { migrateAndValidateCareerSave } from '../engine/salaryCapEngine';
 import { computeStandings } from '../engine/stats';
 import { AppSettings, CareerSave, GamePhase, LeagueMode, TeamId } from '../types/kbo';
-import { getActiveTeamIds, isExpansionCareer } from '../data/kboTeams';
+import { getActiveTeamIds, isExpansionCareer, KBO_TEAMS } from '../data/kboTeams';
 import { syncExpansionClubIdentity } from '../utils/expansionClubSync';
 import { compressSavePayload, decompressSavePayload } from './saveCompression';
 
@@ -123,6 +127,26 @@ const memoryCompressedCache = new Map<
 >();
 let legacyMigrated = false;
 let lastSaveErrorMessage: string | null = null;
+type StorageErrorListener = (message: string, careerId?: string) => void;
+const storageErrorListeners = new Set<StorageErrorListener>();
+
+export function subscribeStorageErrors(listener: StorageErrorListener): () => void {
+  storageErrorListeners.add(listener);
+  return () => {
+    storageErrorListeners.delete(listener);
+  };
+}
+
+function notifyStorageError(message: string, careerId?: string): void {
+  lastSaveErrorMessage = message;
+  for (const listener of storageErrorListeners) {
+    try {
+      listener(message, careerId);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
 let cachedCareerIdbPromise: Promise<IDBDatabase | null> | null = null;
 let idbHydrationPromise: Promise<number> | null = null;
 const idbConfirmedCareerIds = new Set<string>();
@@ -314,11 +338,13 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
         }
       }
       if (!fallbackOk) {
-        lastSaveErrorMessage =
-          'IndexedDB 및 브라우저 저장공간 쓰기에 실패했습니다. JSON 내보내기로 백업해 주세요.';
         if (task.isNewSlot) {
           rollbackFailedNewSlot(cid, task.epoch);
         }
+        notifyStorageError(
+          'IndexedDB 및 브라우저 저장공간 쓰기에 실패했습니다. JSON 내보내기로 백업해 주세요.',
+          cid
+        );
       }
       return;
     }
@@ -351,11 +377,13 @@ async function persistTaskToIdbAsync(task: PendingIdbSaveTask): Promise<void> {
       }
     }
     if (!fallbackOk && slotMutationEpoch.get(cid) === task.epoch) {
-      lastSaveErrorMessage =
-        '브라우저 저장 중 오류가 발생했습니다. JSON 내보내기로 백업해 주세요.';
       if (task.isNewSlot) {
         rollbackFailedNewSlot(cid, task.epoch);
       }
+      notifyStorageError(
+        '브라우저 저장 중 오류가 발생했습니다. JSON 내보내기로 백업해 주세요.',
+        cid
+      );
     }
   } finally {
     if (inFlightIdbSaveTasks.get(cid)?.epoch === task.epoch) {
@@ -1485,7 +1513,13 @@ export function loadCareerById(careerId: string): CareerSave | null {
         migrated.gamesPlayed >= migrated.totalRegularGames ||
         (migrated.phase === 'OFFSEASON' && migrated.offseasonRolledOverSeason !== migrated.season),
     });
+    const prevMasterDbVersion = migrated.databaseVersion;
     sanitizeCareerOvrPotInPlace(migrated);
+    if (prevMasterDbVersion !== migrated.databaseVersion) {
+      ensureDeepFranchiseState(migrated);
+      ensureGlobalPlayerRegistryInPlace(migrated);
+      deduplicateAllTeamsUniformNumbersInPlace(migrated.players);
+    }
     reconcileNationalTeamMilitaryExemptionsInPlace(migrated);
     ensureVirtualForeignPortraitsInPlace(migrated);
     ensureVirtualDraftedRookiePortraitsInPlace(migrated);
@@ -1517,7 +1551,13 @@ export function loadCareerById(careerId: string): CareerSave | null {
       migrated.gamesPlayed >= migrated.totalRegularGames ||
       (migrated.phase === 'OFFSEASON' && migrated.offseasonRolledOverSeason !== migrated.season),
   });
+  const prevLoadedDbVersion = migrated.databaseVersion;
   sanitizeCareerOvrPotInPlace(migrated);
+  if (prevLoadedDbVersion !== migrated.databaseVersion) {
+    ensureDeepFranchiseState(migrated);
+    ensureGlobalPlayerRegistryInPlace(migrated);
+    deduplicateAllTeamsUniformNumbersInPlace(migrated.players);
+  }
   reconcileNationalTeamMilitaryExemptionsInPlace(migrated);
   ensureVirtualForeignPortraitsInPlace(migrated);
   ensureVirtualDraftedRookiePortraitsInPlace(migrated);
@@ -2288,6 +2328,7 @@ export function importCareerJson(rawJson: string): CareerSave {
     !parsed ||
     typeof parsed !== 'object' ||
     typeof parsed.playerTeamId !== 'string' ||
+    !(parsed.playerTeamId in KBO_TEAMS) ||
     !parsed.players ||
     typeof parsed.players !== 'object' ||
     Array.isArray(parsed.players) ||
@@ -2298,7 +2339,19 @@ export function importCareerJson(rawJson: string): CareerSave {
     typeof parsed.season !== 'number' ||
     !Number.isFinite(parsed.season) ||
     !Array.isArray(parsed.gamesLedger) ||
-    !Array.isArray(parsed.schedule)
+    !Array.isArray(parsed.schedule) ||
+    !parsed.finances ||
+    typeof parsed.finances !== 'object' ||
+    Array.isArray(parsed.finances) ||
+    !parsed.coaches ||
+    typeof parsed.coaches !== 'object' ||
+    Array.isArray(parsed.coaches) ||
+    !parsed.draftState ||
+    typeof parsed.draftState !== 'object' ||
+    Array.isArray(parsed.draftState) ||
+    !parsed.postseason ||
+    typeof parsed.postseason !== 'object' ||
+    Array.isArray(parsed.postseason)
   ) {
     throw new Error('올바른 KBO GM 세이브 JSON 형식이 아닙니다.');
   }
@@ -2308,6 +2361,8 @@ export function importCareerJson(rawJson: string): CareerSave {
   const safeId = `${MANUAL_SLOT_PREFIX}${baseId}_imp_${Date.now()}`;
   const importedRaw: CareerSave = {
     ...(parsed as CareerSave),
+    transactionLogs: Array.isArray(parsed.transactionLogs) ? parsed.transactionLogs : [],
+    growthLogs: Array.isArray(parsed.growthLogs) ? parsed.growthLogs : [],
     careerId: safeId,
     label: `${parsed.label ?? `${parsed.playerTeamId} 세이브`} (불러옴)`,
     isArchived: false,
@@ -2325,7 +2380,13 @@ export function importCareerJson(rawJson: string): CareerSave {
       imported.gamesPlayed >= imported.totalRegularGames ||
       (imported.phase === 'OFFSEASON' && imported.offseasonRolledOverSeason !== imported.season),
   });
+  const prevImportedDbVersion = imported.databaseVersion;
   sanitizeCareerOvrPotInPlace(imported);
+  if (prevImportedDbVersion !== imported.databaseVersion) {
+    ensureDeepFranchiseState(imported);
+    ensureGlobalPlayerRegistryInPlace(imported);
+    deduplicateAllTeamsUniformNumbersInPlace(imported.players);
+  }
   reconcileNationalTeamMilitaryExemptionsInPlace(imported);
   ensureVirtualForeignPortraitsInPlace(imported);
   ensureVirtualDraftedRookiePortraitsInPlace(imported);

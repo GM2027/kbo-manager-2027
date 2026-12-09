@@ -43,7 +43,9 @@ import {
   applyReal2027ForeignRostersToRawPlayersInPlace,
   migrateFillVacant2027ForeignSlotsInPlace,
   migratePreSeason2027RealForeignRostersInPlace,
+  rebalancePreSeason2027ClubRosterInPlace,
 } from './real2027ForeignRosters';
+import { REAL_KBO_RETIRED_NUMBERS } from './playerMetadata';
 import { ensureVirtualForeignPortraitsInPlace } from './virtualForeignPortraits';
 import { applyRealisticOpeningLineupsInPlace } from './realisticOpeningLineups';
 import {
@@ -179,9 +181,7 @@ export const REAL_2027_CONFIRMED_FA_SIGNINGS: readonly Real2027FaSignedContract[
 ];
 
 function allocateFreeTeamJersey(players: Record<string, Player>, teamId: TeamId, excludePlayerId: string): number {
-  const retired = new Set<number>(
-    teamId === '삼성' ? [10, 22, 36] : teamId === 'SSG' ? [26] : []
-  );
+  const retired = new Set<number>(REAL_KBO_RETIRED_NUMBERS[teamId] ?? []);
   const used = new Set<number>();
   for (const pl of Object.values(players)) {
     if (
@@ -2792,6 +2792,7 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
     if (getDatabaseVersionRank(career.databaseVersion) < 48) {
       if (migratePreSeason2027RealForeignRostersInPlace(career)) {
         applyRealisticOpeningLineupsInPlace(career);
+        rebalancePreSeason2027ClubRosterInPlace(career);
         reconcileAllTeamsLineupPositionsInPlace(career);
       }
       career.databaseVersion = 'v48_2027_real_foreign_rosters';
@@ -2817,7 +2818,7 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
             const ts = career.teams[spec.toTeamId];
             if (ts) {
               if (pl.role === '투수' && !ts.rotationOrder.includes(pl.id)) {
-                ts.rotationOrder = [pl.id, ...ts.rotationOrder.filter((id) => id !== pl.id)].slice(0, 5);
+                ts.rotationOrder = [pl.id, ...ts.rotationOrder.filter((id) => id !== pl.id)];
                 ts.bullpenOrder = ts.bullpenOrder.filter((id) => id !== pl.id);
               } else if (pl.role === '타자' && !ts.lineupOrder.includes(pl.id) && !ts.benchOrder.includes(pl.id)) {
                 ts.benchOrder.unshift(pl.id);
@@ -2825,6 +2826,7 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
             }
           }
           applyRealisticOpeningLineupsInPlace(career, ['SSG', '삼성']);
+          rebalancePreSeason2027ClubRosterInPlace(career, ['SSG', '삼성']);
           reconcileAllTeamsLineupPositionsInPlace(career);
         }
       }
@@ -2836,6 +2838,7 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       if (migrateFillVacant2027ForeignSlotsInPlace(career)) {
         ensureVirtualForeignPortraitsInPlace(career);
         applyRealisticOpeningLineupsInPlace(career, ['두산', 'NC']);
+        rebalancePreSeason2027ClubRosterInPlace(career, ['삼성', 'KT', '두산', 'NC']);
         reconcileAllTeamsLineupPositionsInPlace(career);
       }
       career.databaseVersion = 'v50_2027_fill_vacant_foreign_slots';

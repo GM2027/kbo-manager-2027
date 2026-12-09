@@ -1,7 +1,9 @@
 import { calculateKoreanFullAge, parseIsoDate } from '../engine/ageEngine';
+import { isMilitaryServing } from '../engine/militaryEngine';
 import { ensurePlayerOotpRatingsInPlace } from '../engine/ootpRatingsEngine';
 import { ensurePlayerPositionProficiencyInPlace } from '../engine/positionEngine';
 import { emptyBatterStats, emptyPitcherStats } from '../engine/stats';
+import { REAL_KBO_RETIRED_NUMBERS } from './playerMetadata';
 import {
   CareerBatterStats,
   CareerPitcherStats,
@@ -1060,7 +1062,7 @@ export const REAL_2027_FOREIGN_ADDITIONS: readonly Real2027ForeignAdditionSpec[]
     contractNote: '2027 두산 베어스 신규 영입 확정 (총액 100만 달러 · MLB 8시즌 151경기 좌완 선발)',
     kboAdaptation: 74,
     foreignAdaptationProfile: '표준',
-    preferredUniformNumber: 54,
+    preferredUniformNumber: 1,
     pitchingRatings: {
       stuff: 84,
       control: 79,
@@ -1523,6 +1525,7 @@ function allocateTeamUniformNumber(
   teamId: TeamId,
   preferred?: number
 ): number {
+  const retired = new Set<number>(REAL_KBO_RETIRED_NUMBERS[teamId] ?? []);
   const used = new Set<number>();
   for (const p of Object.values(players)) {
     if (
@@ -1536,14 +1539,14 @@ function allocateTeamUniformNumber(
       used.add(p.uniformNumber);
     }
   }
-  if (typeof preferred === 'number' && !used.has(preferred)) {
+  if (typeof preferred === 'number' && !used.has(preferred) && !retired.has(preferred)) {
     return preferred;
   }
   for (let n = 40; n <= 69; n++) {
-    if (!used.has(n)) return n;
+    if (!used.has(n) && !retired.has(n)) return n;
   }
   for (let n = 1; n <= 99; n++) {
-    if (!used.has(n)) return n;
+    if (!used.has(n) && !retired.has(n)) return n;
   }
   return 99;
 }
@@ -1579,7 +1582,7 @@ export function buildReal2027ForeignPlayer(
     school: null,
     debutYear: spec.historicalSeasons && spec.historicalSeasons.length > 0 ? 2026 : 2027,
     draftYear: null,
-    militaryStatus: '면제',
+    militaryStatus: '해당 없음',
     militaryNote: '외국인/아시아쿼터 선수 (병역 해당 없음)',
     dataVerification: {
       verifiedAt: '2026-12-09',
@@ -1750,12 +1753,230 @@ export function applyReal2027ForeignRostersToRawPlayersInPlace(players: Record<s
 }
 
 /**
+ * 개막 전(gamesPlayed === 0) 세이브 마이그레이션 직후 구단별 1군 28명(선발5·불펜8·라인업9·벤치6) 및
+ * KBO 정식 등록선수 68명 정원, 고아 1군 투수/야수 방지 규칙을 엄격히 보정합니다.
+ */
+export function rebalancePreSeason2027ClubRosterInPlace(
+  career: CareerSave,
+  teamIds?: TeamId[]
+): void {
+  const targets = teamIds ?? (Object.keys(career.teams) as TeamId[]);
+  for (const tid of targets) {
+    const ts = career.teams[tid];
+    if (!ts) continue;
+
+    const isEligiblePlayer = (id: string, role?: '투수' | '타자') => {
+      const p = career.players[id];
+      return Boolean(
+        p &&
+          p.teamId === tid &&
+          (!role || p.role === role) &&
+          (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+          !isMilitaryServing(p.militaryStatus)
+      );
+    };
+
+    const dedupe = (ids: string[], role?: '투수' | '타자') => {
+      const seen = new Set<string>();
+      const out: string[] = [];
+      for (const id of ids) {
+        if (!seen.has(id) && isEligiblePlayer(id, role)) {
+          seen.add(id);
+          out.push(id);
+        }
+      }
+      return out;
+    };
+
+    ts.rotationOrder = dedupe(ts.rotationOrder ?? [], '투수');
+    const rotSet = new Set(ts.rotationOrder);
+    ts.bullpenOrder = dedupe(ts.bullpenOrder ?? [], '투수').filter((id) => !rotSet.has(id));
+    ts.lineupOrder = dedupe(ts.lineupOrder ?? [], '타자');
+    const luSet = new Set(ts.lineupOrder);
+    ts.benchOrder = dedupe(ts.benchOrder ?? [], '타자').filter((id) => !luSet.has(id));
+
+    const activeTeamPitchers = Object.values(career.players)
+      .filter(
+        (p) =>
+          p.teamId === tid &&
+          p.role === '투수' &&
+          (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+          !isMilitaryServing(p.militaryStatus) &&
+          !p.injury
+      )
+      .sort(
+        (a, b) =>
+          b.ability + (b.category !== '국내' ? 6 : 0) - (a.ability + (a.category !== '국내' ? 6 : 0))
+      );
+
+    if (ts.rotationOrder.length > 5) {
+      ts.rotationOrder.sort((a, b) => {
+        const pa = career.players[a];
+        const pb = career.players[b];
+        const sa = (pa?.ability ?? 0) + (pa?.category === '외국인' ? 8 : pa?.category === '아시아쿼터' ? 4 : 0);
+        const sb = (pb?.ability ?? 0) + (pb?.category === '외국인' ? 8 : pb?.category === '아시아쿼터' ? 4 : 0);
+        return sb - sa;
+      });
+      const overflow = ts.rotationOrder.splice(5);
+      for (const pid of overflow) {
+        if (!ts.bullpenOrder.includes(pid)) ts.bullpenOrder.push(pid);
+      }
+    }
+    while (ts.rotationOrder.length < 5) {
+      const nextSp = activeTeamPitchers.find(
+        (p) => !ts.rotationOrder.includes(p.id) && !ts.bullpenOrder.includes(p.id)
+      );
+      if (!nextSp) break;
+      nextSp.position = 'SP';
+      nextSp.pitchRole = '선발';
+      ts.rotationOrder.push(nextSp.id);
+    }
+
+    if (ts.bullpenOrder.length > 8) {
+      ts.bullpenOrder.sort((a, b) => {
+        const pa = career.players[a];
+        const pb = career.players[b];
+        const sa =
+          (pa?.ability ?? 0) +
+          (pa?.category === '외국인' ? 8 : pa?.category === '아시아쿼터' ? 6 : 0) +
+          (pa?.position === 'CL' ? 5 : 0);
+        const sb =
+          (pb?.ability ?? 0) +
+          (pb?.category === '외국인' ? 8 : pb?.category === '아시아쿼터' ? 6 : 0) +
+          (pb?.position === 'CL' ? 5 : 0);
+        return sb - sa;
+      });
+      const demoted = ts.bullpenOrder.splice(8);
+      for (const pid of demoted) {
+        const pl = career.players[pid];
+        if (pl) {
+          pl.rosterTier = '2군';
+          pl.gameDayActive = false;
+        }
+      }
+    }
+    while (ts.bullpenOrder.length < 8) {
+      const nextRp = activeTeamPitchers.find(
+        (p) => !ts.rotationOrder.includes(p.id) && !ts.bullpenOrder.includes(p.id)
+      );
+      if (!nextRp) break;
+      if (nextRp.position === 'SP') {
+        nextRp.position = 'RP';
+        nextRp.pitchRole = '중간';
+      }
+      ts.bullpenOrder.push(nextRp.id);
+    }
+
+    const activeTeamHitters = Object.values(career.players)
+      .filter(
+        (p) =>
+          p.teamId === tid &&
+          p.role === '타자' &&
+          (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+          !isMilitaryServing(p.militaryStatus) &&
+          !p.injury
+      )
+      .sort(
+        (a, b) =>
+          b.ability + (b.category !== '국내' ? 6 : 0) - (a.ability + (a.category !== '국내' ? 6 : 0))
+      );
+
+    if (ts.lineupOrder.length > 9) {
+      const overflowLu = ts.lineupOrder.splice(9);
+      for (const hid of overflowLu) {
+        if (!ts.benchOrder.includes(hid)) ts.benchOrder.unshift(hid);
+      }
+    }
+    while (ts.lineupOrder.length < 9) {
+      const nextBat =
+        ts.benchOrder
+          .map((id) => career.players[id])
+          .find((p): p is Player => Boolean(p && !ts.lineupOrder.includes(p.id))) ??
+        activeTeamHitters.find(
+          (p) => !ts.lineupOrder.includes(p.id) && !ts.benchOrder.includes(p.id)
+        );
+      if (!nextBat) break;
+      ts.benchOrder = ts.benchOrder.filter((id) => id !== nextBat.id);
+      ts.lineupOrder.push(nextBat.id);
+    }
+
+    if (ts.benchOrder.length > 6) {
+      ts.benchOrder.sort((a, b) => {
+        const pa = career.players[a];
+        const pb = career.players[b];
+        const sa =
+          (pa?.ability ?? 0) +
+          (pa?.category !== '국내' ? 10 : 0) +
+          (pa?.position === 'C' ? 4 : 0);
+        const sb =
+          (pb?.ability ?? 0) +
+          (pb?.category !== '국내' ? 10 : 0) +
+          (pb?.position === 'C' ? 4 : 0);
+        return sb - sa;
+      });
+      const demotedBench = ts.benchOrder.splice(6);
+      for (const hid of demotedBench) {
+        const pl = career.players[hid];
+        if (pl) {
+          pl.rosterTier = '2군';
+          pl.gameDayActive = false;
+        }
+      }
+    }
+    while (ts.benchOrder.length < 6) {
+      const nextBench = activeTeamHitters.find(
+        (p) => !ts.lineupOrder.includes(p.id) && !ts.benchOrder.includes(p.id)
+      );
+      if (!nextBench) break;
+      ts.benchOrder.push(nextBench.id);
+    }
+
+    // 1군 엔트리(28명)와 실제 rosterTier/gameDayActive 완전 동기화 (고아 1군 선수 제거)
+    const activeOrderIds = new Set<string>([
+      ...ts.rotationOrder,
+      ...ts.bullpenOrder,
+      ...ts.lineupOrder,
+      ...ts.benchOrder,
+    ]);
+    for (const p of Object.values(career.players)) {
+      if (p.teamId !== tid) continue;
+      if (activeOrderIds.has(p.id)) {
+        p.rosterTier = '1군';
+        p.gameDayActive = !p.injury;
+      } else if (p.rosterTier === '1군') {
+        p.rosterTier = '2군';
+        p.gameDayActive = false;
+      }
+    }
+
+    // KBO 정식 등록선수 68명 정원 준수 (초과 시 최하위 2군 국내 자원을 육성선수로 전환)
+    const officialPlayers = Object.values(career.players).filter(
+      (p) =>
+        p.teamId === tid &&
+        (p.rosterTier === '1군' || p.rosterTier === '2군') &&
+        !isMilitaryServing(p.militaryStatus)
+    );
+    if (officialPlayers.length > 68) {
+      const overflowCount = officialPlayers.length - 68;
+      const trimCands = officialPlayers
+        .filter((p) => p.rosterTier === '2군' && p.category === '국내')
+        .sort((a, b) => a.ability + a.potential * 0.4 - (b.ability + b.potential * 0.4));
+      for (const dp of trimCands.slice(0, overflowCount)) {
+        dp.rosterTier = '육성';
+        dp.gameDayActive = false;
+      }
+    }
+  }
+}
+
+/**
  * 개막 전(gamesPlayed === 0 && season === 2027) 기존 세이브에서 공석 외국인 슬롯(3명 미만)이 남아있는 구단에
  * 가상 외국인을 안전 충원합니다.
  */
 export function migrateFillVacant2027ForeignSlotsInPlace(career: CareerSave): boolean {
   if (career.season !== 2027 || career.gamesPlayed > 0) return false;
   let changed = false;
+  const touchedTeams = new Set<TeamId>();
 
   const isActiveRegularForeign = (p: Player, tid: TeamId) =>
     p.teamId === tid &&
@@ -1777,17 +1998,22 @@ export function migrateFillVacant2027ForeignSlotsInPlace(career: CareerSave): bo
     const created = buildReal2027ForeignPlayer(spec, career.players);
     career.players[created.id] = created;
     changed = true;
+    touchedTeams.add(spec.teamId);
 
     const ts = career.teams[spec.teamId];
     if (ts) {
       if (created.role === '투수') {
         if (!ts.rotationOrder.includes(created.id)) {
-          ts.rotationOrder = [created.id, ...ts.rotationOrder].slice(0, 5);
+          ts.rotationOrder.unshift(created.id);
         }
       } else if (!ts.lineupOrder.includes(created.id) && !ts.benchOrder.includes(created.id)) {
         ts.benchOrder.unshift(created.id);
       }
     }
+  }
+
+  if (touchedTeams.size > 0) {
+    rebalancePreSeason2027ClubRosterInPlace(career, Array.from(touchedTeams));
   }
 
   return changed;
@@ -1914,98 +2140,8 @@ export function migratePreSeason2027RealForeignRostersInPlace(career: CareerSave
       }
     }
 
-    // 로테이션 5인 / 불펜 8인 / 라인업 9인 보충
-    const activeTeamPitchers = Object.values(career.players)
-      .filter(
-        (p) =>
-          p.teamId === tid &&
-          p.role === '투수' &&
-          (p.rosterTier === '1군' || p.rosterTier === '2군') &&
-          !p.injury
-      )
-      .sort((a, b) => b.ability - a.ability);
-
-    if (ts.rotationOrder.length > 5) {
-      ts.rotationOrder.sort(
-        (a, b) => (career.players[b]?.ability ?? 0) - (career.players[a]?.ability ?? 0)
-      );
-      const overflow = ts.rotationOrder.splice(5);
-      for (const pid of overflow) {
-        if (!ts.bullpenOrder.includes(pid)) ts.bullpenOrder.push(pid);
-      }
-    }
-    while (ts.rotationOrder.length < 5) {
-      const nextSp = activeTeamPitchers.find(
-        (p) => !ts.rotationOrder.includes(p.id) && !ts.bullpenOrder.includes(p.id)
-      );
-      if (!nextSp) break;
-      nextSp.rosterTier = '1군';
-      nextSp.gameDayActive = true;
-      nextSp.position = 'SP';
-      nextSp.pitchRole = '선발';
-      ts.rotationOrder.push(nextSp.id);
-    }
-    if (ts.bullpenOrder.length > 8) {
-      ts.bullpenOrder.sort((a, b) => {
-        const pa = career.players[a];
-        const pb = career.players[b];
-        const sa = (pa?.ability ?? 0) + (pa?.category !== '국내' ? 4 : 0) + (pa?.position === 'CL' ? 5 : 0);
-        const sb = (pb?.ability ?? 0) + (pb?.category !== '국내' ? 4 : 0) + (pb?.position === 'CL' ? 5 : 0);
-        return sb - sa;
-      });
-      const demoted = ts.bullpenOrder.splice(8);
-      for (const pid of demoted) {
-        const pl = career.players[pid];
-        if (pl && pl.category === '국내') {
-          pl.rosterTier = '2군';
-          pl.gameDayActive = false;
-        }
-      }
-    }
-    while (ts.bullpenOrder.length < 8) {
-      const nextRp = activeTeamPitchers.find(
-        (p) => !ts.rotationOrder.includes(p.id) && !ts.bullpenOrder.includes(p.id)
-      );
-      if (!nextRp) break;
-      nextRp.rosterTier = '1군';
-      nextRp.gameDayActive = true;
-      nextRp.position = 'RP';
-      nextRp.pitchRole = '중간';
-      ts.bullpenOrder.push(nextRp.id);
-    }
-
-    const activeTeamHitters = Object.values(career.players)
-      .filter(
-        (p) =>
-          p.teamId === tid &&
-          p.role === '타자' &&
-          (p.rosterTier === '1군' || p.rosterTier === '2군') &&
-          !p.injury
-      )
-      .sort((a, b) => b.ability - a.ability);
-    while (ts.lineupOrder.length < 9) {
-      const nextBat =
-        ts.benchOrder
-          .map((id) => career.players[id])
-          .find((p): p is Player => Boolean(p && !ts.lineupOrder.includes(p.id))) ??
-        activeTeamHitters.find(
-          (p) => !ts.lineupOrder.includes(p.id) && !ts.benchOrder.includes(p.id)
-        );
-      if (!nextBat) break;
-      nextBat.rosterTier = '1군';
-      nextBat.gameDayActive = true;
-      ts.benchOrder = ts.benchOrder.filter((id) => id !== nextBat.id);
-      ts.lineupOrder.push(nextBat.id);
-    }
-    while (ts.benchOrder.length < 6) {
-      const nextBench = activeTeamHitters.find(
-        (p) => !ts.lineupOrder.includes(p.id) && !ts.benchOrder.includes(p.id)
-      );
-      if (!nextBench) break;
-      nextBench.rosterTier = '1군';
-      nextBench.gameDayActive = true;
-      ts.benchOrder.push(nextBench.id);
-    }
+    // 로테이션 5인 / 불펜 8인 / 라인업 9인 / 벤치 6인 / 1군 28명 / 정식 68명 일괄 보정
+    rebalancePreSeason2027ClubRosterInPlace(career, [tid]);
   }
 
   return true;

@@ -132,12 +132,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       const content = String(reader.result ?? '');
       setImportText(content);
       setImportError(null);
+    };
+    reader.onerror = () => {
+      setImportError('세이브 파일을 읽는 중 오류가 발생했습니다. 파일 상태를 확인해 주세요.');
     };
     reader.readAsText(file, 'utf-8');
   };
@@ -552,7 +556,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 {/* (5) JSON 세이브 파일 불러오기 */}
                 <button
                   type="button"
-                  onClick={() => setActiveModal('import')}
+                  onClick={() => {
+                    setImportError(null);
+                    setActiveModal('import');
+                  }}
                   className="group w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-transparent hover:bg-slate-900/5 dark:hover:bg-white/[0.06] text-slate-600 dark:text-slate-300 border border-transparent hover:border-slate-200/80 dark:hover:border-white/10 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-3 text-left min-w-0">
@@ -746,7 +753,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setActiveModal(null)}
+                onClick={() => {
+                  setImportError(null);
+                  setActiveModal(null);
+                }}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
               >
                 <X className="w-4 h-4" />
@@ -831,7 +841,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                             </div>
                           )}
                           <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 font-mono-stats">
-                            <span>{slot.customClubName || team.name}</span>
+                            <span>{slot.customClubName || team?.name || slot.playerTeamId}</span>
                             <span>·</span>
                             <span>
                               {slot.season}시즌 {slot.gamesPlayed}G ({slot.wins}승 {slot.losses}패)
@@ -907,7 +917,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setActiveModal(null)}
+                onClick={() => {
+                  setImportError(null);
+                  setActiveModal(null);
+                }}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
               >
                 <X className="w-4 h-4" />
@@ -948,7 +961,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setActiveModal(null)}
+                  onClick={() => {
+                    setImportError(null);
+                    setActiveModal(null);
+                  }}
                   className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
                 >
                   취소
@@ -977,7 +993,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setActiveModal(null)}
+                onClick={() => {
+                  setImportError(null);
+                  setActiveModal(null);
+                }}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
               >
                 <X className="w-4 h-4" />
@@ -1045,7 +1064,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                             )}
                           </div>
                           <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 font-mono-stats">
-                            <span>{slot.customClubName || team.name}</span>
+                            <span>{slot.customClubName || team?.name || slot.playerTeamId}</span>
                             <span>·</span>
                             <span>
                               {slot.season}시즌 {slot.gamesPlayed}G ({slot.wins}승 {slot.losses}패)

@@ -588,7 +588,7 @@ export function quoteForeignPlayerRenewal(
 
   const baseTotalUsd =
     player.contract.currency === 'USD' && (player.contract.totalValue ?? 0) >= 50_000
-      ? player.contract.totalValue
+      ? Math.round(player.contract.totalValue / Math.max(1, player.contract.years || 1))
       : isAsian
       ? 200_000
       : 900_000;
@@ -1598,7 +1598,10 @@ export function renewForeignPlayerContract(
         }, 0) +
         pEffectiveTenure * 100_000;
       const clubForeignCapUsd = renewQuota.baseSalaryCapUsd + reSignBonusCap;
-      const otherSumUsd = otherRegulars.reduce((sum, x) => sum + (x.contract.totalValue || 0), 0);
+      const otherSumUsd = otherRegulars.reduce(
+        (sum, x) => sum + Math.round((x.contract.totalValue || 0) / Math.max(1, x.contract.years || 1)),
+        0
+      );
       if (otherSumUsd + quote.suggestedTotalUsd > clubForeignCapUsd) {
         throw new Error(
           `구단 외국인 총액 상한($${clubForeignCapUsd.toLocaleString()})을 초과합니다.`

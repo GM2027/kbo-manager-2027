@@ -742,8 +742,8 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     }
   }
 
-  // #6: Default difficulty = '어려움'
-  if (!career.difficulty) {
+  // #6: Default difficulty = '어려움' (유효하지 않은 키도 안전 보정)
+  if (!career.difficulty || !(career.difficulty in DIFFICULTY_CONFIG)) {
     career.difficulty = '어려움';
   }
 
@@ -2494,8 +2494,7 @@ export function evaluatePlayerContractAcceptance(
     };
   }
   // 초특급 FA에게 연평균이 압도적이지 않은 초단기(1~3년) 제안도 거절
-  const fairAavEst = fairTotalBillion / Math.max(1, offerYears);
-  if (fairTotalBillion >= 180 && offerYears <= 3 && offerTotalBillion < fairTotalBillion * 0.96 && fairAavEst < 52) {
+  if (fairTotalBillion >= 180 && offerYears <= 3 && offerTotalBillion < fairTotalBillion * 0.96 && offerAav < 52) {
     return {
       accepted: false,
       reason: `[${agent.agency} ${agent.name} · ${agent.persona}] 초특급 프랜차이즈 선수에게 ${offerYears}년 단기 계약은 장기 보장 기준에 미달해 거절했습니다. (최소 4~6년 이상 보장 계약 권장)`,
@@ -3319,7 +3318,7 @@ export function negotiateDomesticSalary(
       );
     }
     const demand = p.demandedSalaryBillion ?? computePlayerSalaryDemand(p);
-    const diff = DIFFICULTY_CONFIG[next.difficulty ?? '어려움'];
+    const diff = DIFFICULTY_CONFIG[next.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움'];
     const resist = getReSignResistanceAssessment(next, p);
     const minAcceptable = Number(
       (

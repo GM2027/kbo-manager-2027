@@ -3434,7 +3434,7 @@ function simulateRegularGames(
       }
 
       // #7 & #4: Dynamic 17-factor stadium attendance & single-settlement stadium finance (중복 정산 원천 차단)
-      const diffRevMult = DIFFICULTY_CONFIG[next.difficulty ?? '어려움'].revenueTightness;
+      const diffRevMult = (DIFFICULTY_CONFIG[next.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움']).revenueTightness;
       const mktCondMult = getFacilityEffectivenessMult(next.finances.facilityCondition?.marketing);
 
       const gameRivalryProfile = getRivalryEffectProfile(next, matchup.away, matchup.home);

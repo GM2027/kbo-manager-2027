@@ -135,7 +135,7 @@ export function resolvePlayerPortraitSync(player: Player): ResolvedPlayerPortrai
   const licensed = resolveLicensedRealPlayerPhoto(player);
   if (licensed) {
     const isVirtualPortrait = /\/portraits\/virtual\//i.test(licensed.url);
-    const isUserCustom = licensed.license === 'verified-custom';
+    const isUserCustom = licensed.license === 'verified-custom' && !isVirtualPortrait;
     return {
       src: licensed.url,
       fallbackSilhouetteSrc,
@@ -145,8 +145,8 @@ export function resolvePlayerPortraitSync(player: Player): ResolvedPlayerPortrai
         ? `${identityKey}::custom::${licensed.url.length}`
         : `${identityKey}::licensed`,
       fromCache: true,
-      badgeLabel: isUserCustom ? '사용자 프로필' : isVirtualPortrait ? '가상 프로필' : '실제 프로필',
-      credit: licensed.credit,
+      badgeLabel: isVirtualPortrait ? '가상 프로필' : isUserCustom ? '사용자 프로필' : '실제 프로필',
+      credit: isVirtualPortrait ? '가상 외국인/아시아쿼터 프로필' : licensed.credit,
       license: licensed.license,
       isTransparent: licensed.isTransparent,
     };

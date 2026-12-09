@@ -1407,7 +1407,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
             {(career.aiOffseasonLogSummary ?? []).length > 0 && (
               <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
                 <div className="font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  타 9개 AI 구단 스토브리그 동시 진행 내역
+                  타 {Math.max(1, getActiveTeamIds(career).length - 1)}개 AI 구단 스토브리그 동시 진행 내역
                 </div>
                 <ul className="text-[11px] text-slate-500 space-y-0.5 list-disc pl-4">
                   {(career.aiOffseasonLogSummary ?? []).map((line, i) => (
@@ -2305,7 +2305,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                   기존 선수·계약·기록 유지
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
-                  타 9개 구단 오프시즌 동시 반영 완료
+                  타 {Math.max(1, getActiveTeamIds(career).length - 1)}개 구단 오프시즌 동시 반영 완료
                 </div>
               </div>
             </div>

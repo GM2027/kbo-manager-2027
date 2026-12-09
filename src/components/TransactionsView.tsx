@@ -1636,7 +1636,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         </button>
                         <button
                           type="button"
-                          disabled={Boolean(career.pendingFaProtection)}
+                          disabled={
+                            Boolean(career.pendingFaProtection) &&
+                            !myBid.isOriginalClub &&
+                            (neg.formerTeamId ??
+                              career.players[neg.playerId]?.formerTeamId ??
+                              career.players[neg.playerId]?.teamId) !== career.playerTeamId
+                          }
                           onClick={() => {
                             const targetPlayer = career.players[neg.playerId];
                             if (!targetPlayer) return;
@@ -3507,7 +3513,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           {formatKrwBillionKorean(krwCost)}
                         </span>{' '}
                         <span className="text-[11px] font-normal text-slate-500">
-                          (${c.suggestedTotalUsd.toLocaleString()} · {getFaMarketCycleSeason(career)}시즌)
+                          (${c.suggestedTotalUsd.toLocaleString()} ·{' '}
+                          {career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+                            ? career.season + 1
+                            : career.season}
+                          시즌)
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500 leading-snug">{c.scoutingNote}</div>

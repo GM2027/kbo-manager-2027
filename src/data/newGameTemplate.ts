@@ -2,7 +2,7 @@ import {
   ensureAmateurAndOverseasStateInPlace,
   integrateAmateurAndOverseasIntoDraftCandidates,
 } from '../engine/amateurOverseasEngine';
-import { ensureDeepFranchiseState } from '../engine/deepFranchise';
+import { DIFFICULTY_CONFIG, ensureDeepFranchiseState } from '../engine/deepFranchise';
 import { applyPreGameEditorStoreToNewCareerInPlace } from '../engine/editorEngine';
 import { syncFaCompetitionMarketInPlace } from '../engine/faCompetitionEngine';
 import { ensureFranchiseState } from '../engine/franchiseSystems';
@@ -132,7 +132,7 @@ export function createNewCareer(params: {
         date: '2027-01-01',
         type: '엔트리',
         teamId,
-        summary: `${teamInfo.name} 2027시즌 신임 단장 취임 (v18 DB ${v18Summary.totalPlayers}명 · 2027-01-01 개시 · 난이도: ${difficulty})`,
+        summary: `${teamInfo.name} 2027시즌 신임 단장 취임 (v18 DB ${v18Summary.totalPlayers}명 · 2027-01-01 개시 · 난이도: ${(DIFFICULTY_CONFIG[difficulty] ?? DIFFICULTY_CONFIG['어려움']).shortLabel})`,
       },
     ],
     // 2027 신인(110명)은 v18 DB에 이미 반영되어 있으므로 2027년 9월 실시 최초 가상 드래프트(2028)는 2026 최종 순위 역순으로 편성
