@@ -104,7 +104,34 @@ function testLiveResultIsApplied() {
   assert.ok(rpg > 5 && rpg < 14, `경기당 양 팀 합계 득점이 현실 범위여야 합니다 (${rpg.toFixed(2)})`);
 }
 
+/** 3) 시리즈 진행 모드: 같은 시리즈의 경기를 한 경기씩 이어서 중계하면 시리즈가 정상 완료된다 */
+function testLiveSeriesChain() {
+  let career = createNewCareer({ teamId: 'KIA', gmName: '중계테스터', seed: 5150 });
+  career.phase = 'REGULAR_SEASON';
+  const seriesIndex = career.currentSeriesIndex;
+  const totalGames = Math.max(1, career.schedule[seriesIndex].dates.length);
+  let played = 0;
+  while (career.currentSeriesIndex === seriesIndex) {
+    const gameNo = career.schedule[seriesIndex].completedRounds + 1;
+    const prepared = prepareLiveUserGame(career);
+    assert.ok(prepared, `${gameNo}차전이 준비되어야 합니다`);
+    const g = new LiveBaseballGame(prepared!.input, career.playerTeamId, prepared!.seed);
+    g.runToEnd();
+    const result = g.getResult();
+    const before = career;
+    career = applyLiveUserGameResult(career, result).nextCareer;
+    const rec = findUserGame(before, career);
+    assert.equal(rec.awayRuns + rec.homeRuns, result.awayRuns + result.homeRuns, `${gameNo}차전 점수 반영`);
+    played += 1;
+    assert.ok(played <= totalGames, '시리즈 경기 수를 넘지 않아야 합니다');
+  }
+  assert.equal(played, totalGames, `시리즈 ${totalGames}경기가 모두 중계로 진행되어야 합니다`);
+  assert.equal(career.currentSeriesIndex, seriesIndex + 1, '시리즈 완료 후 다음 시리즈로 넘어가야 합니다');
+  console.log(`  ✓ live series chain: ${played}/${totalGames} games, advanced to next series`);
+}
+
 console.log('liveGame.test');
 testPrepareIsPureAndDeterministic();
 testLiveResultIsApplied();
+testLiveSeriesChain();
 console.log('liveGame.test passed');

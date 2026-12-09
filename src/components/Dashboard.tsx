@@ -73,6 +73,7 @@ import {
   simulateNextRegularSeries,
 } from '../engine/simulator';
 import type { RealisticGameSimResult } from '../engine/gamePlayEngine';
+import type { LiveFinishAction } from './LiveGameView';
 import { computeStandings } from '../engine/stats';
 import {
   acknowledgeChampionEvent,
@@ -486,6 +487,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
     advancedBye: boolean;
     wasDraftLocked: boolean;
     lockedPlan?: LockedGameLineupPlan;
+    /** 시리즈 진행 모드: 같은 시리즈의 남은 경기를 이어서 중계 */
+    series?: { seriesIndex: number; gameNo: number; totalGames: number };
   } | null>(null);
 
   useEffect(() => {
@@ -1312,7 +1315,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   /** 실시간 중계(감독 모드)로 다음 1경기 시작 — 사용자 구단 경기가 없으면 일반 진행으로 대체 */
   const startLiveGame = useCallback(
-    (sourceCareer: CareerSave, lockedPlan?: LockedGameLineupPlan) => {
+    (sourceCareer: CareerSave, lockedPlan?: LockedGameLineupPlan, seriesMode = false) => {
       try {
         setActionError(null);
         setReturnToPreGame(false);
@@ -1339,32 +1342,44 @@ export const Dashboard: React.FC<DashboardProps> = ({
           byeRes.careerAfterBye.phase !== 'REGULAR_SEASON' ||
           byeRes.careerAfterBye.currentSeriesIndex >= byeRes.careerAfterBye.schedule.length
         ) {
-          runRegularGameNow(sourceCareer, lockedPlan);
+          if (seriesMode) runRegularSeriesNow(sourceCareer, lockedPlan);
+          else runRegularGameNow(sourceCareer, lockedPlan);
           return;
         }
         const prepared = prepareLiveUserGame(byeRes.careerAfterBye, { lockedPlan });
         if (!prepared) {
-          runRegularGameNow(sourceCareer, lockedPlan);
+          if (seriesMode) runRegularSeriesNow(sourceCareer, lockedPlan);
+          else runRegularGameNow(sourceCareer, lockedPlan);
           return;
         }
+        const base = byeRes.careerAfterBye;
+        const curSeries = base.schedule[base.currentSeriesIndex];
         setLiveSession({
           prepared,
           sourceCareer,
-          baseCareer: byeRes.careerAfterBye,
+          baseCareer: base,
           advancedBye: byeRes.advancedBye,
           wasDraftLocked,
           lockedPlan,
+          series:
+            seriesMode && curSeries
+              ? {
+                  seriesIndex: base.currentSeriesIndex,
+                  gameNo: (curSeries.completedRounds ?? 0) + 1,
+                  totalGames: Math.max(1, curSeries.dates.length),
+                }
+              : undefined,
         });
       } catch (err) {
         setActionError(err instanceof Error ? err.message : '실시간 중계 준비 오류');
       }
     },
-    [advancePastByeSeriesIfNeeded, runPostseasonGameNow, runRegularGameNow]
+    [advancePastByeSeriesIfNeeded, runPostseasonGameNow, runRegularGameNow, runRegularSeriesNow]
   );
 
   /** 중계 종료 → 결과를 시즌 기록에 반영 (다른 구단 경기는 평소처럼 함께 진행) */
   const finishLiveGame = useCallback(
-    (result: RealisticGameSimResult) => {
+    (result: RealisticGameSimResult, next: LiveFinishAction = 'report') => {
       const session = liveSession;
       if (!session) return;
       setLiveSession(null);
@@ -1373,6 +1388,25 @@ export const Dashboard: React.FC<DashboardProps> = ({
           lockedPlan: session.lockedPlan,
         });
         applyCareerUpdate(nextCareer, session.advancedBye ? session.sourceCareer : backupSnapshot);
+        // 시리즈 진행 모드: 같은 시리즈에 남은 경기가 있으면 다음 경기 중계 또는 빠른 진행
+        const seriesContinues =
+          Boolean(session.series) &&
+          (next === 'next' || next === 'quick') &&
+          nextCareer.phase === 'REGULAR_SEASON' &&
+          nextCareer.currentSeriesIndex === session.series!.seriesIndex &&
+          !(session.wasDraftLocked && getRookieDraftScheduleInfo(nextCareer).isOpen);
+        if (seriesContinues) {
+          if (next === 'next') {
+            setToast({
+              text: `${session.series!.gameNo}차전 결과 반영 완료 · ${session.series!.gameNo + 1}차전 중계를 시작합니다.`,
+              tone: 'success',
+            });
+            startLiveGame(nextCareer, undefined, true);
+          } else {
+            runRegularSeriesNow(nextCareer);
+          }
+          return;
+        }
         if (nextCareer.phase === 'OFFSEASON' && session.baseCareer.phase === 'POSTSEASON') {
           setActiveTab(
             nextCareer.pendingAwardsCeremonySeason === nextCareer.season &&
@@ -1390,7 +1424,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         setActionError(err instanceof Error ? err.message : '중계 결과 반영 오류');
       }
     },
-    [liveSession, applyCareerUpdate, setActiveTab]
+    [liveSession, applyCareerUpdate, setActiveTab, startLiveGame, runRegularSeriesNow]
   );
 
   const handleSimulatePostseason = () => {
@@ -3605,6 +3639,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   prepared={liveSession.prepared}
                   userTeam={career.playerTeamId}
                   season={career.season}
+                  series={
+                    liveSession.series
+                      ? { gameNo: liveSession.series.gameNo, totalGames: liveSession.series.totalGames }
+                      : undefined
+                  }
                   onFinish={finishLiveGame}
                 />
               </Suspense>,
@@ -3617,7 +3656,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               pendingMode={pendingMatchMode}
               fogOfWarScouting={Boolean(settings.fogOfWarScouting)}
               onStartSingleGame={(lockedPlan) => startLiveGame(career, lockedPlan)}
-              onStartSeries={(lockedPlan) => runRegularSeriesNow(career, lockedPlan)}
+              onStartSeries={(lockedPlan) => startLiveGame(career, lockedPlan, true)}
               onSkipAnalysis={(lockedPlan) => {
                 if (career.phase === 'POSTSEASON') runPostseasonGameNow(career, lockedPlan);
                 else if (pendingMatchMode === 'series') runRegularSeriesNow(career, lockedPlan);

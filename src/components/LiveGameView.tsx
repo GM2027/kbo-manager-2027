@@ -42,8 +42,18 @@ interface LiveGameViewProps {
   prepared: PreparedLiveUserGame;
   userTeam: TeamId;
   season: number;
-  onFinish: (result: RealisticGameSimResult) => void;
+  /**
+   * 경기 결과 확정
+   * - 'report': 결과 반영 후 경기 리포트로 이동 (시리즈 중이면 남은 경기는 진행하지 않음)
+   * - 'next': 결과 반영 후 시리즈 다음 경기를 실시간 중계로 이어서 진행
+   * - 'quick': 결과 반영 후 시리즈 남은 경기를 빠르게 시뮬레이션
+   */
+  onFinish: (result: RealisticGameSimResult, next?: LiveFinishAction) => void;
+  /** 시리즈 진행 중일 때 현재 경기 순번 정보 */
+  series?: { gameNo: number; totalGames: number };
 }
+
+export type LiveFinishAction = 'report' | 'next' | 'quick';
 
 type Speed = 'slow' | 'normal' | 'fast';
 const SPEED_MS: Record<Speed, number> = { slow: 1600, normal: 900, fast: 420 };
@@ -537,7 +547,7 @@ const LOG_TONE_CLASS: Record<string, string> = {
 
 // ───────────────────────────── Main component ─────────────────────────────
 
-export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, season, onFinish }) => {
+export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, season, onFinish, series }) => {
   const teamNames = useMemo(() => {
     const out: Record<string, string> = {};
     out[prepared.ctx.awayTeam] = teamShort(prepared.ctx.awayTeam);
@@ -1210,6 +1220,28 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
                 </div>
               ))}
             </div>
+            {series && series.gameNo < series.totalGames && (
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  data-testid="live-next-game-btn"
+                  onClick={() => onFinish(result, 'next')}
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Radio className="w-4 h-4" />
+                  결과 확정 · {series.gameNo + 1}차전 실시간 중계
+                </button>
+                <button
+                  type="button"
+                  data-testid="live-quick-rest-btn"
+                  onClick={() => onFinish(result, 'quick')}
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-white/15 text-slate-200 text-xs font-bold hover:bg-white/5 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <FastForward className="w-4 h-4" />
+                  남은 {series.totalGames - series.gameNo}경기 빠르게 진행
+                </button>
+              </div>
+            )}
             <div className="flex flex-col sm:flex-row gap-2">
               <button
                 type="button"
@@ -1221,7 +1253,7 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
               <button
                 type="button"
                 data-testid="live-commit-btn"
-                onClick={() => onFinish(result)}
+                onClick={() => onFinish(result, 'report')}
                 className="flex-1 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Trophy className="w-4 h-4" />
@@ -1248,6 +1280,7 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
             <span className="text-[11px] text-slate-300 font-semibold truncate">
               {season} {isPost ? '포스트시즌' : '정규시즌'} · {prepared.ctx.stadiumName} · {prepared.ctx.weather.condition} {prepared.ctx.weather.tempC}°C
               {prepared.ctx.rivalryName ? ` · ${prepared.ctx.rivalryName}` : ''}
+              {series ? ` · ${series.totalGames}연전 ${series.gameNo}차전` : ''}
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
