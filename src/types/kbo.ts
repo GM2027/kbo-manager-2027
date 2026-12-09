@@ -3615,6 +3615,8 @@ export interface CareerSave {
   };
   /** 해당 오프시즌에 AI 타 구단 오프시즌 업무가 동기화된 시즌 연도 */
   aiOffseasonProcessedSeason?: number;
+  /** AI 구단 스프링캠프·특훈 육성 적용 시즌 (시즌당 1회) */
+  aiCampDevelopmentSeason?: number;
   aiPostingProcessedSeason?: number;
   /** 해당 오프시즌(차기 시즌 연도 기준)에 외국인 MLB·마이너 역수출 판정이 완료된 시즌 연도 */
   foreignMlbExportProcessedSeason?: number;
@@ -3764,6 +3766,10 @@ export interface CareerSave {
   customTeamLogos?: Partial<Record<TeamId, string>>;
   /** 에디터에서 사용자가 변경한 구단명·약칭 (10개 구단) */
   customTeamNames?: Partial<Record<TeamId, { name: string; shortName: string }>>;
+  /** 시즌 단위 구단 운영 투자 프로그램 (레거시 세이브 미존재 시 투자 없음) */
+  clubInvestments?: ClubInvestmentState;
+  /** 시즌 운영 예산 결산·배정 기록 (전 구단, 최근 6시즌) */
+  seasonBudgetLedger?: SeasonBudgetRecord[];
   /** 구단별 홈 구장 리모델링 · 돔구장 신축 · 외야 담장 파크팩터 커스터마이징 상태 */
   customStadiums?: Partial<Record<TeamId, CustomStadiumState>>;
   /** 스타디움 종합 관리·관중·입장권·시설·증축·신구장 건설·구장 역사 시스템 */
@@ -4631,4 +4637,49 @@ export interface StadiumSystemState {
   settledGameIds: string[];
   /** 개장 축하 연출 및 기록 큐 */
   openingEvents: NewStadiumOpeningEventRecord[];
+}
+
+export type ClubInvestmentId =
+  | 'FAN_SERVICE'
+  | 'COMMUNITY'
+  | 'MEDICAL_PLUS'
+  | 'SCOUT_NETWORK'
+  | 'FUTURES_SUPPORT';
+
+export interface ClubInvestmentState {
+  levels: Partial<Record<ClubInvestmentId, number>>;
+  paidSeason: Partial<Record<ClubInvestmentId, { season: number; level: number }>>;
+  /** 10경기 주기 효과 중복 적용 방지 키 (`시즌:경기수`) */
+  lastAppliedGames?: string;
+}
+
+export interface SeasonBudgetFactor {
+  label: string;
+  pct: number;
+}
+
+/** 시즌 운영 예산 결산·배정 기록 (보유 현금 다년 누적 폐지 이후) */
+export interface SeasonBudgetRecord {
+  /** 예산이 적용되는 시즌 */
+  season: number;
+  /** 결산한 직전 시즌 */
+  settledSeason: number;
+  teamId: TeamId;
+  budgetBillion: number;
+  prevBudgetBillion: number;
+  /** 적자 보전 차감 후 시즌 시작 가용 예산 */
+  availableBillion: number;
+  returnedToParentBillion: number;
+  deficitBillion: number;
+  deficitClawbackBillion: number;
+  parentTopUpBillion: number;
+  committedPayrollBillion: number;
+  settledRevenueBillion: number;
+  settledExpenseBillion: number;
+  settledPayrollBillion?: number;
+  unpaidCarriedBillion: number;
+  financialScore: number;
+  financialGrade: 'S' | 'A' | 'B' | 'C' | 'D';
+  financialNote: string;
+  factors: SeasonBudgetFactor[];
 }

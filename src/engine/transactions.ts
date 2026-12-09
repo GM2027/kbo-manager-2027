@@ -280,6 +280,9 @@ import {
 import { cancelActiveMlbPostingsForPlayerInPlace } from './departedPlayerCleanup';
 import { allocatePermanentPlayerId } from './playerRegistry';
 import { SeededRng } from './rng';
+import { renewClubInvestmentsForSeasonInPlace } from './clubInvestmentEngine';
+import { describeSeasonBudgetHeadline, settleAndAllocateSeasonBudgetsInPlace } from './seasonBudgetEngine';
+import { applyAiClubCampDevelopmentInPlace } from './leagueLifeEngine';
 import { generateRegularSeasonSchedule } from './schedule';
 import {
   calcAVG,
@@ -2856,7 +2859,9 @@ export function evaluateTradeProposal(
 
   // 모든 10개 구단 프랜차이즈 스타(지수 95+ / 레전드) 트레이드 보호 (상대 구단 + 내 구단 모두 검사)
   for (const p of [...receivePlayers, ...givePlayers]) {
-    const legendGate = evaluateLegendTradeAvailability(career, p);
+    const legendGate = evaluateLegendTradeAvailability(career, p, {
+      ownerInitiated: p.teamId === career.playerTeamId,
+    });
     if (legendGate.isLegend && !legendGate.available) {
       return {
         decision: '거절',
@@ -3526,7 +3531,9 @@ export function executeTradeProposal(
   for (const pid of [...givePlayerIds, ...receivePlayerIds]) {
     const p = career.players[pid];
     if (!p) continue;
-    const legendGate = evaluateLegendTradeAvailability(career, p);
+    const legendGate = evaluateLegendTradeAvailability(career, p, {
+      ownerInitiated: p.teamId === career.playerTeamId,
+    });
     if (legendGate.isLegend && !legendGate.available) {
       throw new Error(legendGate.reason);
     }
@@ -7841,7 +7848,39 @@ export function advanceToNextSeason(
   next.finances.consecutiveDeficitSeasons = endedInDeficit
     ? (next.finances.consecutiveDeficitSeasons ?? 0) + 1
     : 0;
-  if (!endedInDeficit) {
+
+  // 시즌 운영 예산제: 결산 → 잔여 예산 모기업 반환 → 차기 예산 산정·배정 (전 구단 동일 규칙, 시즌 손익 초기화 이전)
+  // 기존 세이브의 누적 현금도 이 시점에 새 예산 체계로 전환된다. (미지급 의무·계약·시설은 보존)
+  if (next.finances.cashBalanceBillion !== null) {
+    const budgetRanking = finishedStandings.map((r) => r.teamId);
+    const userBudgetRec = settleAndAllocateSeasonBudgetsInPlace(
+      next,
+      finishedSeasonNum,
+      nextSeasonNum,
+      budgetRanking,
+      career.postseason?.champion ?? null
+    );
+    if (userBudgetRec) {
+      next.transactionLogs.unshift({
+        id: `tx-budget-${nextSeasonNum}-${Date.now()}`,
+        date: `${nextSeasonNum}-01-01`,
+        type: '재정',
+        teamId: next.playerTeamId,
+        summary: describeSeasonBudgetHeadline(userBudgetRec),
+        detail: `${finishedSeasonNum}시즌 결산 수입 ${userBudgetRec.settledRevenueBillion}억 · 지출 ${userBudgetRec.settledExpenseBillion}억${
+          userBudgetRec.deficitBillion > 0
+            ? ` · 적자 ${userBudgetRec.deficitBillion}억 중 ${userBudgetRec.deficitClawbackBillion}억 차기 예산에서 보전`
+            : ''
+        } · 시작 가용 예산 ${userBudgetRec.availableBillion}억`,
+      });
+    }
+  }
+
+  // 시즌 단위 구단 투자 프로그램 회비 자동 갱신 (새 예산에서 결제, 부족 시 감당 가능한 레벨로 자동 하향)
+  renewClubInvestmentsForSeasonInPlace(next, nextSeasonNum);
+
+  if (!endedInDeficit || (next.finances.cashBalanceBillion ?? 0) >= 0) {
+    // 새 시즌 예산이 배정되면 직전 시즌 적자 지출 제한은 해제 (적자는 차기 예산 보전 차감으로 반영)
     next.finances.spendingFrozenReason = null;
     next.finances.cumulativeDeficitBillion = 0;
   } else if (next.finances.cashBalanceBillion !== null) {
@@ -8012,6 +8051,15 @@ export function advanceToNextSeason(
     }
   }
 
+  // AI 구단 스프링캠프·특훈 대응 육성 (오프시즌 단계 진행 여부와 무관하게 시즌당 1회 보장)
+  // 전용 RNG 스트림 사용: 시즌 전환의 기존 난수 순서(MLB 진출·FA 등)를 바꾸지 않음
+  applyAiClubCampDevelopmentInPlace(
+    next,
+    new SeededRng((next.seed + nextSeasonNum * 7919 + 4243) >>> 0),
+    nextSeasonNum,
+    `${nextSeasonNum}-02-20`
+  );
+
   // Complete any in-progress overseas trainings & national team duties before opening day
   processOverseasTrainingReturns(next, rng, `${next.season}-02-20`, true);
   next.activeNationalTeamDuty = null;
@@ -8108,13 +8156,7 @@ export function advanceToNextSeason(
   // 매년 신규 구단 유니폼 발표(#17) 및 고교/대학 최대어·드래프트 초청자 선정(#21)
   unveilAnnualClubUniformsInPlace(next);
   selectAnnualTopAmateurProspectsInPlace(next, true);
-  // 직전 시즌 우승 구단 차기 시즌 운영 예산 +10% 반영 후 초기화 (#18)
-  const myBoostPct = next.teams[next.playerTeamId]?.championshipBudgetBoostPct ?? 0;
-  if (myBoostPct > 0 && next.finances.ownerBudgetCapBillion) {
-    next.finances.ownerBudgetCapBillion = Number(
-      (next.finances.ownerBudgetCapBillion * (1 + myBoostPct / 100)).toFixed(1)
-    );
-  }
+  // 우승 보너스 예산은 시즌 운영 예산제(전년도 성적 반영 · 변동 폭 제한)로 통합되어 별도 +10% 증액은 폐지 (플래그만 초기화)
   for (const tid of activeTeams) {
     if (next.teams[tid]) next.teams[tid].championshipBudgetBoostPct = 0;
   }

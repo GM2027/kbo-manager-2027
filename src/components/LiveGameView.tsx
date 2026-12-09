@@ -1563,7 +1563,7 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
               {userBat ? '공격 작전' : '수비 작전'}
             </span>
             {g.autoManageUser ? (
-              <span className="text-[11px] text-slate-400 font-semibold">AI 감독이 작전과 교체를 지휘 중입니다</span>
+              <span className="text-[11px] text-slate-400 font-semibold">감독이 작전과 교체를 지휘 중입니다</span>
             ) : g.phase !== 'PRE_PA' ? (
               <span className="text-[11px] text-slate-500 font-semibold">{g.phase === 'IN_PA' ? '투구 진행 중 — 타석 종료 후 작전 지시 가능' : g.isFinal ? '경기 종료' : '공수 교대 중'}</span>
             ) : userBat ? (
@@ -1620,7 +1620,7 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
               }}
               className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black inline-flex items-center gap-1 border disabled:opacity-40 cursor-pointer ${g.autoManageUser ? 'bg-sky-500 text-slate-950 border-sky-400' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
             >
-              <Bot className="w-3.5 h-3.5" /> {g.autoManageUser ? 'AI 위임 중' : 'AI 감독 위임'}
+              <Bot className="w-3.5 h-3.5" /> {g.autoManageUser ? '감독 위임 중' : '감독 위임'}
             </button>
           </div>
         </div>
@@ -1647,9 +1647,9 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
       {confirmExit && (
         <div className="fixed inset-0 z-[96] bg-black/70 flex items-center justify-center p-3">
           <div className="w-full max-w-sm rounded-2xl bg-[#0b1424] border border-white/10 p-5 space-y-3">
-            <div className="text-sm font-black text-white">남은 경기를 AI 감독이 진행할까요?</div>
+            <div className="text-sm font-black text-white">남은 경기를 감독이 진행할까요?</div>
             <div className="text-xs text-slate-300 leading-relaxed">
-              중계를 종료하면 남은 이닝은 AI 감독이 자동으로 진행하며, 최종 결과는 그대로 시즌 기록에 반영됩니다. (경기 결과를 되돌릴 수 없습니다)
+              중계를 종료하면 남은 이닝은 감독이 자동으로 진행하며, 최종 결과는 그대로 시즌 기록에 반영됩니다. (경기 결과를 되돌릴 수 없습니다)
             </div>
             <div className="flex gap-2">
               <button type="button" onClick={() => setConfirmExit(false)} className="flex-1 px-3 py-2 rounded-lg border border-white/15 text-xs font-bold text-slate-200 cursor-pointer">
@@ -1660,12 +1660,12 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
                 data-testid="live-run-to-end-btn"
                 onClick={() => {
                   setConfirmExit(false);
-                  runBatch(() => g.runToEnd(), 'AI 감독이 남은 경기를 진행했습니다');
+                  runBatch(() => g.runToEnd(), '감독이 남은 경기를 진행했습니다');
                   setShowFinal(true);
                 }}
                 className="flex-1 px-3 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-black cursor-pointer"
               >
-                AI로 경기 끝내기
+                경기 끝내기
               </button>
             </div>
           </div>

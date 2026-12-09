@@ -1,3 +1,4 @@
+import { getAiDiscretionaryBudgetBillion } from './seasonBudgetEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { getActiveTeamIds, KBO_TEAMS, MLB_CLUBS } from '../data/kboTeams';
 import { ensurePlayerUniformNumberUniqueInPlace } from '../data/playerMetadata';
@@ -958,6 +959,13 @@ function getClubMarketProfile(
       capHeadroomBillion * 0.94 +
       (marketMult >= 1.08 ? 6.0 : marketMult >= 0.98 ? 3.0 : 1.2) +
       floorPushBonus;
+  }
+  // 시즌 운영 예산제: AI 구단은 남은 예산(확정 연봉·재계약 예비 예산 제외) 범위 안에서만 FA 연봉을 제시
+  if (isAiTeam) {
+    const discretionary = getAiDiscretionaryBudgetBillion(career, teamId);
+    if (discretionary !== null) {
+      maxAnnualBillion = Math.min(maxAnnualBillion, Math.max(2.5, discretionary * 0.55));
+    }
   }
   maxAnnualBillion = Number(clamp(maxAnnualBillion, 2.5, 62.0).toFixed(1));
 

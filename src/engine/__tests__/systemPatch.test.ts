@@ -3,6 +3,15 @@ import { TEAM_IDS } from '../../data/kboTeams';
 import { createPreservedHanwhaCareer } from '../../data/masterImport';
 import { createNewCareer } from '../../data/newGameTemplate';
 import { REAL_KBO_RETIRED_NUMBERS } from '../../data/playerMetadata';
+import { evaluateLegendTradeAvailability, evaluatePlayerTradeValuationDetailed } from '../franchiseStarEngine';
+import {
+  applyClubInvestmentPeriodicEffectsInPlace,
+  renewClubInvestmentsForSeasonInPlace,
+  setClubInvestmentLevel,
+} from '../clubInvestmentEngine';
+import { SeededRng } from '../rng';
+import { settleAndAllocateSeasonBudgetsInPlace, SEASON_BUDGET_MAX_BILLION, getAiDiscretionaryBudgetBillion } from '../seasonBudgetEngine';
+import { ensureClubFinancesInPlace } from '../clubFinancesEngine';
 import { ensureDeepFranchiseState } from '../deepFranchise';
 import {
   evaluateFaGradeAndComp,
@@ -53,7 +62,6 @@ import {
   toggleSangmuApplication,
 } from '../franchiseSystems';
 import { applyTeamNameEditToCareer, undoLastEditorChangeInCareer } from '../editorEngine';
-import { SeededRng } from '../rng';
 import { setActiveCustomTeamNames } from '../../utils/customTeamNameRegistry';
 
 function testMilitarySangmuScreeningAndActiveDuty(): void {
@@ -1004,6 +1012,106 @@ function testAuditBugfixRegressions() {
   }
 }
 
+function testBalancePatchFranchiseTradeAndInvestments() {
+  // (1) 내 구단 프랜차이즈 스타: 단장 결단(ownerInitiated) 시 트레이드 가능, AI 측 자동 제안 게이트는 기존 보호 유지
+  const career = createNewCareer({ teamId: 'LG', gmName: '밸런스테스터', seed: 4411 });
+  const star = Object.values(career.players).find(
+    (p) => p.teamId === 'LG' && p.rosterTier === '1군' && p.category === '국내'
+  )!;
+  assert.ok(star, 'LG 1군 국내 선수 필요');
+  star.franchiseIndex = 99;
+  star.isOneClubMan = true;
+  star.clubTenureSeasons = 14;
+  star.ability = Math.max(star.ability, 84);
+  const aiGate = evaluateLegendTradeAvailability(career, star);
+  const ownGate = evaluateLegendTradeAvailability(career, star, { ownerInitiated: true });
+  if (aiGate.isLegend) {
+    assert.equal(aiGate.available, false, 'AI 자동 제안 관점에서는 기존처럼 보호');
+    assert.equal(ownGate.available, true, '단장 직접 트레이드는 허용');
+  }
+  // 타 구단 레전드는 ownerInitiated 여도 보호
+  const rival = Object.values(career.players).find(
+    (p) => p.teamId !== 'LG' && evaluateLegendTradeAvailability(career, p).isLegend && !evaluateLegendTradeAvailability(career, p).available
+  );
+  if (rival) {
+    assert.equal(evaluateLegendTradeAvailability(career, rival, { ownerInitiated: true }).available, false);
+  }
+
+  // (2) 이적 요청 후 2군 대기 선수도 1군 주전급 시장가 하한선 유지
+  const reqP = Object.values(career.players).find(
+    (p) => p.teamId === 'LG' && p.rosterTier === '1군' && p.ability >= 78 && !p.injury
+  );
+  if (reqP) {
+    const before = evaluatePlayerTradeValuationDetailed(career, reqP).skillMarketIndex;
+    reqP.rosterTier = '2군';
+    const demoted = evaluatePlayerTradeValuationDetailed(career, reqP).skillMarketIndex;
+    reqP.tradeRequested = true;
+    const requested = evaluatePlayerTradeValuationDetailed(career, reqP).skillMarketIndex;
+    assert.ok(requested >= Math.min(before, 58), `이적 요청 선수 시장가 하한 유지 (${before} → ${demoted} → ${requested})`);
+  }
+
+  // (3) 시즌 단위 구단 투자 프로그램: 결제·차액·효과·갱신
+  career.finances.cashBalanceBillion = 200;
+  const r1 = setClubInvestmentLevel(career, 'FAN_SERVICE', 2);
+  assert.equal(r1.chargedBillion, 28);
+  assert.equal(r1.nextCareer.finances.cashBalanceBillion, 172);
+  const r2 = setClubInvestmentLevel(r1.nextCareer, 'FAN_SERVICE', 3);
+  assert.equal(r2.chargedBillion, 22, '같은 시즌 상향은 차액만 결제');
+  const r3 = setClubInvestmentLevel(r2.nextCareer, 'FAN_SERVICE', 1);
+  assert.equal(r3.chargedBillion, 0, '하향은 환불·추가결제 없음');
+  assert.throws(() => setClubInvestmentLevel({ ...r3.nextCareer, finances: { ...r3.nextCareer.finances, cashBalanceBillion: 1 } }, 'MEDICAL_PLUS', 3));
+  const c3 = r3.nextCareer;
+  const fanBefore = c3.teams.LG.fanSentiment ?? 65;
+  applyClubInvestmentPeriodicEffectsInPlace(c3, new SeededRng(1), `${c3.season}-05-01`);
+  assert.equal(c3.teams.LG.fanSentiment, Math.min(100, fanBefore + 1));
+  const cashBeforeRenew = c3.finances.cashBalanceBillion ?? 0;
+  renewClubInvestmentsForSeasonInPlace(c3, c3.season + 1);
+  assert.equal(c3.finances.cashBalanceBillion, Number((cashBeforeRenew - 12).toFixed(2)), '새 시즌 Lv.1 회비 자동 갱신');
+  c3.finances.cashBalanceBillion = 0;
+  renewClubInvestmentsForSeasonInPlace(c3, c3.season + 2);
+  assert.equal(c3.clubInvestments?.levels.FAN_SERVICE, 0, '현금 부족 시 투자 자동 중단');
+}
+
+function testSeasonBudgetNoCarryOver() {
+  const career = createNewCareer({ teamId: 'LG', gmName: '예산테스터', seed: 5151 });
+  ensureClubFinancesInPlace(career);
+  // 기존 세이브: 수백억 누적 현금 + 미지급 의무 → 다음 시즌 전환 시 예산제로 전환
+  career.finances.cashBalanceBillion = 900;
+  career.finances.seasonRevenueBillion = 320;
+  career.finances.seasonExpenseBillion = 300;
+  const obligationsBefore = career.finances.obligations.length;
+  const playerCountBefore = Object.keys(career.players).length;
+  career.clubFinances!.삼성!.cashBalanceBillion = 640;
+  career.clubFinances!.키움!.cashBalanceBillion = -60;
+  const ranking = [...TEAM_IDS].filter((t) => t !== '신생');
+  let season = career.season;
+  for (let i = 0; i < 4; i++) {
+    const rec = settleAndAllocateSeasonBudgetsInPlace(career, season, season + 1, ranking, ranking[0]);
+    assert.ok(rec, '사용자 예산 기록 생성');
+    // 재호출 시 동일 시즌 중복 처리 없음 (현금·예산 불변)
+    const cashAfter: number | null = career.finances.cashBalanceBillion;
+    assert.equal(settleAndAllocateSeasonBudgetsInPlace(career, season, season + 1, ranking, ranking[0]), null);
+    assert.equal(career.finances.cashBalanceBillion, cashAfter, '중복 차감/지급 없음');
+    assert.ok((career.finances.cashBalanceBillion ?? 0) <= SEASON_BUDGET_MAX_BILLION + 60, `누적 현금 이월 없음 (${career.finances.cashBalanceBillion})`);
+    for (const tid of ranking) {
+      if (tid === 'LG') continue;
+      const snap = career.clubFinances![tid]!;
+      assert.ok(snap.cashBalanceBillion <= SEASON_BUDGET_MAX_BILLION + 60, `${tid} AI 현금 이월 없음`);
+      assert.ok(snap.cashBalanceBillion > 0, `${tid} 새 예산 배정`);
+    }
+    // 우승(1위)해도 전년 대비 증액 폭 제한 (계약 부담 보전분 제외)
+    assert.ok(rec!.budgetBillion - rec!.parentTopUpBillion <= rec!.prevBudgetBillion * 1.08 + 0.2, '변동 폭 제한');
+    // 시즌 중 수입이 쌓여도 다음 전환 시 이월되지 않음
+    career.finances.cashBalanceBillion = (career.finances.cashBalanceBillion ?? 0) + 250;
+    career.clubFinances!.삼성!.cashBalanceBillion += 250;
+    season++;
+  }
+  assert.equal(career.finances.obligations.length, obligationsBefore, '미지급 의무 보존');
+  assert.equal(Object.keys(career.players).length, playerCountBefore, '선수 데이터 보존');
+  assert.ok((career.seasonBudgetLedger ?? []).length > 0);
+  assert.notEqual(getAiDiscretionaryBudgetBillion(career, '삼성'), null);
+  assert.equal(getAiDiscretionaryBudgetBillion(career, 'LG'), null, '사용자 구단은 AI 재량 예산 대상 아님');
+}
 function runSystemPatchTests() {
   testRotationLineupBullpenReordering();
   console.log('[PASS] 1. Starting Rotation (1~5), Lineup (1~9), Bullpen Drag/Direct Reordering & Turn Preservation');
@@ -1034,6 +1142,12 @@ function runSystemPatchTests() {
 
   testEditorTeamNameEdit();
   console.log('[PASS] 10. GM Editor Team Name Edit / Undo');
+
+  testBalancePatchFranchiseTradeAndInvestments();
+  console.log('[PASS] 11. Own Franchise Star Trade, Trade-Request Value Floor & Club Investment Programs');
+
+  testSeasonBudgetNoCarryOver();
+  console.log('[PASS] 12. Season Operating Budget (No Cash Carry-Over, Parent Return, Change Limit, Legacy Conversion)');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }

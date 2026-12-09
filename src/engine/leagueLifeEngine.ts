@@ -2964,6 +2964,65 @@ export function getOffseason8StepReadiness(career: CareerSave): Offseason8Readin
 }
 
 /**
+ * AI 구단 스프링캠프·특훈 대응 육성 (사용자 구단 전용 성장 경로와의 격차 완화, 시즌당 1회)
+ */
+export function applyAiClubCampDevelopmentInPlace(
+  career: CareerSave,
+  rng: SeededRng,
+  targetSeason: number,
+  today: string
+): number {
+  if (career.aiCampDevelopmentSeason === targetSeason) return 0;
+  career.aiCampDevelopmentSeason = targetSeason;
+  const aiDevScale =
+    career.difficulty === '레전드'
+      ? 1.35
+      : career.difficulty === '극한'
+        ? 1.2
+        : 1.0;
+  let aiCampGrowthCount = 0;
+  for (const tid of getActiveTeamIds(career)) {
+    if (tid === career.playerTeamId) continue;
+    const campCoaches = career.coaches?.[tid] ?? [];
+    const campCoachAvg =
+      campCoaches.length > 0
+        ? campCoaches.reduce((s, c) => s + (c.developmentRating ?? c.ability ?? 74), 0) / campCoaches.length
+        : 74;
+    const campChanceBase = Math.max(0.16, Math.min(0.36, (0.25 + (campCoachAvg - 74) * 0.004) * aiDevScale));
+    for (const p of Object.values(career.players)) {
+      if (
+        p.teamId !== tid ||
+        (p.rosterTier !== '1군' && p.rosterTier !== '2군') ||
+        p.injury ||
+        isMilitaryServing(p.militaryStatus) ||
+        p.overseasTrainingLocation ||
+        p.potential - p.ability < 2
+      ) {
+        continue;
+      }
+      const isYoungCore = p.age <= 25;
+      const isLateBloomer = p.growthCurveProfile === '대기만성' && p.age <= 28;
+      if (!isYoungCore && !isLateBloomer) continue;
+      // 최상위 구간(OVR 80+) 인플레이션 방지
+      const tierDamp = p.ability >= 82 ? 0.25 : p.ability >= 78 ? 0.55 : 1.0;
+      const chance = campChanceBase * tierDamp * (p.rosterTier === '1군' ? 1.0 : 0.8);
+      if (rng.next() >= chance) continue;
+      evolvePlayerOotpSubRatingsInPlace({
+        player: p,
+        season: targetSeason,
+        date: today,
+        ovrDelta: 1,
+        potDelta: 0,
+        reason: '타 구단 스프링캠프 특훈 성장',
+        rng,
+      });
+      aiCampGrowthCount++;
+    }
+  }
+  return aiCampGrowthCount;
+}
+
+/**
  * AI 타 구단 오프시즌 동시 진행 (코치 공석 충원, 만료 선수 재계약/보류 정리, FA 영입)
  * - 시즌당 1회 실행 보장 (aiOffseasonProcessedSeason)
  * - 기존 선수·계약·누적 기록은 절대 파괴하지 않음
@@ -3083,7 +3142,12 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
     }
   }
 
-  // 4. AI 타 구단 오프시즌 자체 피칭·히팅랩 집중 육성 (구단당 2명, 사용자 1:1 랩과의 장기 전력 격차 완화)
+  // 4. AI 타 구단 오프시즌 자체 피칭·히팅랩 집중 육성 (구단당 4명) + 스프링캠프 특훈 대응 육성
+  //    사용자 구단만 누리던 스프링캠프·스토브리그 프로그램·특훈 성장 경로와의 장기 전력 격차 완화 (난이도 연동)
+  const aiCampGrowthCount = applyAiClubCampDevelopmentInPlace(career, rng, targetSeasonForAi, today);
+  if (aiCampGrowthCount > 0) {
+    logs.push(`타 9개 구단 스프링캠프·특훈 육성으로 유망주 ${aiCampGrowthCount}명 기량 상승`);
+  }
   for (const tid of getActiveTeamIds(career)) {
     if (tid === career.playerTeamId) continue;
     const labCandidates = Object.values(career.players)
@@ -3103,7 +3167,7 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
           (b.potential - b.ability) * 0.6 -
           ((a.rosterTier === '1군' ? 12 : 0) + a.potential * 0.7 + (a.potential - a.ability) * 0.6)
       )
-      .slice(0, 2);
+      .slice(0, 4);
     for (const p of labCandidates) {
       evolvePlayerOotpSubRatingsInPlace({
         player: p,

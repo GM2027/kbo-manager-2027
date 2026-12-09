@@ -1802,7 +1802,8 @@ export function evaluatePlayerTradeValuationDetailed(
   // - 2군 미검증 유망주(OVR<71)는 성장 실패 리스크를 반영해 잠재력 가중치를 보수적으로 할인
   // - 1군 핵심 주전(74~79)·올스타(80~84)·리그 최정상 에이스/슈퍼스타(85+)는 가파르게 상승
   const upside = Math.max(0, player.potential - player.ability);
-  const isProvenFirstTeam = player.rosterTier === '1군' && player.ability >= 71;
+  const isProvenFirstTeam =
+    (player.rosterTier === '1군' || Boolean(player.tradeRequested)) && player.ability >= 71;
   const isReliever =
     player.role === '투수' && player.position !== 'SP' && player.pitchRole !== '선발';
   const rawYouthUpsideWeight =
@@ -1952,12 +1953,14 @@ export function evaluatePlayerTradeValuationDetailed(
   const rawMarket =
     baseSkillScore + ageAdjustment + salaryAdjustment + contractTermAdjustment + injuryAdjustment;
   // 현역 1군 핵심 주전·에이스(OVR 77+)는 고령이어도 2군 백업 이하로 가치가 추락하지 않도록 즉시전력 하한선 보호
+  // 이적 요청 후 2군 대기 중인 선수도 1군 주전급 기량이면 즉시전력 하한선 유지 (이적 요청만으로 시장가 폭락 방지)
+  const floorEligibleTier = player.rosterTier === '1군' || Boolean(player.tradeRequested);
   const activeStarterFloor =
-    player.rosterTier === '1군' && !player.injury && player.ability >= 84
+    floorEligibleTier && !player.injury && player.ability >= 84
       ? 92
-      : player.rosterTier === '1군' && !player.injury && player.ability >= 78
+      : floorEligibleTier && !player.injury && player.ability >= 78
       ? 58
-      : player.rosterTier === '1군' && !player.injury && player.ability >= 75
+      : floorEligibleTier && !player.injury && player.ability >= 75
       ? 42
       : 8;
   const skillMarketIndex = Math.max(
@@ -2153,9 +2156,27 @@ export interface LegendTradeAvailability {
  */
 export function evaluateLegendTradeAvailability(
   career: CareerSave,
-  player: Player
+  player: Player,
+  options?: { ownerInitiated?: boolean }
 ): LegendTradeAvailability {
   const assess = evaluateFranchiseStar(career, player);
+
+  // 사용자 단장이 직접 자기 구단 프랜차이즈 스타를 내보내는 경우: 팬 반발·평판 하락을 감수하면 트레이드 허용
+  // (타 구단 레전드 영입 및 AI 측 자동 제안은 기존처럼 보호)
+  if (
+    options?.ownerInitiated &&
+    player.teamId === career.playerTeamId &&
+    (assess.tier === '레전드' || assess.protectionTier === '프랜차이즈 스타' || assess.score >= 95)
+  ) {
+    return {
+      isLegend: true,
+      available: true,
+      probabilityPct: 100,
+      reason: `[프랜차이즈 스타 · 지수 ${assess.score}] 단장 결단 시 트레이드 가능 — 성사 시 팬 만족도·구단 평판·선수단 사기 하락${
+        player.tradeRequested ? ' (본인 이적 요청으로 반발 완화)' : ''
+      }`,
+    };
+  }
 
   // 프랜차이즈 지수 95+ 상징 선수는 자동 트레이드/AI 제안 영구 제외 (본인 트레이드 요청 또는 0.5% 희귀 트레이드 블록 출현 시에만 예외)
   if (assess.score >= 95 || assess.isHardTradeLocked) {

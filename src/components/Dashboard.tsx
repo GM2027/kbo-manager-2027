@@ -2711,7 +2711,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                         <span className="font-semibold flex items-center gap-1.5">
                           <Wallet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          <span>구단 보유 현금</span>
+                          <span>시즌 가용 예산</span>
                         </span>
                         <button
                           type="button"

@@ -4164,13 +4164,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     <label
                       key={p.id}
                       className={`py-1.5 px-1 flex flex-col gap-0.5 ${
-                        Boolean(p.userTradeBlocked) || !evaluateLegendTradeAvailability(career, p).available
+                        Boolean(p.userTradeBlocked) || !evaluateLegendTradeAvailability(career, p, { ownerInitiated: true }).available
                           ? 'opacity-75 cursor-not-allowed bg-rose-500/5'
                           : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40'
                       }`}
                     >
                       {(() => {
-                        const legendGate = evaluateLegendTradeAvailability(career, p);
+                        const legendGate = evaluateLegendTradeAvailability(career, p, { ownerInitiated: true });
                         const isUserLocked = Boolean(p.userTradeBlocked);
                         const locked = isUserLocked || (legendGate.isLegend && !legendGate.available);
                         return (
@@ -4267,6 +4267,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 {isUserLocked
                                   ? '단장 지정 트레이드 불가 (타 구단 AI 제안 차단됨)'
                                   : legendGate.reason}
+                              </div>
+                            )}
+                            {!locked && legendGate.isLegend && checked && (
+                              <div className="pl-5 text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                                주의: {legendGate.reason}
                               </div>
                             )}
                           </>

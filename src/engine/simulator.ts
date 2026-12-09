@@ -147,6 +147,7 @@ import {
 import { refreshIncomingTradeOffers } from './incomingTradeEngine';
 import { evaluateUnexpectedStarCheckpointsInPlace } from './unexpectedStarEngine';
 import { SeededRng } from './rng';
+import { applyClubInvestmentPeriodicEffectsInPlace, createClubInvestmentRng } from './clubInvestmentEngine';
 import {
   finalizeCompletedSeasonRegistrationInPlace,
   releaseExpiredFaPlayersToMarket,
@@ -3652,6 +3653,17 @@ function simulateRegularGames(
     for (const row of standingsNow) gamesByTeam.set(row.teamId, row.games);
 
     const gLogs = runTenGameGrowthEvaluation(next, rng, gamesByTeam, round, rawDate);
+    // 시즌 단위 구단 투자 프로그램: 사용자 구단 10경기 주기 효과
+    const myGamesNow = gamesByTeam.get(next.playerTeamId) ?? 0;
+    if (
+      next.clubInvestments &&
+      myGamesNow > 0 &&
+      myGamesNow % 10 === 0 &&
+      next.clubInvestments.lastAppliedGames !== `${next.season}:${myGamesNow}`
+    ) {
+      next.clubInvestments.lastAppliedGames = `${next.season}:${myGamesNow}`;
+      applyClubInvestmentPeriodicEffectsInPlace(next, createClubInvestmentRng(next), rawDate);
+    }
     const breakoutLogs = evaluateUnexpectedStarCheckpointsInPlace(next, rng, round, rawDate);
     const combinedGrowthLogs = breakoutLogs.length > 0 ? [...gLogs, ...breakoutLogs] : gLogs;
     if (combinedGrowthLogs.length > 0) {

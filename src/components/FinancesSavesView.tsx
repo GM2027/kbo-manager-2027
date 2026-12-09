@@ -47,6 +47,18 @@ import {
 } from '../engine/salaryCapEngine';
 import { computeClubFranchiseMerchandise } from '../engine/franchiseStarEngine';
 import {
+  CLUB_INVESTMENT_PROGRAMS,
+  getClubInvestmentLevel,
+  getTotalClubInvestmentSeasonCost,
+  setClubInvestmentLevel,
+} from '../engine/clubInvestmentEngine';
+import type { ClubInvestmentId } from '../types/kbo';
+import {
+  getCurrentSeasonBudgetBillion,
+  getLatestSeasonBudgetRecord,
+  SEASON_BUDGET_MAX_CHANGE_PCT,
+} from '../engine/seasonBudgetEngine';
+import {
   executeOneTimeClubSpend,
   getOneTimeClubSpendStatus,
   initializeStartingFunds,
@@ -246,6 +258,24 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
       });
     } catch (err) {
       setNotice({ type: 'err', text: err instanceof Error ? err.message : '자금 집행 오류' });
+    }
+  };
+
+  const handleSetInvestmentLevel = (id: ClubInvestmentId, level: number) => {
+    try {
+      const { nextCareer, backupSnapshot, chargedBillion } = setClubInvestmentLevel(career, id, level);
+      onUpdateCareer(nextCareer, backupSnapshot);
+      setNotice({
+        type: 'ok',
+        text:
+          level === 0
+            ? '투자 프로그램을 중단했습니다. 다음 시즌부터 회비가 청구되지 않습니다.'
+            : chargedBillion > 0
+              ? `투자 프로그램을 Lv.${level}로 운영합니다. (이번 시즌 회비 ${chargedBillion}억 원 결제)`
+              : `투자 프로그램 레벨을 Lv.${level}로 조정했습니다. (이번 시즌 회비는 이미 결제됨)`,
+      });
+    } catch (err) {
+      setNotice({ type: 'err', text: err instanceof Error ? err.message : '투자 프로그램 설정 오류' });
     }
   };
 
@@ -1945,6 +1975,159 @@ export const FinancesSavesView: React.FC<FinancesSavesViewProps> = ({
               );
             })}
           </div>
+        </div>
+      </div>
+
+      {/* 시즌 운영 예산제 (보유 현금 다년 누적 폐지) */}
+      {(() => {
+        const rec = getLatestSeasonBudgetRecord(career, career.playerTeamId);
+        const budget = rec?.budgetBillion ?? getCurrentSeasonBudgetBillion(career, career.playerTeamId);
+        const cash = career.finances.cashBalanceBillion;
+        const usedPct = cash !== null && budget > 0 ? Math.round(((budget - cash) / budget) * 100) : null;
+        return (
+          <div
+            data-testid="season-budget-card"
+            className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="text-sm font-bold">{career.season}시즌 운영 예산</div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  보유 현금은 다음 시즌으로 이월되지 않습니다. 시즌이 끝나면 남은 예산은 모기업에 반환되고, 성적·관중 수입·재정 평가·계약 부담을 반영해 새 예산이 배정됩니다. (전년 대비 변동 최대 ±{SEASON_BUDGET_MAX_CHANGE_PCT}%, 모든 구단 동일 규칙)
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="text-lg font-extrabold font-mono-stats">{budget.toFixed(1)}억</div>
+                {rec && (
+                  <div
+                    className={`text-[11px] font-bold ${
+                      rec.budgetBillion >= rec.prevBudgetBillion ? 'text-emerald-600' : 'text-rose-600'
+                    }`}
+                  >
+                    전년 {rec.prevBudgetBillion.toFixed(1)}억 대비 {rec.budgetBillion >= rec.prevBudgetBillion ? '+' : ''}
+                    {(rec.budgetBillion - rec.prevBudgetBillion).toFixed(1)}억
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+              <div className="p-2 rounded bg-slate-50 dark:bg-slate-950/70">
+                <div className="text-[11px] text-slate-500">현재 가용 자금</div>
+                <div className="font-bold font-mono-stats">{cash === null ? '미편성' : `${cash.toFixed(1)}억`}</div>
+              </div>
+              <div className="p-2 rounded bg-slate-50 dark:bg-slate-950/70">
+                <div className="text-[11px] text-slate-500">시즌 수입 / 지출</div>
+                <div className="font-bold font-mono-stats">
+                  {career.finances.seasonRevenueBillion.toFixed(1)} / {career.finances.seasonExpenseBillion.toFixed(1)}억
+                </div>
+              </div>
+              <div className="p-2 rounded bg-slate-50 dark:bg-slate-950/70">
+                <div className="text-[11px] text-slate-500">예산 대비 순지출</div>
+                <div className="font-bold font-mono-stats">{usedPct === null ? '-' : `${usedPct}%`}</div>
+              </div>
+              <div className="p-2 rounded bg-slate-50 dark:bg-slate-950/70">
+                <div className="text-[11px] text-slate-500">직전 재정 평가</div>
+                <div className="font-bold">{rec ? `${rec.financialGrade}등급 (${rec.financialScore}점)` : '첫 시즌'}</div>
+              </div>
+            </div>
+            {rec && (
+              <div className="text-[11px] text-slate-600 dark:text-slate-400 space-y-1">
+                <div>
+                  {rec.settledSeason}시즌 결산: 수입 {rec.settledRevenueBillion}억 · 지출 {rec.settledExpenseBillion}억 · 모기업 반환{' '}
+                  {rec.returnedToParentBillion}억
+                  {rec.deficitBillion > 0 && ` · 적자 ${rec.deficitBillion}억 (차기 예산 ${rec.deficitClawbackBillion}억 보전 차감)`}
+                  {rec.parentTopUpBillion > 0 && ` · 계약 부담 모기업 추가 지원 ${rec.parentTopUpBillion}억`}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {rec.factors.map((f) => (
+                    <span
+                      key={f.label}
+                      className={`px-1.5 py-0.5 rounded border text-[10.5px] font-semibold ${
+                        f.pct > 0
+                          ? 'border-emerald-300 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300'
+                          : f.pct < 0
+                            ? 'border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300'
+                            : 'border-slate-300 text-slate-500 dark:border-slate-700'
+                      }`}
+                    >
+                      {f.label} {f.pct > 0 ? '+' : ''}
+                      {f.pct}%
+                    </span>
+                  ))}
+                </div>
+                <div className="text-slate-500">{rec.financialNote} · 예산을 많이 쓴다고 평가가 오르지 않습니다.</div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* 시즌 단위 구단 운영 투자 프로그램 */}
+      <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-bold">
+              <Sparkles className="w-4 h-4 text-emerald-600" />
+              <span>시즌 단위 구단 투자 프로그램</span>
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              레벨을 올리면 이번 시즌 회비(차액)를 즉시 결제하고, 시즌 내내 10경기마다 효과가 적용됩니다. 유지 중인 프로그램은 새 시즌 시작 시 자동으로 갱신 결제됩니다. 레벨을 낮추면 환불 없이 다음 시즌부터 회비가 줄어듭니다.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono-stats font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 shrink-0">
+            시즌 총 회비 {getTotalClubInvestmentSeasonCost(career)}억
+          </span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          {CLUB_INVESTMENT_PROGRAMS.map((prog) => {
+            const lv = getClubInvestmentLevel(career, prog.id);
+            return (
+              <div
+                key={prog.id}
+                data-testid={`club-investment-${prog.id}`}
+                className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold">{prog.name}</span>
+                  <span
+                    className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${
+                      lv > 0
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                    }`}
+                  >
+                    {lv > 0 ? `Lv.${lv} 운영 중` : '미운영'}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">{prog.summary}</div>
+                <div className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                  {lv > 0 ? `현재 효과: ${prog.levelEffects[lv - 1]}` : `Lv.1 효과: ${prog.levelEffects[0]}`}
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {[0, 1, 2, 3].map((target) => {
+                    const cost = target === 0 ? 0 : prog.seasonCostBillion[target - 1];
+                    const active = lv === target;
+                    return (
+                      <button
+                        key={target}
+                        type="button"
+                        disabled={active}
+                        onClick={() => handleSetInvestmentLevel(prog.id, target)}
+                        className={`py-1 rounded text-[11px] font-bold leading-tight ${
+                          active
+                            ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+                            : 'border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-emerald-500'
+                        }`}
+                      >
+                        {target === 0 ? '중단' : `Lv.${target}`}
+                        {target > 0 && <span className="block text-[10px] font-semibold opacity-75">{cost}억/시즌</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
