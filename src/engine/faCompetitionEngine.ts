@@ -64,6 +64,9 @@ import { calcAVG, calcERA, calcOPS, computeStandings } from './stats';
  * - 만 34세 준베테랑: 일반 최대 4년 (전병우 34세 4년 14억 · 초특급 최대 6년)
  * - 만 33세 이하 초특급 프랜차이즈 스타: 8~10년 초대형 장기계약 허용 (구자욱 33세 8년 308억 등)
  */
+/** 일반(초특급 프랜차이즈 외) FA 시세 배율 — 2027 시세 상향 이전과 이후의 중간 수준 */
+export const FA_GENERAL_MARKET_SCALE = 0.72;
+
 export function getMaxRealisticFaYears(
   age: number,
   ability = 75,
@@ -649,8 +652,13 @@ export function evaluateFaGradeAndComp(
     adjustedAnnual = adjustedAnnual * (1 + breakoutFaBoost);
   }
 
+  // 일반 FA 시세 보정: 2027 시세 상향 이후 일반 주전·베테랑 FA 금액이 현실 대비 약 2배로 과대 산정되어
+  // 상향 이전과 이후의 중간 수준으로 조정 (실제 계약 기준으로 맞춘 초특급 프랜차이즈 계약은 제외)
+  const marketScale = isMegaFranchise ? 1 : FA_GENERAL_MARKET_SCALE;
+  adjustedAnnual = adjustedAnnual * marketScale;
+
   // 고령 일반 선수·백업만 비현실적 폭등 방지 (양의지 2년 55억 · 박동원 3년 65~75억 · 김태군 3년 25억 · 오태곤 3년 11억 현실 시세 허용)
-  const elderlyOrBackupCap: number | null =
+  const elderlyOrBackupCapRaw: number | null =
     !isMegaFranchise && p.age >= 38
       ? p.ability >= 80
         ? 68
@@ -678,9 +686,11 @@ export function evaluateFaGradeAndComp(
         ? 26
         : 12
       : null;
+  const elderlyOrBackupCap =
+    elderlyOrBackupCapRaw !== null ? Number((elderlyOrBackupCapRaw * marketScale).toFixed(1)) : null;
 
   const minTotalFloor = isOfficialKboFa
-    ? Number(Math.max(2.2 * fairYears, faAnnualFloor * fairYears * 0.92).toFixed(1))
+    ? Number(Math.max(2.2 * fairYears, faAnnualFloor * marketScale * fairYears * 0.92).toFixed(1))
     : Math.max(0.8, minSal * fairYears);
   const rawBaseTotal = Math.max(minTotalFloor, adjustedAnnual * fairYears);
   const baseTotalBillion = Number(

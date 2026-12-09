@@ -1,3 +1,4 @@
+import { getDefaultTeamName, TEAM_NAME_LIMITS } from '../utils/customTeamNameRegistry';
 import { DEFAULT_INVESTMENTS } from '../data/financesData';
 import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
@@ -1621,6 +1622,61 @@ export function applyTeamLogoEditToCareer(
   return { nextCareer: next, logEntry };
 }
 
+/** 구단명·약칭 변경 또는 기본 구단명 복원 (구단명·약칭 모두 빈 문자열이면 기본값 복원) */
+export function applyTeamNameEditToCareer(
+  career: CareerSave,
+  teamId: TeamId,
+  name: string,
+  shortName: string,
+  mode: 'PREGAME' | 'INGAME'
+): { nextCareer: CareerSave; logEntry: EditorChangeLogEntry } {
+  const def = getDefaultTeamName(teamId);
+  if (!def) throw new Error('창단 구단의 구단명은 창단 구단 설정에서 변경할 수 있습니다.');
+  const trimmedName = name.trim();
+  const trimmedShort = shortName.trim();
+  if (trimmedName.length > TEAM_NAME_LIMITS.nameMax) {
+    throw new Error(`구단명은 최대 ${TEAM_NAME_LIMITS.nameMax}자까지 입력할 수 있습니다.`);
+  }
+  if (trimmedShort.length > TEAM_NAME_LIMITS.shortNameMax) {
+    throw new Error(`약칭은 최대 ${TEAM_NAME_LIMITS.shortNameMax}자까지 입력할 수 있습니다.`);
+  }
+  const prev = career.customTeamNames?.[teamId] ?? null;
+  const resolvedName = trimmedName || def.name;
+  const resolvedShort = trimmedShort || def.shortName;
+  const isDefault = resolvedName === def.name && resolvedShort === def.shortName;
+  const nextEntry = isDefault ? null : { name: resolvedName, shortName: resolvedShort };
+  if ((prev?.name ?? null) === (nextEntry?.name ?? null) && (prev?.shortName ?? null) === (nextEntry?.shortName ?? null)) {
+    throw new Error('변경된 구단명이 없습니다.');
+  }
+  const prevLabel = prev ? `${prev.name} (${prev.shortName})` : `${def.name} (${def.shortName})`;
+  const nextLabel = `${resolvedName} (${resolvedShort})`;
+
+  const next = cloneObj(career);
+  if (!next.editorOriginals) next.editorOriginals = {};
+  if (!next.editorOriginals.teamNames) next.editorOriginals.teamNames = {};
+  if (next.editorOriginals.teamNames[teamId] === undefined) {
+    next.editorOriginals.teamNames[teamId] = prev ? { ...prev } : null;
+  }
+  if (!next.customTeamNames) next.customTeamNames = {};
+  if (nextEntry) next.customTeamNames[teamId] = nextEntry;
+  else delete next.customTeamNames[teamId];
+
+  const logEntry: EditorChangeLogEntry = {
+    id: `ed-name-${teamId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: new Date().toISOString(),
+    mode,
+    targetType: 'TEAM_NAME',
+    targetId: teamId,
+    targetLabel: `${def.name} 구단명`,
+    summary: nextEntry ? `구단명 변경: ${prevLabel} → ${nextLabel}` : `구단명 기본 복원: ${nextLabel}`,
+    diffs: [{ field: 'teamName', label: '구단명 (약칭)', before: prevLabel, after: nextLabel }],
+    prevSnapshot: prev ? { ...prev } : null,
+  };
+  next.editorHistory = [logEntry, ...(next.editorHistory ?? [])].slice(0, 120);
+  next.updatedAt = new Date().toISOString();
+  return { nextCareer: next, logEntry };
+}
+
 /** 특정 구단 1개의 로고를 에디터 수정 전 원본(기본 로고)으로 복구 */
 export function restoreSingleTeamLogoOriginalInCareer(
   career: CareerSave,
@@ -1733,6 +1789,18 @@ export function undoLastEditorChangeInCareer(career: CareerSave): {
     if (!stillTouched && next.editorOriginals?.teamLogos) {
       delete next.editorOriginals.teamLogos[tid];
     }
+  } else if (latest.targetType === 'TEAM_NAME') {
+    const tid = latest.targetId as TeamId;
+    const prevName = (latest.prevSnapshot as { name: string; shortName: string } | null | undefined) ?? null;
+    if (!next.customTeamNames) next.customTeamNames = {};
+    if (prevName) next.customTeamNames[tid] = { ...prevName };
+    else delete next.customTeamNames[tid];
+    const stillTouched = next.editorHistory.some(
+      (h) => h.targetType === 'TEAM_NAME' && h.targetId === latest.targetId
+    );
+    if (!stillTouched && next.editorOriginals?.teamNames) {
+      delete next.editorOriginals.teamNames[tid];
+    }
   }
 
   enforceOvrPotInvariantInPlace(next.players);
@@ -1840,6 +1908,15 @@ export function restoreAllEditorOriginalsInCareer(career: CareerSave): CareerSav
     }
   }
 
+  if (origs.teamNames) {
+    if (!next.customTeamNames) next.customTeamNames = {};
+    for (const [tidKey, origName] of Object.entries(origs.teamNames)) {
+      const tid = tidKey as TeamId;
+      if (origName) next.customTeamNames[tid] = { ...origName };
+      else delete next.customTeamNames[tid];
+    }
+  }
+
   next.editorOriginals = {};
   next.editorHistory = [];
   enforceOvrPotInvariantInPlace(next.players);
@@ -1939,6 +2016,20 @@ export function applyPreGameEditorStoreToNewCareerInPlace(
       if (typeof logoUrl === 'string' && logoUrl.trim().length > 0) {
         if (!career.customTeamLogos) career.customTeamLogos = {};
         career.customTeamLogos[logoTid as TeamId] = logoUrl.trim();
+        appliedCount += 1;
+      }
+    }
+  }
+  // 6) 프리게임 구단명 오버라이드 적용
+  if (store.clubNameOverrides) {
+    for (const [nameTid, entry] of Object.entries(store.clubNameOverrides)) {
+      if (entry && getDefaultTeamName(nameTid as TeamId) && (entry.name?.trim() || entry.shortName?.trim())) {
+        if (!career.customTeamNames) career.customTeamNames = {};
+        const def = getDefaultTeamName(nameTid as TeamId)!;
+        career.customTeamNames[nameTid as TeamId] = {
+          name: entry.name?.trim() || def.name,
+          shortName: entry.shortName?.trim() || def.shortName,
+        };
         appliedCount += 1;
       }
     }

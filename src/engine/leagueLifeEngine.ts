@@ -1335,7 +1335,7 @@ export function processOffseasonReleasedPlayersInPlace(career: CareerSave, rng: 
       rec.note = `${KBO_TEAMS[p.teamId].name} 재취업 성공`;
       continue;
     }
-    if (rec.age >= 35 || rec.ability <= 55) {
+    if (rec.age >= 38 || (rec.age >= 34 && rec.ability <= 60) || rec.ability <= 50) {
       rec.status = '은퇴';
       rec.currentTeamLabel = '현역 은퇴';
       rec.statusUpdatedDate = today;

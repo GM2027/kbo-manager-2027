@@ -388,12 +388,12 @@ export const PostseasonRosterPanel: React.FC<PostseasonRosterPanelProps> = ({
                         {p.position} · {p.rosterTier}
                       </span>
                       {p.hiddenTrait === '큰경기강세' && (
-                        <span className="px-1 py-0.2 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[9px] font-extrabold">
+                        <span className="px-1 py-px rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[9px] font-extrabold">
                           큰경기
                         </span>
                       )}
                       {p.role === '타자' && spd >= 78 && (
-                        <span className="px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-extrabold">
+                        <span className="px-1 py-px rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-extrabold">
                           대주자
                         </span>
                       )}

@@ -294,7 +294,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <Sliders className="w-3.5 h-3.5 text-orange-500" />
                 {!isMobileUi && <span className="hidden sm:inline">에디터</span>}
                 {preGameChangeCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-orange-600 text-white text-[10px] font-mono-stats font-black">
+                  <span className="px-1.5 py-px rounded-full bg-orange-600 text-white text-[10px] font-mono-stats font-black">
                     {preGameChangeCount}
                   </span>
                 )}

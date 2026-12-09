@@ -1765,7 +1765,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="min-w-0">
             <div className="text-sm font-extrabold truncate flex items-center gap-1.5 tracking-tight">
               <span>{teamInfo.name}</span>
-              <span className="text-[11px] font-mono-stats font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              <span className="text-[11px] font-mono-stats font-bold px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                 {career.season}
               </span>
               {actingManagerCoach && (
@@ -2225,7 +2225,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       <SubIcon className="w-3.5 h-3.5 shrink-0" />
                       <span>{sub.label}</span>
                       {subBadge && (
-                        <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono-stats font-bold ${subBadge.cls}`}>
+                        <span className={`px-1.5 py-px rounded text-[10px] font-mono-stats font-bold ${subBadge.cls}`}>
                           {subBadge.text}
                         </span>
                       )}
@@ -3620,8 +3620,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           <Suspense
             fallback={
-              <div className="gm-card p-8 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
-                화면 불러오는 중...
+              <div className="gm-card p-5 space-y-3" aria-busy="true" aria-label="화면 불러오는 중">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  <span className="w-3.5 h-3.5 rounded-full border-2 border-slate-300 dark:border-slate-700 border-t-[color:var(--team-primary)] animate-spin" />
+                  화면 불러오는 중...
+                </div>
+                <div className="h-4 w-1/3 rounded bg-slate-200/80 dark:bg-slate-800/80 animate-pulse" />
+                <div className="h-24 rounded-lg bg-slate-200/60 dark:bg-slate-800/60 animate-pulse" />
+                <div className="h-24 rounded-lg bg-slate-200/50 dark:bg-slate-800/50 animate-pulse" />
               </div>
             }
           >

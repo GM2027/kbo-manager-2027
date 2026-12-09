@@ -859,8 +859,9 @@ export function processWaiverLifecycleInPlace(
     // 장기 미소속 시 독립리그 진출 또는 은퇴 판정
     if (unemployedDays >= 60) {
       const shouldRetire =
-        p.age >= 35 ||
-        (p.age >= 32 && p.ability <= 68) ||
+        p.age >= 38 ||
+        (p.age >= 35 && p.ability <= 62) ||
+        (p.age >= 33 && p.ability <= 55) ||
         (unemployedDays >= 150 && p.potential < 70) ||
         (fa.status === '독립리그' && unemployedDays >= 240 && p.age >= 29 && p.ability <= 69);
 
@@ -969,8 +970,9 @@ export function unlockUnclaimedFreeAgentsForNewSeasonInPlace(
       continue;
     }
     if (
-      fa.player.age >= 36 ||
-      (fa.player.age >= 33 && fa.player.ability <= 67) ||
+      fa.player.age >= 38 ||
+      (fa.player.age >= 35 && fa.player.ability <= 62) ||
+      (fa.player.age >= 33 && fa.player.ability <= 55) ||
       (newSeason >= fa.eligibleSeason + 2 && fa.player.potential < 72)
     ) {
       fa.status = '은퇴';

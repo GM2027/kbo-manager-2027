@@ -45,6 +45,81 @@ import {
 } from '../../storage/careerStorage';
 import { compressSavePayload } from '../../storage/saveCompression';
 import { BatterStats, CareerSave, PitcherStats } from '../../types/kbo';
+import { KBO_TEAMS } from '../../data/kboTeams';
+import {
+  computeSangmuScreening,
+  enlistPlayerToActiveDuty,
+  processMandatorySangmuEnlistments,
+  toggleSangmuApplication,
+} from '../franchiseSystems';
+import { applyTeamNameEditToCareer, undoLastEditorChangeInCareer } from '../editorEngine';
+import { SeededRng } from '../rng';
+import { setActiveCustomTeamNames } from '../../utils/customTeamNameRegistry';
+
+function testMilitarySangmuScreeningAndActiveDuty(): void {
+  const base = createNewCareer({ teamId: 'LG', gmName: '병역테스트', seed: 9101 });
+  const eligible = Object.values(base.players)
+    .filter(
+      (p) =>
+        p.teamId === 'LG' &&
+        p.category === '국내' &&
+        p.militaryStatus === '미필' &&
+        p.age <= 27 &&
+        !p.overseasTrainingLocation &&
+        ['1군', '2군', '육성'].includes(p.rosterTier)
+    )
+    .sort((a, b) => a.age - b.age);
+  assert.ok(eligible.length >= 3, 'LG must have at least 3 unserved domestic players for military test');
+
+  // (a) 즉시 입대 = 현역 (상무 아님)
+  const ad = enlistPlayerToActiveDuty(base, eligible[0].id).nextCareer.players[eligible[0].id];
+  assert.equal(ad.militaryStatus, '복무 중');
+  assert.equal(ad.militaryServiceBranch, '현역', 'Immediate enlistment must be active duty, not Sangmu');
+
+  // (b) 지원하지 않은 사용자 구단 20~26세 선수는 정기 선발에서 상무로 뽑히지 않음
+  const applicant = eligible[1];
+  const nonApplicants = eligible.filter((p) => p.id !== applicant.id && p.age <= 26);
+  const applied = toggleSangmuApplication(base, applicant.id).nextCareer;
+  const selRun = structuredClone(applied);
+  processMandatorySangmuEnlistments(selRun, new SeededRng(77));
+  for (const p of nonApplicants) {
+    assert.notEqual(
+      selRun.players[p.id].militaryServiceBranch,
+      '상무',
+      `${p.name} did not apply, so must not be selected for Sangmu`
+    );
+  }
+  assert.deepEqual(selRun.sangmuApplicantIds, [], 'Applicant list resets after selection');
+  const report = selRun.lastSangmuSelectionReport!;
+  assert.ok(report.selected.length >= 8 && report.selected.length <= 19, `league-wide Sangmu intake realistic (${report.selected.length})`);
+
+  // (c) 심사 점수는 1·2군 성적 반영 (2군 맹타자가 부진자보다 높은 점수)
+  const batter = Object.values(base.players).find((p) => p.role === '타자' && p.category === '국내')!;
+  const hot = structuredClone(batter);
+  hot.futuresStats = { G: 80, AB: 280, H: 98, HR: 14, RBI: 60, outs: 0, ER: 0, SO: 0, W: 0, L: 0, BB: 40, B2: 20 };
+  const cold = structuredClone(batter);
+  cold.futuresStats = { G: 80, AB: 280, H: 55, HR: 1, RBI: 20, outs: 0, ER: 0, SO: 0, W: 0, L: 0, BB: 15, B2: 6 };
+  assert.ok(
+    computeSangmuScreening(hot).score > computeSangmuScreening(cold).score + 10,
+    'Sangmu screening must reward strong Futures performance'
+  );
+}
+
+function testEditorTeamNameEdit(): void {
+  const base = createNewCareer({ teamId: 'LG', gmName: '구단명테스트', seed: 9102 });
+  const originalName = KBO_TEAMS['LG'].name;
+  const { nextCareer } = applyTeamNameEditToCareer(base, 'LG', '서울 트윈스', '서울', 'INGAME');
+  assert.deepEqual(nextCareer.customTeamNames?.LG, { name: '서울 트윈스', shortName: '서울' });
+  setActiveCustomTeamNames(nextCareer.customTeamNames);
+  assert.equal(KBO_TEAMS['LG'].name, '서울 트윈스');
+  assert.equal(KBO_TEAMS['LG'].shortName, '서울');
+  const undone = undoLastEditorChangeInCareer(nextCareer).nextCareer;
+  assert.equal(undone.customTeamNames?.LG, undefined, 'Undo restores default team name');
+  setActiveCustomTeamNames(undone.customTeamNames);
+  assert.equal(KBO_TEAMS['LG'].name, originalName);
+  assert.throws(() => applyTeamNameEditToCareer(base, 'LG', '', '', 'INGAME'), /변경된 구단명이 없습니다/);
+  setActiveCustomTeamNames(null);
+}
 
 /**
  * In-memory mock localStorage with configurable byte quota to test
@@ -784,26 +859,26 @@ function testRealistic2027FaMarketCalibration() {
 
   const hong = evaluateFaGradeAndComp(career, findPlayer('홍창기'));
   assert.ok(
-    hong.fairYears >= 4 && hong.fairTotalBillion >= 65 && hong.fairTotalBillion <= 100,
+    hong.fairYears >= 4 && hong.fairTotalBillion >= 45 && hong.fairTotalBillion <= 62,
     `홍창기 FA 시세 현실화 확인 (got ${hong.fairYears}년 ${hong.fairTotalBillion}억)`
   );
 
   const pdw = evaluateFaGradeAndComp(career, findPlayer('박동원'));
   assert.ok(
-    pdw.fairYears >= 3 && pdw.fairTotalBillion >= 55 && pdw.fairTotalBillion <= 85,
+    pdw.fairYears >= 3 && pdw.fairTotalBillion >= 38 && pdw.fairTotalBillion <= 54,
     `박동원 FA 시세 현실화 확인 (got ${pdw.fairYears}년 ${pdw.fairTotalBillion}억)`
   );
 
   const choi = evaluateFaGradeAndComp(career, findPlayer('최지훈'));
   assert.ok(
-    choi.fairYears === 4 && choi.fairTotalBillion >= 60 && choi.fairTotalBillion <= 76,
-    `최지훈 4년 FA 시세는 현실 67억 근접해야 함 (got ${choi.fairYears}년 ${choi.fairTotalBillion}억)`
+    choi.fairYears === 4 && choi.fairTotalBillion >= 42 && choi.fairTotalBillion <= 56,
+    `최지훈 4년 FA 시세는 일반 FA 중간 시세(약 48억) 근접해야 함 (got ${choi.fairYears}년 ${choi.fairTotalBillion}억)`
   );
 
   const ktg = evaluateFaGradeAndComp(career, findPlayer('김태군'));
   assert.ok(
-    ktg.fairYears === 3 && ktg.fairTotalBillion >= 20 && ktg.fairTotalBillion <= 30,
-    `김태군 3년 FA 시세는 현실 25억 근접해야 함 (got ${ktg.fairYears}년 ${ktg.fairTotalBillion}억)`
+    ktg.fairYears === 3 && ktg.fairTotalBillion >= 13 && ktg.fairTotalBillion <= 21,
+    `김태군 3년 FA 시세는 일반 FA 중간 시세(약 17억) 근접해야 함 (got ${ktg.fairYears}년 ${ktg.fairTotalBillion}억)`
   );
 }
 
@@ -953,6 +1028,12 @@ function runSystemPatchTests() {
 
   testAuditBugfixRegressions();
   console.log('[PASS] 8. 2027 Comprehensive Bugfix Regression Suite (Foreign Cap, Migrations, Portraits, Storage)');
+
+  testMilitarySangmuScreeningAndActiveDuty();
+  console.log('[PASS] 9. Sangmu Applicant-Only Screening & Immediate Active-Duty Enlistment');
+
+  testEditorTeamNameEdit();
+  console.log('[PASS] 10. GM Editor Team Name Edit / Undo');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }

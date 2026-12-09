@@ -55,6 +55,7 @@ import {
   TeamId,
 } from './types/kbo';
 import { setActiveCustomTeamLogos } from './utils/customTeamLogoRegistry';
+import { setActiveCustomTeamNames } from './utils/customTeamNameRegistry';
 import { syncExpansionClubIdentity } from './utils/expansionClubSync';
 import { useMobileUi } from './hooks/useMobileUi';
 import { Monitor, Smartphone } from 'lucide-react';
@@ -155,11 +156,13 @@ export default function App() {
       screen === 'CAREER' || screen === 'CLUB_INTRO' || screen === 'GM_INAUGURATION';
     if (isCareerActiveScreen && activeCareer) {
       setActiveCustomTeamLogos(activeCareer.customTeamLogos);
+      setActiveCustomTeamNames(activeCareer.customTeamNames);
     } else {
       const store = loadPreGameEditorStore();
       setActiveCustomTeamLogos(store.clubLogoOverrides);
+      setActiveCustomTeamNames(store.clubNameOverrides);
     }
-  }, [screen, activeCareer?.customTeamLogos, refreshTick]);
+  }, [screen, activeCareer?.customTeamLogos, activeCareer?.customTeamNames, refreshTick]);
 
   const continueOptions = useMemo(() => {
     void refreshTick;

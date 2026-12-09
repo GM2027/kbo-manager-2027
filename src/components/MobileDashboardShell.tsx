@@ -372,7 +372,7 @@ export const MobileSubTabBar: React.FC<MobileSubTabBarProps> = ({
               <SubIcon className="w-3.5 h-3.5 shrink-0" />
               <span>{sub.label}</span>
               {subBadge && (
-                <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono-stats font-bold ${subBadge.cls}`}>
+                <span className={`px-1.5 py-px rounded text-[10px] font-mono-stats font-bold ${subBadge.cls}`}>
                   {subBadge.text}
                 </span>
               )}

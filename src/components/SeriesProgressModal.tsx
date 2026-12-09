@@ -376,7 +376,7 @@ export const SeriesProgressModal: React.FC<SeriesProgressModalProps> = ({
                             {highlights.map((tag) => (
                               <span
                                 key={tag}
-                                className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 font-bold"
+                                className="px-1.5 py-px rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 font-bold"
                               >
                                 {tag}
                               </span>

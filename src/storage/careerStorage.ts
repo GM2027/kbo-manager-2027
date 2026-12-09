@@ -1,3 +1,4 @@
+import { setActiveCustomTeamNames } from '../utils/customTeamNameRegistry';
 import { createPreservedHanwhaCareer } from '../data/masterImport';
 import {
   deduplicateAllTeamsUniformNumbersInPlace,
@@ -764,8 +765,8 @@ function buildCareerSummary(
     slotKind: inferSlotKind(c.careerId, slotKind),
     compressedBytes: compressedBytes ?? memorySlotBytes.get(c.careerId),
     leagueMode: expMode,
-    customClubName: c.expansion?.profile?.name,
-    customClubShortName: c.expansion?.profile?.shortName,
+    customClubName: c.expansion?.profile?.name ?? c.customTeamNames?.[c.playerTeamId]?.name,
+    customClubShortName: c.expansion?.profile?.shortName ?? c.customTeamNames?.[c.playerTeamId]?.shortName,
   };
 }
 
@@ -1526,6 +1527,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
     sanitizeDepartedPlayersInPlace(migrated);
     ensureClubFinancesInPlace(migrated);
     syncExpansionClubIdentity(migrated.expansion?.profile ?? null);
+    setActiveCustomTeamNames(migrated.customTeamNames);
     return migrated;
   }
 
@@ -1564,6 +1566,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
   sanitizeDepartedPlayersInPlace(migrated);
   ensureClubFinancesInPlace(migrated);
   syncExpansionClubIdentity(migrated.expansion?.profile ?? null);
+  setActiveCustomTeamNames(migrated.customTeamNames);
   return migrated;
 }
 
@@ -1977,6 +1980,7 @@ function finalizeRestoredBackupCareer(careerId: string, chosen: CareerSave): Car
   sanitizeDepartedPlayersInPlace(restored);
   ensureClubFinancesInPlace(restored);
   syncExpansionClubIdentity(restored.expansion?.profile ?? null);
+  setActiveCustomTeamNames(restored.customTeamNames);
   saveCareer(restored, undefined, { mode: 'auto', skipAutoBackup: true });
   return restored;
 }
@@ -2393,6 +2397,7 @@ export function importCareerJson(rawJson: string): CareerSave {
   sanitizeDepartedPlayersInPlace(imported);
   ensureClubFinancesInPlace(imported);
   syncExpansionClubIdentity(imported.expansion?.profile ?? null);
+  setActiveCustomTeamNames(imported.customTeamNames);
   const savedOk = saveCareer(imported, undefined, { mode: 'manual', skipAutoBackup: true });
   if (!savedOk) {
     throw new Error(

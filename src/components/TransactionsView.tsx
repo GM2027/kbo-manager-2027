@@ -1863,7 +1863,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             <span className="flex items-center gap-1 shrink-0">
                               {isAiRec && (
                                 <span
-                                  className={`px-1 py-0.2 rounded text-[9px] font-bold ${
+                                  className={`px-1 py-px rounded text-[9px] font-bold ${
                                     checked
                                       ? 'bg-white/20 text-white'
                                       : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
@@ -1918,7 +1918,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               <span className="font-bold truncate">
                                 {item.player.name} ({item.player.position})
                               </span>
-                              <span className="px-1 py-0.2 rounded bg-emerald-600/20 font-bold shrink-0">
+                              <span className="px-1 py-px rounded bg-emerald-600/20 font-bold shrink-0">
                                 {item.exemptCategory}
                               </span>
                             </div>
@@ -2058,7 +2058,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                   </span>
                                   <span className="flex items-center gap-1 shrink-0">
                                     {isTopPick && (
-                                      <span className="px-1 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[9px] font-bold">
+                                      <span className="px-1 py-px rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[9px] font-bold">
                                         AI 추천
                                       </span>
                                     )}
@@ -3277,7 +3277,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         >
                           <span className="font-bold truncate flex items-center gap-1">
                             {isAsianRoute && (
-                              <span className="px-1 py-0.2 rounded bg-teal-600/15 text-teal-700 dark:text-teal-300 text-[9px] font-black shrink-0">
+                              <span className="px-1 py-px rounded bg-teal-600/15 text-teal-700 dark:text-teal-300 text-[9px] font-black shrink-0">
                                 아쿼
                               </span>
                             )}

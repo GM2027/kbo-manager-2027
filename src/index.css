@@ -3,14 +3,17 @@
 
 @layer base {
   html {
-    font-family: 'Plus Jakarta Sans', 'Noto Sans KR', system-ui, -apple-system, sans-serif;
+    font-family: 'Pretendard Variable', Pretendard, 'Noto Sans KR', system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif;
+    font-feature-settings: 'tnum' 0, 'ss06' 1;
+    letter-spacing: -0.005em;
+    word-break: keep-all;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
 
   .font-mono-stats {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: 'Pretendard Variable', Pretendard, 'Noto Sans KR', system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
   }
 
@@ -222,6 +225,44 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* ===================================================================
+   UI 가독성 정리 (전역 타이포그래피 스케일)
+   - 9~11px 초소형 텍스트를 한 단계 키워 한글 가독성 확보
+   - font-black(900)은 Pretendard에서 과도하게 무거워 800으로 완화
+   - 제목류는 자간을 살짝 좁혀 정돈된 인상
+   =================================================================== */
+.text-\[9px\] {
+  font-size: 10px;
+}
+.text-\[10px\] {
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+.text-\[11px\] {
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.font-black {
+  font-weight: 800;
+}
+h1,
+h2,
+h3,
+.text-lg,
+.text-xl,
+.text-2xl,
+.text-3xl {
+  letter-spacing: -0.02em;
+}
+/* 숫자 기록용 폰트: 한글 글리프가 없는 코딩용 모노스페이스 대신 Pretendard 고정폭 숫자(tnum) 사용
+   → '0승 0패', '195.0억 원'처럼 숫자+한글이 섞인 표기가 한 서체로 깔끔하게 정렬됨 */
+.font-mono-stats,
+.font-mono {
+  font-family: 'Pretendard Variable', Pretendard, 'Noto Sans KR', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 /* KBO 시상식 애니메이션 (GPU 합성 속성 transform/opacity/filter 전용) */

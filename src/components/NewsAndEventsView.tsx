@@ -1112,12 +1112,12 @@ export const NewsAndEventsView: React.FC<NewsAndEventsViewProps> = ({
                           ({ex.position})
                         </span>
                         {(ex.targetLeague === 'NPB' || ex.contractTier === 'NPB계약') && (
-                          <span className="px-1 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[9px] font-black shrink-0">
+                          <span className="px-1 py-px rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[9px] font-black shrink-0">
                             NPB
                           </span>
                         )}
                         {ex.exportRoute === '아시아쿼터역수출' && (
-                          <span className="px-1 py-0.2 rounded bg-teal-500/15 text-teal-700 dark:text-teal-300 text-[9px] font-black shrink-0">
+                          <span className="px-1 py-px rounded bg-teal-500/15 text-teal-700 dark:text-teal-300 text-[9px] font-black shrink-0">
                             아쿼
                           </span>
                         )}

@@ -21,7 +21,7 @@ import {
 } from '../data/kboTeams';
 import {
   buildRealisticRetirementAchievement,
-  enlistPlayerToSangmu,
+  enlistPlayerToActiveDuty,
   getScheduledNationalTournamentsForSeason,
   INITIAL_2026_KBO_RULES,
   isPlayerOnNationalTeamDuty,
@@ -422,12 +422,22 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
     scheduledSeasonTournaments.length === 0 || !nextPendingTournament;
 
   const handleEnlist = (playerId: string) => {
+    const target = career.players[playerId];
+    if (
+      target &&
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        `${target.name} 선수를 현역으로 즉시 입대시킬까요?\n상무 심사 없이 현역 복무하며, 1년 6개월 동안 경기에 출전하지 못합니다. (되돌릴 수 없습니다)`
+      )
+    ) {
+      return;
+    }
     try {
-      const { nextCareer, backupSnapshot } = enlistPlayerToSangmu(career, playerId);
+      const { nextCareer, backupSnapshot } = enlistPlayerToActiveDuty(career, playerId);
       onUpdateCareer(nextCareer, backupSnapshot);
-      onNotify('상무 야구단 입대가 확정되었습니다.', 'success');
+      onNotify('현역 입대가 확정되었습니다.', 'success');
     } catch (e) {
-      onNotify(e instanceof Error ? e.message : '상무 입대 실패', 'error');
+      onNotify(e instanceof Error ? e.message : '현역 입대 실패', 'error');
     }
   };
 
@@ -1158,7 +1168,7 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                             </button>
                             <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                             <span
-                              className={`px-1.5 py-0.2 rounded text-[10px] font-bold shrink-0 ${
+                              className={`px-1.5 py-px rounded text-[10px] font-bold shrink-0 ${
                                 isActiveDuty
                                   ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                                   : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
@@ -1195,7 +1205,7 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
               {KBO_TEAMS[myTeam].shortName} 상무 지원 가능 미필 국내 선수 (만 27세 이하 · {sangmuEligible.length}명)
             </h3>
             <p className="text-[11px] text-slate-500 leading-relaxed">
-              <strong>정기 지원</strong>을 눌러두면 오프시즌 상무 정기 선발에 우선 심사되며, 만 28세 도달 시 미해결 선수는 자동으로 현역 입대합니다. (사전 지원 {(career.sangmuApplicantIds ?? []).length}/4명)
+              상무는 <strong>정기 지원</strong>한 선수만 대상으로 시즌 종료 후 1·2군 성적 심사를 거쳐 선발합니다. 불합격 시 미필로 남아 이듬해 재지원할 수 있고, 만 28세 도달 시 미해결 선수는 자동으로 현역 입대합니다. <strong>즉시 입대</strong>는 심사 없이 현역으로 입대합니다. (사전 지원 {(career.sangmuApplicantIds ?? []).length}/4명)
             </p>
             <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[460px] overflow-y-auto">
               {sangmuEligible.map((p) => {
@@ -1213,7 +1223,7 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                     </button>
                     <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                     {isDeadlineSoon && (
-                      <span className="px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-bold shrink-0">
+                      <span className="px-1.5 py-px rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-bold shrink-0">
                         {p.age >= 27 ? '28세 현역 임박' : '입대 임박'}
                       </span>
                     )}
@@ -1237,6 +1247,7 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleEnlist(p.id)}
+                      title="상무 심사 없이 현역으로 즉시 입대 (1년 6개월 실전 공백)"
                       className="px-2 py-1 rounded text-[11px] font-semibold border border-emerald-600 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors cursor-pointer"
                     >
                       즉시 입대
@@ -1710,7 +1721,7 @@ export const LeagueHubView: React.FC<LeagueHubViewProps> = ({
                                   {fa.creditedSeasons}/{fa.requiredSeasons}시즌
                                 </span>
                                 {fa.shortenedSeasonsByNt > 0 && (
-                                  <span className="ml-1 px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold">
+                                  <span className="ml-1 px-1 py-px rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold">
                                     FA 단축
                                   </span>
                                 )}

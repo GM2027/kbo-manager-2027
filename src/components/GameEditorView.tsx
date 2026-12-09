@@ -36,6 +36,7 @@ import {
   applyOverseasEditToCareer,
   applyPlayerEditToCareer,
   applyTeamLogoEditToCareer,
+  applyTeamNameEditToCareer,
   ClubFinancesEditorDraft,
   createNewPlayerInCareer,
   diffClubFinancesDraft,
@@ -88,6 +89,12 @@ import {
   processUploadedImageFile,
   setActiveCustomTeamLogos,
 } from '../utils/customTeamLogoRegistry';
+import {
+  getDefaultTeamName,
+  isTeamNameEditable,
+  setActiveCustomTeamNames,
+  TEAM_NAME_LIMITS,
+} from '../utils/customTeamNameRegistry';
 
 interface GameEditorViewProps {
   mode: 'PREGAME' | 'INGAME';
@@ -212,6 +219,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
   const [playerPhotoUrlInput, setPlayerPhotoUrlInput] = useState('');
   const [newPlayerPhotoUrlInput, setNewPlayerPhotoUrlInput] = useState('');
   const [logoUrlInputs, setLogoUrlInputs] = useState<Partial<Record<TeamId, string>>>({});
+  const [teamNameInputs, setTeamNameInputs] = useState<Partial<Record<TeamId, { name: string; shortName: string }>>>({});
   const [uploadingMediaKey, setUploadingMediaKey] = useState<string | null>(null);
 
   const notify = (text: string, tone: 'info' | 'success' | 'error' = 'info') => {
@@ -373,6 +381,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
     setPreGameStore(nextStore);
     setPreGameWorkspace(nextWorkspace);
     setActiveCustomTeamLogos(nextStore.clubLogoOverrides);
+    setActiveCustomTeamNames(nextStore.clubNameOverrides);
     onPreGameStoreChanged?.(nextStore);
   };
 
@@ -445,6 +454,42 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : '구단 로고 변경 오류', 'error');
+    }
+  };
+
+  // 구단명·약칭 저장 (INGAME: 현재 세이브 즉시 반영 / PREGAME: 프리게임 오버라이드 저장 · 빈칸이면 기본 구단명 복원)
+  const handleApplyTeamName = (teamId: TeamId, name: string, shortName: string) => {
+    try {
+      const { nextCareer, logEntry } = applyTeamNameEditToCareer(activeCareer, teamId, name, shortName, mode);
+      const entry = nextCareer.customTeamNames?.[teamId] ?? null;
+      if (mode === 'INGAME') {
+        setActiveCustomTeamNames(nextCareer.customTeamNames);
+        onUpdateCareer?.(nextCareer, activeCareer);
+      } else {
+        const nextNames = { ...(preGameStore.clubNameOverrides ?? {}) };
+        if (entry) nextNames[teamId] = entry;
+        else delete nextNames[teamId];
+        const nextStore: PreGameEditorStore = {
+          ...preGameStore,
+          updatedAt: new Date().toISOString(),
+          clubNameOverrides: nextNames,
+          history: [logEntry, ...preGameStore.history].slice(0, 120),
+        };
+        persistPreGameUpdate(nextCareer, nextStore);
+      }
+      setTeamNameInputs((prev) => {
+        const nextInputs = { ...prev };
+        delete nextInputs[teamId];
+        return nextInputs;
+      });
+      notify(
+        entry
+          ? `구단명이 '${entry.name} (${entry.shortName})'(으)로 변경되었습니다.`
+          : `구단명이 기본값 '${KBO_TEAMS[teamId].name}'(으)로 복원되었습니다.`,
+        'success'
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '구단명 변경 오류', 'error');
     }
   };
 
@@ -705,6 +750,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
     try {
       if (mode === 'INGAME') {
         const { nextCareer, undoneEntry } = undoLastEditorChangeInCareer(activeCareer);
+        setActiveCustomTeamNames(nextCareer.customTeamNames);
         onUpdateCareer?.(nextCareer, activeCareer);
         notify(`직전 변경 취소 완료: ${undoneEntry.summary}`, 'info');
       } else {
@@ -726,6 +772,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
           clubTicketPolicyOverrides: { ...(preGameStore.clubTicketPolicyOverrides ?? {}) },
           clubKrwUnpaidOverrides: { ...(preGameStore.clubKrwUnpaidOverrides ?? {}) },
           clubLogoOverrides: { ...(preGameStore.clubLogoOverrides ?? {}) },
+          clubNameOverrides: { ...(preGameStore.clubNameOverrides ?? {}) },
         };
         if (latest.targetType === 'NEW_PLAYER') {
           nextStore.createdPlayers = nextStore.createdPlayers.filter((p) => p.id !== latest.targetId);
@@ -798,6 +845,11 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
           } else {
             delete nextStore.clubLogoOverrides![tid];
           }
+        } else if (latest.targetType === 'TEAM_NAME') {
+          const tid = latest.targetId as TeamId;
+          const prevName = (latest.prevSnapshot as { name: string; shortName: string } | null | undefined) ?? null;
+          if (prevName) nextStore.clubNameOverrides![tid] = prevName;
+          else delete nextStore.clubNameOverrides![tid];
         }
         const rebuilt = createNewCareer({
           teamId: 'LG',
@@ -866,6 +918,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
         try {
           if (mode === 'INGAME') {
             const restored = restoreAllEditorOriginalsInCareer(activeCareer);
+            setActiveCustomTeamNames(restored.customTeamNames);
             onUpdateCareer?.(restored, activeCareer);
           } else {
             const empty = resetPreGameEditorStore();
@@ -889,12 +942,17 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
       : Object.keys(activeCareer.editorOriginals?.players ?? {}).length +
         Object.keys(activeCareer.editorOriginals?.overseas ?? {}).length +
         Object.keys(activeCareer.editorOriginals?.teamLogos ?? {}).length +
+        Object.keys(activeCareer.editorOriginals?.teamNames ?? {}).length +
         (activeCareer.editorOriginals?.finances ? 1 : 0);
 
   const activeCustomTeamLogosMap =
     mode === 'PREGAME'
       ? preGameStore.clubLogoOverrides ?? {}
       : activeCareer.customTeamLogos ?? {};
+  const activeCustomTeamNamesMap =
+    mode === 'PREGAME'
+      ? preGameStore.clubNameOverrides ?? {}
+      : activeCareer.customTeamNames ?? {};
   const customizedLogoCount = Object.values(activeCustomTeamLogosMap).filter(
     (v) => typeof v === 'string' && v.trim().length > 0
   ).length;
@@ -988,7 +1046,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
           { id: 'create' as const, label: '신규 선수 생성', icon: UserPlus },
           {
             id: 'logos' as const,
-            label: customizedLogoCount > 0 ? `구단 로고 · 이미지 (${customizedLogoCount})` : '구단 로고 · 이미지',
+            label: customizedLogoCount > 0 ? `구단명 · 로고 (${customizedLogoCount})` : '구단명 · 로고',
             icon: ImageIcon,
           },
           { id: 'finances' as const, label: '구단 재정 · 예산', icon: Coins },
@@ -1128,20 +1186,20 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                             {isHomonym && (
                               <span
                                 title={`동명이인 구분 ID: ${p.id}`}
-                                className="px-1 py-0.2 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[9px] font-bold shrink-0"
+                                className="px-1 py-px rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[9px] font-bold shrink-0"
                               >
                                 {p.age}세
                               </span>
                             )}
                             {edited && (
-                              <span className="px-1 py-0.2 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[9px] font-extrabold">
+                              <span className="px-1 py-px rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[9px] font-extrabold">
                                 수정됨
                               </span>
                             )}
                             {p.licensedPhotoUrl && (
                               <span
                                 title="사용자 등록 프로필 사진"
-                                className="px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold"
+                                className="px-1 py-px rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold"
                               >
                                 사진
                               </span>
@@ -1181,7 +1239,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span className="font-bold truncate">{ov.name}</span>
-                          <span className="px-1 py-0.2 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[9px] font-bold">
+                          <span className="px-1 py-px rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[9px] font-bold">
                             {ov.league}
                           </span>
                         </div>
@@ -3403,6 +3461,63 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                           </button>
                         )}
                       </div>
+
+                      {isTeamNameEditable(tid) && (() => {
+                        const defName = getDefaultTeamName(tid)!;
+                        const customName = activeCustomTeamNamesMap[tid];
+                        const nameVal = teamNameInputs[tid] ?? {
+                          name: customName?.name ?? team.name,
+                          shortName: customName?.shortName ?? team.shortName,
+                        };
+                        const dirty =
+                          nameVal.name.trim() !== (customName?.name ?? defName.name) ||
+                          nameVal.shortName.trim() !== (customName?.shortName ?? defName.shortName);
+                        return (
+                          <div className="space-y-1" data-testid={`team-name-editor-${tid}`}>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={nameVal.name}
+                                maxLength={TEAM_NAME_LIMITS.nameMax}
+                                onChange={(e) =>
+                                  setTeamNameInputs((prev) => ({ ...prev, [tid]: { ...nameVal, name: e.target.value } }))
+                                }
+                                placeholder={defName.name}
+                                aria-label="구단명"
+                                className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-bold"
+                              />
+                              <input
+                                type="text"
+                                value={nameVal.shortName}
+                                maxLength={TEAM_NAME_LIMITS.shortNameMax}
+                                onChange={(e) =>
+                                  setTeamNameInputs((prev) => ({ ...prev, [tid]: { ...nameVal, shortName: e.target.value } }))
+                                }
+                                placeholder={defName.shortName}
+                                aria-label="약칭"
+                                className="w-20 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px]"
+                              />
+                              <button
+                                type="button"
+                                disabled={!dirty}
+                                onClick={() => handleApplyTeamName(tid, nameVal.name, nameVal.shortName)}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 font-bold shrink-0 text-[11px]"
+                              >
+                                구단명 적용
+                              </button>
+                            </div>
+                            {customName && (
+                              <button
+                                type="button"
+                                onClick={() => handleApplyTeamName(tid, '', '')}
+                                className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline"
+                              >
+                                기본 구단명({defName.name}) 복원
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       <div className="flex flex-wrap items-center gap-2">
                         <label className="px-3 py-1.5 rounded-lg team-accent-btn font-bold inline-flex items-center gap-1.5 cursor-pointer text-[11px]">

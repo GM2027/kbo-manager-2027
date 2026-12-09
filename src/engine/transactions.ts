@@ -155,6 +155,8 @@ import {
   getTeamRetiredNumbers,
   inductRetiredLegendsToHof,
   processMandatorySangmuEnlistments,
+  computeSangmuScreening,
+  SangmuScreening,
   processOffseasonOtherClubMlbPostings,
   processOverseasTrainingReturns,
   processSangmuDischarges,
@@ -7276,7 +7278,7 @@ export function openRolledOverRegularSeason(career: CareerSave): {
       if (isWaiverBannedThisSeason) {
         continue;
       }
-      if (p.ability <= 62 && p.age >= 33) {
+      if ((p.ability <= 56 && p.age >= 36) || (p.ability <= 50 && p.age >= 34) || p.age >= 42) {
         p.rosterTier = '은퇴';
         detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
         assignRetiredPlayerCareerInPlace(next, p, rng);
@@ -8192,6 +8194,14 @@ export function advanceToNextSeason(
     targetJoinSeason: nextSeasonNum,
   });
 
+  // 상무 정기 선발 심사용 직전 시즌 1군·2군 성적 스냅샷 (시즌 기록 초기화 전에 캡처)
+  const sangmuScreeningById = new Map<string, SangmuScreening>();
+  for (const p of Object.values(next.players)) {
+    if (p.category === '국내' && (p.militaryStatus === '미필' || p.militaryStatus === '입대 예정') && p.age <= 28) {
+      sangmuScreeningById.set(p.id, computeSangmuScreening(p));
+    }
+  }
+
   const lockedSeasonsSet = new Set(next.lockedHistoricalSeasons ?? []);
   lockedSeasonsSet.add(finishedSeasonNum);
   next.lockedHistoricalSeasons = Array.from(lockedSeasonsSet).sort((a, b) => a - b);
@@ -8547,13 +8557,21 @@ export function advanceToNextSeason(
     const hasActivePendingExt = Boolean(
       p.contract.pendingExtension && p.contract.pendingExtension.endSeason >= nextSeasonNum
     );
-    const shouldRetire =
-      p.age >= 42 ||
-      (!hasActivePendingExt &&
-        ((p.age >= 41 && rng.next() < 0.85) ||
-          (p.age >= 39 && (p.ability <= 76 || rng.next() < 0.5)) ||
-          (p.age >= 37 && p.ability <= 70 && rng.next() < 0.55) ||
-          (p.age >= 35 && p.ability <= 62 && rng.next() < 0.45)));
+    // KBO 현실 은퇴 연령 분포: 주전급은 30대 후반~40대 초반까지 현역 유지, 기량 급락 백업 위주로 은퇴
+    const retireChance = (() => {
+      if (hasActivePendingExt) return 0;
+      const a = p.ability;
+      let chance = 0;
+      if (p.age >= 43) chance = a >= 74 ? 0.5 : 0.92;
+      else if (p.age >= 41) chance = a <= 64 ? 0.8 : a <= 70 ? 0.5 : 0.25;
+      else if (p.age >= 39) chance = a <= 58 ? 0.65 : a <= 63 ? 0.35 : a <= 68 ? 0.15 : 0.05;
+      else if (p.age >= 37) chance = a <= 55 ? 0.5 : a <= 59 ? 0.25 : a <= 63 ? 0.08 : 0;
+      else if (p.age >= 35) chance = a <= 50 ? 0.4 : a <= 54 ? 0.15 : 0;
+      // 1군 핵심 전력은 은퇴 결심 확률 40% 감소
+      if (p.rosterTier === '1군') chance *= 0.6;
+      return chance;
+    })();
+    const shouldRetire = p.age >= 45 || (retireChance > 0 && rng.next() < retireChance);
 
     if (shouldRetire) {
       p.rosterTier = '은퇴';
@@ -8602,7 +8620,7 @@ export function advanceToNextSeason(
         continue;
       }
       // 저기량 고령 미계약 FA는 구단 비대화 방지를 위해 현역 은퇴 처리
-      if (p.ability <= 62 && p.age >= 33) {
+      if ((p.ability <= 56 && p.age >= 36) || (p.ability <= 50 && p.age >= 34) || p.age >= 42) {
         p.rosterTier = '은퇴';
         detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
         retiredPlayers.push(p);
@@ -8974,7 +8992,7 @@ export function advanceToNextSeason(
       }
     );
   }
-  processMandatorySangmuEnlistments(next, rng, `${nextSeasonNum}-03-05`);
+  processMandatorySangmuEnlistments(next, rng, `${nextSeasonNum}-03-05`, sangmuScreeningById);
   // 상무/현역 입대·은퇴 반영 이후 최종 AI 구단 샐러리캡 하한(Floor) 자동 준수 보정 (2027~ 다시즌 하한 붕괴 방지)
   enforceAiClubSalaryCapFloorsInPlace(next, nextSeasonNum);
   deduplicateAllTeamsUniformNumbersInPlace(next.players, buildExtraRetiredUniformMap(next));

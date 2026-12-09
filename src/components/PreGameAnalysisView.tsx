@@ -102,7 +102,7 @@ const StarterCard: React.FC<{
             <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <TeamLogo teamId={teamId} size="xs" />
               <span>{title}</span>
-              <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px]">
+              <span className="px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px]">
                 {starter.usageType}
               </span>
             </div>
@@ -775,7 +775,7 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
                     <div className="flex items-center gap-2 font-mono-stats">
                       <span className="font-black text-sky-600 dark:text-sky-400">{cat.myScore}</span>
                       <span
-                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
+                        className={`text-[10px] font-bold px-1.5 py-px rounded ${
                           isFoggedSpRow
                             ? 'bg-slate-100 dark:bg-slate-800 text-slate-500'
                             : cat.advantage === 'MY'
@@ -971,11 +971,11 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
                         >
                           {inj.player.name}
                         </button>
-                        <span className="px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-800 text-[10px] font-bold">
+                        <span className="px-1.5 py-px rounded bg-slate-200/80 dark:bg-slate-800 text-[10px] font-bold">
                           {inj.position} · {getScoutedRatingDisplay(career, inj.player, fogOfWarScouting).ovrText}
                         </span>
                         {inj.isCore && (
-                          <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[10px] font-bold">
+                          <span className="px-1.5 py-px rounded bg-rose-600 text-white text-[10px] font-bold">
                             주축
                           </span>
                         )}
@@ -1013,7 +1013,7 @@ export const PreGameAnalysisView: React.FC<PreGameAnalysisViewProps> = ({
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="px-1.5 py-0.2 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold shrink-0">
+                      <span className="px-1.5 py-px rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold shrink-0">
                         {kp.tag}
                       </span>
                       <button

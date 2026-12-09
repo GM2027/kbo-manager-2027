@@ -1090,7 +1090,7 @@ export const ExpansionPreseasonHub: React.FC<ExpansionPreseasonHubProps> = ({
                                   ({KBO_TEAMS[q.formerTeamId]?.shortName ?? q.formerTeamId})
                                 </span>
                                 {q.isHardToPoach && (
-                                  <span className="px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[9px] font-black">
+                                  <span className="px-1.5 py-px rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[9px] font-black">
                                     핵심·이적난이도 높음
                                   </span>
                                 )}
