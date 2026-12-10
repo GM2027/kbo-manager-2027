@@ -7,12 +7,9 @@ import { TitleScreen } from './components/TitleScreen';
 const Dashboard = lazy(() =>
   import('./components/Dashboard').then((m) => ({ default: m.Dashboard }))
 );
-// 구단 선택 → 단장 선임 시네마틱(WELCOME TO · 선임 발표 · 계약 · OUR HOME) → 단장실 입장
+// 구단 확정 → WELCOME TO {구단} 부임 연출 → 커리어 시작
 const GmAppointmentCinematic = lazy(() =>
   import('./components/GmAppointmentCinematic').then((m) => ({ default: m.GmAppointmentCinematic }))
-);
-const GmInaugurationFlow = lazy(() =>
-  import('./components/GmAppointmentCinematic').then((m) => ({ default: m.GmInaugurationFlow }))
 );
 const GameEditorView = lazy(() =>
   import('./components/GameEditorView').then((m) => ({ default: m.GameEditorView }))
@@ -461,30 +458,6 @@ export default function App() {
               }
             >
               <GmAppointmentCinematic
-                career={activeCareer}
-                stage="opening"
-                onComplete={() => setScreen('GM_INAUGURATION')}
-              />
-            </Suspense>
-          </motion.div>
-        )}
-
-        {screen === 'GM_INAUGURATION' && activeCareer && (
-          <motion.div
-            key={`screen-gm-inauguration-${getBaseCareerId(activeCareer.careerId)}`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-          >
-            <Suspense
-              fallback={
-                <div className="min-h-screen flex items-center justify-center bg-slate-950 text-xs font-semibold text-slate-300">
-                  단장 취임식 준비 중...
-                </div>
-              }
-            >
-              <GmInaugurationFlow
                 career={activeCareer}
                 onComplete={() => setScreen('CAREER')}
               />
