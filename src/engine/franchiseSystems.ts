@@ -4452,6 +4452,54 @@ function selectPositionalNationalTeamSquad(
   );
 }
 
+/**
+ * 우리 구단(career.playerTeamId) 선수 국가대표 발탁 알림 (대회당 1회).
+ * 다른 구단 선수만 발탁된 경우에는 알림을 만들지 않는다(리그 뉴스로만 처리).
+ */
+function pushMyTeamNationalCallupNotice(
+  next: CareerSave,
+  args: {
+    noticeKey: string;
+    tournamentName: string;
+    dateStr: string;
+    mySlots: Array<{ player: Player; rosterGroup: NationalTeamRosterGroup; isWildcard?: boolean }>;
+    dutyStartRound: number;
+    dutyEndRound: number;
+    dutyDurationGames: number;
+  }
+): boolean {
+  if (args.mySlots.length === 0) return false;
+  const sent = next.nationalTeamCallupNoticesSent ?? [];
+  if (sent.includes(args.noticeKey)) return false;
+  next.nationalTeamCallupNoticesSent = [...sent, args.noticeKey];
+
+  const names = args.mySlots.map(({ player: p }) => p.name);
+  const roster = args.mySlots
+    .map(
+      ({ player: p, rosterGroup, isWildcard }) =>
+        `${p.name}(${p.position} · ${rosterGroup}${isWildcard ? ' · 와일드카드' : ''})`
+    )
+    .join(', ');
+  const hasDuty = args.dutyDurationGames > 0 && args.dutyEndRound > args.dutyStartRound;
+  const dutyText = hasDuty
+    ? `차출 기간: R${args.dutyStartRound + 1}~R${args.dutyEndRound} (${args.dutyEndRound - args.dutyStartRound}경기) 정규시즌 출장 제외 후 자동 복귀`
+    : '차출 기간: 정규시즌 일정 외 소집 (정규시즌 결장 없음)';
+  const headlineNames = names.length > 3 ? `${names.slice(0, 3).join('·')} 외 ${names.length - 3}명` : names.join('·');
+
+  pushNews(next, {
+    date: args.dateStr,
+    category: '국제·병역',
+    eventType: 'NATIONAL_TEAM',
+    importance: 'major',
+    headline: `[우리 구단 국가대표 발탁] ${args.tournamentName} — ${headlineNames} (${names.length}명)`,
+    body: `${KBO_TEAMS[next.playerTeamId]?.shortName ?? '우리 구단'} 소속 ${names.length}명이 ${args.tournamentName} 대한민국 국가대표로 발탁되었습니다. 발탁 명단: ${roster}. ${dutyText}.`,
+    teamId: next.playerTeamId,
+    playerId: args.mySlots[0].player.id,
+    isHighlight: true,
+  });
+  return true;
+}
+
 function executeNationalTeamTournament(
   next: CareerSave,
   rng: SeededRng,
@@ -4728,11 +4776,22 @@ function executeNationalTeamTournament(
     category: '국제·병역',
     headline: `[국가대표 소집] ${spec.tournamentName} 대표팀 ${mySelected.length}명 차출 (${resultTitle} · ${dutyDurationGames > 0 ? `${dutyDurationGames}경기 결장 후 복귀` : '완료'})`,
     body: ev.summary,
-    teamId: next.playerTeamId,
+    // 우리 구단 선수가 없으면 리그 뉴스로만 처리
+    teamId: mySelected.length > 0 ? next.playerTeamId : undefined,
     isHighlight: true,
     verifiedStats: true,
     fanSentimentImpact: mySelected.length > 0 ? (resultTitle === '우승' ? 6 : 2) : 0,
     attendanceImpactPct: mySelected.length > 0 && resultTitle === '우승' ? 4 : 0,
+  });
+
+  pushMyTeamNationalCallupNotice(next, {
+    noticeKey: spec.key,
+    tournamentName: spec.tournamentName,
+    dateStr: spec.dateStr,
+    mySlots: pickedSlots.filter(({ player: p }) => p.teamId === next.playerTeamId),
+    dutyStartRound,
+    dutyEndRound,
+    dutyDurationGames,
   });
 
   if (resultTitle === '우승' && mySelected.length > 0) {

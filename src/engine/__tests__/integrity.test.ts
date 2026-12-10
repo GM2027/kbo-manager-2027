@@ -1869,6 +1869,8 @@ function runAllTests() {
   const sampleCalled = afterNtCall.players[calledIds[0]];
   assert.equal(isPlayerOnNationalTeamDuty(sampleCalled, afterNtCall.gamesPlayed), true);
 
+  testMyTeamNationalCallupNotice();
+
   // Play 1 game during National Team call-up -> called-up players must NOT appear in regular boxscores
   const afterNtGame1 = simulateNextRegularGame(afterNtCall).nextCareer;
   assert.equal(afterNtGame1.gamesPlayed, 1);
@@ -15923,6 +15925,62 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
     assert.equal(dExp.theme.primaryHex, '#0284C7');
     assert.equal(dExp.championTeamName, '울산 돌핀스');
   }
+}
+
+function testMyTeamNationalCallupNotice() {
+  const ntBase = createNewCareer({ teamId: 'LG', gmName: '테스터' });
+  ntBase.phase = 'REGULAR_SEASON';
+  const afterNtCall = runNationalTeamTournament(ntBase).nextCareer;
+  const calledIds = afterNtCall.activeNationalTeamDuty!.playerIds;
+  const endRound = afterNtCall.activeNationalTeamDuty!.endRound;
+  // (5-1) 우리 구단 선수 국가대표 발탁 알림: 발탁 시 1회 생성 · 같은 대회 재처리 시 중복 없음 · 타 구단만 발탁 시 미생성
+  const ntTournamentName = afterNtCall.activeNationalTeamDuty!.tournamentName;
+  const myCalledNames = calledIds
+    .map((id) => afterNtCall.players[id])
+    .filter((p) => p && p.teamId === afterNtCall.playerTeamId)
+    .map((p) => p.name);
+  const countCallupNotices = (c: typeof afterNtCall) =>
+    (c.newsFeed ?? []).filter(
+      (n) => n.headline.startsWith('[우리 구단 국가대표 발탁]') && n.headline.includes(ntTournamentName)
+    ).length;
+  if (myCalledNames.length > 0) {
+    assert.equal(countCallupNotices(afterNtCall), 1, 'User-team national call-up notice must be created exactly once');
+    const notice = (afterNtCall.newsFeed ?? []).find((n) => n.headline.startsWith('[우리 구단 국가대표 발탁]'))!;
+    assert.equal(notice.teamId, afterNtCall.playerTeamId);
+    assert.ok(myCalledNames.every((nm) => notice.body.includes(nm)), 'Notice must list all called-up user-team players');
+    assert.ok(notice.body.includes(`R${afterNtCall.activeNationalTeamDuty!.startRound + 1}~R${endRound}`), 'Notice must include duty rounds');
+    // 같은 대회가 다시 처리되더라도 알림은 중복되지 않음
+    const rerunBase = structuredClone(afterNtCall);
+    rerunBase.nationalTeamEvents = (rerunBase.nationalTeamEvents ?? []).filter(
+      (e) => e.tournamentName !== ntTournamentName
+    );
+    const rerun = runNationalTeamTournament(rerunBase).nextCareer;
+    assert.equal(countCallupNotices(rerun), 1, 'Same-tournament call-up notice must not duplicate');
+  } else {
+    assert.equal(countCallupNotices(afterNtCall), 0);
+  }
+  // 기존 세이브(필드 없음)에서도 정상 동작 + 우리 구단 선수 미발탁 시 알림 없음 (리그 뉴스만)
+  const ntOtherOnly = createNewCareer({ teamId: 'LG', gmName: '테스터' });
+  ntOtherOnly.phase = 'REGULAR_SEASON';
+  delete ntOtherOnly.nationalTeamCallupNoticesSent;
+  for (const p of Object.values(ntOtherOnly.players)) {
+    if (p.teamId === ntOtherOnly.playerTeamId) p.overseasTrainingLocation = '테스트 연수';
+  }
+  const afterOtherOnly = runNationalTeamTournament(ntOtherOnly).nextCareer;
+  assert.ok(
+    afterOtherOnly.activeNationalTeamDuty!.playerIds.every(
+      (id) => afterOtherOnly.players[id].teamId !== afterOtherOnly.playerTeamId
+    )
+  );
+  assert.equal(
+    (afterOtherOnly.newsFeed ?? []).filter((n) => n.headline.startsWith('[우리 구단 국가대표 발탁]')).length,
+    0,
+    'No user-team call-up notice when only other clubs are called up'
+  );
+  assert.ok(
+    (afterOtherOnly.newsFeed ?? []).some((n) => n.headline.startsWith('[국가대표 소집]') && n.teamId === undefined),
+    'Other-club-only call-up must remain league news'
+  );
 }
 
 runAllTests();

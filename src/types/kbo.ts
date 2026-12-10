@@ -3576,6 +3576,8 @@ export interface CareerSave {
     endRound: number;
     playerIds: string[];
   } | null;
+  /** 우리 구단 선수 국가대표 발탁 알림 발송 이력 (키: `${season}-${대회키}` · 같은 대회 중복 알림 방지) */
+  nationalTeamCallupNoticesSent?: string[];
   // Deep franchise expansion state (#1-#40)
   difficulty?: GameDifficulty;
   leagueEnv?: LeagueEnvironmentState;
