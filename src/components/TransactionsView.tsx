@@ -150,6 +150,7 @@ import {
   PlayerForeignFlag,
 } from './PlayerStatusCompact';
 import { TeamLogo } from './TeamLogo';
+import { DraftPickHoldingsBoard } from './DraftPickHoldingsBoard';
 
 export type TransactionsSubTab = 'contracts' | 'fa' | 'foreign' | 'coaches' | 'trade' | 'waiver';
 
@@ -3868,6 +3869,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               </div>
             );
           })()}
+
+          <DraftPickHoldingsBoard career={career} />
 
           {/* 타 구단 트레이드 제안 수신함 */}
           <div className="border border-indigo-500/40 bg-white dark:bg-slate-900 rounded-md p-4 space-y-3 text-xs">

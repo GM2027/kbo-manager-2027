@@ -570,6 +570,7 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
   const [rightTab, setRightTab] = useState<'log' | 'box' | 'lineup'>('log');
   const [modal, setModal] = useState<SubModal>(null);
   const [pinchRunBase, setPinchRunBase] = useState<1 | 2 | 3 | null>(null);
+  const [dismissedDefNoticeSeq, setDismissedDefNoticeSeq] = useState(0);
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'err' | 'info' } | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const [showFinal, setShowFinal] = useState(true);
@@ -1095,14 +1096,16 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
     } else if (modal.type === 'pos_swap') {
       title = '수비 위치 변경';
       const mySide = g.userSide;
-      const slots = mySide.activeLineup.map((s, i) => ({ ...s, idx: i })).filter((s) => s.pos !== 'DH');
+      const slots = mySide.activeLineup.map((s, i) => ({ ...s, idx: i })).filter((s) => s.pos !== 'SP');
       const sel = modal.slotIdx;
       body = (
         <div className="space-y-2">
           <div className="text-[11px] text-slate-400">
             {sel === undefined
               ? '위치를 바꿀 첫 번째 야수를 고르세요. (대주자·대타로 들어온 선수를 다른 수비 위치로 옮길 때 사용)'
-              : `${mySide.activeLineup[sel].player.name}(${mySide.activeLineup[sel].pos})와 위치를 맞바꿀 야수를 고르세요.`}
+              : mySide.activeLineup[sel].pos === 'DH'
+                ? `지명타자 ${mySide.activeLineup[sel].player.name}이(가) 들어갈 수비 위치를 고르세요. 그 자리 야수는 교체되고 투수가 그 타순에서 타격합니다(지명타자 해제).`
+                : `${mySide.activeLineup[sel].player.name}(${mySide.activeLineup[sel].pos})와 위치를 맞바꿀 야수를 고르세요.`}
           </div>
           {slots.map((s) => {
             const isSel = sel === s.idx;
@@ -1664,6 +1667,13 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
                   <Repeat2 className="w-3.5 h-3.5" /> 수비 위치
                 </button>
               </>
+            )}
+            {g.defenseChangeNotice && g.defenseChangeNotice.seq > dismissedDefNoticeSeq && (
+              <div className="w-full flex items-start gap-2 px-2.5 py-1.5 rounded-lg bg-sky-500/15 border border-sky-400/40 text-[11px] text-sky-100">
+                <Shield className="w-3.5 h-3.5 mt-0.5 shrink-0 text-sky-300" />
+                <span className="flex-1"><b className="text-sky-300">수비 위치 자동 변경</b> · {g.defenseChangeNotice.text}</span>
+                <button type="button" onClick={() => setDismissedDefNoticeSeq(g.defenseChangeNotice!.seq)} className="px-1.5 rounded hover:bg-white/10 cursor-pointer">확인</button>
+              </div>
             )}
             <div className="ml-auto" />
             <button

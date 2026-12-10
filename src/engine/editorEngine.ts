@@ -260,6 +260,7 @@ export interface OverseasEditorDraft {
   contractYearsRemaining: number;
   militaryStatus: MilitaryStatus;
   returnRestrictionActive: boolean;
+  photoUrl?: string;
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -1382,6 +1383,9 @@ export function applyOverseasEditToCareer(
   );
   const normMil = (s?: string) => (s === '복무중' ? '복무 중' : s ?? '미확인');
   push('militaryStatus', '병역 상태', normMil(orig.militaryStatus), normMil(draft.militaryStatus));
+  if (draft.photoUrl !== undefined) {
+    push('photoUrl', '프로필 사진', orig.photoUrl ? '지정됨' : '기본', draft.photoUrl.trim() ? (draft.photoUrl.trim() === orig.photoUrl ? '지정됨' : '새 사진') : '기본');
+  }
   push(
     'returnRestrictionActive',
     '제107조 2년 제한',
@@ -1439,6 +1443,7 @@ export function applyOverseasEditToCareer(
         : undefined;
   }
   target.returnRestrictionActive = draft.returnRestrictionActive;
+  if (draft.photoUrl !== undefined) target.photoUrl = draft.photoUrl.trim() ? draft.photoUrl.trim() : undefined;
   syncMlbExportsWithOverseasInPlace(next);
 
   const logEntry: EditorChangeLogEntry = {
@@ -1540,6 +1545,11 @@ export function applyCoachEditToCareer(
   if (diffs.length === 0) throw new Error('변경된 항목이 없습니다.');
 
   const next = cloneObj(career);
+  if (mode === 'INGAME') {
+    if (!next.editorOriginals) next.editorOriginals = {};
+    if (!next.editorOriginals.coaches) next.editorOriginals.coaches = {};
+    if (!next.editorOriginals.coaches[coachId]) next.editorOriginals.coaches[coachId] = cloneObj(orig);
+  }
   const target = next.coaches[patch.teamId].find((c) => c.id === coachId)!;
   applyCoachPatchInPlace(target, patch);
 
@@ -1892,6 +1902,13 @@ export function undoLastEditorChangeInCareer(career: CareerSave): {
     if (!stillTouched && next.editorOriginals?.teamLogos) {
       delete next.editorOriginals.teamLogos[tid];
     }
+  } else if (latest.targetType === 'COACH' && latest.prevSnapshot) {
+    const prevCoach = cloneObj(latest.prevSnapshot as Coach);
+    const list = next.coaches[prevCoach.teamId as TeamId];
+    const idx = list ? list.findIndex((c) => c.id === prevCoach.id) : -1;
+    if (list && idx >= 0) list[idx] = prevCoach;
+    const stillTouched = next.editorHistory.some((h) => h.targetType === 'COACH' && h.targetId === latest.targetId);
+    if (!stillTouched && next.editorOriginals?.coaches) delete next.editorOriginals.coaches[latest.targetId];
   } else if (latest.targetType === 'TEAM_NAME') {
     const tid = latest.targetId as TeamId;
     const prevName = (latest.prevSnapshot as { name: string; shortName: string } | null | undefined) ?? null;
@@ -1991,6 +2008,13 @@ export function restoreAllEditorOriginalsInCareer(career: CareerSave): CareerSav
       if (idx >= 0) next.amateurAndOverseas.overseasPlayers[idx] = cloneObj(origOv);
     }
     syncMlbExportsWithOverseasInPlace(next);
+  }
+  if (origs.coaches) {
+    for (const [coachId, origCoach] of Object.entries(origs.coaches)) {
+      const list = next.coaches[origCoach.teamId as TeamId];
+      const idx = list ? list.findIndex((c) => c.id === coachId) : -1;
+      if (list && idx >= 0) list[idx] = cloneObj(origCoach);
+    }
   }
   if (origs.finances) {
     next.finances = cloneObj(origs.finances);

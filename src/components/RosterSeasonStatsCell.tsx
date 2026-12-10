@@ -67,3 +67,27 @@ export function RosterSeasonStatsCell({ player }: { player: Player }) {
     </div>
   );
 }
+
+/**
+ * 정렬용 시즌 성적 점수 (높을수록 좋음): 타자 OPS×10, 투수 10−ERA. 1군 기록 우선, 없으면 2군 기록(15% 할인).
+ * 기록이 없으면 -99.
+ */
+export function getSeasonPerformanceScore(p: Player): number {
+  if (p.role === '투수') {
+    const s = p.stats as PitcherStats;
+    if ((s.outs ?? 0) >= 9) return 10 - (calcERA(s.ER, s.outs) ?? 10);
+    const f = p.futuresStats;
+    if (f && f.outs >= 9) return (10 - (calcERA(f.ER, f.outs) ?? 10)) * 0.85;
+    return -99;
+  }
+  const s = p.stats as BatterStats;
+  if ((s.PA ?? 0) >= 10) return (calcOPS(s) ?? 0) * 10;
+  const f = p.futuresStats;
+  if (f && f.AB >= 10) {
+    const bb = f.BB ?? 0;
+    const pa = Math.max(1, f.PA ?? f.AB + bb);
+    const ops = (f.H + bb) / pa + (f.H + (f.B2 ?? 0) + (f.B3 ?? 0) * 2 + f.HR * 3) / Math.max(1, f.AB);
+    return ops * 10 * 0.85;
+  }
+  return -99;
+}

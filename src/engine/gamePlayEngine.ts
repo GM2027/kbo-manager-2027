@@ -661,7 +661,7 @@ export function maybeDefensiveSub(
   if (rng.next() > 0.34) return;
 
   // 수비력이 가장 낮은 주전(DH 제외 · 포지션 숙련도 페널티 반영) 1명을 주/보조 포지션 수비형 벤치 선수로 교체
-  const fieldSlots = defSide.activeLineup.filter((s) => s.pos !== 'DH');
+  const fieldSlots = defSide.activeLineup.filter((s) => s.pos !== 'DH' && s.pos !== 'SP');
   fieldSlots.sort(
     (a, b) =>
       computeEffectiveFieldingAtPosition(a.player, a.pos).effectiveFielding -
@@ -721,7 +721,8 @@ export interface TeamDefenseMetrics {
 export function computeTeamDefenseMetrics(
   side: SideRuntime
 ): TeamDefenseMetrics {
-  const fielders = side.activeLineup.filter((s) => s.pos !== 'DH');
+  // 지명타자 해제 후 타순에 들어온 투수(SP 슬롯)는 투수 수비로 따로 처리되므로 야수 수비 지표에서 제외
+  const fielders = side.activeLineup.filter((s) => s.pos !== 'DH' && s.pos !== 'SP');
   if (fielders.length === 0) {
     return {
       avgDefense: 65,

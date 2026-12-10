@@ -259,7 +259,9 @@ function isPendingOfferStillValidAndRealistic(
       ? Math.max(o.expiresRound, deadlineRound)
       : o.expiresRound;
   if (career.phase === 'REGULAR_SEASON' && career.gamesPlayed > effectiveExpiresRound) return false;
-  if (o.requestPlayerIds.length === 0 || o.offerPlayerIds.length === 0) return false;
+  if (o.requestPlayerIds.length === 0) return false;
+  // 지명권 단독 제안(베테랑 ↔ 지명권)은 선수 없이도 유효
+  if (o.offerPlayerIds.length === 0 && !o.offerDraftPickRound) return false;
 
   const tradeBlockSet = new Set(career.tradeBlock?.playerIds ?? []);
   const isTradeBlockOffer = o.id.startsWith('tb-offer-');
@@ -292,6 +294,10 @@ function isPendingOfferStillValidAndRealistic(
   const isMultiForOnePackage = reqPlayers.length >= 2 && offPlayers.length === 1;
 
   // 기존 세이브에 남아 있던 패치 전 비현실 AI 오퍼(에이스·핵심 스타 과다 제시 등) 자동 만료/차단
+  if (offPlayers.length === 0) {
+    // 지명권 단독 제안: 30세+ 베테랑 1명 대상만 허용
+    return reqPlayers.length === 1 && reqPlayers[0].age >= 30;
+  }
   if (isMultiForOnePackage) {
     if (!isRealisticAiOfferForPackage(reqPlayers, offPlayers[0], o.aiStance)) return false;
   } else if (!isRealisticAiOfferForTarget(reqPlayers[0], offPlayers, o.aiStance)) {
@@ -525,6 +531,36 @@ function craftSingleIncomingOffer(
       // AI 구단이 내주는 자기 선수는 내부 보호 프리미엄 포함 가치(homeClubValue)로 계산!
       const reqVal = evaluatePlayerTradeValuationDetailed(career, requestedPlayer).marketClubValue;
 
+      // 우승 도전 구단: 사용자 구단 30대 베테랑 즉시전력감을 상위 지명권(+현금)으로 영입 제안 (선수 미포함)
+      if (
+        stance === '우승도전' &&
+        requestedPlayer.age >= 31 &&
+        requestedPlayer.ability >= 72 &&
+        requestedPlayer.rosterTier === '1군' &&
+        rng.next() < 0.3
+      ) {
+        const round: 1 | 2 = reqVal >= 78 ? 1 : 2;
+        if (doesTeamOwnUpcomingDraftPick(career, fromTeamId, round)) {
+          const pickCash = reqVal >= 70 ? Math.min(3, Number(((reqVal - 70) * 0.25 + 0.5).toFixed(1))) : 0;
+          const pickOffer: IncomingTradeOffer = {
+            id: `in-trade-${career.season}-${career.gamesPlayed}-${fromTeamId}-${rng.int(1000, 9999)}`,
+            fromTeamId,
+            createdDate: dateStr,
+            expiresRound:
+              career.phase === 'OFFSEASON'
+                ? 144
+                : Math.min(Math.max(deadlineRound, career.gamesPlayed), career.gamesPlayed + 9),
+            offerPlayerIds: [],
+            requestPlayerIds: [requestedPlayer.id],
+            offerCashBillion: pickCash,
+            offerDraftPickRound: round,
+            reason: `[${KBO_TEAMS[fromTeamId].shortName} 단장실] 우승 도전을 위해 베테랑 ${requestedPlayer.name}(${requestedPlayer.age}세)을 영입하고 싶습니다. 대가로 차기 ${round}라운드 지명권${pickCash > 0 ? `과 현금 ${pickCash}억` : ''}을 제시합니다.`,
+            aiStance: stance,
+            status: '대기',
+          };
+          if (isPendingOfferStillValidAndRealistic(career, pickOffer)) return pickOffer;
+        }
+      }
       const rivalSorted = rivalValCache.filter(
         ({ p }) => p.id !== requestedPlayer.id && isRealisticAiOfferForTarget(requestedPlayer, [p], stance)
       );

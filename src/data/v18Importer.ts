@@ -221,6 +221,129 @@ function allocateFreeTeamJersey(players: Record<string, Player>, teamId: TeamId,
   return 98;
 }
 
+/**
+ * 실제 FA 계약 표(REAL_2027_CONFIRMED_FA_SIGNINGS) 일괄 반영 (불러올 때마다 실행 · 멱등)
+ * - 표에 새 계약을 추가하기만 하면, 아직 FA로 남아 있는 개막 전 세이브에 자동 반영됩니다.
+ * - 에디터로 수정한 선수, 이미 다른 구단과 계약한 선수, 개막 이후 세이브는 건드리지 않습니다.
+ * - AI 구단은 영입 선수가 기존 주전보다 강하면 같은 포지션군(외야/내야·포수/지명) 최약체 주전 자리에 기용합니다.
+ */
+function applyPendingRealFaSigningsInPlace(career: CareerSave): string[] {
+  if (career.season !== 2027 || career.gamesPlayed > 0) return [];
+  const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+  const applied: string[] = [];
+  for (const spec of REAL_2027_CONFIRMED_FA_SIGNINGS) {
+    const p =
+      career.players[spec.v18SourceId] ??
+      Object.values(career.players).find((x) => x.v18SourceId === spec.v18SourceId);
+    if (!p || p.rosterTier !== 'FA' || editorTouchedIds.has(p.id)) continue;
+    applyReal2027ConfirmedFaSigningsToPlayersInPlace(career.players, [spec.name]);
+    if (career.faCompetition?.negotiations?.[p.id]) delete career.faCompetition.negotiations[p.id];
+    const ts = career.teams[spec.toTeamId];
+    if (!ts) continue;
+    if (p.role === '투수') {
+      if (!ts.rotationOrder.includes(p.id) && !ts.bullpenOrder.includes(p.id)) {
+        if (p.pitchRole === '선발' || p.position === 'SP') ts.rotationOrder = [p.id, ...ts.rotationOrder].slice(0, 6);
+        else ts.bullpenOrder.unshift(p.id);
+      }
+    } else if (!ts.lineupOrder.includes(p.id) && !ts.benchOrder.includes(p.id)) {
+      ts.benchOrder.unshift(p.id);
+      if (career.playerTeamId !== spec.toTeamId) {
+        const group: Position[] = ['LF', 'CF', 'RF'].includes(p.position)
+          ? ['LF', 'CF', 'RF', 'DH']
+          : p.position === 'C'
+            ? ['C']
+            : [p.position, 'DH'];
+        const target = ts.lineupOrder
+          .filter((id) => group.includes(ts.lineupPositions[id]) && (career.players[id]?.ability ?? 99) < p.ability)
+          .sort((a, b) => career.players[a].ability - career.players[b].ability)[0];
+        if (target) {
+          const idx = ts.lineupOrder.indexOf(target);
+          ts.lineupOrder[idx] = p.id;
+          ts.lineupPositions[p.id] = ts.lineupPositions[target];
+          delete ts.lineupPositions[target];
+          ts.benchOrder = [target, ...ts.benchOrder.filter((id) => id !== p.id && id !== target)];
+        }
+      }
+    }
+    applied.push(`${spec.name}→${spec.toTeamId}`);
+  }
+  if (applied.length > 0) reconcileAllTeamsLineupPositionsInPlace(career);
+  return applied;
+}
+/**
+ * 2027시즌 실제 공식 발표 비FA 다년계약 (소속 변경 없이 계약만 교체 · 계약금 없음)
+ * - 표에 추가하면 신규 게임과 아직 개막 전인 기존 세이브에 자동 반영됩니다.
+ */
+const REAL_2027_CONFIRMED_NON_FA_EXTENSIONS: readonly {
+  v18SourceId: string;
+  name: string;
+  teamId: TeamId;
+  years: number;
+  startSeason: number;
+  endSeason: number;
+  annualSalary: number;
+  incentiveTotalBillion: number;
+  totalValue: number;
+  signedDate: string;
+  note: string;
+}[] = [
+  {
+    v18SourceId: '2026-HT-51',
+    name: '전상현',
+    teamId: 'KIA',
+    years: 4,
+    startSeason: 2027,
+    endSeason: 2030,
+    annualSalary: 13,
+    incentiveTotalBillion: 4,
+    totalValue: 56,
+    signedDate: '2026-12-07',
+    note: 'KIA 비FA 다년계약 (4년 최대 56억 · 연봉 총 52억 / 옵션 4억 · 보장 52억)',
+  },
+];
+
+function applyReal2027NonFaExtensionsToPlayersInPlace(
+  players: Record<string, Player>,
+  editorTouchedIds?: ReadonlySet<string>
+): string[] {
+  const applied: string[] = [];
+  for (const spec of REAL_2027_CONFIRMED_NON_FA_EXTENSIONS) {
+    const p =
+      players[spec.v18SourceId] ??
+      Object.values(players).find((x) => x.v18SourceId === spec.v18SourceId);
+    if (!p || p.teamId !== spec.teamId || editorTouchedIds?.has(p.id)) continue;
+    if (p.contract?.note === spec.note) continue;
+    // 사용자가 이미 직접 다년계약을 맺은 경우(종료 시즌이 더 길거나 예약 연장 존재) 덮어쓰지 않음
+    if ((p.contract?.endSeason ?? 0) >= spec.endSeason || p.contract?.pendingExtension) continue;
+    p.contract = {
+      ...(p.contract ?? {}),
+      status: '확정',
+      currency: 'KRW',
+      years: spec.years,
+      yearsRemaining: spec.years,
+      annualSalary: spec.annualSalary,
+      signingBonus: 0,
+      totalValue: spec.totalValue,
+      startSeason: spec.startSeason,
+      endSeason: spec.endSeason,
+      isFAEligible: false,
+      faGrade: null,
+      optionType: '없음',
+      optionYearSalary: undefined,
+      incentiveTotalBillion: spec.incentiveTotalBillion,
+      incentiveBonusBillion: Number((spec.incentiveTotalBillion / spec.years).toFixed(2)),
+      incentivePaid: false,
+      optionBonusPaidBillion: 0,
+      note: spec.note,
+      pendingExtension: undefined,
+    };
+    p.franchiseLongTermSigned = true;
+    p.salaryNegotiationStatus = '협상완료';
+    p.demandedSalaryBillion = undefined;
+    applied.push(spec.name);
+  }
+  return applied;
+}
 function applyReal2027ConfirmedFaSigningsToPlayersInPlace(players: Record<string, Player>, onlyNames?: readonly string[]): void {
   for (const spec of REAL_2027_CONFIRMED_FA_SIGNINGS) {
     if (onlyNames && !onlyNames.includes(spec.name)) continue;
@@ -2665,13 +2788,13 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         // 3) 검증된 우투좌투·우타좌타 동기화
         if (p.originType !== 'virtual') {
           if (p.role === '타자') {
-            const batHand = lookupRealKboBatterHandedness(p.name, p.teamId);
+            const batHand = lookupRealKboBatterHandedness(p.name, p.teamId, p.id);
             if (batHand) {
               p.throws = batHand.throws;
               p.bats = batHand.bats;
             }
           } else {
-            const pitHand = lookupRealKboPitcherHandedness(p.name, p.teamId);
+            const pitHand = lookupRealKboPitcherHandedness(p.name, p.teamId, p.id);
             if (pitHand) {
               p.throws = pitHand.throws;
               p.bats = pitHand.bats ?? pitHand.throws;
@@ -2940,7 +3063,18 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         }
       }
       career.databaseVersion = 'v52_2027_hong_changki_contract_detail';
-    }    // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
+    }
+
+    // 실제 FA 계약 표 신규 항목 자동 반영 (표에 추가만 하면 기존 세이브에도 적용)
+    applyPendingRealFaSigningsInPlace(career);
+    if (career.season === 2027 && career.gamesPlayed === 0) {
+      applyReal2027NonFaExtensionsToPlayersInPlace(
+        career.players,
+        new Set(Object.keys(career.editorOriginals?.players ?? {}))
+      );
+    }
+
+    // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
     // (이미 v45+ 이상인 진행 중 세이브에서 사용자가 의도적으로 주전 포수를 1루수로 배치한 라인업은 리로드 시 덮어쓰지 않음)
     for (const tid of TEAM_IDS) {
       if (!isLegacyPreV45Save && tid === career.playerTeamId && career.gamesPlayed > 0) continue;
@@ -3731,6 +3865,7 @@ export function buildAll10TeamsFromV18Dataset(): {
   // 2026-12-09 기준 2027시즌 10개 구단 실제 현실 외국인·아시아쿼터 로스터 및 공식 확정 대형 FA 반영
   applyReal2027ForeignRostersToRawPlayersInPlace(players);
   applyReal2027ConfirmedFaSigningsToPlayersInPlace(players);
+  applyReal2027NonFaExtensionsToPlayersInPlace(players);
 
   // 구단별 1군(28명) / 선발 5 / 불펜 8 / 주전 9 / 벤치 6 자동 균형 구성
   const teams = {} as Record<TeamId, TeamState>;

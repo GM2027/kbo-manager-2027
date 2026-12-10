@@ -916,6 +916,38 @@ export function doesTeamOwnUpcomingDraftPick(
 }
 
 /**
+ * 차기 신인 드래프트 1~3라운드 지명권 구단별 보유 현황 (트레이드 이동 반영)
+ */
+export function getUpcomingDraftPickHoldings(career: CareerSave): {
+  draftSeason: number;
+  holdings: Record<TeamId, { round: number; originalTeamId: TeamId }[]>;
+} {
+  const draftSeason = career.draftState
+    ? career.draftState.completed
+      ? career.draftState.season + 1
+      : career.draftState.season
+    : career.draftClassYear ?? career.season + 1;
+  const relevant = (career.tradedDraftPicks ?? []).filter(
+    (p) => p.targetDraftSeason === undefined || p.targetDraftSeason === draftSeason
+  );
+  const teams = Object.keys(career.teams) as TeamId[];
+  const holdings = {} as Record<TeamId, { round: number; originalTeamId: TeamId }[]>;
+  for (const t of teams) holdings[t] = [];
+  for (const t of teams) {
+    for (const round of [1, 2, 3]) {
+      const tradedAway = relevant.some((p) => p.round === round && p.originalTeamId === t && p.ownerTeamId !== t);
+      if (!tradedAway) holdings[t].push({ round, originalTeamId: t });
+    }
+  }
+  for (const p of relevant) {
+    if (p.ownerTeamId !== p.originalTeamId && holdings[p.ownerTeamId as TeamId] && p.round <= 3) {
+      holdings[p.ownerTeamId as TeamId].push({ round: p.round, originalTeamId: p.originalTeamId as TeamId });
+    }
+  }
+  for (const t of teams) holdings[t].sort((a, b) => a.round - b.round);
+  return { draftSeason, holdings };
+}
+/**
  * 지명권 트레이드 기록 (#13)
  */
 export function recordDraftPickTradeInPlace(

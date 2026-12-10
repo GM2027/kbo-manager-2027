@@ -12450,7 +12450,8 @@ function runTwelfthPassAuditFixTests() {
   const lgYoonYeseong = Object.values(regFresh.players).find((p) => p.teamId === 'LG' && p.name === '윤예성');
   if (lgYoonYeseong) {
     const resolved = resolvePlayerPortraitSync(lgYoonYeseong);
-    assert.match(resolved.src, /\.png(\?|$)/i, 'Background-removed LG 윤예성 portrait must be a transparent PNG');
+    // 기존 신인 드래프트(2027 지명) 선수는 프로필 사진 비노출 (기본 실루엣)
+    assert.doesNotMatch(resolved.src, /\.png(\?|$)/i, '2027 draft class rookie 윤예성 must not show a profile photo');
   }
   const ssgWhite = Object.values(regFresh.players).find((p) => p.teamId === 'SSG' && p.name === '화이트');
   if (ssgWhite) {

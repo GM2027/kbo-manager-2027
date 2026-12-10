@@ -340,6 +340,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
           contractYearsRemaining: ov.contractYearsRemaining,
           militaryStatus: ov.militaryStatus === '복무중' ? '복무 중' : (ov.militaryStatus ?? '미확인'),
           returnRestrictionActive: Boolean(ov.returnRestrictionActive),
+          photoUrl: ov.photoUrl ?? '',
         });
       }
     }
@@ -376,6 +377,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
       contractYearsRemaining: ov.contractYearsRemaining,
       militaryStatus: ov.militaryStatus === '복무중' ? '복무 중' : (ov.militaryStatus ?? '미확인'),
       returnRestrictionActive: Boolean(ov.returnRestrictionActive),
+      photoUrl: ov.photoUrl ?? '',
     });
     setLocalNotice(null);
   };
@@ -3018,7 +3020,55 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
                     />
                   </label>
-                  <label className="space-y-1">
+                  <div className="space-y-1 sm:col-span-2">
+                    <span className="font-bold">프로필 사진 (이미지 주소 또는 파일)</span>
+                    <div className="flex items-center gap-2">
+                      {overseasDraft.photoUrl ? (
+                        <img src={overseasDraft.photoUrl} alt="" className="w-10 h-12 object-contain rounded border border-slate-300 dark:border-slate-700" />
+                      ) : (
+                        <div className="w-10 h-12 rounded border border-dashed border-slate-300 dark:border-slate-700 text-[9px] text-slate-400 flex items-center justify-center">기본</div>
+                      )}
+                      <input
+                        type="text"
+                        value={overseasDraft.photoUrl?.startsWith('data:') ? '(업로드한 이미지)' : overseasDraft.photoUrl ?? ''}
+                        placeholder="https://... 또는 오른쪽에서 파일 선택"
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === '(업로드한 이미지)') return;
+                          setOverseasDraft({ ...overseasDraft, photoUrl: v });
+                        }}
+                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                      />
+                      <label className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold cursor-pointer whitespace-nowrap">
+                        파일
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            try {
+                              const dataUrl = await processUploadedImageFile(file, { maxWidth: 320, maxHeight: 400 });
+                              setOverseasDraft((prev) => (prev ? { ...prev, photoUrl: dataUrl } : prev));
+                            } catch (err) {
+                              notify(err instanceof Error ? err.message : '이미지 처리 오류', 'error');
+                            }
+                          }}
+                        />
+                      </label>
+                      {overseasDraft.photoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setOverseasDraft({ ...overseasDraft, photoUrl: '' })}
+                          className="px-2 py-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 font-bold cursor-pointer"
+                        >
+                          제거
+                        </button>
+                      )}
+                    </div>
+                  </div>                  <label className="space-y-1">
                     <span className="font-bold">생년월일 (YYYY-MM-DD)</span>
                     <input
                       type="text"

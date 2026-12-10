@@ -154,7 +154,7 @@ import { LineupDiamondView } from './LineupDiamondView';
 import { OotpRatingsPanel } from './OotpRatingsPanel';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
 import { PlayerPortrait } from './PlayerPortrait';
-import { RosterSeasonStatsCell } from './RosterSeasonStatsCell';
+import { RosterSeasonStatsCell, getSeasonPerformanceScore } from './RosterSeasonStatsCell';
 import {
   BatterSprayChart,
   extractPlayerRadarAxes,
@@ -192,7 +192,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   const [roleFilter, setRoleFilter] = useState<'ALL' | '타자' | '투수'>('ALL');
   const [positionFilter, setPositionFilter] = useState<'ALL' | Position>('ALL');
   const [sortKey, setSortKey] = useState<
-    'uniformNumber' | 'name' | 'salary' | 'position' | 'age' | 'ability' | 'potential' | 'form' | 'rosterTier'
+    'uniformNumber' | 'name' | 'salary' | 'position' | 'age' | 'ability' | 'potential' | 'form' | 'perf' | 'rosterTier'
   >('ability');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [growthScope, setGrowthScope] = useState<'team' | 'league'>('team');
@@ -651,7 +651,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
   };
 
   const handleToggleSort = (
-    key: 'uniformNumber' | 'name' | 'salary' | 'position' | 'age' | 'ability' | 'potential' | 'form' | 'rosterTier'
+    key: 'uniformNumber' | 'name' | 'salary' | 'position' | 'age' | 'ability' | 'potential' | 'form' | 'perf' | 'rosterTier'
   ) => {
     if (sortKey === key) {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -741,6 +741,9 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
           break;
         case 'form':
           cmp = a.form - b.form;
+          break;
+        case 'perf':
+          cmp = getSeasonPerformanceScore(a) - getSeasonPerformanceScore(b);
           break;
         case 'rosterTier':
           cmp = (TIER_SORT_ORDER[a.rosterTier] ?? 99) - (TIER_SORT_ORDER[b.rosterTier] ?? 99);
@@ -2896,7 +2899,17 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         </span>
                       </button>
                     </th>
-                    <th className="py-2 px-2">시즌 성적 (1군 · 2군)</th>
+                    <th className="py-2 px-2">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSort('perf')}
+                        title="타자 OPS · 투수 ERA 기준 정렬 (1군 기록 우선, 없으면 2군)"
+                        className="inline-flex items-center gap-0.5 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer"
+                      >
+                        <span>시즌 성적 (1군 · 2군)</span>
+                        <span className="text-[10px]">{sortKey === 'perf' ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}</span>
+                      </button>
+                    </th>
                     <th className="py-2 px-2">훈련 (추천)</th>
                     <th className="py-2 px-2">
                       <button

@@ -8,7 +8,8 @@ import { isMilitaryServing } from './militaryEngine';
 import { getFoggedRatingBounds } from './scoutingFogEngine';
 import { getTeamSponsorChoices } from '../data/financesData';
 import { KBO_TEAMS } from '../data/kboTeams';
-import { CareerSave, Player, TrainingFocus, VirtualForeignPoolItem } from '../types/kbo';
+import { BatterStats, CareerSave, PitcherStats, Player, TrainingFocus, VirtualForeignPoolItem } from '../types/kbo';
+import { calcERA, calcOPS } from './stats';
 import {
   generateAiDomesticContract,
   getForeignSlotCounts,
@@ -30,6 +31,8 @@ export interface RosterMoveRecommendation {
   player: Player;
   action: '콜업' | '강등';
   reason: string;
+  /** 함께 처리하면 좋은 맞교체 대상 (콜업 ↔ 강등) */
+  swapWith?: Player;
 }
 
 /**
@@ -232,6 +235,31 @@ export function getRecommendedRosterMoves(career: CareerSave): RosterMoveRecomme
     });
   }
 
+  // 1군 실전 부진(타자 OPS .580 미만·50타석+, 투수 ERA 6.50 초과·15이닝+) 선수 강등 추천
+  const firstTeamSlump = (p: Player): string | null => {
+    if (p.role === '투수') {
+      const s = p.stats as PitcherStats;
+      const outs = s.outs ?? 0;
+      const era = calcERA(s.ER, outs);
+      if (outs >= 45 && era !== null && era > 6.5) return `1군 ${Math.floor(outs / 3)}이닝 ERA ${era.toFixed(2)} 부진`;
+      return null;
+    }
+    const s = p.stats as BatterStats;
+    const ops = calcOPS(s);
+    if ((s.PA ?? 0) >= 50 && ops !== null && ops < 0.58) return `1군 ${s.PA}타석 OPS ${ops.toFixed(3).replace(/^0/, '')} 부진`;
+    return null;
+  };
+  if (moves.length < 2) {
+    const slumping = firstTeam
+      .filter((p) => !p.injury && !isPlayerOnNationalTeamDuty(p, career.gamesPlayed) && p.category === '국내' && p.ability < 80)
+      .map((p) => ({ p, why: firstTeamSlump(p) }))
+      .filter((x): x is { p: Player; why: string } => Boolean(x.why))
+      .sort((a, b) => a.p.ability - b.p.ability)[0];
+    if (slumping) {
+      moves.push({ player: slumping.p, action: '강등', reason: `${slumping.why} → 2군 재정비 추천` });
+    }
+  }
+
   if (moves.length < 2) {
     const weakFirst = firstTeam
       .filter(
@@ -268,11 +296,28 @@ export function getRecommendedRosterMoves(career: CareerSave): RosterMoveRecomme
     .map((p) => evaluateFuturesCallupCandidate(p))
     .sort((a, b) => Number(b.isHot) - Number(a.isHot) || b.score - a.score);
 
+  const demotedIds = new Set(moves.filter((m) => m.action === '강등').map((m) => m.player.id));
+  const usedSwapIds = new Set<string>();
   for (const ev of futuresEvaluated.slice(0, 3)) {
+    // 같은 역할(투수/타자)의 1군 최하위 선수(또는 이미 강등 추천된 선수)를 맞교체 후보로 제시
+    const sameRole = firstTeam.filter(
+      (p) =>
+        p.role === ev.player.role &&
+        p.category === '국내' &&
+        !usedSwapIds.has(p.id) &&
+        !isPlayerOnNationalTeamDuty(p, career.gamesPlayed)
+    );
+    const swap =
+      sameRole.find((p) => demotedIds.has(p.id)) ??
+      sameRole
+        .filter((p) => p.ability <= ev.player.ability + 2)
+        .sort((a, b) => a.ability + a.form - (b.ability + b.form))[0];
+    if (swap) usedSwapIds.add(swap.id);
     moves.push({
       player: ev.player,
       action: '콜업',
-      reason: ev.reason,
+      reason: swap ? `${ev.reason} · 맞교체 후보: ${swap.name}(${swap.ability})` : ev.reason,
+      swapWith: swap,
     });
   }
 

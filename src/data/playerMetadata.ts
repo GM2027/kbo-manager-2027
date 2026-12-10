@@ -1,3 +1,4 @@
+import { KBO_OFFICIAL_HANDEDNESS } from './kboOfficialHandedness';
 import { emptyBatterStats, emptyPitcherStats } from '../engine/stats';
 import {
   BatterStats,
@@ -1665,15 +1666,20 @@ export function ensurePlayerRichMetadata(player: Player): void {
   // 실존 KBO 타자·투수는 임의 해시보다 공식 검증 테이블을 최우선 적용
   const verifiedBatHand =
     player.role === '타자' && player.originType !== 'virtual'
-      ? lookupRealKboBatterHandedness(player.name, player.teamId)
+      ? lookupRealKboBatterHandedness(player.name, player.teamId, player.id)
       : undefined;
+  const officialHand = player.originType !== 'virtual' ? officialHandedness(player.id) : undefined;
+  if (officialHand) {
+    player.throws = officialHand[0];
+    player.bats = officialHand[1];
+  }
   if (verifiedBatHand) {
     if (!player.bats) player.bats = verifiedBatHand.bats;
     if (!player.throws) player.throws = verifiedBatHand.throws;
   }
   const verifiedPitHand =
     player.role === '투수' && player.originType !== 'virtual'
-      ? lookupRealKboPitcherHandedness(player.name, player.teamId)
+      ? lookupRealKboPitcherHandedness(player.name, player.teamId, player.id)
       : undefined;
   if (verifiedPitHand) {
     if (!player.throws) player.throws = verifiedPitHand.throws;
@@ -2627,10 +2633,19 @@ export function lookupRealKboPlayerTrait(
   return spec;
 }
 
+type HandednessDelivery = '우투' | '좌투' | '우사' | '우언';
+function officialHandedness(playerId?: string) {
+  return playerId ? KBO_OFFICIAL_HANDEDNESS[playerId] : undefined;
+}
+
 export function lookupRealKboBatterHandedness(
   name: string,
-  teamId?: TeamId
+  teamId?: TeamId,
+  playerId?: string
 ): { throws: 'L' | 'R'; bats: 'L' | 'R' | 'S' } | undefined {
+  // KBO 공식 프로필 "투타" 전수 조사 결과(선수 고유 ID 기준)를 최우선 적용
+  const off = officialHandedness(playerId);
+  if (off) return { throws: off[0], bats: off[1] };
   if (teamId) {
     const byTeam = REAL_KBO_BATTER_HANDEDNESS[`${teamId}:${name}`];
     if (byTeam) return byTeam;
@@ -2640,13 +2655,24 @@ export function lookupRealKboBatterHandedness(
 
 export function lookupRealKboPitcherHandedness(
   name: string,
-  teamId?: TeamId
-): { throws: 'L' | 'R'; delivery: '우투' | '좌투' | '우사' | '우언'; bats?: 'L' | 'R' | 'S' } | undefined {
-  if (teamId) {
-    const byTeam = REAL_KBO_PITCHER_HANDEDNESS[`${teamId}:${name}`];
-    if (byTeam) return byTeam;
+  teamId?: TeamId,
+  playerId?: string
+): { throws: 'L' | 'R'; delivery: HandednessDelivery; bats?: 'L' | 'R' | 'S' } | undefined {
+  const legacy =
+    (teamId ? REAL_KBO_PITCHER_HANDEDNESS[`${teamId}:${name}`] : undefined) ?? REAL_KBO_PITCHER_HANDEDNESS[name];
+  const off = officialHandedness(playerId);
+  if (!off) return legacy;
+  const [throws, bats, arm] = off;
+  // 투구 폼: 공식 언더/사이드 표기 우선, 같은 투구 방향이면 기존 세부 분류(우사·우언) 유지
+  let delivery: HandednessDelivery;
+  if (arm !== '투' && throws === 'R') {
+    delivery = legacy?.delivery === '우사' ? '우사' : arm === '사' ? '우사' : '우언';
+  } else if (legacy && legacy.throws === throws) {
+    delivery = legacy.delivery;
+  } else {
+    delivery = throws === 'L' ? '좌투' : '우투';
   }
-  return REAL_KBO_PITCHER_HANDEDNESS[name];
+  return { throws, delivery, bats };
 }
 
 /**

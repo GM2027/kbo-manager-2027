@@ -3300,6 +3300,8 @@ export interface OverseasPlayerRecord {
   permanentId: string;
   sourceKboPlayerId?: string;
   name: string;
+  /** 에디터에서 지정한 프로필 사진 (URL 또는 Data URL) */
+  photoUrl?: string;
   birthYear: number;
   birthDate?: string | null;
   age: number;
@@ -3758,6 +3760,7 @@ export interface CareerSave {
   editorOriginals?: {
     players?: Record<string, Player | null>;
     overseas?: Record<string, OverseasPlayerRecord>;
+    coaches?: Record<string, Coach>;
     finances?: CareerSave['finances'];
     teamLogos?: Partial<Record<TeamId, string | null>>;
     teamNames?: Partial<Record<TeamId, { name: string; shortName: string } | null>>;

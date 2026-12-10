@@ -412,7 +412,7 @@ export function buildPitchRepertoire(p: Player): PitchRepertoire {
     };
   }
 
-  const verifiedPit = p.originType !== 'virtual' ? lookupRealKboPitcherHandedness(p.name, p.teamId) : undefined;
+  const verifiedPit = p.originType !== 'virtual' ? lookupRealKboPitcherHandedness(p.name, p.teamId, p.id) : undefined;
   const throws: PitchRepertoire['throws'] = verifiedPit
     ? verifiedPit.delivery
     : KNOWN_UNDERHAND_PITCHERS.has(p.name)
@@ -490,7 +490,7 @@ export function buildBattingProfile(p: Player): BattingProfile {
   const h = stableHash(`${p.id}-${p.name}-bat`);
   const realBat = REAL_KBO_BATTER_PROFILES[p.name];
   const verifiedHand =
-    p.originType !== 'virtual' ? lookupRealKboBatterHandedness(p.name, p.teamId) : undefined;
+    p.originType !== 'virtual' ? lookupRealKboBatterHandedness(p.name, p.teamId, p.id) : undefined;
 
   const bats: BattingProfile['bats'] = realBat
     ? realBat.bats
@@ -796,7 +796,7 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     if (p.role === '타자') {
       const verifiedHand =
         p.originType !== 'virtual' && !editorTouchedPlayerIds.has(p.id)
-          ? lookupRealKboBatterHandedness(p.name, p.teamId)
+          ? lookupRealKboBatterHandedness(p.name, p.teamId, p.id)
           : undefined;
       if (verifiedHand) {
         p.bats = verifiedHand.bats;
@@ -898,7 +898,7 @@ export function ensureDeepFranchiseState(career: CareerSave): void {
     } else {
       const verifiedPit =
         p.originType !== 'virtual' && !editorTouchedPlayerIds.has(p.id)
-          ? lookupRealKboPitcherHandedness(p.name, p.teamId)
+          ? lookupRealKboPitcherHandedness(p.name, p.teamId, p.id)
           : undefined;
       if (verifiedPit) {
         p.throws = verifiedPit.throws;
