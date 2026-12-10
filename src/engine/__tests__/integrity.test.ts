@@ -6208,7 +6208,8 @@ function runAllTests() {
   // (#66) 10-team drafted virtual rookie portraits: season-end assignment & strict zero-overlap
   {
     const allPoolUrls = TEAM_IDS.flatMap((tid) => VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid]);
-    assert.equal(allPoolUrls.length, 354, 'All 10 KBO teams must have 354 total unique transparent rookie portraits');
+    // 기존 354장 + 2026-12 추가 신인·육성 사진 309장(SSG 중복 1장 제외)
+    assert.equal(allPoolUrls.length, 663, 'All 10 KBO teams must have 663 total unique transparent rookie portraits');
     assert.equal(
       new Set(allPoolUrls).size,
       allPoolUrls.length,
@@ -6290,12 +6291,18 @@ function runAllTests() {
       assignedUrls.length,
       'No two active drafted rookies may share the same portrait face'
     );
+    // 신규 추가 사진(_v2_)이 기존 사진보다 먼저 배정됨
+    assert.ok(
+      assignedUrls.every((u) => u.includes('_v2_')),
+      'Newly joined rookies must receive the newly added (_v2_) portraits first'
+    );
 
     // 3. Overflow protection: 40 active virtual rookies on LG (34 portraits) -> 34 unique + 6 silhouette (0 duplicates!)
     const lgPoolSize = VIRTUAL_ROOKIE_PORTRAIT_POOLS.LG.length;
     const sampleRookie = joinedVirtualRookies.find((r) => r.teamId === 'LG')!;
     const addedLgIds: string[] = [];
-    for (let i = 0; i < 30; i++) {
+    const lgOverflowClones = lgPoolSize + 6;
+    for (let i = 0; i < lgOverflowClones; i++) {
       const clone = structuredClone(sampleRookie);
       clone.id = `LG-신인-2030-extra-${i}`;
       clone.permanentId = `KBO-VIRT-TEST-LG-${i}`;

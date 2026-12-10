@@ -24,7 +24,7 @@ function buildTeamRookiePortraitUrls(
  * - 신인 드래프트에서 지명된 가상 신인이 시즌 종료 후 구단에 정식 합류할 때
  *   소속 구단 유니폼에 맞춰 얼굴이 겹치지 않도록 자동 배정됩니다.
  */
-export const VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = {
+const LEGACY_VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = {
   한화: buildTeamRookiePortraitUrls('hh', 40),
   LG: buildTeamRookiePortraitUrls('lg', 34, [12, 13, 14, 15, 16]),
   삼성: buildTeamRookiePortraitUrls('ss', 36),
@@ -37,6 +37,46 @@ export const VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = 
   NC: buildTeamRookiePortraitUrls('nc', 35),
   신생: [],
 };
+
+function buildTeamRookiePortraitUrlsV2(
+  code: string,
+  count: number,
+  excludedIndices: readonly number[] = []
+): readonly string[] {
+  const excluded = new Set(excludedIndices);
+  const urls: string[] = [];
+  for (let n = 1; n <= count; n++) {
+    if (excluded.has(n)) continue;
+    urls.push(`/portraits/virtual/rookies/${code}/${code}_v2_${n}.png`);
+  }
+  return urls;
+}
+
+/**
+ * 2026-12 추가 신인·육성 전용 투명 PNG 프로필 (총 309장 · SSG 35번은 29번과 동일 사진이라 제외)
+ * - 신규 합류 신인·육성선수에게 우선 배정되고, 소진 시 기존 풀로 이어집니다.
+ */
+export const PRIMARY_VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = {
+  한화: buildTeamRookiePortraitUrlsV2('hh', 32),
+  LG: buildTeamRookiePortraitUrlsV2('lg', 28),
+  삼성: buildTeamRookiePortraitUrlsV2('ss', 32),
+  SSG: buildTeamRookiePortraitUrlsV2('ssg', 36, [35]),
+  롯데: buildTeamRookiePortraitUrlsV2('lt', 30),
+  KT: buildTeamRookiePortraitUrlsV2('kt', 20),
+  KIA: buildTeamRookiePortraitUrlsV2('kia', 30),
+  두산: buildTeamRookiePortraitUrlsV2('ob', 27),
+  키움: buildTeamRookiePortraitUrlsV2('wo', 37),
+  NC: buildTeamRookiePortraitUrlsV2('nc', 38),
+  신생: [],
+};
+
+/** 구단별 전체 풀 (신규 사진 우선 → 기존 사진) */
+export const VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = Object.fromEntries(
+  (Object.keys(LEGACY_VIRTUAL_ROOKIE_PORTRAIT_POOLS) as TeamId[]).map((tid) => [
+    tid,
+    [...PRIMARY_VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid], ...LEGACY_VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid]],
+  ])
+) as unknown as Record<TeamId, readonly string[]>;
 
 const ALL_VIRTUAL_ROOKIE_PORTRAIT_SET = new Set<string>(
   Object.values(VIRTUAL_ROOKIE_PORTRAIT_POOLS).flat()
@@ -84,8 +124,15 @@ export function isVirtualDraftedRookie(player: Player): boolean {
   if (player.category !== '국내') return false;
   if (hasBundledRealPortrait(player)) return false;
   if (normalizeVirtualRookiePortraitPath(player.licensedPhotoUrl)) return true;
-  if (player.originType !== 'virtual') return false;
   if (player.kboOfficialId || player.v18SourceId) return false;
+  // 게임 중 영입한 육성선수(육성 시장 영입 · 가상 육성 보충)도 구단 합류 시 사진 배정
+  if (
+    player.acquisitionInfo?.type === '육성선수' &&
+    (player.id.startsWith('dev-sign-') || player.id.startsWith('dev-depth-'))
+  ) {
+    return true;
+  }
+  if (player.originType !== 'virtual') return false;
   return (
     Boolean(player.rookieInfo) ||
     player.acquisitionInfo?.type === '드래프트' ||
@@ -129,21 +176,27 @@ export function allocateUniqueVirtualRookiePortraitUrl(
 ): string | null {
   const pool = VIRTUAL_ROOKIE_PORTRAIT_POOLS[teamId];
   if (!pool || pool.length === 0) return null;
-
-  const neverUsed = pool.filter((u) => !usedByAny.has(u));
-  if (neverUsed.length > 0) {
-    const picked = neverUsed[hashSeedString(seedStr) % neverUsed.length];
+  const tiers = [
+    PRIMARY_VIRTUAL_ROOKIE_PORTRAIT_POOLS[teamId] ?? [],
+    LEGACY_VIRTUAL_ROOKIE_PORTRAIT_POOLS[teamId] ?? [],
+  ];
+  const pick = (cands: readonly string[]): string | null => {
+    if (cands.length === 0) return null;
+    const picked = cands[hashSeedString(seedStr) % cands.length];
     usedByActive.add(picked);
     usedByAny.add(picked);
     return picked;
+  };
+
+  // 1순위: 한 번도 쓰지 않은 사진 (신규 사진 → 기존 사진 순)
+  for (const tier of tiers) {
+    const got = pick(tier.filter((u) => !usedByAny.has(u)));
+    if (got) return got;
   }
-
-  const unusedByActive = pool.filter((u) => !usedByActive.has(u));
-  if (unusedByActive.length > 0) {
-    const picked = unusedByActive[hashSeedString(seedStr) % unusedByActive.length];
-    usedByActive.add(picked);
-    usedByAny.add(picked);
-    return picked;
+  // 2순위: 현역 선수가 쓰고 있지 않은 사진 (은퇴·방출 선수분 재활용, 신규 사진 → 기존 사진 순)
+  for (const tier of tiers) {
+    const got = pick(tier.filter((u) => !usedByActive.has(u)));
+    if (got) return got;
   }
 
   return null;

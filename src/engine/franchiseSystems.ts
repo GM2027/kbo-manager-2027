@@ -9,7 +9,10 @@ import {
   allocateUniqueVirtualForeignPortraitUrl,
   ensureVirtualForeignPortraitsInPlace,
 } from '../data/virtualForeignPortraits';
-import { ensureVirtualDraftedRookiePortraitsInPlace } from '../data/virtualRookiePortraits';
+import {
+  assignUniqueVirtualRookiePortraitInPlace,
+  ensureVirtualDraftedRookiePortraitsInPlace,
+} from '../data/virtualRookiePortraits';
 import {
   buildCoachSubRatings,
   COACH_ROLE_METADATA,
@@ -9327,6 +9330,8 @@ export function recruitDevelopmentalCandidate(
   };
   ensurePlayerRichMetadata(newPlayer);
   next.players[pid] = newPlayer;
+  // 육성선수 합류 즉시 구단별 비중복 프로필 사진 배정
+  assignUniqueVirtualRookiePortraitInPlace(next, newPlayer);
   cand.signed = true;
   if (devOrigin === '고졸') {
     recordHighSchoolDevSigning(next, teamId, next.season);
