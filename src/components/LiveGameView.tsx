@@ -64,6 +64,7 @@ type SubModal =
   | { type: 'pinch_run' }
   | { type: 'pitcher' }
   | { type: 'def_sub'; slotIdx?: number }
+  | { type: 'pos_swap'; slotIdx?: number }
   | null;
 
 // ───────────────────────────── Formatting helpers ─────────────────────────────
@@ -1091,6 +1092,57 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
             })}
         </div>
       );
+    } else if (modal.type === 'pos_swap') {
+      title = '수비 위치 변경';
+      const mySide = g.userSide;
+      const slots = mySide.activeLineup.map((s, i) => ({ ...s, idx: i })).filter((s) => s.pos !== 'DH');
+      const sel = modal.slotIdx;
+      body = (
+        <div className="space-y-2">
+          <div className="text-[11px] text-slate-400">
+            {sel === undefined
+              ? '위치를 바꿀 첫 번째 야수를 고르세요. (대주자·대타로 들어온 선수를 다른 수비 위치로 옮길 때 사용)'
+              : `${mySide.activeLineup[sel].player.name}(${mySide.activeLineup[sel].pos})와 위치를 맞바꿀 야수를 고르세요.`}
+          </div>
+          {slots.map((s) => {
+            const isSel = sel === s.idx;
+            const target = sel !== undefined ? mySide.activeLineup[sel] : null;
+            const profHere = Math.round(getPositionProficiency(s.player, s.pos));
+            const profIfSwap = target && !isSel ? Math.round(getPositionProficiency(s.player, target.pos)) : null;
+            const targetIfSwap = target && !isSel ? Math.round(getPositionProficiency(target.player, s.pos)) : null;
+            return (
+              <button
+                key={s.player.id}
+                type="button"
+                onClick={() => {
+                  if (sel === undefined || isSel) {
+                    setModal({ type: 'pos_swap', slotIdx: isSel ? undefined : s.idx });
+                    return;
+                  }
+                  act(g.swapDefensivePositions(sel, s.idx));
+                  close();
+                }}
+                className={`w-full flex items-center gap-3 p-2 rounded-lg text-left cursor-pointer ${isSel ? 'bg-sky-500/25 border border-sky-400/50' : 'bg-white/5 hover:bg-white/10'}`}
+              >
+                <PlayerPortrait player={s.player} season={season} size="xs" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-black text-white">
+                    {s.player.name} <span className="text-[11px] text-slate-400 font-semibold">현재 {s.pos} · 주 포지션 {s.player.position}</span>
+                  </div>
+                </div>
+                <div className="text-right text-[11px] font-bold">
+                  <div className={profHere >= 70 ? 'text-emerald-300' : profHere >= 50 ? 'text-amber-300' : 'text-rose-300'}>숙련도 {profHere}</div>
+                  {profIfSwap !== null && target && (
+                    <div className="text-slate-400">
+                      교환 시 {target.pos} {profIfSwap} / {target.player.name} {s.pos} {targetIfSwap}
+                    </div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      );
     } else if (modal.type === 'def_sub') {
       title = '대수비 기용';
       const defSide = g.fieldingSide;
@@ -1607,6 +1659,9 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
                 </button>
                 <button type="button" onClick={() => setModal({ type: 'def_sub' })} className="px-2.5 py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/30 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
                   <Shield className="w-3.5 h-3.5" /> 대수비
+                </button>
+                <button type="button" onClick={() => setModal({ type: 'pos_swap' })} className="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Repeat2 className="w-3.5 h-3.5" /> 수비 위치
                 </button>
               </>
             )}

@@ -666,6 +666,9 @@ export class LiveBaseballGame {
       'inning'
     );
 
+    // 대타·대주자 투입 후 수비 위치 자동 정비 (주 포지션 불일치·포수 공백 해소)
+    this.realignDefense(defSide);
+
     const aiControlsDefense = defSide.teamId !== this.userTeam || this.autoManageUser;
     if (this.inning >= 2 && aiControlsDefense) {
       const before = defSide.substitutionNotes.length;
@@ -2003,8 +2006,8 @@ export class LiveBaseballGame {
     const curSlot = batSide.activeLineup[slotIdx];
     const sub = this.getAvailableBench(batSide).find((b) => b.id === benchId);
     if (!curSlot || !sub) return { ok: false, message: '기용할 수 없는 선수입니다.' };
-    if (curSlot.pos === 'C' && getPositionProficiency(sub, 'C') < 45) {
-      return { ok: false, message: `${sub.name} 선수는 포수 수비가 불가능해 포수 타순에 대타로 기용할 수 없습니다.` };
+    if (curSlot.pos === 'C' && getPositionProficiency(sub, 'C') < 45 && !this.hasBackupCatcher(batSide, sub.id, curSlot.player.id)) {
+      return { ok: false, message: `${sub.name} 선수는 포수 수비가 불가능해 포수 타순에 대타로 기용할 수 없습니다. (교체 투입할 포수 자원 없음)` };
     }
     batSide.removedIds.add(curSlot.player.id);
     batSide.benchPool = batSide.benchPool.filter((b) => b.id !== sub.id);
@@ -2028,8 +2031,8 @@ export class LiveBaseballGame {
     const sub = this.getAvailableBench(batSide).find((b) => b.id === benchId);
     if (runnerSlotIdx < 0 || !sub) return { ok: false, message: '기용할 수 없는 선수입니다.' };
     const runnerSlot = batSide.activeLineup[runnerSlotIdx];
-    if (runnerSlot.pos === 'C' && getPositionProficiency(sub, 'C') < 45) {
-      return { ok: false, message: `${sub.name} 선수는 포수 수비가 불가능해 포수 주자의 대주자로 기용할 수 없습니다.` };
+    if (runnerSlot.pos === 'C' && getPositionProficiency(sub, 'C') < 45 && !this.hasBackupCatcher(batSide, sub.id, runnerSlot.player.id)) {
+      return { ok: false, message: `${sub.name} 선수는 포수 수비가 불가능해 포수 주자의 대주자로 기용할 수 없습니다. (교체 투입할 포수 자원 없음)` };
     }
     const subSkills = getBatterSkills(sub, 0, 0);
     batSide.removedIds.add(runnerSlot.player.id);
@@ -2056,6 +2059,115 @@ export class LiveBaseballGame {
     return { ok: true, message: `대주자 ${sub.name}` };
   }
 
+  /** 교체 선수(subId)·빠지는 선수(outId)를 제외하고 포수 수비가 가능한 야수가 라인업 또는 벤치에 있는지 */
+  private hasBackupCatcher(side: SideRuntime, subId: string, outId: string): boolean {
+    const inLineup = side.activeLineup.some(
+      (s) => s.player.id !== outId && s.pos !== 'C' && getPositionProficiency(s.player, 'C') >= 45
+    );
+    if (inLineup) return true;
+    return this.getAvailableBench(side).some((b) => b.id !== subId && getPositionProficiency(b, 'C') >= 45);
+  }
+
+  private setSlotPosition(side: SideRuntime, slotIdx: number, pos: Position): void {
+    const slot = side.activeLineup[slotIdx];
+    slot.pos = pos;
+    const line = side.batterMap.get(slot.player.id);
+    if (line) line.position = pos;
+  }
+
+  /**
+   * 수비 시작 시 위치 정비: 포수 공백을 우선 해결하고, 두 야수의 위치를 맞바꿔 숙련도 합이 크게 오르면 교환한다.
+   * (지명타자 슬롯은 대상 아님)
+   */
+  private realignDefense(side: SideRuntime): void {
+    const notes: string[] = [];
+    const fielders = () =>
+      side.activeLineup.map((s, i) => ({ s, i })).filter((x) => x.s.pos !== 'DH');
+    // 1) 포수 공백: 라인업 내 포수 가능자와 교환 → 없으면 벤치 포수 대수비
+    const cIdx = side.activeLineup.findIndex((s) => s.pos === 'C');
+    if (cIdx >= 0 && getPositionProficiency(side.activeLineup[cIdx].player, 'C') < 45) {
+      const cand = fielders()
+        .filter((x) => x.i !== cIdx && getPositionProficiency(x.s.player, 'C') >= 45)
+        .sort((a, b) => getPositionProficiency(b.s.player, 'C') - getPositionProficiency(a.s.player, 'C'))[0];
+      if (cand) {
+        const otherPos = cand.s.pos;
+        this.setSlotPosition(side, cand.i, 'C');
+        this.setSlotPosition(side, cIdx, otherPos);
+        notes.push(`${cand.s.player.name} 포수 · ${side.activeLineup[cIdx].player.name} ${LIVE_POSITION_LABEL[otherPos] ?? otherPos}`);
+      } else {
+        const benchC = this.getAvailableBench(side)
+          .filter((b) => getPositionProficiency(b, 'C') >= 45)
+          .sort((a, b) => getPositionProficiency(b, 'C') - getPositionProficiency(a, 'C'))[0];
+        if (benchC) {
+          const out = side.activeLineup[cIdx];
+          side.removedIds.add(out.player.id);
+          side.benchPool = side.benchPool.filter((b) => b.id !== benchC.id);
+          side.activeLineup[cIdx] = { player: benchC, pos: 'C', slotIndex: cIdx };
+          if (!side.batterMap.has(benchC.id)) {
+            side.batterMap.set(benchC.id, createEmptyBatterLine(benchC, 'C', cIdx + 1, false, this.inning, '대수비', out.player));
+            side.batterOrder.push(benchC.id);
+          }
+          side.substitutionNotes.push(`${this.inning}회 대수비: ${out.player.name} → ${benchC.name} (C · 포수 공백 해소)`);
+          notes.push(`대수비 포수 ${benchC.name} 투입 (${out.player.name} 교체)`);
+        }
+      }
+    }
+    // 2) 위치 맞교환으로 숙련도 개선 (포수 슬롯은 포수 가능자끼리만)
+    for (let iter = 0; iter < 6; iter++) {
+      let best: { a: number; b: number; gain: number } | null = null;
+      const fs = fielders();
+      for (let x = 0; x < fs.length; x++) {
+        for (let y = x + 1; y < fs.length; y++) {
+          const A = fs[x];
+          const B = fs[y];
+          if ((A.s.pos === 'C' || B.s.pos === 'C')) {
+            const newCatcher = A.s.pos === 'C' ? B.s.player : A.s.player;
+            if (getPositionProficiency(newCatcher, 'C') < 45) continue;
+          }
+          const cur = getPositionProficiency(A.s.player, A.s.pos) + getPositionProficiency(B.s.player, B.s.pos);
+          const swapped = getPositionProficiency(A.s.player, B.s.pos) + getPositionProficiency(B.s.player, A.s.pos);
+          const gain = swapped - cur;
+          if (gain >= 15 && (!best || gain > best.gain)) best = { a: A.i, b: B.i, gain };
+        }
+      }
+      if (!best) break;
+      const posA = side.activeLineup[best.a].pos;
+      const posB = side.activeLineup[best.b].pos;
+      this.setSlotPosition(side, best.a, posB);
+      this.setSlotPosition(side, best.b, posA);
+      notes.push(
+        `${side.activeLineup[best.a].player.name} ${LIVE_POSITION_LABEL[posB] ?? posB} ↔ ${side.activeLineup[best.b].player.name} ${LIVE_POSITION_LABEL[posA] ?? posA}`
+      );
+    }
+    if (notes.length > 0) {
+      this.pushLog(`[수비 위치 변경] ${this.teamName(side.teamId)} — ${notes.join(' · ')}`, 'sub');
+    }
+  }
+
+  /** 사용자 구단 두 야수의 수비 위치 맞교환 (지명타자 제외, 포수는 포수 가능자만) */
+  swapDefensivePositions(slotA: number, slotB: number): LiveActionResult {
+    if (this.phase !== 'PRE_PA') return { ok: false, message: '수비 위치 변경은 타석 사이에만 가능합니다.' };
+    const side = this.userSide;
+    const A = side.activeLineup[slotA];
+    const B = side.activeLineup[slotB];
+    if (!A || !B || slotA === slotB) return { ok: false, message: '교환할 두 선수를 선택하세요.' };
+    if (A.pos === 'DH' || B.pos === 'DH') return { ok: false, message: '지명타자는 수비 위치를 바꿀 수 없습니다.' };
+    const newCatcher = A.pos === 'C' ? B.player : B.pos === 'C' ? A.player : null;
+    if (newCatcher && getPositionProficiency(newCatcher, 'C') < 45) {
+      return { ok: false, message: `${newCatcher.name} 선수는 포수 수비가 불가능합니다.` };
+    }
+    const posA = A.pos;
+    const posB = B.pos;
+    this.setSlotPosition(side, slotA, posB);
+    this.setSlotPosition(side, slotB, posA);
+    side.substitutionNotes.push(`${this.inning}회 수비 위치 변경: ${A.player.name} ${posB} ↔ ${B.player.name} ${posA}`);
+    this.pushLog(
+      `[수비 위치 변경] ${A.player.name} ${LIVE_POSITION_LABEL[posB] ?? posB} ↔ ${B.player.name} ${LIVE_POSITION_LABEL[posA] ?? posA}`,
+      'sub'
+    );
+    this.version += 1;
+    return { ok: true, message: `수비 위치 변경: ${A.player.name} ↔ ${B.player.name}` };
+  }
   defensiveSub(slotIdx: number, benchId: string): LiveActionResult {
     if (this.phase !== 'PRE_PA' || this.userIsBatting) return { ok: false, message: '대수비는 우리 팀 수비 시 타석 사이에만 가능합니다.' };
     const defSide = this.fieldingSide;
