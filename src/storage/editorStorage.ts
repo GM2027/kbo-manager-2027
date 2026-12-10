@@ -17,6 +17,7 @@ export function createEmptyPreGameEditorStore(): PreGameEditorStore {
     clubKrwUnpaidOverrides: {},
     clubLogoOverrides: {},
     clubNameOverrides: {},
+    coachPatches: {},
     history: [],
   };
 }
@@ -43,6 +44,7 @@ export function loadPreGameEditorStore(): PreGameEditorStore {
       clubKrwUnpaidOverrides: parsed.clubKrwUnpaidOverrides ?? {},
       clubLogoOverrides: parsed.clubLogoOverrides ?? {},
       clubNameOverrides: parsed.clubNameOverrides ?? {},
+      coachPatches: parsed.coachPatches ?? {},
       history: Array.isArray(parsed.history) ? parsed.history : [],
     };
   } catch {
@@ -88,6 +90,7 @@ export function countPreGameEditorChanges(store: PreGameEditorStore): number {
     Object.keys(store.clubTicketPolicyOverrides ?? {}).length +
     Object.keys(store.clubKrwUnpaidOverrides ?? {}).length +
     Object.keys(store.clubLogoOverrides ?? {}).length +
-    Object.keys(store.clubNameOverrides ?? {}).length
+    Object.keys(store.clubNameOverrides ?? {}).length +
+    Object.keys(store.coachPatches ?? {}).length
   );
 }

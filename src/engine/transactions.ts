@@ -2673,6 +2673,27 @@ export interface TradeExtraAssets {
   fogOfWarScouting?: boolean;
 }
 
+/**
+ * 트레이드 양측 구성 검증: 최소 1명의 선수가 포함되어야 하며, 양 구단 모두 선수·지명권·현금 중 하나 이상을 내놓아야 한다.
+ * (선수 ↔ 지명권, 선수 ↔ 현금, 지명권 ↔ 선수 트레이드 허용)
+ */
+function describeTradeSidesProblem(
+  givePlayerIds: string[],
+  receivePlayerIds: string[],
+  giveCashBillion: number,
+  draftPickRound: 1 | 2 | 3 | null | undefined,
+  extras?: TradeExtraAssets
+): string | null {
+  if (givePlayerIds.length + receivePlayerIds.length === 0) {
+    return '트레이드에는 최소 1명 이상의 선수가 포함되어야 합니다.';
+  }
+  const giveHasAsset = givePlayerIds.length > 0 || Boolean(draftPickRound) || (giveCashBillion ?? 0) > 0;
+  const receiveHasAsset =
+    receivePlayerIds.length > 0 || Boolean(extras?.receiveDraftPickRound) || (extras?.receiveCashBillion ?? 0) > 0;
+  if (!giveHasAsset) return '우리 구단이 내줄 선수·지명권·현금 중 하나 이상을 선택하세요.';
+  if (!receiveHasAsset) return '상대 구단에서 받을 선수·지명권·현금 중 하나 이상을 선택하세요.';
+  return null;
+}
 export function evaluateTradeProposal(
   career: CareerSave,
   targetTeamId: TeamId,
@@ -2693,13 +2714,14 @@ export function evaluateTradeProposal(
   const aiStance: TradeEvaluationResult['aiStance'] =
     aiRank <= 3 ? '우승도전 (즉시전력 선호)' : aiRank >= 7 ? '리빌딩 (유망주·지명권 선호)' : '중위권 균형';
 
-  if (givePlayerIds.length === 0 || receivePlayerIds.length === 0) {
+  const sidesProblem = describeTradeSidesProblem(givePlayerIds, receivePlayerIds, cashIncludeBillion, draftPickRound, extras);
+  if (sidesProblem) {
     return {
       decision: '거절',
       giveScore: 0,
       receiveScore: 0,
       aiStance,
-      reason: '보낼 선수와 받을 선수를 각각 최소 1명 이상 선택하세요.',
+      reason: sidesProblem,
     };
   }
 
@@ -2974,8 +2996,9 @@ export function evaluateTradeProposal(
     );
 
   // 구조적 거래 불가 조건 검사 (트레이드 지수가 높아도 현실 KBO 기준에 어긋나면 거절)
-  const maxReceiveMarket = Math.max(...receiveBreakdowns.map((b) => b.skillMarketIndex));
-  const maxGiveMarket = Math.max(...giveBreakdowns.map((b) => b.skillMarketIndex));
+  const maxReceiveMarket = Math.max(0, ...receiveBreakdowns.map((b) => b.skillMarketIndex));
+  // 지명권만 제시하는 경우 지명권 가치를 핵심 카드 지표로 환산 (1R ≈ 상위 유망주급)
+  const maxGiveMarket = Math.max(draftPickRound ? Math.round(pickVal * 0.9) : 0, ...giveBreakdowns.map((b) => b.skillMarketIndex));
   const targetHasStarOrYoungCore = receivePlayers.some(
     (p, idx) =>
       (p.ability >= 79 ||
@@ -3391,12 +3414,12 @@ export function computeSuggestedTradeCashAdjustment(
   accepted: boolean;
   message: string;
 } {
-  if (givePlayerIds.length === 0 || receivePlayerIds.length === 0) {
+  if (givePlayerIds.length + receivePlayerIds.length === 0) {
     return {
       giveCashBillion: 0,
       receiveCashBillion: 0,
       accepted: false,
-      message: '보낼 선수와 받을 선수를 먼저 선택해야 현금 자동 조정이 가능합니다.',
+      message: '트레이드할 선수를 먼저 선택해야 현금 자동 조정이 가능합니다.',
     };
   }
 
@@ -3498,8 +3521,9 @@ export function executeTradeProposal(
   forceAcceptCounter = false,
   extras?: TradeExtraAssets
 ): { nextCareer: CareerSave; backupSnapshot: CareerSave } {
-  if (givePlayerIds.length === 0 || receivePlayerIds.length === 0) {
-    throw new Error('보낼 선수와 받을 선수를 각각 최소 1명 이상 선택하세요.');
+  const sidesProblem = describeTradeSidesProblem(givePlayerIds, receivePlayerIds, cashIncludeBillion, draftPickRound, extras);
+  if (sidesProblem) {
+    throw new Error(sidesProblem);
   }
   if (givePlayerIds.length > 4 || receivePlayerIds.length > 4) {
     throw new Error('단일 트레이드에서 구단당 4명을 초과하는 거래는 허용되지 않습니다.');
@@ -3901,7 +3925,7 @@ export function executeTradeProposal(
     .filter(Boolean)
     .join(' · ');
 
-  const recTop = Math.max(...receivePlayerIds.map((id) => career.players[id]?.ability ?? 70));
+  const recTop = Math.max(0, ...receivePlayerIds.map((id) => career.players[id]?.ability ?? 70));
   if (recTop >= 80) {
     next.teams[myTeam].fanSentiment = Math.min(100, (next.teams[myTeam].fanSentiment ?? 65) + 4);
   }
@@ -7285,7 +7309,7 @@ export function openRolledOverRegularSeason(career: CareerSave): {
       if (isWaiverBannedThisSeason) {
         continue;
       }
-      if ((p.ability <= 56 && p.age >= 36) || (p.ability <= 50 && p.age >= 34) || p.age >= 42) {
+      if ((p.ability <= 53 && p.age >= 37) || (p.ability <= 47 && p.age >= 35) || p.age >= 43) {
         p.rosterTier = '은퇴';
         detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
         assignRetiredPlayerCareerInPlace(next, p, rng);
@@ -8563,7 +8587,7 @@ export function advanceToNextSeason(
         rng,
       });
       p.potentialTrend = '정체';
-    } else if (p.age >= 37 + agingOffset || (p.age >= 35 + agingOffset && injHist >= 2)) {
+    } else if (p.age >= 38 + agingOffset || (p.age >= 36 + agingOffset && injHist >= 2)) {
       const drop = curve === '철강왕' ? 1 : rng.next() < 0.65 ? 2 : 1;
       evolvePlayerOotpSubRatingsInPlace({
         player: p,
@@ -8576,7 +8600,7 @@ export function advanceToNextSeason(
       });
       p.potentialTrend = '하락';
       offseasonDeclinedCount++;
-    } else if (p.age >= 32 + agingOffset && rng.next() < (curve === '철강왕' ? 0.36 : 0.56) + injHist * 0.08) {
+    } else if (p.age >= 33 + agingOffset && rng.next() < (curve === '철강왕' ? 0.3 : 0.46) + injHist * 0.07) {
       evolvePlayerOotpSubRatingsInPlace({
         player: p,
         season: nextSeasonNum,
@@ -8604,11 +8628,11 @@ export function advanceToNextSeason(
       if (hasActivePendingExt) return 0;
       const a = p.ability;
       let chance = 0;
-      if (p.age >= 43) chance = a >= 74 ? 0.5 : 0.92;
-      else if (p.age >= 41) chance = a <= 64 ? 0.8 : a <= 70 ? 0.5 : 0.25;
-      else if (p.age >= 39) chance = a <= 58 ? 0.65 : a <= 63 ? 0.35 : a <= 68 ? 0.15 : 0.05;
-      else if (p.age >= 37) chance = a <= 55 ? 0.5 : a <= 59 ? 0.25 : a <= 63 ? 0.08 : 0;
-      else if (p.age >= 35) chance = a <= 50 ? 0.4 : a <= 54 ? 0.15 : 0;
+      if (p.age >= 44) chance = a >= 74 ? 0.45 : 0.85;
+      else if (p.age >= 42) chance = a <= 62 ? 0.6 : a <= 68 ? 0.35 : 0.15;
+      else if (p.age >= 40) chance = a <= 56 ? 0.5 : a <= 61 ? 0.25 : a <= 66 ? 0.1 : 0.03;
+      else if (p.age >= 38) chance = a <= 52 ? 0.35 : a <= 56 ? 0.15 : a <= 60 ? 0.05 : 0;
+      else if (p.age >= 36) chance = a <= 47 ? 0.25 : a <= 51 ? 0.08 : 0;
       // 1군 핵심 전력은 은퇴 결심 확률 40% 감소
       if (p.rosterTier === '1군') chance *= 0.6;
       return chance;
@@ -8662,7 +8686,7 @@ export function advanceToNextSeason(
         continue;
       }
       // 저기량 고령 미계약 FA는 구단 비대화 방지를 위해 현역 은퇴 처리
-      if ((p.ability <= 56 && p.age >= 36) || (p.ability <= 50 && p.age >= 34) || p.age >= 42) {
+      if ((p.ability <= 53 && p.age >= 37) || (p.ability <= 47 && p.age >= 35) || p.age >= 43) {
         p.rosterTier = '은퇴';
         detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
         retiredPlayers.push(p);

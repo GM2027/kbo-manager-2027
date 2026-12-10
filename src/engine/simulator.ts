@@ -2780,9 +2780,9 @@ function runTenGameGrowthEvaluation(
       const isTwoWayPlayer = Boolean(p.isTwoWay);
       const isFuturesDevEligible =
         (p.rosterTier === '2군' || p.rosterTier === '육성') &&
-        (p.age <= 25 || (p.growthCurveProfile === '대기만성' && p.age <= 27) || (isTwoWayPlayer && p.age <= 27)) &&
-        p.potential - p.ability >= (isTwoWayPlayer ? 2 : 4) &&
-        p.ability < (isTwoWayPlayer ? 74 : 68);
+        (p.age <= 26 || (p.growthCurveProfile === '대기만성' && p.age <= 28) || (isTwoWayPlayer && p.age <= 27)) &&
+        p.potential - p.ability >= (isTwoWayPlayer ? 2 : 3) &&
+        p.ability < (isTwoWayPlayer ? 74 : 72);
 
       // 10경기 주기 게이트(teamGames % 10 === 0)와 정합되도록 투타겸업 20경기 / 일반 30경기 주기 적용
       const futuresEvalInterval = isTwoWayPlayer ? 20 : 30;
@@ -2884,7 +2884,7 @@ function runTenGameGrowthEvaluation(
           perfScore = (ops - 0.74) * 9.0;
           sampleText = `${pa}타석 OPS ${opsText}`;
           playingTimeNote = pa >= 60 ? '1군 주전 출장' : '1군 실전 출장';
-        } else if (isFuturesDevEligible && teamGames % 30 === 0) {
+        } else if (isFuturesDevEligible && teamGames % 20 === 0) {
           const fs = p.futuresStats;
           const futG = fs?.G ?? 0;
           const futAb = fs?.AB ?? 0;
@@ -2913,7 +2913,7 @@ function runTenGameGrowthEvaluation(
           perfScore = (4.2 - era) * 0.8 + (1.36 - whip) * 1.8;
           sampleText = `${formatIP(outs)}이닝 ERA ${era.toFixed(2)}`;
           playingTimeNote = outs >= 60 ? '1군 주축 등판' : '1군 마운드 출장';
-        } else if (isFuturesDevEligible && teamGames % 30 === 0) {
+        } else if (isFuturesDevEligible && teamGames % 20 === 0) {
           const fs = p.futuresStats;
           const futOuts = fs?.outs ?? 0;
           if (fs && futOuts >= 21) {
@@ -2987,11 +2987,11 @@ function runTenGameGrowthEvaluation(
 
       let delta = 0;
       if (isFuturesOnly) {
-        // 2군·육성 실전 성장: 일반 유망주는 시즌 최대 +2(OVR 68 미만), 투타겸업 유망주는 양면 실전 육성으로 최대 +4(OVR 74 미만)
-        const futThresh = isTwoWayPlayer ? 1.05 : 1.55;
-        const futCap = isTwoWayPlayer ? 4 : 2;
-        const futOvrLimit = isTwoWayPlayer ? 74 : 68;
-        const futHeadroomMin = isTwoWayPlayer ? 2 : 4;
+        // 2군·육성 실전 성장: 일반 유망주는 시즌 최대 +3(OVR 72 미만, 20경기 주기), 투타겸업 유망주는 양면 실전 육성으로 최대 +4(OVR 74 미만)
+        const futThresh = isTwoWayPlayer ? 1.05 : 1.2;
+        const futCap = isTwoWayPlayer ? 4 : 3;
+        const futOvrLimit = isTwoWayPlayer ? 74 : 72;
+        const futHeadroomMin = isTwoWayPlayer ? 2 : 3;
         if (combined >= futThresh && p.seasonRatingDelta < futCap && p.ability < futOvrLimit && headroom >= futHeadroomMin) {
           delta = isTwoWayPlayer && combined >= 2.25 && headroom >= 6 && p.seasonRatingDelta <= futCap - 2 ? 2 : 1;
         }
@@ -3026,7 +3026,7 @@ function runTenGameGrowthEvaluation(
       const basePosCap = isFuturesOnly
         ? isTwoWayPlayer
           ? 4
-          : 2
+          : 3
         : !isFuturesOnly && perfScore >= 2.6 && p.age <= (isTwoWayPlayer ? 26 : 24)
           ? isTwoWayPlayer
             ? 5

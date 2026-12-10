@@ -33,6 +33,7 @@ import {
   ALL_PITCH_ROLES,
   ALL_ROSTER_TIERS,
   applyClubFinancesEditToCareer,
+  applyCoachEditToCareer,
   applyOverseasEditToCareer,
   applyPlayerEditToCareer,
   applyTeamLogoEditToCareer,
@@ -73,7 +74,9 @@ import {
   ClubInvestments,
   EditorFieldDiff,
   MilitaryStatus,
+  CoachEditorPatch,
   OverseasPlayerRecord,
+  PitchTypeName,
   Player,
   Position,
   PreGameEditorStore,
@@ -82,6 +85,7 @@ import {
   TicketPricePolicy,
 } from '../types/kbo';
 import { PlayerPortrait } from './PlayerPortrait';
+import { CoachEditorPanel } from './CoachEditorPanel';
 import { TeamLogo } from './TeamLogo';
 import {
   formatEditorImageSummary,
@@ -105,7 +109,7 @@ interface GameEditorViewProps {
   onPreGameStoreChanged?: (store: PreGameEditorStore) => void;
 }
 
-type EditorSubTab = 'players' | 'create' | 'logos' | 'finances' | 'history';
+type EditorSubTab = 'players' | 'create' | 'logos' | 'finances' | 'coaches' | 'history';
 type ScopeFilter = 'ALL' | '1군' | '2군' | '육성' | '상무' | 'FA' | '해외';
 
 interface PendingConfirmState {
@@ -609,6 +613,37 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
     }
   };
 
+  // Validate & open confirm modal for Coach edit
+  const handleReviewCoachSave = (coachId: string, patch: CoachEditorPatch) => {
+    try {
+      const { nextCareer, logEntry } = applyCoachEditToCareer(activeCareer, coachId, patch, mode);
+      setPendingConfirm({
+        title: `[코치] ${patch.name} 변경 확인`,
+        subtitle:
+          mode === 'PREGAME'
+            ? '프리게임 에디터 코치 수정 사항으로 저장되어 새 게임에 적용됩니다.'
+            : '현재 세이브의 코치 능력치에 즉시 반영됩니다.',
+        diffs: logEntry.diffs,
+        onConfirm: () => {
+          if (mode === 'INGAME') {
+            onUpdateCareer?.(nextCareer, activeCareer);
+          } else {
+            const nextStore: PreGameEditorStore = {
+              ...preGameStore,
+              updatedAt: new Date().toISOString(),
+              coachPatches: { ...(preGameStore.coachPatches ?? {}), [coachId]: patch },
+              history: [logEntry, ...preGameStore.history].slice(0, 120),
+            };
+            persistPreGameUpdate(nextCareer, nextStore);
+          }
+          setPendingConfirm(null);
+          notify(`${patch.name} 코치 정보가 수정되었습니다.`, 'success');
+        },
+      });
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '코치 수정 오류', 'error');
+    }
+  };
   // Validate & open confirm modal for New Player creation
   const handleReviewNewPlayer = () => {
     const check = validateNewPlayerForm(activeCareer, newPlayerForm);
@@ -773,6 +808,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
           clubKrwUnpaidOverrides: { ...(preGameStore.clubKrwUnpaidOverrides ?? {}) },
           clubLogoOverrides: { ...(preGameStore.clubLogoOverrides ?? {}) },
           clubNameOverrides: { ...(preGameStore.clubNameOverrides ?? {}) },
+          coachPatches: { ...(preGameStore.coachPatches ?? {}) },
         };
         if (latest.targetType === 'NEW_PLAYER') {
           nextStore.createdPlayers = nextStore.createdPlayers.filter((p) => p.id !== latest.targetId);
@@ -850,6 +886,21 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
           const prevName = (latest.prevSnapshot as { name: string; shortName: string } | null | undefined) ?? null;
           if (prevName) nextStore.clubNameOverrides![tid] = prevName;
           else delete nextStore.clubNameOverrides![tid];
+        } else if (latest.targetType === 'COACH') {
+          const hasEarlier = nextStore.history.some((h) => h.targetType === 'COACH' && h.targetId === latest.targetId);
+          const prevCoach = latest.prevSnapshot as (CoachEditorPatch & { teamId: TeamId }) | undefined;
+          if (hasEarlier && prevCoach) {
+            nextStore.coachPatches![latest.targetId] = {
+              teamId: prevCoach.teamId,
+              name: prevCoach.name,
+              ability: prevCoach.ability,
+              tacticalRating: prevCoach.tacticalRating,
+              developmentRating: prevCoach.developmentRating,
+              subRatings: prevCoach.subRatings,
+            };
+          } else {
+            delete nextStore.coachPatches![latest.targetId];
+          }
         }
         const rebuilt = createNewCareer({
           teamId: 'LG',
@@ -1050,6 +1101,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
             icon: ImageIcon,
           },
           { id: 'finances' as const, label: '구단 재정 · 예산', icon: Coins },
+          { id: 'coaches' as const, label: '코치 능력치', icon: Users },
           { id: 'history' as const, label: `수정 내역 · 복구 (${historyList.length})`, icon: History },
         ].map((t) => {
           const Icon = t.icon;
@@ -2103,7 +2155,23 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                             <div className="space-y-1.5">
                               {ootp.pitching!.pitches.map((pt, idx) => (
                                 <div key={`${pt.name}-${idx}`} className="grid grid-cols-12 gap-1.5 items-center text-[11px]">
-                                  <span className="col-span-3 font-bold truncate">{pt.name}</span>
+                                  <span className="col-span-3 font-bold truncate flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      title="구종 삭제"
+                                      disabled={ootp.pitching!.pitches.length <= 1}
+                                      onClick={() =>
+                                        updateOotp((prev) => {
+                                          if (!prev.pitching || prev.pitching.pitches.length <= 1) return prev;
+                                          return { ...prev, pitching: { ...prev.pitching, pitches: prev.pitching.pitches.filter((_, i) => i !== idx) } };
+                                        })
+                                      }
+                                      className="px-1 rounded text-rose-500 hover:bg-rose-500/10 disabled:opacity-30 cursor-pointer"
+                                    >
+                                      ✕
+                                    </button>
+                                    {pt.name}
+                                  </span>
                                   <label className="col-span-3 flex items-center gap-1">
                                     <span className="text-[10px] text-slate-400">현</span>
                                     <input
@@ -2181,6 +2249,38 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                                 </div>
                               ))}
                             </div>
+                            {(() => {
+                              const ALL_PITCH_TYPES: PitchTypeName[] = ['포심', '투심', '커터', '슬라이더', '스위퍼', '커브', '체인지업', '포크볼', '스플리터'];
+                              const owned = new Set(ootp.pitching!.pitches.map((x) => x.name));
+                              const addable = ALL_PITCH_TYPES.filter((n) => !owned.has(n));
+                              if (addable.length === 0) return null;
+                              return (
+                                <div className="flex items-center gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
+                                  <span className="text-[10px] text-slate-400 font-bold">구종 추가</span>
+                                  {addable.map((n) => (
+                                    <button
+                                      key={n}
+                                      type="button"
+                                      onClick={() =>
+                                        updateOotp((prev) => {
+                                          if (!prev.pitching || prev.pitching.pitches.some((x) => x.name === n)) return prev;
+                                          return {
+                                            ...prev,
+                                            pitching: {
+                                              ...prev.pitching,
+                                              pitches: [...prev.pitching.pitches, { name: n, cur: 45, pot: 60, usagePct: 8, source: 'estimated' as const }],
+                                            },
+                                          };
+                                        })
+                                      }
+                                      className="px-1.5 py-0.5 rounded border border-indigo-400/40 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/10 text-[10px] font-bold cursor-pointer"
+                                    >
+                                      + {n}
+                                    </button>
+                                  ))}
+                                </div>
+                              );
+                            })()}
                           </div>
                         </div>
                       ) : (
@@ -2919,6 +3019,62 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                     />
                   </label>
                   <label className="space-y-1">
+                    <span className="font-bold">생년월일 (YYYY-MM-DD)</span>
+                    <input
+                      type="text"
+                      value={overseasDraft.birthDate}
+                      placeholder="예: 1998-08-20"
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        const y = /^\d{4}-\d{2}-\d{2}$/.test(v) ? Number(v.slice(0, 4)) : null;
+                        setOverseasDraft({
+                          ...overseasDraft,
+                          birthDate: v,
+                          age: y ? Math.max(17, (activeCareer.season || 2027) - y) : overseasDraft.age,
+                        });
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold">포지션</span>
+                    <select
+                      value={overseasDraft.position}
+                      onChange={(e) => {
+                        const pos = e.target.value as Position;
+                        const isPitcherPos = pos === 'SP' || pos === 'RP' || pos === 'CL';
+                        setOverseasDraft({ ...overseasDraft, position: pos, role: isPitcherPos ? '투수' : '타자' });
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                    >
+                      {(['SP', 'RP', 'CL', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'] as Position[]).map((pos) => (
+                        <option key={pos} value={pos}>
+                          {pos}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold">연봉 (천 달러)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={overseasDraft.annualSalaryUsdThousands}
+                      onChange={(e) => setOverseasDraft({ ...overseasDraft, annualSalaryUsdThousands: Number(e.target.value) })}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold">잔여 계약 (년)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={15}
+                      value={overseasDraft.contractYearsRemaining}
+                      onChange={(e) => setOverseasDraft({ ...overseasDraft, contractYearsRemaining: Number(e.target.value) })}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-stats"
+                    />
+                  </label>                  <label className="space-y-1">
                     <span className="font-bold">KBO 원소속 구단</span>
                     <select
                       value={overseasDraft.originalKboTeamId}
@@ -3565,6 +3721,10 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
       )}
 
       {/* ================= TAB 3: 구단 재정 · 예산 ================= */}
+      {subTab === 'coaches' && (
+        <CoachEditorPanel career={activeCareer} teamIds={editorTeamIds} mode={mode} onSave={handleReviewCoachSave} />
+      )}
+
       {subTab === 'finances' && (
         <div className="gm-card p-5 space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">

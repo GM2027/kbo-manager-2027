@@ -8,6 +8,9 @@ import {
 import {
   CareerSave,
   ClubInvestments,
+  Coach,
+  CoachEditorPatch,
+  CoachSubRatings,
   EditorChangeLogEntry,
   EditorFieldDiff,
   HiddenTrait,
@@ -1455,6 +1458,106 @@ export function applyOverseasEditToCareer(
   return { nextCareer: next, logEntry, updatedOverseas: cloneObj(target) };
 }
 
+/** 코치 세부 능력치 한글 라벨 */
+export const COACH_SUB_RATING_LABELS: Record<keyof CoachSubRatings, string> = {
+  tactics: '경기 전술',
+  lineupMgmt: '라인업·선수 활용',
+  pitchingChange: '투수 교체·불펜 운용',
+  leadership: '리더십',
+  playerManagement: '선수 관리',
+  tacticalUnderstanding: '전술 이해도',
+  stuffCoaching: '구위 지도',
+  controlCoaching: '제구·구종 지도',
+  development: '투수 성장 지도',
+  conditionMgmt: '컨디션·피로 관리',
+  contactCoaching: '컨택 지도',
+  powerCoaching: '장타 지도',
+  eyeCoaching: '선구안 지도',
+  slumpCare: '성장·슬럼프 관리',
+  framing: '프레이밍·볼배합',
+  pitchCalling: '투수 리드',
+  catcherDefense: '도루저지·블로킹',
+  chemistry: '투포수 호흡',
+  infieldDefense: '내야 수비',
+  outfieldDefense: '외야 수비',
+  errorReduction: '실책 억제',
+  baseRunning: '주루·중계 플레이',
+};
+
+/** 역할별 편집 가능한 코치 세부 능력치 */
+export const COACH_ROLE_SUB_KEYS: Record<Coach['role'], (keyof CoachSubRatings)[]> = {
+  감독: ['tactics', 'lineupMgmt', 'pitchingChange', 'leadership'],
+  수석코치: ['leadership', 'playerManagement', 'tacticalUnderstanding'],
+  투수코치: ['stuffCoaching', 'controlCoaching', 'development', 'conditionMgmt'],
+  타격코치: ['contactCoaching', 'powerCoaching', 'eyeCoaching', 'slumpCare'],
+  배터리코치: ['framing', 'pitchCalling', 'catcherDefense', 'chemistry'],
+  수비코치: ['infieldDefense', 'outfieldDefense', 'errorReduction', 'baseRunning'],
+};
+
+function applyCoachPatchInPlace(coach: Coach, patch: CoachEditorPatch): void {
+  coach.name = patch.name.trim() || coach.name;
+  coach.ability = clamp(Math.round(patch.ability), 30, 99);
+  if (typeof patch.tacticalRating === 'number') coach.tacticalRating = clamp(Math.round(patch.tacticalRating), 30, 99);
+  if (typeof patch.developmentRating === 'number') {
+    coach.developmentRating = clamp(Math.round(patch.developmentRating), 30, 99);
+  }
+  if (patch.subRatings) {
+    const next: CoachSubRatings = { ...(coach.subRatings ?? {}) };
+    for (const [k, v] of Object.entries(patch.subRatings) as [keyof CoachSubRatings, number | undefined][]) {
+      if (typeof v === 'number' && Number.isFinite(v)) next[k] = clamp(Math.round(v), 30, 99);
+    }
+    coach.subRatings = next;
+  }
+}
+
+/** 코치 이름·종합/전술/육성·세부 능력치 수정 (프리게임/인게임 공용) */
+export function applyCoachEditToCareer(
+  career: CareerSave,
+  coachId: string,
+  patch: CoachEditorPatch,
+  mode: 'PREGAME' | 'INGAME'
+): { nextCareer: CareerSave; logEntry: EditorChangeLogEntry } {
+  const list = career.coaches?.[patch.teamId] ?? [];
+  const orig = list.find((c) => c.id === coachId);
+  if (!orig) throw new Error('대상 코치를 찾을 수 없습니다.');
+  if (!patch.name.trim()) throw new Error('코치 이름을 입력해 주세요.');
+
+  const after = cloneObj(orig);
+  applyCoachPatchInPlace(after, patch);
+  const diffs: EditorFieldDiff[] = [];
+  const push = (field: string, label: string, b: unknown, a: unknown) => {
+    const bs = b === undefined || b === null ? '없음' : String(b);
+    const as = a === undefined || a === null ? '없음' : String(a);
+    if (bs !== as) diffs.push({ field, label, before: bs, after: as });
+  };
+  push('name', '이름', orig.name, after.name);
+  push('ability', '종합 능력', orig.ability, after.ability);
+  push('tacticalRating', '전술 능력', orig.tacticalRating, after.tacticalRating);
+  push('developmentRating', '육성 능력', orig.developmentRating, after.developmentRating);
+  for (const k of Object.keys(COACH_SUB_RATING_LABELS) as (keyof CoachSubRatings)[]) {
+    push(`sub.${k}`, COACH_SUB_RATING_LABELS[k], orig.subRatings?.[k], after.subRatings?.[k]);
+  }
+  if (diffs.length === 0) throw new Error('변경된 항목이 없습니다.');
+
+  const next = cloneObj(career);
+  const target = next.coaches[patch.teamId].find((c) => c.id === coachId)!;
+  applyCoachPatchInPlace(target, patch);
+
+  const logEntry: EditorChangeLogEntry = {
+    id: `ed-coach-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: new Date().toISOString(),
+    mode,
+    targetType: 'COACH',
+    targetId: coachId,
+    targetLabel: `[코치] ${KBO_TEAMS[patch.teamId]?.shortName ?? patch.teamId} ${orig.role} ${target.name}`,
+    summary: `코치 수정: ${target.name} (${diffs.length}개 항목)`,
+    diffs,
+    prevSnapshot: cloneObj(orig),
+  };
+  next.editorHistory = [logEntry, ...(next.editorHistory ?? [])].slice(0, 120);
+  next.updatedAt = new Date().toISOString();
+  return { nextCareer: next, logEntry };
+}
 export function diffClubFinancesDraft(
   career: CareerSave,
   draft: ClubFinancesEditorDraft
@@ -1982,6 +2085,14 @@ export function applyPreGameEditorStoreToNewCareerInPlace(
     }
   }
 
+  // 3-1) 코치 이름·능력치 수정 적용 (10개 구단 공통)
+  for (const [coachId, patch] of Object.entries(store.coachPatches ?? {})) {
+    if (!patch) continue;
+    const coach = career.coaches?.[patch.teamId]?.find((c) => c.id === coachId);
+    if (!coach) continue;
+    applyCoachPatchInPlace(coach, patch);
+    appliedCount += 1;
+  }
   // 4) 선택한 구단의 초기 자금 · 예산 상한 · 시설 레벨 적용
   const tid = career.playerTeamId;
   let cashOverridden = false;

@@ -4563,7 +4563,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={isTradeClosed || giveIds.length === 0 || receiveIds.length === 0}
+                      disabled={isTradeClosed || giveIds.length + receiveIds.length === 0}
                       onClick={handleAutoAdjustTradeCash}
                       className="px-3 py-1.5 rounded border border-indigo-500/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10 disabled:opacity-40 disabled:cursor-not-allowed font-bold cursor-pointer"
                       title="선택한 선수·지명권의 가치 차액을 계산해 지급 또는 수취 현금을 자동 조정합니다"

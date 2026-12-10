@@ -4182,7 +4182,7 @@ export interface EditorChangeLogEntry {
   id: string;
   timestamp: string;
   mode: 'PREGAME' | 'INGAME';
-  targetType: 'PLAYER' | 'NEW_PLAYER' | 'OVERSEAS' | 'FINANCES' | 'TEAM_LOGO' | 'TEAM_NAME';
+  targetType: 'PLAYER' | 'NEW_PLAYER' | 'OVERSEAS' | 'FINANCES' | 'TEAM_LOGO' | 'TEAM_NAME' | 'COACH';
   targetId: string;
   targetLabel: string;
   summary: string;
@@ -4205,7 +4205,19 @@ export interface PreGameEditorStore {
   clubKrwUnpaidOverrides?: Partial<Record<TeamId, number>>;
   clubLogoOverrides?: Partial<Record<TeamId, string>>;
   clubNameOverrides?: Partial<Record<TeamId, { name: string; shortName: string }>>;
+  /** 코치 이름·능력치 수정 (코치 ID 기준) */
+  coachPatches?: Record<string, CoachEditorPatch>;
   history: EditorChangeLogEntry[];
+}
+
+/** 에디터 코치 수정 내용 */
+export interface CoachEditorPatch {
+  teamId: TeamId;
+  name: string;
+  ability: number;
+  tacticalRating?: number;
+  developmentRating?: number;
+  subRatings?: CoachSubRatings;
 }
 
 export interface LockedGameLineupSlot {

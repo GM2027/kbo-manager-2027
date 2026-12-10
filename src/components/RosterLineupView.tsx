@@ -154,6 +154,7 @@ import { LineupDiamondView } from './LineupDiamondView';
 import { OotpRatingsPanel } from './OotpRatingsPanel';
 import { PlayerCategoryTag } from './PlayerCategoryTag';
 import { PlayerPortrait } from './PlayerPortrait';
+import { RosterSeasonStatsCell } from './RosterSeasonStatsCell';
 import {
   BatterSprayChart,
   extractPlayerRadarAxes,
@@ -2895,6 +2896,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         </span>
                       </button>
                     </th>
+                    <th className="py-2 px-2">시즌 성적 (1군 · 2군)</th>
                     <th className="py-2 px-2">훈련 (추천)</th>
                     <th className="py-2 px-2">
                       <button
@@ -3042,6 +3044,9 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                       </td>
                       <td className="py-1.5 px-2 text-right font-mono-stats whitespace-nowrap">
                         {p.form >= 0 ? `+${p.form}` : p.form}
+                      </td>
+                      <td className="py-1.5 px-2">
+                        <RosterSeasonStatsCell player={p} />
                       </td>
                       <td className="py-1.5 px-2 whitespace-nowrap">
                         <div className="flex items-center gap-1 whitespace-nowrap">

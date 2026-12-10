@@ -1335,7 +1335,8 @@ export function processOffseasonReleasedPlayersInPlace(career: CareerSave, rng: 
       rec.note = `${KBO_TEAMS[p.teamId].name} 재취업 성공`;
       continue;
     }
-    if (rec.age >= 38 || (rec.age >= 34 && rec.ability <= 60) || rec.ability <= 50) {
+    // 방출 후 미계약: 고령·저기량 베테랑 위주로 은퇴 (20대 저기량 선수는 독립리그 등에서 재기 도전)
+    if (rec.age >= 39 || (rec.age >= 35 && rec.ability <= 56) || (rec.age >= 31 && rec.ability <= 46)) {
       rec.status = '은퇴';
       rec.currentTeamLabel = '현역 은퇴';
       rec.statusUpdatedDate = today;

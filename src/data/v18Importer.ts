@@ -178,6 +178,22 @@ export const REAL_2027_CONFIRMED_FA_SIGNINGS: readonly Real2027FaSignedContract[
     signedDate: '2026-12-04',
     note: '2027 FA SSG 랜더스 이적 확정 (8년 최대 308억 · 계약금 150억 / 연봉 총 129억 / 옵션 29억)',
   },
+  {
+    v18SourceId: '2026-LG-51',
+    name: '홍창기',
+    fromTeamId: 'LG',
+    toTeamId: 'KIA',
+    years: 4,
+    startSeason: 2027,
+    endSeason: 2030,
+    annualSalary: 12.5,
+    signingBonus: 40,
+    incentiveTotalBillion: 10,
+    totalValue: 100,
+    preferredUniformNumber: 51,
+    signedDate: '2026-12-10',
+    note: '2027 FA KIA 타이거즈 이적 확정 (4년 최대 100억 · 계약금 40억 / 연봉 총 50억 / 옵션 10억)',
+  },
 ];
 
 function allocateFreeTeamJersey(players: Record<string, Player>, teamId: TeamId, excludePlayerId: string): number {
@@ -205,8 +221,9 @@ function allocateFreeTeamJersey(players: Record<string, Player>, teamId: TeamId,
   return 98;
 }
 
-function applyReal2027ConfirmedFaSigningsToPlayersInPlace(players: Record<string, Player>): void {
+function applyReal2027ConfirmedFaSigningsToPlayersInPlace(players: Record<string, Player>, onlyNames?: readonly string[]): void {
   for (const spec of REAL_2027_CONFIRMED_FA_SIGNINGS) {
+    if (onlyNames && !onlyNames.includes(spec.name)) continue;
     const p =
       players[spec.v18SourceId] ??
       Object.values(players).find(
@@ -972,6 +989,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v51_2027_hong_changki_kia_fa_signed':
+      return 51;
     case 'v50_2027_fill_vacant_foreign_slots':
       return 50;
     case 'v49_2027_won_taein_koo_jawook_fa_signed':
@@ -2802,14 +2821,15 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
     if (getDatabaseVersionRank(career.databaseVersion) < 49) {
       if (career.season === 2027 && career.gamesPlayed === 0) {
         const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
-        const wonOrGuTouched = REAL_2027_CONFIRMED_FA_SIGNINGS.some((s) => {
+        const v49Names = ['원태인', '구자욱'];
+        const wonOrGuTouched = REAL_2027_CONFIRMED_FA_SIGNINGS.filter((s) => v49Names.includes(s.name)).some((s) => {
           const pl = career.players[s.v18SourceId];
           return pl && (editorTouchedIds.has(pl.id) || (pl.rosterTier !== 'FA' && pl.contract.status === '확정'));
         });
         if (!wonOrGuTouched) {
-          applyReal2027ConfirmedFaSigningsToPlayersInPlace(career.players);
+          applyReal2027ConfirmedFaSigningsToPlayersInPlace(career.players, v49Names);
           // 원태인 삼성 로테이션, 구자욱 SSG 라인업 안전 편입 및 FA 협상 정리
-          for (const spec of REAL_2027_CONFIRMED_FA_SIGNINGS) {
+          for (const spec of REAL_2027_CONFIRMED_FA_SIGNINGS.filter((s) => v49Names.includes(s.name))) {
             const pl = career.players[spec.v18SourceId];
             if (!pl) continue;
             if (career.faCompetition?.negotiations?.[pl.id]) {
@@ -2844,6 +2864,55 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       career.databaseVersion = 'v50_2027_fill_vacant_foreign_slots';
     }
 
+    // v51: 2027 FA 홍창기(LG → KIA 4년 100억) 이적 반영 (아직 FA 미계약 상태인 개막 전 세이브만 · 에디터 수정 선수 제외)
+    if (getDatabaseVersionRank(career.databaseVersion) < 51) {
+      const hong = Object.values(career.players).find((x) => x.v18SourceId === '2026-LG-51' || (x.name === '홍창기' && x.category === '국내'));
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      if (
+        hong &&
+        career.season === 2027 &&
+        career.gamesPlayed === 0 &&
+        hong.rosterTier === 'FA' &&
+        !editorTouchedIds.has(hong.id)
+      ) {
+        applyReal2027ConfirmedFaSigningsToPlayersInPlace(career.players, ['홍창기']);
+        if (career.faCompetition?.negotiations?.[hong.id]) delete career.faCompetition.negotiations[hong.id];
+        const ts = career.teams.KIA;
+        if (ts && !ts.lineupOrder.includes(hong.id) && !ts.benchOrder.includes(hong.id)) ts.benchOrder.unshift(hong.id);
+        applyRealisticOpeningLineupsInPlace(career, ['KIA']);
+        rebalancePreSeason2027ClubRosterInPlace(career, ['KIA']);
+        reconcileAllTeamsLineupPositionsInPlace(career);
+      }
+      // 개막 전 KIA 라인업: 홍창기를 리드오프 우익수(또는 최약체 외야 슬롯)로 기용 (사용자 구단 라인업은 건드리지 않음)
+      const kia = career.teams.KIA;
+      if (
+        hong &&
+        kia &&
+        hong.teamId === 'KIA' &&
+        hong.rosterTier === '1군' &&
+        career.playerTeamId !== 'KIA' &&
+        career.season === 2027 &&
+        career.gamesPlayed === 0 &&
+        !editorTouchedIds.has(hong.id) &&
+        !kia.lineupOrder.includes(hong.id)
+      ) {
+        const ofSlots: Position[] = ['LF', 'CF', 'RF', 'DH'];
+        const target = kia.lineupOrder
+          .filter((id) => ofSlots.includes(kia.lineupPositions[id]) && career.players[id] && career.players[id].ability < hong.ability)
+          .sort((a, b) => career.players[a].ability - career.players[b].ability)[0];
+        if (target) {
+          const slotPos = kia.lineupPositions[target];
+          const nextOrder = kia.lineupOrder.filter((id) => id !== target);
+          nextOrder.unshift(hong.id);
+          kia.lineupOrder = nextOrder;
+          delete kia.lineupPositions[target];
+          kia.lineupPositions[hong.id] = slotPos === 'DH' ? 'DH' : slotPos;
+          kia.benchOrder = [target, ...kia.benchOrder.filter((id) => id !== hong.id && id !== target)];
+          reconcileAllTeamsLineupPositionsInPlace(career);
+        }
+      }
+      career.databaseVersion = 'v51_2027_hong_changki_kia_fa_signed';
+    }
     // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
     // (이미 v45+ 이상인 진행 중 세이브에서 사용자가 의도적으로 주전 포수를 1루수로 배치한 라인업은 리로드 시 덮어쓰지 않음)
     for (const tid of TEAM_IDS) {

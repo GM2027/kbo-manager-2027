@@ -91,7 +91,7 @@ export const REALISTIC_OPENING_LINEUPS_2027: Record<TeamId, OpeningLineupSpecSlo
     { name: '전민재', assignedPos: 'SS' },
   ],
   KIA: [
-    { name: '박정우', assignedPos: 'LF' },
+    { name: '홍창기', assignedPos: 'LF' },
     { name: '김선빈', assignedPos: '2B' },
     { name: '김도영', assignedPos: '3B' },
     { name: '카스트로', assignedPos: 'DH' },
