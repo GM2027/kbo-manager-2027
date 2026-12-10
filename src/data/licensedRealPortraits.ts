@@ -11,6 +11,13 @@ export interface BundledRealPortraitEntry {
 }
 
 export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEntry> = {
+  "KBO-PL-780869": {
+    "url": "/portraits/kbo/WO/박주성.png?v=2026wo1",
+    "credit": "사용자 등록 공식 프로필",
+    "license": "verified-custom",
+    "sourceUrl": "local://portraits/kbo/WO/박주성.png",
+    "teamFolder": "WO"
+  },
   "KBO-OVR-0001": {
     "url": "/portraits/kbo/OVERSEAS/이정후.png",
     "credit": "사용자 등록 공식 프로필",
@@ -4967,6 +4974,8 @@ export const BUNDLED_REAL_PLAYER_PORTRAITS: Record<string, BundledRealPortraitEn
 };
 
 export const KBO_OFFICIAL_ID_TO_PORTRAIT_PID: Record<string, string> = {
+  "v15-0571": "KBO-PL-780869",
+  "69328": "KBO-PL-780869",
   "50007": "KBO-PL-154938",
   "50030": "KBO-PL-896079",
   "50054": "KBO-PL-210117",

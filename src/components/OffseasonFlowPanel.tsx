@@ -97,6 +97,7 @@ import { CountryFlag, NationalityBadge } from './CountryFlag';
 import { MlbTeamLogo } from './MlbTeamLogo';
 import { CampReportItem, SpringCampGameReportModal } from './SpringCampGameReportModal';
 import { TeamLogo } from './TeamLogo';
+import { SpringCampDepartureAnimation } from './SpringCampDepartureAnimation';
 import type { TransactionsSubTab } from './TransactionsView';
 
 interface OffseasonFlowPanelProps {
@@ -422,8 +423,20 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     report: g.report,
   });
 
+  const [campDeparture, setCampDeparture] = useState<{
+    location: NonNullable<SpringCampState['location']>;
+    intensity: string;
+    memberCount: number;
+    season: number;
+  } | null>(null);
+  const closeCampDeparture = React.useCallback(() => setCampDeparture(null), []);
+
   const handleRunCamp = () => {
     try {
+      const campMemberCount =
+        Object.values(career.players).filter(
+          (pl) => pl.teamId === career.playerTeamId && pl.rosterTier === '1군'
+        ).length + validSelectedProspects.length;
       const { nextCareer, backupSnapshot } = runSpringCamp(
         career,
         campLocation,
@@ -432,6 +445,13 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
         { focusProgram: campFocusProgram }
       );
       onUpdateCareer(nextCareer, backupSnapshot);
+      // 1차 캠프 출국 연출 (인천공항 출국 → 이륙 → 비행 → 캠프지 도착)
+      setCampDeparture({
+        location: campLocation,
+        intensity: campIntensity,
+        memberCount: campMemberCount,
+        season: nextCareer.springCamp?.season ?? nextCareer.season,
+      });
       markAutoSaved(nextCareer.springCamp?.summaryNote ?? '1차 스프링캠프를 완료했습니다.');
     } catch (e) {
       setFeedback(e instanceof Error ? e.message : '스프링캠프 실행 오류');
@@ -554,6 +574,16 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
 
   return (
     <div className="bg-white dark:bg-slate-900 border team-accent-border rounded-xl p-5 space-y-5">
+      {campDeparture && (
+        <SpringCampDepartureAnimation
+          teamId={career.playerTeamId}
+          season={campDeparture.season}
+          location={campDeparture.location}
+          intensity={campDeparture.intensity}
+          memberCount={campDeparture.memberCount}
+          onComplete={closeCampDeparture}
+        />
+      )}
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
