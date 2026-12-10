@@ -372,7 +372,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </div>
           <h1
-            className={`mt-3 font-black italic uppercase tracking-[-0.01em] leading-none ${
+            className={`mt-3 px-[0.16em] py-[0.08em] font-black italic uppercase tracking-[-0.01em] leading-none ${
               isDark
                 ? 'title-chrome-wordmark drop-shadow-[0_8px_30px_rgba(0,0,0,0.8)]'
                 : 'text-slate-950 drop-shadow-[0_2px_10px_rgba(255,255,255,0.85)]'

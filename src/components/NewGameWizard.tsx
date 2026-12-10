@@ -300,7 +300,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
           {/* ── 선택 구단 상세 팝업 (구장 사진 · 팀 컬러 사선 배너 + 대형 로고 · 구단 정보) ── */}
           {detailOpen && (
             <div
-              className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-sm animate-[ngFade_200ms_ease-out_both]"
+              className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto p-3 sm:p-6 bg-black/70 backdrop-blur-sm animate-[ngFade_200ms_ease-out_both]"
               role="dialog"
               aria-modal="true"
               aria-label={`${teamInfo.name} 구단 정보`}
@@ -311,15 +311,15 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="relative w-full max-w-6xl rounded-xl overflow-hidden border border-white/15 bg-[#060a16] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.95)] animate-[ngPop_320ms_cubic-bezier(.22,1,.36,1)_both]"
               >
-                <div className="relative md:h-[400px]">
-                  {/* 좌: 야간 구장 사진 */}
+                <div className="relative md:flex md:min-h-[400px]">
+                  {/* 좌: 구단 홈구장 사진 */}
                   <div className="relative h-[240px] sm:h-[270px] md:absolute md:inset-0 md:h-auto overflow-hidden">
-                    <img
-                      src={stadiumBgImg}
-                      alt=""
-                      draggable={false}
-                      className="absolute inset-y-0 left-0 h-full w-full md:w-[48%] object-cover object-[30%_50%] scale-105 animate-[ngKen_9s_ease-out_both]"
-                    />
+                    {/* 좌: 선택 구단 홈구장 (야간 하늘 배경 위) */}
+                    <div className="absolute inset-y-0 left-0 w-full md:w-[48%] overflow-hidden" style={{ background: `radial-gradient(ellipse at 40% 35%, ${colors.primary}55 0%, #0b1430 55%, #050914 100%)` }}>
+                      <div className="absolute inset-0 animate-[ngKen_9s_ease-out_both]">
+                        <StadiumBg key={selectedTeam} teamId={selectedTeam} className="object-[40%_50%]" />
+                      </div>
+                    </div>
                     <div className="absolute inset-0 md:w-[48%] bg-gradient-to-b from-black/10 via-transparent to-black/45" />
                     <div className="absolute inset-0 md:w-[48%]" style={{ background: `linear-gradient(90deg, transparent 55%, ${colors.secondary}99 100%)` }} />
 
@@ -351,7 +351,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
 
                   {/* 우: 구단 정보 + 버튼 */}
                   <div
-                    className="relative md:absolute md:inset-y-0 md:right-0 md:w-[46%] px-5 sm:px-8 md:pl-[9%] md:pr-14 py-5 md:py-8 flex flex-col justify-center gap-5 bg-gradient-to-br from-[#121a33] via-[#0b1124] to-[#060914]"
+                    className="relative md:ml-auto md:w-[46%] md:min-h-[400px] px-5 sm:px-8 md:pl-[9%] md:pr-14 py-5 md:py-8 flex flex-col justify-center gap-5 bg-gradient-to-br from-[#121a33] via-[#0b1124] to-[#060914]"
                     style={{ clipPath: isMobileUi ? undefined : 'polygon(18% 0, 100% 0, 100% 100%, 0 100%)' }}
                   >
                     {!isMobileUi && (
