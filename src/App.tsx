@@ -7,7 +7,7 @@ import { TitleScreen } from './components/TitleScreen';
 const Dashboard = lazy(() =>
   import('./components/Dashboard').then((m) => ({ default: m.Dashboard }))
 );
-// 구단 확정 → WELCOME TO {구단} 부임 연출 → 커리어 시작
+// 구단 확정(신규 커리어 생성·저장 완료) → 단장 취임식 시네마틱 6장면(부임·발표·기자회견·계약·홈구장·단장실) → 단장실 메인
 const GmAppointmentCinematic = lazy(() =>
   import('./components/GmAppointmentCinematic').then((m) => ({ default: m.GmAppointmentCinematic }))
 );

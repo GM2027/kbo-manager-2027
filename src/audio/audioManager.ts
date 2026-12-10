@@ -36,7 +36,8 @@ export type SoundEventId =
   | 'cine_jet_takeoff'
   | 'cine_airport_chime'
   | 'cine_title_hit'
-  | 'cine_vs_slam';
+  | 'cine_vs_slam'
+  | 'cine_camera_shutter';
 
 export interface SoundEventMeta {
   id: SoundEventId;
@@ -1331,6 +1332,16 @@ export class AudioManager {
         break;
       }
 
+      case 'cine_camera_shutter': {
+        totalDurationMs = 900;
+        // 기자회견 카메라 셔터 (짧은 기계식 클릭 3연발 · 은은하게)
+        [0, 0.17, 0.42].forEach((t, i) => {
+          scheduleNoise({ start: t, dur: 0.035, gain: 0.16 - i * 0.03, bandHz: 3800, q: 1.6, attack: 0.002 });
+          scheduleNoise({ start: t + 0.05, dur: 0.03, gain: 0.1 - i * 0.02, bandHz: 2600, q: 1.4, attack: 0.002 });
+          scheduleTone({ freq: 1900, endFreq: 1200, start: t, dur: 0.03, type: 'square', gain: 0.012, attack: 0.001, filterHz: 3000 });
+        });
+        break;
+      }
       case 'cine_vs_slam': {
         totalDurationMs = 1600;
         // VS 충돌음 + 짧은 관중 함성

@@ -40,6 +40,25 @@ export function teamStadiumImage(teamId: TeamId): string {
   return resolvePublicAssetUrl(`/stadiums/${code}/existing.webp`);
 }
 
+/** 홈구장 영문명 (구장 이름으로 판별 · 모르는 구장은 빈 문자열 → 표시 안 함) */
+const STADIUM_ENGLISH: [RegExp, string][] = [
+  [/잠실/, 'JAMSIL BASEBALL STADIUM'],
+  [/라이온즈\s?파크/, 'DAEGU SAMSUNG LIONS PARK'],
+  [/사직/, 'SAJIK BASEBALL STADIUM'],
+  [/챔피언스\s?필드/, 'GWANGJU-KIA CHAMPIONS FIELD'],
+  [/볼파크/, 'DAEJEON HANWHA LIFE BALLPARK'],
+  [/이글스\s?파크/, 'HANWHA LIFE EAGLES PARK'],
+  [/랜더스\s?필드|문학/, 'INCHEON SSG LANDERS FIELD'],
+  [/위즈\s?파크/i, 'SUWON KT WIZ PARK'],
+  [/NC\s?파크|엔씨\s?파크/i, 'CHANGWON NC PARK'],
+  [/고척/, 'GOCHEOK SKY DOME'],
+];
+
+export function stadiumEnglishName(stadiumName: string): string {
+  for (const [re, en] of STADIUM_ENGLISH) if (re.test(stadiumName)) return en;
+  return '';
+}
+
 /** 구단 대표 컬러 (어두운 배경에서도 보이는 톤) */
 export function teamColors(teamId: TeamId): { primary: string; secondary: string; accent: string; bright: string } {
   const info = KBO_TEAMS[teamId];
