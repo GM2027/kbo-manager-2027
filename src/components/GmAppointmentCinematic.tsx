@@ -1,4 +1,4 @@
-import React, { lazy, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { KBO_TEAMS } from '../data/kboTeams';
 import type { CareerSave } from '../types/kbo';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
@@ -8,10 +8,6 @@ import { anim, loadSpringCampCinematicSettings, prefersReducedMotion, sceneStyle
 import { TeamLogo } from './TeamLogo';
 import { teamColors, teamEnglishName, teamStadiumImage } from './gmFlowShared';
 import stadiumNightImg from '../assets/images/title_kbo_stadium_hero_1795524143792.jpg';
-
-const GmInaugurationAnimation = lazy(() =>
-  import('./GmInaugurationAnimation').then((m) => ({ default: m.GmInaugurationAnimation }))
-);
 
 /**
  * 단장 선임 시네마틱 (구단 선택 → 단장 취임 흐름)
@@ -544,16 +540,9 @@ const GmOffice: React.FC<{ teamId: CareerSave['playerTeamId']; colors: Colors }>
 );
 
 /**
- * 단장 취임 흐름: 기존 취임 기자회견(공약 선택 · 기념 카드 저장) → 단장실 입장(WELCOME, GM)
+ * 단장 취임 흐름: 선임 시네마틱 이후 단장실 입장(WELCOME, GM) → 커리어 시작
+ * (기존 취임식·기자회견 화면은 흐름에서 제외)
  */
-export const GmInaugurationFlow: React.FC<{ career: CareerSave; onComplete: () => void }> = ({ career, onComplete }) => {
-  const [step, setStep] = useState<'press' | 'welcome'>('press');
-  if (step === 'press') {
-    return (
-      <React.Suspense fallback={<div className="fixed inset-0 bg-black" />}>
-        <GmInaugurationAnimation career={career} onComplete={() => setStep('welcome')} />
-      </React.Suspense>
-    );
-  }
-  return <GmAppointmentCinematic career={career} stage="welcome" onComplete={onComplete} />;
-};
+export const GmInaugurationFlow: React.FC<{ career: CareerSave; onComplete: () => void }> = ({ career, onComplete }) => (
+  <GmAppointmentCinematic career={career} stage="welcome" onComplete={onComplete} />
+);

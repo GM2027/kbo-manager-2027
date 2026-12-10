@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Lock, MapPin, Play, Shield, Sliders, Trophy, Unlock, Wallet, Home, Gauge } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Lock, MapPin, Play, Shield, Sliders, Trophy, Unlock, Wallet, Home, Gauge, X } from 'lucide-react';
 import { TEAM_STARTING_CASH_BILLION } from '../data/financesData';
 import { FINAL_STANDINGS_2026_ORDER, KBO_TEAMS } from '../data/kboTeams';
 import { DIFFICULTY_CONFIG, SELECTABLE_DIFFICULTIES } from '../engine/deepFranchise';
@@ -7,6 +7,7 @@ import { countPreGameEditorChanges, loadPreGameEditorStore } from '../storage/ed
 import { GameDifficulty, TeamId, UiLayoutMode } from '../types/kbo';
 import { useMobileUi } from '../hooks/useMobileUi';
 import { TeamLogo } from './TeamLogo';
+import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import stadiumBgImg from '../assets/images/title_kbo_stadium_hero_1795524143792.jpg';
 import {
   BroadcastHeading,
@@ -33,6 +34,24 @@ interface NewGameWizardProps {
 }
 
 const DIFFICULTIES: GameDifficulty[] = SELECTABLE_DIFFICULTIES;
+
+/** 보내주신 깃발 이미지 속 깃발 위치 (가로 % 중심 · 이미지에 이글스 깃발이 2개라 둘 다 한화) */
+const BANNER_HOTSPOTS: { teamId: TeamId; x: number }[] = [
+  { teamId: 'LG', x: 7.8 },
+  { teamId: 'KT', x: 16.9 },
+  { teamId: 'SSG', x: 25.5 },
+  { teamId: 'NC', x: 34 },
+  { teamId: '두산', x: 41.8 },
+  { teamId: 'KIA', x: 50 },
+  { teamId: '롯데', x: 58.2 },
+  { teamId: '삼성', x: 66.9 },
+  { teamId: '한화', x: 75.7 },
+  { teamId: '한화', x: 84.3 },
+  { teamId: '키움', x: 94.6 },
+];
+
+/** 팀 선택 카드 순서 */
+const BANNER_ORDER: TeamId[] = ['LG', 'KT', 'SSG', 'NC', '두산', 'KIA', '롯데', '삼성', '한화', '키움'];
 
 
 /** 사진 로딩 실패 시 팀 컬러 그라데이션만 남기는 배경 이미지 */
@@ -66,6 +85,17 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
   const [difficulty, setDifficulty] = useState<GameDifficulty>('어려움');
   const [editorEnabled, setEditorEnabled] = useState<boolean>(defaultEditorEnabled);
   const [starting, setStarting] = useState<boolean>(false);
+  // 구단 선택 시 상세 팝업 표시
+  const [detailOpen, setDetailOpen] = useState<boolean>(false);
+  // 화면 단계: CHOOSE YOUR CLUB 깃발 화면 → 팀 선택 카드 화면 (따로 표시)
+  const [phase, setPhase] = useState<'flags' | 'grid'>('flags');
+
+  // 깃발 화면은 잠시 보여준 뒤 팀 선택 화면으로 자동 전환
+  useEffect(() => {
+    if (phase !== 'flags') return;
+    const t = window.setTimeout(() => setPhase('grid'), 4000);
+    return () => window.clearTimeout(t);
+  }, [phase]);
   const preGameStore = loadPreGameEditorStore();
   const preGameChangeCount = countPreGameEditorChanges(preGameStore);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -88,6 +118,24 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
     const idx = order.indexOf(selectedTeam);
     setSelectedTeam(order[(idx + dir + order.length) % order.length]);
   };
+
+  const pickTeam = (tid: TeamId) => {
+    setSelectedTeam(tid);
+    setPhase('grid');
+    setDetailOpen(true);
+  };
+
+  // 상세 팝업: ESC 닫기 · 좌우 화살표 키로 구단 이동
+  useEffect(() => {
+    if (!detailOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDetailOpen(false);
+      else if (e.key === 'ArrowLeft') cycleTeam(-1);
+      else if (e.key === 'ArrowRight') cycleTeam(1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const handleStart = async () => {
     if (starting) return;
@@ -133,72 +181,64 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
         </div>
       </header>
 
-      <main className={`relative z-10 flex-1 w-full ${isMobileUi ? 'pb-36' : 'pb-10'}`}>
-        {/* ── CHOOSE YOUR CLUB 배너 (구단 깃발) ───────────────────────── */}
-        <section className="relative overflow-hidden border-b border-white/10 bg-gradient-to-b from-[#0b1530] to-[#060a14]">
-          <div className="absolute inset-0 opacity-40 bg-[radial-gradient(ellipse_at_50%_0%,rgba(96,165,250,0.35),transparent_65%)]" />
-          <div className="relative max-w-6xl mx-auto px-4 pt-6 sm:pt-8">
-            <BroadcastHeading
-              align="center"
-              title="Choose Your Club"
-              subtitle="당신의 팀을 선택하세요"
-              titleClassName="text-[clamp(26px,4.6vw,48px)]"
-            />
-            {/* 깃발 줄 */}
-            <div className="relative mt-5 sm:mt-6 pb-3">
-              <div className="absolute left-0 right-0 top-1 h-[2px] bg-gradient-to-r from-transparent via-white/40 to-transparent" />
-              <div className="flex justify-center gap-1.5 sm:gap-2.5 overflow-x-auto no-scrollbar px-1">
-                {order.map((tid) => {
-                  const c = teamColors(tid);
-                  const active = tid === selectedTeam;
-                  return (
-                    <button
-                      key={tid}
-                      type="button"
-                      onClick={() => setSelectedTeam(tid)}
-                      aria-label={`${KBO_TEAMS[tid].name} 깃발`}
-                      className={`relative shrink-0 w-[52px] sm:w-[78px] h-[78px] sm:h-[112px] pt-3 cursor-pointer transition-transform duration-300 ${
-                        active ? 'translate-y-1 scale-105' : 'hover:translate-y-0.5 opacity-85 hover:opacity-100'
-                      }`}
-                    >
-                      <div
-                        className="w-full h-full flex items-start justify-center pt-2 sm:pt-3 shadow-[0_10px_24px_rgba(0,0,0,0.5)]"
-                        style={{
-                          background: `linear-gradient(180deg, ${c.primary} 0%, ${c.secondary} 140%)`,
-                          clipPath: 'polygon(0 0, 100% 0, 100% 78%, 50% 100%, 0 78%)',
-                          boxShadow: active ? `0 0 0 2px ${c.bright}` : undefined,
-                        }}
-                      >
-                        <div className="w-9 h-9 sm:w-14 sm:h-14 rounded-full bg-white/95 flex items-center justify-center p-1">
-                          <TeamLogo teamId={tid} size="lg" bare className="!w-full !h-full" />
-                        </div>
-                      </div>
-                      {active && (
-                        <span
-                          className="absolute left-1/2 -translate-x-1/2 -bottom-1 w-1.5 h-1.5 rounded-full"
-                          style={{ background: c.bright, boxShadow: `0 0 10px ${c.bright}` }}
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+      <main className={`relative flex-1 w-full ${isMobileUi ? 'pb-36' : 'pb-10'}`}>
+        {/* ── CHOOSE YOUR CLUB 배너 (야간 구장 · 깃대에 휘날리는 10구단 깃발 · 클릭 시 구단 선택) ── */}
+        {phase === 'flags' && (
+        <section className="relative overflow-hidden bg-[#050a1c] min-h-[calc(100vh-60px)] flex flex-col justify-center">
+          <img src={stadiumBgImg} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover object-[50%_35%] opacity-70" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#050a1c]/80 via-[#050a1c]/45 to-[#050a1c]/90" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_-10%,rgba(160,190,255,0.35),transparent_60%)]" />
+          <div className="relative w-full max-w-[1400px] mx-auto px-2 sm:px-4 pt-6 sm:pt-8 animate-[ngFade_500ms_ease-out_both]">
+            {/* 보내주신 CHOOSE YOUR CLUB 이미지 그대로 사용 · 깃발 위치에 구단 선택 버튼 */}
+            <div className="relative mx-auto w-full max-w-[1400px] aspect-[830/170] rounded-xl overflow-hidden shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)] ring-1 ring-white/10">
+              <img
+                src={resolvePublicAssetUrl('/cinematics/gmflow/choose-your-club.webp')}
+                alt="CHOOSE YOUR CLUB · 당신의 팀을 선택하세요"
+                draggable={false}
+                className="absolute inset-0 w-full h-full object-cover select-none"
+              />
+              {BANNER_HOTSPOTS.map(({ teamId: tid, x }, i) => {
+                const c = teamColors(tid);
+                const active = tid === selectedTeam;
+                return (
+                  <button
+                    key={`${tid}-${i}`}
+                    type="button"
+                    onClick={() => pickTeam(tid)}
+                    aria-label={`${KBO_TEAMS[tid].name} 선택`}
+                    className="absolute top-[30%] h-[66%] w-[7.6%] -translate-x-1/2 rounded-sm cursor-pointer transition-all duration-200 hover:bg-white/15 hover:shadow-[0_0_18px_rgba(255,255,255,0.35)]"
+                    style={{ left: `${x}%`, boxShadow: active ? `0 0 0 2px ${c.bright}, 0 0 20px 2px ${c.bright}aa` : undefined }}
+                  />
+                );
+              })}
+            </div>
+            <div className="mt-4 mb-6 flex flex-col items-center gap-2 animate-[ngFade_500ms_ease-out_900ms_both]">
+              <button
+                type="button"
+                onClick={() => setPhase('grid')}
+                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 text-sm font-black text-white cursor-pointer backdrop-blur"
+              >
+                팀 선택으로 <ChevronRight className="w-4 h-4" />
+              </button>
+              <span className="text-[11px] text-white/55 font-semibold">깃발을 눌러 바로 구단을 고를 수도 있습니다</span>
             </div>
           </div>
         </section>
+        )}
 
+        {phase === 'grid' && (
         <div className="max-w-6xl mx-auto px-4 py-6 space-y-6">
           {/* ── 팀 선택 그리드 ─────────────────────────────────────── */}
-          <section ref={gridRef} className="scroll-mt-20">
+          <section ref={gridRef} className="scroll-mt-20 animate-[ngFade_450ms_ease-out_both]">
             <div className="flex items-end justify-between gap-2 mb-3">
               <div className="flex items-baseline gap-2.5 shrink-0">
                 <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white whitespace-nowrap">팀 선택</h1>
                 <span className="text-xs sm:text-sm font-bold italic text-slate-400 whitespace-nowrap">Choose Your Club</span>
               </div>
-              <div className="hidden sm:block text-xs font-medium text-slate-400 tabular-nums text-right">2026 최종 순위순 · 시즌 2027 · 144경기 · 731명 DB</div>
+              <div className="hidden sm:block text-xs font-medium text-slate-400 tabular-nums text-right">시즌 2027 · 144경기 · 731명 DB</div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
-              {order.map((tid) => {
+              {BANNER_ORDER.map((tid, i) => {
                 const info = KBO_TEAMS[tid];
                 const c = teamColors(tid);
                 const active = tid === selectedTeam;
@@ -207,19 +247,20 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
                   <button
                     key={tid}
                     type="button"
-                    onClick={() => setSelectedTeam(tid)}
-                    className={`group relative h-[118px] sm:h-[132px] rounded-xl overflow-hidden text-left cursor-pointer transition-all duration-200 ${
-                      active ? 'scale-[1.02]' : 'hover:-translate-y-0.5'
+                    onClick={() => pickTeam(tid)}
+                    className={`group relative h-[124px] sm:h-[140px] rounded-xl overflow-hidden text-left cursor-pointer transition-[transform,box-shadow] duration-200 ${
+                      active ? 'scale-[1.04] z-[1]' : 'hover:-translate-y-1'
                     }`}
                     style={{
+                      animation: `ngCardIn 520ms cubic-bezier(.22,1,.36,1) ${120 + i * 60}ms backwards`,
                       boxShadow: active
-                        ? `0 0 0 2px ${c.bright}, 0 12px 32px -8px ${c.primary}aa`
-                        : '0 0 0 1px rgba(255,255,255,0.12), 0 8px 20px -10px rgba(0,0,0,0.8)',
+                        ? `0 0 0 2px #fff, 0 0 0 4px ${c.bright}, 0 0 34px 4px ${c.bright}99`
+                        : 'inset 0 0 0 1px rgba(255,255,255,0.18), 0 10px 24px -10px rgba(0,0,0,0.85)',
                     }}
                   >
                     <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${c.secondary}, ${c.primary})` }} />
-                    <StadiumBg teamId={tid} className="opacity-55 group-hover:opacity-70 transition-opacity duration-300 group-hover:scale-105" />
-                    <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgba(0,0,0,0.05) 0%, ${c.secondary}e6 92%)` }} />
+                    <StadiumBg teamId={tid} className="opacity-90 transition-transform duration-500 group-hover:scale-110" />
+                    <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgba(5,10,28,0.15) 0%, rgba(5,10,28,0.25) 45%, ${c.primary}cc 82%, ${c.secondary} 100%)` }} />
                     <div className="absolute inset-x-0 top-0 h-[3px]" style={{ background: c.primary }} />
                     {rank != null && (
                       <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/55 text-[10px] font-black text-white/90 tabular-nums">
@@ -231,9 +272,9 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
                         <Check className="w-3.5 h-3.5 text-white" />
                       </span>
                     )}
-                    <div className="absolute inset-x-0 top-[18%] flex justify-center">
+                    <div className="absolute inset-x-0 top-[12%] flex justify-center">
                       <div className="drop-shadow-[0_6px_14px_rgba(0,0,0,0.55)] transition-transform duration-300 group-hover:scale-110">
-                        <TeamLogo teamId={tid} size="lg" bare className="!w-14 !h-14 sm:!w-16 sm:!h-16" />
+                        <TeamLogo teamId={tid} size="lg" bare className="!w-16 !h-16 sm:!w-20 sm:!h-20" />
                       </div>
                     </div>
                     <div className="absolute inset-x-0 bottom-0 px-2.5 pb-2 text-center">
@@ -246,96 +287,127 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
             </div>
           </section>
 
-          {/* ── 선택 구단 상세 ─────────────────────────────────────── */}
-          <section className="relative rounded-2xl overflow-hidden border border-white/10 bg-[#0a1020] shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)]">
-            <div className="grid grid-cols-1 md:grid-cols-[1.15fr_1fr] min-h-[300px]">
-              {/* 좌: 구장 사진 + 팀 컬러 사선 패널 + 대형 로고 */}
-              <div className="relative min-h-[220px] md:min-h-[300px] overflow-hidden">
-                <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${colors.secondary}, ${colors.primary})` }} />
-                <StadiumBg key={selectedTeam} teamId={selectedTeam} />
-                <div className="absolute inset-0 bg-gradient-to-r from-black/30 via-black/10 to-[#0a1020]/90" />
-                <div
-                  className="absolute inset-y-0 right-[-12%] w-[62%]"
-                  style={{
-                    background: `linear-gradient(160deg, ${colors.primary}f2 0%, ${colors.primary}cc 55%, ${colors.secondary}ee 100%)`,
-                    clipPath: 'polygon(28% 0, 100% 0, 100% 100%, 0 100%)',
-                  }}
-                />
-                <div className="absolute inset-y-0 right-[4%] w-[52%] flex items-center justify-center">
-                  <div key={selectedTeam} className="drop-shadow-[0_18px_40px_rgba(0,0,0,0.55)] animate-[ngLogoIn_500ms_cubic-bezier(.22,1,.36,1)_both]">
-                    <div className="w-32 h-32 sm:w-44 sm:h-44 rounded-full bg-white/95 ring-4 ring-white/30 flex items-center justify-center p-4">
-                      <TeamLogo teamId={selectedTeam} size="xl" bare className="!w-full !h-full" />
+          {/* ── 선택 구단 상세 팝업 (구장 사진 · 팀 컬러 사선 배너 + 대형 로고 · 구단 정보) ── */}
+          {detailOpen && (
+            <div
+              className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-sm animate-[ngFade_200ms_ease-out_both]"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${teamInfo.name} 구단 정보`}
+              onClick={() => setDetailOpen(false)}
+            >
+              <div
+                key={selectedTeam}
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-5xl rounded-2xl overflow-hidden border border-white/15 bg-[#0a1020] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9)] animate-[ngPop_320ms_cubic-bezier(.22,1,.36,1)_both]"
+              >
+                <div className="relative md:h-[360px]">
+                  {/* 좌·중: 구장 사진 + 팀 컬러 사선 배너 + 대형 로고 */}
+                  <div className="relative h-[230px] sm:h-[260px] md:absolute md:inset-y-0 md:left-0 md:w-[64%] md:h-auto overflow-hidden">
+                    <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${colors.secondary}, ${colors.primary})` }} />
+                    <StadiumBg teamId={selectedTeam} className="md:w-[62%]" />
+                    <div className="absolute inset-0 bg-gradient-to-r from-black/10 via-black/20 to-transparent" />
+                    <div
+                      className="absolute inset-y-0 right-0 w-[64%] md:w-[66%]"
+                      style={{
+                        background: `linear-gradient(165deg, ${colors.primary} 0%, ${colors.primary}e6 45%, ${colors.secondary} 115%)`,
+                        clipPath: 'polygon(22% 0, 100% 0, 100% 100%, 0 100%)',
+                      }}
+                    >
+                      <div className="absolute inset-0 opacity-30" style={{ background: 'repeating-linear-gradient(115deg, rgba(255,255,255,0.10) 0 2px, transparent 2px 26px)' }} />
+                      <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at 58% 50%, rgba(255,255,255,0.28), transparent 55%)' }} />
+                    </div>
+                    <div className="absolute inset-y-0 right-0 w-[60%] md:w-[58%] flex items-center justify-center">
+                      <div className="animate-[ngLogoIn_500ms_cubic-bezier(.22,1,.36,1)_120ms_both] drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]">
+                        <TeamLogo teamId={selectedTeam} size="xl" bare className="!w-36 !h-36 sm:!w-44 sm:!h-44 md:!w-52 md:!h-52" />
+                      </div>
                     </div>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => cycleTeam(-1)}
-                  aria-label="이전 구단"
-                  className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/45 hover:bg-black/70 text-white flex items-center justify-center cursor-pointer"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-              </div>
 
-              {/* 우: 구단 정보 */}
-              <div className="relative p-5 sm:p-7 flex flex-col justify-between gap-5">
-                <button
-                  type="button"
-                  onClick={() => cycleTeam(1)}
-                  aria-label="다음 구단"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/5 hover:bg-white/15 text-white flex items-center justify-center cursor-pointer"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-                <div className="pr-10">
-                  <div className="text-[clamp(24px,3.4vw,38px)] font-black italic text-white leading-tight">{teamInfo.name}</div>
-                  <div className="text-sm font-bold italic tracking-wide text-slate-400">{teamEnglishName(selectedTeam)}</div>
-                  <div className="mt-3 h-[2px] w-24" style={{ background: `linear-gradient(90deg, ${colors.bright}, transparent)` }} />
-                  <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-sm">
-                    {[
-                      { icon: MapPin, k: '연고지', v: teamInfo.city },
-                      { icon: Home, k: '홈구장', v: teamInfo.stadium },
-                      {
-                        icon: Trophy,
-                        k: '최근 성적',
-                        v: record
-                          ? `2026시즌 ${record.finalRank}위 (${record.wins}승${record.draws > 0 ? ` ${record.draws}무` : ''} ${record.losses}패)`
-                          : '창단 첫 시즌',
-                      },
-                      { icon: Wallet, k: '시작 자금', v: `${selectedCash}억 원` },
-                    ].map(({ icon: Icon, k, v }) => (
-                      <React.Fragment key={k}>
-                        <dt className="flex items-center gap-1.5 text-slate-400 font-bold whitespace-nowrap">
-                          <Icon className="w-3.5 h-3.5" style={{ color: colors.bright }} /> {k}
+                  {/* 우: 구단 정보 */}
+                  <div
+                    className="relative md:absolute md:inset-y-0 md:right-0 md:w-[44%] px-5 sm:px-8 md:pl-[11%] md:pr-14 py-5 md:py-7 flex flex-col justify-center bg-gradient-to-br from-[#0d1428] to-[#070b16]"
+                    style={{ clipPath: isMobileUi ? undefined : 'polygon(16% 0, 100% 0, 100% 100%, 0 100%)' }}
+                  >
+                    <div className="text-[clamp(24px,3.2vw,36px)] font-black text-white leading-tight">{teamInfo.name}</div>
+                    <div className="text-sm sm:text-base font-semibold text-slate-400">{teamEnglishName(selectedTeam).replace(/\b(\w)(\w*)/g, (_, a: string, b: string) => a + b.toLowerCase()).replace(/^(Lg|Kt|Nc|Ssg|Kia)\b/, (m) => m.toUpperCase())}</div>
+                    <dl className="mt-4 divide-y divide-white/10 border-y border-white/10 text-[13px] sm:text-sm">
+                      {[
+                        { icon: MapPin, k: '연고지', v: teamInfo.city },
+                        { icon: Home, k: '홈구장', v: teamInfo.stadium },
+                        {
+                          icon: Trophy,
+                          k: '최근 성적',
+                          v: record
+                            ? `2026시즌 ${record.finalRank}위 (${record.wins}승${record.draws > 0 ? ` ${record.draws}무` : ''} ${record.losses}패)`
+                            : '창단 첫 시즌',
+                        },
+                        { icon: Wallet, k: '시작 자금', v: `${selectedCash}억 원` },
+                      ].map(({ icon: Icon, k, v }) => (
+                        <div key={k} className="grid grid-cols-[96px_1fr] items-center gap-2 py-2">
+                          <dt className="flex items-center gap-2 text-slate-300 font-bold">
+                            <Icon className="w-4 h-4 text-slate-400" /> {k}
+                          </dt>
+                          <dd className="text-white font-semibold">{v}</dd>
+                        </div>
+                      ))}
+                      <div className="grid grid-cols-[96px_1fr] items-center gap-2 py-2">
+                        <dt className="flex items-center gap-2 text-slate-300 font-bold">
+                          <Gauge className="w-4 h-4 text-slate-400" /> 선택 난이도
                         </dt>
-                        <dd className="text-white font-extrabold">{v}</dd>
-                      </React.Fragment>
-                    ))}
-                    <dt className="flex items-center gap-1.5 text-slate-400 font-bold whitespace-nowrap">
-                      <Gauge className="w-3.5 h-3.5" style={{ color: colors.bright }} /> 선택 난이도
-                    </dt>
-                    <dd className="text-white font-extrabold flex items-center gap-2">
-                      <ChallengeStars stars={challenge.stars} /> <span className="text-slate-300 text-xs">({challenge.label})</span>
-                    </dd>
-                  </dl>
-                  {record?.note && <p className="mt-3 text-[11px] text-slate-400 leading-relaxed">{record.note}</p>}
-                </div>
-                <div className="flex flex-col sm:flex-row gap-2.5">
+                        <dd className="text-white font-semibold flex items-center gap-2">
+                          <ChallengeStars stars={challenge.stars} /> <span className="text-slate-300">({challenge.label})</span>
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  {/* 좌우 화살표 */}
                   <button
                     type="button"
-                    onClick={() => gridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 text-sm font-bold text-white cursor-pointer"
+                    onClick={() => cycleTeam(-1)}
+                    aria-label="이전 구단"
+                    className="absolute left-2 top-[115px] sm:top-[130px] md:top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/40 hover:bg-black/70 text-white flex items-center justify-center cursor-pointer z-10"
+                  >
+                    <ChevronLeft className="w-6 h-6" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => cycleTeam(1)}
+                    aria-label="다음 구단"
+                    className="absolute right-2 top-[115px] sm:top-[130px] md:top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/40 hover:bg-black/70 text-white flex items-center justify-center cursor-pointer z-10"
+                  >
+                    <ChevronRight className="w-6 h-6" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDetailOpen(false)}
+                    aria-label="닫기"
+                    className="absolute right-3 top-3 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 text-white/90 flex items-center justify-center cursor-pointer z-10"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* 하단 버튼 */}
+                <div className="relative flex flex-col sm:flex-row gap-2.5 sm:justify-center px-5 py-4 border-t border-white/10 bg-[#070b16]">
+                  <button
+                    type="button"
+                    onClick={() => setDetailOpen(false)}
+                    className="sm:min-w-[200px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-white/25 bg-white/5 hover:bg-white/10 text-sm font-bold text-white cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" /> 다른 구단 보기
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      setupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      window.setTimeout(() => gmInputRef.current?.focus({ preventScroll: true }), 450);
+                      setDetailOpen(false);
+                      window.setTimeout(() => {
+                        setupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        window.setTimeout(() => gmInputRef.current?.focus({ preventScroll: true }), 450);
+                      }, 60);
                     }}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-black text-white cursor-pointer shadow-lg hover:brightness-110"
+                    className="sm:min-w-[240px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg text-base font-black text-white cursor-pointer shadow-lg hover:brightness-110 border border-white/20"
                     style={{ background: `linear-gradient(90deg, ${colors.primary}, ${colors.bright})` }}
                   >
                     이 팀으로 시작 <ChevronRight className="w-4 h-4" />
@@ -343,7 +415,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
                 </div>
               </div>
             </div>
-          </section>
+          )}
 
           <div ref={setupRef} className="scroll-mt-20 space-y-5">
             {/* Difficulty Selector (#6: 기본 추천 '어려움') */}
@@ -507,9 +579,10 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
             )}
           </div>
         </div>
+        )}
       </main>
 
-      {isMobileUi && (
+      {isMobileUi && !detailOpen && phase === 'grid' && (
         <div className="fixed bottom-0 inset-x-0 z-30 border-t border-white/10 bg-[#070c18]/95 backdrop-blur-md px-3.5 py-3 shadow-[0_-6px_24px_rgba(0,0,0,0.5)] mobile-safe-bottom space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -547,7 +620,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
           </button>
         </div>
       )}
-      <style>{`@keyframes ngLogoIn { from { opacity: 0; transform: scale(.82) } to { opacity: 1; transform: scale(1) } } .no-scrollbar::-webkit-scrollbar{display:none} .no-scrollbar{scrollbar-width:none}`}</style>
+      <style>{`@keyframes ngFlagWave { 0%,100% { transform: perspective(600px) rotateY(-14deg) skewY(-2deg); } 50% { transform: perspective(600px) rotateY(8deg) skewY(2.5deg); } } @keyframes ngFlagRise { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: none; } } @keyframes ngCardIn { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } } @keyframes ngFade { from { opacity: 0 } to { opacity: 1 } } @keyframes ngPop { from { opacity: 0; transform: translateY(16px) scale(.97) } to { opacity: 1; transform: none } } @keyframes ngLogoIn { from { opacity: 0; transform: scale(.82) } to { opacity: 1; transform: scale(1) } } .no-scrollbar::-webkit-scrollbar{display:none} .no-scrollbar{scrollbar-width:none}`}</style>
     </div>
   );
 };

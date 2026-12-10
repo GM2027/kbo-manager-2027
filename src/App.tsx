@@ -7,7 +7,7 @@ import { TitleScreen } from './components/TitleScreen';
 const Dashboard = lazy(() =>
   import('./components/Dashboard').then((m) => ({ default: m.Dashboard }))
 );
-// 구단 선택 → 단장 선임 시네마틱(WELCOME TO · 선임 발표 · 계약 · OUR HOME) → 취임 기자회견 → 단장실 입장
+// 구단 선택 → 단장 선임 시네마틱(WELCOME TO · 선임 발표 · 계약 · OUR HOME) → 단장실 입장
 const GmAppointmentCinematic = lazy(() =>
   import('./components/GmAppointmentCinematic').then((m) => ({ default: m.GmAppointmentCinematic }))
 );
