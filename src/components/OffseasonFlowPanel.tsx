@@ -465,8 +465,8 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     }
   }, [cineQueue.length, pendingReport]);
   React.useEffect(() => {
-    if (cineSettings.enabled) preloadSpringCampCinematicAssets();
-  }, [cineSettings.enabled]);
+    if (cineSettings.enabled) preloadSpringCampCinematicAssets(activeCamp?.location ?? campLocation);
+  }, [cineSettings.enabled, activeCamp?.location, campLocation]);
   const showReportAfterCine = (report: NonNullable<typeof reportModal>, queued: CineQueueItem[]) => {
     if (queued.length === 0) {
       setReportModal(report);

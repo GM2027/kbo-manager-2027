@@ -7,7 +7,7 @@ import { resolvePublicAssetUrl } from '../utils/assetUrl';
 
 export const SPRING_CAMP_CINE_ASSETS = {
   terminal: '/cinematics/springcamp/terminal-gate.webp',
-  runway: '/cinematics/springcamp/runway-takeoff.webp',
+  runway: '/cinematics/springcamp/runway-takeoff-day.webp',
   clouds: '/cinematics/springcamp/plane-clouds.webp',
   aerial: '/cinematics/springcamp/camp-aerial.webp',
   dugout: '/cinematics/springcamp/dugout-gear.webp',
@@ -38,14 +38,15 @@ export function campArrivalAssetKey(location: string): SpringCampCineAssetKey {
   return CAMP_ARRIVAL_ASSET[location] ?? 'aerial';
 }
 
-let preloaded = false;
-/** 캠프 화면 진입 시 시네마틱 이미지 사전 로딩 (1회) */
-export function preloadSpringCampCinematicAssets(): void {
-  if (preloaded || typeof window === 'undefined') return;
-  preloaded = true;
-  for (const k of Object.keys(SPRING_CAMP_CINE_ASSETS) as SpringCampCineAssetKey[]) {
-    void loadCineImage(cineAsset(k));
-  }
+/**
+ * 캠프 화면 진입 시 시네마틱 이미지 사전 로딩
+ * - 실제 재생될 이미지만 (선택한 캠프지 도착 사진 1장 + 공용 장면) · 같은 이미지는 1회만 로딩
+ */
+export function preloadSpringCampCinematicAssets(location?: string | null): void {
+  if (typeof window === 'undefined') return;
+  const keys: SpringCampCineAssetKey[] = ['departuresWalk', 'runway', 'clouds', 'stadium', 'dugout', 'incheonArrival'];
+  if (location) keys.push(campArrivalAssetKey(location));
+  for (const k of keys) void loadCineImage(cineAsset(k));
 }
 
 const imageLoadCache = new Map<string, Promise<void>>();

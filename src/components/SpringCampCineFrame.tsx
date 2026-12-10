@@ -106,7 +106,8 @@ export const SpringCampCineFrame: React.FC<SpringCampCineFrameProps> = ({
 
   // 타임라인 시작 (로딩 완료 후)
   useEffect(() => {
-    if (!ready) return;
+    // 로딩 중 건너뛴 경우 타임라인·사운드를 시작하지 않음
+    if (!ready || doneRef.current) return;
     const timers: number[] = [window.setTimeout(finish, durationMs)];
     if (sound) audioManager.play(sound);
     for (const cue of cues ?? []) {
