@@ -50,8 +50,6 @@ const BANNER_HOTSPOTS: { teamId: TeamId; x: number }[] = [
   { teamId: '키움', x: 93.6 },
 ];
 
-/** 팀 선택 카드 순서 */
-const BANNER_ORDER: TeamId[] = ['LG', 'KT', 'SSG', 'NC', '두산', 'KIA', '롯데', '삼성', '한화', '키움'];
 
 
 /** 사진 로딩 실패 시 팀 컬러 그라데이션만 남기는 배경 이미지 */
@@ -248,7 +246,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
               <div className="hidden sm:block text-xs font-medium text-slate-400 tabular-nums text-right">시즌 2027 · 144경기 · 731명 DB</div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
-              {BANNER_ORDER.map((tid, i) => {
+              {order.map((tid, i) => {
                 const info = KBO_TEAMS[tid];
                 const c = teamColors(tid);
                 const active = tid === selectedTeam;
