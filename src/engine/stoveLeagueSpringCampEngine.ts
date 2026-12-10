@@ -438,7 +438,11 @@ export function executeStoveLeagueProgram(
       vt.form = Math.min(3, Math.max(1, vt.form + 1));
       if (vt.injury && vt.injury.daysRemaining > 0) {
         vt.injury.daysRemaining = Math.max(0, vt.injury.daysRemaining - 12);
-        if (vt.injury.daysRemaining === 0) vt.injury = null;
+        if (vt.injury.daysRemaining === 0) {
+          vt.injury = null;
+          // 부상 해제 시 1군 경기 엔트리 복원 (자연 회복 경로와 동일)
+          if (vt.rosterTier === '1군') vt.gameDayActive = true;
+        }
       }
       affectedIds.push(vt.id);
     }

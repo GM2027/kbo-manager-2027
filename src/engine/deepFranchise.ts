@@ -94,6 +94,7 @@ import {
   getAnnualKboCapBillion as getOfficialAnnualKboCapBillion,
   getCurrentCareerDate,
   getPlayerClubTenureSeasons,
+  restoreGameDayActiveAfterInjuryClearInPlace,
 } from './salaryCapEngine';
 import {
   assertNotBlockedByArticle107,
@@ -1604,6 +1605,7 @@ export function decideMedicalReturn(
     p.form = Math.max(-4, p.form - 1);
     p.injuryHistoryCount = (p.injuryHistoryCount ?? 0) + 1;
     p.rehabGamesLeft = 0;
+    restoreGameDayActiveAfterInjuryClearInPlace(p);
     const msg = `${p.name} 조기 복귀 강행 승인 — 즉시 출장 가능하지만 재발 위험과 피로도(+28)가 상승했습니다.`;
     next.transactionLogs.unshift({
       id: `tx-med-early-${Date.now()}`,
@@ -1633,6 +1635,7 @@ export function decideMedicalReturn(
 
   p.injury = null;
   p.rehabGamesLeft = 0;
+  restoreGameDayActiveAfterInjuryClearInPlace(p);
   p.fatigue = Math.max(0, p.fatigue - 10);
   p.morale = '만족';
   const msg = `${p.name} 의료진 완전 회복 최종 승인 — 안전하게 1군 복귀가 가능합니다.`;

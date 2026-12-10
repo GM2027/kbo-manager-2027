@@ -544,6 +544,17 @@ export function ensureCompetitiveBalanceState(career: CareerSave): CompetitiveBa
 }
 
 /**
+ * 부상이 해제된 1군 선수의 경기 엔트리(gameDayActive)를 복원합니다.
+ * 부상 발생 시 gameDayActive=false 로 내려가므로, 자연 회복 외 경로(의료진 조기/완전 복귀 승인,
+ * 재활 프로그램 등)로 부상이 풀릴 때도 반드시 호출해야 복귀 선수가 '제외' 상태로 고착되지 않습니다.
+ */
+export function restoreGameDayActiveAfterInjuryClearInPlace(p: Player): boolean {
+  if (p.injury || p.rosterTier !== '1군' || p.gameDayActive) return false;
+  p.gameDayActive = true;
+  return true;
+}
+
+/**
  * 기존 세이브와의 충돌 방지용 데이터 이전 및 무결성 검증
  * - 보존 마스터 세이브의 핵심 불변조건(현금 null, 미지급 43.3억/$1.8M, 9경기/45경기)은 절대 훼손하지 않습니다.
  */
@@ -629,6 +640,25 @@ export function migrateAndValidateCareerSave(
       }
       warnings.push(`상무 복무 중이던 ${p.name} 선수의 1군 등록 상태를 대기(상무)로 정리했습니다.`);
       migrated = true;
+    }
+  }
+
+  // 구 세이브 보정: 의료진 조기/완전 복귀 승인으로 부상이 풀렸지만 경기 엔트리(gameDayActive)가 복원되지 않아
+  // 1군에 있으면서도 등판·출장하지 못하던 우리 구단 선수를 다시 경기 엔트리에 포함
+  const medReturnSummaries = (target.transactionLogs ?? [])
+    .filter((log) => typeof log.id === 'string' && log.id.startsWith('tx-med-') && log.teamId === target.playerTeamId)
+    .map((log) => log.summary ?? '');
+  if (medReturnSummaries.length > 0) {
+    for (const p of Object.values(target.players)) {
+      if (
+        p.teamId === target.playerTeamId &&
+        p.gameDayActive === false &&
+        medReturnSummaries.some((s) => s.startsWith(`${p.name} `)) &&
+        restoreGameDayActiveAfterInjuryClearInPlace(p)
+      ) {
+        warnings.push(`부상 복귀 후 경기 엔트리에서 빠져 있던 ${p.name} 선수를 경기 엔트리에 다시 포함했습니다.`);
+        migrated = true;
+      }
     }
   }
 

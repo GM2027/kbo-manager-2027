@@ -9574,6 +9574,53 @@ function runAllTests() {
       'Full medical clearance must clear rehabGamesLeft so 1군 players do not carry permanent rehab penalty'
     );
 
+    // (b-2) 의료진 조기/완전 복귀 승인 시 경기 엔트리(gameDayActive) 복원 — 복귀 마무리투수가 '제외'로 고착되어 등판하지 못하던 버그 회귀 방지
+    for (const mode of ['early', 'full'] as const) {
+      const gdCareer = createNewCareer({ teamId: 'LG', gmName: '복귀엔트리', seed: 105025 });
+      const gdTarget = Object.values(gdCareer.players).find(
+        (p) => p.teamId === 'LG' && p.rosterTier === '1군' && p.role === '투수' && p.pitchRole !== '선발'
+      )!;
+      gdTarget.injury = {
+        id: 'inj-105b',
+        playerId: gdTarget.id,
+        playerName: gdTarget.name,
+        teamId: 'LG',
+        description: '어깨 통증',
+        severity: '보통',
+        daysRemaining: mode === 'early' ? 4 : 2,
+        daysTotal: 14,
+        occurredRound: 10,
+        occurredDate: '2027-04-15',
+      };
+      gdTarget.gameDayActive = false; // 부상 발생 시 엔진이 내리는 상태와 동일
+      const gdAfter = decideMedicalReturn(gdCareer, gdTarget.id, mode).nextCareer;
+      assert.equal(gdAfter.players[gdTarget.id].injury, null);
+      assert.equal(
+        gdAfter.players[gdTarget.id].gameDayActive,
+        true,
+        `decideMedicalReturn('${mode}') must restore gameDayActive so the returning 1군 pitcher can pitch again`
+      );
+    }
+    {
+      // 구 세이브 보정: 의료진 승인 로그가 있는 고착 선수만 복원, 사용자가 직접 제외한 선수는 유지
+      const legacy = createNewCareer({ teamId: 'LG', gmName: '복귀엔트리보정', seed: 105026 });
+      const firstLg = Object.values(legacy.players).filter((p) => p.teamId === 'LG' && p.rosterTier === '1군');
+      const stuck = firstLg[0];
+      const benched = firstLg[1];
+      stuck.gameDayActive = false;
+      benched.gameDayActive = false;
+      legacy.transactionLogs.unshift({
+        id: 'tx-med-full-legacy',
+        date: '2027-05-01',
+        type: '엔트리',
+        teamId: 'LG',
+        summary: `${stuck.name} 의료진 완전 회복 최종 승인 — 안전하게 1군 복귀가 가능합니다.`,
+      });
+      const fixed = migrateAndValidateCareerSave(legacy).career;
+      assert.equal(fixed.players[stuck.id].gameDayActive, true, 'legacy stuck medical-return player must be re-activated on load');
+      assert.equal(fixed.players[benched.id].gameDayActive, false, 'user-benched player must stay benched');
+    }
+
     // (c) playExhibitionGames beyond 22 games rolls March into April with valid ISO dates
     let exhCareer = createNewCareer({ teamId: 'LG', gmName: '시범경기날짜', seed: 105030 });
     for (let k = 0; k < 7; k++) {
