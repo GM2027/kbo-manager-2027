@@ -186,13 +186,13 @@ export const REAL_2027_CONFIRMED_FA_SIGNINGS: readonly Real2027FaSignedContract[
     years: 4,
     startSeason: 2027,
     endSeason: 2030,
-    annualSalary: 12.5,
+    annualSalary: 10,
     signingBonus: 40,
-    incentiveTotalBillion: 10,
+    incentiveTotalBillion: 20,
     totalValue: 100,
     preferredUniformNumber: 51,
     signedDate: '2026-12-10',
-    note: '2027 FA KIA 타이거즈 이적 확정 (4년 최대 100억 · 계약금 40억 / 연봉 총 50억 / 옵션 10억)',
+    note: '2027 FA KIA 타이거즈 이적 확정 (4년 최대 100억 · 계약금 40억 / 연봉 총 40억 / 옵션 20억 · 보장 80억)',
   },
 ];
 
@@ -989,6 +989,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v52_2027_hong_changki_contract_detail':
+      return 52;
     case 'v51_2027_hong_changki_kia_fa_signed':
       return 51;
     case 'v50_2027_fill_vacant_foreign_slots':
@@ -2913,7 +2915,32 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       }
       career.databaseVersion = 'v51_2027_hong_changki_kia_fa_signed';
     }
-    // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
+
+    // v52: 홍창기 KIA 계약 세부 공식 발표 기준 정정 (계약금 40억 / 연봉 총 40억 / 옵션 20억)
+    if (getDatabaseVersionRank(career.databaseVersion) < 52) {
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      const hong = Object.values(career.players).find((x) => x.v18SourceId === '2026-LG-51');
+      const spec = REAL_2027_CONFIRMED_FA_SIGNINGS.find((s) => s.name === '홍창기');
+      if (
+        hong &&
+        spec &&
+        !editorTouchedIds.has(hong.id) &&
+        hong.teamId === 'KIA' &&
+        hong.contract.startSeason === 2027 &&
+        hong.contract.totalValue === 100 &&
+        (hong.contract.note ?? '').includes('연봉 총 50억')
+      ) {
+        hong.contract.annualSalary = spec.annualSalary;
+        hong.contract.signingBonus = spec.signingBonus;
+        hong.contract.incentiveTotalBillion = spec.incentiveTotalBillion;
+        hong.contract.incentiveBonusBillion = Number((spec.incentiveTotalBillion / spec.years).toFixed(2));
+        hong.contract.note = spec.note;
+        for (const h of hong.careerTeamHistory ?? []) {
+          if (h.teamId === 'KIA' && h.fromSeason === 2027) h.note = spec.note;
+        }
+      }
+      career.databaseVersion = 'v52_2027_hong_changki_contract_detail';
+    }    // 주전 포수(양의지·강민호 등)가 기존 세이브 라인업에서 1루수로 밀려 있고 백업 포수가 C를 보고 있는 왜곡 자동 교정
     // (이미 v45+ 이상인 진행 중 세이브에서 사용자가 의도적으로 주전 포수를 1루수로 배치한 라인업은 리로드 시 덮어쓰지 않음)
     for (const tid of TEAM_IDS) {
       if (!isLegacyPreV45Save && tid === career.playerTeamId && career.gamesPlayed > 0) continue;

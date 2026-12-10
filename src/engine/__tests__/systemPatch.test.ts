@@ -961,7 +961,7 @@ function testAuditBugfixRegressions() {
     const loadedV50Raw = loadCareerById(legacyV49.careerId);
     assert.ok(loadedV50Raw, 'Migrated v49 save must load');
     const loadedV50: CareerSave = loadedV50Raw;
-    assert.equal(loadedV50.databaseVersion, 'v51_2027_hong_changki_kia_fa_signed');
+    assert.equal(loadedV50.databaseVersion, 'v52_2027_hong_changki_contract_detail');
     for (const tid of ['삼성', 'KT', '두산', 'NC'] as const) {
       const ts = loadedV50.teams[tid];
       const active1 = Object.values(loadedV50.players).filter((p) => p.teamId === tid && p.rosterTier === '1군');

@@ -7309,7 +7309,7 @@ export function openRolledOverRegularSeason(career: CareerSave): {
       if (isWaiverBannedThisSeason) {
         continue;
       }
-      if ((p.ability <= 53 && p.age >= 37) || (p.ability <= 47 && p.age >= 35) || p.age >= 43) {
+      if ((p.ability <= 55 && p.age >= 36) || (p.ability <= 48 && p.age >= 35) || p.age >= 43) {
         p.rosterTier = '은퇴';
         detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
         assignRetiredPlayerCareerInPlace(next, p, rng);
@@ -8628,11 +8628,11 @@ export function advanceToNextSeason(
       if (hasActivePendingExt) return 0;
       const a = p.ability;
       let chance = 0;
-      if (p.age >= 44) chance = a >= 74 ? 0.45 : 0.85;
-      else if (p.age >= 42) chance = a <= 62 ? 0.6 : a <= 68 ? 0.35 : 0.15;
-      else if (p.age >= 40) chance = a <= 56 ? 0.5 : a <= 61 ? 0.25 : a <= 66 ? 0.1 : 0.03;
-      else if (p.age >= 38) chance = a <= 52 ? 0.35 : a <= 56 ? 0.15 : a <= 60 ? 0.05 : 0;
-      else if (p.age >= 36) chance = a <= 47 ? 0.25 : a <= 51 ? 0.08 : 0;
+      if (p.age >= 43) chance = a >= 74 ? 0.48 : 0.9;
+      else if (p.age >= 41) chance = a <= 64 ? 0.72 : a <= 70 ? 0.42 : 0.2;
+      else if (p.age >= 39) chance = a <= 58 ? 0.58 : a <= 63 ? 0.3 : a <= 68 ? 0.12 : 0.04;
+      else if (p.age >= 37) chance = a <= 55 ? 0.42 : a <= 59 ? 0.2 : a <= 63 ? 0.06 : 0;
+      else if (p.age >= 35) chance = a <= 49 ? 0.3 : a <= 53 ? 0.1 : 0;
       // 1군 핵심 전력은 은퇴 결심 확률 40% 감소
       if (p.rosterTier === '1군') chance *= 0.6;
       return chance;
@@ -8686,7 +8686,7 @@ export function advanceToNextSeason(
         continue;
       }
       // 저기량 고령 미계약 FA는 구단 비대화 방지를 위해 현역 은퇴 처리
-      if ((p.ability <= 53 && p.age >= 37) || (p.ability <= 47 && p.age >= 35) || p.age >= 43) {
+      if ((p.ability <= 55 && p.age >= 36) || (p.ability <= 48 && p.age >= 35) || p.age >= 43) {
         p.rosterTier = '은퇴';
         detachDepartedPlayerFromClubInPlace(next, p, p.teamId);
         retiredPlayers.push(p);
@@ -9082,7 +9082,8 @@ export function advanceToNextSeason(
 
   for (const rp of coachEligibleRetirees) {
     const isNotable = rp.ability >= 66 || rp.serviceYears >= 9;
-    const mustPickFirst = newCoachDebuts.length === 0 && isNotable;
+    // 그해 은퇴자 중 최고참·최고 기량 1명은 (6년차+ 또는 OVR 60+) 지도자로 새 출발 (은퇴 감소 후에도 코치 데뷔 흐름 유지)
+    const mustPickFirst = newCoachDebuts.length === 0 && (isNotable || rp.serviceYears >= 6 || rp.ability >= 60);
     if (!mustPickFirst && (!isNotable || newCoachDebuts.length >= 3 || rng.next() > 0.55)) {
       continue;
     }
