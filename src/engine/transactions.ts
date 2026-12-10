@@ -1373,15 +1373,27 @@ export function getForeignSlotCounts(career: CareerSave, teamId: TeamId): {
   };
 }
 
+/** MLB·NPB 진출 선수가 아직 해외 계약 기간 중인지 (진출 기록 없으면 계약 중으로 간주) */
+export function isUnderActiveOverseasContract(career: CareerSave, p: Player): boolean {
+  if (p.rosterTier !== '해외이적') return false;
+  const norm = p.name.replace(/\s+/g, '');
+  const rec = (career.mlbExports ?? [])
+    .filter((e) => e.id.endsWith(p.id) || e.playerName.replace(/\s+/g, '') === norm)
+    .sort((a, b) => b.seasonExported - a.seasonExported)[0];
+  if (!rec) return true;
+  return career.season < rec.seasonExported + Math.max(1, rec.contractYears ?? 1);
+}
+
 export function getForeignScoutMarket(career: CareerSave): VirtualForeignPoolItem[] {
   // 전 구단(10개 구단) 현역 등록 외국인·아시아쿼터·국내 선수 모두 제외 (한화 소속 왕옌청 등 타 구단 중복 영입 방지)
+  // MLB·NPB로 진출해 해외 계약 기간 중인 선수(예: 시즌 후 MLB 진출한 왕옌청)도 시장에서 제외
   const leagueActiveNames = new Set(
     Object.values(career.players)
       .filter(
         (p) =>
           p.rosterTier !== '제외후보' &&
           p.rosterTier !== '은퇴' &&
-          p.rosterTier !== '해외이적'
+          (p.rosterTier !== '해외이적' || isUnderActiveOverseasContract(career, p))
       )
       .map((p) => p.name.replace(/\s+/g, ''))
   );
@@ -1625,6 +1637,17 @@ export function signForeignCandidate(
         p.rosterTier !== '은퇴' &&
         p.rosterTier !== '해외이적'
     );
+    const overseasHolder = Object.values(next.players).find(
+      (p) =>
+        p.name.replace(/\s+/g, '') === normCandName &&
+        p.rosterTier === '해외이적' &&
+        isUnderActiveOverseasContract(next, p)
+    );
+    if (overseasHolder) {
+      throw new Error(
+        `${candidate.name} 선수는 현재 해외 리그(MLB·NPB)와 계약 중이므로 영입할 수 없습니다.`
+      );
+    }
     if (activeHolder) {
       throw new Error(
         `${candidate.name} 선수는 현재 ${KBO_TEAMS[activeHolder.teamId].name} 소속 현역 선수이므로 해외 스카우트 시장에서 영입할 수 없습니다.`
@@ -2079,6 +2102,17 @@ export function signTempInjuryForeignCandidate(
         p.rosterTier !== '은퇴' &&
         p.rosterTier !== '해외이적'
     );
+    const overseasHolder = Object.values(next.players).find(
+      (p) =>
+        p.name.replace(/\s+/g, '') === normCandName &&
+        p.rosterTier === '해외이적' &&
+        isUnderActiveOverseasContract(next, p)
+    );
+    if (overseasHolder) {
+      throw new Error(
+        `${candidate.name} 선수는 현재 해외 리그(MLB·NPB)와 계약 중이므로 영입할 수 없습니다.`
+      );
+    }
     if (activeHolder) {
       throw new Error(`${candidate.name} 선수는 현재 ${KBO_TEAMS[activeHolder.teamId].name} 소속 현역 선수입니다.`);
     }
