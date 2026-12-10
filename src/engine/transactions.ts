@@ -8509,7 +8509,20 @@ export function advanceToNextSeason(
               : baseGrowthProb;
     const agingOffset = curve === '철강왕' ? 2 : curve === '대기만성' ? 1 : curve === '조기개화' ? -1 : 0;
 
-    if (p.age <= growthMaxAge && headroom >= 2 && rng.next() < growthProb) {
+    // 유스 육성 현실화: 잠재 여유가 큰 젊은 유망주는 출전 여부와 무관하게 비시즌 자연 성숙 기회 보장 (전 구단 동일 적용)
+    const youthMatureProb =
+      p.ability >= 78
+        ? 0
+        : p.age <= 23 && headroom >= 8
+          ? 0.8
+          : p.age <= 26 && headroom >= 6
+            ? 0.6
+            : curve === '대기만성' && p.age <= 28 && headroom >= 6
+              ? 0.55
+              : 0;
+    const effectiveGrowthProb = Math.max(growthProb, youthMatureProb);
+
+    if (p.age <= growthMaxAge && headroom >= 2 && rng.next() < effectiveGrowthProb) {
       let gain = 1;
       if (isTwoWayGrowth && headroom >= 6 && (hadMeaningful1st || hadMeaningful2nd)) {
         gain = p.ability < 72 && rng.next() < 0.55 ? 3 : 2;
@@ -8530,6 +8543,31 @@ export function advanceToNextSeason(
       ) {
         gain = 2;
       }
+      // 연령·잠재 여유(headroom) 비례 자연 성숙: 19세 OVR 48 평균 신인 → 23~24세 60대 진입, 상위 지명 고포텐은 70대 도달 가능
+      const matureRate =
+        p.age <= 20
+          ? 0.15
+          : p.age <= 22
+            ? 0.13
+            : p.age <= 24
+              ? 0.1
+              : curve === '대기만성' && p.age <= 28
+                ? 0.09
+                : 0.06;
+      const matureMult = Math.max(
+        0.5,
+        1 +
+          (workEthic - 60) * 0.008 +
+          (coachDev - 74) * 0.008 +
+          (hadMeaningful1st || hadMeaningful2nd ? 0.15 : 0) +
+          (strong1stPerf || strong2ndPerf ? 0.15 : 0) -
+          (isBenchStagnant ? 0.3 : 0) -
+          injHist * 0.08
+      );
+      const matureGain = Math.round(headroom * matureRate * matureMult * (0.7 + rng.next() * 0.6));
+      // 최상위 구간 인플레이션 방지 (OVR 80+ 최대 +1, 70~79 최대 +2, 65~69 최대 +3, 그 아래 최대 +5)
+      const matureCap = p.ability >= 80 ? 1 : p.ability >= 70 ? 2 : p.ability >= 65 ? 3 : 5;
+      gain = Math.max(gain, Math.min(matureGain, matureCap));
       gain = Math.min(gain, headroom);
       const expLabel = hadMeaningful1st
         ? strong1stPerf
