@@ -30,7 +30,13 @@ export type SoundEventId =
   | 'live_bat_crack'
   | 'live_crowd_cheer'
   | 'live_strikeout'
-  | 'live_homerun';
+  | 'live_homerun'
+  // 스프링캠프 시네마틱 전용 장면 효과음 — 설정 화면 미리 듣기 목록에는 포함하지 않음
+  | 'cine_whoosh'
+  | 'cine_jet_takeoff'
+  | 'cine_airport_chime'
+  | 'cine_title_hit'
+  | 'cine_vs_slam';
 
 export interface SoundEventMeta {
   id: SoundEventId;
@@ -1281,6 +1287,57 @@ export class AudioManager {
         });
         scheduleTone({ freq: 1046.5, start: 0.75, dur: 0.9, type: 'sawtooth', gain: 0.09, attack: 0.05, filterHz: 2200 });
         scheduleNoise({ start: 0.15, dur: 2.3, gain: 0.24, bandHz: 1100, q: 0.7, bus: 'crowd', attack: 0.3 });
+        break;
+      }
+
+      case 'cine_whoosh': {
+        totalDurationMs = 750;
+        // 장면 전환 스윕 (밴드패스 노이즈 + 하강 톤)
+        scheduleNoise({ start: 0, dur: 0.6, gain: 0.13, bandHz: 1500, q: 0.8, attack: 0.22 });
+        scheduleNoise({ start: 0.05, dur: 0.5, gain: 0.07, bandHz: 3600, q: 1.4, attack: 0.2 });
+        scheduleTone({ freq: 420, endFreq: 160, start: 0.08, dur: 0.5, type: 'sine', gain: 0.05, attack: 0.15 });
+        break;
+      }
+
+      case 'cine_jet_takeoff': {
+        totalDurationMs = 2900;
+        // 제트 엔진 상승음: 저역 럼블 + 상승하는 터빈 휘슬
+        scheduleNoise({ start: 0, dur: 2.7, gain: 0.2, bandHz: 240, q: 0.6, filterType: 'lowpass', attack: 0.9 });
+        scheduleNoise({ start: 0.2, dur: 2.4, gain: 0.08, bandHz: 2400, q: 1.6, attack: 1.0 });
+        scheduleTone({ freq: 520, endFreq: 1450, start: 0.1, dur: 2.5, type: 'sawtooth', gain: 0.025, attack: 0.9, filterHz: 2600 });
+        scheduleTone({ freq: 70, endFreq: 105, start: 0, dur: 2.6, type: 'sine', gain: 0.12, attack: 0.8 });
+        break;
+      }
+
+      case 'cine_airport_chime': {
+        totalDurationMs = 1500;
+        // 공항 안내 차임 (딩-동-댕)
+        [659.25, 523.25, 392.0].forEach((f, i) => {
+          scheduleTone({ freq: f, start: i * 0.32, dur: 0.85, type: 'sine', gain: 0.17, attack: 0.01 });
+          scheduleTone({ freq: f * 2, start: i * 0.32, dur: 0.35, type: 'sine', gain: 0.04, attack: 0.008 });
+        });
+        break;
+      }
+
+      case 'cine_title_hit': {
+        totalDurationMs = 2300;
+        // 타이틀 임팩트: 저음 붐 + 금관 코드 스웰 + 반짝임
+        scheduleTone({ freq: 120, endFreq: 45, start: 0, dur: 0.7, type: 'sine', gain: 0.38, attack: 0.006 });
+        scheduleNoise({ start: 0, dur: 0.35, gain: 0.14, bandHz: 300, q: 0.7, filterType: 'lowpass' });
+        [261.63, 329.63, 392.0, 523.25].forEach((f, i) => {
+          scheduleTone({ freq: f, start: 0.05 + i * 0.04, dur: 1.9, type: 'sawtooth', gain: 0.08, attack: 0.25, filterHz: 1900 });
+        });
+        scheduleTone({ freq: 1567.98, start: 0.35, dur: 1.2, type: 'sine', gain: 0.05, attack: 0.05 });
+        break;
+      }
+
+      case 'cine_vs_slam': {
+        totalDurationMs = 1600;
+        // VS 충돌음 + 짧은 관중 함성
+        scheduleTone({ freq: 160, endFreq: 50, start: 0, dur: 0.32, type: 'sine', gain: 0.42, attack: 0.003 });
+        scheduleNoise({ start: 0, dur: 0.18, gain: 0.25, bandHz: 700, q: 1.0 });
+        scheduleTone({ freq: 880, endFreq: 440, start: 0.02, dur: 0.25, type: 'square', gain: 0.05, attack: 0.003, filterHz: 2400 });
+        scheduleNoise({ start: 0.12, dur: 1.4, gain: 0.18, bandHz: 1000, q: 0.7, bus: 'crowd', attack: 0.25 });
         break;
       }
     }

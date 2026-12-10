@@ -3,21 +3,21 @@ import { Plane } from 'lucide-react';
 import type { TeamId } from '../types/kbo';
 import type { ChampionshipClubTheme } from '../engine/championshipCinematicEngine';
 import { TeamLogo } from './TeamLogo';
-import { CineImage, SpringCampCineFrame } from './SpringCampCineFrame';
+import { CineImage, CineMapBase, CineMapMarker, SpringCampCineFrame, type CineSoundCue } from './SpringCampCineFrame';
 import {
   anim,
   buildFlightPath,
+  campArrivalAssetKey,
   cineAsset,
   FIRST_CAMP_PLACES,
   fitMapViewBox,
   ICN_PLACE,
   MAP_H,
-  MAP_KOREA_PATH,
-  MAP_LAND_PATHS,
   MAP_W,
   projectLonLat,
   sceneStyle,
   pickDarkTeamColor,
+  screenAspect,
 } from './springCampCinematicShared';
 
 /**
@@ -37,6 +37,8 @@ export interface SpringCampDepartureAnimationProps {
   memberCount: number;
   invitedProspectCount: number;
   managerName: string | null;
+  /** 직전 시즌 성적 기반 출국 헤드라인 (예: 디펜딩 챔피언 · 2연패 도전) */
+  storyline?: { tag: string; headline: string } | null;
   theme: ChampionshipClubTheme;
   lite: boolean;
   onComplete: () => void;
@@ -60,11 +62,13 @@ export const SpringCampDepartureAnimation: React.FC<SpringCampDepartureAnimation
   memberCount,
   invitedProspectCount,
   managerName,
+  storyline,
   theme,
   lite,
   onComplete,
 }) => {
   const dest = FIRST_CAMP_PLACES[location] ?? FIRST_CAMP_PLACES['일본 오키나와'];
+  const arrivalKey = campArrivalAssetKey(location);
   const primary = theme.primaryHex;
   const secondary = pickDarkTeamColor(theme.secondaryHex, theme.primaryHex);
   const accent = theme.accentHex;
@@ -72,7 +76,7 @@ export const SpringCampDepartureAnimation: React.FC<SpringCampDepartureAnimation
   const fallbackBg = `linear-gradient(135deg, ${secondary} 0%, ${primary} 120%)`;
 
   const map = useMemo(() => {
-    const viewBox = fitMapViewBox(ICN_PLACE, dest, 340);
+    const viewBox = fitMapViewBox(ICN_PLACE, dest, 340, screenAspect());
     const [vx, vy, vw, vh] = viewBox.split(' ').map(Number);
     const a = projectLonLat(ICN_PLACE.lon, ICN_PLACE.lat);
     const b = projectLonLat(dest.lon, dest.lat);
@@ -96,13 +100,31 @@ export const SpringCampDepartureAnimation: React.FC<SpringCampDepartureAnimation
   const s3Delay = S3[0];
   const routeDur = 1900;
 
+  const images = useMemo(
+    () => [cineAsset('departuresWalk'), cineAsset('runway'), cineAsset('clouds'), cineAsset(arrivalKey), cineAsset('stadium')],
+    [arrivalKey]
+  );
+  // 장면별 효과음: 새 시즌 → 공항 안내 차임 → 이륙 엔진음 → 전환 스윕 → 타이틀 임팩트
+  const cues = useMemo<CineSoundCue[]>(
+    () => [
+      { atMs: 0, sound: 'season_transition' },
+      { atMs: S2[0] + 150, sound: 'cine_airport_chime', volume: 0.8 },
+      { atMs: S2[0] + 1250, sound: 'cine_jet_takeoff' },
+      { atMs: S3[0] - 100, sound: 'cine_whoosh', volume: 0.9 },
+      { atMs: S4[0] - 100, sound: 'cine_whoosh', volume: 0.7 },
+      { atMs: S5[0] + 400, sound: 'cine_title_hit' },
+    ],
+    []
+  );
+
   return (
     <SpringCampCineFrame
       durationMs={TOTAL}
       onComplete={onComplete}
       lite={lite}
       label={`${teamName} ${season} 스프링캠프 출국`}
-      sound="season_transition"
+      cues={cues}
+      images={images}
       accentHex={accent}
     >
       {/* ── SCENE 01 · 새로운 시즌의 시작 ─────────────────────────── */}
@@ -141,24 +163,25 @@ export const SpringCampDepartureAnimation: React.FC<SpringCampDepartureAnimation
       {/* ── SCENE 02 · 선수단 출국 ────────────────────────────────── */}
       <div className="absolute inset-0 overflow-hidden" style={sceneStyle(...S2)}>
         <div className="absolute inset-0" style={sceneStyle(S2[0], S2[0] + 1700)}>
-          <CineImage src={cineAsset('terminal')} fallback={fallbackBg} className="cine-move" style={anim('cinePanLeft', 1800, S2[0], 'linear')} />
+          <CineImage src={cineAsset('departuresWalk')} fallback={fallbackBg} className="cine-move" style={anim('cineKenBurnsIn', 1800, S2[0], 'linear')} />
         </div>
         <div className="absolute inset-0" style={sceneStyle(S2[0] + 1300, S2[1], true)}>
           <CineImage src={cineAsset('runway')} fallback={fallbackBg} className="cine-move" style={anim('cineParallaxFar', 1600, S2[0] + 1300, 'linear')} />
         </div>
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/40" />
-        <div className="absolute left-[5%] top-[calc(5vh+28px)]" style={anim('cineFadeUp', 600, S2[0] + 300)}>
+        <div className="absolute left-[5%] top-[calc(5vh+58px)] sm:top-[calc(5vh+28px)]" style={anim('cineFadeUp', 600, S2[0] + 300)}>
           <div className="text-[11px] sm:text-xs font-black tracking-[0.35em] text-white/80">SPRING CAMP DEPARTURE</div>
           <div className="text-white font-black text-[clamp(22px,4.2vw,46px)] leading-tight drop-shadow-lg">선수단, 스프링캠프 출국</div>
         </div>
         <div className="absolute left-0 right-0 bottom-[calc(5vh+18px)] px-[4%]">
           <div className="flex items-stretch overflow-hidden rounded-sm shadow-2xl" style={anim('cineTickerIn', 650, S2[0] + 450)}>
-            <div className="px-3 sm:px-4 flex items-center font-black text-white text-xs sm:text-sm tracking-widest" style={{ background: primary }}>
-              속보
+            <div className="px-3 sm:px-4 flex flex-col justify-center font-black text-white text-xs sm:text-sm tracking-widest text-center leading-tight" style={{ background: primary }}>
+              <span>속보</span>
+              {storyline?.tag && <span className="text-[9px] sm:text-[10px] tracking-normal opacity-90 whitespace-nowrap">{storyline.tag}</span>}
             </div>
             <div className="flex-1 bg-white/95 text-slate-900 px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
               <span className="font-black text-sm sm:text-base">
-                {teamName} {season} 스프링캠프 출국
+                {teamName} {season} 스프링캠프 출국{storyline?.headline ? ` · ${storyline.headline}` : ''}
               </span>
               <span className="text-xs sm:text-sm font-bold text-slate-600">
                 {ICN_PLACE.code} 인천국제공항 → {dest.code} {dest.country} {dest.city}
@@ -187,10 +210,6 @@ export const SpringCampDepartureAnimation: React.FC<SpringCampDepartureAnimation
         >
           <svg viewBox={map.viewBox} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 w-full h-full">
             <defs>
-              <radialGradient id="scdOcean" cx="50%" cy="45%" r="75%">
-                <stop offset="0%" stopColor="#0d2a4a" />
-                <stop offset="100%" stopColor="#040b16" />
-              </radialGradient>
               <mask id="scdRouteMask" maskUnits="userSpaceOnUse" x="0" y="0" width={MAP_W} height={MAP_H}>
                 <path
                   d={map.path}
@@ -203,23 +222,12 @@ export const SpringCampDepartureAnimation: React.FC<SpringCampDepartureAnimation
                 />
               </mask>
             </defs>
-            <rect x="0" y="0" width={MAP_W} height={MAP_H} fill="url(#scdOcean)" opacity="0.88" />
-            <g stroke="rgba(148,197,255,0.10)" strokeWidth={0.8 * map.unit}>
-              {Array.from({ length: 12 }, (_, i) => (
-                <line key={`v${i}`} x1={i * 90} y1={0} x2={i * 90} y2={MAP_H} />
-              ))}
-              {Array.from({ length: 8 }, (_, i) => (
-                <line key={`h${i}`} x1={0} y1={i * 80} x2={MAP_W} y2={i * 80} />
-              ))}
+            <g opacity={0.92}>
+              <CineMapBase idPrefix="scd" unit={map.unit} koreaColor={primary} avoid={[map.a, map.b]} />
             </g>
-            <g fill="#173a5e" stroke="rgba(125,180,235,0.35)" strokeWidth={0.8 * map.unit}>
-              {MAP_LAND_PATHS.map((d, i) => (
-                <path key={i} d={d} />
-              ))}
-            </g>
-            <path d={MAP_KOREA_PATH} fill={primary} fillOpacity={0.85} stroke="#fff" strokeWidth={0.8 * map.unit} />
-            <path d={map.path} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth={2 * map.unit} />
+            <path d={map.path} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth={2 * map.unit} />
             <g mask="url(#scdRouteMask)">
+              <path d={map.path} fill="none" stroke={accent} strokeOpacity={0.35} strokeWidth={7 * map.unit} strokeLinecap="round" />
               <path
                 d={map.path}
                 fill="none"
@@ -229,11 +237,17 @@ export const SpringCampDepartureAnimation: React.FC<SpringCampDepartureAnimation
                 strokeLinecap="round"
               />
             </g>
-            <circle cx={map.a.x} cy={map.a.y} r={5 * map.unit} fill="#fbbf24" stroke="#fff" strokeWidth={1.2 * map.unit} />
-            <text x={map.a.x + 9 * map.unit} y={map.a.y - 8 * map.unit} fill="#fde68a" fontSize={13 * map.unit} fontWeight={800}>
-              ICN 인천
-            </text>
-            <circle cx={map.b.x} cy={map.b.y} r={5.5 * map.unit} fill="#34d399" stroke="#fff" strokeWidth={1.2 * map.unit} />
+            <CineMapMarker x={map.a.x} y={map.a.y} unit={map.unit} color="#fbbf24" label="ICN 인천" labelSide="left" />
+            <CineMapMarker
+              x={map.b.x}
+              y={map.b.y}
+              unit={map.unit}
+              color="#34d399"
+              label={`${dest.code} ${dest.city}`}
+              labelSide={map.b.x > map.a.x ? 'left' : 'right'}
+              labelBelow
+              pingDelayMs={s3Delay + 200 + routeDur - 150}
+            />
             <g>
               <animateMotion
                 dur={`${routeDur}ms`}
@@ -250,11 +264,13 @@ export const SpringCampDepartureAnimation: React.FC<SpringCampDepartureAnimation
                 transform={`scale(${map.unit * 1.3})`}
                 d="M-12 -2.6 L8 -1.2 L12 0 L8 1.2 L-12 2.6 Z M-2 -1.5 L-7 -11 L-3.5 -11 L5 -1.5 Z M-2 1.5 L-7 11 L-3.5 11 L5 1.5 Z M-11 -1 L-14 -5 L-12 -5 L-8 -1 Z M-11 1 L-14 5 L-12 5 L-8 1 Z"
                 fill="#fff"
+                stroke="rgba(0,0,0,0.4)"
+                strokeWidth={0.6}
               />
             </g>
           </svg>
         </div>
-        <div className="absolute left-[5%] top-[calc(5vh+28px)] text-white" style={anim('cineFadeUp', 600, s3Delay + 200)}>
+        <div className="absolute left-[5%] top-[calc(5vh+58px)] sm:top-[calc(5vh+28px)] text-white" style={anim('cineFadeUp', 600, s3Delay + 200)}>
           <div className="flex items-center gap-2 text-[11px] sm:text-xs font-black tracking-[0.3em] text-white/70">
             <Plane className="w-3.5 h-3.5" /> FLIGHT ROUTE
           </div>
@@ -272,7 +288,7 @@ export const SpringCampDepartureAnimation: React.FC<SpringCampDepartureAnimation
 
       {/* ── SCENE 04 · 스프링캠프 도착 ────────────────────────────── */}
       <div className="absolute inset-0 overflow-hidden" style={sceneStyle(...S4)}>
-        <CineImage src={cineAsset('aerial')} fallback={fallbackBg} className="cine-move" style={anim('cineKenBurnsIn', 2600, S4[0], 'linear')} />
+        <CineImage src={cineAsset(arrivalKey)} fallback={fallbackBg} className="cine-move" style={anim('cineKenBurnsIn', 2600, S4[0], 'linear')} />
         <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/35 to-transparent" />
         <div className="absolute left-[5%] right-[5%] sm:right-auto top-1/2 -translate-y-1/2 sm:max-w-[480px]">
           <div className="text-[11px] sm:text-xs font-black tracking-[0.35em]" style={{ color: accent, ...anim('cineFadeUp', 500, S4[0] + 250) }}>

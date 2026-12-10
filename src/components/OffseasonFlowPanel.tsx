@@ -483,6 +483,29 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     if (!camp.location) return null;
     const focusMeta = SPRING_CAMP_FOCUS_PROGRAMS.find((fp) => fp.id === (camp.focusProgram ?? '밸런스'));
     const manager = (career.coaches[career.playerTeamId] ?? []).find((co) => co.role === '감독');
+    // 직전 시즌 성적 기반 출국 헤드라인 (기록 조회만 · 상태 변경 없음)
+    const storyline = (() => {
+      const myTeam = career.playerTeamId;
+      const hist = (career.seasonHistory ?? []).filter((h) => h.playerTeamId === myTeam);
+      const last = hist.find((h) => h.season === camp.season - 1);
+      const settle = career.lastCompletedSeasonSettlement?.season === camp.season - 1 ? career.lastCompletedSeasonSettlement : null;
+      const rank = last?.playerTeamRank ?? settle?.myRank ?? null;
+      const champion = last ? last.koreanSeriesChampionTeamId : settle?.championTeamId ?? null;
+      if (rank == null && champion == null) {
+        return career.expansion && (myTeam as string) === '신생' ? { tag: '신생 구단', headline: '창단 첫 도전의 시작' } : null;
+      }
+      if (champion === myTeam) {
+        let streak = 1;
+        for (let s = camp.season - 2; hist.some((h) => h.season === s && h.koreanSeriesChampionTeamId === myTeam); s--) streak++;
+        return { tag: '디펜딩 챔피언', headline: `${streak + 1}연패 도전` };
+      }
+      if (last?.runnerUpTeamId === myTeam) return { tag: '지난 시즌 준우승', headline: '정상 재도전' };
+      if (rank === 1) return { tag: '정규시즌 1위', headline: '통합 우승 정조준' };
+      if (rank != null && rank <= 5) return { tag: `지난 시즌 ${rank}위`, headline: '가을야구 그 이상을 향해' };
+      if (rank != null && rank <= 8) return { tag: `지난 시즌 ${rank}위`, headline: '가을야구 복귀를 노린다' };
+      if (rank != null) return { tag: `지난 시즌 ${rank}위`, headline: '명예 회복 · 반등을 노린다' };
+      return null;
+    })();
     return {
       id: `dep-${camp.season}-${Date.now()}`,
       type: 'departure',
@@ -496,6 +519,7 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
         memberCount,
         invitedProspectCount: camp.invitedProspectIds?.length ?? 0,
         managerName: manager?.name ?? null,
+        storyline,
       },
     };
   };
