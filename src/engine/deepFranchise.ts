@@ -732,9 +732,25 @@ export function getTeamOwnerBudgetCapBillion(teamId: TeamId): number {
 // =============================================================================
 // 3. ENSURE HYDRATION ON ANY SAVE (#1-#40)
 // =============================================================================
+/** 이미 포스팅을 신청했거나 진행(심사·협상·성사·결렬)한 선수 여부 — 해외 진출 의향 이벤트 중복 방지 */
+export function hasAlreadyPursuedPostingForOverseas(career: CareerSave, p: Player): boolean {
+  if (p.postingRequested || p.postedThisYear || p.mlbPostingAttempted) return true;
+  return (career.postingRecords ?? []).some((r) => r.playerId === p.id);
+}
+
+/** 기존 세이브: 포스팅 신청 선수에게 걸려 있는 미해결 해외 진출 의향 이벤트 정리 */
+function cleanupOverseasIntentEventsForPostedPlayersInPlace(career: CareerSave): void {
+  if (!career.clubEvents?.length) return;
+  career.clubEvents = career.clubEvents.filter((e) => {
+    if (e.type !== '핵심해외진출' || e.resolved || !e.targetPlayerId) return true;
+    const p = career.players[e.targetPlayerId];
+    return !(p && hasAlreadyPursuedPostingForOverseas(career, p));
+  });
+}
 export function ensureDeepFranchiseState(career: CareerSave): void {
   // 감독 재임 시작점 동기화 (시즌 중 교체 감독은 본인 체제 성적으로 경질 위기 판단)
   syncManagerTenuresInPlace(career);
+  cleanupOverseasIntentEventsForPostedPlayersInPlace(career);
   // #39: Remove 선동열 manager from active coaches & FA coaches
   if (career.faCoaches) {
     career.faCoaches = career.faCoaches.filter((c) => c.name !== '선동열');
@@ -4816,13 +4832,17 @@ export function maybeTriggerDeepFrontOfficeEvent(
     }
   }
 
-  // Scenario 4: 핵심 선수 해외 진출 선언 대비 (#10, #36)
+  // Scenario 4: 핵심 선수 해외 진출 선언 대비 (#10, #36) — 이미 포스팅을 신청·진행한 선수는 제외
   const alreadyOverseasEv = career.clubEvents.some(
     (e) => e.type === '핵심해외진출' && e.date.startsWith(`${career.season}`)
   );
   if (!alreadyOverseasEv && career.gamesPlayed >= 90 && rng.next() < 0.25) {
     const ace = Object.values(career.players).find(
-      (p) => p.teamId === career.playerTeamId && p.overseasInterest === '적극희망' && p.rosterTier === '1군'
+      (p) =>
+        p.teamId === career.playerTeamId &&
+        p.overseasInterest === '적극희망' &&
+        p.rosterTier === '1군' &&
+        !hasAlreadyPursuedPostingForOverseas(career, p)
     );
     if (ace) {
       career.clubEvents.unshift({
