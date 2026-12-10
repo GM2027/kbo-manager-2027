@@ -1381,7 +1381,12 @@ export function isUnderActiveOverseasContract(career: CareerSave, p: Player): bo
     .filter((e) => e.id.endsWith(p.id) || e.playerName.replace(/\s+/g, '') === norm)
     .sort((a, b) => b.seasonExported - a.seasonExported)[0];
   if (!rec) return true;
-  return career.season < rec.seasonExported + Math.max(1, rec.contractYears ?? 1);
+  // seasonExported = 해외 첫 시즌 · 비시즌(롤오버 전) 영입은 다음 시즌 기준으로 판단
+  const targetSeason =
+    career.phase === 'OFFSEASON' && career.offseasonRolledOverSeason !== career.season
+      ? career.season + 1
+      : career.season;
+  return targetSeason < rec.seasonExported + Math.max(1, rec.contractYears ?? 1);
 }
 
 export function getForeignScoutMarket(career: CareerSave): VirtualForeignPoolItem[] {
