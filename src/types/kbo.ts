@@ -865,6 +865,8 @@ export interface Player {
   };
   /** v18 평가 근거 · 신뢰도 · 잠재력 범위 · 2024~2026 실제 성적 */
   v18Evaluation?: V18EvaluationMeta;
+  /** 적용 완료된 개별 능력치 재평가 ID (중복 적용 방지) */
+  ratingAdjustmentIds?: string[];
   /** v19 통합 능력치 재평가 변경 전/후 비교 메타데이터 */
   rebalanceMeta?: {
     prevOvr: number;

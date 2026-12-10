@@ -302,8 +302,88 @@ const REAL_2027_CONFIRMED_NON_FA_EXTENSIONS: readonly {
   },
 ];
 
-function applyReal2027NonFaExtensionsToPlayersInPlace(
+/**
+ * 개별 선수 능력치 재평가 (저평가 보정) — 증분 방식으로 선수별 1회만 적용
+ * - 신규 게임: 초기 능력치에 반영
+ * - 기존 세이브: 어느 시즌이든 불러올 때 현재 능력치에 증분 1회 반영 (에디터로 수정한 선수 제외)
+ */
+const REAL_PLAYER_RATING_ADJUSTMENTS: readonly {
+  id: string;
+  playerId: string;
+  name: string;
+  abilityDelta: number;
+  potentialDelta: number;
+  reason: string;
+}[] = [
+  {
+    id: 'adj-2026-12-gu-changmo',
+    playerId: '2026-NC-59',
+    name: '구창모',
+    abilityDelta: 5,
+    potentialDelta: 4,
+    // 2020 ERA 1.74·2022 ERA 2.10 등 건강 시즌 리그 정상급 좌완 선발 — 내구성(유리몸)은 그대로 유지
+    reason: '건강 시즌 리그 정상급 좌완 선발 성적 반영 재평가',
+  },
+];
+
+function applyRealPlayerRatingAdjustmentsInPlace(
   players: Record<string, Player>,
+  editorTouchedIds?: ReadonlySet<string>
+): string[] {
+  const applied: string[] = [];
+  const bump = (v: number | undefined, d: number) => (typeof v === 'number' ? Math.min(99, Math.max(1, v + d)) : v);
+  for (const spec of REAL_PLAYER_RATING_ADJUSTMENTS) {
+    const p =
+      players[spec.playerId] ??
+      Object.values(players).find((x) => x.v18SourceId === spec.playerId || x.kboOfficialId === spec.playerId);
+    if (!p || p.name !== spec.name || editorTouchedIds?.has(p.id)) continue;
+    if (p.ratingAdjustmentIds?.includes(spec.id)) continue;
+    const prevOvr = p.ability;
+    const prevPot = p.potential;
+    p.ability = Math.min(99, p.ability + spec.abilityDelta);
+    p.potential = Math.min(99, Math.max(p.ability, p.potential + spec.potentialDelta));
+    const pit = p.v18Ratings?.pitching as Record<string, number> | null | undefined;
+    if (pit) {
+      for (const k of ['stuff', 'control', 'hr_prevention', 'run_prevention', 'traffic_control', 'clutch']) {
+        if (typeof pit[k] === 'number') pit[k] = bump(pit[k], spec.abilityDelta - 1) as number;
+      }
+      pit.overall_pitching = p.ability;
+    }
+    if (p.v18Ratings) {
+      p.v18Ratings.overall = p.ability;
+      p.v18Ratings.potential = p.potential;
+    }
+    const op = p.ootpRatings?.pitching as Record<string, unknown> | null | undefined;
+    if (op) {
+      for (const k of ['stuff', 'movement', 'control', 'hrPrevent', 'hitPrevent', 'vsLHB', 'vsRHB']) {
+        const r = op[k] as { cur: number; pot: number } | undefined;
+        if (r && typeof r.cur === 'number') {
+          r.cur = bump(r.cur, spec.abilityDelta - 1) as number;
+          r.pot = Math.max(r.cur, bump(r.pot, spec.potentialDelta - 1) as number);
+        }
+      }
+    }
+    if (p.v18Evaluation) {
+      p.v18Evaluation.ovr = p.ability;
+      p.v18Evaluation.pot = p.potential;
+    }
+    p.rebalanceMeta = {
+      prevOvr,
+      prevPot,
+      newOvr: p.ability,
+      newPot: p.potential,
+      ovrDelta: p.ability - prevOvr,
+      potDelta: p.potential - prevPot,
+      tier: spec.id,
+      reason: spec.reason,
+    };
+    p.ratingAdjustmentIds = [...(p.ratingAdjustmentIds ?? []), spec.id];
+    applied.push(spec.name);
+  }
+  return applied;
+}
+
+function applyReal2027NonFaExtensionsToPlayersInPlace(  players: Record<string, Player>,
   editorTouchedIds?: ReadonlySet<string>
 ): string[] {
   const applied: string[] = [];
@@ -3067,6 +3147,8 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
 
     // 실제 FA 계약 표 신규 항목 자동 반영 (표에 추가만 하면 기존 세이브에도 적용)
     applyPendingRealFaSigningsInPlace(career);
+    // 개별 선수 능력치 재평가 (선수별 1회 증분 · 에디터 수정 선수 제외)
+    applyRealPlayerRatingAdjustmentsInPlace(career.players, new Set(Object.keys(career.editorOriginals?.players ?? {})));
     if (career.season === 2027 && career.gamesPlayed === 0) {
       applyReal2027NonFaExtensionsToPlayersInPlace(
         career.players,
@@ -3866,6 +3948,7 @@ export function buildAll10TeamsFromV18Dataset(): {
   applyReal2027ForeignRostersToRawPlayersInPlace(players);
   applyReal2027ConfirmedFaSigningsToPlayersInPlace(players);
   applyReal2027NonFaExtensionsToPlayersInPlace(players);
+  applyRealPlayerRatingAdjustmentsInPlace(players);
 
   // 구단별 1군(28명) / 선발 5 / 불펜 8 / 주전 9 / 벤치 6 자동 균형 구성
   const teams = {} as Record<TeamId, TeamState>;
