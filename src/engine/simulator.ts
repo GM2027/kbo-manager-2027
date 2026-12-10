@@ -1,3 +1,4 @@
+import { syncManagerTenuresInPlace } from './managerTenureEngine';
 import { syncAllAgesToDateInPlace } from './ageEngine';
 import { adjustAiClubFinancesInPlace, updateClubFinancesForSeriesInPlace } from './clubFinancesEngine';
 import { autoSettleUnpaidObligationsInPlace } from './salaryCapEngine';
@@ -4104,7 +4105,9 @@ function simulateRegularGames(
   processOverseasTrainingReturns(next, rng, seriesDate);
   checkAndAutoRunNationalTeamEvents(next, rng);
   if (completedWholeSeries) {
+    syncManagerTenuresInPlace(next);
     processLeagueManagerFiringsAndOtherClubGms(next, rng, seriesDate);
+    syncManagerTenuresInPlace(next);
     simulateMlbExportsAndOtherClubNews(next, rng, seriesDate, allNewGames);
     refreshIncomingTradeOffers(next, rng, seriesDate);
     generateVerifiedSeriesRecapNews(next, seriesFeedbackGames, seriesDate);

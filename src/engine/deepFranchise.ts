@@ -1,3 +1,4 @@
+import { syncManagerTenuresInPlace } from './managerTenureEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { adjustAiClubFinancesInPlace, transferPlayerClubFinancesInPlace } from './clubFinancesEngine';
 import { reconcileSecondaryDraftOnTeamChangeInPlace } from './secondaryDraftEngine';
@@ -732,6 +733,8 @@ export function getTeamOwnerBudgetCapBillion(teamId: TeamId): number {
 // 3. ENSURE HYDRATION ON ANY SAVE (#1-#40)
 // =============================================================================
 export function ensureDeepFranchiseState(career: CareerSave): void {
+  // 감독 재임 시작점 동기화 (시즌 중 교체 감독은 본인 체제 성적으로 경질 위기 판단)
+  syncManagerTenuresInPlace(career);
   // #39: Remove 선동열 manager from active coaches & FA coaches
   if (career.faCoaches) {
     career.faCoaches = career.faCoaches.filter((c) => c.name !== '선동열');

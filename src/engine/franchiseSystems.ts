@@ -1,3 +1,4 @@
+import { getCurrentManagerRecord } from './managerTenureEngine';
 import { getCareerCurrentIsoDate } from './ageEngine';
 import {
   inferNewsEventType,
@@ -6550,7 +6551,11 @@ export function processLeagueManagerFiringsAndOtherClubGms(
         const hasPendingMgrEvent = (next.clubEvents ?? []).some(
           (e) => !e.resolved && e.id.startsWith('ev-mgr-fire-')
         );
-        if ((row.pct < 0.405 || underperforming) && !hasPendingMgrEvent) {
+        // 시즌 중 교체된 감독은 본인 체제 24경기 이상 · 승률 .405 미만일 때만 경질 압박
+        const mgrRecord = getCurrentManagerRecord(next, myTeam);
+        const replacedMidSeason = mgrRecord.games < row.games;
+        const newMgrSafe = replacedMidSeason && (mgrRecord.games < 24 || mgrRecord.pct >= 0.405);
+        if ((row.pct < 0.405 || underperforming) && !hasPendingMgrEvent && !newMgrSafe) {
           const curMgr = (next.coaches[myTeam] ?? []).find((c) => c.role === '감독');
           if (curMgr) {
             next.clubEvents!.unshift({

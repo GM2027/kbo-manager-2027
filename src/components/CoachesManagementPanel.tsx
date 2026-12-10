@@ -1,3 +1,4 @@
+import { getCurrentManagerRecord } from '../engine/managerTenureEngine';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -121,7 +122,11 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
   const activeTeams = useMemo(() => getActiveTeamIds(career), [career]);
   const standings = computeStandings(career.gamesLedger, activeTeams);
   const myRow = standings.find((r) => r.teamId === myTeam);
-  const isManagerHotSeat = Boolean(currentManager && myRow && myRow.games >= 24 && myRow.pct < 0.42);
+  // 시즌 중 교체된 감독은 본인 체제 성적(24경기 이상 · 승률 .420 미만)으로만 경질 위기 판단
+  const managerRecord = getCurrentManagerRecord(career, myTeam);
+  const isManagerHotSeat = Boolean(
+    currentManager && myRow && managerRecord.games >= 24 && managerRecord.pct < 0.42
+  );
   const managerFirings = career.managerFirings ?? [];
 
   const managerRecommendations = useMemo(
@@ -373,8 +378,8 @@ export const CoachesManagementPanel: React.FC<CoachesManagementPanelProps> = ({
             <div className="font-extrabold text-red-700 dark:text-red-300 flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4" />
               <span>
-                감독 경질 위기 경보 · {currentManager.name} 감독 (현재 리그 {myRow.rank}위 · 승률{' '}
-                {myRow.pct.toFixed(3)})
+                감독 경질 위기 경보 · {currentManager.name} 감독 (현재 리그 {myRow.rank}위 · 감독 체제{' '}
+                {managerRecord.wins}승 {managerRecord.losses}패 · 승률 {managerRecord.pct.toFixed(3)})
               </span>
             </div>
             <p className="text-slate-700 dark:text-slate-300">

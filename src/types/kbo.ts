@@ -3552,6 +3552,8 @@ export interface CareerSave {
   scoutMissions?: ScoutDispatchMission[];
   overseasTrainings?: OverseasTrainingRecord[];
   managerFirings?: ManagerFiringRecord[];
+  /** 구단별 현 감독 재임 시작점 (시즌 중 교체 감독 성적 분리용) */
+  managerTenures?: Partial<Record<TeamId, { managerId: string; managerName: string; season: number; startTeamGames: number }>>;
   otherClubSponsors?: Partial<Record<TeamId, string>>;
   /** KBO 10개 구단별 실시간 재정 상태 스냅샷 (보유 현금 · 시즌 수익/지출/순수지 · 예산 한도) */
   clubFinances?: Partial<Record<TeamId, ClubFinancialSnapshot>>;
