@@ -6208,8 +6208,9 @@ function runAllTests() {
   // (#66) 10-team drafted virtual rookie portraits: season-end assignment & strict zero-overlap
   {
     const allPoolUrls = TEAM_IDS.flatMap((tid) => VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid]);
-    // 기존 354장 + 2026-12 추가 신인·육성 사진 309장(SSG 중복 1장 제외)
-    assert.equal(allPoolUrls.length, 663, 'All 10 KBO teams must have 663 total unique transparent rookie portraits');
+    // 2026-12 신규 신인·육성 사진 v2 309장 + v3 353장 (기존 가상 신인 사진 354장은 사용자 요청으로 배정 제외)
+    assert.equal(allPoolUrls.length, 662, 'All 10 KBO teams must have 662 total unique transparent rookie portraits');
+    assert.ok(allPoolUrls.every((u) => u.includes('_v2_') || u.includes('_v3_')), 'Legacy virtual rookie portraits must no longer be assigned');
     assert.equal(
       new Set(allPoolUrls).size,
       allPoolUrls.length,
@@ -6293,8 +6294,8 @@ function runAllTests() {
     );
     // 신규 추가 사진(_v2_)이 기존 사진보다 먼저 배정됨
     assert.ok(
-      assignedUrls.every((u) => u.includes('_v2_')),
-      'Newly joined rookies must receive the newly added (_v2_) portraits first'
+      assignedUrls.every((u) => u.includes('_v2_') || u.includes('_v3_')),
+      'Newly joined rookies must receive the newly added (_v2_/_v3_) portraits first'
     );
 
     // 3. Overflow protection: 40 active virtual rookies on LG (34 portraits) -> 34 unique + 6 silhouette (0 duplicates!)
@@ -6351,6 +6352,14 @@ function runAllTests() {
         VIRTUAL_ROOKIE_PORTRAIT_POOLS.SSG.includes(ssgRookie.licensedPhotoUrl) &&
         ssgRookie.licensedPhotoUrl !== '/portraits/virtual/rookies/ssg/ssg_20.png',
       'Removed backgrounded portrait in existing save must be reassigned to a valid transparent portrait'
+    );
+    // 6. 기존 세이브에서 이전 가상 신인 사진(kia_1 등)을 쓰던 선수는 신규 사진으로 자동 교체
+    const legacyHolder = joinedVirtualRookies.find((r) => r.teamId === 'KIA')!;
+    legacyHolder.licensedPhotoUrl = '/portraits/virtual/rookies/kia/kia_1.png';
+    ensureVirtualDraftedRookiePortraitsInPlace(rookieCareer);
+    assert.ok(
+      Boolean(legacyHolder.licensedPhotoUrl) && VIRTUAL_ROOKIE_PORTRAIT_POOLS.KIA.includes(legacyHolder.licensedPhotoUrl!),
+      'Virtual rookie holding a legacy portrait must be switched to a new portrait'
     );
   }
 
@@ -12457,8 +12466,7 @@ function runTwelfthPassAuditFixTests() {
   const lgYoonYeseong = Object.values(regFresh.players).find((p) => p.teamId === 'LG' && p.name === '윤예성');
   if (lgYoonYeseong) {
     const resolved = resolvePlayerPortraitSync(lgYoonYeseong);
-    // 기존 신인 드래프트(2027 지명) 선수는 프로필 사진 비노출 (기본 실루엣)
-    assert.doesNotMatch(resolved.src, /\.png(\?|$)/i, '2027 draft class rookie 윤예성 must not show a profile photo');
+    assert.match(resolved.src, /\.png(\?|$)/i, 'Background-removed LG 윤예성 portrait must be a transparent PNG');
   }
   const ssgWhite = Object.values(regFresh.players).find((p) => p.teamId === 'SSG' && p.name === '화이트');
   if (ssgWhite) {

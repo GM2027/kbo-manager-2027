@@ -994,6 +994,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
       ? countPreGameEditorChanges(preGameStore)
       : Object.keys(activeCareer.editorOriginals?.players ?? {}).length +
         Object.keys(activeCareer.editorOriginals?.overseas ?? {}).length +
+        Object.keys(activeCareer.editorOriginals?.coaches ?? {}).length +
         Object.keys(activeCareer.editorOriginals?.teamLogos ?? {}).length +
         Object.keys(activeCareer.editorOriginals?.teamNames ?? {}).length +
         (activeCareer.editorOriginals?.finances ? 1 : 0);

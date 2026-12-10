@@ -38,7 +38,8 @@ const LEGACY_VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = 
   신생: [],
 };
 
-function buildTeamRookiePortraitUrlsV2(
+function buildTeamRookiePortraitUrlsVersioned(
+  version: 'v2' | 'v3',
   code: string,
   count: number,
   excludedIndices: readonly number[] = []
@@ -47,36 +48,43 @@ function buildTeamRookiePortraitUrlsV2(
   const urls: string[] = [];
   for (let n = 1; n <= count; n++) {
     if (excluded.has(n)) continue;
-    urls.push(`/portraits/virtual/rookies/${code}/${code}_v2_${n}.png`);
+    urls.push(`/portraits/virtual/rookies/${code}/${code}_${version}_${n}.png`);
   }
   return urls;
 }
 
 /**
- * 2026-12 추가 신인·육성 전용 투명 PNG 프로필 (총 309장 · SSG 35번은 29번과 동일 사진이라 제외)
+ * 2026-12 추가 신인·육성 전용 투명 PNG 프로필
+ * - v2: 309장 (SSG 35번은 29번과 동일 사진이라 제외)
+ * - v3: 353장 (원본 SSG 중복 5장 제외 · 배경 포함 두산 18·SSG 20 제외)
  * - 신규 합류 신인·육성선수에게 우선 배정되고, 소진 시 기존 풀로 이어집니다.
  */
 export const PRIMARY_VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = {
-  한화: buildTeamRookiePortraitUrlsV2('hh', 32),
-  LG: buildTeamRookiePortraitUrlsV2('lg', 28),
-  삼성: buildTeamRookiePortraitUrlsV2('ss', 32),
-  SSG: buildTeamRookiePortraitUrlsV2('ssg', 36, [35]),
-  롯데: buildTeamRookiePortraitUrlsV2('lt', 30),
-  KT: buildTeamRookiePortraitUrlsV2('kt', 20),
-  KIA: buildTeamRookiePortraitUrlsV2('kia', 30),
-  두산: buildTeamRookiePortraitUrlsV2('ob', 27),
-  키움: buildTeamRookiePortraitUrlsV2('wo', 37),
-  NC: buildTeamRookiePortraitUrlsV2('nc', 38),
+  한화: [...buildTeamRookiePortraitUrlsVersioned('v2', 'hh', 32), ...buildTeamRookiePortraitUrlsVersioned('v3', 'hh', 40)],
+  LG: [...buildTeamRookiePortraitUrlsVersioned('v2', 'lg', 28), ...buildTeamRookiePortraitUrlsVersioned('v3', 'lg', 29)],
+  삼성: [...buildTeamRookiePortraitUrlsVersioned('v2', 'ss', 32), ...buildTeamRookiePortraitUrlsVersioned('v3', 'ss', 36)],
+  SSG: [
+    ...buildTeamRookiePortraitUrlsVersioned('v2', 'ssg', 36, [35]),
+    ...buildTeamRookiePortraitUrlsVersioned('v3', 'ssg', 34, [20]),
+  ],
+  롯데: [...buildTeamRookiePortraitUrlsVersioned('v2', 'lt', 30), ...buildTeamRookiePortraitUrlsVersioned('v3', 'lt', 40)],
+  KT: [...buildTeamRookiePortraitUrlsVersioned('v2', 'kt', 20), ...buildTeamRookiePortraitUrlsVersioned('v3', 'kt', 35)],
+  KIA: [...buildTeamRookiePortraitUrlsVersioned('v2', 'kia', 30), ...buildTeamRookiePortraitUrlsVersioned('v3', 'kia', 35)],
+  두산: [
+    ...buildTeamRookiePortraitUrlsVersioned('v2', 'ob', 27),
+    ...buildTeamRookiePortraitUrlsVersioned('v3', 'ob', 36, [18]),
+  ],
+  키움: [...buildTeamRookiePortraitUrlsVersioned('v2', 'wo', 37), ...buildTeamRookiePortraitUrlsVersioned('v3', 'wo', 35)],
+  NC: [...buildTeamRookiePortraitUrlsVersioned('v2', 'nc', 38), ...buildTeamRookiePortraitUrlsVersioned('v3', 'nc', 35)],
   신생: [],
 };
 
-/** 구단별 전체 풀 (신규 사진 우선 → 기존 사진) */
-export const VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = Object.fromEntries(
-  (Object.keys(LEGACY_VIRTUAL_ROOKIE_PORTRAIT_POOLS) as TeamId[]).map((tid) => [
-    tid,
-    [...PRIMARY_VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid], ...LEGACY_VIRTUAL_ROOKIE_PORTRAIT_POOLS[tid]],
-  ])
-) as unknown as Record<TeamId, readonly string[]>;
+/**
+ * 구단별 가상 신인·육성 사진 풀 (2026-12 신규 사진만 사용)
+ * - 기존 가상 신인 사진(LEGACY)은 사용자 요청으로 배정 대상에서 제외하며,
+ *   기존 세이브에서 이전 사진을 쓰던 가상 신인은 불러올 때 신규 사진으로 자동 교체됩니다.
+ */
+export const VIRTUAL_ROOKIE_PORTRAIT_POOLS: Record<TeamId, readonly string[]> = PRIMARY_VIRTUAL_ROOKIE_PORTRAIT_POOLS;
 
 const ALL_VIRTUAL_ROOKIE_PORTRAIT_SET = new Set<string>(
   Object.values(VIRTUAL_ROOKIE_PORTRAIT_POOLS).flat()
@@ -176,10 +184,7 @@ export function allocateUniqueVirtualRookiePortraitUrl(
 ): string | null {
   const pool = VIRTUAL_ROOKIE_PORTRAIT_POOLS[teamId];
   if (!pool || pool.length === 0) return null;
-  const tiers = [
-    PRIMARY_VIRTUAL_ROOKIE_PORTRAIT_POOLS[teamId] ?? [],
-    LEGACY_VIRTUAL_ROOKIE_PORTRAIT_POOLS[teamId] ?? [],
-  ];
+  const tiers = [PRIMARY_VIRTUAL_ROOKIE_PORTRAIT_POOLS[teamId] ?? []];
   const pick = (cands: readonly string[]): string | null => {
     if (cands.length === 0) return null;
     const picked = cands[hashSeedString(seedStr) % cands.length];

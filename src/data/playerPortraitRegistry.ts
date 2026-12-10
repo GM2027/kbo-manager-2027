@@ -340,23 +340,6 @@ function isNonRealOrRookieNameFallbackBlocked(player: Player): boolean {
  *   licensedRealPortraits.ts의 선수 고유 ID 항목만 연결하면 선수단 명단·카드·상세 정보에 즉시 반영됩니다.
  * - GitHub Pages 및 로컬 개발 환경 모두에서 동작하도록 resolvePublicAssetUrl을 적용합니다.
  */
-/**
- * 기존 신인 드래프트(2027 지명 · D2027-xxx) 선수 프로필 사진 비노출
- * - 해당 선수에 연결된 사진 ID도 함께 차단 (에디터에서 사용자가 직접 지정한 사진은 그대로 표시)
- */
-const DRAFT_CLASS_ID_PATTERN = /^D20\d\d-/;
-let draftClassPortraitPids: Set<string> | null = null;
-function isDraftClassPortraitKey(key: string): boolean {
-  if (DRAFT_CLASS_ID_PATTERN.test(key)) return true;
-  if (!draftClassPortraitPids) {
-    draftClassPortraitPids = new Set(
-      Object.entries(KBO_OFFICIAL_ID_TO_PORTRAIT_PID)
-        .filter(([k]) => DRAFT_CLASS_ID_PATTERN.test(k))
-        .map(([, v]) => v)
-    );
-  }
-  return draftClassPortraitPids.has(key);
-}
 export function resolveLicensedRealPlayerPhoto(player: Player): LicensedRealPortraitEntry | null {
   if (player.licensedPhotoUrl && player.licensedPhotoUrl.trim().length > 0) {
     return {
@@ -372,7 +355,6 @@ export function resolveLicensedRealPlayerPhoto(player: Player): LicensedRealPort
     player.v18SourceId,
     player.id,
   ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
-  if (candidateIds.some((k) => isDraftClassPortraitKey(k.trim()))) return null;
 
   for (const rawKey of candidateIds) {
     const key = rawKey.trim();
@@ -443,7 +425,6 @@ export function resolveLicensedPortraitByPermanentId(
   playerName?: string | null
 ): LicensedRealPortraitEntry | null {
   const trimmedId = permanentId?.trim() ?? '';
-  if (trimmedId && isDraftClassPortraitKey(trimmedId)) return null;
   if (trimmedId) {
     const mappedPid = KBO_OFFICIAL_ID_TO_PORTRAIT_PID[trimmedId];
     const entry =

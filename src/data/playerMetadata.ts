@@ -1669,9 +1669,10 @@ export function ensurePlayerRichMetadata(player: Player): void {
       ? lookupRealKboBatterHandedness(player.name, player.teamId, player.id)
       : undefined;
   const officialHand = player.originType !== 'virtual' ? officialHandedness(player.id) : undefined;
+  // 비어 있을 때만 채움 (에디터 수정값 보존 · 기존 세이브 교정은 ensureDeepFranchiseState에서 미수정 선수만 처리)
   if (officialHand) {
-    player.throws = officialHand[0];
-    player.bats = officialHand[1];
+    if (!player.throws) player.throws = officialHand[0];
+    if (!player.bats) player.bats = officialHand[1];
   }
   if (verifiedBatHand) {
     if (!player.bats) player.bats = verifiedBatHand.bats;

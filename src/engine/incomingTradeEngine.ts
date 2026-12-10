@@ -739,7 +739,11 @@ export function refreshIncomingTradeOffers(
   trimIncomingTradeOffersHistoryInPlace(career, 20);
 
   const reqNames = created.requestPlayerIds.map((id) => career.players[id]?.name ?? '').join('·');
-  const offNames = created.offerPlayerIds.map((id) => career.players[id]?.name ?? '').join('·');
+  const offParts = [
+    ...created.offerPlayerIds.map((id) => career.players[id]?.name ?? '').filter(Boolean),
+    ...(created.offerDraftPickRound ? [`차기 ${created.offerDraftPickRound}R 지명권`] : []),
+  ];
+  const offNames = offParts.length > 0 ? offParts.join('·') : '현금';
   if (!career.newsFeed) career.newsFeed = [];
   career.newsFeed.unshift({
     id: `news-in-trade-${Date.now()}-${created.id}`,
@@ -748,7 +752,7 @@ export function refreshIncomingTradeOffers(
     category: '이적·계약',
     headline: `[트레이드 제안 수신] ${KBO_TEAMS[created.fromTeamId].shortName}, ${reqNames} 영입 공식 제안`,
     body: `${KBO_TEAMS[created.fromTeamId].name}이(가) ${offNames}${
-      created.offerCashBillion > 0 ? ` + 현금 ${created.offerCashBillion}억` : ''
+      created.offerCashBillion > 0 && offParts.length > 0 ? ` + 현금 ${created.offerCashBillion}억` : created.offerCashBillion > 0 ? ` ${created.offerCashBillion}억` : ''
     } 카드로 ${reqNames} 트레이드를 요청했습니다. [계약·FA·트레이드] 탭에서 수락·역제안·거절할 수 있습니다.`,
     teamId: career.playerTeamId,
     isHighlight: true,
