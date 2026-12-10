@@ -1,315 +1,348 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { FastForward, MapPin, Plane, PlaneLanding, PlaneTakeoff, Sun, Users } from 'lucide-react';
-import { KBO_TEAMS } from '../data/kboTeams';
+import React, { useMemo } from 'react';
+import { Plane } from 'lucide-react';
 import type { TeamId } from '../types/kbo';
+import type { ChampionshipClubTheme } from '../engine/championshipCinematicEngine';
 import { TeamLogo } from './TeamLogo';
+import { CineImage, SpringCampCineFrame } from './SpringCampCineFrame';
+import {
+  anim,
+  buildFlightPath,
+  cineAsset,
+  FIRST_CAMP_PLACES,
+  fitMapViewBox,
+  ICN_PLACE,
+  MAP_H,
+  MAP_KOREA_PATH,
+  MAP_LAND_PATHS,
+  MAP_W,
+  projectLonLat,
+  sceneStyle,
+  pickDarkTeamColor,
+} from './springCampCinematicShared';
 
 /**
- * 시즌 종료 후 1차 스프링캠프 출국 연출
- * 1) 인천공항 출국 전광판 → 2) 활주로 이륙 → 3) 비행 경로 → 4) 캠프지 도착
+ * 시즌 종료 후 1차 스프링캠프 출국 시네마틱 (약 12초 · 5개 장면)
+ * 01 새로운 시즌의 시작 → 02 선수단 출국 → 03 비행 경로 → 04 캠프지 도착 → 05 공식 타이틀
+ * - 표시 정보는 모두 실제 게임 상태(시즌·구단·감독·캠프지·참가 인원·훈련 프로그램)에서 전달받음
  */
 export type SpringCampDepartureLocation = '미국 애리조나' | '일본 오키나와' | '호주 멜버른' | '국내 제주·거제';
 
-interface SpringCampDepartureAnimationProps {
+export interface SpringCampDepartureAnimationProps {
   teamId: TeamId;
+  teamName: string;
   season: number;
   location: SpringCampDepartureLocation;
   intensity: string;
+  focusLabel: string;
   memberCount: number;
+  invitedProspectCount: number;
+  managerName: string | null;
+  theme: ChampionshipClubTheme;
+  lite: boolean;
   onComplete: () => void;
 }
 
-type Phase = 'board' | 'takeoff' | 'flight' | 'arrival';
-
-const DESTINATIONS: Record<
-  SpringCampDepartureLocation,
-  { code: string; city: string; flight: string; weather: string; mapX: number; mapY: number; transport: string }
-> = {
-  '미국 애리조나': { code: 'PHX', city: '애리조나 투손', flight: '약 13시간', weather: '맑음 24°C', mapX: 560, mapY: 70, transport: '전세기' },
-  '일본 오키나와': { code: 'OKA', city: '오키나와 나하', flight: '약 2시간 20분', weather: '맑음 19°C', mapX: 250, mapY: 150, transport: '정기편' },
-  '호주 멜버른': { code: 'MEL', city: '멜버른', flight: '약 10시간 30분', weather: '맑음 27°C', mapX: 330, mapY: 270, transport: '전세기' },
-  '국내 제주·거제': { code: 'CJU', city: '제주 서귀포', flight: '약 1시간 10분', weather: '구름 9°C', mapX: 190, mapY: 118, transport: '정기편' },
-};
-
-const ICN = { x: 196, y: 84 };
-
-const PHASE_MS: Record<Phase, number> = { board: 2600, takeoff: 2100, flight: 2600, arrival: 3000 };
-
-const CLOUDS = [
-  { top: '14%', w: 180, dur: '7s', delay: '0s', o: 0.85 },
-  { top: '34%', w: 120, dur: '5.5s', delay: '0.8s', o: 0.6 },
-  { top: '58%', w: 220, dur: '8s', delay: '0.3s', o: 0.7 },
-  { top: '76%', w: 140, dur: '6s', delay: '1.4s', o: 0.5 },
-];
+// 장면 타임라인 (ms)
+const S1: [number, number] = [0, 2300];
+const S2: [number, number] = [2100, 4900];
+const S3: [number, number] = [4700, 7700];
+const S4: [number, number] = [7500, 10000];
+const S5: [number, number] = [9800, 12400];
+const TOTAL = 12400;
 
 export const SpringCampDepartureAnimation: React.FC<SpringCampDepartureAnimationProps> = ({
   teamId,
+  teamName,
   season,
   location,
   intensity,
+  focusLabel,
   memberCount,
+  invitedProspectCount,
+  managerName,
+  theme,
+  lite,
   onComplete,
 }) => {
-  const reduceMotion = useMemo(
-    () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-    []
-  );
-  const [phase, setPhase] = useState<Phase>(reduceMotion ? 'arrival' : 'board');
-  const team = KBO_TEAMS[teamId];
-  const dest = DESTINATIONS[location] ?? DESTINATIONS['일본 오키나와'];
-  const primary = team?.primaryColor ?? '#4f46e5';
-  const flightNo = useMemo(() => `KE ${700 + ((teamId.charCodeAt(0) * 7 + season) % 90)}`, [teamId, season]);
+  const dest = FIRST_CAMP_PLACES[location] ?? FIRST_CAMP_PLACES['일본 오키나와'];
+  const primary = theme.primaryHex;
+  const secondary = pickDarkTeamColor(theme.secondaryHex, theme.primaryHex);
+  const accent = theme.accentHex;
+  const glow = theme.glowRgb;
+  const fallbackBg = `linear-gradient(135deg, ${secondary} 0%, ${primary} 120%)`;
 
-  useEffect(() => {
-    const order: Phase[] = ['board', 'takeoff', 'flight', 'arrival'];
-    const idx = order.indexOf(phase);
-    const t = window.setTimeout(
-      () => (idx < order.length - 1 ? setPhase(order[idx + 1]) : onComplete()),
-      reduceMotion ? 1800 : PHASE_MS[phase]
-    );
-    return () => window.clearTimeout(t);
-  }, [phase, onComplete, reduceMotion]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Enter') onComplete();
+  const map = useMemo(() => {
+    const viewBox = fitMapViewBox(ICN_PLACE, dest, 340);
+    const [vx, vy, vw, vh] = viewBox.split(' ').map(Number);
+    const a = projectLonLat(ICN_PLACE.lon, ICN_PLACE.lat);
+    const b = projectLonLat(dest.lon, dest.lat);
+    // preserveAspectRatio="meet" 기준 화면 내 목적지 위치(%) → 지도 확대 원점
+    const W = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const H = typeof window !== 'undefined' ? window.innerHeight : 720;
+    const scale = Math.min(W / vw, H / vh);
+    const offX = (W - vw * scale) / 2;
+    const offY = (H - vh * scale) / 2;
+    return {
+      viewBox,
+      path: buildFlightPath(ICN_PLACE, dest),
+      a,
+      b,
+      originX: ((offX + (b.x - vx) * scale) / W) * 100,
+      originY: ((offY + (b.y - vy) * scale) / H) * 100,
+      unit: vw / 1000,
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onComplete]);
+  }, [dest]);
 
-  // 인천 → 목적지 곡선 경로
-  const midX = (ICN.x + dest.mapX) / 2;
-  const routeDist = Math.hypot(dest.mapX - ICN.x, dest.mapY - ICN.y);
-  const midX2 = midX + (dest.mapY > ICN.y + 30 ? routeDist * 0.35 : 0);
-  const midY = Math.min(ICN.y, dest.mapY) - Math.min(70, routeDist * 0.3);
-  const routePath = `M ${ICN.x} ${ICN.y} Q ${midX2} ${midY} ${dest.mapX} ${dest.mapY}`;
+  const s3Delay = S3[0];
+  const routeDur = 1900;
 
   return (
-    <div
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/90 backdrop-blur-sm"
-      role="dialog"
-      aria-label={`${team?.name ?? ''} ${location} 스프링캠프 출국`}
+    <SpringCampCineFrame
+      durationMs={TOTAL}
+      onComplete={onComplete}
+      lite={lite}
+      label={`${teamName} ${season} 스프링캠프 출국`}
+      sound="season_transition"
+      accentHex={accent}
     >
-      <style>{`
-        @keyframes scdFadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-        @keyframes scdFlip { 0% { transform: rotateX(90deg); opacity: 0; } 60% { transform: rotateX(-12deg); opacity: 1; } 100% { transform: rotateX(0); opacity: 1; } }
-        @keyframes scdBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
-        @keyframes scdTakeoff {
-          0% { left: -22%; top: 74%; transform: rotate(0deg) scale(0.7); }
-          40% { left: 30%; top: 68%; transform: rotate(-4deg) scale(0.9); }
-          100% { left: 108%; top: -18%; transform: rotate(-24deg) scale(1.3); }
-        }
-        @keyframes scdRunway { from { background-position-x: 0; } to { background-position-x: -400px; } }
-        @keyframes scdCloud { from { transform: translateX(110vw); } to { transform: translateX(-60vw); } }
-        @keyframes scdDraw { from { stroke-dashoffset: 900; } to { stroke-dashoffset: 0; } }
-        @keyframes scdSunrise { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-        @keyframes scdStamp { 0% { transform: scale(2.4) rotate(-14deg); opacity: 0; } 70% { transform: scale(0.92) rotate(-8deg); opacity: 1; } 100% { transform: scale(1) rotate(-8deg); opacity: 1; } }
-        @keyframes scdProgress { from { width: 0%; } to { width: 100%; } }
-      `}</style>
-
-      <div className="relative w-[min(720px,94vw)] h-[min(440px,80vh)] rounded-2xl overflow-hidden shadow-2xl border border-white/10">
-        {/* 1) 출국 전광판 */}
-        {phase === 'board' && (
-          <div className="absolute inset-0 bg-gradient-to-b from-slate-900 to-slate-950 flex flex-col items-center justify-center gap-5 px-6">
-            <div className="flex items-center gap-3" style={{ animation: 'scdFadeUp 0.5s ease-out both' }}>
-              <TeamLogo teamId={teamId} size="lg" />
-              <div>
-                <div className="text-[11px] font-bold tracking-[0.3em] text-amber-300">INCHEON INT'L AIRPORT · T2</div>
-                <div className="text-xl font-black text-white">{season} {team?.shortName} 1차 스프링캠프 출국</div>
-              </div>
-            </div>
-            <div
-              className="w-full max-w-[560px] rounded-lg bg-black/80 border border-amber-500/30 font-mono text-amber-300 shadow-inner"
-              style={{ perspective: '600px' }}
-            >
-              <div className="grid grid-cols-[1fr_1.4fr_1fr_1fr] gap-2 px-4 py-2 text-[10px] text-amber-500/70 border-b border-amber-500/20">
-                <span>FLIGHT</span>
-                <span>DESTINATION</span>
-                <span>TIME</span>
-                <span>STATUS</span>
-              </div>
-              <div className="grid grid-cols-[1fr_1.4fr_1fr_1fr] gap-2 px-4 py-3 text-sm sm:text-base font-bold">
-                {[flightNo, `${dest.code} ${dest.city}`, dest.flight, '탑승 중'].map((txt, i) => (
-                  <span
-                    key={i}
-                    className={i === 3 ? 'text-emerald-400' : ''}
-                    style={{
-                      animation: `scdFlip 0.45s ease-out ${0.25 + i * 0.18}s both${i === 3 ? ', scdBlink 0.8s ease-in-out 1.2s infinite' : ''}`,
-                      display: 'inline-block',
-                      transformOrigin: 'center top',
-                    }}
-                  >
-                    {txt}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div
-              className="flex items-center gap-2 text-sm text-slate-300"
-              style={{ animation: 'scdFadeUp 0.5s ease-out 0.9s both' }}
-            >
-              <Users className="w-4 h-4" />
-              캠프 참가 선수단 {memberCount}명 · {intensity} 훈련 프로그램
-            </div>
+      {/* ── SCENE 01 · 새로운 시즌의 시작 ─────────────────────────── */}
+      <div className="absolute inset-0 flex items-center justify-center overflow-hidden" style={sceneStyle(...S1)}>
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse at 50% 55%, rgba(${glow},0.55) 0%, ${secondary} 55%, #000 100%)`,
+            ...anim('cineFadeIn', 1200, 0, 'ease-out'),
+          }}
+        />
+        <div
+          className="cine-move absolute w-[70vmin] h-[70vmin] rounded-full"
+          style={{ background: `radial-gradient(circle, rgba(${glow},0.45) 0%, transparent 65%)`, animation: 'cineGlowPulse 2.2s ease-in-out infinite' }}
+        />
+        <div
+          className="cine-sweep pointer-events-none absolute inset-y-0 left-0 w-[28%] bg-gradient-to-r from-transparent via-white/25 to-transparent"
+          style={anim('cineLightSweep', 1400, 700, 'ease-in-out')}
+        />
+        <div className="relative flex flex-col items-center text-center px-6">
+          <div style={anim('cineLogoIn', 900, 250)} className="drop-shadow-[0_10px_40px_rgba(0,0,0,0.6)]">
+            <div className="scale-[1.5] sm:scale-[2] my-4 sm:my-8"><TeamLogo teamId={teamId} size="xl" bare /></div>
           </div>
-        )}
-
-        {/* 2) 이륙 */}
-        {phase === 'takeoff' && (
-          <div className="absolute inset-0 bg-gradient-to-b from-sky-500 via-sky-300 to-orange-100 overflow-hidden">
-            {CLOUDS.map((c, i) => (
-              <div
-                key={i}
-                className="absolute rounded-full bg-white blur-[2px]"
-                style={{
-                  top: c.top,
-                  width: c.w,
-                  height: c.w * 0.32,
-                  opacity: c.o,
-                  animation: `scdCloud ${c.dur} linear ${c.delay} infinite`,
-                }}
-              />
-            ))}
-            <div
-              className="absolute bottom-0 left-0 right-0 h-16 bg-slate-700"
-              style={{
-                backgroundImage: 'repeating-linear-gradient(90deg, transparent 0 60px, #f8fafc 60px 120px)',
-                backgroundSize: '400px 4px',
-                backgroundRepeat: 'repeat-x',
-                backgroundPositionY: 'center',
-                animation: 'scdRunway 0.6s linear infinite',
-              }}
-            />
-            <div className="absolute inset-0">
-              <div className="absolute" style={{ animation: 'scdTakeoff 2.1s cubic-bezier(.45,.05,.55,.95) both' }}>
-                <div className="relative">
-                  <Plane className="w-28 h-28 text-white drop-shadow-[0_8px_16px_rgba(0,0,0,0.35)] rotate-45" fill="white" strokeWidth={1.2} />
-                  <div
-                    className="absolute left-[38%] top-[44%] w-7 h-7 rounded-full border-2 border-white overflow-hidden flex items-center justify-center"
-                    style={{ background: primary }}
-                  >
-                    <TeamLogo teamId={teamId} size="xs" bare />
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="absolute top-5 left-6 flex items-center gap-2 text-white font-black text-lg drop-shadow">
-              <PlaneTakeoff className="w-5 h-5" /> {flightNo} 이륙
-            </div>
-          </div>
-        )}
-
-        {/* 3) 비행 경로 */}
-        {phase === 'flight' && (
-          <div className="absolute inset-0 bg-gradient-to-br from-indigo-950 via-slate-900 to-sky-950">
-            <svg viewBox="0 0 640 320" className="absolute inset-0 w-full h-full" preserveAspectRatio="xMidYMid meet">
-              {/* 단순화한 지도 실루엣 */}
-              <g fill="#1e3a5f" opacity="0.85">
-                <path d="M120 40 Q160 20 190 50 L200 96 Q186 110 176 96 L168 70 Q140 60 120 40 Z" />
-                <path d="M205 60 Q240 40 290 70 Q300 100 270 120 Q240 110 225 90 Z" />
-                <path d="M248 145 l6 -3 l3 6 l-5 3 Z" />
-                <path d="M260 220 Q330 200 390 230 Q400 290 340 300 Q280 300 260 260 Z" />
-                <path d="M500 30 Q580 10 630 50 L630 130 Q590 120 560 100 Q520 90 500 60 Z" />
-              </g>
-              <path d={routePath} fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="2" />
-              <path
-                d={routePath}
-                fill="none"
-                stroke={primary}
-                strokeWidth="3"
-                strokeDasharray="900"
-                strokeLinecap="round"
-                style={{ animation: 'scdDraw 2.2s ease-in-out both', filter: `drop-shadow(0 0 6px ${primary})` }}
-              />
-              <circle cx={ICN.x} cy={ICN.y} r="5" fill="#fbbf24" />
-              <text x={ICN.x - 14} y={ICN.y + 20} fill="#fde68a" fontSize="12" fontWeight="700">
-                ICN 인천
-              </text>
-              <circle cx={dest.mapX} cy={dest.mapY} r="5" fill="#34d399" />
-              <circle cx={dest.mapX} cy={dest.mapY} r="5" fill="none" stroke="#34d399" strokeWidth="2">
-                <animate attributeName="r" from="5" to="22" dur="1.2s" begin="1.6s" repeatCount="indefinite" />
-                <animate attributeName="opacity" from="0.9" to="0" dur="1.2s" begin="1.6s" repeatCount="indefinite" />
-              </circle>
-              <text
-                x={dest.mapX + (dest.mapX > 520 ? -84 : 10)}
-                y={dest.mapY + 20}
-                fill="#a7f3d0"
-                fontSize="12"
-                fontWeight="700"
-              >
-                {dest.code} {dest.city}
-              </text>
-              <g>
-                <animateMotion dur="2.2s" fill="freeze" rotate="auto" path={routePath} />
-                <path d="M-10 -3 L6 0 L-10 3 L-7 0 Z M-4 -9 L1 0 L-4 9 Z" fill="#ffffff" />
-              </g>
-            </svg>
-            <div className="absolute top-5 left-6 text-white">
-              <div className="flex items-center gap-2 font-black text-lg">
-                <Plane className="w-5 h-5" /> {flightNo} · {dest.transport}
-              </div>
-              <div className="text-xs text-slate-300 mt-1">
-                인천 → {dest.city} · 비행 {dest.flight}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 4) 도착 */}
-        {phase === 'arrival' && (
           <div
-            className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center"
-            style={{ background: `linear-gradient(180deg, #0ea5e9 0%, #fbbf24 70%, ${primary} 140%)` }}
+            className="mt-5 font-black text-white text-[clamp(28px,6vw,64px)] leading-none"
+            style={{ ...anim('cineTitleGrow', 1300, 550), textShadow: `0 0 30px rgba(${glow},0.65)` }}
           >
-            <div
-              className="absolute top-8 right-10 text-yellow-100"
-              style={{ animation: 'scdSunrise 0.9s ease-out both' }}
-            >
-              <Sun className="w-14 h-14" />
+            A NEW SEASON
+          </div>
+          <div className="mt-3 text-white/85 font-bold text-[clamp(14px,2.4vw,22px)] tracking-[0.12em]" style={anim('cineFadeUp', 700, 1100)}>
+            {season} · 새로운 시즌, 새로운 도전
+          </div>
+        </div>
+      </div>
+
+      {/* ── SCENE 02 · 선수단 출국 ────────────────────────────────── */}
+      <div className="absolute inset-0 overflow-hidden" style={sceneStyle(...S2)}>
+        <div className="absolute inset-0" style={sceneStyle(S2[0], S2[0] + 1700)}>
+          <CineImage src={cineAsset('terminal')} fallback={fallbackBg} className="cine-move" style={anim('cinePanLeft', 1800, S2[0], 'linear')} />
+        </div>
+        <div className="absolute inset-0" style={sceneStyle(S2[0] + 1300, S2[1], true)}>
+          <CineImage src={cineAsset('runway')} fallback={fallbackBg} className="cine-move" style={anim('cineParallaxFar', 1600, S2[0] + 1300, 'linear')} />
+        </div>
+        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/40" />
+        <div className="absolute left-[5%] top-[calc(5vh+28px)]" style={anim('cineFadeUp', 600, S2[0] + 300)}>
+          <div className="text-[11px] sm:text-xs font-black tracking-[0.35em] text-white/80">SPRING CAMP DEPARTURE</div>
+          <div className="text-white font-black text-[clamp(22px,4.2vw,46px)] leading-tight drop-shadow-lg">선수단, 스프링캠프 출국</div>
+        </div>
+        <div className="absolute left-0 right-0 bottom-[calc(5vh+18px)] px-[4%]">
+          <div className="flex items-stretch overflow-hidden rounded-sm shadow-2xl" style={anim('cineTickerIn', 650, S2[0] + 450)}>
+            <div className="px-3 sm:px-4 flex items-center font-black text-white text-xs sm:text-sm tracking-widest" style={{ background: primary }}>
+              속보
             </div>
-            <div style={{ animation: 'scdFadeUp 0.5s ease-out both' }} className="flex items-center gap-3">
-              <div className="rounded-full bg-white/90 p-2 shadow-lg">
-                <TeamLogo teamId={teamId} size="lg" />
-              </div>
+            <div className="flex-1 bg-white/95 text-slate-900 px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              <span className="font-black text-sm sm:text-base">
+                {teamName} {season} 스프링캠프 출국
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-slate-600">
+                {ICN_PLACE.code} 인천국제공항 → {dest.code} {dest.country} {dest.city}
+              </span>
             </div>
-            <div style={{ animation: 'scdFadeUp 0.5s ease-out 0.2s both' }}>
-              <div className="flex items-center justify-center gap-1.5 text-white/90 text-sm font-bold drop-shadow">
-                <PlaneLanding className="w-4 h-4" /> {dest.code} 도착 · {dest.weather}
-              </div>
-              <div className="text-2xl sm:text-3xl font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] mt-1">
-                {team?.name} {season} 스프링캠프
-              </div>
-              <div className="flex items-center justify-center gap-1 text-white font-bold mt-1 drop-shadow">
-                <MapPin className="w-4 h-4" /> {location}
-              </div>
-            </div>
-            <div
-              className="px-4 py-1.5 rounded-md border-[3px] border-white text-white font-black text-lg tracking-widest"
-              style={{ animation: 'scdStamp 0.55s cubic-bezier(.2,.8,.3,1.2) 0.6s both', background: `${primary}cc` }}
-            >
-              캠프 시작 · {intensity}
+            <div className="hidden sm:flex items-center px-4 text-white text-xs font-bold" style={{ background: secondary }}>
+              선수단 {memberCount}명
             </div>
           </div>
-        )}
+          <div className="h-[3px] origin-left mt-1" style={{ background: accent, ...anim('cineBarIn', 900, S2[0] + 800) }} />
+        </div>
+      </div>
 
-        {/* 진행 바 · 건너뛰기 */}
-        <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/10">
+      {/* ── SCENE 03 · 비행 경로 ──────────────────────────────────── */}
+      <div className="absolute inset-0 overflow-hidden bg-[#06101f]" style={sceneStyle(...S3)}>
+        <div className="absolute inset-0 opacity-25">
+          <CineImage src={cineAsset('clouds')} fallback="#06101f" className="cine-move" style={anim('cineKenBurnsOut', 3000, s3Delay, 'linear')} />
+        </div>
+        <div
+          className="cine-move absolute inset-0"
+          style={{
+            transformOrigin: `${map.originX}% ${map.originY}%`,
+            animation: `cineMapZoom 1300ms cubic-bezier(.5,0,.3,1) ${s3Delay + routeDur}ms both`,
+            willChange: 'transform',
+          }}
+        >
+          <svg viewBox={map.viewBox} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 w-full h-full">
+            <defs>
+              <radialGradient id="scdOcean" cx="50%" cy="45%" r="75%">
+                <stop offset="0%" stopColor="#0d2a4a" />
+                <stop offset="100%" stopColor="#040b16" />
+              </radialGradient>
+              <mask id="scdRouteMask" maskUnits="userSpaceOnUse" x="0" y="0" width={MAP_W} height={MAP_H}>
+                <path
+                  d={map.path}
+                  fill="none"
+                  stroke="#fff"
+                  strokeWidth={8 * map.unit}
+                  pathLength={1}
+                  strokeDasharray="1"
+                  style={{ animation: `cineRouteDraw ${routeDur}ms cubic-bezier(.45,0,.3,1) ${s3Delay + 200}ms both` }}
+                />
+              </mask>
+            </defs>
+            <rect x="0" y="0" width={MAP_W} height={MAP_H} fill="url(#scdOcean)" opacity="0.88" />
+            <g stroke="rgba(148,197,255,0.10)" strokeWidth={0.8 * map.unit}>
+              {Array.from({ length: 12 }, (_, i) => (
+                <line key={`v${i}`} x1={i * 90} y1={0} x2={i * 90} y2={MAP_H} />
+              ))}
+              {Array.from({ length: 8 }, (_, i) => (
+                <line key={`h${i}`} x1={0} y1={i * 80} x2={MAP_W} y2={i * 80} />
+              ))}
+            </g>
+            <g fill="#173a5e" stroke="rgba(125,180,235,0.35)" strokeWidth={0.8 * map.unit}>
+              {MAP_LAND_PATHS.map((d, i) => (
+                <path key={i} d={d} />
+              ))}
+            </g>
+            <path d={MAP_KOREA_PATH} fill={primary} fillOpacity={0.85} stroke="#fff" strokeWidth={0.8 * map.unit} />
+            <path d={map.path} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth={2 * map.unit} />
+            <g mask="url(#scdRouteMask)">
+              <path
+                d={map.path}
+                fill="none"
+                stroke={accent}
+                strokeWidth={3 * map.unit}
+                strokeDasharray={`${7 * map.unit} ${6 * map.unit}`}
+                strokeLinecap="round"
+              />
+            </g>
+            <circle cx={map.a.x} cy={map.a.y} r={5 * map.unit} fill="#fbbf24" stroke="#fff" strokeWidth={1.2 * map.unit} />
+            <text x={map.a.x + 9 * map.unit} y={map.a.y - 8 * map.unit} fill="#fde68a" fontSize={13 * map.unit} fontWeight={800}>
+              ICN 인천
+            </text>
+            <circle cx={map.b.x} cy={map.b.y} r={5.5 * map.unit} fill="#34d399" stroke="#fff" strokeWidth={1.2 * map.unit} />
+            <g>
+              <animateMotion
+                dur={`${routeDur}ms`}
+                begin={`${(s3Delay + 200) / 1000}s`}
+                fill="freeze"
+                rotate="auto"
+                path={map.path}
+                keyPoints="0;1"
+                keyTimes="0;1"
+                calcMode="spline"
+                keySplines="0.45 0 0.3 1"
+              />
+              <path
+                transform={`scale(${map.unit * 1.3})`}
+                d="M-12 -2.6 L8 -1.2 L12 0 L8 1.2 L-12 2.6 Z M-2 -1.5 L-7 -11 L-3.5 -11 L5 -1.5 Z M-2 1.5 L-7 11 L-3.5 11 L5 1.5 Z M-11 -1 L-14 -5 L-12 -5 L-8 -1 Z M-11 1 L-14 5 L-12 5 L-8 1 Z"
+                fill="#fff"
+              />
+            </g>
+          </svg>
+        </div>
+        <div className="absolute left-[5%] top-[calc(5vh+28px)] text-white" style={anim('cineFadeUp', 600, s3Delay + 200)}>
+          <div className="flex items-center gap-2 text-[11px] sm:text-xs font-black tracking-[0.3em] text-white/70">
+            <Plane className="w-3.5 h-3.5" /> FLIGHT ROUTE
+          </div>
+          <div className="font-black text-[clamp(18px,3vw,32px)]">인천 → {dest.city}</div>
+          {dest.flight && <div className="text-white/70 text-xs sm:text-sm font-bold">비행 {dest.flight}</div>}
+        </div>
+        <div className="absolute right-[5%] bottom-[calc(5vh+24px)] text-right" style={anim('cineFadeUp', 700, s3Delay + routeDur)}>
+          <div className="text-[11px] sm:text-xs font-black tracking-[0.3em]" style={{ color: accent }}>
+            DESTINATION · {dest.code}
+          </div>
+          <div className="text-white font-black text-[clamp(26px,5vw,56px)] leading-none drop-shadow-lg">{dest.city}</div>
+          <div className="text-white/80 font-bold text-sm sm:text-lg mt-1">{dest.country}</div>
+        </div>
+      </div>
+
+      {/* ── SCENE 04 · 스프링캠프 도착 ────────────────────────────── */}
+      <div className="absolute inset-0 overflow-hidden" style={sceneStyle(...S4)}>
+        <CineImage src={cineAsset('aerial')} fallback={fallbackBg} className="cine-move" style={anim('cineKenBurnsIn', 2600, S4[0], 'linear')} />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/35 to-transparent" />
+        <div className="absolute left-[5%] right-[5%] sm:right-auto top-1/2 -translate-y-1/2 sm:max-w-[480px]">
+          <div className="text-[11px] sm:text-xs font-black tracking-[0.35em]" style={{ color: accent, ...anim('cineFadeUp', 500, S4[0] + 250) }}>
+            ARRIVAL · {dest.code} · {dest.weather}
+          </div>
+          <div className="text-white font-black text-[clamp(24px,4.4vw,48px)] leading-tight" style={anim('cineFadeUp', 600, S4[0] + 350)}>
+            {location} 캠프 도착
+          </div>
           <div
-            key={phase}
-            className="h-full"
-            style={{ background: primary, animation: `scdProgress ${reduceMotion ? 1800 : PHASE_MS[phase]}ms linear both` }}
+            className="cine-blur mt-4 rounded-lg border border-white/15 bg-black/55 sm:backdrop-blur-sm overflow-hidden"
+            style={anim('cineFadeUp', 600, S4[0] + 600)}
+          >
+            <div className="h-[3px] origin-left" style={{ background: primary, ...anim('cineBarIn', 700, S4[0] + 800) }} />
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 px-4 py-3 text-xs sm:text-sm">
+              {[
+                ['캠프 지역', `${dest.country} ${dest.city}`],
+                ['감독', managerName ? `${managerName} 감독` : '감독 공석 (대행 체제)'],
+                ['참가 선수', `${memberCount}명${invitedProspectCount > 0 ? ` (초청 유망주 ${invitedProspectCount}명 포함)` : ''}`],
+                ['캠프 기간', `${season}년 1~3월 스프링캠프 일정 · 1차 캠프`],
+                ['훈련 목표', `${focusLabel} · ${intensity}`],
+              ].map(([k, v], i) => (
+                <React.Fragment key={k}>
+                  <dt className="text-white/55 font-bold whitespace-nowrap" style={anim('cineFadeIn', 400, S4[0] + 850 + i * 120)}>
+                    {k}
+                  </dt>
+                  <dd className="text-white font-extrabold" style={anim('cineFadeIn', 400, S4[0] + 850 + i * 120)}>
+                    {v}
+                  </dd>
+                </React.Fragment>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      {/* ── SCENE 05 · 공식 스프링캠프 타이틀 ───────────────────────── */}
+      <div className="absolute inset-0 overflow-hidden flex items-center justify-center" style={sceneStyle(S5[0], S5[1], true)}>
+        <CineImage src={cineAsset('stadium')} fallback={fallbackBg} className="cine-move" style={anim('cineKenBurnsOut', 2700, S5[0], 'linear')} />
+        <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgba(0,0,0,0.35) 0%, ${secondary}cc 72%, ${secondary} 100%)` }} />
+        <div className="absolute inset-0 mix-blend-soft-light" style={{ background: `radial-gradient(ellipse at 50% 45%, rgba(${glow},0.8) 0%, transparent 60%)` }} />
+        <div
+          className="cine-sweep pointer-events-none absolute inset-y-0 left-0 w-[24%] bg-gradient-to-r from-transparent via-white/30 to-transparent"
+          style={anim('cineLightSweep', 1500, S5[0] + 700, 'ease-in-out')}
+        />
+        <div className="relative flex flex-col items-center text-center px-6">
+          <div className="drop-shadow-[0_12px_36px_rgba(0,0,0,0.65)]" style={anim('cineLogoIn', 800, S5[0] + 150)}>
+            <div className="scale-[1.5] sm:scale-[2] my-4 sm:my-8"><TeamLogo teamId={teamId} size="xl" bare /></div>
+          </div>
+          <div
+            className="mt-4 font-black text-white text-[clamp(30px,7vw,80px)] leading-none"
+            style={{
+              ...anim('cineTitleGrow', 1200, S5[0] + 450),
+              textShadow: `0 1px 0 ${accent}, 0 2px 0 ${primary}, 0 3px 0 ${primary}, 0 4px 0 ${secondary}, 0 10px 24px rgba(0,0,0,0.6), 0 0 40px rgba(${glow},0.55)`,
+            }}
+          >
+            {season} SPRING CAMP
+          </div>
+          <div className="mt-3 text-white font-black text-[clamp(18px,3.2vw,34px)]" style={anim('cineFadeUp', 700, S5[0] + 1000)}>
+            {teamName}
+          </div>
+          <div className="mt-2 text-white/85 font-bold text-[clamp(13px,2vw,20px)] tracking-[0.18em]" style={anim('cineFadeUp', 700, S5[0] + 1300)}>
+            더 높은 곳을 향한 새로운 시작
+          </div>
+          <div
+            className="mt-4 h-[3px] w-[min(360px,60vw)] origin-center"
+            style={{ background: `linear-gradient(90deg, transparent, ${accent}, transparent)`, ...anim('cineBarIn', 900, S5[0] + 1200) }}
           />
         </div>
-        <button
-          type="button"
-          onClick={onComplete}
-          className="absolute top-3 right-3 flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/40 hover:bg-black/60 text-white text-xs font-bold cursor-pointer"
-        >
-          <FastForward className="w-3.5 h-3.5" /> 건너뛰기
-        </button>
       </div>
-    </div>
+    </SpringCampCineFrame>
   );
 };
 

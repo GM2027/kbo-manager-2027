@@ -97,7 +97,18 @@ import { CountryFlag, NationalityBadge } from './CountryFlag';
 import { MlbTeamLogo } from './MlbTeamLogo';
 import { CampReportItem, SpringCampGameReportModal } from './SpringCampGameReportModal';
 import { TeamLogo } from './TeamLogo';
-import { SpringCampDepartureAnimation } from './SpringCampDepartureAnimation';
+import { SpringCampDepartureAnimation, type SpringCampDepartureAnimationProps } from './SpringCampDepartureAnimation';
+import { SpringCampEventCinematic, type SpringCampEventCinematicSpec } from './SpringCampEventCinematic';
+import {
+  loadSpringCampCinematicSettings,
+  markDepartureCinematicPlayed,
+  hasPlayedDepartureCinematic,
+  preloadSpringCampCinematicAssets,
+  prefersReducedMotion,
+  saveSpringCampCinematicSettings,
+  type SpringCampCinematicSettings,
+} from './springCampCinematicShared';
+import { resolveChampionshipClubTheme } from '../engine/championshipCinematicEngine';
 import type { TransactionsSubTab } from './TransactionsView';
 
 interface OffseasonFlowPanelProps {
@@ -423,13 +434,87 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     report: g.report,
   });
 
-  const [campDeparture, setCampDeparture] = useState<{
-    location: NonNullable<SpringCampState['location']>;
-    intensity: string;
-    memberCount: number;
-    season: number;
-  } | null>(null);
-  const closeCampDeparture = React.useCallback(() => setCampDeparture(null), []);
+  // ── 스프링캠프 시네마틱 (기기별 설정 · 재생 큐 · 경기 리포트 지연 표시) ──
+  type CineQueueItem =
+    | { id: string; type: 'departure'; props: Omit<SpringCampDepartureAnimationProps, 'onComplete' | 'theme' | 'lite'> }
+    | { id: string; type: 'event'; spec: SpringCampEventCinematicSpec };
+  const [cineSettings, setCineSettings] = useState<SpringCampCinematicSettings>(() => loadSpringCampCinematicSettings());
+  const [cineQueue, setCineQueue] = useState<CineQueueItem[]>([]);
+  const [pendingReport, setPendingReport] = useState<typeof reportModal>(null);
+  const [afterReportCine, setAfterReportCine] = useState<SpringCampEventCinematicSpec[]>([]);
+  const cineTheme = useMemo(() => resolveChampionshipClubTheme(career.playerTeamId, career), [career.playerTeamId, career.expansion]);
+  const cineTeamName = career.customTeamNames?.[career.playerTeamId]?.name ?? KBO_TEAMS[career.playerTeamId].name;
+  const cineLite = cineSettings.lite || prefersReducedMotion();
+  const updateCineSettings = (patch: Partial<SpringCampCinematicSettings>) => {
+    setCineSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSpringCampCinematicSettings(next);
+      return next;
+    });
+  };
+  const enqueueCine = (items: CineQueueItem[]) => {
+    if (items.length === 0) return;
+    setCineQueue((q) => [...q, ...items]);
+  };
+  const shiftCine = React.useCallback(() => setCineQueue((q) => q.slice(1)), []);
+  // 연출이 모두 끝난 뒤 기존 경기 리포트 표시
+  React.useEffect(() => {
+    if (cineQueue.length === 0 && pendingReport) {
+      setReportModal(pendingReport);
+      setPendingReport(null);
+    }
+  }, [cineQueue.length, pendingReport]);
+  React.useEffect(() => {
+    if (cineSettings.enabled) preloadSpringCampCinematicAssets();
+  }, [cineSettings.enabled]);
+  const showReportAfterCine = (report: NonNullable<typeof reportModal>, queued: CineQueueItem[]) => {
+    if (queued.length === 0) {
+      setReportModal(report);
+      return;
+    }
+    setReportModal(null);
+    setPendingReport(report);
+    enqueueCine(queued);
+  };
+  const buildDepartureItem = (
+    camp: SpringCampState,
+    memberCount: number
+  ): CineQueueItem | null => {
+    if (!camp.location) return null;
+    const focusMeta = SPRING_CAMP_FOCUS_PROGRAMS.find((fp) => fp.id === (camp.focusProgram ?? '밸런스'));
+    const manager = (career.coaches[career.playerTeamId] ?? []).find((co) => co.role === '감독');
+    return {
+      id: `dep-${camp.season}-${Date.now()}`,
+      type: 'departure',
+      props: {
+        teamId: career.playerTeamId,
+        teamName: cineTeamName,
+        season: camp.season,
+        location: camp.location,
+        intensity: camp.intensity,
+        focusLabel: focusMeta?.label ?? camp.focusProgram ?? '밸런스',
+        memberCount,
+        invitedProspectCount: camp.invitedProspectIds?.length ?? 0,
+        managerName: manager?.name ?? null,
+      },
+    };
+  };
+  const campEndSpecs = (camp: SpringCampState): SpringCampEventCinematicSpec[] => {
+    const matches = camp.practiceMatches ?? [];
+    return [
+      {
+        kind: 'campEnd',
+        wins: matches.filter((m) => m.result === '승').length,
+        losses: matches.filter((m) => m.result === '패').length,
+        draws: matches.filter((m) => m.result === '무').length,
+        pitcherMvp: camp.pitcherMvp,
+        batterMvp: camp.batterMvp,
+        firstLocation: camp.location ?? '',
+        secondLocation: camp.secondCampLocation,
+      },
+      { kind: 'returnHome', fromLocation: camp.secondCampLocation ?? camp.location ?? '' },
+    ];
+  };
 
   const handleRunCamp = () => {
     try {
@@ -445,13 +530,15 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
         { focusProgram: campFocusProgram }
       );
       onUpdateCareer(nextCareer, backupSnapshot);
-      // 1차 캠프 출국 연출 (인천공항 출국 → 이륙 → 비행 → 캠프지 도착)
-      setCampDeparture({
-        location: campLocation,
-        intensity: campIntensity,
-        memberCount: campMemberCount,
-        season: nextCareer.springCamp?.season ?? nextCareer.season,
-      });
+      // 1차 캠프 출국 시네마틱 (시즌 · 구단별 1회 자동 재생 · 설정에서 끄기 가능)
+      const depKey = nextCareer.springCamp ? `${career.playerTeamId}-${nextCareer.springCamp.season}` : '';
+      if (cineSettings.enabled && nextCareer.springCamp && !hasPlayedDepartureCinematic(depKey)) {
+        const dep = buildDepartureItem(nextCareer.springCamp, campMemberCount);
+        if (dep) {
+          enqueueCine([dep]);
+          markDepartureCinematicPlayed(depKey);
+        }
+      }
       markAutoSaved(nextCareer.springCamp?.summaryNote ?? '1차 스프링캠프를 완료했습니다.');
     } catch (e) {
       setFeedback(e instanceof Error ? e.message : '스프링캠프 실행 오류');
@@ -461,16 +548,31 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
   const handlePlayNextSecondCampMatch = () => {
     try {
       const chosenLoc = activeCamp?.secondCampLocation ?? secondCampLocation;
+      const prevPlayed = activeCamp?.practiceMatches?.length ?? 0;
+      const wasCompleted = Boolean(activeCamp?.secondCampCompleted);
       const { nextCareer, backupSnapshot, playedMatch } = playNextSecondCampMatch(career, chosenLoc);
       onUpdateCareer(nextCareer, backupSnapshot);
       markAutoSaved(
         `${playedMatch.matchNo}차전 (${playedMatch.kind}) ${playedMatch.myRuns}:${playedMatch.oppRuns} (${playedMatch.result}) 완료`
       );
-      setReportModal({
-        mode: 'camp2',
-        items: [toPracticeReportItem(playedMatch)],
-        initialIndex: 0,
-      });
+      const queued: CineQueueItem[] = [];
+      if (cineSettings.enabled) {
+        if (prevPlayed === 0 && activeCamp?.location) {
+          queued.push({
+            id: `move-${Date.now()}`,
+            type: 'event',
+            spec: {
+              kind: 'secondCampMove',
+              fromLocation: activeCamp.location,
+              toLocation: chosenLoc,
+              matchTypeLabel: SECOND_SPRING_CAMP_LOCATIONS.find((l) => l.id === chosenLoc)?.matchTypeLabel,
+            },
+          });
+        }
+        queued.push({ id: `match-${playedMatch.id}`, type: 'event', spec: { kind: 'matchOpening', match: playedMatch } });
+        if (!wasCompleted && nextCareer.springCamp?.secondCampCompleted) setAfterReportCine(campEndSpecs(nextCareer.springCamp));
+      }
+      showReportAfterCine({ mode: 'camp2', items: [toPracticeReportItem(playedMatch)], initialIndex: 0 }, queued);
     } catch (e) {
       setFeedback(e instanceof Error ? e.message : '2차 실전 캠프 경기 진행 오류');
     }
@@ -480,16 +582,30 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
     try {
       const chosenLoc = activeCamp?.secondCampLocation ?? secondCampLocation;
       const prevCount = activeCamp?.practiceMatches?.length ?? 0;
+      const wasCompleted = Boolean(activeCamp?.secondCampCompleted);
       const { nextCareer, backupSnapshot } = runSecondSpringCamp(career, chosenLoc);
       onUpdateCareer(nextCareer, backupSnapshot);
       markAutoSaved(nextCareer.springCamp?.secondCampSummaryNote ?? '2차 실전 캠프를 완료했습니다.');
       const played = (nextCareer.springCamp?.practiceMatches ?? []).slice(prevCount);
       if (played.length > 0) {
-        setReportModal({
-          mode: 'camp2',
-          items: played.map(toPracticeReportItem),
-          initialIndex: 0,
-        });
+        const queued: CineQueueItem[] = [];
+        if (cineSettings.enabled) {
+          if (prevCount === 0 && activeCamp?.location) {
+            queued.push({
+              id: `move-${Date.now()}`,
+              type: 'event',
+              spec: {
+                kind: 'secondCampMove',
+                fromLocation: activeCamp.location,
+                toLocation: chosenLoc,
+                matchTypeLabel: SECOND_SPRING_CAMP_LOCATIONS.find((l) => l.id === chosenLoc)?.matchTypeLabel,
+              },
+            });
+          }
+          queued.push({ id: `match-${played[0].id}`, type: 'event', spec: { kind: 'matchOpening', match: played[0] } });
+          if (!wasCompleted && nextCareer.springCamp?.secondCampCompleted) setAfterReportCine(campEndSpecs(nextCareer.springCamp));
+        }
+        showReportAfterCine({ mode: 'camp2', items: played.map(toPracticeReportItem), initialIndex: 0 }, queued);
       }
     } catch (e) {
       setFeedback(e instanceof Error ? e.message : '2차 실전 캠프 실행 오류');
@@ -574,14 +690,25 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
 
   return (
     <div className="bg-white dark:bg-slate-900 border team-accent-border rounded-xl p-5 space-y-5">
-      {campDeparture && (
+      {cineQueue[0]?.type === 'departure' && (
         <SpringCampDepartureAnimation
+          key={cineQueue[0].id}
+          {...cineQueue[0].props}
+          theme={cineTheme}
+          lite={cineLite}
+          onComplete={shiftCine}
+        />
+      )}
+      {cineQueue[0]?.type === 'event' && (
+        <SpringCampEventCinematic
+          key={cineQueue[0].id}
+          spec={cineQueue[0].spec}
           teamId={career.playerTeamId}
-          season={campDeparture.season}
-          location={campDeparture.location}
-          intensity={campDeparture.intensity}
-          memberCount={campDeparture.memberCount}
-          onComplete={closeCampDeparture}
+          teamName={cineTeamName}
+          season={activeCamp?.season ?? career.season}
+          theme={cineTheme}
+          lite={cineLite}
+          onComplete={shiftCine}
         />
       )}
       {/* Header */}
@@ -1692,6 +1819,52 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
                   </span>
                 )}
               </div>
+              {/* 스프링캠프 시네마틱 설정 (기기별 저장 · 세이브 데이터와 무관) */}
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="font-bold text-slate-500 mr-0.5">캠프 연출</span>
+                <button
+                  type="button"
+                  onClick={() => updateCineSettings({ enabled: !cineSettings.enabled })}
+                  aria-pressed={cineSettings.enabled}
+                  className={`px-2 py-0.5 rounded border font-bold cursor-pointer ${
+                    cineSettings.enabled
+                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                      : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                  }`}
+                >
+                  {cineSettings.enabled ? '애니메이션 켜짐' : '애니메이션 꺼짐'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateCineSettings({ lite: !cineSettings.lite })}
+                  aria-pressed={cineSettings.lite}
+                  disabled={!cineSettings.enabled}
+                  title="카메라 이동·패럴랙스·블러 효과를 줄여 저사양 기기에서 부드럽게 재생합니다"
+                  className={`px-2 py-0.5 rounded border font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    cineSettings.lite
+                      ? 'border-amber-500 bg-amber-500 text-white'
+                      : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                  }`}
+                >
+                  간소화 모드 {cineSettings.lite ? 'ON' : 'OFF'}
+                </button>
+                {isCampCompleted && activeCamp?.location && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const members =
+                        Object.values(career.players).filter(
+                          (pl) => pl.teamId === career.playerTeamId && pl.rosterTier === '1군'
+                        ).length + (activeCamp.invitedProspectIds?.length ?? 0);
+                      const dep = buildDepartureItem(activeCamp, members);
+                      if (dep) enqueueCine([dep]);
+                    }}
+                    className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <Plane className="w-3 h-3" /> 출국 영상 다시 보기
+                  </button>
+                )}
+              </div>
 
               {!isCampCompleted && (
                 <>
@@ -2410,7 +2583,14 @@ export const OffseasonFlowPanel: React.FC<OffseasonFlowPanelProps> = ({
               ? () => handleExhibition(1)
               : undefined
           }
-          onClose={() => setReportModal(null)}
+          onClose={() => {
+            setReportModal(null);
+            // 2차 캠프 완료 시 결산 → 귀국 연출
+            if (afterReportCine.length > 0) {
+              enqueueCine(afterReportCine.map((spec, i) => ({ id: `after-${Date.now()}-${i}`, type: 'event' as const, spec })));
+              setAfterReportCine([]);
+            }
+          }}
           onSelectPlayer={onSelectPlayer}
         />
       )}
