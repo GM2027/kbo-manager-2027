@@ -353,7 +353,45 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* =====================================================================
           CENTERPIECE: 좌측 세로(1열) 메인 메뉴 콘솔 + 우측 2027 한국시리즈 사이드 쇼케이스
           ===================================================================== */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-5 sm:py-8">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-5 sm:py-8">
+        {/* 1. 플래그십 브랜드 락업: 중앙 KBO 엠블럼 + 크롬 워드마크 + KOREA BASEBALL ORGANIZATION */}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+          className={`w-full text-center flex flex-col items-center ${isMobileUi ? 'mb-5' : 'mb-7 sm:mb-9'}`}
+        >
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              className="absolute -inset-5 rounded-full blur-2xl opacity-60 transition-colors duration-700"
+              style={{ background: `radial-gradient(circle, rgba(255,255,255,0.55) 0%, ${ambientColor}66 45%, transparent 72%)` }}
+            />
+            <div className={`relative rounded-full bg-white/95 shadow-[0_0_40px_rgba(255,255,255,0.35)] flex items-center justify-center p-2.5 ${isMobileUi ? 'w-14 h-14' : 'w-16 h-16 sm:w-20 sm:h-20'}`}>
+              <KboOfficialLogo variant="emblem" className="w-full h-full" />
+            </div>
+          </div>
+          <h1
+            className={`mt-3 font-black italic uppercase tracking-[-0.01em] leading-none ${
+              isDark
+                ? 'title-chrome-wordmark drop-shadow-[0_8px_30px_rgba(0,0,0,0.8)]'
+                : 'text-slate-950 drop-shadow-[0_2px_10px_rgba(255,255,255,0.85)]'
+            } ${isMobileUi ? 'text-[2.6rem]' : 'text-[3.4rem] sm:text-[4.6rem]'}`}
+          >
+            KBO GM 2027
+          </h1>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="h-px w-8 sm:w-14 bg-gradient-to-r from-transparent to-slate-500 dark:to-white/60" />
+            <span className={`font-bold tracking-[0.28em] text-slate-700 dark:text-white/90 ${isMobileUi ? 'text-[10px]' : 'text-[11px] sm:text-[14px]'}`}>
+              KOREA BASEBALL ORGANIZATION
+            </span>
+            <span className="h-px w-8 sm:w-14 bg-gradient-to-l from-transparent to-slate-500 dark:to-white/60" />
+          </div>
+          <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold tracking-wide text-slate-600 dark:text-slate-300/80">
+            {isMobileUi && <Smartphone className="w-3 h-3" />}
+            한국 프로야구 단장 시뮬레이터 · v18 실존 731명 DB
+          </p>
+        </motion.div>
         <div
           className={
             isMobileUi
@@ -363,51 +401,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         >
           {/* 좌측 메인 영역: 브랜드 락업 + 세로 1열 메뉴 콘솔 + 10구단 엠블럼 독 */}
           <div className={isMobileUi ? 'flex flex-col space-y-4' : 'lg:col-span-7 flex flex-col space-y-5'}>
-            {/* 1. 플래그십 브랜드 락업 */}
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-              className={
-                isMobileUi
-                  ? 'text-center flex flex-col items-center space-y-2.5'
-                  : 'text-center lg:text-left flex flex-col items-center lg:items-start space-y-2.5'
-              }
-            >
-              <div className="flex items-center gap-3.5">
-                {/* 공식 KBO 엠블럼 메달리온 */}
-                <div className="relative shrink-0">
-                  <div
-                    aria-hidden="true"
-                    className="absolute -inset-2 rounded-full blur-xl opacity-55 transition-colors duration-700"
-                    style={{ backgroundColor: ambientColor }}
-                  />
-                  <div className="relative w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white/95 dark:bg-slate-950/90 border border-white/80 dark:border-white/20 shadow-[0_12px_36px_rgba(0,0,0,0.45)] flex items-center justify-center p-2">
-                    <KboOfficialLogo variant="emblem" className="w-full h-full" />
-                  </div>
-                </div>
-
-                <div className="text-left space-y-0.5">
-                  <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.24em] text-orange-600 dark:text-amber-300">
-                    {isMobileUi && <Smartphone className="w-3 h-3" />}
-                    <span>2027 KBO FRONT OFFICE</span>
-                  </div>
-                  <h1
-                    className={`font-black tracking-[-0.03em] leading-[1.05] ${
-                      isDark
-                        ? 'title-chrome-wordmark drop-shadow-[0_6px_24px_rgba(0,0,0,0.75)]'
-                        : 'text-slate-950 drop-shadow-[0_2px_10px_rgba(255,255,255,0.85)]'
-                    } ${isMobileUi ? 'text-[1.95rem]' : 'text-[2.45rem] sm:text-[2.85rem]'}`}
-                  >
-                    KBO GM 2027
-                  </h1>
-                  <p className="text-xs sm:text-[13px] font-semibold tracking-wide text-slate-600 dark:text-slate-300/90">
-                    한국 프로야구 단장 시뮬레이터 · v18 실존 731명 DB
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-
             {/* 2. 세로 1열 이그제큐티브 글래스 메뉴 콘솔 (위 → 아래 순차 배치) */}
             <motion.div
               initial={{ opacity: 0, y: 16 }}

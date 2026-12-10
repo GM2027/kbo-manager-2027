@@ -7,13 +7,12 @@ import { TitleScreen } from './components/TitleScreen';
 const Dashboard = lazy(() =>
   import('./components/Dashboard').then((m) => ({ default: m.Dashboard }))
 );
-const ClubIntroAnimation = lazy(() =>
-  import('./components/ClubIntroAnimation').then((m) => ({ default: m.ClubIntroAnimation }))
+// 구단 선택 → 단장 선임 시네마틱(WELCOME TO · 선임 발표 · 계약 · OUR HOME) → 취임 기자회견 → 단장실 입장
+const GmAppointmentCinematic = lazy(() =>
+  import('./components/GmAppointmentCinematic').then((m) => ({ default: m.GmAppointmentCinematic }))
 );
-const GmInaugurationAnimation = lazy(() =>
-  import('./components/GmInaugurationAnimation').then((m) => ({
-    default: m.GmInaugurationAnimation,
-  }))
+const GmInaugurationFlow = lazy(() =>
+  import('./components/GmAppointmentCinematic').then((m) => ({ default: m.GmInaugurationFlow }))
 );
 const GameEditorView = lazy(() =>
   import('./components/GameEditorView').then((m) => ({ default: m.GameEditorView }))
@@ -461,9 +460,9 @@ export default function App() {
                 </div>
               }
             >
-              <ClubIntroAnimation
-                teamId={activeCareer.playerTeamId}
-                gmName={activeCareer.gmName}
+              <GmAppointmentCinematic
+                career={activeCareer}
+                stage="opening"
                 onComplete={() => setScreen('GM_INAUGURATION')}
               />
             </Suspense>
@@ -485,7 +484,7 @@ export default function App() {
                 </div>
               }
             >
-              <GmInaugurationAnimation
+              <GmInaugurationFlow
                 career={activeCareer}
                 onComplete={() => setScreen('CAREER')}
               />
