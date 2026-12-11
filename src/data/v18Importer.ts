@@ -1305,6 +1305,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v58_two_way_rookie_pro_entry_ovr':
+      return 58;
     case 'v57_rookie_draft_pro_entry_ovr':
       return 57;
     case 'v56_2027_ulsan_whales_real_roster':
@@ -3333,10 +3335,12 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
     //      (해외파 복귀·울산 웨일즈·투타겸업·이미 지명된 선수 제외, 구단 소속 선수 능력치는 변경하지 않음)
     if (getDatabaseVersionRank(career.databaseVersion) < 57) {
       const ds = career.draftState;
-      if (ds && !ds.completed && (ds.picks?.length ?? 0) === 0 && Array.isArray(ds.candidates)) {
+      // 새 코드로 생성된 풀(proEntryOvrCalibrated)은 이미 환산되어 있으므로 제외 (새 게임 생성 직후 마이그레이션 실행 시 이중 환산 방지)
+      if (ds && !ds.proEntryOvrCalibrated && !ds.completed && (ds.picks?.length ?? 0) === 0 && Array.isArray(ds.candidates)) {
         for (const cand of ds.candidates) {
           if (cand.draftedBy || cand.isOverseasReturnee || cand.isTwoWay) continue;
-          if (cand.originType === '독립리그' || (cand.school ?? '').includes('울산')) continue;
+          // 울산 웨일즈 경유 후보는 현역 퓨처스 선수 능력치 그대로 유지 (해외파 복귀는 위에서 제외)
+          if ((cand.school ?? '').includes('울산')) continue;
           const converted = convertAmateurAbilityToProEntry(cand.ability, cand.originType);
           const delta = cand.ability - converted;
           if (delta <= 0) continue;
@@ -3345,8 +3349,28 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
             cand.scoutedAbility = Math.max(35, cand.scoutedAbility - delta);
           }
         }
+        ds.proEntryOvrCalibrated = true;
       }
       career.databaseVersion = 'v57_rookie_draft_pro_entry_ovr';
+    }
+
+    // v58: 이도류(투타겸업) 신인 입단 OVR 프로 기준 환산 (POT 유지) — 아직 지명이 시작되지 않은 현재 드래프트 풀의 이도류 후보에만 1회 적용
+    if (getDatabaseVersionRank(career.databaseVersion) < 58) {
+      const ds = career.draftState;
+      if (ds && !ds.twoWayProEntryCalibrated && !ds.completed && (ds.picks?.length ?? 0) === 0 && Array.isArray(ds.candidates)) {
+        for (const cand of ds.candidates) {
+          if (!cand.isTwoWay || cand.draftedBy || cand.isOverseasReturnee) continue;
+          const converted = Math.max(52, convertAmateurAbilityToProEntry(cand.ability, cand.originType));
+          const delta = cand.ability - converted;
+          if (delta <= 0) continue;
+          cand.ability = converted;
+          if (typeof cand.scoutedAbility === 'number') {
+            cand.scoutedAbility = Math.max(48, Math.min(60, cand.scoutedAbility - delta));
+          }
+        }
+      }
+      if (ds) ds.twoWayProEntryCalibrated = true;
+      career.databaseVersion = 'v58_two_way_rookie_pro_entry_ovr';
     }
 
     // 실제 FA 계약 표 신규 항목 자동 반영 (표에 추가만 하면 기존 세이브에도 적용)

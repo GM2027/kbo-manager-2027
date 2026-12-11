@@ -1500,6 +1500,49 @@ h3,
 }
 
 /* =========================================================================
+ * Draft Night Cinematic (DraftCinematics) — 신인 드래프트 생중계 연출
+ * transform / opacity 중심 · 과도한 blur·흔들림·반복 번쩍임 없음
+ * ========================================================================= */
+@keyframes dcFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dcCameraZoom { from { transform: scale(1.0); } to { transform: scale(1.07); } }
+@keyframes dcGlowPulse { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
+@keyframes dcTypeReveal { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes dcTypeExpand { from { opacity: 0; transform: scale(0.88); letter-spacing: 0.02em; } to { opacity: 1; transform: scale(1); } }
+@keyframes dcLogoReveal { 0% { opacity: 0; transform: scale(0.55); } 55% { opacity: 1; transform: scale(1.12); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes dcPlayerSlide { from { opacity: 0; transform: translateX(-60px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes dcPanelRise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes dcLowerThird { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes dcLightSweep { 0% { transform: translateX(-120%) skewX(-18deg); opacity: 0; } 15% { opacity: 1; } 60% { opacity: 1; } 100% { transform: translateX(260%) skewX(-18deg); opacity: 0; } }
+@keyframes dcParticle { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 0.95; } 100% { transform: translateY(-105vh); opacity: 0; } }
+@keyframes dcBroadcastWipe { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+.dc-fade-in { animation: dcFadeIn 0.9s ease-out both; }
+.dc-camera-zoom { animation: dcCameraZoom 7s ease-out both; will-change: transform; }
+.dc-glow-pulse { animation: dcGlowPulse 2.6s ease-in-out infinite; }
+.dc-type-reveal { animation: dcTypeReveal 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.dc-type-expand { animation: dcTypeExpand 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.dc-logo-reveal { animation: dcLogoReveal 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.dc-player-slide { animation: dcPlayerSlide 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.dc-panel-rise { animation: dcPanelRise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.dc-lower-third { animation: dcLowerThird 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.dc-light-sweep::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, var(--dc-sweep, rgba(255, 255, 255, 0.2)), transparent);
+  animation: dcLightSweep 1.6s ease-out 0.2s both;
+}
+.dc-particle { animation-name: dcParticle; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform, opacity; }
+.dc-broadcast-wipe { background: linear-gradient(90deg, transparent, rgba(8, 14, 32, 0.92) 35%, rgba(8, 14, 32, 0.92) 65%, transparent); animation: dcBroadcastWipe 0.45s ease-in both; }
+@media (prefers-reduced-motion: reduce) {
+  .dc-camera-zoom, .dc-glow-pulse, .dc-light-sweep::before, .dc-particle, .dc-broadcast-wipe { animation: none !important; }
+  .dc-fade-in, .dc-type-reveal, .dc-type-expand, .dc-logo-reveal, .dc-player-slide, .dc-panel-rise, .dc-lower-third { animation-duration: 0.01s !important; }
+}
+
+/* =========================================================================
  * Championship Ceremony Cinematic (ChampionshipCinematic) — 배경 A/B 공용 시상식 연출
  * ========================================================================= */
 @keyframes ccKenBurns {

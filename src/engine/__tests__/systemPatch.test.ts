@@ -5,6 +5,10 @@ import { createNewCareer } from '../../data/newGameTemplate';
 import { restoreHealedPlayerGameDayActiveInPlace } from '../expansionRules';
 import { applyReal2027UlsanRosterInPlace, buildInitialUlsanWhalesState } from '../../data/specialFuturesRosters';
 import { convertAmateurAbilityToProEntry } from '../ratingEvaluationEngine';
+import { generate150DraftCandidates } from '../../data/draftPool';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildDraftPickCinematicData, collectNewDraftCinematicPicks, parseDraftAmateurStats } from '../draftCinematicEngine';
 import { REAL_KBO_RETIRED_NUMBERS } from '../../data/playerMetadata';
 import { evaluateLegendTradeAvailability, evaluatePlayerTradeValuationDetailed } from '../franchiseStarEngine';
 import {
@@ -973,7 +977,7 @@ function testAuditBugfixRegressions() {
     const loadedV50Raw = loadCareerById(legacyV49.careerId);
     assert.ok(loadedV50Raw, 'Migrated v49 save must load');
     const loadedV50: CareerSave = loadedV50Raw;
-    assert.equal(loadedV50.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
+    assert.equal(loadedV50.databaseVersion, 'v58_two_way_rookie_pro_entry_ovr');
     for (const tid of ['삼성', 'KT', '두산', 'NC'] as const) {
       const ts = loadedV50.teams[tid];
       const active1 = Object.values(loadedV50.players).filter((p) => p.teamId === tid && p.rosterTier === '1군');
@@ -1264,7 +1268,7 @@ function testReserveExclusionsAndLateFaSignings() {
     Object.values(c.teams).some((t) => [...t.lineupOrder, ...t.benchOrder, ...t.rotationOrder, ...t.bullpenOrder].includes(pid));
 
   const fresh = createNewCareer({ teamId: 'LG', gmName: 'v53검증', seed: 5301 });
-  assert.equal(fresh.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
+  assert.equal(fresh.databaseVersion, 'v58_two_way_rookie_pro_entry_ovr');
   for (const n of names) {
     const p = findDomestic(fresh, n);
     assert.ok(p, `${n} must exist`);
@@ -1309,7 +1313,7 @@ function testReserveExclusionsAndLateFaSignings() {
   old.teams.KIA.lineupOrder = old.teams.KIA.lineupOrder.filter((id) => id !== ktgOld.id);
   old.teams.KIA.benchOrder = old.teams.KIA.benchOrder.filter((id) => id !== ktgOld.id);
   sanitizeCareerOvrPotInPlace(old);
-  assert.equal(old.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
+  assert.equal(old.databaseVersion, 'v58_two_way_rookie_pro_entry_ovr');
   for (const n of ['백정현', '손아섭']) {
     const p = findDomestic(old, n);
     assert.equal(p.rosterTier, 'FA', `${n} must be released when an old pre-season save loads`);
@@ -1364,7 +1368,7 @@ function testReserveExclusionsAndLateFaSignings() {
   v54Save.databaseVersion = 'v54_2027_kim_minsung_retired_coach';
   const beforeTiers = new Map(Object.values(v54Save.players).map((p) => [p.id, p.rosterTier]));
   sanitizeCareerOvrPotInPlace(v54Save);
-  assert.equal(v54Save.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
+  assert.equal(v54Save.databaseVersion, 'v58_two_way_rookie_pro_entry_ovr');
   assert.equal(Object.values(v54Save.players).filter((p) => p.id.startsWith('reserve2027-')).length, addedFresh.length);
   for (const [id, tier] of beforeTiers) {
     assert.equal(v54Save.players[id]?.rosterTier, tier, `existing player ${id} must keep its roster tier`);
@@ -1409,7 +1413,7 @@ function testUlsanWhales2027RealRoster() {
   legacy.ulsanWhales = legacyUw;
   legacy.databaseVersion = 'v55_2027_reserve_list_missing_players';
   sanitizeCareerOvrPotInPlace(legacy);
-  assert.equal(legacy.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
+  assert.equal(legacy.databaseVersion, 'v58_two_way_rookie_pro_entry_ovr');
   const lu = legacy.ulsanWhales!;
   assert.equal(lu.roster.some((p) => p.name === '고효준'), false);
   assert.ok(lu.roster.some((p) => p.name === '쇼노 유토'));
@@ -1457,7 +1461,41 @@ function testRookieDraftProEntryOvr() {
   }
 
   // 기존 세이브(v56) 미개최 드래프트 풀 1회 환산 (POT·지명 완료 선수 불변, 재실행해도 추가 하락 없음)
+  assert.equal(c.draftState.proEntryOvrCalibrated, true, 'new pools are marked as already converted');
+  assert.equal(c.draftState.twoWayProEntryCalibrated, true);
+
+  // 이도류(투타겸업) 신인: 입단 OVR 52~56 (기존 56~63) · POT 91+ 유지
+  let twoWaySeen = 0;
+  for (let seed = 1; seed <= 400 && twoWaySeen < 3; seed++) {
+    const pool = generate150DraftCandidates(seed * 7919, false, 2028);
+    const tw = pool.find((x) => x.isTwoWay);
+    if (!tw) continue;
+    twoWaySeen += 1;
+    assert.ok(tw.ability >= 52 && tw.ability <= 56, `two-way rookie entry OVR ${tw.ability}`);
+    assert.ok(tw.potential >= 91);
+    assert.ok(Math.max(...pool.filter((x) => !x.isTwoWay).map((x) => x.ability)) <= tw.ability + 4);
+  }
+  assert.ok(twoWaySeen >= 1, 'two-way rookie must appear within 400 seeds');
+  // 기존 세이브 풀의 이도류 후보(환산 전 60) → v58에서 1회 환산
+  const twLegacy = structuredClone(c);
+  delete twLegacy.draftState.twoWayProEntryCalibrated;
+  const twCand = twLegacy.draftState.candidates.find((x) => x.originType === '고졸' && !x.isOverseasReturnee)!;
+  twCand.isTwoWay = true;
+  twCand.ability = 60;
+  twLegacy.databaseVersion = 'v57_rookie_draft_pro_entry_ovr';
+  sanitizeCareerOvrPotInPlace(twLegacy);
+  assert.equal(twLegacy.databaseVersion, 'v58_two_way_rookie_pro_entry_ovr');
+  assert.equal(twLegacy.draftState.candidates.find((x) => x.id === twCand.id)!.ability, 53);
+  // 이미 환산된 풀은 v57 마이그레이션이 다시 낮추지 않음 (새 게임 생성 직후 이중 환산 방지)
+  const fresh = structuredClone(c);
+  const freshSample = fresh.draftState.candidates.find((x) => !x.isOverseasReturnee && !x.isTwoWay && x.originType === '고졸')!;
+  const freshBefore = freshSample.ability;
+  fresh.databaseVersion = 'v56_2027_ulsan_whales_real_roster';
+  sanitizeCareerOvrPotInPlace(fresh);
+  assert.equal(fresh.draftState.candidates.find((x) => x.id === freshSample.id)!.ability, freshBefore, 'no double conversion');
+
   const legacy = structuredClone(c);
+  delete legacy.draftState.proEntryOvrCalibrated; // 패치 이전 세이브의 풀
   const sample = legacy.draftState.candidates.find((x) => !x.isOverseasReturnee && !x.isTwoWay && x.originType === '고졸')!;
   sample.ability = 57;
   sample.scoutedAbility = 58;
@@ -1465,7 +1503,7 @@ function testRookieDraftProEntryOvr() {
   legacy.databaseVersion = 'v56_2027_ulsan_whales_real_roster';
   sanitizeCareerOvrPotInPlace(legacy);
   const after = legacy.draftState.candidates.find((x) => x.id === sample.id)!;
-  assert.equal(legacy.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
+  assert.equal(legacy.databaseVersion, 'v58_two_way_rookie_pro_entry_ovr');
   assert.equal(after.ability, 51);
   assert.equal(after.scoutedAbility, 52);
   assert.equal(after.potential, potBefore);
@@ -1486,6 +1524,46 @@ function testRookieDraftProEntryOvr() {
     const p = d.players[id];
     if (!p) continue;
     assert.ok(p.ability - ovr <= 1, `pre-debut rookie ${p.name} grew ${ovr}->${p.ability} before playing`);
+  }
+}
+
+function testDraftNightCinematicData() {
+  // 아마추어 기록 파서: 존재하는 기록만 추출 (없는 기록은 생략)
+  const pit = parseDraftAmateurStats('[가상 신인] 18G ERA 2.10, 54IP, 최고 151km/h', '투수');
+  assert.deepEqual(pit.map((s) => `${s.key}:${s.display}`), ['G:18', 'ERA:2.10', 'IP:54', 'VELO:151km/h']);
+  const bat = parseDraftAmateurStats('36G AVG .312, 43H, 3HR, 26RBI, 17SB, OBP .398 SLG .421 OPS .819 (가상 기록)', '타자');
+  assert.deepEqual(bat.map((s) => `${s.key}:${s.display}`), ['G:36', 'AVG:.312', 'HR:3', 'RBI:26', 'SB:17', 'OPS:.819']);
+  const ulsanP = parseDraftAmateurStats('울산 웨일즈 퓨처스 12G 3승2패 ERA 3.10 · 우완', '투수');
+  assert.deepEqual(ulsanP.map((s) => s.key), ['G', 'WL', 'ERA']);
+  assert.equal(parseDraftAmateurStats('고교 상위권 포수 유망주 (세부 수치 미확인)', '타자').length, 0);
+  const structured = parseDraftAmateurStats('', '투수', { seasonG: 14, fastballKmh: 149.6, pitchingLine: { w: 7, l: 2, era: 1.85, ip: 63.1, so: 71 } });
+  assert.deepEqual(structured.map((s) => `${s.key}:${s.display}`), ['G:14', 'WL:7승 2패', 'ERA:1.85', 'IP:63.1', 'SO:71', 'VELO:150km/h']);
+
+  // 실제 지명 확정 후 데이터: 1라운드만 대상 · 전체 1순위는 실제 전체 순번으로 판단
+  let c = createNewCareer({ teamId: 'LG', gmName: '드래프트연출', seed: 1818 });
+  c.phase = 'INTRO';
+  c = autoCompleteRemainingDraft(c).nextCareer;
+  const items = collectNewDraftCinematicPicks(c, 0, { fogOfWarScouting: true });
+  const r1Count = c.draftState.picks.filter((p) => p.round === 1).length;
+  assert.equal(items.length, r1Count, 'only round-1 picks get a cinematic');
+  assert.equal(r1Count, c.draftState.draftOrder.length);
+  assert.ok(items[0].isFirstOverall && items[0].overallPick === 1);
+  assert.ok(items[0].backgroundUrl.includes('draft-first-pick.webp'));
+  assert.ok(items.slice(1).every((d) => !d.isFirstOverall && d.backgroundUrl.includes('draft-round-one.webp')));
+  assert.deepEqual(items.map((d) => d.overallPick), items.map((_, i) => i + 1), 'played in actual overall pick order');
+  for (const d of items) {
+    assert.ok(d.player.name && !d.player.name.endsWith('(신인)'));
+    assert.ok(d.playerRecord, `drafted player record must exist for ${d.player.name}`);
+    if (d.isMyTeam) assert.equal(d.ratings.fogged, false);
+    if (d.ratings.fogged) assert.equal(d.ratings.ovr, undefined, 'fogged ratings must not expose exact OVR');
+  }
+  // 2라운드 이후 지명은 대상 아님
+  const r2Index = c.draftState.picks.findIndex((p) => p.round === 2);
+  assert.equal(buildDraftPickCinematicData(c, r2Index), null);
+  assert.equal(collectNewDraftCinematicPicks(c, r1Count).length, 0);
+  // 배경 이미지 3종 존재
+  for (const f of ['draft-main-stage.webp', 'draft-first-pick.webp', 'draft-round-one.webp']) {
+    assert.ok(fs.statSync(path.join(process.cwd(), 'public', 'assets', 'draft', f)).size > 50_000, f);
   }
 }
 
@@ -1540,6 +1618,9 @@ function runSystemPatchTests() {
 
   testRookieDraftProEntryOvr();
   console.log('[PASS] 17. Rookie Draft Pro-Entry OVR (Lower OVR, POT Preserved, One-Time Save Migration)');
+
+  testDraftNightCinematicData();
+  console.log('[PASS] 18. Draft Night Cinematic Data (Round 1 Only, Overall Pick Order, Real Stats, Fog Respect)');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }

@@ -32,6 +32,35 @@ import { getDraftPickingTeamForSlot } from '../engine/salaryCapEngine';
 import { formatFoggedRatingRange } from '../engine/scoutingFogEngine';
 import { CareerSave, DraftCandidate, DraftPickProvenance, DraftState, TeamId } from '../types/kbo';
 import { TeamLogo } from './TeamLogo';
+import { DraftOpeningCinematic, DraftPickCinematic } from './DraftCinematics';
+import {
+  collectNewDraftCinematicPicks,
+  DRAFT_CINEMATIC_DISABLED_STORAGE_KEY,
+  DraftPickCinematicData,
+  getDraftCinematicBackgroundUrls,
+  getDraftOpeningSeenStorageKey,
+} from '../engine/draftCinematicEngine';
+
+type DraftCinematicQueueItem =
+  | { kind: 'opening'; key: string; season: number; teamCount: number; isExpansionMode: boolean }
+  | { kind: 'pick'; key: string; data: DraftPickCinematicData };
+
+function readLocalFlag(key: string): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeLocalFlag(key: string, on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(key, '1');
+    else window.localStorage.removeItem(key);
+  } catch {
+    /* 저장소 사용 불가 환경은 무시 (연출 설정만 유지되지 않음) */
+  }
+}
 
 type DraftPickItem = DraftState['picks'][number];
 
@@ -97,6 +126,20 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
     isMyTeam: boolean;
   } | null>(null);
   const autoUpgradedDraftKeyRef = useRef<string>('');
+  // DRAFT NIGHT CINEMATIC: 확정된 1라운드 지명을 실제 지명 순서대로 1개씩 재생 (동시 재생 없음 · 표시 전용)
+  const [cinematicQueue, setCinematicQueue] = useState<DraftCinematicQueueItem[]>([]);
+  const [draftCinematicDisabled, setDraftCinematicDisabled] = useState<boolean>(() =>
+    readLocalFlag(DRAFT_CINEMATIC_DISABLED_STORAGE_KEY)
+  );
+  const draftCinematicUrls = useMemo(() => getDraftCinematicBackgroundUrls(), []);
+  // 드래프트 진입 시 배경 3종 사전 로딩
+  useEffect(() => {
+    for (const url of [draftCinematicUrls.mainStage, draftCinematicUrls.firstPick, draftCinematicUrls.roundOne]) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+    }
+  }, [draftCinematicUrls]);
 
   const ds = career.draftState;
   const draftSchedule = getRookieDraftScheduleInfo(career);
@@ -224,6 +267,10 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
   }, [round1Spotlight]);
 
   const triggerRound1EffectIfApplicable = (prevPickCount: number, nextCareer: CareerSave) => {
+    if (!draftCinematicDisabled) {
+      queueDraftCinematics(prevPickCount, nextCareer);
+      return;
+    }
     const newPicks = nextCareer.draftState.picks.slice(prevPickCount);
     // Prefer user's Priority / Round 1 pick if multiple picks occurred in one step, else latest Round 1 pick
     const myR1 = newPicks.find((p) => p.round <= 1 && p.teamId === nextCareer.playerTeamId);
@@ -239,6 +286,36 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
       isMyTeam: target.teamId === nextCareer.playerTeamId,
     });
   };
+
+  /** 지명 확정 후에만 호출 — 개막(시즌당 1회) + 새로 확정된 1라운드 지명 시네마틱을 대기열에 추가 */
+  const queueDraftCinematics = (prevPickCount: number, nextCareer: CareerSave) => {
+    const nds = nextCareer.draftState;
+    const items: DraftCinematicQueueItem[] = [];
+    const openingKey = getDraftOpeningSeenStorageKey(nextCareer.careerId, nds.season);
+    if (prevPickCount === 0 && nds.picks.length > 0 && !readLocalFlag(openingKey)) {
+      writeLocalFlag(openingKey, true);
+      items.push({
+        kind: 'opening',
+        key: `opening-${nds.season}`,
+        season: nds.season,
+        teamCount: nds.draftOrder.length,
+        isExpansionMode: Boolean(nds.pickSchedule && nds.pickSchedule.length > 0) || nds.draftOrder.length >= 11,
+      });
+    }
+    for (const data of collectNewDraftCinematicPicks(nextCareer, prevPickCount, { fogOfWarScouting })) {
+      items.push({ kind: 'pick', key: data.key, data });
+    }
+    if (items.length > 0) setCinematicQueue((q) => [...q, ...items]);
+  };
+
+  const advanceCinematicQueue = () => setCinematicQueue((q) => q.slice(1));
+  const skipAllCinematics = () => setCinematicQueue([]);
+  const setDraftCinematicEnabled = (enabled: boolean) => {
+    setDraftCinematicDisabled(!enabled);
+    writeLocalFlag(DRAFT_CINEMATIC_DISABLED_STORAGE_KEY, !enabled);
+    if (!enabled) setCinematicQueue([]);
+  };
+  const activeCinematic = cinematicQueue[0] ?? null;
 
   const myTeamPlayers = Object.values(career.players).filter(
     (p) =>
@@ -373,6 +450,27 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* DRAFT NIGHT CINEMATIC (개막 · 1라운드 지명) */}
+      {activeCinematic?.kind === 'opening' && (
+        <DraftOpeningCinematic
+          key={activeCinematic.key}
+          season={activeCinematic.season}
+          teamCount={activeCinematic.teamCount}
+          isExpansionMode={activeCinematic.isExpansionMode}
+          backgroundUrl={draftCinematicUrls.mainStage}
+          onDone={advanceCinematicQueue}
+        />
+      )}
+      {activeCinematic?.kind === 'pick' && (
+        <DraftPickCinematic
+          key={activeCinematic.key}
+          data={activeCinematic.data}
+          remainingInQueue={cinematicQueue.length - 1}
+          onDone={advanceCinematicQueue}
+          onSkipAll={skipAllCinematics}
+          onDisable={() => setDraftCinematicEnabled(false)}
+        />
+      )}
       {/* Cinematic Round 1 Selection Celebration Overlay (#7 & #22 Club Team Colors) */}
       <AnimatePresence>
         {round1Spotlight && (() => {
@@ -777,6 +875,20 @@ export const DraftBoardPanel: React.FC<DraftBoardPanelProps> = ({
               </>
             )}
             {ds.completed && onCompletedAction}
+            <button
+              type="button"
+              onClick={() => setDraftCinematicEnabled(draftCinematicDisabled)}
+              aria-pressed={!draftCinematicDisabled}
+              title="1라운드 지명 생중계 연출 (건너뛰기는 시각 효과만 생략하며 지명 결과에는 영향 없음)"
+              className={`px-3 py-2 text-xs font-semibold rounded border flex items-center gap-1.5 ${
+                draftCinematicDisabled
+                  ? 'border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900'
+                  : 'border-amber-500/50 text-amber-700 dark:text-amber-300 bg-amber-500/10'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>1라운드 연출 {draftCinematicDisabled ? '꺼짐' : '켜짐'}</span>
+            </button>
           </div>
         </div>
 

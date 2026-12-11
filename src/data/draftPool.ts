@@ -1,5 +1,5 @@
 import { calculateKoreanFullAge, generateVirtualBirthDate } from '../engine/ageEngine';
-import { evaluateUnifiedRookieDraftRatings } from '../engine/ratingEvaluationEngine';
+import { convertAmateurAbilityToProEntry, evaluateUnifiedRookieDraftRatings } from '../engine/ratingEvaluationEngine';
 import { SeededRng } from '../engine/rng';
 import { DraftCandidate, DraftPickSlot, DraftState, Position, TeamId } from '../types/kbo';
 import { DRAFT_ORDER_2026, INITIAL_VIRTUAL_DRAFT_ORDER_2028 } from './kboTeams';
@@ -496,7 +496,9 @@ export function generate150DraftCandidates(
       const c = candidates[targetIdx];
       const secondaryPool: Position[] = ['RF', 'CF', '1B', '3B', 'DH'];
       const secondaryPos = secondaryPool[twoWayRng.int(0, secondaryPool.length - 1)];
-      const twAbility = Math.max(56, Math.min(63, Math.max(c.ability + 3, 56 + twoWayRng.int(0, 6))));
+      // 아마추어 기준 기량(56~63)을 먼저 산출한 뒤(난수 순서 유지) 프로 입단 OVR로 환산 (고졸 52~55 · 대졸 52~56, POT 91+ 유지)
+      const twAmateurAbility = Math.max(56, Math.min(63, Math.max(c.ability + 3, 56 + twoWayRng.int(0, 6))));
+      const twAbility = Math.max(52, convertAmateurAbilityToProEntry(twAmateurAbility, c.originType));
       const twPotential = Math.max(91, Math.min(96, Math.max(c.potential + 3, 91 + twoWayRng.int(0, 5))));
       const twErr = twoWayRng.int(-2, 2);
       const twEra = (1.65 + twoWayRng.next() * 0.85).toFixed(2);
@@ -512,7 +514,7 @@ export function generate150DraftCandidates(
       c.twoWaySecondaryPosition = secondaryPos;
       c.ability = twAbility;
       c.potential = twPotential;
-      c.scoutedAbility = Math.max(52, Math.min(68, twAbility + twErr));
+      c.scoutedAbility = Math.max(48, Math.min(60, twAbility + twErr));
       c.scoutedPotential = Math.max(88, Math.min(97, twPotential + twoWayRng.int(-2, 2)));
       c.scoutAccuracy = '보통';
       c.scoutGrade = 'S';
@@ -789,6 +791,8 @@ export function createFreshDraftState(
     return {
       season,
       completed: false,
+      proEntryOvrCalibrated: true,
+      twoWayProEntryCalibrated: true,
       currentRound: firstSlot?.round ?? 1,
       currentPickInRound: firstSlot?.pickInRound ?? 1,
       draftOrder: order,
@@ -803,6 +807,8 @@ export function createFreshDraftState(
   return {
     season,
     completed: false,
+    proEntryOvrCalibrated: true,
+    twoWayProEntryCalibrated: true,
     currentRound: 1,
     currentPickInRound: 1,
     draftOrder: order,

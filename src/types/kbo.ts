@@ -2396,6 +2396,10 @@ export interface DraftPickSlot {
 export interface DraftState {
   season: number;
   completed: boolean;
+  /** 신인 입단 OVR 프로 기준 환산이 적용된 풀(2026.12.11 패치 이후 생성) — v57 세이브 마이그레이션 중복 환산 방지 */
+  proEntryOvrCalibrated?: boolean;
+  /** 이도류(투타겸업) 신인 입단 OVR 환산 적용 풀 — v58 마이그레이션 중복 환산 방지 */
+  twoWayProEntryCalibrated?: boolean;
   currentRound: number; // 1..11
   currentPickInRound: number; // 1..10 (or 1..11)
   draftOrder: TeamId[]; // 10 teams (일반) or 11 teams (창단 모드)

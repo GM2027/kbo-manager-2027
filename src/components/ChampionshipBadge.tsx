@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const CHAMPIONSHIP_BADGE_GOLD = '#D4AF37';
-/** 배지 표시 색상 (2026.12.11 화이트로 변경) */
+/** 배지 숫자 표시 색상 (다크 배경 기준 화이트 · 트로피 아이콘은 CHAMPIONSHIP_BADGE_GOLD) */
 export const CHAMPIONSHIP_BADGE_COLOR = '#FFFFFF';
 
 interface ChampionshipBadgeProps {
@@ -13,7 +13,7 @@ interface ChampionshipBadgeProps {
   textClassName?: string;
   className?: string;
   /**
-   * 색상 톤: 'auto'(기본) = 다크 테마 화이트 · 라이트 테마 진한 남색(가독성),
+   * 숫자 색상 톤 (트로피 아이콘은 항상 골드): 'auto'(기본) = 다크 테마 화이트 · 라이트 테마 진한 남색(가독성),
    * 'white' = 테마와 무관하게 항상 화이트 (시네마틱·팀 카드 등 항상 어두운 배경)
    */
   tone?: 'auto' | 'white';
@@ -42,7 +42,7 @@ export const ChampionshipTrophyIcon: React.FC<{ size?: number; color?: string }>
 
 /**
  * 한국시리즈 통산 우승 배지 (기존 'V1, V2…' 표기 대체 공통 컴포넌트)
- * - 화이트(#FFFFFF · 라이트 테마는 진한 남색) SVG 트로피 16px + 우승 횟수, 간격 4px, 배경·테두리·그림자 없음
+ * - 트로피 아이콘: 항상 골드(#D4AF37) / 숫자: 다크 테마 화이트 · 라이트 테마 진한 남색 · SVG 트로피 16px + 우승 횟수, 간격 4px, 배경·테두리·그림자 없음
  * - 우승 기록이 없으면(0) 렌더링하지 않음
  * - 마우스 오버 시 '한국시리즈 통산 N회 우승' 툴팁 (title)
  */
@@ -64,7 +64,8 @@ export const ChampionshipBadge: React.FC<ChampionshipBadgeProps> = ({
       aria-label={label}
       role="img"
     >
-      <ChampionshipTrophyIcon size={iconSize} color="currentColor" />
+      {/* 트로피 아이콘: 테마·톤과 무관하게 항상 골드(#D4AF37) */}
+      <ChampionshipTrophyIcon size={iconSize} color={CHAMPIONSHIP_BADGE_GOLD} />
       <span aria-hidden="true">{n}</span>
     </span>
   );
