@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Lock, MapPin, Play, Shield, Sliders, Trophy, Unlock, Wallet, Home, Gauge, X } from 'lucide-react';
 import { TEAM_STARTING_CASH_BILLION } from '../data/financesData';
-import { FINAL_STANDINGS_2026_ORDER, KBO_TEAMS } from '../data/kboTeams';
+import { FINAL_STANDINGS_2026_ORDER, HISTORICAL_BASELINE_CHAMPIONS, KBO_TEAMS } from '../data/kboTeams';
+import { getClubTitleCount } from '../engine/leagueLifeEngine';
+import { ChampionshipBadge } from './ChampionshipBadge';
+import type { CareerSave } from '../types/kbo';
 import { DIFFICULTY_CONFIG, SELECTABLE_DIFFICULTIES } from '../engine/deepFranchise';
 import { countPreGameEditorChanges, loadPreGameEditorStore } from '../storage/editorStorage';
 import { GameDifficulty, TeamId, UiLayoutMode } from '../types/kbo';
@@ -68,6 +71,10 @@ const StadiumBg: React.FC<{ teamId: TeamId; className?: string }> = ({ teamId, c
     />
   );
 };
+
+/** 새 게임 시작 시점(2027) 구단별 한국시리즈 통산 우승 횟수 — 실제 역대 기록(2026 포함) 기준 */
+const newGameTitleCount = (tid: TeamId): number =>
+  getClubTitleCount({ championHistory: HISTORICAL_BASELINE_CHAMPIONS } as CareerSave, tid);
 
 export const NewGameWizard: React.FC<NewGameWizardProps> = ({
   defaultEditorEnabled = false,
@@ -287,6 +294,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
                     </div>
                     <div className="absolute inset-x-0 bottom-0 px-2.5 pb-2 text-center">
                       <div className="text-[12px] sm:text-[13px] font-black text-white truncate">{info.name}</div>
+                      <div className="flex justify-center min-h-[16px] mt-0.5"><ChampionshipBadge count={newGameTitleCount(tid)} textClassName="text-[12px]" /></div>
                       <div className="text-[10px] font-bold text-white/65 truncate">{info.city}</div>
                     </div>
                   </button>
@@ -359,7 +367,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
                       />
                     )}
                     <div className="animate-[ngFadeUp_480ms_ease-out_180ms_both]">
-                      <div className="text-[clamp(28px,3.4vw,42px)] font-black italic tracking-tight text-white leading-none drop-shadow">{teamInfo.name}</div>
+                      <div className="flex items-center gap-3 flex-wrap"><div className="text-[clamp(28px,3.4vw,42px)] font-black italic tracking-tight text-white leading-none drop-shadow">{teamInfo.name}</div><ChampionshipBadge count={newGameTitleCount(selectedTeam)} textClassName="text-base" /></div>
                       <div className="mt-2 text-sm sm:text-lg font-bold italic tracking-wide text-slate-400 uppercase">{teamEnglishName(selectedTeam)}</div>
                     </div>
                     <dl className="divide-y divide-white/10 text-[13px] sm:text-[15px] animate-[ngFadeUp_480ms_ease-out_260ms_both]">

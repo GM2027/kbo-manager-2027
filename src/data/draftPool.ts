@@ -364,7 +364,8 @@ export function generate150DraftCandidates(
     const ability = unifiedRookie.ability;
     const potential = unifiedRookie.potential;
 
-    const composite = potential * 0.68 + ability * 0.32;
+    // 스카우트 등급·계약금은 아마추어 기량 기준 유지 (입단 OVR 환산으로 계약금 분포가 바뀌지 않도록)
+    const composite = potential * 0.68 + unifiedRookie.amateurAbility * 0.32;
     const scoutGrade: DraftCandidate['scoutGrade'] =
       composite >= 72.5
         ? 'S'
@@ -383,7 +384,7 @@ export function generate150DraftCandidates(
         ? slot.role === '투수'
           ? '초특급 에이스감'
           : '초특급 5툴 거포'
-        : ability >= 57
+        : unifiedRookie.amateurAbility >= 57
         ? '1군 즉시전력감'
         : potential >= 88
         ? '최상위 잠재력'

@@ -20,6 +20,7 @@ import { audioManager } from '../audio/audioManager';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { resolveChampionshipClubTheme } from '../engine/championshipCinematicEngine';
 import { getClubTitleCount } from '../engine/leagueLifeEngine';
+import { ChampionshipBadge } from './ChampionshipBadge';
 import { CareerSave } from '../types/kbo';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import { getCustomTeamLogo } from '../utils/customTeamLogoRegistry';
@@ -527,7 +528,7 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
         ['구단장 목표', clubGoalLabel],
         ['현장 사령탑', `감독 ${managerName}`],
         ['주장 · 간판', captainLabel],
-        ['홈구장 · 통산 우승', `${stadiumName} · V${totalTitles}`],
+        ['홈구장 · 통산 우승', totalTitles > 0 ? `${stadiumName} · ${totalTitles}회 우승` : stadiumName],
       ];
       const cellW = (W - 320) / 4;
       specs.forEach(([label, val], idx) => {
@@ -572,7 +573,7 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
 
   const tickerHeadline =
     activePledge.id === 'title' ? `${career.season} ${activePledge.headline}` : activePledge.headline;
-  const tickerText = `[속보] ${career.season} KBO ${clubName}, ${gmDisplayName} 공식 취임 기자회견 생중계  ·  취임 일성: "${tickerHeadline}"  ·  현장 사령탑 감독 ${managerName}  ·  핵심 전력 ${captainLabel}  ·  홈구장 ${stadiumName} (통산 V${totalTitles})  ·  `;
+  const tickerText = `[속보] ${career.season} KBO ${clubName}, ${gmDisplayName} 공식 취임 기자회견 생중계  ·  취임 일성: "${tickerHeadline}"  ·  현장 사령탑 감독 ${managerName}  ·  핵심 전력 ${captainLabel}  ·  홈구장 ${stadiumName}${totalTitles > 0 ? ` (한국시리즈 통산 ${totalTitles}회 우승)` : ''}  ·  `;
 
   return (
     <div
@@ -1209,7 +1210,7 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
                 <span>기자회견장 · 구단 이력</span>
               </div>
               <div className="mt-0.5 text-xs font-black text-white truncate">
-                {stadiumName} · 통산 V{totalTitles}
+                <span className="inline-flex items-center gap-1.5 max-w-full"><span className="truncate">{stadiumName}</span><ChampionshipBadge count={totalTitles} /></span>
               </div>
             </div>
           </div>

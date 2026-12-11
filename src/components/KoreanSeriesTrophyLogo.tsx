@@ -3,6 +3,7 @@ import { KBO_TEAMS } from '../data/kboTeams';
 import { TeamId } from '../types/kbo';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import { TeamLogo } from './TeamLogo';
+import { ChampionshipBadge } from './ChampionshipBadge';
 
 /** 실제 골든듀 디자인 기반 투명 배경 KBO 한국시리즈 우승 트로피 이미지 */
 export const KBO_OFFICIAL_TROPHY_PNG_URL = '/logos/kbo_korean_series_trophy.png?v=2';
@@ -87,7 +88,7 @@ export const KoreanSeriesTrophyLogo: React.FC<KoreanSeriesTrophyLogoProps> = ({
           <div className="min-w-0">
             <div className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
               {season ? `${season} KBO 한국시리즈` : 'KBO 한국시리즈'}
-              {titleCount ? ` · V${titleCount}` : ''}
+              {titleCount ? <ChampionshipBadge count={titleCount} iconSize={16} className="ml-1.5" /> : null}
             </div>
             <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
               {team ? `${team.name} 우승` : '공식 우승 트로피'}
@@ -134,7 +135,7 @@ export const KoreanSeriesTrophyLogo: React.FC<KoreanSeriesTrophyLogoProps> = ({
         <div className={size === 'hero' ? 'space-y-1 max-w-xs' : 'min-w-0 space-y-0.5'}>
           <div className="text-[11px] font-bold tracking-wider uppercase text-amber-600 dark:text-amber-400">
             {season ? `${season} KBO KOREAN SERIES CHAMPION` : 'KBO KOREAN SERIES OFFICIAL TROPHY'}
-            {titleCount ? ` · V${titleCount}` : ''}
+            {titleCount ? <ChampionshipBadge count={titleCount} iconSize={16} className="ml-1.5" /> : null}
           </div>
           <div
             className={`font-extrabold text-slate-900 dark:text-white ${

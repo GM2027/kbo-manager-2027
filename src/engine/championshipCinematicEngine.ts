@@ -99,6 +99,135 @@ export interface ChampionshipCinematicData {
   clubLogoUrls: string[];
   theme: ChampionshipClubTheme;
   isUserClub: boolean;
+  /** 우승 시상식 전용 배경 (A: 축하 무대 · B: 골드 아레나) — 배경 전용, 글자·로고 합성 없음 */
+  celebrationBackgroundUrl?: string;
+  arenaBackgroundUrl?: string;
+  /** 구단별 시상식 조명·UI 컬러 (요청 사양: LG 레드/블랙 등) */
+  ceremonyTheme?: ChampionshipCeremonyTheme;
+  /** 한국시리즈 MVP 선수 id (선수 프로필 사진 연동용, 찾지 못하면 null) */
+  ksMvpPlayerId?: string | null;
+  /** 실제 한국시리즈 기록에서 파싱한 MVP 기록 칩 (데이터 없으면 빈 배열) */
+  ksMvpStats?: KsMvpStatLine;
+  /** 직전 우승 연도 (이번 우승 이전, 기록 없으면 null) */
+  previousTitleYear?: number | null;
+  /** 게임 내(2026~) 해당 구단 한국시리즈 우승 연도 (이번 시즌 포함, 오름차순) */
+  inGameTitleSeasons?: number[];
+}
+
+/** 우승 시상식 구단 컬러 (기존 공통 배경 위 조명·UI에만 적용) */
+export interface ChampionshipCeremonyTheme {
+  label: string;
+  primaryHex: string;
+  secondaryHex: string;
+  primaryRgb: string;
+  secondaryRgb: string;
+  /** 조명용 밝은 색 2종 (블랙·네이비 같은 어두운 팀 컬러도 빛으로 보이도록 같은 계열의 밝은 톤 사용) */
+  lightARgb: string;
+  lightBRgb: string;
+}
+
+const CEREMONY_COLORS: Record<
+  Exclude<TeamId, '신생'>,
+  { label: string; primary: string; secondary: string; lightA: string; lightB: string }
+> = {
+  LG: { label: '레드 / 블랙', primary: '#C30452', secondary: '#111111', lightA: '#E0145F', lightB: '#FF5C8A' },
+  한화: { label: '오렌지 / 다크 네이비', primary: '#FC4E00', secondary: '#0B1A33', lightA: '#FC4E00', lightB: '#3E62B5' },
+  삼성: { label: '블루 / 네이비', primary: '#1E6FD9', secondary: '#0A2350', lightA: '#2F7FF0', lightB: '#7DB4FF' },
+  KIA: { label: '레드 / 블랙', primary: '#EA0029', secondary: '#0D0D0D', lightA: '#EA0029', lightB: '#FF5A6E' },
+  두산: { label: '네이비 / 화이트', primary: '#1A1848', secondary: '#F8FAFC', lightA: '#4A4FC4', lightB: '#FFFFFF' },
+  KT: { label: '블랙 / 레드', primary: '#141414', secondary: '#EB1C24', lightA: '#EB1C24', lightB: '#FF6B6B' },
+  SSG: { label: '레드 / 네이비', primary: '#CE0E2D', secondary: '#13254A', lightA: '#E01236', lightB: '#4268B8' },
+  롯데: { label: '네이비 / 레드', primary: '#041E42', secondary: '#D00F31', lightA: '#2E62BF', lightB: '#E0143A' },
+  NC: { label: '네이비 / 골드', primary: '#1D3A6B', secondary: '#C7A052', lightA: '#3C6CC4', lightB: '#E3B862' },
+  키움: { label: '버건디 / 골드', primary: '#820024', secondary: '#C9A24A', lightA: '#C0143F', lightB: '#E3B862' },
+};
+
+export function resolveChampionshipCeremonyTheme(teamId: TeamId, career?: CareerSave): ChampionshipCeremonyTheme {
+  if (teamId === '신생') {
+    const th = resolveChampionshipClubTheme(teamId, career);
+    return {
+      label: th.themeLabel,
+      primaryHex: th.primaryHex,
+      secondaryHex: th.accentHex,
+      primaryRgb: hexToRgbTriplet(th.primaryHex),
+      secondaryRgb: hexToRgbTriplet(th.accentHex),
+      lightARgb: th.glowRgb,
+      lightBRgb: th.secondaryGlowRgb,
+    };
+  }
+  const c = CEREMONY_COLORS[teamId];
+  return {
+    label: c.label,
+    primaryHex: c.primary,
+    secondaryHex: c.secondary,
+    primaryRgb: hexToRgbTriplet(c.primary),
+    secondaryRgb: hexToRgbTriplet(c.secondary),
+    lightARgb: hexToRgbTriplet(c.lightA),
+    lightBRgb: hexToRgbTriplet(c.lightB),
+  };
+}
+
+/** 우승 시상식 배경 이미지 (공용 배경 2장, 구단별 배경 생성 없음) */
+export const CHAMPIONSHIP_CELEBRATION_BG_PATH = '/assets/championship/야구장 챔피언십 축하 무대-2.webp';
+export const CHAMPIONSHIP_ARENA_BG_PATH = '/assets/championship/KBO 챔피언십 골드 아레나-1.webp';
+
+export interface KsMvpStatChip {
+  label: string;
+  value: string;
+}
+
+export interface KsMvpStatLine {
+  type: 'batter' | 'pitcher' | 'two-way' | 'unknown';
+  chips: KsMvpStatChip[];
+}
+
+/**
+ * 한국시리즈 MVP statSummary(시뮬레이터가 실제 KS 박스스코어로 만든 문자열)에서 기록 칩 추출.
+ * 문자열에 없는 기록은 만들지 않음.
+ */
+export function parseKsMvpStatSummary(summary: string | null | undefined): KsMvpStatLine {
+  const s = (summary ?? '').trim();
+  if (!s) return { type: 'unknown', chips: [] };
+  const [pitPartRaw, batPartRaw] = s.includes('[타]')
+    ? [s.split('[타]')[0], s.split('[타]')[1]]
+    : [s, s];
+  const isTwoWay = s.includes('[투]') && s.includes('[타]');
+
+  const batChips: KsMvpStatChip[] = [];
+  const batPart = batPartRaw ?? '';
+  const avg = batPart.match(/타율\s*(\d?\.\d{3})/) ?? batPart.match(/(?:^|\s)(\d?\.\d{3})(?=\s|$)/);
+  if (avg) batChips.push({ label: '타율', value: avg[1].replace(/^0/, '') });
+  const hAb = batPart.match(/\((\d+)\/(\d+)\)/);
+  if (hAb) batChips.push({ label: '안타', value: `${hAb[1]}/${hAb[2]}` });
+  const hr = batPart.match(/(\d+)\s*(?:홈런|HR)/);
+  if (hr) batChips.push({ label: '홈런', value: hr[1] });
+  const rbi = batPart.match(/(\d+)\s*(?:타점|RBI)/);
+  if (rbi) batChips.push({ label: '타점', value: rbi[1] });
+
+  const pitChips: KsMvpStatChip[] = [];
+  const pitPart = pitPartRaw ?? '';
+  const w = pitPart.match(/(\d+)승/);
+  const sv = pitPart.match(/(\d+)세이브/);
+  const ip = pitPart.match(/(\d+)(?:\.(\d))?이닝/);
+  const er = pitPart.match(/(\d+)자책/);
+  const so = pitPart.match(/(\d+)K\b/);
+  if (ip) {
+    if (w) pitChips.push({ label: '승리', value: w[1] });
+    if (sv && Number(sv[1]) > 0) pitChips.push({ label: '세이브', value: sv[1] });
+    pitChips.push({ label: '이닝', value: ip[2] ? `${ip[1]}.${ip[2]}` : ip[1] });
+    if (er) {
+      const outs = Number(ip[1]) * 3 + Number(ip[2] ?? 0);
+      if (outs > 0) pitChips.push({ label: '평균자책점', value: ((Number(er[1]) * 27) / outs).toFixed(2) });
+    }
+    if (so) pitChips.push({ label: '탈삼진', value: so[1] });
+  }
+
+  if (isTwoWay && pitChips.length > 0 && batChips.length > 0) {
+    return { type: 'two-way', chips: [...pitChips.slice(0, 3), ...batChips.slice(0, 3)] };
+  }
+  if (pitChips.length > 0 && !s.includes('타율')) return { type: 'pitcher', chips: pitChips };
+  if (batChips.length > 0) return { type: 'batter', chips: batChips };
+  return { type: 'unknown', chips: [] };
 }
 
 function hexToRgbTriplet(hex: string, fallback = '250, 204, 21'): string {
@@ -492,6 +621,31 @@ export function buildChampionshipCinematicData(
   // KS MVP
   const ksMvpName = hist?.ksMvpName ?? ev?.ksMvp?.playerName ?? '시리즈 MVP';
   const ksMvpSummary = hist?.ksMvpSummary ?? ev?.ksMvp?.statSummary ?? `${seriesScore} 우승 주역`;
+  const rawMvpSummary = hist?.ksMvpSummary ?? ev?.ksMvp?.statSummary ?? '';
+  const evMvpId = !hist && ev?.ksMvp?.playerId ? ev.ksMvp.playerId : '';
+  let ksMvpPlayerId: string | null = evMvpId && career.players[evMvpId] ? evMvpId : null;
+  if (!ksMvpPlayerId && (hist?.ksMvpName || ev?.ksMvp?.playerName)) {
+    const nm = hist?.ksMvpName ?? ev?.ksMvp?.playerName;
+    const byName = Object.values(career.players).filter((p) => p.name === nm);
+    const onTeam = byName.filter((p) => p.teamId === championTeamId);
+    const pick = onTeam.length === 1 ? onTeam[0] : byName.length === 1 ? byName[0] : null;
+    ksMvpPlayerId = pick?.id ?? null;
+  }
+
+  // 구단 우승 역사 (세이브 기록 + 실제 역대 베이스라인만 사용)
+  const priorInGame = normalizeChampionHistory(career.championHistory)
+    .filter((h) => h.championTeamId === championTeamId && h.season < season)
+    .map((h) => h.season);
+  const previousTitleYear =
+    priorInGame.length > 0 ? Math.max(...priorInGame) : baseInfo?.lastTitleYear ?? null;
+  const inGameTitleSeasons = Array.from(
+    new Set([
+      ...normalizeChampionHistory(career.championHistory)
+        .filter((h) => h.championTeamId === championTeamId && h.season >= 2026 && h.season <= season)
+        .map((h) => h.season),
+      season,
+    ])
+  ).sort((a, b) => a - b);
 
   // 홈구장 이미지 & 이름 (기존 구장 / 신축 구장 자동 연동)
   const curStadId = career.stadiumSystem?.teamOps?.[championTeamId]?.currentStadiumId;
@@ -543,6 +697,13 @@ export function buildChampionshipCinematicData(
     clubLogoUrls,
     theme: resolveChampionshipClubTheme(championTeamId, career),
     isUserClub,
+    celebrationBackgroundUrl: resolvePublicAssetUrl(encodeURI(CHAMPIONSHIP_CELEBRATION_BG_PATH)),
+    arenaBackgroundUrl: resolvePublicAssetUrl(encodeURI(CHAMPIONSHIP_ARENA_BG_PATH)),
+    ceremonyTheme: resolveChampionshipCeremonyTheme(championTeamId, career),
+    ksMvpPlayerId,
+    ksMvpStats: parseKsMvpStatSummary(rawMvpSummary),
+    previousTitleYear,
+    inGameTitleSeasons,
   };
 }
 

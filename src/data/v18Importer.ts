@@ -32,7 +32,9 @@ import {
   ensurePlayerOotpRatingsInPlace,
 } from '../engine/ootpRatingsEngine';
 import { buildVerifiedOverseasBaseline } from './amateurAndOverseasData';
+import { convertAmateurAbilityToProEntry } from '../engine/ratingEvaluationEngine';
 import {
+  applyReal2027UlsanRosterInPlace,
   REAL_2026_SANGMU_PHOENIX_ROSTER,
   VERIFIED_SANGMU_BIRTHDATES_BY_KEY,
   VERIFIED_ULSAN_BIRTHDATES_BY_ID,
@@ -1303,6 +1305,10 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v57_rookie_draft_pro_entry_ovr':
+      return 57;
+    case 'v56_2027_ulsan_whales_real_roster':
+      return 56;
     case 'v55_2027_reserve_list_missing_players':
       return 55;
     case 'v54_2027_kim_minsung_retired_coach':
@@ -3313,6 +3319,34 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
         if (added.length > 0) ensureCareerOotpRatingsInPlace(career);
       }
       career.databaseVersion = 'v55_2027_reserve_list_missing_players';
+    }
+
+    // v56: 울산 웨일즈 2027 현실 선수단 반영 (은퇴·탈락·가상 선수 정리, 외국인 5명 재계약, 2027 신인 10명) — 2027 시즌 세이브만, 이적 기록 보존
+    if (getDatabaseVersionRank(career.databaseVersion) < 56) {
+      if (career.season === 2027 && career.ulsanWhales) {
+        applyReal2027UlsanRosterInPlace(career.ulsanWhales);
+      }
+      career.databaseVersion = 'v56_2027_ulsan_whales_real_roster';
+    }
+
+    // v57: 신인 드래프트 입단 OVR 프로 기준 환산 (POT 유지) — 아직 지명이 시작되지 않은 현재 드래프트 풀에만 1회 적용
+    //      (해외파 복귀·울산 웨일즈·투타겸업·이미 지명된 선수 제외, 구단 소속 선수 능력치는 변경하지 않음)
+    if (getDatabaseVersionRank(career.databaseVersion) < 57) {
+      const ds = career.draftState;
+      if (ds && !ds.completed && (ds.picks?.length ?? 0) === 0 && Array.isArray(ds.candidates)) {
+        for (const cand of ds.candidates) {
+          if (cand.draftedBy || cand.isOverseasReturnee || cand.isTwoWay) continue;
+          if (cand.originType === '독립리그' || (cand.school ?? '').includes('울산')) continue;
+          const converted = convertAmateurAbilityToProEntry(cand.ability, cand.originType);
+          const delta = cand.ability - converted;
+          if (delta <= 0) continue;
+          cand.ability = converted;
+          if (typeof cand.scoutedAbility === 'number') {
+            cand.scoutedAbility = Math.max(35, cand.scoutedAbility - delta);
+          }
+        }
+      }
+      career.databaseVersion = 'v57_rookie_draft_pro_entry_ovr';
     }
 
     // 실제 FA 계약 표 신규 항목 자동 반영 (표에 추가만 하면 기존 세이브에도 적용)

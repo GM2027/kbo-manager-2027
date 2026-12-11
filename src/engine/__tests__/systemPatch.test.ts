@@ -3,6 +3,8 @@ import { TEAM_IDS } from '../../data/kboTeams';
 import { createPreservedHanwhaCareer } from '../../data/masterImport';
 import { createNewCareer } from '../../data/newGameTemplate';
 import { restoreHealedPlayerGameDayActiveInPlace } from '../expansionRules';
+import { applyReal2027UlsanRosterInPlace, buildInitialUlsanWhalesState } from '../../data/specialFuturesRosters';
+import { convertAmateurAbilityToProEntry } from '../ratingEvaluationEngine';
 import { REAL_KBO_RETIRED_NUMBERS } from '../../data/playerMetadata';
 import { evaluateLegendTradeAvailability, evaluatePlayerTradeValuationDetailed } from '../franchiseStarEngine';
 import {
@@ -29,6 +31,7 @@ import { resolvePlayerPortraitSync } from '../playerPortraitEngine';
 import { simulateNextRegularGame } from '../simulator';
 import {
   advanceToNextSeason,
+  autoCompleteRemainingDraft,
   callUpPlayer,
   demotePlayer,
   executeTradeProposal,
@@ -970,7 +973,7 @@ function testAuditBugfixRegressions() {
     const loadedV50Raw = loadCareerById(legacyV49.careerId);
     assert.ok(loadedV50Raw, 'Migrated v49 save must load');
     const loadedV50: CareerSave = loadedV50Raw;
-    assert.equal(loadedV50.databaseVersion, 'v55_2027_reserve_list_missing_players');
+    assert.equal(loadedV50.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
     for (const tid of ['삼성', 'KT', '두산', 'NC'] as const) {
       const ts = loadedV50.teams[tid];
       const active1 = Object.values(loadedV50.players).filter((p) => p.teamId === tid && p.rosterTier === '1군');
@@ -1261,7 +1264,7 @@ function testReserveExclusionsAndLateFaSignings() {
     Object.values(c.teams).some((t) => [...t.lineupOrder, ...t.benchOrder, ...t.rotationOrder, ...t.bullpenOrder].includes(pid));
 
   const fresh = createNewCareer({ teamId: 'LG', gmName: 'v53검증', seed: 5301 });
-  assert.equal(fresh.databaseVersion, 'v55_2027_reserve_list_missing_players');
+  assert.equal(fresh.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
   for (const n of names) {
     const p = findDomestic(fresh, n);
     assert.ok(p, `${n} must exist`);
@@ -1306,7 +1309,7 @@ function testReserveExclusionsAndLateFaSignings() {
   old.teams.KIA.lineupOrder = old.teams.KIA.lineupOrder.filter((id) => id !== ktgOld.id);
   old.teams.KIA.benchOrder = old.teams.KIA.benchOrder.filter((id) => id !== ktgOld.id);
   sanitizeCareerOvrPotInPlace(old);
-  assert.equal(old.databaseVersion, 'v55_2027_reserve_list_missing_players');
+  assert.equal(old.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
   for (const n of ['백정현', '손아섭']) {
     const p = findDomestic(old, n);
     assert.equal(p.rosterTier, 'FA', `${n} must be released when an old pre-season save loads`);
@@ -1361,7 +1364,7 @@ function testReserveExclusionsAndLateFaSignings() {
   v54Save.databaseVersion = 'v54_2027_kim_minsung_retired_coach';
   const beforeTiers = new Map(Object.values(v54Save.players).map((p) => [p.id, p.rosterTier]));
   sanitizeCareerOvrPotInPlace(v54Save);
-  assert.equal(v54Save.databaseVersion, 'v55_2027_reserve_list_missing_players');
+  assert.equal(v54Save.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
   assert.equal(Object.values(v54Save.players).filter((p) => p.id.startsWith('reserve2027-')).length, addedFresh.length);
   for (const [id, tier] of beforeTiers) {
     assert.equal(v54Save.players[id]?.rosterTier, tier, `existing player ${id} must keep its roster tier`);
@@ -1369,6 +1372,121 @@ function testReserveExclusionsAndLateFaSignings() {
   const again = Object.keys(v54Save.players).length;
   sanitizeCareerOvrPotInPlace(v54Save);
   assert.equal(Object.keys(v54Save.players).length, again, 'migration must be idempotent');
+}
+
+function testUlsanWhales2027RealRoster() {
+  // 새 게임: 2027 현실 명단 (외국인 5명 재계약 · 신인 10명 · 은퇴/탈락/가상 선수 제외)
+  const c = createNewCareer({ teamId: 'LG', gmName: '울산검증', seed: 56056 });
+  const uw = c.ulsanWhales!;
+  const names = new Set(uw.roster.map((p) => p.name));
+  for (const n of ['오카다 아키타케', '고바야시 주이', '알렉스 홀', '나가 타이세이', '쇼노 유토']) {
+    assert.ok(names.has(n), `foreign ${n} re-signed for 2027`);
+  }
+  assert.equal(uw.roster.filter((p) => p.isForeign).length, 5);
+  assert.equal(uw.roster.filter((p) => p.isForeign).reduce((s, p) => s + (p.totalCapUsd ?? 0), 0), 395_000);
+  for (const n of ['서정민', '신은규', '김현우', '김범서', '이재백', '정예건', '정민준', '김세정', '배한준', '김경환']) {
+    assert.ok(names.has(n), `2027 rookie ${n}`);
+  }
+  for (const n of ['변상권', '고효준', '심재민', '마르코스 산체스', '김서원', '강태윤', '유성민', '나가 유토']) {
+    assert.equal(names.has(n), false, `${n} must not be on the 2027 Ulsan roster`);
+  }
+  const nums = uw.roster.map((p) => p.uniformNumber);
+  assert.equal(new Set(nums).size, nums.length, 'Ulsan uniform numbers must be unique');
+  assert.ok(uw.roster.every((p) => p.isForeign || p.salaryKrwBillion >= 0.3));
+
+  // 기존 세이브(v55): KBO 이적 완료 기록·퓨처스 기록 보존, 빠진 선수 정리
+  const legacy = structuredClone(c);
+  const legacyUw = buildInitialUlsanWhalesState();
+  legacyUw.roster = legacyUw.roster.filter((p) => p.id !== 'ulsan-shono-yuto');
+  legacyUw.roster.push({ ...legacyUw.roster[0], id: 'ulsan-ko-hyojun', name: '고효준', isForeign: false, uniformNumber: 65 });
+  const dogyu = legacyUw.roster.find((p) => p.id === 'ulsan-kim-dogyu')!;
+  dogyu.transferredToTeamId = '한화';
+  dogyu.transferredSeason = 2027;
+  legacyUw.transferHistory = [{ id: 'tx-1', season: 2027, date: '2027-06-01', playerId: dogyu.id, playerName: dogyu.name, toTeamId: '한화', transferFeeBillion: 0.3 } as never];
+  legacyUw.seasonTransfersUsed = 1;
+  const hall = legacyUw.roster.find((p) => p.id === 'ulsan-alex-hall')!;
+  hall.futuresStats = { G: 12 } as never;
+  legacy.ulsanWhales = legacyUw;
+  legacy.databaseVersion = 'v55_2027_reserve_list_missing_players';
+  sanitizeCareerOvrPotInPlace(legacy);
+  assert.equal(legacy.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
+  const lu = legacy.ulsanWhales!;
+  assert.equal(lu.roster.some((p) => p.name === '고효준'), false);
+  assert.ok(lu.roster.some((p) => p.name === '쇼노 유토'));
+  assert.equal(lu.roster.filter((p) => p.id === 'ulsan-kim-dogyu').length, 1, '이적 선수는 중복 없이 1명');
+  assert.equal(lu.roster.find((p) => p.id === 'ulsan-kim-dogyu')!.transferredToTeamId, '한화', '이적 기록 보존');
+  assert.equal(lu.transferHistory.length, 1);
+  assert.equal(lu.seasonTransfersUsed, 1);
+  assert.equal((lu.roster.find((p) => p.id === 'ulsan-alex-hall')!.futuresStats as { G?: number } | undefined)?.G, 12);
+
+  // 이미 반영된 명단에 다시 적용해도 그대로 (멱등)
+  const before = JSON.stringify(lu.roster.map((p) => p.id));
+  applyReal2027UlsanRosterInPlace(lu);
+  assert.equal(JSON.stringify(lu.roster.map((p) => p.id)), before);
+}
+
+function testRookieDraftProEntryOvr() {
+  // 환산 곡선: 하위권 유지, 상위권 압축, 단조 증가
+  assert.equal(convertAmateurAbilityToProEntry(40, '고졸'), 40);
+  assert.equal(convertAmateurAbilityToProEntry(57, '고졸'), 51);
+  assert.equal(convertAmateurAbilityToProEntry(59, '대학'), 54);
+  for (let a = 38; a < 70; a++) {
+    assert.ok(convertAmateurAbilityToProEntry(a + 1, '고졸') >= convertAmateurAbilityToProEntry(a, '고졸'));
+  }
+
+  // 새 게임 드래프트 풀: 아마추어 출신 후보의 OVR 상한·평균 하향, POT은 아마추어 DB 원본 그대로
+  const c = createNewCareer({ teamId: 'LG', gmName: '신인OVR', seed: 5757 });
+  const prospects = new Map((c.amateurAndOverseas?.prospects ?? []).map((p) => [p.permanentId, p]));
+  const amateurCands = c.draftState.candidates.filter(
+    (x) => !x.isOverseasReturnee && !x.isTwoWay && x.originType !== '독립리그' && x.permanentId && prospects.has(x.permanentId)
+  );
+  assert.ok(amateurCands.length >= 20);
+  // 가상 생성 후보 포함 전체 신인 풀(해외파 복귀·울산·이도류 제외) 입단 OVR 상한
+  const entryPool = c.draftState.candidates.filter(
+    (x) => !x.isOverseasReturnee && !x.isTwoWay && x.originType !== '독립리그'
+  );
+  assert.ok(entryPool.length >= 140);
+  assert.ok(entryPool.every((x) => x.ability <= 54), 'rookie entry OVR must stay at or below 54');
+  assert.ok(entryPool.every((x) => x.potential >= x.ability + 6));
+  for (const x of amateurCands) {
+    const src = prospects.get(x.permanentId!)!;
+    assert.equal(x.potential, src.potential, 'POT must be preserved');
+    // 아마추어 DB는 드래프트 풀 편입 이후에도 성장할 수 있으므로 환산값 이하인지 확인
+    assert.ok(x.ability <= convertAmateurAbilityToProEntry(src.ability, x.originType));
+    assert.ok(x.ability <= 54, `amateur entry OVR too high: ${x.name} ${x.ability}`);
+  }
+
+  // 기존 세이브(v56) 미개최 드래프트 풀 1회 환산 (POT·지명 완료 선수 불변, 재실행해도 추가 하락 없음)
+  const legacy = structuredClone(c);
+  const sample = legacy.draftState.candidates.find((x) => !x.isOverseasReturnee && !x.isTwoWay && x.originType === '고졸')!;
+  sample.ability = 57;
+  sample.scoutedAbility = 58;
+  const potBefore = sample.potential;
+  legacy.databaseVersion = 'v56_2027_ulsan_whales_real_roster';
+  sanitizeCareerOvrPotInPlace(legacy);
+  const after = legacy.draftState.candidates.find((x) => x.id === sample.id)!;
+  assert.equal(legacy.databaseVersion, 'v57_rookie_draft_pro_entry_ovr');
+  assert.equal(after.ability, 51);
+  assert.equal(after.scoutedAbility, 52);
+  assert.equal(after.potential, potBefore);
+  sanitizeCareerOvrPotInPlace(legacy);
+  assert.equal(legacy.draftState.candidates.find((x) => x.id === sample.id)!.ability, 51, 'migration must run once');
+
+  // 데뷔 전 신인: 드래프트 직후 시즌 전환(비시즌)만으로 OVR이 오르지 않음 (스프링캠프 +1 이내만 허용)
+  let d = createNewCareer({ teamId: 'LG', gmName: '데뷔전성장', seed: 5858 });
+  d.phase = 'INTRO';
+  d = autoCompleteRemainingDraft(d).nextCareer;
+  const draftClass = d.draftState.season;
+  const rookies = Object.values(d.players).filter((p) => p.draftYear === draftClass && p.id.includes('-신인-'));
+  assert.ok(rookies.length >= 100);
+  const beforeOvr = new Map(rookies.map((p) => [p.id, p.ability]));
+  d.phase = 'OFFSEASON';
+  d = advanceToNextSeason(d).nextCareer;
+  for (const [id, ovr] of beforeOvr) {
+    const p = d.players[id];
+    if (!p) continue;
+    assert.ok(p.ability - ovr <= 1, `pre-debut rookie ${p.name} grew ${ovr}->${p.ability} before playing`);
+  }
 }
 
 function runSystemPatchTests() {
@@ -1416,6 +1534,12 @@ function runSystemPatchTests() {
 
   testGmInaugurationChoices();
   console.log('[PASS] 15. Interactive GM Inauguration Choices (One-Time Apply, Small Effects, Titles)');
+
+  testUlsanWhales2027RealRoster();
+  console.log('[PASS] 16. Ulsan Whales 2027 Real Roster (Foreign Re-signings, Rookies, Save Migration Keeps Transfers)');
+
+  testRookieDraftProEntryOvr();
+  console.log('[PASS] 17. Rookie Draft Pro-Entry OVR (Lower OVR, POT Preserved, One-Time Save Migration)');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }

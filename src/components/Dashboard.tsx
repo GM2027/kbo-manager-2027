@@ -11,6 +11,7 @@ import {
   Briefcase,
   Building2,
   CalendarDays,
+  Swords,
   ClipboardCheck,
   Clock,
   Crown,
@@ -95,7 +96,8 @@ import {
   ChampionshipCinematicData,
 } from '../engine/championshipCinematicEngine';
 import { GameEventAnimationPayload, GameEventAnimations } from './GameEventAnimations';
-import { KoreanSeriesChampionCinematic } from './KoreanSeriesChampionCinematic';
+import { ChampionshipCinematic } from './ChampionshipCinematic';
+import { ChampionshipBadge } from './ChampionshipBadge';
 import { SeasonOpeningTransitionModal } from './SeasonOpeningTransitionModal';
 import { getPendingIncomingTradeOffers } from '../engine/incomingTradeEngine';
 import { OnboardingFlow } from './OnboardingFlow';
@@ -258,7 +260,7 @@ const NAV_GROUPS: NavGroupItem[] = [
     id: 'season',
     label: '경기',
     section: '구단 · 경기',
-    icon: CalendarDays,
+    icon: Swords,
     defaultTab: 'standings',
     tabs: [
       { id: 'pregame', label: '경기 전 전력 분석', icon: ClipboardCheck },
@@ -266,14 +268,6 @@ const NAV_GROUPS: NavGroupItem[] = [
       { id: 'report', label: '경기 결과 리포트', icon: BarChart3 },
       { id: 'postseason', label: '포스트시즌 중계실', icon: Crown },
     ],
-  },
-  {
-    id: 'calendar',
-    label: '캘린더',
-    section: '구단 · 경기',
-    icon: CalendarDays,
-    defaultTab: 'calendar',
-    tabs: [{ id: 'calendar', label: '캘린더 · 날짜 진행 · 공식 일정', icon: CalendarDays }],
   },
   {
     id: 'squad',
@@ -393,6 +387,14 @@ const NAV_GROUPS: NavGroupItem[] = [
     icon: Wallet,
     defaultTab: 'finances',
     tabs: [{ id: 'finances', label: '재정 · 시설 · 세이브', icon: Wallet }],
+  },
+  {
+    id: 'calendar',
+    label: '캘린더',
+    section: '리그 · 관리',
+    icon: CalendarDays,
+    defaultTab: 'calendar',
+    tabs: [{ id: 'calendar', label: '캘린더 · 날짜 진행 · 공식 일정', icon: CalendarDays }],
   },
   {
     id: 'editor',
@@ -1777,6 +1779,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="min-w-0">
             <div className="text-sm font-extrabold truncate flex items-center gap-1.5 tracking-tight">
               <span>{teamInfo.name}</span>
+              <ChampionshipBadge count={getClubTitleCount(career, career.playerTeamId)} />
               <span className="text-[11px] font-mono-stats font-bold px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                 {career.season}
               </span>
@@ -2425,8 +2428,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                                 난이도 {(DIFFICULTY_CONFIG[career.difficulty ?? '어려움'] ?? DIFFICULTY_CONFIG['어려움']).shortLabel}
                               </span>
                             </div>
-                            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white mt-0.5 truncate">
-                              {teamInfo.name}
+                            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white mt-0.5 flex items-center gap-2 min-w-0">
+                              <span className="truncate">{teamInfo.name}</span>
+                              <ChampionshipBadge count={getClubTitleCount(career, career.playerTeamId)} />
                             </h1>
                           </div>
                         </div>
@@ -4220,8 +4224,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       {/* Broadcast-Grade Korean Series Championship Cinematic */}
       {showChampionCinematic && activeChampionCinematicData && (
-        <KoreanSeriesChampionCinematic
+        <ChampionshipCinematic
           data={activeChampionCinematicData}
+          mvpPlayer={
+            activeChampionCinematicData.ksMvpPlayerId
+              ? career.players[activeChampionCinematicData.ksMvpPlayerId] ?? null
+              : null
+          }
           awardsPending={career.pendingAwardsCeremonySeason === activeChampionCinematicData.season}
           onViewNews={() => {
             if (replayChampionCinematic) {

@@ -17,6 +17,7 @@ import {
 import { resetPlayerSeasonStatsInPlace } from './departedPlayerCleanup';
 import { adjustAiClubFinancesInPlace } from './clubFinancesEngine';
 import { getFoggedRatingBounds } from './scoutingFogEngine';
+import { convertAmateurAbilityToProEntry } from './ratingEvaluationEngine';
 import {
   AmateurAndOverseasState,
   AmateurProspect,
@@ -2099,8 +2100,10 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
         ? 'B'
         : 'C';
 
+    // 아마추어 능력치 → KBO 입단 시점 프로 OVR 환산 (POT 유지 · 아마추어 DB 원본 값은 변경하지 않음)
+    const proEntryAbility = convertAmateurAbilityToProEntry(p.ability, p.schoolType === '고교' ? '고졸' : '대학');
     const amaScoutOvr = Math.round(
-      getFoggedRatingBounds(`${career.careerId}:draft-ama:${p.permanentId}:ovr`, p.ability, 4).midpoint
+      getFoggedRatingBounds(`${career.careerId}:draft-ama:${p.permanentId}:ovr`, proEntryAbility, 4).midpoint
     );
     const amaScoutPot = Math.max(
       amaScoutOvr,
@@ -2120,7 +2123,7 @@ export function integrateAmateurAndOverseasIntoDraftCandidates(
       school: p.schoolName,
       role: p.role,
       position: p.position,
-      ability: p.ability,
+      ability: proEntryAbility,
       potential: p.potential,
       scoutedAbility: amaScoutOvr,
       scoutedPotential: amaScoutPot,

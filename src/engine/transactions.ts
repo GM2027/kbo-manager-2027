@@ -8590,7 +8590,15 @@ export function advanceToNextSeason(
               : 0;
     const effectiveGrowthProb = Math.max(growthProb, youthMatureProb);
 
-    if (p.age <= growthMaxAge && headroom >= 2 && rng.next() < effectiveGrowthProb) {
+    // 데뷔 전 신인(이번 전환으로 입단하는 지명 선수 · 실전 기록 없음)은 비시즌 자연 성장 제외
+    // → 지명 OVR 그대로 데뷔 시즌을 시작하고, 성장은 입단 후 출전·훈련·캠프로만 이루어짐
+    const isPreDebutRookie =
+      p.draftYear === nextSeasonNum &&
+      (p.serviceYears ?? 0) <= 0 &&
+      !hadMeaningful1st &&
+      !hadMeaningful2nd;
+
+    if (!isPreDebutRookie && p.age <= growthMaxAge && headroom >= 2 && rng.next() < effectiveGrowthProb) {
       let gain = 1;
       if (isTwoWayGrowth && headroom >= 6 && (hadMeaningful1st || hadMeaningful2nd)) {
         gain = p.ability < 72 && rng.next() < 0.55 ? 3 : 2;

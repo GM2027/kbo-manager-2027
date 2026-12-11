@@ -1500,6 +1500,86 @@ h3,
 }
 
 /* =========================================================================
+ * Championship Ceremony Cinematic (ChampionshipCinematic) — 배경 A/B 공용 시상식 연출
+ * ========================================================================= */
+@keyframes ccKenBurns {
+  0% { transform: scale(1.12) translate3d(0, 1%, 0); }
+  100% { transform: scale(1.02) translate3d(0, 0, 0); }
+}
+@keyframes ccLightsOn {
+  0% { filter: brightness(0.05) saturate(0.6); }
+  35% { filter: brightness(0.18) saturate(0.7); }
+  55% { filter: brightness(0.9) saturate(1.1); }
+  100% { filter: brightness(0.72) saturate(1.05); }
+}
+@keyframes ccRise {
+  0% { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.97); filter: blur(6px); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+}
+@keyframes ccTitleExpand {
+  0% { opacity: 0; letter-spacing: 0.02em; transform: scale(1.18); filter: blur(10px); }
+  60% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; letter-spacing: 0.16em; transform: scale(1); }
+}
+@keyframes ccLogoZoom {
+  0% { opacity: 0; transform: scale(0.35) rotate(-8deg); }
+  60% { opacity: 1; transform: scale(1.08) rotate(1deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+@keyframes ccTrophyRise {
+  0% { opacity: 0; transform: translate3d(0, 18%, 0) scale(0.82); filter: brightness(0.3); }
+  55% { opacity: 1; filter: brightness(1.25); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: brightness(1); }
+}
+@keyframes ccRaysSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@keyframes ccGlowPulse {
+  0%, 100% { opacity: 0.55; transform: translate(-50%, -50%) scale(0.95); }
+  50% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.06); }
+}
+@keyframes ccBeamSway {
+  0%, 100% { transform: rotate(var(--cc-beam-from, -18deg)); opacity: 0.45; }
+  50% { transform: rotate(var(--cc-beam-to, -6deg)); opacity: 0.8; }
+}
+@keyframes ccFlash {
+  0% { opacity: 0; }
+  12% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+.cc-kenburns { animation: ccKenBurns 9s cubic-bezier(0.22, 1, 0.36, 1) forwards; will-change: transform; }
+.cc-lights-on { animation: ccLightsOn 2.6s ease-out forwards; }
+.cc-rise { opacity: 0; animation: ccRise 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.cc-title-expand { opacity: 0; animation: ccTitleExpand 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.cc-logo-zoom { opacity: 0; animation: ccLogoZoom 1.2s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+.cc-trophy-rise { opacity: 0; animation: ccTrophyRise 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.cc-rays { animation: ccRaysSpin 28s linear infinite; }
+.cc-glow-pulse { animation: ccGlowPulse 3.6s ease-in-out infinite; }
+.cc-beam { animation: ccBeamSway 7s ease-in-out infinite; transform-origin: top center; will-change: transform, opacity; }
+.cc-flash { animation: ccFlash 1.1s ease-out forwards; }
+.cc-reduced .cc-kenburns,
+.cc-reduced .cc-lights-on,
+.cc-reduced .cc-rays,
+.cc-reduced .cc-glow-pulse,
+.cc-reduced .cc-beam,
+.cc-reduced .cc-flash,
+.cc-reduced .ks-cine-trophy-sheen {
+  animation: none !important;
+}
+.cc-reduced .cc-rise,
+.cc-reduced .cc-title-expand,
+.cc-reduced .cc-logo-zoom,
+.cc-reduced .cc-trophy-rise {
+  animation: none !important;
+  opacity: 1 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-kenburns, .cc-lights-on, .cc-rays, .cc-glow-pulse, .cc-beam, .cc-flash { animation: none !important; }
+  .cc-rise, .cc-title-expand, .cc-logo-zoom, .cc-trophy-rise { animation: none !important; opacity: 1 !important; }
+}
+
+/* =========================================================================
  * GM Inauguration Press Conference Cinematic Keyframes
  * ========================================================================= */
 @keyframes gmPressFlash {

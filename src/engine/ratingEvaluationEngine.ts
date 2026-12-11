@@ -317,13 +317,29 @@ export function resolveUnifiedRatingTier(ovr: number, pot: number, age: number):
  *   미검증 신인 OVR 39~57 (1군 검증 주전 66~78을 무단 초과하지 않음)
  *   POT 63~92 (초특급 1~2% 88~92, 1라운드급 80~87, 2~3라운드급 73~81, 일반 63~75)
  */
+/**
+ * 아마추어(고교·대학·독립) 시절 능력치 → KBO 입단 시점 프로 OVR 환산 (POT은 변경하지 않음).
+ * 아마추어 무대의 압도적 기량이 곧바로 프로 1군 수준을 뜻하지 않도록 상위권일수록 압축
+ * (예: 고졸 57 → 51, 고졸 61 → 54, 대졸 59 → 54). 하위권(42 이하)은 그대로 유지.
+ * 지명 직후 신인이 2군 평균(약 53) 안팎에서 출발하고, 성장은 기존 POT 기반 육성 로직에 맡긴다.
+ */
+export const ROOKIE_PRO_ENTRY_PIVOT = 42;
+export function convertAmateurAbilityToProEntry(
+  ability: number,
+  originType: '고졸' | '대학' | '독립리그'
+): number {
+  if (!Number.isFinite(ability) || ability <= ROOKIE_PRO_ENTRY_PIVOT) return ability;
+  const slope = originType === '대학' ? 0.68 : originType === '독립리그' ? 0.75 : 0.62;
+  return Math.round(ROOKIE_PRO_ENTRY_PIVOT + (ability - ROOKIE_PRO_ENTRY_PIVOT) * slope);
+}
+
 export function evaluateUnifiedRookieDraftRatings(params: {
   originType: '고졸' | '대학' | '독립리그';
   tierScore: number; // 0..1
   rankIndex: number; // 1..150 (1 = 전체 최상위권)
   isSuperRareElite: boolean;
   jitter: number; // 0..1
-}): { ability: number; potential: number; tier: string } {
+}): { ability: number; amateurAbility: number; potential: number; tier: string } {
   const collegeBoost =
     params.originType === '대학' ? 3 : params.originType === '독립리그' ? 2 : 0;
 
@@ -355,10 +371,15 @@ export function evaluateUnifiedRookieDraftRatings(params: {
   }
   potential = Math.max(ability + 6, Math.min(91, potential));
 
+  // POT은 아마추어 기량 기준으로 확정한 뒤, 입단 OVR만 프로 기준으로 환산
+  const amateurAbility = ability;
+  const proAbility = convertAmateurAbilityToProEntry(amateurAbility, params.originType);
+
   return {
-    ability,
+    ability: proAbility,
+    amateurAbility,
     potential,
-    tier: resolveUnifiedRatingTier(ability, potential, params.originType === '고졸' ? 19 : 22),
+    tier: resolveUnifiedRatingTier(proAbility, potential, params.originType === '고졸' ? 19 : 22),
   };
 }
 
