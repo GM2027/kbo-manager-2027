@@ -9,6 +9,12 @@ import { isMilitaryServing } from './militaryEngine';
 
 const PORTRAIT_SCHEMA_VERSION = 'v2_silhouette_transparent';
 
+/** 국가별 가상 외국인·아시아쿼터 프로필 경로 여부 (가상 신인 /portraits/virtual/rookies/ 제외) */
+export function isVirtualForeignPortraitUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  return /\/portraits\/virtual\//i.test(url) && !/\/portraits\/virtual\/rookies\//i.test(url);
+}
+
 /**
  * 선수 고유 ID 기반 영구 식별키 (트레이드·FA 이적·시즌 경과와 무관하게 동일 선수 추적)
  */
@@ -132,7 +138,11 @@ export function resolvePlayerPortraitSync(player: Player): ResolvedPlayerPortrai
   const uniformKey = getPlayerUniformKey(player);
   const fallbackSilhouetteSrc = renderPlayerSilhouetteDataUrl(uniformKey, player.uniformNumber);
 
-  const licensed = resolveLicensedRealPlayerPhoto(player);
+  const licensedRaw = resolveLicensedRealPlayerPhoto(player);
+  // 가상 외국인·아시아쿼터 프로필 사진은 표시하지 않고 구단 유니폼 기본 실루엣으로 대체
+  // (이미지 파일·세이브의 licensedPhotoUrl 배정 데이터는 그대로 보존 · 가상 신인 프로필은 유지)
+  const licensed =
+    licensedRaw && isVirtualForeignPortraitUrl(licensedRaw.url) ? null : licensedRaw;
   if (licensed) {
     const isVirtualPortrait = /\/portraits\/virtual\//i.test(licensed.url);
     const isUserCustom = licensed.license === 'verified-custom' && !isVirtualPortrait;

@@ -813,6 +813,11 @@ export interface RealisticGameSimInput {
   isPostseason: boolean;
   getPerfDelta: (p: Player, oppTeam: TeamId, isHome: boolean, oppPitcher?: Player) => number;
   rng: SeededRng;
+  /**
+   * 리그 전력 평준화 보정 (정규시즌 전용 · 구단 단위 · 리그 합계 0) — 승률 독주/추락 팀의 연쇄 가속(폼·시즌 기록 모멘텀) 완화
+   * 경기일 컨디션 변동(day noise)에 더해지며 개인 능력치(OVR) 자체는 변경하지 않음
+   */
+  parityShift?: { away: number; home: number };
 }
 
 export interface RealisticGameSimResult {
@@ -867,6 +872,7 @@ export function simulateRealisticBaseballGame(
     isPostseason,
     getPerfDelta,
     rng,
+    parityShift,
   } = input;
 
   const away = initSideRuntime(awayTeam, awayBatPlan, awayPitchPlan);
@@ -904,10 +910,12 @@ export function simulateRealisticBaseballGame(
     const z = (rng.next() + rng.next() + rng.next() - 1.5) * 2; // Irwin-Hall approx N(0, 1)
     return clamp(z * stdScale, -maxAbs, maxAbs);
   };
-  const awayPitchDayNoise = sampleGameDayNoise(6.6, 15.0);
-  const homePitchDayNoise = sampleGameDayNoise(6.6, 15.0);
-  const awayBatDayNoise = sampleGameDayNoise(5.2, 11.5);
-  const homeBatDayNoise = sampleGameDayNoise(5.2, 11.5);
+  const awayParity = isPostseason ? 0 : clamp(num(parityShift?.away, 0), -2.5, 2.5);
+  const homeParity = isPostseason ? 0 : clamp(num(parityShift?.home, 0), -2.5, 2.5);
+  const awayPitchDayNoise = sampleGameDayNoise(6.6, 15.0) + awayParity;
+  const homePitchDayNoise = sampleGameDayNoise(6.6, 15.0) + homeParity;
+  const awayBatDayNoise = sampleGameDayNoise(5.2, 11.5) + awayParity;
+  const homeBatDayNoise = sampleGameDayNoise(5.2, 11.5) + homeParity;
 
   const getTeamDefenseMetrics = computeTeamDefenseMetrics;
 

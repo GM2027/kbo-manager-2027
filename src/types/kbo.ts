@@ -755,6 +755,8 @@ export interface Player {
   reSignRefusalRiskPct?: number;
   /** 최근 2군 강등 시점의 팀 경기 수 */
   lastDemotedRound?: number;
+  /** 부상 중 2군 말소 → 완치 후 1군 자동 복귀 대기 (사용자 구단 · 재등록 제한 경과 시 복귀) */
+  recallAfterInjuryPending?: boolean;
   futuresStats?: FuturesPlayerStats;
   careerSeasons?: number;
   careerHits?: number;

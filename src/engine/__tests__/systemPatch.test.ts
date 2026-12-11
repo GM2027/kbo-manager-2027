@@ -8,6 +8,8 @@ import { convertAmateurAbilityToProEntry } from '../ratingEvaluationEngine';
 import { generate150DraftCandidates } from '../../data/draftPool';
 import fs from 'node:fs';
 import path from 'node:path';
+import { buildPlayerTradeHistory } from '../playerTradeHistoryEngine';
+import { isVirtualForeignPortraitUrl } from '../playerPortraitEngine';
 import { buildDraftPickCinematicData, collectNewDraftCinematicPicks, parseDraftAmateurStats } from '../draftCinematicEngine';
 import { REAL_KBO_RETIRED_NUMBERS } from '../../data/playerMetadata';
 import { evaluateLegendTradeAvailability, evaluatePlayerTradeValuationDetailed } from '../franchiseStarEngine';
@@ -947,12 +949,16 @@ function testAuditBugfixRegressions() {
     `아빌라 부진 재계약 견적은 연평균($1.55M) 기준 할인되어야 함 (got $${avilaQuote.suggestedTotalUsd})`
   );
 
-  // 2) 가상 외국인 포트레이트 배지 ('가상 프로필') 및 병역 ('해당 없음') 확인
+  // 2) 가상 외국인 포트레이트: 사진 대신 구단 유니폼 기본 실루엣 표시 (배정 데이터는 보존) 및 병역 ('해당 없음') 확인
   const vKeller = ssg.players['vfor-2027-SS-SP1'];
   assert.ok(vKeller, 'Virtual foreign Keller must exist');
   assert.equal(vKeller.militaryStatus, '해당 없음', 'Foreign militaryStatus must be 해당 없음');
   const kellerPortrait = resolvePlayerPortraitSync(vKeller);
-  assert.equal(kellerPortrait.badgeLabel, '가상 프로필', `Expected 가상 프로필, got ${kellerPortrait.badgeLabel}`);
+  assert.equal(kellerPortrait.sourceType, 'silhouette', `Virtual foreign portrait must be hidden, got ${kellerPortrait.badgeLabel}`);
+  assert.ok(vKeller.licensedPhotoUrl?.includes('/portraits/virtual/'), 'virtual portrait assignment data must be preserved');
+  // 가상 신인 프로필 경로는 숨김 대상 아님 (외국인·아시아쿼터만)
+  assert.equal(isVirtualForeignPortraitUrl('/portraits/virtual/rookies/lg/lg_1.png'), false);
+  assert.equal(isVirtualForeignPortraitUrl('/portraits/virtual/japan/jp_1.png'), true);
 
   // 3) 구버전(v49 -> v50) 세이브 마이그레이션 후 1군 28명·정식 68명·영구결번·재수화 검증
   const mockStorage = new MockLocalStorage(50 * 1024 * 1024);
@@ -1567,8 +1573,75 @@ function testDraftNightCinematicData() {
   }
 }
 
-function runSystemPatchTests() {
-  testRotationLineupBullpenReordering();
+function testInjuryDemotedPlayerAutoRecall() {
+  // 부상 → 2군 말소 → 자동 진행 중 완치 → 재등록 제한(10경기) 경과 후 1군 자동 복귀
+  let career = createNewCareer({ teamId: 'LG', gmName: '부상복귀테스트', seed: 4242 });
+  career.phase = 'REGULAR_SEASON';
+  for (let i = 0; i < 2; i++) career = simulateNextRegularGame(career).nextCareer;
+  const me = career.playerTeamId;
+  const target = Object.values(career.players)
+    .filter((p) => p.teamId === me && p.rosterTier === '1군' && p.role === '타자' && !p.injury && p.category === '국내')
+    .sort((a, b) => b.ability - a.ability)[0];
+  assert.ok(target);
+  career.players[target.id].injury = {
+    id: 'inj-test-recall',
+    playerId: target.id,
+    playerName: target.name,
+    teamId: me,
+    description: '테스트 햄스트링 손상',
+    severity: '보통',
+    daysTotal: 4,
+    daysRemaining: 4,
+    occurredRound: career.gamesPlayed,
+    occurredDate: '2027-04-01',
+  };
+  career = demotePlayer(career, target.id);
+  assert.equal(career.players[target.id].rosterTier, '2군');
+  const demotedAt = career.players[target.id].lastDemotedRound!;
+  let recalledAt = -1;
+  for (let i = 0; i < 20 && recalledAt < 0; i++) {
+    career = simulateNextRegularGame(career).nextCareer;
+    const p = career.players[target.id];
+    if (p.rosterTier === '1군') recalledAt = career.gamesPlayed;
+    else if (career.gamesPlayed - demotedAt >= 4) assert.equal(p.injury, null, 'injury should heal');
+  }
+  assert.ok(recalledAt > 0, 'healed injury-demoted player must be auto recalled to 1군');
+  assert.ok(recalledAt - demotedAt >= 10, `10-day re-registration rule kept (${recalledAt - demotedAt})`);
+  const p = career.players[target.id];
+  assert.equal(p.recallAfterInjuryPending, undefined);
+  const first = Object.values(career.players).filter((x) => x.teamId === me && x.rosterTier === '1군');
+  assert.ok(first.length <= 30, `1군 등록 30명 유지 (${first.length})`);
+  assert.ok(first.filter((x) => x.gameDayActive).length <= 28, '출장 28명 유지');
+  assert.ok(career.transactionLogs.some((l) => l.summary.includes('부상 완치 1군 자동 복귀')));
+
+  // 부상 없이 단장이 직접 내린 선수(부진 말소)는 자동 복귀 대상이 아님
+  let c2 = createNewCareer({ teamId: 'LG', gmName: '부진말소테스트', seed: 4243 });
+  c2.phase = 'REGULAR_SEASON';
+  c2 = simulateNextRegularGame(c2).nextCareer;
+  const slump = Object.values(c2.players).find((x) => x.teamId === me && x.rosterTier === '1군' && x.role === '타자' && !x.injury)!;
+  c2 = demotePlayer(c2, slump.id);
+  for (let i = 0; i < 14; i++) c2 = simulateNextRegularGame(c2).nextCareer;
+  assert.equal(c2.players[slump.id].rosterTier, '2군', 'non-injury demotion stays as GM decided');
+
+  // 트레이드 히스토리: 맞트레이드 상대·함께 이적 선수 · 실제 이력 표기
+  let c3 = createNewCareer({ teamId: 'LG', gmName: '트레이드이력', seed: 777 });
+  const give = Object.values(c3.players).filter((x) => x.teamId === 'LG' && x.category === '국내' && x.ability < 70 && !x.injury).slice(0, 2);
+  const recv = Object.values(c3.players).filter((x) => x.teamId === 'KIA' && x.category === '국내' && x.ability < 62 && !x.injury).slice(0, 1);
+  c3 = executeTradeProposal(c3, 'KIA', give.map((x) => x.id), recv.map((x) => x.id), 0, null, true).nextCareer;
+  const h0 = buildPlayerTradeHistory(c3, c3.players[give[0].id]);
+  assert.equal(h0.length, 1);
+  assert.equal(h0[0].fromTeamId, 'LG');
+  assert.equal(h0[0].toTeamId, 'KIA');
+  assert.deepEqual(h0[0].receivedPlayers.map((x) => x.playerId), [recv[0].id]);
+  assert.deepEqual(h0[0].movedTogether.map((x) => x.playerId), [give[1].id]);
+  assert.equal(h0[0].isRealHistory, false);
+  const hr = buildPlayerTradeHistory(c3, c3.players[recv[0].id]);
+  assert.deepEqual(hr[0].receivedPlayers.map((x) => x.playerId).sort(), give.map((x) => x.id).sort());
+  const realTraded = Object.values(c3.players).find((x) => (x.careerTeamHistory ?? []).some((h) => h.moveType === '트레이드' && (h.transferDate ?? '') < '2027'));
+  if (realTraded) assert.ok(buildPlayerTradeHistory(c3, realTraded).every((t) => t.isRealHistory || (t.date ?? '') >= '2027'));
+}
+
+function runSystemPatchTests() {  testRotationLineupBullpenReordering();
   console.log('[PASS] 1. Starting Rotation (1~5), Lineup (1~9), Bullpen Drag/Direct Reordering & Turn Preservation');
 
   testMultiYearFaLimitAndSeasonRollover();
@@ -1621,6 +1694,9 @@ function runSystemPatchTests() {
 
   testDraftNightCinematicData();
   console.log('[PASS] 18. Draft Night Cinematic Data (Round 1 Only, Overall Pick Order, Real Stats, Fog Respect)');
+
+  testInjuryDemotedPlayerAutoRecall();
+  console.log('[PASS] 19. Injury-Demoted Player Auto Recall After Healing (10-Day Rule, Roster Caps) + Player Trade History');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }

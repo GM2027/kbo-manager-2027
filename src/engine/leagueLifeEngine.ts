@@ -2999,6 +2999,33 @@ export function getOffseason8StepReadiness(career: CareerSave): Offseason8Readin
 /**
  * AI 구단 스프링캠프·특훈 대응 육성 (사용자 구단 전용 성장 경로와의 격차 완화, 시즌당 1회)
  */
+/**
+ * AI 구단 전력 순위 (1군·2군 상위 타자 9명 + 투수 10명 평균 OVR 기준 · 사용자 구단 제외)
+ * 리그 전력 평준화용 오프시즌 리빌딩 보정(하위권 집중 육성 / 상위권 육성 슬롯 축소)에 사용
+ */
+export function rankAiClubsByRosterStrength(career: CareerSave): TeamId[] {
+  const rows: { tid: TeamId; v: number }[] = [];
+  for (const tid of getActiveTeamIds(career)) {
+    if (tid === career.playerTeamId) continue;
+    const ps = Object.values(career.players).filter(
+      (p) => p.teamId === tid && (p.rosterTier === '1군' || p.rosterTier === '2군') && !isMilitaryServing(p.militaryStatus)
+    );
+    const top = (role: '타자' | '투수', n: number) => {
+      const arr = ps.filter((p) => p.role === role).map((p) => p.ability).sort((a, b) => b - a).slice(0, n);
+      return arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : 60;
+    };
+    rows.push({ tid, v: top('타자', 9) * 0.5 + top('투수', 10) * 0.5 });
+  }
+  return rows.sort((a, b) => b.v - a.v).map((r) => r.tid);
+}
+
+/** 오프시즌 피칭·히팅랩 집중 육성 인원 — 상위 3개 구단 3명 · 하위 3개 구단 5명 · 그 외 4명 (리그 총합 동일) */
+export function getAiClubRebuildLabSlots(rank: number, aiClubCount: number): number {
+  if (rank < 3) return 3;
+  if (rank >= aiClubCount - 3) return 5;
+  return 4;
+}
+
 export function applyAiClubCampDevelopmentInPlace(
   career: CareerSave,
   rng: SeededRng,
@@ -3014,14 +3041,18 @@ export function applyAiClubCampDevelopmentInPlace(
         ? 1.2
         : 1.0;
   let aiCampGrowthCount = 0;
+  // 리그 전력 평준화: 하위 3개 구단 캠프 성장 확률 x1.15 · 상위 3개 구단 x0.87 (리그 평균 유지)
+  const strengthRank = rankAiClubsByRosterStrength(career);
   for (const tid of getActiveTeamIds(career)) {
     if (tid === career.playerTeamId) continue;
+    const rk = strengthRank.indexOf(tid);
+    const parityMult = rk >= 0 && rk < 3 ? 0.87 : rk >= strengthRank.length - 3 ? 1.15 : 1.0;
     const campCoaches = career.coaches?.[tid] ?? [];
     const campCoachAvg =
       campCoaches.length > 0
         ? campCoaches.reduce((s, c) => s + (c.developmentRating ?? c.ability ?? 74), 0) / campCoaches.length
         : 74;
-    const campChanceBase = Math.max(0.16, Math.min(0.36, (0.25 + (campCoachAvg - 74) * 0.004) * aiDevScale));
+    const campChanceBase = Math.max(0.14, Math.min(0.4, (0.25 + (campCoachAvg - 74) * 0.004) * aiDevScale * parityMult));
     for (const p of Object.values(career.players)) {
       if (
         p.teamId !== tid ||
@@ -3181,8 +3212,11 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
   if (aiCampGrowthCount > 0) {
     logs.push(`타 9개 구단 스프링캠프·특훈 육성으로 유망주 ${aiCampGrowthCount}명 기량 상승`);
   }
+  // 리그 전력 평준화: 하위권 구단 리빌딩 집중 육성 인원 확대 / 상위권 축소 (총합 동일)
+  const labStrengthRank = rankAiClubsByRosterStrength(career);
   for (const tid of getActiveTeamIds(career)) {
     if (tid === career.playerTeamId) continue;
+    const labSlots = getAiClubRebuildLabSlots(Math.max(0, labStrengthRank.indexOf(tid)), labStrengthRank.length);
     const labCandidates = Object.values(career.players)
       .filter(
         (p) =>
@@ -3200,7 +3234,7 @@ export function processAiClubsOffseasonInPlace(career: CareerSave, rng: SeededRn
           (b.potential - b.ability) * 0.6 -
           ((a.rosterTier === '1군' ? 12 : 0) + a.potential * 0.7 + (a.potential - a.ability) * 0.6)
       )
-      .slice(0, 4);
+      .slice(0, labSlots);
     for (const p of labCandidates) {
       evolvePlayerOotpSubRatingsInPlace({
         player: p,

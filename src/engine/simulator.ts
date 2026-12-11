@@ -129,6 +129,8 @@ import {
   recordGameRivalryOutcome,
 } from './rivalryEngine';
 import { canPlayerAppearInFirstTeam } from './developmentalEngine';
+import { computeLeagueParityShift } from './leagueParityEngine';
+import { autoRecallHealedInjuryDemotedPlayersInPlace, markInjuryDemotedPlayerForRecallInPlace } from './injuryRecallEngine';
 import { computeClubFranchiseMerchandise } from './franchiseStarEngine';
 import { processMonthlyAmateurAndOverseasInPlace } from './amateurOverseasEngine';
 import { evaluateLeagueWeeklyDissatisfactionInPlace } from './dissatisfactionEngine';
@@ -2097,6 +2099,10 @@ function simulateSingleGame(
     },
     round,
     isPostseason,
+    // 리그 전력 평준화: 정규시즌 승률 독주·추락 연쇄 가속 완화 (리그 합계 0 · 포스트시즌 미적용)
+    parityShift: isPostseason
+      ? undefined
+      : { away: computeLeagueParityShift(career, awayTeam), home: computeLeagueParityShift(career, homeTeam) },
     getPerfDelta: (p, oppTid, isHomeSide, oppPit) => {
       const baseDelta = computePlayerGameDayPerformanceDelta(
         career,
@@ -2723,6 +2729,8 @@ function advanceDailyRecoveryAndInjuries(career: CareerSave, skipTeamIds?: Set<T
       p.injury.daysRemaining -= 1;
       updateMedicalRehabProgress(p);
       if (p.injury.daysRemaining <= 0) {
+        // 부상 중 2군 말소된 사용자 구단 선수는 완치 후 1군 자동 복귀 대기로 표시
+        markInjuryDemotedPlayerForRecallInPlace(career, p);
         p.injury = null;
         p.form = Math.max(-5, p.form - 2); // v4.58: post-injury return starts with lower form, not permanent ability drop
         // 출장 정원(28) 유지하며 복귀 (정원이 차 있으면 같은 역할 비주전 1명과 교체)
@@ -3410,6 +3418,8 @@ function simulateRegularGames(
       }
     }
     advanceDailyRecoveryAndInjuries(next, dhGame2Teams.size > 0 ? dhGame2Teams : undefined);
+    // 사용자 구단 부상 말소 선수 완치 후 1군 자동 복귀 (재등록 제한 10일·등록 정원 유지)
+    autoRecallHealedInjuryDemotedPlayersInPlace(next);
 
     // Other clubs automatically call up healthy 2군 depth when 1군 players suffer medium/long injuries
     for (const tid of getActiveTeamIds(next)) {

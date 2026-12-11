@@ -39,6 +39,7 @@ import {
 } from '../engine/incomingTradeEngine';
 import { formatOverseasLeagueLabel } from '../engine/overseasProgressionEngine';
 import { getBreakoutStatusBadge } from '../engine/unexpectedStarEngine';
+import { buildPlayerTradeHistory } from '../engine/playerTradeHistoryEngine';
 import { evaluateOpeningDayRookieEligibility } from '../engine/kboAwardsEngine';
 import { KboRoyTrophyIcon } from './KboAwardTrophyIcons';
 import {
@@ -155,6 +156,8 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   if (!player) return null;
 
   const teamInfo = KBO_TEAMS[player.teamId];
+  // 선수별 트레이드 히스토리 (기존 이력 데이터로 재구성 · 표시 전용)
+  const tradeHistory = buildPlayerTradeHistory(career, player);
   const teamState = career.teams[player.teamId];
   const lineupIdx = teamState?.lineupOrder.indexOf(player.id) ?? -1;
   const assignedPos =
@@ -1281,6 +1284,67 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 </div>
               );
             })()}
+            {tradeHistory.length > 0 && (
+              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5 text-[11px]" data-testid="player-trade-history">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-600 dark:text-slate-300">트레이드 히스토리</span>
+                  <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">통산 {tradeHistory.length}회</span>
+                </div>
+                <div className="space-y-1.5">
+                  {tradeHistory.map((t) => (
+                    <div
+                      key={t.key}
+                      className="rounded-md border border-indigo-500/25 bg-indigo-500/5 dark:bg-indigo-950/30 px-2 py-1.5 space-y-1"
+                    >
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono-stats text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                          {t.date ?? `${t.season}시즌`}
+                        </span>
+                        {t.fromTeamId ? <TeamLogo teamId={t.fromTeamId} size="xs" /> : null}
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{t.fromTeamLabel}</span>
+                        <span className="text-slate-400 font-bold">→</span>
+                        {t.toTeamId ? <TeamLogo teamId={t.toTeamId} size="xs" /> : null}
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{t.toTeamLabel}</span>
+                        {t.isRealHistory && (
+                          <span className="px-1 py-px rounded bg-slate-200 dark:bg-slate-700 text-[9px] font-bold text-slate-600 dark:text-slate-300">
+                            실제 기록
+                          </span>
+                        )}
+                      </div>
+                      {t.receivedPlayers.length > 0 && (
+                        <div className="text-slate-700 dark:text-slate-300">
+                          <span className="font-bold text-slate-500 dark:text-slate-400">반대급부 ({t.fromTeamLabel} 영입): </span>
+                          {t.receivedPlayers.map((r, i) => (
+                            <span key={`${r.playerId ?? r.name}-${i}`}>
+                              {i > 0 && ', '}
+                              <span className="font-semibold">{r.name}</span>
+                              {r.position && <span className="text-slate-500"> ({r.position})</span>}
+                              {r.currentTeamId && r.currentTeamId !== t.fromTeamId && (
+                                <span className="text-[10px] text-slate-500"> · 현 {KBO_TEAMS[r.currentTeamId]?.shortName ?? r.currentTeamId}</span>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {t.movedTogether.length > 0 && (
+                        <div className="text-slate-700 dark:text-slate-300">
+                          <span className="font-bold text-slate-500 dark:text-slate-400">함께 이적: </span>
+                          {t.movedTogether.map((r) => r.name + (r.position ? ` (${r.position})` : '')).join(', ')}
+                        </div>
+                      )}
+                      {t.conditions.length > 0 && (
+                        <div className="text-[10px] text-amber-700 dark:text-amber-300">조건: {t.conditions.join(' · ')}</div>
+                      )}
+                      {t.receivedPlayers.length === 0 && t.movedTogether.length === 0 && t.conditions.length === 0 && (
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {t.note ?? '상대 선수 기록 없음 (현금·지명권 또는 기록 이전 트레이드)'}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {(() => {
               const matchedOv = (career.amateurAndOverseas?.overseasPlayers ?? []).find(
                 (ov) =>
