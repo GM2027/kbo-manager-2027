@@ -14236,7 +14236,7 @@ function runNohSihwanNonFaMultiYearContractTests() {
   // (1) 신규 2027 커리어(한화·타 구단 모두)에서 노시환의 11년 307억 비FA 다년계약 정확 반영 확인
   for (const teamId of ['한화', 'LG'] as const) {
     const c = createNewCareer({ teamId, gmName: '노시환검증', seed: 130001 });
-    assert.equal(c.databaseVersion, 'v52_2027_hong_changki_contract_detail');
+    assert.equal(c.databaseVersion, 'v53_2027_reserve_exclusions_fa_signings');
     const noh = Object.values(c.players).find((p) => p.name === '노시환' && p.teamId === '한화');
     assert.ok(noh, `노시환 must exist on Hanwha in new 2027 career (${teamId})`);
     assert.equal(noh!.contract.status, '확정');
@@ -14289,7 +14289,7 @@ function runNohSihwanNonFaMultiYearContractTests() {
     note: '2027 보류선수 (v18 재보정 DB)',
   };
   sanitizeCareerOvrPotInPlace(legacy2027);
-  assert.equal(legacy2027.databaseVersion, 'v52_2027_hong_changki_contract_detail');
+  assert.equal(legacy2027.databaseVersion, 'v53_2027_reserve_exclusions_fa_signings');
   assert.equal(legacyNoh.contract.years, 11);
   assert.equal(legacyNoh.contract.yearsRemaining, 11);
   assert.equal(legacyNoh.contract.totalValue, 307);
@@ -14509,7 +14509,7 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
   oldYsb.ootpRatings = undefined;
   oldYsb.pitchRepertoire = undefined;
   sanitizeCareerOvrPotInPlace(legacyYsbSave);
-  assert.equal(legacyYsbSave.databaseVersion, 'v52_2027_hong_changki_contract_detail');
+  assert.equal(legacyYsbSave.databaseVersion, 'v53_2027_reserve_exclusions_fa_signings');
   const migratedYsb = legacyYsbSave.players[ysb!.id];
   assert.equal(migratedYsb.ability, 63);
   assert.equal(migratedYsb.potential, 79);

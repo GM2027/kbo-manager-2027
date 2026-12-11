@@ -194,7 +194,89 @@ export const REAL_2027_CONFIRMED_FA_SIGNINGS: readonly Real2027FaSignedContract[
     signedDate: '2026-12-10',
     note: '2027 FA KIA 타이거즈 이적 확정 (4년 최대 100억 · 계약금 40억 / 연봉 총 40억 / 옵션 20억 · 보장 80억)',
   },
+  {
+    v18SourceId: '2026-HT-42',
+    name: '김태군',
+    fromTeamId: 'KIA',
+    toTeamId: 'KIA',
+    years: 3,
+    startSeason: 2027,
+    endSeason: 2029,
+    annualSalary: 5,
+    signingBonus: 10,
+    incentiveTotalBillion: 0,
+    totalValue: 25,
+    preferredUniformNumber: 42,
+    signedDate: '2026-12-07',
+    note: '2027 FA KIA 잔류 확정 (3년 최대 25억 · 계약금 10억 / 연봉·옵션 15억 · 연봉·옵션 구분 미발표)',
+  },
+  {
+    v18SourceId: '2026-SS-61',
+    name: '전병우',
+    fromTeamId: '삼성',
+    toTeamId: '삼성',
+    years: 4,
+    startSeason: 2027,
+    endSeason: 2030,
+    annualSalary: 1.5,
+    signingBonus: 6,
+    incentiveTotalBillion: 2,
+    totalValue: 14,
+    preferredUniformNumber: 61,
+    signedDate: '2026-12-08',
+    note: '2027 FA 삼성 잔류 확정 (4년 최대 14억 · 계약금 6억 / 연봉 총 6억 / 옵션 2억)',
+  },
 ];
+
+/**
+ * KBO 2027 보류선수 명단 제외 선수 중 DB에 아직 소속으로 남아 있던 국내 선수 (2026-11-30 KBO 공시 · 이투데이 보도 기준)
+ * - 나머지 제외 선수(양현·홍건희·김준태 등)는 기본 DB에 이미 방출/은퇴로 반영되어 있음
+ */
+export const REAL_2027_RESERVE_EXCLUSIONS: readonly {
+  v18SourceId: string;
+  name: string;
+  fromTeamId: TeamId;
+}[] = [
+  { v18SourceId: '2026-SS-29', name: '백정현', fromTeamId: '삼성' },
+  { v18SourceId: '2026-LG-11', name: '함덕주', fromTeamId: 'LG' },
+  { v18SourceId: 'v15-0415', name: '김민성', fromTeamId: '롯데' },
+  { v18SourceId: 'v15-0118', name: '손아섭', fromTeamId: '두산' },
+];
+
+/** 보류 제외 선수를 자유계약(FA) 신분으로 전환. 바뀐 선수 id 목록을 돌려줌 (이미 FA·은퇴·에디터 수정 선수는 제외) */
+export function applyReal2027ReserveExclusionsToPlayersInPlace(
+  players: Record<string, Player>,
+  editorTouchedIds: ReadonlySet<string> = new Set()
+): string[] {
+  const changed: string[] = [];
+  for (const spec of REAL_2027_RESERVE_EXCLUSIONS) {
+    const p =
+      players[spec.v18SourceId] ??
+      Object.values(players).find((x) => x.v18SourceId === spec.v18SourceId && x.category === '국내');
+    if (!p || editorTouchedIds.has(p.id)) continue;
+    if (p.rosterTier === 'FA' || p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') continue;
+    const note = `${KBO_TEAMS[spec.fromTeamId].shortName} 2027 보류선수 명단 제외 (2026-11-30 KBO 공시 · 자유계약)`;
+    p.teamId = spec.fromTeamId;
+    p.formerTeamId = spec.fromTeamId;
+    p.rosterTier = 'FA';
+    p.gameDayActive = false;
+    p.uniformNumber = undefined;
+    p.releasedAfter2026 = true;
+    p.releaseDate = '2026-11-30';
+    p.releaseNote = note;
+    p.contract.status = '만료';
+    p.contract.yearsRemaining = 0;
+    p.contract.isFAEligible = false;
+    p.contract.note = note;
+    const hist = (p.careerTeamHistory ?? []).map((h) => (!h.toSeason ? { ...h, toSeason: 2026 } : { ...h }));
+    if (!hist.some((h) => h.teamId === spec.fromTeamId && (h.toSeason ?? 2026) >= 2026)) {
+      hist.push({ teamLabel: KBO_TEAMS[spec.fromTeamId].name, teamId: spec.fromTeamId, league: 'KBO', fromSeason: 2026, toSeason: 2026, note });
+    }
+    p.careerTeamHistory = hist;
+    changed.push(p.id);
+  }
+  return changed;
+}
 
 function allocateFreeTeamJersey(players: Record<string, Player>, teamId: TeamId, excludePlayerId: string): number {
   const retired = new Set<number>(REAL_KBO_RETIRED_NUMBERS[teamId] ?? []);
@@ -342,6 +424,16 @@ function applyRealPlayerRatingAdjustmentsInPlace(
     const prevPot = p.potential;
     p.ability = Math.min(99, p.ability + spec.abilityDelta);
     p.potential = Math.min(99, Math.max(p.ability, p.potential + spec.potentialDelta));
+    // 원본 DB 객체를 공유하는 경우가 있어 수정 전 복사 (새 게임을 만들 때마다 증분이 누적되던 문제 방지)
+    if (p.v18Ratings) {
+      p.v18Ratings = {
+        ...p.v18Ratings,
+        batting: p.v18Ratings.batting ? structuredClone(p.v18Ratings.batting) : p.v18Ratings.batting,
+        pitching: p.v18Ratings.pitching ? structuredClone(p.v18Ratings.pitching) : p.v18Ratings.pitching,
+      };
+    }
+    if (p.ootpRatings) p.ootpRatings = structuredClone(p.ootpRatings);
+    if (p.v18Evaluation) p.v18Evaluation = structuredClone(p.v18Evaluation);
     const pit = p.v18Ratings?.pitching as Record<string, number> | null | undefined;
     if (pit) {
       for (const k of ['stuff', 'control', 'hr_prevention', 'run_prevention', 'traffic_control', 'clutch']) {
@@ -495,7 +587,11 @@ function applyReal2027ConfirmedFaSigningsToPlayersInPlace(players: Record<string
       }
       p.careerTeamHistory = prevHist;
     } else {
-      p.isOneClubMan = true;
+      // 원소속 재계약: 다른 KBO 구단 경력이 있으면(김태군·전병우 등) 원클럽맨으로 바꾸지 않음
+      const playedElsewhere = (p.careerTeamHistory ?? []).some(
+        (h) => h.league === 'KBO' && h.teamId && h.teamId !== spec.toTeamId
+      );
+      p.isOneClubMan = !playedElsewhere;
       p.careerTeamHistory = (p.careerTeamHistory ?? []).map((h) =>
         h.teamId === spec.toTeamId && !h.toSeason ? { ...h, note: spec.note } : { ...h }
       );
@@ -1192,6 +1288,8 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v53_2027_reserve_exclusions_fa_signings':
+      return 53;
     case 'v52_2027_hong_changki_contract_detail':
       return 52;
     case 'v51_2027_hong_changki_kia_fa_signed':
@@ -3145,6 +3243,39 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       career.databaseVersion = 'v52_2027_hong_changki_contract_detail';
     }
 
+    // v53: 2027 보류선수 명단 제외(백정현·함덕주·김민성·손아섭) 자유계약 전환 (개막 전 세이브만 · 에디터 수정 선수 제외)
+    //      김태군(KIA 3년 25억)·전병우(삼성 4년 14억) FA 잔류는 아래 실제 FA 계약 표 일괄 반영으로 처리
+    if (getDatabaseVersionRank(career.databaseVersion) < 53) {
+      if (career.season === 2027 && career.gamesPlayed === 0) {
+        const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+        const prevTeams = new Map<string, TeamId>();
+        for (const spec of REAL_2027_RESERVE_EXCLUSIONS) {
+          const pl = career.players[spec.v18SourceId] ?? Object.values(career.players).find((x) => x.v18SourceId === spec.v18SourceId);
+          if (pl) prevTeams.set(pl.id, pl.teamId);
+        }
+        const released = applyReal2027ReserveExclusionsToPlayersInPlace(career.players, editorTouchedIds);
+        const touchedTeams = new Set<TeamId>();
+        for (const pid of released) {
+          for (const tid of [prevTeams.get(pid), career.players[pid]?.teamId]) {
+            const ts = tid ? career.teams[tid] : undefined;
+            if (!ts || !tid) continue;
+            ts.lineupOrder = ts.lineupOrder.filter((id) => id !== pid);
+            ts.benchOrder = ts.benchOrder.filter((id) => id !== pid);
+            ts.rotationOrder = ts.rotationOrder.filter((id) => id !== pid);
+            ts.bullpenOrder = ts.bullpenOrder.filter((id) => id !== pid);
+            delete ts.lineupPositions[pid];
+            touchedTeams.add(tid);
+          }
+          if (career.faCompetition?.negotiations?.[pid]) delete career.faCompetition.negotiations[pid];
+        }
+        if (touchedTeams.size > 0) {
+          rebalancePreSeason2027ClubRosterInPlace(career, [...touchedTeams]);
+          reconcileAllTeamsLineupPositionsInPlace(career);
+        }
+      }
+      career.databaseVersion = 'v53_2027_reserve_exclusions_fa_signings';
+    }
+
     // 실제 FA 계약 표 신규 항목 자동 반영 (표에 추가만 하면 기존 세이브에도 적용)
     applyPendingRealFaSigningsInPlace(career);
     // 개별 선수 능력치 재평가 (선수별 1회 증분 · 에디터 수정 선수 제외)
@@ -3948,6 +4079,7 @@ export function buildAll10TeamsFromV18Dataset(): {
   applyReal2027ForeignRostersToRawPlayersInPlace(players);
   applyReal2027ConfirmedFaSigningsToPlayersInPlace(players);
   applyReal2027NonFaExtensionsToPlayersInPlace(players);
+  applyReal2027ReserveExclusionsToPlayersInPlace(players);
   applyRealPlayerRatingAdjustmentsInPlace(players);
 
   // 구단별 1군(28명) / 선발 5 / 불펜 8 / 주전 9 / 벤치 6 자동 균형 구성

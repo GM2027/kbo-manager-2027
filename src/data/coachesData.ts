@@ -726,16 +726,7 @@ export const HANWHA_MASTER_COACHES: CoachSeed[] = [
 
 // 100% 실존 인물 FA 감독·수석·투수·타격·배터리·수비 코치 풀 (가상 인물 0명)
 export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
-  // ===================== FA 감독 (15명, 실존 인물) =====================
-  {
-    role: '감독',
-    name: '김인식',
-    ability: 86,
-    contractYears: 3,
-    annualSalaryBillion: 5.5,
-    signingBonusBillion: 2.5,
-    careerNote: 'FA · 전 두산·한화·대한민국 대표팀 감독 (한국시리즈 2회 우승 · WBC 준우승 · 프리미어12 초대 우승)',
-  },
+  // ===================== FA 감독 (11명, 실존 인물 · 현장 활동 지도자만) =====================
   {
     role: '감독',
     name: '김태형',
@@ -765,41 +756,12 @@ export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
   },
   {
     role: '감독',
-    name: '트레이 힐만',
-    ability: 83,
-    contractYears: 2,
-    annualSalaryBillion: 5.0,
-    signingBonusBillion: 1.8,
-    nationality: '미국',
-    careerNote: 'FA(미국) · 전 SK 와이번스 2018 한국시리즈 우승 감독 · NPB 닛폰햄 우승 감독',
-  },
-  {
-    role: '감독',
-    name: '김성근',
-    ability: 83,
-    contractYears: 2,
-    annualSalaryBillion: 4.5,
-    signingBonusBillion: 1.5,
-    careerNote: 'FA · 전 SK·한화·LG 감독 (SK 와이번스 한국시리즈 3회 우승 · 야신)',
-  },
-  {
-    role: '감독',
     name: '김기태',
     ability: 81,
     contractYears: 2,
     annualSalaryBillion: 3.5,
     signingBonusBillion: 1.0,
     careerNote: 'FA · 전 LG·KIA 감독 (2017 KIA 타이거즈 통합 우승 사령탑)',
-  },
-  {
-    role: '감독',
-    name: '맷 윌리엄스',
-    ability: 80,
-    contractYears: 2,
-    annualSalaryBillion: 4.2,
-    signingBonusBillion: 1.2,
-    nationality: '미국',
-    careerNote: 'FA(미국) · 전 KIA 타이거즈 감독 · 전 워싱턴 내셔널스 감독(NL 올해의 감독)',
   },
   {
     role: '감독',
@@ -1572,52 +1534,6 @@ export const EXTRA_REAL_SCOUT_COACH_SEEDS: CoachSeed[] = [
     careerNote: '실존(한국) · 전 한화·LG·NC 불펜 투수 출신 코치',
   },
   {
-    role: '타격코치',
-    name: '스콧 쿨바',
-    ability: 84,
-    contractYears: 2,
-    annualSalaryBillion: 2.2,
-    signingBonusBillion: 0.6,
-    nationality: '미국',
-    careerNote: '실존(미국) · 전 현대 외국인 타자 · MLB 볼티모어/디트로이트 타격코치',
-  },
-  {
-    role: '타격코치',
-    name: '양준혁',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 1.7,
-    signingBonusBillion: 0.5,
-    careerNote: '실존(한국) · 양신 · 타격왕 4회 · KBO 레전드 좌타자 멘토',
-  },
-  {
-    role: '타격코치',
-    name: '박용택',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 1.7,
-    signingBonusBillion: 0.5,
-    careerNote: '실존(한국) · LG 영구결번 · KBO 최초 2,500안타 컨택 타격 전문가',
-  },
-  {
-    role: '타격코치',
-    name: '이대호',
-    ability: 82,
-    contractYears: 2,
-    annualSalaryBillion: 1.9,
-    signingBonusBillion: 0.5,
-    careerNote: '실존(한국) · 조선의 4번타자 · KBO 타격 7관왕 · 한·미·일 장타 멘토',
-  },
-  {
-    role: '타격코치',
-    name: '김태균',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 1.7,
-    signingBonusBillion: 0.4,
-    careerNote: '실존(한국) · 한화 영구결번 · 86경기 연속 출루 · 선구안·장타 지도자',
-  },
-  {
     role: '배터리코치',
     name: '김동수',
     ability: 84,
@@ -1644,33 +1560,6 @@ export const EXTRA_REAL_SCOUT_COACH_SEEDS: CoachSeed[] = [
     signingBonusBillion: 0.6,
     nationality: '일본',
     careerNote: '실존(일본) · 전 두산 수석코치 · NPB 세이부·치바롯데 우승 명포수·감독',
-  },
-  {
-    role: '수비코치',
-    name: '정근우',
-    ability: 81,
-    contractYears: 2,
-    annualSalaryBillion: 1.5,
-    signingBonusBillion: 0.4,
-    careerNote: '실존(한국) · 국가대표 테이블세터 · 골든글러브 2루수 출신 내야·주루 전문가',
-  },
-  {
-    role: '수비코치',
-    name: '이택근',
-    ability: 79,
-    contractYears: 2,
-    annualSalaryBillion: 1.3,
-    signingBonusBillion: 0.3,
-    careerNote: '실존(한국) · 국가대표 외야수 출신 외야 수비·중계 플레이 지도자',
-  },
-  {
-    role: '수비코치',
-    name: '정수근',
-    ability: 78,
-    contractYears: 2,
-    annualSalaryBillion: 1.2,
-    signingBonusBillion: 0.3,
-    careerNote: '실존(한국) · KBO 도루왕 4회 · 기동력·외야 수비 스페셜리스트',
   },
 ];
 
@@ -1930,10 +1819,25 @@ export function buildInitialCoachesForMode(isPreservedMaster: boolean): {
  */
 export const REMOVED_REAL_COACH_NAMES: ReadonlySet<string> = new Set<string>([
   '김민재', // 전 롯데 드림팀 총괄코치 · 2026년 1월 14일 별세
+  // 2026-12 사용자 요청: 현장 지도자로 활동하지 않는 인물 제외 (고령 원로 · 방송/예능 · 야구계 이탈 · 근황 미확인 외국인)
+  '김인식',
+  '김성근',
+  '트레이 힐만',
+  '맷 윌리엄스',
+  '스콧 쿨바',
+  '양준혁',
+  '박용택',
+  '이대호',
+  '김태균',
+  '정근우',
+  '이택근',
+  '정수근',
 ]);
 
 function isPurgedCoach(c: Coach): boolean {
-  return Boolean(c.isVirtual) || (c.careerNote ?? '').startsWith('가상(') || REMOVED_REAL_COACH_NAMES.has(c.name);
+  // 게임 내 은퇴 선수 출신 코치(동명이인)는 이름만으로 제거하지 않음
+  const nameRemoved = REMOVED_REAL_COACH_NAMES.has(c.name) && !c.formerPlayerPermanentId;
+  return Boolean(c.isVirtual) || (c.careerNote ?? '').startsWith('가상(') || nameRemoved;
 }
 
 /**

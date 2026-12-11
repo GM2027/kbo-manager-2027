@@ -57,7 +57,8 @@ import {
   saveManualCareer,
 } from '../../storage/careerStorage';
 import { compressSavePayload } from '../../storage/saveCompression';
-import { BatterStats, CareerSave, PitcherStats } from '../../types/kbo';
+import { BatterStats, CareerSave, PitcherStats, TeamId } from '../../types/kbo';
+import { sanitizeCareerOvrPotInPlace } from '../../data/v18Importer';
 import { KBO_TEAMS } from '../../data/kboTeams';
 import {
   computeSangmuScreening,
@@ -965,7 +966,7 @@ function testAuditBugfixRegressions() {
     const loadedV50Raw = loadCareerById(legacyV49.careerId);
     assert.ok(loadedV50Raw, 'Migrated v49 save must load');
     const loadedV50: CareerSave = loadedV50Raw;
-    assert.equal(loadedV50.databaseVersion, 'v52_2027_hong_changki_contract_detail');
+    assert.equal(loadedV50.databaseVersion, 'v53_2027_reserve_exclusions_fa_signings');
     for (const tid of ['삼성', 'KT', '두산', 'NC'] as const) {
       const ts = loadedV50.teams[tid];
       const active1 = Object.values(loadedV50.players).filter((p) => p.teamId === tid && p.rosterTier === '1군');
@@ -1181,6 +1182,61 @@ function testTradedInPlayerGameDayActiveSwap() {
   assert.ok(activeCount(recalled) <= 28, '재콜업 후에도 28명 상한 유지');
 }
 
+function testReserveExclusionsAndLateFaSignings() {
+  const names = ['백정현', '함덕주', '김민성', '손아섭'];
+  const findDomestic = (c: CareerSave, n: string) =>
+    Object.values(c.players).find((p) => p.name === n && p.category === '국내')!;
+  const inAnyOrder = (c: CareerSave, pid: string) =>
+    Object.values(c.teams).some((t) => [...t.lineupOrder, ...t.benchOrder, ...t.rotationOrder, ...t.bullpenOrder].includes(pid));
+
+  const fresh = createNewCareer({ teamId: 'LG', gmName: 'v53검증', seed: 5301 });
+  assert.equal(fresh.databaseVersion, 'v53_2027_reserve_exclusions_fa_signings');
+  for (const n of names) {
+    const p = findDomestic(fresh, n);
+    assert.ok(p, `${n} must exist`);
+    assert.equal(p.rosterTier, 'FA', `${n} must be a free agent after 2027 reserve-list exclusion`);
+    assert.equal(inAnyOrder(fresh, p.id), false, `${n} must not remain in any lineup/rotation/bullpen`);
+  }
+  assert.equal(findDomestic(fresh, '손아섭').formerTeamId, '두산');
+  const ktg = findDomestic(fresh, '김태군');
+  assert.equal(ktg.teamId, 'KIA');
+  assert.equal(ktg.rosterTier, '1군');
+  assert.equal(ktg.contract.totalValue, 25);
+  assert.equal(ktg.isOneClubMan, false, '김태군 played for several clubs (not a one-club man)');
+  const jbw = findDomestic(fresh, '전병우');
+  assert.equal(jbw.teamId, '삼성');
+  assert.equal(jbw.contract.totalValue, 14);
+
+  // 구버전(v52) 개막 전 세이브: 불러오면 같은 결과로 마이그레이션되어야 함
+  const old = structuredClone(fresh);
+  old.databaseVersion = 'v52_2027_hong_changki_contract_detail';
+  const back = (n: string, team: TeamId) => {
+    const p = findDomestic(old, n);
+    p.teamId = team;
+    p.rosterTier = '1군';
+    p.formerTeamId = undefined;
+    p.contract.status = '확정';
+    p.contract.yearsRemaining = 1;
+    old.teams[team].benchOrder.push(p.id);
+  };
+  back('백정현', '삼성');
+  back('손아섭', 'NC');
+  const ktgOld = findDomestic(old, '김태군');
+  ktgOld.rosterTier = 'FA';
+  ktgOld.contract.status = 'FA';
+  ktgOld.contract.yearsRemaining = 0;
+  old.teams.KIA.lineupOrder = old.teams.KIA.lineupOrder.filter((id) => id !== ktgOld.id);
+  old.teams.KIA.benchOrder = old.teams.KIA.benchOrder.filter((id) => id !== ktgOld.id);
+  sanitizeCareerOvrPotInPlace(old);
+  assert.equal(old.databaseVersion, 'v53_2027_reserve_exclusions_fa_signings');
+  for (const n of ['백정현', '손아섭']) {
+    const p = findDomestic(old, n);
+    assert.equal(p.rosterTier, 'FA', `${n} must be released when an old pre-season save loads`);
+    assert.equal(inAnyOrder(old, p.id), false, `${n} must be removed from the old club's orders`);
+  }
+  assert.equal(findDomestic(old, '김태군').rosterTier, '1군', '김태군 must be re-signed by KIA in an old pre-season save');
+}
+
 function runSystemPatchTests() {
   testRotationLineupBullpenReordering();
   console.log('[PASS] 1. Starting Rotation (1~5), Lineup (1~9), Bullpen Drag/Direct Reordering & Turn Preservation');
@@ -1220,6 +1276,9 @@ function runSystemPatchTests() {
 
   testTradedInPlayerGameDayActiveSwap();
   console.log('[PASS] 13. Traded-In / Called-Up Player Gets Game-Day Slot (28 Active Cap Kept)');
+
+  testReserveExclusionsAndLateFaSignings();
+  console.log('[PASS] 14. 2027 Reserve-List Exclusions & 김태군·전병우 FA Signings (New Game + v52 Save Migration)');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }
