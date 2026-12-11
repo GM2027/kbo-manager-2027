@@ -1,6 +1,8 @@
 import React from 'react';
 
 export const CHAMPIONSHIP_BADGE_GOLD = '#D4AF37';
+/** 배지 표시 색상 (2026.12.11 화이트로 변경) */
+export const CHAMPIONSHIP_BADGE_COLOR = '#FFFFFF';
 
 interface ChampionshipBadgeProps {
   /** 한국시리즈 통산 우승 횟수 (0 이하면 아무것도 표시하지 않음) */
@@ -10,12 +12,17 @@ interface ChampionshipBadgeProps {
   /** 숫자 글자 크기 클래스 (기본: 아이콘에 맞춘 13px) */
   textClassName?: string;
   className?: string;
+  /**
+   * 색상 톤: 'auto'(기본) = 다크 테마 화이트 · 라이트 테마 진한 남색(가독성),
+   * 'white' = 테마와 무관하게 항상 화이트 (시네마틱·팀 카드 등 항상 어두운 배경)
+   */
+  tone?: 'auto' | 'white';
 }
 
-/** 골드 트로피 SVG (이모지 아님) */
+/** 트로피 SVG (이모지 아님) */
 export const ChampionshipTrophyIcon: React.FC<{ size?: number; color?: string }> = ({
   size = 16,
-  color = CHAMPIONSHIP_BADGE_GOLD,
+  color = CHAMPIONSHIP_BADGE_COLOR,
 }) => (
   <svg
     width={size}
@@ -35,7 +42,7 @@ export const ChampionshipTrophyIcon: React.FC<{ size?: number; color?: string }>
 
 /**
  * 한국시리즈 통산 우승 배지 (기존 'V1, V2…' 표기 대체 공통 컴포넌트)
- * - 골드(#D4AF37) SVG 트로피 16px + 우승 횟수, 간격 4px, 배경·테두리·그림자 없음
+ * - 화이트(#FFFFFF · 라이트 테마는 진한 남색) SVG 트로피 16px + 우승 횟수, 간격 4px, 배경·테두리·그림자 없음
  * - 우승 기록이 없으면(0) 렌더링하지 않음
  * - 마우스 오버 시 '한국시리즈 통산 N회 우승' 툴팁 (title)
  */
@@ -44,19 +51,20 @@ export const ChampionshipBadge: React.FC<ChampionshipBadgeProps> = ({
   iconSize = 16,
   textClassName = 'text-[13px]',
   className = '',
+  tone = 'auto',
 }) => {
   const n = Math.floor(Number(count ?? 0));
   if (!Number.isFinite(n) || n <= 0) return null;
   const label = `한국시리즈 통산 ${n}회 우승`;
   return (
     <span
-      className={`inline-flex items-center align-middle leading-none font-black font-mono-stats ${textClassName} ${className}`}
-      style={{ gap: 4, color: CHAMPIONSHIP_BADGE_GOLD, background: 'none', border: 'none', boxShadow: 'none', textShadow: 'none' }}
+      className={`inline-flex items-center align-middle leading-none font-black font-mono-stats ${tone === 'white' ? 'text-white' : 'text-slate-800 dark:text-white'} ${textClassName} ${className}`}
+      style={{ gap: 4, background: 'none', border: 'none', boxShadow: 'none', textShadow: 'none' }}
       title={label}
       aria-label={label}
       role="img"
     >
-      <ChampionshipTrophyIcon size={iconSize} />
+      <ChampionshipTrophyIcon size={iconSize} color="currentColor" />
       <span aria-hidden="true">{n}</span>
     </span>
   );

@@ -214,7 +214,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
                 />
                 <div>
                   <div className="text-xs text-amber-300 font-semibold">
-                    <span className="inline-flex items-center gap-1.5">KOREAN SERIES CHAMPION <ChampionshipBadge count={getClubTitleCount(career, ps.champion)} /></span>
+                    <span className="inline-flex items-center gap-1.5">KOREAN SERIES CHAMPION <ChampionshipBadge tone="white" count={getClubTitleCount(career, ps.champion)} /></span>
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
                     {KBO_TEAMS[ps.champion].name} 한국시리즈 우승!

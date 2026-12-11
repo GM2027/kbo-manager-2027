@@ -294,7 +294,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
                     </div>
                     <div className="absolute inset-x-0 bottom-0 px-2.5 pb-2 text-center">
                       <div className="text-[12px] sm:text-[13px] font-black text-white truncate">{info.name}</div>
-                      <div className="flex justify-center min-h-[16px] mt-0.5"><ChampionshipBadge count={newGameTitleCount(tid)} textClassName="text-[12px]" /></div>
+                      <div className="flex justify-center min-h-[16px] mt-0.5"><ChampionshipBadge tone="white" count={newGameTitleCount(tid)} textClassName="text-[12px]" /></div>
                       <div className="text-[10px] font-bold text-white/65 truncate">{info.city}</div>
                     </div>
                   </button>
@@ -367,7 +367,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
                       />
                     )}
                     <div className="animate-[ngFadeUp_480ms_ease-out_180ms_both]">
-                      <div className="flex items-center gap-3 flex-wrap"><div className="text-[clamp(28px,3.4vw,42px)] font-black italic tracking-tight text-white leading-none drop-shadow">{teamInfo.name}</div><ChampionshipBadge count={newGameTitleCount(selectedTeam)} textClassName="text-base" /></div>
+                      <div className="flex items-center gap-3 flex-wrap"><div className="text-[clamp(28px,3.4vw,42px)] font-black italic tracking-tight text-white leading-none drop-shadow">{teamInfo.name}</div><ChampionshipBadge tone="white" count={newGameTitleCount(selectedTeam)} textClassName="text-base" /></div>
                       <div className="mt-2 text-sm sm:text-lg font-bold italic tracking-wide text-slate-400 uppercase">{teamEnglishName(selectedTeam)}</div>
                     </div>
                     <dl className="divide-y divide-white/10 text-[13px] sm:text-[15px] animate-[ngFadeUp_480ms_ease-out_260ms_both]">

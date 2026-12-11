@@ -642,7 +642,7 @@ export const ChampionshipCinematic: React.FC<ChampionshipCinematicProps> = ({
               {data.championTeamName}
             </div>
             <div className="cc-rise mt-1 text-sm sm:text-lg font-bold text-white/85" style={delay(1900)}>
-              <span className="inline-flex items-center gap-2">{data.season} KBO 한국시리즈 우승 <ChampionshipBadge count={data.totalTitles} textClassName="text-sm sm:text-lg" /></span>
+              <span className="inline-flex items-center gap-2">{data.season} KBO 한국시리즈 우승 <ChampionshipBadge tone="white" count={data.totalTitles} textClassName="text-sm sm:text-lg" /></span>
             </div>
           </div>
         ) : scene.key === 'mvp' ? (
@@ -721,7 +721,7 @@ export const ChampionshipCinematic: React.FC<ChampionshipCinematicProps> = ({
             </div>
             <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 w-full">
               {([
-                { k: '통산 우승', v: <ChampionshipBadge count={data.totalTitles} textClassName="text-xl sm:text-2xl" />, sub: `한국시리즈 ${data.totalTitles}회` },
+                { k: '통산 우승', v: <ChampionshipBadge tone="white" count={data.totalTitles} textClassName="text-xl sm:text-2xl" />, sub: `한국시리즈 ${data.totalTitles}회` },
                 isFirstEver
                   ? { k: '최근 우승', v: '창단 첫 우승', sub: `${data.season}년` }
                   : data.previousTitleYear
@@ -792,7 +792,7 @@ export const ChampionshipCinematic: React.FC<ChampionshipCinematicProps> = ({
                 {renderTrophy('w-[min(40vw,12rem)] sm:w-[min(24vw,15rem)] h-[min(34vh,20rem)]', true)}
               </div>
               <div className="cc-rise order-3 flex flex-col items-center sm:items-start text-center sm:text-left gap-1.5" style={delay(800)}>
-                <ChampionshipBadge count={data.totalTitles} textClassName="text-xl sm:text-2xl" />
+                <ChampionshipBadge tone="white" count={data.totalTitles} textClassName="text-xl sm:text-2xl" />
                 <div className="text-[11px] sm:text-sm font-bold">
                   vs {data.runnerUpShortName} {data.seriesScore}
                   {data.isIntegratedChampion ? ' · 통합우승' : ''}

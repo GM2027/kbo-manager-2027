@@ -1210,7 +1210,7 @@ export const GmInaugurationAnimation: React.FC<GmInaugurationAnimationProps> = (
                 <span>기자회견장 · 구단 이력</span>
               </div>
               <div className="mt-0.5 text-xs font-black text-white truncate">
-                <span className="inline-flex items-center gap-1.5 max-w-full"><span className="truncate">{stadiumName}</span><ChampionshipBadge count={totalTitles} /></span>
+                <span className="inline-flex items-center gap-1.5 max-w-full"><span className="truncate">{stadiumName}</span><ChampionshipBadge tone="white" count={totalTitles} /></span>
               </div>
             </div>
           </div>
