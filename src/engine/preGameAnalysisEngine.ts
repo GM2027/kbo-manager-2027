@@ -1,5 +1,5 @@
 import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
-import { getTeamForeignQuotaLimits } from './expansionRules';
+import { getTeamForeignQuotaLimits, restoreHealedPlayerGameDayActiveInPlace } from './expansionRules';
 import {
   BatterStats,
   CareerSave,
@@ -348,7 +348,7 @@ function projectPreGameSnapshot(
       if (p.injury.daysRemaining <= 0) {
         p.injury = null;
         p.form = Math.max(-5, p.form - 2);
-        p.gameDayActive = p.rosterTier === '1군';
+        restoreHealedPlayerGameDayActiveInPlace(snap, p.id);
       }
     }
     // simulator.ts 일일 컨디션 회귀와 동기화 (±3~5는 매일 1단계 완화)

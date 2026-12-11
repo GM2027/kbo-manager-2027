@@ -1,5 +1,6 @@
 import { isExpansionCareer } from '../data/kboTeams';
 import { CareerSave, ExpansionMilestoneRecord, TeamId } from '../types/kbo';
+import { getCareerCurrentIsoDate } from './ageEngine';
 
 export interface TeamForeignQuotaLimits {
   maxRegular: number; // 기존 3명 / 신생 2027~2028 4명 / 신생 2029+ 3명
@@ -93,10 +94,38 @@ export function freeGameDayActiveSlotInPlace(
   );
   const byAbility = (a: { ability: number }, b: { ability: number }) => a.ability - b.ability;
   const sameRole = nonStarters.filter((pl) => pl.role === incoming.role).sort(byAbility);
-  const target = sameRole[0] ?? [...nonStarters].sort(byAbility)[0] ?? null;
-  if (!target) return null;
-  target.gameDayActive = false;
-  return target;
+  const otherRole = nonStarters.filter((pl) => pl.role !== incoming.role).sort(byAbility);
+  // 이미 출장 정원을 넘긴 상태(예: 29/28)면 정원 아래가 될 때까지 비워야 새 선수가 출장할 수 있음
+  const needed = activeOthers.length - maxActive + 1;
+  const targets = [...sameRole, ...otherRole].slice(0, needed);
+  for (const t of targets) t.gameDayActive = false;
+  return targets[0] ?? null;
+}
+
+/** 당일 출장 정원 (정규시즌 28 · 9월 확대 33 · 포스트시즌 30) — transactions.getKboFirstTeamRosterLimits 와 동일 기준 */
+export function getGameDayActiveLimitForCareer(career: CareerSave): number {
+  if (career.phase === 'POSTSEASON') return 30;
+  const month = Number(getCareerCurrentIsoDate(career).slice(5, 7)) || 3;
+  if (career.phase === 'REGULAR_SEASON' && month >= 9) return 33;
+  return KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT;
+}
+
+/**
+ * 부상 회복 선수의 1군 출장 명단 복귀.
+ * 회복 선수는 바로 출장할 수 있게 하되, 정원이 가득 차 있으면 같은 역할 비주전 1명을 '출장 제외'로 돌려
+ * 출장 정원(28명)을 넘기지 않음 (복귀 선수 때문에 29명이 되어 이후 영입·콜업 선수가 '제외'로 고착되던 문제 방지)
+ */
+export function restoreHealedPlayerGameDayActiveInPlace(career: CareerSave, playerId: string): void {
+  const p = career.players[playerId];
+  if (!p) return;
+  if (p.rosterTier !== '1군') {
+    p.gameDayActive = false;
+    return;
+  }
+  if (career.teams[p.teamId]) {
+    freeGameDayActiveSlotInPlace(career, p.teamId, playerId, getGameDayActiveLimitForCareer(career));
+  }
+  p.gameDayActive = true;
 }
 
 /**

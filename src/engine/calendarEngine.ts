@@ -1,5 +1,6 @@
 import { CareerSave } from '../types/kbo';
 import { syncAllAgesToDateInPlace } from './ageEngine';
+import { restoreHealedPlayerGameDayActiveInPlace } from './expansionRules';
 import { getCareerAllStarScheduleInfo } from './allStarEngine';
 import { addDaysIso } from './schedule';
 import { SeededRng } from './rng';
@@ -334,7 +335,7 @@ export function advanceGameDateByDays(
       p.injury.daysRemaining = Math.max(0, p.injury.daysRemaining - effectiveDays);
       if (p.injury.daysRemaining === 0) {
         p.injury = null;
-        p.gameDayActive = p.rosterTier === '1군';
+        restoreHealedPlayerGameDayActiveInPlace(next, p.id);
         if (p.teamId === next.playerTeamId) {
           eventsTriggered.push(`${p.name} 선수 부상 회복 완료`);
         }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { TEAM_IDS } from '../../data/kboTeams';
 import { createPreservedHanwhaCareer } from '../../data/masterImport';
 import { createNewCareer } from '../../data/newGameTemplate';
+import { restoreHealedPlayerGameDayActiveInPlace } from '../expansionRules';
 import { REAL_KBO_RETIRED_NUMBERS } from '../../data/playerMetadata';
 import { evaluateLegendTradeAvailability, evaluatePlayerTradeValuationDetailed } from '../franchiseStarEngine';
 import {
@@ -1183,6 +1184,32 @@ function testTradedInPlayerGameDayActiveSwap() {
   const recalled = callUpPlayer(demotePlayer(career, acquired.id), acquired.id);
   assert.equal(recalled.players[acquired.id].gameDayActive, true, '재콜업 선수도 출장 명단 포함');
   assert.ok(activeCount(recalled) <= 28, '재콜업 후에도 28명 상한 유지');
+
+  // 기존 세이브처럼 이미 출장 29명(정원 초과)인 상태에서도 강등 후 재콜업하면 출장 가능해야 함
+  const over = structuredClone(career);
+  over.players[acquired.id].gameDayActive = false;
+  for (const p of first(over)) {
+    if (activeCount(over) >= 29) break;
+    if (!p.gameDayActive && !p.injury && p.id !== acquired.id) p.gameDayActive = true;
+  }
+  const overRecalled = callUpPlayer(demotePlayer(over, acquired.id), acquired.id);
+  assert.equal(overRecalled.players[acquired.id].gameDayActive, true, '정원 초과 세이브에서도 재콜업 선수 출장');
+  assert.ok(activeCount(overRecalled) <= 28, '정원 초과 상태가 28명 이하로 정리됨');
+  const overFixed = updateRosterPlacement(over, acquired.id, { gameDayActive: true });
+  assert.equal(overFixed.players[acquired.id].gameDayActive, true, '정원 초과 세이브에서도 출장 버튼으로 출장');
+  assert.ok(activeCount(overFixed) <= 28);
+
+  // 부상 회복 선수는 출장 정원(28)을 넘기지 않고 복귀 (비주전 1명과 교체)
+  const heal = structuredClone(career);
+  const healTarget = first(heal).find((p) => p.gameDayActive && p.role === '타자' && !heal.teams[me].lineupOrder.includes(p.id))!;
+  healTarget.injury = { type: '햄스트링', severity: '경미', daysRemaining: 1, occurredDate: '2027-04-01' } as never;
+  healTarget.gameDayActive = false;
+  const filler = first(heal).find((p) => !p.gameDayActive && !p.injury && p.id !== healTarget.id);
+  if (filler) filler.gameDayActive = true;
+  assert.equal(activeCount(heal), 28);
+  restoreHealedPlayerGameDayActiveInPlace(heal, healTarget.id);
+  assert.equal(heal.players[healTarget.id].gameDayActive, true, '회복 선수는 바로 출장');
+  assert.equal(activeCount(heal), 28, '회복 복귀 후에도 출장 28명 유지');
 }
 
 function testGmInaugurationChoices() {

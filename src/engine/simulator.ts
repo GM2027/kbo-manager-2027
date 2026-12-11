@@ -12,7 +12,11 @@ import {
   TEAM_IDS,
   upsertChampionRecord,
 } from '../data/kboTeams';
-import { getTeamForeignQuotaLimits, recordExpansionMilestoneInPlace } from './expansionRules';
+import {
+  getTeamForeignQuotaLimits,
+  recordExpansionMilestoneInPlace,
+  restoreHealedPlayerGameDayActiveInPlace,
+} from './expansionRules';
 import { archiveCareerSeasonStatsToHistoricalInPlace } from '../data/playerMetadata';
 import { joinPendingDraftedRookiesInPlace } from './rookieJoinEngine';
 import { enforceOvrPotInvariantInPlace } from '../data/v18Importer';
@@ -2721,7 +2725,8 @@ function advanceDailyRecoveryAndInjuries(career: CareerSave, skipTeamIds?: Set<T
       if (p.injury.daysRemaining <= 0) {
         p.injury = null;
         p.form = Math.max(-5, p.form - 2); // v4.58: post-injury return starts with lower form, not permanent ability drop
-        p.gameDayActive = p.rosterTier === '1군';
+        // 출장 정원(28) 유지하며 복귀 (정원이 차 있으면 같은 역할 비주전 1명과 교체)
+        restoreHealedPlayerGameDayActiveInPlace(career, p.id);
       }
     } else if (p.rosterTier === '1군' && (p.rehabGamesLeft ?? 0) > 0) {
       // 1군 복귀 선수도 경기일 경과에 따라 재활 실전 감각 페널티 자연 해소 (시즌 영구 디버프 고착 방지)
