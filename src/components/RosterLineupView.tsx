@@ -337,8 +337,12 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
     const lineup = teamState.lineupOrder
       .map((id) => career.players[id])
       .filter((p): p is Player => Boolean(p));
+    // 투타겸업(자동 겸업) 선수는 투수여도 벤치 야수로 표시 (엔진 타순 배치 가능 조건과 동일)
     const bench = myPlayers.filter(
-      (p) => p.role === '타자' && p.rosterTier === '1군' && !lineupSet.has(p.id)
+      (p) =>
+        (p.role === '타자' || (Boolean(p.isTwoWay) && p.twoWayMode !== 'MANUAL')) &&
+        p.rosterTier === '1군' &&
+        !lineupSet.has(p.id)
     );
     const rotation = teamState.rotationOrder
       .map((id) => career.players[id])
@@ -674,7 +678,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
     }
   };
 
+  /** 투타겸업 선수는 야수·투수 양쪽 목록에 모두 표시 */
+  const matchesRosterRole = (p: Player, role: '타자' | '투수'): boolean =>
+    p.role === role || Boolean(p.isTwoWay);
+
   const matchesRosterPositionFilter = (p: Player, pos: Position): boolean => {
+    // 투타겸업 선수의 보조 포지션(예: 투수 겸 RF / 타자 겸 SP)도 포지션 필터에 포함
+    if (p.isTwoWay && p.twoWaySecondaryPosition === pos) return true;
     if (pos === 'SP') return p.role === '투수' && (p.position === 'SP' || p.pitchRole === '선발');
     if (pos === 'CL') return p.role === '투수' && (p.position === 'CL' || p.pitchRole === '마무리');
     if (pos === 'RP') {
@@ -715,7 +725,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
 
   const filteredRoster = useMemo(() => {
     const base = tierPlayers.filter((p) => {
-      if (roleFilter !== 'ALL' && p.role !== roleFilter) return false;
+      if (roleFilter !== 'ALL' && !matchesRosterRole(p, roleFilter)) return false;
       if (positionFilter !== 'ALL' && !matchesRosterPositionFilter(p, positionFilter)) return false;
       return true;
     });
@@ -2693,8 +2703,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                 {(
                   [
                     ['ALL', `전체 (${tierPlayers.length})`],
-                    ['타자', `야수 (${tierPlayers.filter((p) => p.role === '타자').length})`],
-                    ['투수', `투수 (${tierPlayers.filter((p) => p.role === '투수').length})`],
+                    ['타자', `야수 (${tierPlayers.filter((p) => matchesRosterRole(p, '타자')).length})`],
+                    ['투수', `투수 (${tierPlayers.filter((p) => matchesRosterRole(p, '투수')).length})`],
                   ] as const
                 ).map(([rk, label]) => (
                   <button
