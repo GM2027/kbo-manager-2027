@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "node -e \"import('fs').then((fs) => fs.rmSync('dist', { recursive: true, force: true }))\"",
     "lint": "tsc --noEmit",
-    "test": "tsx src/engine/__tests__/integrity.test.ts && tsx src/engine/__tests__/systemPatch.test.ts && tsx src/engine/__tests__/liveGame.test.ts",
+    "test": "tsx src/engine/__tests__/integrity.test.ts && tsx src/engine/__tests__/systemPatch.test.ts && tsx src/engine/__tests__/liveGame.test.ts && tsx src/engine/__tests__/calendarAdvance.test.ts",
     "deploy:github": "powershell -ExecutionPolicy Bypass -File scripts/auto-update-github.ps1"
   },
   "dependencies": {

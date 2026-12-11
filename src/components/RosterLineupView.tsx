@@ -382,6 +382,17 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
       if (selectedPlayer?.id === playerId) {
         setSelectedPlayer(next.players[playerId]);
       }
+      if (action.gameDayActive) {
+        // 출장 정원(28명)이 가득 차 자동 교체된 선수가 있으면 안내
+        const swapped = Object.values(next.players).find(
+          (x) => x.id !== playerId && x.gameDayActive === false && career.players[x.id]?.gameDayActive === true
+        );
+        if (swapped) {
+          setNotice(
+            `${next.players[playerId].name} 선수를 출장 명단에 넣고, 출장 정원 유지를 위해 ${swapped.name} 선수를 출장 제외로 바꿨습니다. (1군 등록 유지)`
+          );
+        }
+      }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : '엔트리 조정 중 오류가 발생했습니다.');
     }

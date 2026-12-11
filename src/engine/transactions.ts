@@ -47,6 +47,7 @@ import {
 } from '../data/kboTeams';
 import { computeExpansionSpecialSupportForSeason } from '../data/expansionRegionsData';
 import {
+  freeGameDayActiveSlotInPlace,
   getTeamForeignQuotaLimits,
   KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT,
   KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT,
@@ -150,6 +151,7 @@ import {
   ensureSeasonDevelopmentalMarket,
   evolveAnnualKboRules,
   fireAndReplaceClubManager,
+  isManagerInHoneymoonSeason,
   generateEndOfSeasonPostingRequests,
   getActiveKboRuleModifiers,
   getTeamRetiredNumbers,
@@ -3705,6 +3707,10 @@ export function executeTradeProposal(
         p.gameDayActive = false;
       } else {
         p.rosterTier = '1군';
+        // 트레이드 영입 1군 선수는 출장 정원이 가득 차도 같은 역할 비주전 1명과 교체해 바로 출장 가능하게 함
+        if (!p.injury) {
+          freeGameDayActiveSlotInPlace(next, toTeam, pid, tLimits.maxGameDayActive);
+        }
         const activeCnt = curTo1st.filter((pl) => pl.gameDayActive).length;
         p.gameDayActive = !p.injury && activeCnt < tLimits.maxGameDayActive;
         if (p.role === '투수') {
@@ -4962,6 +4968,20 @@ export function updateRosterPlacement(
     if (action.gameDayActive && p.injury) {
       throw new Error(`${p.name} 선수는 부상 회복 중(${p.injury.daysRemaining}일 남음)입니다.`);
     }
+    if (action.gameDayActive && !p.gameDayActive) {
+      // 출장 정원이 가득 찼으면 같은 역할의 비주전 최저 능력치 선수 1명과 자동 교체 (등록 30 / 출장 28 규정 유지)
+      const swappedOut = freeGameDayActiveSlotInPlace(next, next.playerTeamId, playerId, limits.maxGameDayActive);
+      if (swappedOut) {
+        next.transactionLogs.unshift({
+          id: `tx-active-swap-${Date.now()}`,
+          date: getCareerCurrentIsoDate(next),
+          type: '엔트리',
+          teamId: next.playerTeamId,
+          summary: `당일 출장 교체: ${p.name} 출장 ↔ ${swappedOut.name} 출장 제외 (1군 등록 유지)`,
+          detail: `당일 출장 정원 ${limits.maxGameDayActive}명 유지를 위해 같은 역할 비주전 선수를 출장 제외로 전환`,
+        });
+      }
+    }
     if (action.gameDayActive) {
       const activeCount = Object.values(next.players).filter(
         (x) => x.teamId === next.playerTeamId && x.rosterTier === '1군' && x.gameDayActive
@@ -5050,8 +5070,12 @@ export function callUpPlayer(career: CareerSave, playerId: string): CareerSave {
     );
   }
 
-  const activeCount = current1st.filter((x) => x.gameDayActive).length;
   p.rosterTier = '1군';
+  // 콜업 선수는 출장 정원이 가득 차도 같은 역할 비주전 1명과 교체해 바로 출장 명단에 포함
+  const callUpSwappedOut = p.injury
+    ? null
+    : freeGameDayActiveSlotInPlace(next, teamId, playerId, limits.maxGameDayActive);
+  const activeCount = current1st.filter((x) => x.gameDayActive).length;
   p.gameDayActive = !p.injury && activeCount < limits.maxGameDayActive;
   p.morale = '만족';
 
@@ -5086,7 +5110,11 @@ export function callUpPlayer(career: CareerSave, playerId: string): CareerSave {
     type: '엔트리',
     teamId,
     summary: `1군 콜업: ${p.name} (${p.position} · 능력치 ${p.ability}/${p.potential})`,
-    detail: p.gameDayActive ? '1군 등록 및 당일 출장 명단 포함' : '1군 등록 완료 (출장 명단 대기)',
+    detail: p.gameDayActive
+      ? callUpSwappedOut
+        ? `1군 등록 및 당일 출장 명단 포함 (출장 정원 유지: ${callUpSwappedOut.name} 출장 제외 전환)`
+        : '1군 등록 및 당일 출장 명단 포함'
+      : '1군 등록 완료 (출장 명단 대기)',
   });
 
   next.updatedAt = new Date().toISOString();
@@ -7797,7 +7825,8 @@ export function advanceToNextSeason(
       if (
         row.teamId !== next.playerTeamId &&
         !(next.firedManagerTeamsThisSeason ?? []).includes(row.teamId) &&
-        row.pct < 0.44
+        !isManagerInHoneymoonSeason(next, row.teamId) &&
+        row.pct < 0.42
       ) {
         fireAndReplaceClubManager(
           next,

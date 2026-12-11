@@ -143,6 +143,7 @@ const PreGameAnalysisView = lazy(() => import('./PreGameAnalysisView').then((m) 
 const RosterLineupView = lazy(() => import('./RosterLineupView').then((m) => ({ default: m.RosterLineupView })));
 const SeriesReportView = lazy(() => import('./SeriesReportView').then((m) => ({ default: m.SeriesReportView })));
 const StandingsAndScheduleView = lazy(() => import('./StandingsAndScheduleView').then((m) => ({ default: m.StandingsAndScheduleView })));
+const CalendarHubView = lazy(() => import('./CalendarHubView').then((m) => ({ default: m.CalendarHubView })));
 const TransactionsView = lazy(() => import('./TransactionsView').then((m) => ({ default: m.TransactionsView })));
 const AmateurAndOverseasView = lazy(() => import('./AmateurAndOverseasView').then((m) => ({ default: m.AmateurAndOverseasView })));
 const LeagueLifeHubSection = lazy(() => import('./LeagueLifeHubSection').then((m) => ({ default: m.LeagueLifeHubSection })));
@@ -177,6 +178,7 @@ type NavTab =
   | 'awards'
   | 'offseason'
   | 'standings'
+  | 'calendar'
   | 'analytics'
   | 'roster'
   | 'contracts'
@@ -211,6 +213,7 @@ interface DashboardProps {
 type NavGroupId =
   | 'home'
   | 'season'
+  | 'calendar'
   | 'squad'
   | 'analytics'
   | 'frontOffice'
@@ -263,6 +266,14 @@ const NAV_GROUPS: NavGroupItem[] = [
       { id: 'report', label: '경기 결과 리포트', icon: BarChart3 },
       { id: 'postseason', label: '포스트시즌 중계실', icon: Crown },
     ],
+  },
+  {
+    id: 'calendar',
+    label: '캘린더',
+    section: '구단 · 경기',
+    icon: CalendarDays,
+    defaultTab: 'calendar',
+    tabs: [{ id: 'calendar', label: '캘린더 · 날짜 진행 · 공식 일정', icon: CalendarDays }],
   },
   {
     id: 'squad',
@@ -3780,6 +3791,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
               onSelectPlayer={setSelectedPlayerId}
               initialSubTab={standingsSubTab}
             />
+          )}
+
+          {activeTab === 'calendar' && (
+            <CalendarHubView career={career} onUpdateCareer={applyCareerUpdate} onNotify={handleNotify} />
           )}
 
           {activeTab === 'analytics' && (

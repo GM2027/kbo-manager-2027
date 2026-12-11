@@ -63,6 +63,43 @@ export const KBO_EQUAL_FIRST_TEAM_REGISTERED_LIMIT = 30;
 export const KBO_EQUAL_FIRST_TEAM_ACTIVE_LIMIT = 28;
 
 /**
+ * 당일 출장 정원(maxActive)이 가득 찬 상태에서 새로 들어온 1군 선수(트레이드 영입·콜업·출장 전환)를
+ * 출장 명단에 넣을 수 있도록, 같은 역할(투수/타자)의 출장 선수 중 선발 타순·선발 로테이션에 없는
+ * 최저 능력치 선수 1명을 '1군 등록 유지 · 당일 출장 제외'로 돌려 자리를 만듭니다.
+ * - 1군 등록 인원(30명)과 출장 정원(28명) 규정은 그대로 유지됩니다.
+ * - 자리가 이미 비어 있으면 아무것도 바꾸지 않고 null 을 반환합니다.
+ * - 같은 역할 후보가 없으면 다른 역할의 비주전 출장 선수 중에서 고릅니다.
+ * @returns 출장 제외로 전환된 선수 (없으면 null)
+ */
+export function freeGameDayActiveSlotInPlace(
+  career: CareerSave,
+  teamId: TeamId,
+  incomingPlayerId: string,
+  maxActive: number
+): CareerSave['players'][string] | null {
+  const team = career.teams[teamId];
+  const incoming = career.players[incomingPlayerId];
+  if (!team || !incoming) return null;
+  const activeOthers = Object.values(career.players).filter(
+    (pl) =>
+      pl.teamId === teamId &&
+      pl.rosterTier === '1군' &&
+      pl.gameDayActive &&
+      pl.id !== incomingPlayerId
+  );
+  if (activeOthers.length < maxActive) return null;
+  const nonStarters = activeOthers.filter(
+    (pl) => !team.lineupOrder.includes(pl.id) && !team.rotationOrder.includes(pl.id)
+  );
+  const byAbility = (a: { ability: number }, b: { ability: number }) => a.ability - b.ability;
+  const sameRole = nonStarters.filter((pl) => pl.role === incoming.role).sort(byAbility);
+  const target = sameRole[0] ?? [...nonStarters].sort(byAbility)[0] ?? null;
+  if (!target) return null;
+  target.gameDayActive = false;
+  return target;
+}
+
+/**
  * 창단 전용 최초 기록/이벤트 중복 없이 1회만 기록
  */
 export function recordExpansionMilestoneInPlace(

@@ -1374,16 +1374,8 @@ export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
     careerNote: 'FA · 전 LG 1군 배터리코치',
   },
 
-  // ===================== FA 수비코치 (11명, 실존 인물) =====================
-  {
-    role: '수비코치',
-    name: '김민재',
-    ability: 82,
-    contractYears: 2,
-    annualSalaryBillion: 1.6,
-    signingBonusBillion: 0.4,
-    careerNote: 'FA · 전 SSG·롯데 수석/수비코치 (국가대표 유격수 출신)',
-  },
+  // ===================== FA 수비코치 (10명, 실존 인물) =====================
+  // (김민재 전 코치는 2026년 1월 별세로 제외 — REMOVED_REAL_COACH_NAMES 참고)
   {
     role: '수비코치',
     name: '고영민',
@@ -1932,7 +1924,20 @@ export function buildInitialCoachesForMode(isPreservedMaster: boolean): {
 }
 
 /**
- * 기존 세이브의 가상 감독/코치 제거 및 최신 실존 FA 지도자 풀 자동 보충
+ * 실존 인물 지도자 중 별세 또는 지도자 활동에서 완전히 물러나 지도자 풀에서 제외한 인물.
+ * 기존 세이브를 불러올 때 FA 지도자 시장에서 제거되고, 구단에 고용되어 있으면
+ * 같은 보직의 실존 FA 지도자로 자동 교체됩니다. (가상 코치 정리와 같은 경로)
+ */
+export const REMOVED_REAL_COACH_NAMES: ReadonlySet<string> = new Set<string>([
+  '김민재', // 전 롯데 드림팀 총괄코치 · 2026년 1월 14일 별세
+]);
+
+function isPurgedCoach(c: Coach): boolean {
+  return Boolean(c.isVirtual) || (c.careerNote ?? '').startsWith('가상(') || REMOVED_REAL_COACH_NAMES.has(c.name);
+}
+
+/**
+ * 기존 세이브의 가상 감독/코치 및 제외 대상 실존 지도자 제거, 최신 실존 FA 지도자 풀 자동 보충
  */
 export function purgeVirtualCoachesAndBackfillRealInPlace(career: CareerSave): void {
   if (!career.coaches) return;
@@ -1940,10 +1945,8 @@ export function purgeVirtualCoachesAndBackfillRealInPlace(career: CareerSave): v
     career.faCoaches = [];
   }
 
-  // 1. FA 시장에서 가상 감독·코치 전면 제거
-  career.faCoaches = career.faCoaches.filter(
-    (c) => !c.isVirtual && !(c.careerNote ?? '').startsWith('가상(')
-  );
+  // 1. FA 시장에서 가상 감독·코치 및 제외 대상(별세·은퇴) 지도자 전면 제거
+  career.faCoaches = career.faCoaches.filter((c) => !isPurgedCoach(c));
 
   const activeTeams = getActiveTeamIds(career);
 
@@ -1951,7 +1954,7 @@ export function purgeVirtualCoachesAndBackfillRealInPlace(career: CareerSave): v
   const activeRealNames = new Set<string>();
   for (const tid of activeTeams) {
     for (const c of career.coaches[tid] ?? []) {
-      if (!c.isVirtual && !(c.careerNote ?? '').startsWith('가상(')) {
+      if (!isPurgedCoach(c)) {
         activeRealNames.add(c.name);
       }
     }
@@ -1966,7 +1969,7 @@ export function purgeVirtualCoachesAndBackfillRealInPlace(career: CareerSave): v
     const staff = career.coaches[tid] ?? [];
     for (let i = 0; i < staff.length; i++) {
       const c = staff[i];
-      if (!c.isVirtual && !(c.careerNote ?? '').startsWith('가상(')) continue;
+      if (!isPurgedCoach(c)) continue;
 
       const faCandidate: Coach | undefined = career.faCoaches
         .filter((fc) => fc.role === c.role && !activeRealNames.has(fc.name))

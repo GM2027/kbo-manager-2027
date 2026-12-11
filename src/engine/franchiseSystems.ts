@@ -6573,6 +6573,13 @@ export function fireAndReplaceClubManager(
 /**
  * #3 감독 경질 + #10 다른 9개 구단 단장 자율 운영 강화 (영입·방출·트레이드·스폰서·감독 교체)
  */
+/**
+ * 부임 첫 시즌 유예: 지난 시즌(시즌 중·시즌 종료 후 포함) 감독을 교체한 구단은 새 감독에게 최소 한 시즌을 보장
+ */
+export function isManagerInHoneymoonSeason(career: CareerSave, teamId: TeamId): boolean {
+  return (career.managerFirings ?? []).some((f) => f.teamId === teamId && f.season >= career.season - 1);
+}
+
 export function processLeagueManagerFiringsAndOtherClubGms(
   next: CareerSave,
   rng: SeededRng,
@@ -6599,17 +6606,28 @@ export function processLeagueManagerFiringsAndOtherClubGms(
   if (standings.length < activeTeamsMgr.length) return;
   const myTeam = next.playerTeamId;
 
-  // 1. Mid-season Manager Firing Checks (#3) after 36+ games
-  if (next.gamesPlayed >= 36) {
+  // 1. Mid-season Manager Firing Checks (#3) after 54+ games
+  // 실제 KBO 시즌 중 경질은 한 시즌 0~2건 수준: 시즌 1/3 이후 · 부임 첫 시즌(유예) 제외 · AI 구단 시즌당 최대 2건
+  if (next.gamesPlayed >= 54) {
+    let aiMidSeasonFirings = (next.managerFirings ?? []).filter(
+      (f) => f.season === next.season && f.teamId !== myTeam
+    ).length;
     for (const row of standings) {
       if (next.firedManagerTeamsThisSeason!.includes(row.teamId)) continue;
       const expectedRank = KBO_TEAMS[row.teamId].prevRank2025;
-      const underperforming = row.pct < 0.375 || (row.rank >= expectedRank + 4 && row.pct < 0.44);
+      const lowerHalf = row.rank > Math.ceil(standings.length / 2);
+      const underperforming =
+        row.pct < 0.375 || (lowerHalf && row.rank >= expectedRank + 4 && row.pct < 0.42);
 
       if (row.teamId === myTeam) {
         const hasPendingMgrEvent = (next.clubEvents ?? []).some(
           (e) => !e.resolved && e.id.startsWith('ev-mgr-fire-')
         );
+        // 이번 시즌 이미 재신임한 감독은 승률 .350 미만 붕괴 전까지 다시 경질 압박하지 않음
+        const backedThisSeason = (next.clubEvents ?? []).some(
+          (e) => e.resolved && e.id.startsWith(`ev-mgr-fire-${next.season}-`) && (e.resolutionSummary ?? '').includes('재신임')
+        );
+        if (backedThisSeason && row.pct >= 0.35) continue;
         // 시즌 중 교체된 감독은 본인 체제 24경기 이상 · 승률 .405 미만일 때만 경질 압박
         const mgrRecord = getCurrentManagerRecord(next, myTeam);
         const replacedMidSeason = mgrRecord.games < row.games;
@@ -6649,7 +6667,13 @@ export function processLeagueManagerFiringsAndOtherClubGms(
             });
           }
         }
-      } else if (underperforming && rng.next() < 0.65) {
+      } else if (
+        underperforming &&
+        aiMidSeasonFirings < 2 &&
+        !isManagerInHoneymoonSeason(next, row.teamId) &&
+        rng.next() < 0.25
+      ) {
+        aiMidSeasonFirings += 1;
         fireAndReplaceClubManager(
           next,
           row.teamId,

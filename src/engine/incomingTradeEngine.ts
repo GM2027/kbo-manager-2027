@@ -1,4 +1,5 @@
 import { isMilitaryServing } from './militaryEngine';
+import { freeGameDayActiveSlotInPlace } from './expansionRules';
 import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   CareerSave,
@@ -1033,6 +1034,10 @@ export function acceptIncomingTradeOffer(
         p.gameDayActive = false;
       } else {
         p.rosterTier = '1군';
+        // 트레이드 영입 1군 선수는 출장 정원이 가득 차도 같은 역할 비주전 1명과 교체해 바로 출장 가능하게 함
+        if (!p.injury) {
+          freeGameDayActiveSlotInPlace(next, toTeam, pid, maxActAfterMove);
+        }
         const destActive = dest1st.filter((pl) => pl.gameDayActive).length;
         p.gameDayActive = !p.injury && destActive < maxActAfterMove;
         if (p.role === '투수') {

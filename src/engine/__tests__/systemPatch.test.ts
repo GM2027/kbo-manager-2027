@@ -28,6 +28,10 @@ import { resolvePlayerPortraitSync } from '../playerPortraitEngine';
 import { simulateNextRegularGame } from '../simulator';
 import {
   advanceToNextSeason,
+  callUpPlayer,
+  demotePlayer,
+  executeTradeProposal,
+  updateRosterPlacement,
   releaseExpiredFaPlayersToMarket,
   reorderBullpen,
   reorderLineupOrder,
@@ -1112,6 +1116,71 @@ function testSeasonBudgetNoCarryOver() {
   assert.notEqual(getAiDiscretionaryBudgetBillion(career, '삼성'), null);
   assert.equal(getAiDiscretionaryBudgetBillion(career, 'LG'), null, '사용자 구단은 AI 재량 예산 대상 아님');
 }
+/**
+ * 13. 시즌 중 트레이드 영입 1군 선수가 '제외'(gameDayActive=false)로 고착되지 않는지 검증
+ * - 출장 28명이 가득 찬 상태에서 영입해도 같은 역할 비주전 1명과 교체되어 바로 출장 가능
+ * - 이미 '제외'로 고착된 기존 세이브도 출장 버튼 한 번으로 교체 출장
+ * - 2군 강등 후 재콜업해도 출장 명단에 포함
+ * - 어떤 경우에도 당일 출장 인원은 28명을 넘지 않음
+ */
+function testTradedInPlayerGameDayActiveSwap() {
+  let career = createNewCareer({ teamId: 'LG', gmName: '출장교체테스트', seed: 77 });
+  career.phase = 'REGULAR_SEASON';
+  for (let i = 0; i < 3; i++) career = simulateNextRegularGame(career).nextCareer;
+  const me = career.playerTeamId;
+  const first = (c: CareerSave) =>
+    Object.values(c.players).filter((p) => p.teamId === me && p.rosterTier === '1군');
+  const activeCount = (c: CareerSave) => first(c).filter((p) => p.gameDayActive).length;
+
+  // 출장 정원을 가득 채운 상태로 맞춤
+  for (const p of first(career)) {
+    if (activeCount(career) >= 28) break;
+    if (!p.gameDayActive && !p.injury) p.gameDayActive = true;
+  }
+  assert.equal(activeCount(career), 28, '사전 조건: 출장 28명 가득 참');
+
+  // KBO 트레이드 규정(신규 FA 1년 제한 등)을 통과하는 1:1 투수 트레이드 조합을 찾음
+  const theirCands = Object.values(career.players)
+    .filter((p) => p.teamId === 'KT' && p.rosterTier === '1군' && p.role === '투수' && p.pitchRole !== '선발' && !p.injury)
+    .sort((a, b) => a.ability - b.ability);
+  const myCands = Object.values(career.players)
+    .filter((p) => p.teamId === me && p.rosterTier === '2군' && p.role === '투수' && p.category === '국내')
+    .sort((a, b) => b.ability - a.ability);
+  let traded: CareerSave | null = null;
+  let acquiredId = '';
+  outer: for (const theirP of theirCands) {
+    for (const myGive of myCands.slice(0, 5)) {
+      try {
+        traded = executeTradeProposal(career, 'KT', [myGive.id], [theirP.id], 0, null, true).nextCareer;
+        acquiredId = theirP.id;
+        break outer;
+      } catch {
+        // 규정상 불가 조합은 건너뜀
+      }
+    }
+  }
+  assert.ok(traded && acquiredId, '규정을 통과하는 트레이드 대상 투수가 있어야 합니다');
+  career = traded!;
+  const acquired = career.players[acquiredId];
+  assert.equal(acquired.rosterTier, '1군');
+  assert.equal(acquired.gameDayActive, true, '영입한 1군 투수는 바로 출장 가능해야 합니다');
+  assert.ok(activeCount(career) <= 28, '트레이드 후에도 출장 28명 상한 유지');
+
+  // 기존 세이브처럼 '제외'로 고착된 상태 → 출장 버튼으로 교체 출장
+  const stuck = structuredClone(career);
+  stuck.players[acquired.id].gameDayActive = false;
+  const benchFill = first(stuck).find((p) => !p.gameDayActive && p.id !== acquired.id && !p.injury);
+  if (benchFill) stuck.players[benchFill.id].gameDayActive = true;
+  const fixed = updateRosterPlacement(stuck, acquired.id, { gameDayActive: true });
+  assert.equal(fixed.players[acquired.id].gameDayActive, true, '고착된 선수도 출장 버튼으로 출장 전환');
+  assert.ok(activeCount(fixed) <= 28, '출장 전환 후에도 28명 상한 유지');
+
+  // 2군 강등 후 재콜업
+  const recalled = callUpPlayer(demotePlayer(career, acquired.id), acquired.id);
+  assert.equal(recalled.players[acquired.id].gameDayActive, true, '재콜업 선수도 출장 명단 포함');
+  assert.ok(activeCount(recalled) <= 28, '재콜업 후에도 28명 상한 유지');
+}
+
 function runSystemPatchTests() {
   testRotationLineupBullpenReordering();
   console.log('[PASS] 1. Starting Rotation (1~5), Lineup (1~9), Bullpen Drag/Direct Reordering & Turn Preservation');
@@ -1148,6 +1217,9 @@ function runSystemPatchTests() {
 
   testSeasonBudgetNoCarryOver();
   console.log('[PASS] 12. Season Operating Budget (No Cash Carry-Over, Parent Return, Change Limit, Legacy Conversion)');
+
+  testTradedInPlayerGameDayActiveSwap();
+  console.log('[PASS] 13. Traded-In / Called-Up Player Gets Game-Day Slot (28 Active Cap Kept)');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }

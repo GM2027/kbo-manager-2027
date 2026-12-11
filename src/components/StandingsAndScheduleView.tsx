@@ -17,7 +17,6 @@ import { getEffectiveTeamStadium } from '../engine/stadiumCustomEngine';
 import { computeStandings } from '../engine/stats';
 import { CareerSave, PostseasonRound, TeamId } from '../types/kbo';
 import { LeaderboardsView } from './LeaderboardsView';
-import { AnnualKboCalendarView } from './AnnualKboCalendarView';
 import { SeasonTrendsChart } from './SeasonTrendsChart';
 import { TeamLogo } from './TeamLogo';
 
@@ -29,7 +28,7 @@ interface StandingsAndScheduleViewProps {
   onUpdateCareer?: (next: CareerSave, backup?: CareerSave) => void;
   onNotify?: (msg: string, tone?: 'info' | 'success' | 'error') => void;
   onSelectPlayer?: (playerId: string) => void;
-  initialSubTab?: 'standings' | 'leaders' | 'calendar';
+  initialSubTab?: 'standings' | 'leaders';
 }
 
 const PS_ROUNDS: { round: PostseasonRound; title: string; rule: string }[] = [
@@ -49,7 +48,7 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
   onSelectPlayer,
   initialSubTab = 'standings',
 }) => {
-  const [viewMode, setViewMode] = useState<'standings' | 'leaders' | 'calendar'>(initialSubTab);
+  const [viewMode, setViewMode] = useState<'standings' | 'leaders'>(initialSubTab);
   useEffect(() => {
     setViewMode(initialSubTab);
   }, [initialSubTab]);
@@ -129,28 +128,10 @@ export const StandingsAndScheduleView: React.FC<StandingsAndScheduleViewProps> =
           <Award className="w-3.5 h-3.5" />
           <span>리그 타이틀 TOP 10</span>
         </button>
-        <button
-          type="button"
-          onClick={() => setViewMode('calendar')}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-            viewMode === 'calendar'
-              ? 'team-accent-bg shadow-xs'
-              : 'bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
-          }`}
-        >
-          <Calendar className="w-3.5 h-3.5" />
-          <span>연간 캘린더 · 공식 일정</span>
-        </button>
       </div>
 
       {viewMode === 'leaders' ? (
         <LeaderboardsView career={career} onSelectPlayer={onSelectPlayer} />
-      ) : viewMode === 'calendar' ? (
-        <AnnualKboCalendarView
-          career={career}
-          onUpdateCareer={onUpdateCareer}
-          onNotify={onNotify}
-        />
       ) : (
       <div className="space-y-4">
       {/* Postseason Stepladder Bracket Banner if active or finished */}
