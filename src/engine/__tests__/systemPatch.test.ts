@@ -10,6 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildPlayerTradeHistory } from '../playerTradeHistoryEngine';
 import { isVirtualForeignPortraitUrl } from '../playerPortraitEngine';
+import { markInjuryDemotedPlayerForRecallInPlace } from '../injuryRecallEngine';
+import { decideMedicalReturn } from '../deepFranchise';
 import { buildDraftPickCinematicData, collectNewDraftCinematicPicks, parseDraftAmateurStats } from '../draftCinematicEngine';
 import { REAL_KBO_RETIRED_NUMBERS } from '../../data/playerMetadata';
 import { evaluateLegendTradeAvailability, evaluatePlayerTradeValuationDetailed } from '../franchiseStarEngine';
@@ -1614,6 +1616,31 @@ function testInjuryDemotedPlayerAutoRecall() {
   assert.ok(first.filter((x) => x.gameDayActive).length <= 28, '출장 28명 유지');
   assert.ok(career.transactionLogs.some((l) => l.summary.includes('부상 완치 1군 자동 복귀')));
 
+  // 의료진 조기 복귀 승인으로 완치된 부상 말소 선수도 자동 복귀 대기 표시 (정규시즌 한정)
+  let cm = createNewCareer({ teamId: 'LG', gmName: '조기복귀테스트', seed: 4244 });
+  cm.phase = 'REGULAR_SEASON';
+  cm = simulateNextRegularGame(cm).nextCareer;
+  const medT = Object.values(cm.players).find((x) => x.teamId === me && x.rosterTier === '1군' && x.role === '투수' && !x.injury && x.category === '국내')!;
+  cm.players[medT.id].injury = {
+    id: 'inj-test-med', playerId: medT.id, playerName: medT.name, teamId: me, description: '테스트 어깨 염증',
+    severity: '보통', daysTotal: 10, daysRemaining: 3, occurredRound: cm.gamesPlayed, occurredDate: '2027-04-01',
+  };
+  cm = demotePlayer(cm, medT.id);
+  cm = decideMedicalReturn(cm, medT.id, 'early').nextCareer;
+  assert.equal(cm.players[medT.id].injury, null);
+  assert.equal(cm.players[medT.id].recallAfterInjuryPending, true, 'medical early return must flag auto recall');
+  // 오프시즌 완치는 대기 표시하지 않음 (다음 시즌 이월 방지)
+  const off = structuredClone(cm);
+  off.phase = 'OFFSEASON';
+  const offP = off.players[medT.id];
+  offP.recallAfterInjuryPending = undefined;
+  offP.injury = {
+    id: 'inj-off', playerId: medT.id, playerName: medT.name, teamId: me, description: '테스트',
+    severity: '경미', daysTotal: 3, daysRemaining: 1, occurredRound: 0, occurredDate: '2027-11-01',
+  };
+  offP.lastDemotedRound = 5;
+  markInjuryDemotedPlayerForRecallInPlace(off, offP);
+  assert.equal(offP.recallAfterInjuryPending, undefined);
   // 부상 없이 단장이 직접 내린 선수(부진 말소)는 자동 복귀 대상이 아님
   let c2 = createNewCareer({ teamId: 'LG', gmName: '부진말소테스트', seed: 4243 });
   c2.phase = 'REGULAR_SEASON';

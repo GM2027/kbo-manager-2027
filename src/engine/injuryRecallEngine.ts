@@ -21,6 +21,8 @@ export const INJURY_RECALL_REREGISTER_GAMES = 10;
 
 /** 완치 직전 호출: 부상 중 2군 말소된 사용자 구단 선수면 자동 복귀 대기 표시 */
 export function markInjuryDemotedPlayerForRecallInPlace(career: CareerSave, p: Player): void {
+  // 정규시즌 중 완치만 대상 (오프시즌·포스트시즌 완치 선수는 다음 시즌 단장 엔트리 구성에 맡김 · 대기 표시 이월 방지)
+  if (career.phase !== 'REGULAR_SEASON') return;
   if (p.teamId !== career.playerTeamId || p.rosterTier !== '2군' || !p.injury) return;
   const occurred = p.injury.occurredRound;
   if (typeof p.lastDemotedRound !== 'number' || typeof occurred !== 'number') return;
@@ -57,7 +59,8 @@ export function autoRecallHealedInjuryDemotedPlayersInPlace(career: CareerSave):
       !canPlayerAppearInFirstTeam(p) ||
       isMilitaryServing(p.militaryStatus) ||
       p.overseasTrainingLocation ||
-      p.nationalTeamDuty
+      // 국가대표 소집 기간 중 (종료 라운드 경과 후 남아 있는 소집 기록은 복귀 차단하지 않음)
+      (p.nationalTeamDuty && career.gamesPlayed < p.nationalTeamDuty.endRound)
     ) {
       continue;
     }

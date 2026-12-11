@@ -1,4 +1,5 @@
 import { CareerSave } from '../types/kbo';
+import { markInjuryDemotedPlayerForRecallInPlace } from './injuryRecallEngine';
 import { syncAllAgesToDateInPlace } from './ageEngine';
 import { restoreHealedPlayerGameDayActiveInPlace } from './expansionRules';
 import { getCareerAllStarScheduleInfo } from './allStarEngine';
@@ -334,6 +335,7 @@ export function advanceGameDateByDays(
     if (p.injury && p.injury.daysRemaining > 0 && effectiveDays > 0) {
       p.injury.daysRemaining = Math.max(0, p.injury.daysRemaining - effectiveDays);
       if (p.injury.daysRemaining === 0) {
+        markInjuryDemotedPlayerForRecallInPlace(next, p);
         p.injury = null;
         restoreHealedPlayerGameDayActiveInPlace(next, p.id);
         if (p.teamId === next.playerTeamId) {

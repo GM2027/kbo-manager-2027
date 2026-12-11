@@ -1,4 +1,5 @@
 import { syncManagerTenuresInPlace } from './managerTenureEngine';
+import { markInjuryDemotedPlayerForRecallInPlace } from './injuryRecallEngine';
 import { isMilitaryServing } from './militaryEngine';
 import { adjustAiClubFinancesInPlace, transferPlayerClubFinancesInPlace } from './clubFinancesEngine';
 import { reconcileSecondaryDraftOnTeamChangeInPlace } from './secondaryDraftEngine';
@@ -1600,6 +1601,7 @@ export function decideMedicalReturn(
     if ((p.injury.rehabProgress ?? 0) < 60) {
       throw new Error('재활 진행도 60% 미만 상태에서는 의료진이 조기 복귀를 승인할 수 없습니다.');
     }
+    markInjuryDemotedPlayerForRecallInPlace(next, p);
     p.injury = null;
     p.fatigue = Math.min(85, p.fatigue + 28);
     p.form = Math.max(-4, p.form - 1);
@@ -1633,6 +1635,7 @@ export function decideMedicalReturn(
     return { nextCareer: next, backupSnapshot, message: msg };
   }
 
+  markInjuryDemotedPlayerForRecallInPlace(next, p);
   p.injury = null;
   p.rehabGamesLeft = 0;
   restoreGameDayActiveAfterInjuryClearInPlace(p);
