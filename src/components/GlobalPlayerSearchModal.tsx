@@ -292,6 +292,8 @@ export const GlobalPlayerSearchModal: React.FC<GlobalPlayerSearchModalProps> = (
                               showSourceTag={false}
                             />
                           ) : (() => {
+                            // 울산 웨일즈 선수는 프로필 사진 미표시 (동명이인 실존 선수 사진 오매칭 방지 포함)
+                            if (entry.source === '울산') return null;
                             const ovPhoto = resolveLicensedPortraitByPermanentId(entry.permanentId, entry.name);
                             if (!ovPhoto) return null;
                             return (

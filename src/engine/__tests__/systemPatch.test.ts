@@ -961,6 +961,17 @@ function testAuditBugfixRegressions() {
   // 가상 신인 프로필 경로는 숨김 대상 아님 (외국인·아시아쿼터만)
   assert.equal(isVirtualForeignPortraitUrl('/portraits/virtual/rookies/lg/lg_1.png'), false);
   assert.equal(isVirtualForeignPortraitUrl('/portraits/virtual/japan/jp_1.png'), true);
+  // 울산 웨일즈 소속·출신 선수(시즌 이적 영입 · 드래프트 지명)는 프로필 사진 미표시
+  const photoHolder = Object.values(ssg.players).find((x) => resolvePlayerPortraitSync(x).sourceType === 'licensed_real' && !x.licensedPhotoUrl);
+  assert.ok(photoHolder, 'a real player with a registered photo must exist');
+  const fromUlsan = { ...photoHolder!, id: `kbo-from-ulsan-uw-test-${ssg.season}`, permanentId: undefined, kboOfficialId: undefined, v18SourceId: undefined };
+  assert.equal(resolvePlayerPortraitSync(fromUlsan).sourceType, 'silhouette', 'Ulsan transfer must not show a photo');
+  const draftedUlsan = {
+    ...photoHolder!,
+    rookieInfo: { ...(photoHolder!.rookieInfo ?? {}), school: '울산 웨일즈 (드래프트 참가)' } as never,
+  };
+  assert.equal(resolvePlayerPortraitSync(draftedUlsan).sourceType, 'silhouette', 'Ulsan draftee must not show a photo');
+  assert.equal(resolvePlayerPortraitSync(photoHolder!).sourceType, 'licensed_real', 'ordinary real player photo kept');
 
   // 3) 구버전(v49 -> v50) 세이브 마이그레이션 후 1군 28명·정식 68명·영구결번·재수화 검증
   const mockStorage = new MockLocalStorage(50 * 1024 * 1024);
