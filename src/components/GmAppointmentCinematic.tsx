@@ -3,7 +3,8 @@ import { FastForward, Pause, Play, SkipBack, SkipForward, Trophy, Volume2, Volum
 import { audioManager, type SoundEventId } from '../audio/audioManager';
 import { KBO_TEAMS } from '../data/kboTeams';
 import { TEAM_STADIUM_ASSET_CODE } from '../data/stadiumCatalog';
-import type { CareerSave, TeamId } from '../types/kbo';
+import type { CareerSave, GmInaugurationQuestionKey, TeamId } from '../types/kbo';
+import { GM_INAUGURATION_QUESTIONS, findGmInaugurationOption, resolveGmInaugurationTitle } from '../engine/gmInauguration';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import { getActiveExpansionProfile } from '../utils/expansionClubRegistry';
 import { loadCineImage, loadSpringCampCinematicSettings, prefersReducedMotion } from './springCampCinematicShared';
@@ -20,11 +21,15 @@ import commonNightImg from '../assets/images/title_kbo_stadium_hero_179552414379
  * - 이미지 누락(신생 구단 등) 시 공용 야간 구장 + 선택 구단 로고·팀 컬러로 대체 (타 구단 이미지 사용 안 함)
  * - 조작: 건너뛰기(ESC) · 이전/다음(←/→) · 일시정지(Space) · 음소거 · 진행 표시 / 탭 비활성화 시 자동 일시정지
  * - 현재·다음 장면 이미지만 미리 로딩 · 완료 콜백 1회 · 게임 데이터는 읽기만 함 (저장·계약·재정 변경 없음)
+ * - 인터랙티브: 기자회견(운영 비전) · 계약(계약 방향) · 단장실(첫 업무)에서 장면이 멈추고 선택지 표시 (숫자키 1~4)
+ *   선택 결과는 onComplete(answers)로 넘기고, 반영은 호출 측(App)에서 1회만 처리
  */
+
+export type GmInaugurationAnswers = Partial<Record<GmInaugurationQuestionKey, string>>;
 
 interface Props {
   career: CareerSave;
-  onComplete: () => void;
+  onComplete: (answers: GmInaugurationAnswers) => void;
 }
 
 type SceneId = 'welcome' | 'announcement' | 'press' | 'contract' | 'stadium' | 'office';
@@ -37,16 +42,20 @@ interface SceneDef {
   /** 이미지 초점 (가로·세로 0~1) — 화면 비율이 달라도 핵심 피사체가 남도록 크롭 기준 */
   focus: [number, number];
   cues: { atMs: number; sound: SoundEventId; volume?: number }[];
+  /** 이 시점에 장면을 멈추고 선택지 표시 */
+  choice?: { key: GmInaugurationQuestionKey; atMs: number };
 }
 
 const SCENES: SceneDef[] = [
   { id: 'welcome', file: '01_welcome', label: '구단 부임', durationMs: 3500, focus: [0.3, 0.5], cues: [{ atMs: 0, sound: 'cine_whoosh', volume: 0.5 }, { atMs: 250, sound: 'cine_title_hit', volume: 0.75 }] },
   { id: 'announcement', file: '02_announcement', label: '공식 발표', durationMs: 4000, focus: [0.62, 0.45], cues: [{ atMs: 0, sound: 'cine_whoosh', volume: 0.6 }, { atMs: 600, sound: 'cine_airport_chime', volume: 0.55 }] },
-  { id: 'press', file: '03_press_conference', label: '취임 기자회견', durationMs: 4000, focus: [0.5, 0.5], cues: [{ atMs: 0, sound: 'cine_whoosh', volume: 0.5 }, { atMs: 650, sound: 'cine_camera_shutter' }, { atMs: 1650, sound: 'cine_camera_shutter', volume: 0.7 }] },
-  { id: 'contract', file: '04_contract', label: '계약 체결', durationMs: 3000, focus: [0.64, 0.6], cues: [{ atMs: 0, sound: 'cine_whoosh', volume: 0.45 }, { atMs: 1150, sound: 'contract_sign' }] },
+  { id: 'press', file: '03_press_conference', label: '취임 기자회견', durationMs: 4000, focus: [0.5, 0.5], cues: [{ atMs: 0, sound: 'cine_whoosh', volume: 0.5 }, { atMs: 650, sound: 'cine_camera_shutter' }, { atMs: 1650, sound: 'cine_camera_shutter', volume: 0.7 }], choice: { key: 'vision', atMs: 1900 } },
+  { id: 'contract', file: '04_contract', label: '계약 체결', durationMs: 3000, focus: [0.64, 0.6], cues: [{ atMs: 0, sound: 'cine_whoosh', volume: 0.45 }, { atMs: 1150, sound: 'contract_sign' }], choice: { key: 'contract', atMs: 650 } },
   { id: 'stadium', file: '05_stadium', label: '홈구장', durationMs: 5000, focus: [0.5, 0.55], cues: [{ atMs: 0, sound: 'cine_whoosh', volume: 0.45 }, { atMs: 350, sound: 'live_crowd_cheer', volume: 0.7 }] },
-  { id: 'office', file: '06_gm_office', label: '단장실 입장', durationMs: 4500, focus: [0.74, 0.5], cues: [{ atMs: 0, sound: 'cine_whoosh', volume: 0.35 }, { atMs: 500, sound: 'cine_title_hit', volume: 0.35 }] },
+  { id: 'office', file: '06_gm_office', label: '단장실 입장', durationMs: 4500, focus: [0.74, 0.5], cues: [{ atMs: 0, sound: 'cine_whoosh', volume: 0.35 }, { atMs: 500, sound: 'cine_title_hit', volume: 0.35 }], choice: { key: 'firstTask', atMs: 2000 } },
 ];
+/** 선택 직후 반응 문구를 보여주는 최소 시간 */
+const REACTION_MS = 2600;
 
 /** 구단별 보정 (LG 이미지는 2.7:1 가로형 · 계약서 위치가 다름) */
 const CLUB_TUNING: Partial<Record<string, { aspect?: number; focus?: Partial<Record<SceneId, [number, number]>>; stamp?: [number, number] }>> = {
@@ -79,6 +88,9 @@ const KEYFRAMES = `
 @keyframes gmTicker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @keyframes gmDot { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-4px); } }
 .gm-cine.gm-paused, .gm-cine.gm-paused * { animation-play-state: paused !important; }
+.gm-cine.gm-hold .gm-scene, .gm-cine.gm-hold .gm-scene *, .gm-cine.gm-hold .gm-prog { animation-play-state: paused !important; }
+.gm-choice-btn { transition: transform .15s ease, background-color .15s ease, border-color .15s ease; }
+.gm-choice-btn:hover, .gm-choice-btn:focus-visible { transform: translateY(-2px); }
 .gm-cine.gm-lite .gm-move { animation: none !important; }
 .gm-cine.gm-lite .gm-txt { animation-name: gmSceneIn !important; }
 `;
@@ -200,6 +212,12 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
   const [loaded, setLoaded] = useState<Record<number, boolean>>({});
   const [muted, setMuted] = useState<boolean>(() => !audioManager.getSettings().masterEnabled);
   const [controlsVisible, setControlsVisible] = useState(true);
+  // 인터랙티브 선택 상태
+  const [answers, setAnswers] = useState<GmInaugurationAnswers>({});
+  const answersRef = useRef<GmInaugurationAnswers>({});
+  const [choiceOpen, setChoiceOpen] = useState(false);
+  /** 이번 방문(epoch)에서 선택을 마친 장면 */
+  const [answeredEpoch, setAnsweredEpoch] = useState<number | null>(null);
 
   const doneRef = useRef(false);
   const completeRef = useRef(onComplete);
@@ -217,7 +235,7 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
     if (doneRef.current) return;
     doneRef.current = true;
     stopSounds();
-    completeRef.current();
+    completeRef.current({ ...answersRef.current });
   }, [stopSounds]);
 
   const goTo = useCallback(
@@ -230,6 +248,8 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
       const target = Math.max(0, next);
       stopSounds();
       resetElapsedRef.current = true;
+      setChoiceOpen(false);
+      setAnsweredEpoch(null);
       setPrev(target !== idx ? { i: idx, epoch } : null);
       setIdx(target);
       setEpoch((e) => e + 1);
@@ -261,17 +281,29 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
   const scene = SCENES[idx];
 
   // 장면 타이머 · 효과음 (일시정지 시 남은 시간 보존)
+  const choicePending = Boolean(scene.choice) && answeredEpoch !== epoch;
   useEffect(() => {
-    if (!ready || paused || doneRef.current) return;
+    if (!ready || paused || choiceOpen || doneRef.current) return;
     if (resetElapsedRef.current) {
       elapsedRef.current = 0;
       resetElapsedRef.current = false;
     }
     const base = elapsedRef.current;
     const startedAt = performance.now();
-    const timers: number[] = [window.setTimeout(() => goTo(idx + 1), Math.max(0, scene.durationMs - base))];
+    const timers: number[] = [
+      choicePending
+        ? window.setTimeout(() => {
+            stopSounds();
+            setChoiceOpen(true);
+          }, Math.max(0, scene.choice!.atMs - base))
+        : window.setTimeout(
+            () => goTo(idx + 1),
+            Math.max(scene.choice ? REACTION_MS : 0, scene.durationMs - base)
+          ),
+    ];
     for (const cue of scene.cues) {
       if (cue.atMs < base) continue;
+      if (choicePending && cue.atMs > scene.choice!.atMs) continue;
       timers.push(
         window.setTimeout(() => {
           if (!doneRef.current) audioManager.play(cue.sound, cue.volume ? { volumeScale: cue.volume } : undefined);
@@ -283,7 +315,21 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
       if (!resetElapsedRef.current) elapsedRef.current = base + (performance.now() - startedAt);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idx, epoch, ready, paused]);
+  }, [idx, epoch, ready, paused, choiceOpen, choicePending]);
+
+  const choose = useCallback(
+    (optionId: string) => {
+      const key = SCENES[idx].choice?.key;
+      if (!key || !choiceOpen || doneRef.current) return;
+      const next = { ...answersRef.current, [key]: optionId };
+      answersRef.current = next;
+      setAnswers(next);
+      setAnsweredEpoch(epoch);
+      setChoiceOpen(false);
+      audioManager.play('cine_title_hit', { volumeScale: 0.4 });
+    },
+    [idx, epoch, choiceOpen]
+  );
 
   // 크로스페이드가 끝난 이전 장면 제거
   useEffect(() => {
@@ -310,10 +356,20 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
   // 키보드 · 음소거 구독 · 탭 비활성화 시 자동 일시정지 · 정리
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const openKey = choiceOpen ? SCENES[idx].choice?.key : undefined;
+      if (openKey && /^[1-9]$/.test(e.key)) {
+        const opt = GM_INAUGURATION_QUESTIONS[openKey].options[Number(e.key) - 1];
+        if (opt) {
+          e.preventDefault();
+          choose(opt.id);
+        }
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         finish();
       } else if (e.key === 'ArrowRight') {
+        if (choiceOpen) return;
         e.preventDefault();
         goTo(idx + 1);
       } else if (e.key === 'ArrowLeft') {
@@ -327,7 +383,7 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [finish, goTo, idx, togglePause, pokeControls]);
+  }, [finish, goTo, idx, togglePause, pokeControls, choiceOpen, choose]);
 
   useEffect(() => {
     const unsub = audioManager.subscribe((s) => setMuted(!s.masterEnabled));
@@ -599,7 +655,7 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
     }
 
     return (
-      <div key={`scene-${i}-${sceneEpoch}`} className="absolute inset-0" style={wrapStyle} aria-hidden={!isCurrent}>
+      <div key={`scene-${i}-${sceneEpoch}`} className="gm-scene absolute inset-0" style={wrapStyle} aria-hidden={!isCurrent}>
         {body}
       </div>
     );
@@ -607,8 +663,8 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
 
   return (
     <div
-      className={`gm-cine fixed inset-0 z-[220] bg-black overflow-hidden select-none ${paused ? 'gm-paused' : ''} ${lite ? 'gm-lite' : ''} ${
-        controlsVisible || paused ? '' : 'cursor-none'
+      className={`gm-cine fixed inset-0 z-[220] bg-black overflow-hidden select-none ${paused ? 'gm-paused' : ''} ${choiceOpen ? 'gm-hold' : ''} ${lite ? 'gm-lite' : ''} ${
+        controlsVisible || paused || choiceOpen ? '' : 'cursor-none'
       }`}
       role="dialog"
       aria-modal="true"
@@ -631,6 +687,83 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
           ))}
         </div>
       )}
+
+      {/* 인터랙티브 선택지 (장면 정지) */}
+      {ready && choiceOpen && scene.choice && (() => {
+        const q = GM_INAUGURATION_QUESTIONS[scene.choice.key];
+        const prevPick = answers[q.key];
+        return (
+          <div
+            className="absolute inset-x-0 bottom-[9vh] sm:bottom-[10vh] z-10 flex justify-center px-3 sm:px-6"
+            role="group"
+            aria-label={q.prompt}
+          >
+            <div
+              className="w-full max-w-[760px] rounded-xl border border-white/15 bg-[#05080f]/85 backdrop-blur-md shadow-[0_20px_60px_rgba(0,0,0,.6)] p-4 sm:p-5"
+              style={a('gmUp', 450, 0)}
+            >
+              <div className="flex items-center gap-2 mb-1">
+                <span className="h-[3px] w-8 rounded" style={{ background: c.bright }} />
+                <span className="text-[10px] sm:text-[11px] font-black tracking-[0.24em] text-white/60">YOUR DECISION</span>
+              </div>
+              <div className="text-white font-black text-[clamp(16px,2vw,24px)] leading-snug">{q.prompt}</div>
+              <div className="text-white/55 text-xs sm:text-sm font-bold mt-0.5 mb-3">{q.sub}</div>
+              <div className={`grid gap-2 ${q.options.length === 4 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+                {q.options.map((o, k) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    autoFocus={k === 0}
+                    onClick={() => choose(o.id)}
+                    className="gm-choice-btn text-left rounded-lg border bg-white/[0.06] hover:bg-white/[0.14] px-3 py-2.5 cursor-pointer"
+                    style={{ borderColor: prevPick === o.id ? c.bright : 'rgba(255,255,255,.14)' }}
+                  >
+                    <div className="flex items-start gap-2">
+                      <span
+                        className="shrink-0 mt-0.5 w-5 h-5 rounded text-[11px] font-black flex items-center justify-center text-black"
+                        style={{ background: c.bright }}
+                      >
+                        {k + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-white font-extrabold text-[13px] sm:text-sm leading-snug">{o.line}</div>
+                        <div className="mt-1 text-[11px] font-bold text-white/45">
+                          {o.tag} · {o.effectNote}
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 선택 직후 반응 */}
+      {ready && !choiceOpen && scene.choice && answeredEpoch === epoch && (() => {
+        const opt = findGmInaugurationOption(scene.choice.key, answers[scene.choice.key]);
+        if (!opt) return null;
+        const isLast = scene.choice.key === 'firstTask';
+        return (
+          <div className="pointer-events-none absolute inset-x-0 bottom-[11vh] z-10 flex justify-center px-4">
+            <div
+              className="max-w-[640px] rounded-lg bg-black/70 backdrop-blur-sm border-l-4 px-4 py-3 text-center sm:text-left"
+              style={{ borderColor: c.bright, ...a('gmUp', 450, 0) }}
+            >
+              <div className="text-[10px] sm:text-[11px] font-black tracking-[0.22em]" style={{ color: c.bright }}>
+                {opt.tag.toUpperCase()}
+              </div>
+              <div className="text-white font-bold text-sm sm:text-base leading-snug mt-0.5">{opt.reaction}</div>
+              {isLast && (
+                <div className="mt-2 text-white/85 text-xs sm:text-sm font-extrabold">
+                  당신의 단장 칭호 · <span style={{ color: '#f5d77a' }}>{resolveGmInaugurationTitle(answers)}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 상단: 장면 표시 · 건너뛰기 (항상 표시) */}
       <div className="absolute top-3 sm:top-4 left-3 sm:left-5 right-3 sm:right-5 flex items-center justify-between pointer-events-none">
@@ -659,7 +792,7 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
           {[
             { label: '이전 장면', icon: SkipBack, onClick: () => goTo(idx - 1) },
             { label: paused ? '재생' : '일시정지', icon: paused ? Play : Pause, onClick: togglePause, big: true },
-            { label: '다음 장면', icon: SkipForward, onClick: () => goTo(idx + 1) },
+            { label: '다음 장면', icon: SkipForward, onClick: () => !choiceOpen && goTo(idx + 1) },
             { label: muted ? '사운드 켜기' : '사운드 끄기', icon: muted ? VolumeX : Volume2, onClick: () => audioManager.toggleMasterMute() },
           ].map(({ label, icon: Icon, onClick, big }) => (
             <button
@@ -685,7 +818,7 @@ export const GmAppointmentCinematic: React.FC<Props> = ({ career, onComplete }) 
           <div key={s.id} className="relative flex-1 bg-white/15 overflow-hidden" style={{ flexGrow: s.durationMs }}>
             {i < idx && <div className="absolute inset-0" style={{ background: c.bright }} />}
             {i === idx && ready && (
-              <div key={epoch} className="absolute inset-0 origin-left" style={{ background: c.bright, animation: `gmProgress ${s.durationMs}ms linear both` }} />
+              <div key={epoch} className="gm-prog absolute inset-0 origin-left" style={{ background: c.bright, animation: `gmProgress ${s.durationMs}ms linear both` }} />
             )}
           </div>
         ))}

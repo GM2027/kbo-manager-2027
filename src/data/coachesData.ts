@@ -348,12 +348,12 @@ export const REAL_2026_TEAM_COACHES: Record<TeamId, CoachSeed[]> = {
     },
     {
       role: '투수코치',
-      name: '김경태',
+      name: '이용훈',
       ability: 79,
       contractYears: 2,
       annualSalaryBillion: 1.5,
       signingBonusBillion: 0.5,
-      careerNote: '2027 NC 1군 투수코치 (전 LG·SK 투수 육성 전문가)',
+      careerNote: '2027 NC 1군 투수코치 (2026-05 QC코치에서 승격 · 전 롯데 1군 투수코치)',
     },
     {
       role: '타격코치',
@@ -1034,12 +1034,12 @@ export const REAL_FA_COACH_SEEDS: CoachSeed[] = [
   },
   {
     role: '투수코치',
-    name: '이용훈',
+    name: '김경태',
     ability: 79,
     contractYears: 2,
     annualSalaryBillion: 1.5,
     signingBonusBillion: 0.4,
-    careerNote: 'FA · 전 NC·롯데 1군 투수코치',
+    careerNote: 'FA · 전 NC 1군 투수코치·투수 QC코치 (LG·SK 투수 육성 전문가)',
   },
   {
     role: '투수코치',
@@ -1843,11 +1843,46 @@ function isPurgedCoach(c: Coach): boolean {
 /**
  * 기존 세이브의 가상 감독/코치 및 제외 대상 실존 지도자 제거, 최신 실존 FA 지도자 풀 자동 보충
  */
+/**
+ * 실제 구단 발표로 바뀐 1군 보직 (기존 세이브에도 반영).
+ * - 사용자 구단은 직접 운영 중인 스태프이므로 건드리지 않음
+ * - 개막 전부터 그대로 남아 있는 원래 코치(isIncumbent)만 교체
+ */
+const REAL_STAFF_ROLE_UPDATES: readonly { teamId: TeamId; role: CoachRole; fromName: string; toName: string }[] = [
+  // NC 2026-05-26 보직 개편: 김경태 1군 투수코치 → 투수 QC, 이용훈 QC → 1군 투수코치
+  { teamId: 'NC', role: '투수코치', fromName: '김경태', toName: '이용훈' },
+];
+
+function applyRealStaffRoleUpdatesInPlace(career: CareerSave): void {
+  const allNames = () =>
+    new Set(getActiveTeamIds(career).flatMap((tid) => (career.coaches[tid] ?? []).map((c) => c.name)));
+  for (const u of REAL_STAFF_ROLE_UPDATES) {
+    if (career.playerTeamId === u.teamId) continue;
+    const staff = career.coaches[u.teamId];
+    if (!staff) continue;
+    const idx = staff.findIndex((c) => c.role === u.role && c.name === u.fromName && c.isIncumbent);
+    if (idx < 0 || allNames().has(u.toName)) continue;
+    const newSeed = REAL_2026_TEAM_COACHES[u.teamId]?.find((s) => s.role === u.role && s.name === u.toName);
+    if (!newSeed) continue;
+    const old = staff[idx];
+    // 같은 슬롯 id 유지 (coach- 접두어는 toCoach가 다시 붙임)
+    staff[idx] = toCoach(newSeed, u.teamId, old.id.replace(/^coach-/, ''), true, true);
+    career.faCoaches = (career.faCoaches ?? []).filter((c) => c.name !== u.toName);
+    const oldSeed = REAL_FA_COACH_SEEDS.find((s) => s.name === u.fromName);
+    if (oldSeed && !career.faCoaches.some((c) => c.name === u.fromName)) {
+      career.faCoaches.push(toCoach(oldSeed, 'FA', `fa-real-${oldSeed.role}-${oldSeed.name}`, false, false));
+    }
+  }
+}
+
 export function purgeVirtualCoachesAndBackfillRealInPlace(career: CareerSave): void {
   if (!career.coaches) return;
   if (!Array.isArray(career.faCoaches)) {
     career.faCoaches = [];
   }
+
+  // 0. 실제 발표된 1군 보직 변경 반영 (NC 투수코치 등)
+  applyRealStaffRoleUpdatesInPlace(career);
 
   // 1. FA 시장에서 가상 감독·코치 및 제외 대상(별세·은퇴) 지도자 전면 제거
   career.faCoaches = career.faCoaches.filter((c) => !isPurgedCoach(c));

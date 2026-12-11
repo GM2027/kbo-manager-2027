@@ -4621,8 +4621,9 @@ export function applyRealPlayerMetadataAndNumbers(
   // 1) Append developmental squad for all 10 teams if not yet present
   if (!options.skipDevelopmentalBackfill) {
     for (const tid of TEAM_IDS) {
+      // 2027 보류명단 추가 선수(정원 초과로 육성 등록)는 기존 육성선수단 보충 여부 판단에서 제외
       const hasDev = Object.values(players).some(
-        (p) => p.teamId === tid && p.rosterTier === '육성'
+        (p) => p.teamId === tid && p.rosterTier === '육성' && !p.id.startsWith('reserve2027-')
       );
       if (!hasDev) {
         appendTeamDevelopmentalSquad(players, tid, targetSeason);

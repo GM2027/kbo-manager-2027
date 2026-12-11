@@ -48,6 +48,7 @@ import {
   ExpansionApprovalEvaluation,
   ExpansionClubProfile,
   GameDifficulty,
+  GmInaugurationQuestionKey,
   TeamId,
 } from './types/kbo';
 import { setActiveCustomTeamLogos } from './utils/customTeamLogoRegistry';
@@ -198,6 +199,30 @@ export default function App() {
       setGlobalError(err instanceof Error ? err.message : '새 게임 생성 중 오류가 발생했습니다.');
     } finally {
       creatingCareerRef.current = false;
+    }
+  };
+
+  /** 취임 시네마틱 선택 결과를 새 커리어에 1회 반영 후 저장 → 단장실 이동 (선택 없음·이미 반영됨이면 그대로 이동) */
+  const handleGmInaugurationComplete = async (
+    answers: Partial<Record<GmInaugurationQuestionKey, string>>
+  ) => {
+    try {
+      if (activeCareer && !activeCareer.gmInauguration && Object.keys(answers).length > 0) {
+        const { applyGmInaugurationChoicesInPlace } = await import('./engine/gmInauguration');
+        const next = structuredClone(activeCareer);
+        if (applyGmInaugurationChoicesInPlace(next, answers)) {
+          next.updatedAt = new Date().toISOString();
+          const savedOk = saveCareer(next);
+          setActiveCareer(next);
+          if (!savedOk) {
+            setGlobalError(getLastSaveError() || '취임식 선택 결과 저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.');
+          }
+        }
+      }
+    } catch (err) {
+      setGlobalError(err instanceof Error ? err.message : '취임식 선택 결과 반영 중 오류가 발생했습니다.');
+    } finally {
+      setScreen('CAREER');
     }
   };
 
@@ -459,7 +484,9 @@ export default function App() {
             >
               <GmAppointmentCinematic
                 career={activeCareer}
-                onComplete={() => setScreen('CAREER')}
+                onComplete={(answers) => {
+                  void handleGmInaugurationComplete(answers);
+                }}
               />
             </Suspense>
           </motion.div>

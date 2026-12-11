@@ -46,6 +46,7 @@ import {
   rebalancePreSeason2027ClubRosterInPlace,
 } from './real2027ForeignRosters';
 import { REAL_KBO_RETIRED_NUMBERS } from './playerMetadata';
+import { addReal2027ReservePlayersInPlace } from './real2027ReserveAdditions';
 import { ensureVirtualForeignPortraitsInPlace } from './virtualForeignPortraits';
 import { applyRealisticOpeningLineupsInPlace } from './realisticOpeningLineups';
 import {
@@ -236,29 +237,43 @@ export const REAL_2027_RESERVE_EXCLUSIONS: readonly {
   v18SourceId: string;
   name: string;
   fromTeamId: TeamId;
+  /** 방출이 아니라 현역 은퇴로 제외된 경우의 안내 문구 */
+  retiredNote?: string;
 }[] = [
   { v18SourceId: '2026-SS-29', name: '백정현', fromTeamId: '삼성' },
   { v18SourceId: '2026-LG-11', name: '함덕주', fromTeamId: 'LG' },
-  { v18SourceId: 'v15-0415', name: '김민성', fromTeamId: '롯데' },
+  {
+    v18SourceId: 'v15-0415',
+    name: '김민성',
+    fromTeamId: '롯데',
+    retiredNote: '2026-10-02 현역 은퇴 발표 · 2027 롯데 1군 수비코치 선임',
+  },
   { v18SourceId: 'v15-0118', name: '손아섭', fromTeamId: '두산' },
 ];
 
 /** 보류 제외 선수를 자유계약(FA) 신분으로 전환. 바뀐 선수 id 목록을 돌려줌 (이미 FA·은퇴·에디터 수정 선수는 제외) */
 export function applyReal2027ReserveExclusionsToPlayersInPlace(
   players: Record<string, Player>,
-  editorTouchedIds: ReadonlySet<string> = new Set()
+  editorTouchedIds: ReadonlySet<string> = new Set(),
+  onlyRetiredFix = false
 ): string[] {
   const changed: string[] = [];
   for (const spec of REAL_2027_RESERVE_EXCLUSIONS) {
+    if (onlyRetiredFix && !spec.retiredNote) continue;
     const p =
       players[spec.v18SourceId] ??
       Object.values(players).find((x) => x.v18SourceId === spec.v18SourceId && x.category === '국내');
     if (!p || editorTouchedIds.has(p.id)) continue;
-    if (p.rosterTier === 'FA' || p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보') continue;
-    const note = `${KBO_TEAMS[spec.fromTeamId].shortName} 2027 보류선수 명단 제외 (2026-11-30 KBO 공시 · 자유계약)`;
+    // v53에서 자유계약으로 잘못 풀린 은퇴 선수(아직 아무 구단과도 계약 전)는 은퇴로 정정
+    const wronglyFreed = Boolean(spec.retiredNote) && p.rosterTier === 'FA' && p.releaseDate === '2026-11-30';
+    if (onlyRetiredFix && !wronglyFreed) continue;
+    if (!wronglyFreed && (p.rosterTier === 'FA' || p.rosterTier === '은퇴' || p.rosterTier === '해외이적' || p.rosterTier === '제외후보')) continue;
+    const note = spec.retiredNote
+      ? `${KBO_TEAMS[spec.fromTeamId].shortName} ${spec.retiredNote}`
+      : `${KBO_TEAMS[spec.fromTeamId].shortName} 2027 보류선수 명단 제외 (2026-11-30 KBO 공시 · 자유계약)`;
     p.teamId = spec.fromTeamId;
     p.formerTeamId = spec.fromTeamId;
-    p.rosterTier = 'FA';
+    p.rosterTier = spec.retiredNote ? '은퇴' : 'FA';
     p.gameDayActive = false;
     p.uniformNumber = undefined;
     p.releasedAfter2026 = true;
@@ -1288,6 +1303,10 @@ export function computeRealisticServiceYears2027(
 
 function getDatabaseVersionRank(ver?: string): number {
   switch (ver) {
+    case 'v55_2027_reserve_list_missing_players':
+      return 55;
+    case 'v54_2027_kim_minsung_retired_coach':
+      return 54;
     case 'v53_2027_reserve_exclusions_fa_signings':
       return 53;
     case 'v52_2027_hong_changki_contract_detail':
@@ -3276,6 +3295,26 @@ export function sanitizeCareerOvrPotInPlace(career: CareerSave): void {
       career.databaseVersion = 'v53_2027_reserve_exclusions_fa_signings';
     }
 
+    // v54: 김민성(롯데)은 방출이 아닌 현역 은퇴 후 롯데 1군 수비코치 선임 → v53에서 FA로 풀린 세이브 정정 (아직 미계약일 때만)
+    if (getDatabaseVersionRank(career.databaseVersion) < 54) {
+      const editorTouchedIds = new Set(Object.keys(career.editorOriginals?.players ?? {}));
+      const fixed = applyReal2027ReserveExclusionsToPlayersInPlace(career.players, editorTouchedIds, true);
+      for (const pid of fixed) {
+        if (career.faCompetition?.negotiations?.[pid]) delete career.faCompetition.negotiations[pid];
+      }
+      career.databaseVersion = 'v54_2027_kim_minsung_retired_coach';
+    }
+
+    // v55: 2027 보류선수 공시 명단에 있으나 DB에 없던 실존 국내 선수 55명 추가 (2027 시즌 세이브만, 2군 등록)
+    if (getDatabaseVersionRank(career.databaseVersion) < 55) {
+      if (career.season === 2027) {
+        // 기존 선수는 건드리지 않고, 정식선수 정원(68명)이 찬 구단은 추가 선수를 육성선수로 등록
+        const added = addReal2027ReservePlayersInPlace(career.players, career.season);
+        if (added.length > 0) ensureCareerOotpRatingsInPlace(career);
+      }
+      career.databaseVersion = 'v55_2027_reserve_list_missing_players';
+    }
+
     // 실제 FA 계약 표 신규 항목 자동 반영 (표에 추가만 하면 기존 세이브에도 적용)
     applyPendingRealFaSigningsInPlace(career);
     // 개별 선수 능력치 재평가 (선수별 1회 증분 · 에디터 수정 선수 제외)
@@ -4387,6 +4426,10 @@ export function buildAll10TeamsFromV18Dataset(): {
     const pjy2002 = buildHanwhaParkJunyoung2002Player('2027-01-01', 2027, devNum);
     players[pjy2002.id] = pjy2002;
   }
+
+  // 2027 보류선수 공시 명단 누락 선수 추가: 구단 편성이 끝난 뒤 추가해 기존 선수 배치는 그대로 유지
+  // (정식선수 68명이 찬 구단은 육성선수로 등록)
+  addReal2027ReservePlayersInPlace(players);
 
   enforceOvrPotInvariantInPlace(players);
   for (const pl of Object.values(players)) {

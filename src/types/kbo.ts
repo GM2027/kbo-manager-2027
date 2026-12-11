@@ -3125,6 +3125,18 @@ export interface OwnerEvaluationBreakdown {
   nextSeasonBudgetDeltaPct: number;
 }
 
+export type GmInaugurationQuestionKey = 'vision' | 'contract' | 'firstTask';
+
+export interface GmInaugurationRecord {
+  season: number;
+  teamId: TeamId;
+  /** 질문별 선택지 id */
+  answers: Partial<Record<GmInaugurationQuestionKey, string>>;
+  /** 선택 조합으로 정해진 단장 칭호 (예: '우승 청부사') */
+  title: string;
+  appliedAt: string;
+}
+
 export interface OwnerEvaluationState {
   season: number;
   targetRank: number;
@@ -3560,6 +3572,8 @@ export interface CareerSave {
   firedManagerTeamsThisSeason?: TeamId[];
   seasonHistory?: SeasonHistorySummary[];
   newsAttendanceBoostPct?: number;
+  /** 단장 취임식 인터랙티브 시네마틱에서 고른 선택 (단장 커리어 프로필 · 1회 반영) */
+  gmInauguration?: GmInaugurationRecord;
   ownerEval?: OwnerEvaluationState;
   leagueHistory?: LeagueHistoryState;
   offseasonStep?: OffseasonStep;

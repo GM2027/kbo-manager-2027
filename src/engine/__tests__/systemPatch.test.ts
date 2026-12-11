@@ -59,6 +59,9 @@ import {
 import { compressSavePayload } from '../../storage/saveCompression';
 import { BatterStats, CareerSave, PitcherStats, TeamId } from '../../types/kbo';
 import { sanitizeCareerOvrPotInPlace } from '../../data/v18Importer';
+import { purgeVirtualCoachesAndBackfillRealInPlace } from '../../data/coachesData';
+import { REAL_2027_RESERVE_ADDITIONS } from '../../data/real2027ReserveAdditions';
+import { applyGmInaugurationChoicesInPlace, resolveGmInaugurationTitle } from '../gmInauguration';
 import { KBO_TEAMS } from '../../data/kboTeams';
 import {
   computeSangmuScreening,
@@ -966,7 +969,7 @@ function testAuditBugfixRegressions() {
     const loadedV50Raw = loadCareerById(legacyV49.careerId);
     assert.ok(loadedV50Raw, 'Migrated v49 save must load');
     const loadedV50: CareerSave = loadedV50Raw;
-    assert.equal(loadedV50.databaseVersion, 'v53_2027_reserve_exclusions_fa_signings');
+    assert.equal(loadedV50.databaseVersion, 'v55_2027_reserve_list_missing_players');
     for (const tid of ['삼성', 'KT', '두산', 'NC'] as const) {
       const ts = loadedV50.teams[tid];
       const active1 = Object.values(loadedV50.players).filter((p) => p.teamId === tid && p.rosterTier === '1군');
@@ -1182,15 +1185,56 @@ function testTradedInPlayerGameDayActiveSwap() {
   assert.ok(activeCount(recalled) <= 28, '재콜업 후에도 28명 상한 유지');
 }
 
+function testGmInaugurationChoices() {
+  const c = createNewCareer({ teamId: 'KIA', gmName: '취임검증', seed: 1501 });
+  const trust0 = c.ownerEval?.ownerTrust ?? 0;
+  const fan0 = c.teams.KIA.fanSentiment ?? 65;
+  const news0 = c.newsFeed?.length ?? 0;
+  const otherTeamMorale = Object.values(c.players).filter((p) => p.teamId !== 'KIA').map((p) => `${p.id}:${p.morale}`);
+
+  // 선택 없이 건너뛰면 아무것도 바뀌지 않음
+  assert.equal(applyGmInaugurationChoicesInPlace(c, {}), false);
+  assert.equal(Boolean(c.gmInauguration), false);
+
+  // 잘못된 선택지 id는 무시
+  assert.equal(applyGmInaugurationChoicesInPlace(c, { vision: 'unknown' }), false);
+
+  assert.equal(
+    applyGmInaugurationChoicesInPlace(c, { vision: 'win-now', contract: 'performance', firstTask: 'team-meeting' }),
+    true
+  );
+  assert.equal(c.gmInauguration?.title, '승부사 단장');
+  assert.deepEqual(c.gmInauguration?.answers, { vision: 'win-now', contract: 'performance', firstTask: 'team-meeting' });
+  assert.equal(c.newsFeed?.length, news0 + 1);
+  assert.ok(c.newsFeed?.[0].headline.includes('승부사 단장'));
+  if (c.ownerEval) assert.equal(c.ownerEval.ownerTrust, Math.min(100, trust0 + 6));
+  assert.equal(c.teams.KIA.fanSentiment, Math.min(100, fan0 + 2));
+  // 사기 상승은 1군 최대 8명만, 다른 구단은 그대로
+  assert.deepEqual(
+    Object.values(c.players).filter((p) => p.teamId !== 'KIA').map((p) => `${p.id}:${p.morale}`),
+    otherTeamMorale
+  );
+
+  // 1회만 반영
+  const snapshot = JSON.stringify({ t: c.ownerEval?.ownerTrust, f: c.teams.KIA.fanSentiment, n: c.newsFeed?.length });
+  assert.equal(applyGmInaugurationChoicesInPlace(c, { vision: 'fans' }), false);
+  assert.equal(JSON.stringify({ t: c.ownerEval?.ownerTrust, f: c.teams.KIA.fanSentiment, n: c.newsFeed?.length }), snapshot);
+
+  // 칭호 조합
+  assert.equal(resolveGmInaugurationTitle({ vision: 'youth', contract: 'long-term' }), '왕조 설계자');
+  assert.equal(resolveGmInaugurationTitle({ firstTask: 'team-meeting' }), '현장형 단장');
+  assert.equal(resolveGmInaugurationTitle({}), '신임 단장');
+}
+
 function testReserveExclusionsAndLateFaSignings() {
-  const names = ['백정현', '함덕주', '김민성', '손아섭'];
+  const names = ['백정현', '함덕주', '손아섭'];
   const findDomestic = (c: CareerSave, n: string) =>
     Object.values(c.players).find((p) => p.name === n && p.category === '국내')!;
   const inAnyOrder = (c: CareerSave, pid: string) =>
     Object.values(c.teams).some((t) => [...t.lineupOrder, ...t.benchOrder, ...t.rotationOrder, ...t.bullpenOrder].includes(pid));
 
   const fresh = createNewCareer({ teamId: 'LG', gmName: 'v53검증', seed: 5301 });
-  assert.equal(fresh.databaseVersion, 'v53_2027_reserve_exclusions_fa_signings');
+  assert.equal(fresh.databaseVersion, 'v55_2027_reserve_list_missing_players');
   for (const n of names) {
     const p = findDomestic(fresh, n);
     assert.ok(p, `${n} must exist`);
@@ -1198,6 +1242,13 @@ function testReserveExclusionsAndLateFaSignings() {
     assert.equal(inAnyOrder(fresh, p.id), false, `${n} must not remain in any lineup/rotation/bullpen`);
   }
   assert.equal(findDomestic(fresh, '손아섭').formerTeamId, '두산');
+  const kms = findDomestic(fresh, '김민성');
+  assert.equal(kms.rosterTier, '은퇴', '김민성 retired (2026-10-02) and became a Lotte coach, not a free agent');
+  assert.equal(inAnyOrder(fresh, kms.id), false);
+  assert.equal(fresh.coaches.롯데.find((c) => c.role === '수비코치')?.name, '김민성');
+  assert.equal(fresh.coaches.NC.find((c) => c.role === '투수코치')?.name, '이용훈', 'NC 1군 투수코치 is 이용훈 since 2026-05');
+  assert.ok((fresh.faCoaches ?? []).some((c) => c.name === '김경태'));
+  assert.ok(!(fresh.faCoaches ?? []).some((c) => c.name === '이용훈'));
   const ktg = findDomestic(fresh, '김태군');
   assert.equal(ktg.teamId, 'KIA');
   assert.equal(ktg.rosterTier, '1군');
@@ -1228,13 +1279,69 @@ function testReserveExclusionsAndLateFaSignings() {
   old.teams.KIA.lineupOrder = old.teams.KIA.lineupOrder.filter((id) => id !== ktgOld.id);
   old.teams.KIA.benchOrder = old.teams.KIA.benchOrder.filter((id) => id !== ktgOld.id);
   sanitizeCareerOvrPotInPlace(old);
-  assert.equal(old.databaseVersion, 'v53_2027_reserve_exclusions_fa_signings');
+  assert.equal(old.databaseVersion, 'v55_2027_reserve_list_missing_players');
   for (const n of ['백정현', '손아섭']) {
     const p = findDomestic(old, n);
     assert.equal(p.rosterTier, 'FA', `${n} must be released when an old pre-season save loads`);
     assert.equal(inAnyOrder(old, p.id), false, `${n} must be removed from the old club's orders`);
   }
   assert.equal(findDomestic(old, '김태군').rosterTier, '1군', '김태군 must be re-signed by KIA in an old pre-season save');
+
+  // v53에서 김민성이 FA로 풀린 세이브 → v54에서 은퇴로 정정 (시즌 진행 중이어도 미계약이면 정정)
+  const v53Save = structuredClone(fresh);
+  v53Save.databaseVersion = 'v53_2027_reserve_exclusions_fa_signings';
+  v53Save.gamesPlayed = 30;
+  const kmsV53 = findDomestic(v53Save, '김민성');
+  kmsV53.rosterTier = 'FA';
+  kmsV53.releaseDate = '2026-11-30';
+  const bjh = findDomestic(v53Save, '백정현');
+  bjh.rosterTier = '1군';
+  bjh.teamId = 'KT'; // 시즌 중 다른 구단과 계약한 방출 선수는 v54가 건드리면 안 됨
+  sanitizeCareerOvrPotInPlace(v53Save);
+  assert.equal(findDomestic(v53Save, '김민성').rosterTier, '은퇴');
+  assert.equal(findDomestic(v53Save, '백정현').teamId, 'KT');
+  assert.equal(findDomestic(v53Save, '백정현').rosterTier, '1군');
+
+  // 기존 세이브 NC 투수코치(김경태) → 이용훈 교체, 사용자 구단이 NC면 유지
+  const legacyCoach = structuredClone(fresh);
+  const ncPitch = legacyCoach.coaches.NC.findIndex((c) => c.role === '투수코치');
+  legacyCoach.coaches.NC[ncPitch] = { ...legacyCoach.coaches.NC[ncPitch], name: '김경태' };
+  legacyCoach.faCoaches = [
+    ...(legacyCoach.faCoaches ?? []).filter((c) => c.name !== '김경태'),
+    { ...(legacyCoach.faCoaches ?? [])[0], id: 'coach-fa-이용훈', name: '이용훈', role: '투수코치' },
+  ];
+  const userNc = structuredClone(legacyCoach);
+  userNc.playerTeamId = 'NC';
+  purgeVirtualCoachesAndBackfillRealInPlace(legacyCoach);
+  assert.equal(legacyCoach.coaches.NC[ncPitch].name, '이용훈');
+  assert.ok((legacyCoach.faCoaches ?? []).some((c) => c.name === '김경태'));
+  assert.ok(!(legacyCoach.faCoaches ?? []).some((c) => c.name === '이용훈'));
+  purgeVirtualCoachesAndBackfillRealInPlace(userNc);
+  assert.equal(userNc.coaches.NC[ncPitch].name, '김경태', "user's own club staff must not be changed");
+
+  // v55: 보류선수 공시 명단에 있던 누락 선수 추가 (새 게임 + v54 세이브)
+  const addedFresh = Object.values(fresh.players).filter((p) => p.id.startsWith('reserve2027-'));
+  assert.equal(addedFresh.length, REAL_2027_RESERVE_ADDITIONS.length);
+  assert.equal(fresh.players['reserve2027-NC-송명기']?.teamId, 'NC');
+  for (const tid of Object.keys(fresh.teams) as TeamId[]) {
+    const official = Object.values(fresh.players).filter(
+      (p) => p.teamId === tid && (p.rosterTier === '1군' || p.rosterTier === '2군')
+    ).length;
+    assert.ok(official <= 68, `${tid} official roster must stay within 68 (got ${official})`);
+  }
+  const v54Save = structuredClone(fresh);
+  for (const p of addedFresh) delete v54Save.players[p.id];
+  v54Save.databaseVersion = 'v54_2027_kim_minsung_retired_coach';
+  const beforeTiers = new Map(Object.values(v54Save.players).map((p) => [p.id, p.rosterTier]));
+  sanitizeCareerOvrPotInPlace(v54Save);
+  assert.equal(v54Save.databaseVersion, 'v55_2027_reserve_list_missing_players');
+  assert.equal(Object.values(v54Save.players).filter((p) => p.id.startsWith('reserve2027-')).length, addedFresh.length);
+  for (const [id, tier] of beforeTiers) {
+    assert.equal(v54Save.players[id]?.rosterTier, tier, `existing player ${id} must keep its roster tier`);
+  }
+  const again = Object.keys(v54Save.players).length;
+  sanitizeCareerOvrPotInPlace(v54Save);
+  assert.equal(Object.keys(v54Save.players).length, again, 'migration must be idempotent');
 }
 
 function runSystemPatchTests() {
@@ -1278,7 +1385,10 @@ function runSystemPatchTests() {
   console.log('[PASS] 13. Traded-In / Called-Up Player Gets Game-Day Slot (28 Active Cap Kept)');
 
   testReserveExclusionsAndLateFaSignings();
-  console.log('[PASS] 14. 2027 Reserve-List Exclusions & 김태군·전병우 FA Signings (New Game + v52 Save Migration)');
+  console.log('[PASS] 14. 2027 Reserve-List Exclusions, 김민성 Retired→Coach, NC Pitching Coach & 김태군·전병우 FA (New Game + Save Migration)');
+
+  testGmInaugurationChoices();
+  console.log('[PASS] 15. Interactive GM Inauguration Choices (One-Time Apply, Small Effects, Titles)');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }

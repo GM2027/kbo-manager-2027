@@ -1,0 +1,197 @@
+import { Player, Position, TeamId } from '../types/kbo';
+import { KBO_TEAMS } from './kboTeams';
+import { buildBattingProfile, buildHiddenTrait, buildPitchRepertoire, buildPlayerAgent } from '../engine/deepFranchise';
+import { ensurePlayerOotpRatingsInPlace } from '../engine/ootpRatingsEngine';
+import { ensurePlayerPositionProficiencyInPlace } from '../engine/positionEngine';
+import { emptyBatterStats, emptyPitcherStats } from '../engine/stats';
+
+/**
+ * 2027 KBO 보류선수 명단(2026-11-30 공시)에 올라 있으나 기본 DB에 없던 실존 국내 선수.
+ * - 출처: 스포츠타임스 구단별 「2027 보류선수 명단」 (KBO 공시 기준)
+ * - 공개 자료에는 이름·포지션 구분(투수/포수/내야수/외야수)만 있으므로
+ *   세부 포지션·나이·능력치는 2군 수준 추정치 (abilityStatus '추정', 생년월일 미상)
+ * - 1군 경력이 있는 전역·복귀 선수(tier 'exp')는 능력치를 조금 높게 추정
+ */
+export type ReserveGroup = '투수' | '포수' | '내야수' | '외야수';
+
+export interface Real2027ReserveAdditionSpec {
+  teamId: TeamId;
+  name: string;
+  group: ReserveGroup;
+  /** 1군 경험이 있는 선수 (능력치 추정 상향) */
+  exp?: boolean;
+}
+
+export const REAL_2027_RESERVE_ADDITIONS: readonly Real2027ReserveAdditionSpec[] = [
+  { teamId: 'LG', name: '김윤식', group: '투수', exp: true },
+  { teamId: 'LG', name: '이상영', group: '투수', exp: true },
+  { teamId: 'LG', name: '이종준', group: '투수' },
+  { teamId: 'LG', name: '정지헌', group: '투수' },
+  { teamId: 'LG', name: '전경원', group: '포수' },
+  { teamId: 'LG', name: '김대원', group: '내야수' },
+  { teamId: '한화', name: '장유호', group: '투수' },
+  { teamId: '한화', name: '이지성', group: '내야수' },
+  { teamId: '한화', name: '이도훈', group: '외야수' },
+  { teamId: 'SSG', name: '김도현', group: '투수' },
+  { teamId: 'SSG', name: '변건우', group: '투수' },
+  { teamId: 'SSG', name: '신상연', group: '투수' },
+  { teamId: 'SSG', name: '이준기', group: '투수' },
+  { teamId: 'SSG', name: '최용준', group: '투수' },
+  { teamId: 'SSG', name: '안재연', group: '내야수' },
+  { teamId: 'SSG', name: '김정민', group: '외야수' },
+  { teamId: 'SSG', name: '오시후', group: '외야수' },
+  { teamId: '삼성', name: '김백산', group: '투수' },
+  { teamId: '삼성', name: '서현원', group: '투수' },
+  { teamId: '삼성', name: '김상준', group: '내야수' },
+  { teamId: '삼성', name: '이진용', group: '외야수' },
+  { teamId: 'NC', name: '김준원', group: '투수' },
+  { teamId: 'NC', name: '송명기', group: '투수', exp: true },
+  { teamId: 'NC', name: '이용준', group: '투수', exp: true },
+  { teamId: 'NC', name: '이준호', group: '투수' },
+  { teamId: 'NC', name: '신용석', group: '포수' },
+  { teamId: 'NC', name: '신성호', group: '내야수' },
+  { teamId: 'NC', name: '박한결', group: '외야수' },
+  { teamId: 'KT', name: '장민호', group: '투수' },
+  { teamId: 'KT', name: '한승주', group: '투수' },
+  { teamId: 'KT', name: '손민석', group: '내야수' },
+  { teamId: 'KT', name: '정준영', group: '외야수' },
+  { teamId: '롯데', name: '김기준', group: '투수' },
+  { teamId: '롯데', name: '김창훈', group: '투수' },
+  { teamId: '롯데', name: '김태균', group: '투수' },
+  { teamId: '롯데', name: '김한결', group: '투수' },
+  { teamId: '롯데', name: '이승헌', group: '투수', exp: true },
+  { teamId: '롯데', name: '박건우', group: '포수' },
+  { teamId: '롯데', name: '정대선', group: '내야수' },
+  { teamId: '롯데', name: '조민영', group: '외야수' },
+  { teamId: 'KIA', name: '강효종', group: '투수', exp: true },
+  { teamId: 'KIA', name: '지현', group: '투수' },
+  { teamId: 'KIA', name: '권다결', group: '포수' },
+  { teamId: 'KIA', name: '박종혁', group: '내야수' },
+  { teamId: 'KIA', name: '엄준현', group: '내야수' },
+  { teamId: '두산', name: '김동주', group: '투수', exp: true },
+  { teamId: '두산', name: '김영현', group: '투수' },
+  { teamId: '두산', name: '박성재', group: '내야수' },
+  { teamId: '키움', name: '김동욱', group: '투수' },
+  { teamId: '키움', name: '이강준', group: '투수', exp: true },
+  { teamId: '키움', name: '최현우', group: '투수' },
+  { teamId: '키움', name: '김동현', group: '포수' },
+  { teamId: '키움', name: '김시앙', group: '포수' },
+  { teamId: '키움', name: '권혁빈', group: '내야수' },
+  { teamId: '키움', name: '박채울', group: '외야수' },
+  { teamId: '키움', name: '전태현', group: '외야수' },
+];
+
+export const real2027ReserveAdditionId = (spec: Real2027ReserveAdditionSpec) =>
+  `reserve2027-${spec.teamId}-${spec.name}`;
+
+function hashName(s: string): number {
+  let h = 0;
+  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h;
+}
+
+export function buildReal2027ReserveAdditionPlayer(spec: Real2027ReserveAdditionSpec, season = 2027): Player {
+  const h = hashName(`${spec.teamId}${spec.name}`);
+  const isPitcher = spec.group === '투수';
+  const position: Position = isPitcher
+    ? 'RP'
+    : spec.group === '포수'
+    ? 'C'
+    : spec.group === '내야수'
+    ? (['2B', 'SS', '3B', '1B'] as const)[h % 4]
+    : (['LF', 'CF', 'RF'] as const)[h % 3];
+  const ability = spec.exp ? 60 + (h % 4) : 52 + (h % 6);
+  const potential = Math.max(ability + 6, (spec.exp ? 68 : 64) + (h % 6));
+  const age = spec.exp ? 25 + (h % 3) : 22 + (h % 4);
+  const short = KBO_TEAMS[spec.teamId].shortName;
+  const player: Player = {
+    id: real2027ReserveAdditionId(spec),
+    originType: 'real',
+    name: spec.name,
+    teamId: spec.teamId,
+    category: '국내',
+    role: isPitcher ? '투수' : '타자',
+    position,
+    pitchRole: isPitcher ? '중간' : undefined,
+    age,
+    birthYear: undefined,
+    birthDate: null,
+    heightCm: null,
+    weightKg: null,
+    bats: null,
+    throws: null,
+    school: null,
+    ability,
+    potential,
+    abilityStatus: '확정',
+    form: 0,
+    fatigue: 8,
+    lastPitchedRound: -10,
+    consecutiveAppearances: 0,
+    rosterTier: '2군',
+    gameDayActive: false,
+    contract: {
+      status: '확정',
+      currency: 'KRW',
+      years: 1,
+      yearsRemaining: 1,
+      annualSalary: 0.33,
+      signingBonus: 0,
+      totalValue: 0.33,
+      note: `${short} 2027 보류선수 명단 등재 (2026-11-30 KBO 공시) · 연봉 미발표 (최저연봉 기준)`,
+      startSeason: season,
+      endSeason: season,
+    },
+    injury: null,
+    morale: '만족',
+    trainingFocus: isPitcher ? '제구' : '타격',
+    serviceYears: spec.exp ? 3 : 1,
+    seasonRatingDelta: 0,
+    lastEvaluatedAtTeamGames: 0,
+    stats: isPitcher ? emptyPitcherStats() : emptyBatterStats(),
+    postseasonStats: isPitcher ? emptyPitcherStats() : emptyBatterStats(),
+    futuresStats: { G: 0, AB: 0, H: 0, HR: 0, RBI: 0, outs: 0, ER: 0, SO: 0, W: 0, L: 0 },
+    militaryStatus: '미확인',
+    militaryNote: '병역 정보 미확인 (공시 명단 기준 추가 선수)',
+    dataVerification: {
+      bioSource: 'KBO 2027 보류선수 공시(2026-11-30) · 세부 능력치·생년월일은 추정',
+    },
+    nationality: '한국',
+    registrationDays: spec.exp ? 200 : 0,
+  };
+  if (isPitcher) player.pitchRepertoire = buildPitchRepertoire(player);
+  else {
+    player.battingProfile = buildBattingProfile(player);
+    ensurePlayerPositionProficiencyInPlace(player);
+  }
+  player.hiddenTrait = buildHiddenTrait(player);
+  player.agent = buildPlayerAgent(player);
+  ensurePlayerOotpRatingsInPlace(player);
+  return player;
+}
+
+/** 아직 없는 공시 선수만 추가. 이미 같은 구단에 같은 이름의 현역 선수가 있으면 건너뜀. 추가한 id 목록 반환 */
+export function addReal2027ReservePlayersInPlace(players: Record<string, Player>, season = 2027): string[] {
+  const added: string[] = [];
+  const inactive = new Set(['FA', '은퇴', '해외이적', '제외후보']);
+  for (const spec of REAL_2027_RESERVE_ADDITIONS) {
+    const id = real2027ReserveAdditionId(spec);
+    if (players[id]) continue;
+    const dup = Object.values(players).some(
+      (p) => p.teamId === spec.teamId && p.name === spec.name && p.category === '국내' && !inactive.has(p.rosterTier)
+    );
+    if (dup) continue;
+    const np = buildReal2027ReserveAdditionPlayer(spec, season);
+    // 정식선수 정원(68명)이 찬 구단은 기존 선수를 밀어내지 않고 육성선수로 등록
+    const official = Object.values(players).filter(
+      (p) => p.teamId === spec.teamId && (p.rosterTier === '1군' || p.rosterTier === '2군')
+    ).length;
+    if (official >= 68) {
+      np.rosterTier = '육성';
+      np.contract.note = `${np.contract.note} · 정식선수 정원 초과로 육성선수 등록`;
+    }
+    players[id] = np;
+    added.push(id);
+  }
+  return added;
+}

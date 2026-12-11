@@ -256,7 +256,7 @@ const NAV_GROUPS: NavGroupItem[] = [
   },
   {
     id: 'season',
-    label: '경기 · 일정',
+    label: '경기',
     section: '구단 · 경기',
     icon: CalendarDays,
     defaultTab: 'standings',
