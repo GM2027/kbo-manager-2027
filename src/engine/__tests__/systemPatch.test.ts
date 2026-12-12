@@ -31,6 +31,7 @@ import {
   setClubInvestmentLevel,
 } from '../clubInvestmentEngine';
 import { SeededRng } from '../rng';
+import { VERIFIED_PITCHER_VELOCITY } from '../../data/kboVerifiedVelocity';
 import { settleAndAllocateSeasonBudgetsInPlace, SEASON_BUDGET_MAX_BILLION, getAiDiscretionaryBudgetBillion } from '../seasonBudgetEngine';
 import { ensureClubFinancesInPlace } from '../clubFinancesEngine';
 import { ensureDeepFranchiseState } from '../deepFranchise';
@@ -1816,6 +1817,36 @@ function testBullpenRotationAndRoleRank() {
   }
 }
 
+function testVerifiedPitcherVelocity() {
+  const career = createNewCareer({ teamId: 'KIA', gmName: '구속', seed: 22 });
+  for (const [id, v] of Object.entries(VERIFIED_PITCHER_VELOCITY)) {
+    const p = Object.values(career.players).find((x) => (x.permanentId ?? x.id) === id);
+    assert.ok(p, `${v.name} must exist`);
+    assert.equal(p.name, v.name);
+    assert.equal(p.ootpRatings?.pitching?.avgVelocityKmh, v.avg, `${v.name} must use the verified average velocity`);
+    assert.ok(p.ootpRatings!.pitching!.maxVelocityKmh >= v.avg + 2.8);
+  }
+  const find = (name: string) => Object.values(career.players).find((x) => x.name === name && x.teamId === 'KIA')!;
+  const setVelo = (name: string, avg: number, max: number) => {
+    const p = find(name);
+    p.verifiedVelocityApplied = undefined;
+    Object.assign(p.ootpRatings!.pitching!, { avgVelocityKmh: avg, maxVelocityKmh: max });
+    Object.assign(p.pitchRepertoire!, { avgVelocityKmh: avg, maxVelocityKmh: max });
+    return p;
+  };
+  // 기존 세이브: 훈련으로 +1.0km/h 오른 선수는 성장분을 유지한 채 보정, 재실행해도 중복 적용 없음
+  const jeon = setVelo('전상현', 148.8, 153.5);
+  // 에디터로 구속을 직접 바꾼 선수는 그대로 유지
+  const cho = setVelo('조상우', 155.0, 160.0);
+  cho.ootpRatings!.userEdited = true;
+  ensureFranchiseState(career);
+  ensureFranchiseState(career);
+  assert.equal(jeon.ootpRatings!.pitching!.avgVelocityKmh, 143.4);
+  assert.equal(jeon.pitchRepertoire!.avgVelocityKmh, 143.4);
+  assert.equal(jeon.ootpRatings!.pitching!.maxVelocityKmh, 148.1);
+  assert.equal(cho.ootpRatings!.pitching!.avgVelocityKmh, 155.0);
+}
+
 function runSystemPatchTests() {  testRotationLineupBullpenReordering();
   console.log('[PASS] 1. Starting Rotation (1~5), Lineup (1~9), Bullpen Drag/Direct Reordering & Turn Preservation');
 
@@ -1878,6 +1909,9 @@ function runSystemPatchTests() {  testRotationLineupBullpenReordering();
 
   testBullpenRotationAndRoleRank();
   console.log('[PASS] 21. Bullpen Game-Day Rotation (No Season-Long Idle Reliever) & Per-Role Rank');
+
+  testVerifiedPitcherVelocity();
+  console.log('[PASS] 22. Verified Pitcher Velocity (New Game, One-Time Save Migration, Growth & Editor Edits Kept)');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }

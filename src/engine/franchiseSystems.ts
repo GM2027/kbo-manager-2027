@@ -1,3 +1,4 @@
+import { applyVerifiedPitcherVelocityInPlace } from '../data/kboVerifiedVelocity';
 import { getCurrentManagerRecord } from './managerTenureEngine';
 import { syncVirtualForeignTeamPortraitsInPlace } from '../data/virtualForeignTeamPortraits';
 import { getCareerCurrentIsoDate } from './ageEngine';
@@ -936,6 +937,7 @@ export function ensureFranchiseState(career: CareerSave): void {
       p.ootpRatings = undefined;
       ensurePlayerOotpRatingsInPlace(p);
     }
+    applyVerifiedPitcherVelocityInPlace(p, isUserEditedInEditor);
 
     if (isInactiveRosterTier(p.rosterTier)) {
       if (

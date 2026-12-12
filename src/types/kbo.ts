@@ -763,6 +763,8 @@ export interface Player {
   injuryMissedGames?: { season: number; games: number };
   /** 단장이 직접 '출장 제외'로 설정한 선수 (불펜 출장 명단 자동 교대에서 제외) */
   gameDayExcludedByUser?: boolean;
+  /** 실제 평균 구속 보정 1회 반영 여부 (이후 성장·노쇠화·에디터 수정 보존) */
+  verifiedVelocityApplied?: boolean;
   futuresStats?: FuturesPlayerStats;
   careerSeasons?: number;
   careerHits?: number;
