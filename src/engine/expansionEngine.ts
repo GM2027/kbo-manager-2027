@@ -57,6 +57,7 @@ import {
   MAX_EXTERNAL_FA_PER_CLUB,
   resolveRemainingAiFaCompetitionInPlace,
 } from './faCompetitionEngine';
+import { loadPreGameEditorStore } from '../storage/editorStorage';
 import { buildInitialOwnerEval, ensureFranchiseState, pushNews } from './franchiseSystems';
 import { appendPlayerTeamHistoryInPlace, ensureDraftPickProvenanceInPlace } from './leagueLifeEngine';
 import {
@@ -782,6 +783,8 @@ export function createExpansionCareer(
   base.gmName = profile.gmName || '창단 단장';
   base.leagueMode = 'EXPANSION_11';
   base.activeTeamIds = [...ALL_TEAM_IDS];
+  // 창단 모드는 프리게임 선수 수정은 적용하지 않지만 해고 금지 모드는 반영
+  if (loadPreGameEditorStore().gmDismissalDisabled) base.gmDismissalDisabled = true;
   base.playerTeamId = '신생';
   base.phase = 'EXPANSION_SETUP';
   base.season = 2027;

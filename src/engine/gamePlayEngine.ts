@@ -220,6 +220,8 @@ export interface SideRuntime {
   // Pitching side
   starter: Player;
   relieversPool: Player[];
+  /** 사용자 구단 보직별 등판 순위 (0 = 1순위) */
+  bullpenRoleRank?: Record<string, number>;
   usedPitcherIds: Set<string>;
   pitchers: ActivePitcherRuntime[];
   currentPitcher: ActivePitcherRuntime;
@@ -335,6 +337,7 @@ export function initSideRuntime(
     substitutionNotes: [...(batPlan.rotationNotes ?? [])],
     starter: pitchPlan.starter,
     relieversPool: [...pitchPlan.relievers],
+    bullpenRoleRank: pitchPlan.bullpenRoleRank,
     usedPitcherIds: new Set<string>([pitchPlan.starter.id]),
     pitchers: [starterRt],
     currentPitcher: starterRt,
@@ -364,6 +367,15 @@ function selectNextReliever(
   const isLowLeverageBlowout = Math.abs(diff) >= 4;
   // 동일 보직 내 연투·피로·누적 이닝이 적은 신선한 투수 우선 기용 (특정 셋업/마무리 130+이닝 혹사 방지)
   // 점수 차가 큰 경기(4점 차 이상)에서는 1군 젊은 불펜 유망주에게 실전 이닝 기회 우선 부여
+  // 사용자 구단은 같은 보직 안에서 지정한 순위를 우선하되, 전날 던졌거나 지친 투수는 다음 순위가 대신하고
+  // 오래 쉰 투수에게도 차례가 돌아가도록 함
+  const latestRound = Math.max(0, ...defSide.relieversPool.map((r) => r.lastPitchedRound));
+  const idleGames = (r: Player): number => latestRound - Math.max(0, r.lastPitchedRound);
+  const userRankScore = (r: Player): number => {
+    if (!defSide.bullpenRoleRank) return 0;
+    const rank = defSide.bullpenRoleRank[r.id] ?? 0;
+    return rank * 14 - (idleGames(r) >= 7 ? 30 : 0);
+  };
   const freshnessScore = (r: Player): number => {
     const seasonOuts = getPlayerSeasonPitcherStats(r)?.outs ?? 0;
     const prospectMopupEdge =
@@ -375,7 +387,8 @@ function selectNextReliever(
       (r.fatigue ?? 0) * 0.9 +
       seasonOuts * 0.08 -
       r.ability * 0.12 +
-      prospectMopupEdge
+      prospectMopupEdge +
+      userRankScore(r)
     );
   };
   const pickByRole = (roles: string[]): Player | undefined => {
@@ -406,6 +419,11 @@ function selectNextReliever(
   // 9회+ 세이브 상황(1~3점 리드) 또는 동점: 지정 마무리 최우선 투입
   if (inning >= 9 && diff >= 0 && diff <= 3) {
     return pickCloser() ?? pickByRole(['셋업맨', '필승조']) ?? nonCloserFallback();
+  }
+  // 세이브 기회가 오래 없던 마무리는 점수 차와 관계없이 9회에 실전 감각 유지 등판
+  if (inning >= 9) {
+    const closer = pickCloser();
+    if (closer && idleGames(closer) >= 5) return closer;
   }
   // 7~8회 3점 이내 접전: 셋업맨·필승조 분업 투입 (8회는 셋업맨 우선, 7회는 필승조 우선)
   if (inning === 8 && Math.abs(diff) <= 3) {
@@ -1271,7 +1289,7 @@ export function simulateRealisticBaseballGame(
       const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.011, 0.74, 1.52);
       const batterHrParkMult = batterFacesAsLefty ? pfHrLhb : pfHrRhb;
       const pHR = clamp(
-        0.0174 *
+        0.0186 *
           batterPowerScale *
           pitcherHrSuppress *
           clamp(1 + hrEdge * 0.0075, 0.72, 1.58) *

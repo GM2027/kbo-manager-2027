@@ -1,7 +1,8 @@
 import { isMilitaryServing } from './militaryEngine';
 import { syncPlayerMoraleFromDissatisfaction } from './dissatisfactionEngine';
 import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
-import { getTeamForeignQuotaLimits } from './expansionRules';
+import { getGameDayActiveLimitForCareer, getTeamForeignQuotaLimits } from './expansionRules';
+import { isInjuryPlayingTimeExcused } from './injuryRecallEngine';
 import {
   BoxscorePitcherLine,
   CareerSave,
@@ -35,6 +36,84 @@ export interface PitcherGamePlan {
   starterUsageType: '정규선발' | '대체선발' | '임시선발' | '오프너';
   relievers: Player[];
   openerFollower?: Player;
+  /** 사용자 구단: 같은 보직 안에서의 등판 순위 (0 = 1순위 · 불펜 순번 기준) */
+  bullpenRoleRank?: Record<string, number>;
+}
+
+/** 출장 제외 불펜 투수가 이 경기 수 이상 쉬면 출장 명단에 자동 교대 투입 */
+const BULLPEN_REST_ROTATION_GAMES = 5;
+
+/**
+ * 1군 등록(30명)과 당일 출장(28명) 차이로 '출장 제외'에 묶인 불펜 투수를 교대로 출장 명단에 넣는다.
+ * - 한번 제외된 투수가 시즌 내내 한 번도 등판하지 못하던 문제 방지 (전 구단 공통 · 정규시즌)
+ * - 출장 정원에 여유가 있으면 바로 등록, 가득 찼으면 많이 던진 비필승 불펜 1명과 교대 (정원 유지)
+ * - 마무리·셋업맨은 즉시 등록. 단장이 직접 제외한 투수는 건드리지 않음
+ */
+export function rotateBullpenGameDayActiveInPlace(
+  career: CareerSave,
+  teamId: TeamId,
+  round: number,
+  isOnNationalDuty: (p: Player) => boolean
+): void {
+  const team = career.teams[teamId];
+  if (!team || career.phase !== 'REGULAR_SEASON') return;
+  const rotSet = new Set(team.rotationOrder);
+  const firstTeam = Object.values(career.players).filter(
+    (p) => p.teamId === teamId && p.rosterTier === '1군'
+  );
+  const pen = firstTeam.filter(
+    (p) => p.role === '투수' && !rotSet.has(p.id) && isPitcherEligibleForGame(career, p, false, isOnNationalDuty)
+  );
+  // 1군 투수인데 선발·불펜 어느 명단에도 없으면 불펜에 편입
+  for (const p of pen) if (!team.bullpenOrder.includes(p.id)) team.bullpenOrder.push(p.id);
+
+  const isKeyRole = (p: Player) => p.pitchRole === '마무리' || p.pitchRole === '셋업맨';
+  const idleGames = (p: Player) => round - Math.max(p.lastPitchedRound, 0);
+  const excluded = pen
+    .filter((p) => !p.gameDayActive && !p.gameDayExcludedByUser)
+    .sort((a, b) => Number(isKeyRole(b)) - Number(isKeyRole(a)) || idleGames(b) - idleGames(a));
+  const limit = getGameDayActiveLimitForCareer(career);
+  let activeCount = firstTeam.filter((p) => p.gameDayActive).length;
+
+  for (const inP of excluded) {
+    if (activeCount < limit) {
+      inP.gameDayActive = true;
+      activeCount += 1;
+      continue;
+    }
+    if (!isKeyRole(inP) && idleGames(inP) < BULLPEN_REST_ROTATION_GAMES) continue;
+    const outP = pen
+      .filter(
+        (p) =>
+          p.gameDayActive &&
+          !isKeyRole(p) &&
+          p.id !== inP.id &&
+          (isKeyRole(inP) || idleGames(p) < idleGames(inP))
+      )
+      .sort(
+        (a, b) =>
+          (b.consecutivePitchDays ?? 0) * 30 + (b.fatigue ?? 0) - idleGames(b) * 4 - b.ability * 0.5 -
+          ((a.consecutivePitchDays ?? 0) * 30 + (a.fatigue ?? 0) - idleGames(a) * 4 - a.ability * 0.5)
+      )[0];
+    if (!outP) continue;
+    outP.gameDayActive = false;
+    inP.gameDayActive = true;
+  }
+}
+
+/** 같은 보직 안에서의 등판 순위 (불펜 순번 순서대로 0, 1, 2 …) */
+function computeBullpenRoleRank(career: CareerSave, teamId: TeamId): Record<string, number> {
+  const counts = new Map<string, number>();
+  const rank: Record<string, number> = {};
+  for (const id of career.teams[teamId].bullpenOrder) {
+    const p = career.players[id];
+    if (!p || p.teamId !== teamId || p.rosterTier !== '1군') continue;
+    const role = normalizeBullpenRole(p.pitchRole);
+    const n = counts.get(role) ?? 0;
+    rank[id] = n;
+    counts.set(role, n + 1);
+  }
+  return rank;
 }
 
 /**
@@ -333,6 +412,7 @@ export function buildRealisticPitchingPlan(
 
   const tState = career.teams[teamId];
   const { isPostseason, isDoubleheaderGame2 = false, isOnNationalDuty } = options;
+  if (!isPostseason) rotateBullpenGameDayActiveInPlace(career, teamId, round, isOnNationalDuty);
 
   const eligibleFirstTeam = Object.values(career.players).filter(
     (p) =>
@@ -711,6 +791,8 @@ export function buildRealisticPitchingPlan(
     starterUsageType,
     relievers,
     openerFollower,
+    bullpenRoleRank:
+      teamId === career.playerTeamId ? computeBullpenRoleRank(career, teamId) : undefined,
   };
 }
 
@@ -1754,7 +1836,7 @@ export function evaluatePitcherCompetitionAndRolesInPlace(
     // Check long-idle relievers (>= 12 team games without pitching -> mild dissatisfaction)
     for (const bp of bullpen) {
       const idleRounds = career.gamesPlayed - bp.lastPitchedRound;
-      if (idleRounds >= 12 && bp.ability >= 68 && !bp.injury) {
+      if (idleRounds >= 12 && bp.ability >= 68 && !isInjuryPlayingTimeExcused(career, bp)) {
         bp.dissatisfaction = Math.min(100, (bp.dissatisfaction ?? 15) + 4);
         syncPlayerMoraleFromDissatisfaction(bp);
       } else if (idleRounds <= 4 && (bp.dissatisfaction ?? 15) > 15) {

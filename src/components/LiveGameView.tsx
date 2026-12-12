@@ -1010,7 +1010,8 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
             const ss = batterSeason(b);
             const hand = handLabel(b, false);
             const favorable = vsLefty ? hand !== '좌타' : hand !== '우타';
-            const blocked = batterSlot?.pos === 'C' && getPositionProficiency(b, 'C') < 45;
+            const catcherStatus = g.getPinchHitCatcherStatus(b.id);
+            const blocked = catcherStatus === 'BLOCKED';
             return (
               <button
                 key={b.id}
@@ -1030,7 +1031,11 @@ export const LiveGameView: React.FC<LiveGameViewProps> = ({ prepared, userTeam, 
                   </div>
                   <div className="text-[11px] text-slate-400">
                     {ss ? `타율 ${ss.avg} · ${ss.hr}홈런 · OPS ${ss.ops}` : '시즌 기록 없음'}
-                    {blocked ? ' · 포수 수비 불가' : ''}
+                    {blocked
+                      ? ' · 남은 백업 포수 없음'
+                      : catcherStatus === 'NEEDS_BACKUP_CATCHER'
+                        ? ' · 다음 수비 때 백업 포수 자동 투입'
+                        : ''}
                   </div>
                 </div>
                 <div className="text-right text-[11px] font-black text-white">OVR {Math.round(b.ability)}</div>

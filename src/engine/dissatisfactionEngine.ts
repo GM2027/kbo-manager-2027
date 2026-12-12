@@ -1,4 +1,5 @@
 import { isMilitaryServing } from './militaryEngine';
+import { isInjuryPlayingTimeExcused } from './injuryRecallEngine';
 import { getActiveTeamIds, KBO_TEAMS } from '../data/kboTeams';
 import {
   BatterStats,
@@ -342,9 +343,15 @@ export function diagnosePlayerDissatisfaction(
     typeof p.acquiredRound === 'number' &&
     gamesPlayedSeason - p.acquiredRound < 12;
 
+  // 부상 치료·복귀 대기·복귀 직후에는 출전·2군 불만이 생기지 않고, 결장 경기는 출전율 계산에서 제외
+  const injuryExcused = isInjuryPlayingTimeExcused(career, p);
+  const missedByInjury =
+    p.injuryMissedGames?.season === career.season ? p.injuryMissedGames.games : 0;
+  const availableGames = Math.max(0, gamesPlayedSeason - missedByInjury);
+
   // 1. 출전 기회 부족 (실제 경기 출전 수 반영)
-  if (gamesPlayedSeason >= 12 && p.rosterTier === '1군' && !recentlyAcquiredThisSeason) {
-    const playRate = actualG / Math.max(1, gamesPlayedSeason);
+  if (availableGames >= 12 && p.rosterTier === '1군' && !recentlyAcquiredThisSeason && !injuryExcused) {
+    const playRate = actualG / Math.max(1, availableGames);
     const inLineupOrRot =
       teamState.lineupOrder.includes(p.id) || teamState.rotationOrder.includes(p.id);
 
@@ -375,7 +382,7 @@ export function diagnosePlayerDissatisfaction(
   }
 
   // 2. 2군 강등
-  if (p.rosterTier === '2군') {
+  if (p.rosterTier === '2군' && !injuryExcused) {
     const recentlyDemoted =
       typeof p.lastDemotedRound === 'number' &&
       career.gamesPlayed >= p.lastDemotedRound &&
@@ -498,6 +505,8 @@ export function recordPlayerDemotionDissatisfactionInPlace(
 ): void {
   const cur = getPlayerDissatisfaction(p);
   p.lastDemotedRound = career.gamesPlayed;
+  // 부상 치료를 위한 말소는 강등 불만을 만들지 않음
+  if (p.injury) return;
   const profile = getPlayerDissatisfactionProfile(career, p);
   const baseSpike = p.ability >= 80 ? 18 : p.ability >= 75 ? 12 : p.age >= 27 ? 9 : 4;
   const delta = Math.round(baseSpike * profile.gainMult * (1 - profile.loyaltyCushion * 0.35));
@@ -825,6 +834,12 @@ export function evaluateLeagueWeeklyDissatisfactionInPlace(
     ) {
       c.resolved = true;
       c.resolutionNote = '해외연수 파견 중 출전·벤치 불만 종료';
+    } else if (
+      (pl.injury || pl.recallAfterInjuryPending) &&
+      (c.reason === '출장기회' || c.reason === '2군강등')
+    ) {
+      c.resolved = true;
+      c.resolutionNote = '부상 치료·복귀 준비 중이라 출전 불만 종료';
     }
   }
 

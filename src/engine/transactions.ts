@@ -4993,6 +4993,8 @@ export function updateRosterPlacement(
       }
     }
     p.gameDayActive = action.gameDayActive;
+    // 단장이 직접 제외한 선수는 불펜 자동 교대 대상에서 제외 (다시 '출장'으로 바꾸면 해제)
+    p.gameDayExcludedByUser = action.gameDayActive ? undefined : true;
   }
 
   if (action.trainingFocus !== undefined) {
@@ -5141,6 +5143,7 @@ export function demotePlayer(career: CareerSave, playerId: string): CareerSave {
   const wasInLineup = t.lineupOrder.includes(playerId);
   p.rosterTier = '2군';
   p.gameDayActive = false;
+  p.gameDayExcludedByUser = undefined;
   recordPlayerDemotionDissatisfactionInPlace(next, p);
 
   t.lineupOrder = t.lineupOrder.filter((id) => id !== playerId);

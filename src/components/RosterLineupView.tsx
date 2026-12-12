@@ -362,6 +362,36 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
     };
   }, [career.players, myPlayers, teamState.lineupOrder, teamState.rotationOrder, teamState.bullpenOrder]);
 
+  // 불펜을 보직별로 묶어 표시 (bIdx = 전체 불펜 순번 인덱스)
+  const bullpenRoleGroups = useMemo(
+    () =>
+      ALL_BULLPEN_ROLES.map((role) => ({
+        role,
+        members: bullpenPitchers
+          .map((player, bIdx) => ({ player, bIdx }))
+          .filter((x) => normalizeBullpenRole(x.player.pitchRole) === role),
+      })).filter((g) => g.members.length > 0),
+    [bullpenPitchers]
+  );
+
+  /** 불펜 드래그: 같은 보직이면 순위 이동, 다른 보직 칸에 놓으면 보직도 함께 변경 */
+  const handleBullpenDrop = (fromIdx: number, toIdx: number) => {
+    const moved = bullpenPitchers[fromIdx];
+    const target = bullpenPitchers[toIdx];
+    if (!moved || !target || moved.id === target.id) return;
+    const targetRole = normalizeBullpenRole(target.pitchRole);
+    if (normalizeBullpenRole(moved.pitchRole) === targetRole) {
+      handleReorderList('bullpen', fromIdx, toIdx);
+      return;
+    }
+    try {
+      onUpdateCareer(reorderBullpen(setTeamBullpenPitcherRole(career, moved.id, targetRole), fromIdx, toIdx));
+      setNotice(`${moved.name} 투수의 불펜 보직을 [${targetRole}]로 지정했습니다.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : '불펜 보직 변경 실패');
+    }
+  };
+
   const managerPreGameRec = useMemo(() => getManagerPreGameRecommendation(career), [career]);
   const optimizedLineupPreview = useMemo(() => optimizeBattingLineup(career, teamId), [career, teamId]);
   const coachFormRecs = useMemo(() => getCoachFormLineupRecommendations(career), [career]);
@@ -1378,6 +1408,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   const isNonPrimaryField = pos !== 'DH' && pos !== p.position;
                   const slotEff = computeEffectiveFieldingAtPosition(p, pos);
                   const slotFit = evaluatePlayerSlotSuitability(career, p, idx + 1, pos);
+                  const lineupStats = getPlayerSeasonBatterStats(p) ?? emptyBatterStats(false);
                   const slotTierShort = idx < 2 ? '테이블' : idx < 5 ? '클린업' : idx === 8 ? '연결' : '하위';
                   const orderedPosOptions: Position[] = [
                     ...Array.from(
@@ -1454,7 +1485,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               : ''
                       }`}
                     >
-                      <div className="flex items-center gap-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
                         <span
                           className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-grab active:cursor-grabbing shrink-0"
                           title="드래그하여 타순 이동"
@@ -1528,6 +1559,14 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         </span>
                         <PlayerCompactTag career={career} player={p} />
                         </button>
+                        <div
+                          className="basis-full pl-5 text-[11px] text-slate-500 dark:text-slate-400 font-mono-stats"
+                          data-testid="lineup-season-stats"
+                        >
+                          {(lineupStats.AB ?? 0) > 0
+                            ? `타율 ${formatRate3(calcAVG(lineupStats.H, lineupStats.AB))} · ${lineupStats.HR ?? 0}홈런 · ${lineupStats.RBI ?? 0}타점 · OPS ${formatRate3(calcOPS(lineupStats))}`
+                            : '시즌 기록 없음'}
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
@@ -1903,6 +1942,11 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             )}
                           </button>
                           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono-stats text-slate-500 dark:text-slate-400">
+                            {(ps.outs ?? 0) > 0 && (
+                              <span className="font-semibold text-slate-700 dark:text-slate-200" data-testid="pitcher-season-stats">
+                                ERA {formatRate2(calcERA(ps.ER, ps.outs))} · {ps.W ?? 0}승 {ps.L ?? 0}패 · {ps.SO ?? 0}K
+                              </span>
+                            )}
                             <span>등판 {ps.G ?? 0}G</span>
                             <span>이닝 {formatIP(ps.outs)}</span>
                             {(ps.QS ?? 0) > 0 && (
@@ -2017,10 +2061,18 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
                   <h3 className="text-sm font-bold">1군 불펜 투수진 ({bullpenPitchers.length}명 · 6보직 운용)</h3>
-                  <span className="text-[11px] text-slate-500">드래그 · 순번 선택 · 보직 지정 · 등판/이닝/연투/피로도</span>
+                  <span className="text-[11px] text-slate-500">보직별 순위대로 등판 · 지치면 다음 순위 투수가 등판</span>
                 </div>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded max-h-80 overflow-y-auto">
-                  {bullpenPitchers.map((p, bIdx) => {
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded" data-testid="bullpen-list">
+                  {bullpenRoleGroups.flatMap((group) => [
+                    <div
+                      key={`role-${group.role}`}
+                      data-testid="bullpen-role-header"
+                      className="px-3 py-1 bg-slate-50 dark:bg-slate-800/60 text-[11px] font-bold text-slate-600 dark:text-slate-300"
+                    >
+                      {group.role} ({group.members.length}명)
+                    </div>,
+                    ...group.members.map(({ player: p, bIdx }, roleIdx) => {
                     const ps = getPlayerSeasonPitcherStats(p) ?? emptyPitcherStats(false);
                     const normRole = normalizeBullpenRole(p.pitchRole);
                     const restDays = getPitcherRestDays(p, currentDateIso, career.gamesPlayed);
@@ -2063,7 +2115,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         onDrop={(e) => {
                           e.preventDefault();
                           if (dragItem?.kind === 'bullpen') {
-                            handleReorderList('bullpen', dragItem.fromIdx, bIdx);
+                            handleBullpenDrop(dragItem.fromIdx, bIdx);
                           }
                           setDragItem(null);
                           setDragOverSlot(null);
@@ -2092,7 +2144,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               className="font-medium flex items-center gap-1.5 min-w-0 text-left whitespace-nowrap"
                             >
                               <span className="font-mono-stats text-[11px] team-accent-text shrink-0">
-                                {bIdx + 1}.
+                                {roleIdx + 1}.
                               </span>
                               <PlayerPortrait player={p} season={career.season} size="xs" showTeamBadge={false} showSourceTag={false} />
                             {p.uniformNumber !== undefined && (
@@ -2110,6 +2162,11 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             )}
                           </button>
                           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono-stats text-slate-500 dark:text-slate-400">
+                            {(ps.outs ?? 0) > 0 && (
+                              <span className="font-semibold text-slate-700 dark:text-slate-200" data-testid="pitcher-season-stats">
+                                ERA {formatRate2(calcERA(ps.ER, ps.outs))} · {ps.W ?? 0}승 {ps.L ?? 0}패 · {ps.SO ?? 0}K
+                              </span>
+                            )}
                             <span>등판 {ps.G ?? 0}G</span>
                             <span>이닝 {formatIP(ps.outs)}</span>
                             {((ps.SV ?? 0) > 0 || (ps.HLD ?? 0) > 0 || (ps.BS ?? 0) > 0) && (
@@ -2172,20 +2229,20 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           <select
                             value={bIdx}
                             onChange={(e) => handleReorderList('bullpen', bIdx, Number(e.target.value))}
-                            aria-label={`${p.name} 불펜 순번 직접 선택`}
-                            title="불펜 등판 순번 직접 선택 (나머지 투수 자동 정렬)"
+                            aria-label={`${p.name} ${group.role} 내 순위 선택`}
+                            title="같은 보직 안에서의 등판 순위"
                             className="px-1 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[10px] font-mono-stats font-semibold"
                           >
-                            {bullpenPitchers.map((_, bpSlotIdx) => (
-                              <option key={bpSlotIdx} value={bpSlotIdx}>
-                                {bpSlotIdx + 1}순위
+                            {group.members.map((m, mIdx) => (
+                              <option key={m.player.id} value={m.bIdx}>
+                                {mIdx + 1}순위
                               </option>
                             ))}
                           </select>
                           <button
                             type="button"
-                            disabled={bIdx === 0}
-                            onClick={() => handleReorderList('bullpen', bIdx, bIdx - 1)}
+                            disabled={roleIdx === 0}
+                            onClick={() => handleReorderList('bullpen', bIdx, group.members[roleIdx - 1].bIdx)}
                             className="p-0.5 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800"
                             title="불펜 등판 순위 위로"
                           >
@@ -2193,8 +2250,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           </button>
                           <button
                             type="button"
-                            disabled={bIdx === bullpenPitchers.length - 1}
-                            onClick={() => handleReorderList('bullpen', bIdx, bIdx + 1)}
+                            disabled={roleIdx === group.members.length - 1}
+                            onClick={() => handleReorderList('bullpen', bIdx, group.members[roleIdx + 1].bIdx)}
                             className="p-0.5 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800"
                             title="불펜 등판 순위 아래로"
                           >
@@ -2218,7 +2275,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         </div>
                       </div>
                     );
-                  })}
+                    }),
+                  ])}
                 </div>
               </div>
             </div>

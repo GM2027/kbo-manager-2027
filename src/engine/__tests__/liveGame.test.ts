@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createNewCareer } from '../../data/newGameTemplate';
 import { LiveBaseballGame } from '../liveGameEngine';
+import { getPositionProficiency } from '../positionEngine';
 import {
   applyLiveUserGameResult,
   prepareLiveUserGame,
@@ -130,8 +131,47 @@ function testLiveSeriesChain() {
   console.log(`  ✓ live series chain: ${played}/${totalGames} games, advanced to next series`);
 }
 
+/** 4) 포수 타석에 비포수 대타 기용 → 다음 수비 때 백업 포수 자동 투입 */
+function testPinchHitForCatcher() {
+  const career = createNewCareer({ teamId: 'KIA', gmName: '중계테스터', seed: 321 });
+  career.phase = 'REGULAR_SEASON';
+  const prepared = prepareLiveUserGame(career)!;
+  const g = new LiveBaseballGame(prepared.input, career.playerTeamId, prepared.seed);
+  const atCatcher = () =>
+    g.phase === 'PRE_PA' && g.userIsBatting && g.battingSide.activeLineup[g.currentSlotIdx]?.pos === 'C';
+  let guard = 0;
+  while (!g.isFinal && !atCatcher() && guard++ < 60000) g.advance();
+  assert.ok(atCatcher(), '포수 타석을 찾아야 합니다');
+  const side = g.battingSide;
+  const nonCatcher = g.getAvailableBench(side).find((b) => getPositionProficiency(b, 'C') < 45)!;
+  assert.ok(nonCatcher, '비포수 벤치 야수');
+  assert.equal(g.getPinchHitCatcherStatus(nonCatcher.id), 'NEEDS_BACKUP_CATCHER');
+  const res = g.pinchHit(nonCatcher.id);
+  assert.ok(res.ok, res.message);
+  while (!g.isFinal && g.userIsBatting && guard++ < 60000) g.advance();
+  while (!g.isFinal && !(g.phase === 'PRE_PA' && !g.userIsBatting) && guard++ < 60000) g.advance();
+  if (!g.isFinal) {
+    const c = side.activeLineup.filter((s) => s.pos === 'C');
+    assert.equal(c.length, 1);
+    assert.ok(getPositionProficiency(c[0].player, 'C') >= 45, '수비 때 실제 포수가 마스크를 써야 합니다');
+  }
+  // 백업 포수가 없으면 차단
+  const g2 = new LiveBaseballGame(prepareLiveUserGame(career)!.input, career.playerTeamId, prepared.seed);
+  guard = 0;
+  while (!(g2.phase === 'PRE_PA' && g2.userIsBatting && g2.battingSide.activeLineup[g2.currentSlotIdx]?.pos === 'C') && guard++ < 60000) g2.advance();
+  g2.battingSide.benchPool = g2.battingSide.benchPool.filter((b) => getPositionProficiency(b, 'C') < 45);
+  const lineupHasC = g2.battingSide.activeLineup.some((s) => s.pos !== 'C' && s.pos !== 'DH' && s.pos !== 'SP' && getPositionProficiency(s.player, 'C') >= 45);
+  if (!lineupHasC) {
+    const nc = g2.getAvailableBench(g2.battingSide)[0];
+    assert.equal(g2.getPinchHitCatcherStatus(nc.id), 'BLOCKED');
+    assert.equal(g2.pinchHit(nc.id).ok, false);
+  }
+  console.log('  ✓ non-catcher can pinch hit for the catcher when a backup catcher remains');
+}
+
 console.log('liveGame.test');
 testPrepareIsPureAndDeterministic();
 testLiveResultIsApplied();
 testLiveSeriesChain();
+testPinchHitForCatcher();
 console.log('liveGame.test passed');

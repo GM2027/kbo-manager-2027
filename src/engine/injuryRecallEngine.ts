@@ -9,7 +9,7 @@
  *   복귀 선수보다 능력치가 낮은 최저 선수 1명을 2군으로 내려 자리를 만든다 (부상 대체 선수 정리).
  * - 정규시즌에만 동작 (포스트시즌 30인 명단·오프시즌은 변경하지 않음)
  */
-import { CareerSave, Player } from '../types/kbo';
+import { CareerSave, InjuryReturnNotice, Player } from '../types/kbo';
 import { canPlayerAppearInFirstTeam } from './developmentalEngine';
 import { freeGameDayActiveSlotInPlace, getGameDayActiveLimitForCareer } from './expansionRules';
 import { reconcileTeamLineupPositionsInPlace } from './lineupValidationEngine';
@@ -19,8 +19,91 @@ import { isMilitaryServing } from './militaryEngine';
 /** KBO 1군 엔트리 말소 후 재등록 제한 (10일) */
 export const INJURY_RECALL_REREGISTER_GAMES = 10;
 
-/** 완치 직전 호출: 부상 중 2군 말소된 사용자 구단 선수면 자동 복귀 대기 표시 */
+/** 확인하지 않은 부상 복귀 알림 최대 보관 수 */
+const MAX_INJURY_RETURN_NOTICES = 12;
+
+/** 사용자 구단 부상 완치·복귀 알림 등록 (같은 선수는 최신 1건만 유지) + 뉴스 기록 */
+function pushInjuryReturnNoticeInPlace(
+  career: CareerSave,
+  p: Player,
+  kind: InjuryReturnNotice['kind'],
+  detail: string
+): void {
+  const date = getCareerCurrentIsoDate(career);
+  career.injuryReturnNotices = [
+    { playerId: p.id, playerName: p.name, date, kind, detail },
+    ...(career.injuryReturnNotices ?? []).filter((n) => n.playerId !== p.id),
+  ].slice(0, MAX_INJURY_RETURN_NOTICES);
+  career.newsFeed = career.newsFeed ?? [];
+  career.newsFeed.unshift({
+    id: `news-injury-return-${career.season}-${career.gamesPlayed}-${p.id}-${kind}`,
+    season: career.season,
+    date,
+    category: '구단사건',
+    headline: kind === 'RECALLED' ? `[1군 복귀] ${p.name}, 부상 털고 1군 합류` : `[부상 완치] ${p.name} 회복 완료`,
+    body: detail,
+    teamId: p.teamId,
+    isHighlight: true,
+  });
+}
+
+/** 매 경기일 호출: 부상 또는 복귀 대기로 뛸 수 없던 경기 수 누적 (출전율·불만 계산용) */
+export function trackInjuryMissedGameInPlace(career: CareerSave, p: Player): void {
+  if (career.phase !== 'REGULAR_SEASON' || (!p.injury && !p.recallAfterInjuryPending)) return;
+  if (p.injuryMissedGames?.season === career.season) {
+    p.injuryMissedGames.games += 1;
+    return;
+  }
+  // 기존 세이브의 진행 중 부상은 발생 시점부터 소급
+  const occurred = p.injury?.occurredRound;
+  const since =
+    typeof occurred === 'number' && occurred >= 0 && occurred <= career.gamesPlayed
+      ? career.gamesPlayed - occurred
+      : 0;
+  p.injuryMissedGames = { season: career.season, games: Math.max(1, since) };
+}
+
+/** 부상 치료·복귀 대기 중이거나 복귀 직후(12경기)라 출전이 적은 것이 당연한 선수 */
+export function isInjuryPlayingTimeExcused(career: CareerSave, p: Player): boolean {
+  if (p.injury || p.recallAfterInjuryPending) return true;
+  const healed = p.lastInjuryRecoveredRound;
+  return (
+    typeof healed === 'number' && career.gamesPlayed >= healed && career.gamesPlayed - healed < 12
+  );
+}
+
+/** 완치 직전 호출: 완치 시점 기록 + 부상 중 2군 말소된 사용자 구단 선수면 자동 복귀 대기 표시 + 완치 알림 */
 export function markInjuryDemotedPlayerForRecallInPlace(career: CareerSave, p: Player): void {
+  if (p.injury) p.lastInjuryRecoveredRound = career.gamesPlayed;
+  flagInjuryDemotedPlayerForRecallInPlace(career, p);
+  if (
+    !p.injury ||
+    p.teamId !== career.playerTeamId ||
+    (career.phase !== 'REGULAR_SEASON' && career.phase !== 'POSTSEASON')
+  ) {
+    return;
+  }
+  if (p.rosterTier === '1군') {
+    pushInjuryReturnNoticeInPlace(career, p, 'HEALED_FIRST', '부상에서 회복해 1군 경기에 바로 나설 수 있습니다.');
+  } else if (p.rosterTier === '2군' && p.recallAfterInjuryPending) {
+    const left = Math.max(
+      0,
+      INJURY_RECALL_REREGISTER_GAMES - (career.gamesPlayed - (p.lastDemotedRound ?? career.gamesPlayed))
+    );
+    pushInjuryReturnNoticeInPlace(
+      career,
+      p,
+      'HEALED_WAITING',
+      left > 0
+        ? `회복 완료. 재등록 제한이 풀리는 ${left}경기 뒤 1군에 자동 복귀합니다.`
+        : '회복 완료. 1군 등록 자리가 나면 자동 복귀합니다.'
+    );
+  } else if (p.rosterTier === '2군') {
+    pushInjuryReturnNoticeInPlace(career, p, 'HEALED_FUTURES', '부상에서 회복했습니다. 현재 2군에 있습니다.');
+  }
+}
+
+function flagInjuryDemotedPlayerForRecallInPlace(career: CareerSave, p: Player): void {
   // 정규시즌 중 완치만 대상 (오프시즌·포스트시즌 완치 선수는 다음 시즌 단장 엔트리 구성에 맡김 · 대기 표시 이월 방지)
   if (career.phase !== 'REGULAR_SEASON') return;
   if (p.teamId !== career.playerTeamId || p.rosterTier !== '2군' || !p.injury) return;
@@ -114,6 +197,15 @@ export function autoRecallHealedInjuryDemotedPlayersInPlace(career: CareerSave):
     reconcileTeamLineupPositionsInPlace(career, teamId);
 
     recalled.push(p.name);
+    p.lastInjuryRecoveredRound = career.gamesPlayed;
+    pushInjuryReturnNoticeInPlace(
+      career,
+      p,
+      'RECALLED',
+      sentDown
+        ? `부상에서 회복해 1군에 복귀했습니다. 등록 정원을 맞추기 위해 ${sentDown.name} 선수가 2군으로 내려갔습니다.`
+        : '부상에서 회복해 1군에 복귀했습니다.'
+    );
     career.transactionLogs.unshift({
       id: `tx-injury-recall-${career.gamesPlayed}-${p.id}`,
       date,

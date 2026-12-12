@@ -131,7 +131,11 @@ import {
 } from './rivalryEngine';
 import { canPlayerAppearInFirstTeam } from './developmentalEngine';
 import { computeLeagueParityShift } from './leagueParityEngine';
-import { autoRecallHealedInjuryDemotedPlayersInPlace, markInjuryDemotedPlayerForRecallInPlace } from './injuryRecallEngine';
+import {
+  autoRecallHealedInjuryDemotedPlayersInPlace,
+  markInjuryDemotedPlayerForRecallInPlace,
+  trackInjuryMissedGameInPlace,
+} from './injuryRecallEngine';
 import { computeClubFranchiseMerchandise } from './franchiseStarEngine';
 import { processMonthlyAmateurAndOverseasInPlace } from './amateurOverseasEngine';
 import { evaluateLeagueWeeklyDissatisfactionInPlace } from './dissatisfactionEngine';
@@ -2726,6 +2730,7 @@ function advanceDailyRecoveryAndInjuries(career: CareerSave, skipTeamIds?: Set<T
     ) {
       p.form += p.form > 0 ? -1 : 1;
     }
+    trackInjuryMissedGameInPlace(career, p);
     if (p.injury) {
       p.injury.daysRemaining -= 1;
       updateMedicalRehabProgress(p);

@@ -12,6 +12,15 @@ import { buildPlayerTradeHistory } from '../playerTradeHistoryEngine';
 import { isVirtualForeignPortraitUrl } from '../playerPortraitEngine';
 import { syncVirtualForeignTeamPortraitsInPlace } from '../../data/virtualForeignTeamPortraits';
 import { markInjuryDemotedPlayerForRecallInPlace } from '../injuryRecallEngine';
+import { buildRealisticPitchingPlan, normalizeBullpenRole } from '../pitchingUsageEngine';
+import { diagnosePlayerDissatisfaction, getPlayerDissatisfaction } from '../dissatisfactionEngine';
+import {
+  buildInitialOwnerEval,
+  ensureFranchiseState,
+  evaluateSeasonOwnerGrade,
+  revokeGmDismissalIfProtectedInPlace,
+} from '../franchiseSystems';
+import { createEmptyPreGameEditorStore } from '../../storage/editorStorage';
 import { decideMedicalReturn } from '../deepFranchise';
 import { buildDraftPickCinematicData, collectNewDraftCinematicPicks, parseDraftAmateurStats } from '../draftCinematicEngine';
 import { REAL_KBO_RETIRED_NUMBERS } from '../../data/playerMetadata';
@@ -1652,6 +1661,13 @@ function testInjuryDemotedPlayerAutoRecall() {
   assert.ok(first.length <= 30, `1군 등록 30명 유지 (${first.length})`);
   assert.ok(first.filter((x) => x.gameDayActive).length <= 28, '출장 28명 유지');
   assert.ok(career.transactionLogs.some((l) => l.summary.includes('부상 완치 1군 자동 복귀')));
+  // 복귀 알림 + 부상으로 빠진 경기는 출전 불만 사유가 아님
+  const notice = (career.injuryReturnNotices ?? []).filter((n) => n.playerId === target.id);
+  assert.equal(notice.length, 1, '같은 선수 알림은 최신 1건');
+  assert.equal(notice[0].kind, 'RECALLED');
+  assert.ok((career.players[target.id].injuryMissedGames?.games ?? 0) >= 4);
+  const causes = diagnosePlayerDissatisfaction(career, career.players[target.id]).causes;
+  assert.ok(!causes.includes('출전 기회 부족') && !causes.includes('2군 강등'), causes.join(','));
 
   // 의료진 조기 복귀 승인으로 완치된 부상 말소 선수도 자동 복귀 대기 표시 (정규시즌 한정)
   let cm = createNewCareer({ teamId: 'LG', gmName: '조기복귀테스트', seed: 4244 });
@@ -1662,7 +1678,9 @@ function testInjuryDemotedPlayerAutoRecall() {
     id: 'inj-test-med', playerId: medT.id, playerName: medT.name, teamId: me, description: '테스트 어깨 염증',
     severity: '보통', daysTotal: 10, daysRemaining: 3, occurredRound: cm.gamesPlayed, occurredDate: '2027-04-01',
   };
+  const dissBefore = getPlayerDissatisfaction(cm.players[medT.id]);
   cm = demotePlayer(cm, medT.id);
+  assert.equal(getPlayerDissatisfaction(cm.players[medT.id]), dissBefore, '부상 말소는 강등 불만을 만들지 않음');
   cm = decideMedicalReturn(cm, medT.id, 'early').nextCareer;
   assert.equal(cm.players[medT.id].injury, null);
   assert.equal(cm.players[medT.id].recallAfterInjuryPending, true, 'medical early return must flag auto recall');
@@ -1703,6 +1721,96 @@ function testInjuryDemotedPlayerAutoRecall() {
   assert.deepEqual(hr[0].receivedPlayers.map((x) => x.playerId).sort(), give.map((x) => x.id).sort());
   const realTraded = Object.values(c3.players).find((x) => (x.careerTeamHistory ?? []).some((h) => h.moveType === '트레이드' && (h.transferDate ?? '') < '2027'));
   if (realTraded) assert.ok(buildPlayerTradeHistory(c3, realTraded).every((t) => t.isRealHistory || (t.date ?? '') >= '2027'));
+}
+
+function testGmDismissalProtection() {
+  const makeFailing = (teamId: TeamId, season = 2027): CareerSave => {
+    const c = createNewCareer({ teamId: 'LG', gmName: '해고테스트', seed: 99 });
+    ensureFranchiseState(c);
+    c.playerTeamId = teamId;
+    c.season = season;
+    c.ownerEval = { ...buildInitialOwnerEval('LG', season), targetRank: -8, ownerTrust: 20 };
+    c.teams[teamId] = {
+      ...c.teams.LG, teamId, fanSentiment: 5, popularity: 5, clubReputation: 30, atmosphere: '나쁨',
+    };
+    c.finances.seasonRevenueBillion = 0;
+    c.finances.seasonExpenseBillion = 400;
+    return c;
+  };
+  const normal = makeFailing('LG');
+  evaluateSeasonOwnerGrade(normal);
+  assert.equal(normal.ownerEval!.isFired, true, '기존 구단은 종전처럼 해임될 수 있음');
+
+  const safe = makeFailing('LG');
+  safe.gmDismissalDisabled = true;
+  evaluateSeasonOwnerGrade(safe);
+  assert.equal(safe.ownerEval!.isFired, false);
+  assert.equal(safe.ownerEval!.lastSeasonVerdict, '유임 (경고)');
+
+  // 이미 해임 통보를 받은 세이브에서 켜면 취소
+  assert.equal(revokeGmDismissalIfProtectedInPlace(normal), false);
+  normal.gmDismissalDisabled = true;
+  assert.equal(revokeGmDismissalIfProtectedInPlace(normal), true);
+  assert.equal(normal.ownerEval!.isFired, false);
+  assert.equal(normal.gmJobOffers!.length, 0);
+
+  // 신생구단 창단 초기 3시즌 유예
+  for (const season of [2027, 2028, 2029]) {
+    const exp = makeFailing('신생', season);
+    evaluateSeasonOwnerGrade(exp);
+    assert.equal(exp.ownerEval!.isFired, false, `신생 ${season} 유예`);
+  }
+  const later = makeFailing('신생', 2030);
+  evaluateSeasonOwnerGrade(later);
+  assert.equal(later.ownerEval!.isFired, true, '유예 종료 후에는 일반 규칙');
+  assert.deepEqual([2027, 2028, 2029].map((y) => buildInitialOwnerEval('신생', y).targetRank), [10, 9, 8]);
+
+  // 프리게임 에디터 설정이 새 게임에 적용
+  const store = createEmptyPreGameEditorStore();
+  assert.equal(createNewCareer({ teamId: 'LG', seed: 1, preGameEditorStoreOverride: store }).gmDismissalDisabled, undefined);
+  store.gmDismissalDisabled = true;
+  assert.equal(createNewCareer({ teamId: 'LG', seed: 1, preGameEditorStoreOverride: store }).gmDismissalDisabled, true);
+}
+
+function testBullpenRotationAndRoleRank() {
+  // 1군 30명 등록으로 '출장 제외'가 된 불펜 투수도 자동 진행 중 교대로 등판
+  let c = createNewCareer({ teamId: 'LG', gmName: '불펜테스트', seed: 515 });
+  c.phase = 'REGULAR_SEASON';
+  const farm = Object.values(c.players)
+    .filter((p) => p.teamId === 'LG' && p.rosterTier === '2군' && p.role === '투수' && p.position !== 'SP' && !p.injury && p.category === '국내' && p.militaryStatus !== '복무 중')
+    .sort((a, b) => b.ability - a.ability)
+    .slice(0, 2);
+  for (const f of farm) c = callUpPlayer(c, f.id);
+  const closer = Object.values(c.players).find((p) => p.teamId === 'LG' && p.rosterTier === '1군' && p.pitchRole === '마무리')!;
+  const pen = () => Object.values(c.players).filter((p) => p.teamId === 'LG' && p.rosterTier === '1군' && p.role === '투수' && !c.teams.LG.rotationOrder.includes(p.id));
+  const manualOut = pen().find((p) => p.pitchRole === '추격조' || p.pitchRole === '중간계투')!;
+  c.players[closer.id].gameDayActive = false;
+  c = updateRosterPlacement(c, manualOut.id, { gameDayActive: false });
+  const startIds = pen().map((p) => p.id);
+  for (let i = 0; i < 45; i++) {
+    c = simulateNextRegularGame(c).nextCareer;
+    const active = Object.values(c.players).filter((p) => p.teamId === 'LG' && p.rosterTier === '1군' && p.gameDayActive).length;
+    assert.ok(active <= 28, `출장 정원 28명 유지 (${active})`);
+  }
+  const g = (id: string) => (c.players[id].stats as PitcherStats).G ?? 0;
+  assert.ok(g(closer.id) >= 5, `마무리 등판 (${g(closer.id)})`);
+  assert.equal(g(manualOut.id), 0, '단장이 직접 제외한 투수는 자동으로 넣지 않음');
+  for (const id of startIds) {
+    if (id === manualOut.id || c.players[id].injury || c.players[id].rosterTier !== '1군') continue;
+    assert.ok(g(id) >= 1, `${c.players[id].name} 미등판`);
+  }
+
+  // 보직별 순위 = 같은 보직 안에서의 불펜 순번
+  const plan = buildRealisticPitchingPlan(structuredClone(c), 'LG', c.gamesPlayed + 1, c.currentDate ?? '2027-06-01', {
+    isPostseason: false,
+    isOnNationalDuty: () => false,
+  });
+  const seen = new Map<string, number>();
+  for (const id of c.teams.LG.bullpenOrder) {
+    const role = normalizeBullpenRole(c.players[id].pitchRole);
+    assert.equal(plan.bullpenRoleRank![id], seen.get(role) ?? 0);
+    seen.set(role, (seen.get(role) ?? 0) + 1);
+  }
 }
 
 function runSystemPatchTests() {  testRotationLineupBullpenReordering();
@@ -1761,6 +1869,12 @@ function runSystemPatchTests() {  testRotationLineupBullpenReordering();
 
   testInjuryDemotedPlayerAutoRecall();
   console.log('[PASS] 19. Injury-Demoted Player Auto Recall After Healing (10-Day Rule, Roster Caps) + Player Trade History');
+
+  testGmDismissalProtection();
+  console.log('[PASS] 20. GM Dismissal Protection (Editor Mode, Expansion 3-Season Grace, Revoke Existing Firing)');
+
+  testBullpenRotationAndRoleRank();
+  console.log('[PASS] 21. Bullpen Game-Day Rotation (No Season-Long Idle Reliever) & Per-Role Rank');
 
   console.log('ALL SYSTEM PATCH VERIFICATION TESTS PASSED');
 }

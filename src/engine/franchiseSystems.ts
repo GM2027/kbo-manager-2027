@@ -1,6 +1,7 @@
 import { getCurrentManagerRecord } from './managerTenureEngine';
 import { syncVirtualForeignTeamPortraitsInPlace } from '../data/virtualForeignTeamPortraits';
 import { getCareerCurrentIsoDate } from './ageEngine';
+import { isInjuryPlayingTimeExcused } from './injuryRecallEngine';
 import {
   inferNewsEventType,
   NEWS_IMAGE_CATALOG,
@@ -304,7 +305,52 @@ export function validateUniqueLineup(
   return { valid: true };
 }
 
+/** 신생 제11구단 단장 해임 유예 마지막 시즌 (창단 특례 2027~2028 + 전력 정비 2029) */
+export const EXPANSION_GM_GRACE_LAST_SEASON = 2029;
+
+/** 단장 해임 보호 사유 (없으면 null) — 에디터 해고 금지 모드 또는 신생구단 창단 초기 3시즌 */
+export function getGmDismissalProtection(
+  career: CareerSave,
+  season: number = career.season
+): 'DISABLED' | 'EXPANSION_GRACE' | null {
+  if (career.gmDismissalDisabled) return 'DISABLED';
+  if (career.playerTeamId === '신생' && season <= EXPANSION_GM_GRACE_LAST_SEASON) return 'EXPANSION_GRACE';
+  return null;
+}
+
+/**
+ * 해임 보호 대상인데 이미 해임 통보를 받은 세이브를 '유임 (경고)'로 되돌린다.
+ * @returns 해임이 취소되었는지 여부
+ */
+export function revokeGmDismissalIfProtectedInPlace(career: CareerSave): boolean {
+  const ev = career.ownerEval;
+  if (!ev?.isFired || !getGmDismissalProtection(career, ev.season)) return false;
+  ev.isFired = false;
+  ev.lastSeasonGrade = 'C';
+  ev.lastSeasonVerdict = '유임 (경고)';
+  ev.evaluationComment =
+    career.gmDismissalDisabled
+      ? '해고 금지 모드가 적용되어 해임 통보가 취소되고 경고와 함께 유임되었습니다.'
+      : `신생구단 창단 초기 유예(${EXPANSION_GM_GRACE_LAST_SEASON}시즌까지)가 적용되어 해임 통보가 취소되고 경고와 함께 유임되었습니다.`;
+  ev.ownerTrust = Math.max(38, ev.ownerTrust);
+  career.gmJobOffers = [];
+  return true;
+}
+
 export function buildInitialOwnerEval(teamId: TeamId, season: number): OwnerEvaluationState {
+  // 신생 제11구단: 창단 초기에는 순위보다 전력 기반 구축을 목표로 설정
+  if (teamId === '신생' && season <= EXPANSION_GM_GRACE_LAST_SEASON) {
+    const yearNo = Math.max(1, season - 2026);
+    const targetRank = yearNo === 1 ? 10 : yearNo === 2 ? 9 : 8;
+    return {
+      season,
+      targetRank,
+      targetRankLabel: `창단 ${yearNo}년차 전력 기반 구축 (${targetRank}위 이내)`,
+      targetProfitNote: '미래 자원 확보 및 적자 최소화',
+      ownerTrust: 68,
+      isFired: false,
+    };
+  }
   const prevRank = KBO_TEAMS[teamId].prevRank2025;
   let targetRank = 5;
   let targetRankLabel = '가을야구 진출 (5위 이내)';
@@ -651,6 +697,7 @@ export function ensureFranchiseState(career: CareerSave): void {
     fresh.ownerTrust = Math.max(45, Math.min(90, prevTrust));
     career.ownerEval = fresh;
   }
+  revokeGmDismissalIfProtectedInPlace(career);
 
   const resolveLegendPosition = (l: (typeof REAL_KBO_HISTORICAL_LEGENDS)[number]): Position => {
     if (l.role === '투수') return l.playerName === '오승환' ? 'CL' : 'SP';
@@ -2701,7 +2748,7 @@ export function processSeriesEventsAndComplaints(
         p.teamId === myTeam &&
         !alreadyIds.has(p.id) &&
         p.ability >= 74 &&
-        !p.injury &&
+        !isInjuryPlayingTimeExcused(next, p) &&
         !p.overseasTrainingLocation &&
         !isInactiveRosterTier(p.rosterTier) &&
         !isMilitaryServing(p.militaryStatus) &&
@@ -5487,6 +5534,13 @@ export function computeLiveOwnerEvaluationReport(career: CareerSave): OwnerEvalu
     projectedGrade = 'C';
     budgetDirective = '성적·운영 경고 — 차기 시즌 예산 -8% 긴축 및 확실한 반등 요구';
     nextSeasonBudgetDeltaPct = -8;
+  } else if (getGmDismissalProtection(career, evalState.season)) {
+    // 해고 금지 모드 · 신생구단 창단 초기 유예: 해임 대신 경고 유임
+    projectedGrade = 'C';
+    budgetDirective = career.gmDismissalDisabled
+      ? '성적·운영 경고 (해고 금지 모드로 유임) — 차기 시즌 예산 -8% 긴축'
+      : `신생구단 창단 초기 유예(${EXPANSION_GM_GRACE_LAST_SEASON}시즌까지)로 유임 — 차기 시즌 예산 -8% 긴축`;
+    nextSeasonBudgetDeltaPct = -8;
   } else {
     projectedGrade = 'F';
     budgetDirective = '신임 상실 — 단장 해임 및 경영진 쇄신 검토';
@@ -5545,7 +5599,11 @@ export function evaluateSeasonOwnerGrade(next: CareerSave): void {
     grade = 'C';
     verdict = '유임 (경고)';
     trustDelta = -12;
-    comment = `종합 ${breakdown.totalScore}점(C등급) — 정규시즌 ${finalRank}위(${breakdown.concerns[0] ?? '목표 미달'})로 경고를 받았습니다. 차기 시즌 반등이 필수입니다.`;
+    comment = `종합 ${breakdown.totalScore}점(C등급) — 정규시즌 ${finalRank}위(${breakdown.concerns[0] ?? '목표 미달'})로 경고를 받았습니다. ${
+      breakdown.totalScore < 42 && getGmDismissalProtection(next, evalState.season)
+        ? `${breakdown.budgetDirective}.`
+        : '차기 시즌 반등이 필수입니다.'
+    }`;
   } else {
     grade = 'F';
     verdict = '해임 통보';

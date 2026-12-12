@@ -859,7 +859,7 @@ export class LiveBaseballGame {
     const pitcherHrSuppress = clamp(1 - (pSkill.hrPrevent - 72) * 0.011, 0.74, 1.52);
     const batterHrParkMult = batterFacesAsLefty ? this.pfHrLhb : this.pfHrRhb;
     let pHR = clamp(
-      0.0174 *
+      0.0186 *
         batterPowerScale *
         pitcherHrSuppress *
         clamp(1 + hrEdge * 0.0075, 0.72, 1.58) *
@@ -2010,6 +2010,7 @@ export class LiveBaseballGame {
     const curSlot = batSide.activeLineup[slotIdx];
     const sub = this.getAvailableBench(batSide).find((b) => b.id === benchId);
     if (!curSlot || !sub) return { ok: false, message: '기용할 수 없는 선수입니다.' };
+    // 포수 타석: 비포수 대타도 백업 포수가 남아 있으면 허용 (다음 수비 때 백업 포수 자동 투입)
     if (curSlot.pos === 'C' && getPositionProficiency(sub, 'C') < 45 && !this.hasBackupCatcher(batSide, sub.id, curSlot.player.id)) {
       return { ok: false, message: `${sub.name} 선수는 포수 수비가 불가능해 포수 타순에 대타로 기용할 수 없습니다. (교체 투입할 포수 자원 없음)` };
     }
@@ -2063,10 +2064,19 @@ export class LiveBaseballGame {
     return { ok: true, message: `대주자 ${sub.name}` };
   }
 
+  /** 현재 타석(포수 자리)에 이 벤치 선수를 대타로 쓰면 다음 수비 때 백업 포수가 필요한지 */
+  getPinchHitCatcherStatus(benchId: string): 'OK' | 'NEEDS_BACKUP_CATCHER' | 'BLOCKED' {
+    const side = this.battingSide;
+    const slot = side.activeLineup[this.currentSlotIdx];
+    const sub = this.getAvailableBench(side).find((b) => b.id === benchId);
+    if (!slot || !sub || slot.pos !== 'C' || getPositionProficiency(sub, 'C') >= 45) return 'OK';
+    return this.hasBackupCatcher(side, sub.id, slot.player.id) ? 'NEEDS_BACKUP_CATCHER' : 'BLOCKED';
+  }
+
   /** 교체 선수(subId)·빠지는 선수(outId)를 제외하고 포수 수비가 가능한 야수가 라인업 또는 벤치에 있는지 */
   private hasBackupCatcher(side: SideRuntime, subId: string, outId: string): boolean {
     const inLineup = side.activeLineup.some(
-      (s) => s.player.id !== outId && s.pos !== 'C' && getPositionProficiency(s.player, 'C') >= 45
+      (s) => s.player.id !== outId && s.pos !== 'C' && s.pos !== 'DH' && s.pos !== 'SP' && getPositionProficiency(s.player, 'C') >= 45
     );
     if (inLineup) return true;
     return this.getAvailableBench(side).some((b) => b.id !== subId && getPositionProficiency(b, 'C') >= 45);

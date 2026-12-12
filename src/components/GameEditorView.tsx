@@ -51,6 +51,7 @@ import {
   validateNewPlayerForm,
   validatePlayerEditorDraft,
 } from '../engine/editorEngine';
+import { revokeGmDismissalIfProtectedInPlace } from '../engine/franchiseSystems';
 import { isMilitaryServing } from '../engine/militaryEngine';
 import {
   computeDerivedContactPair,
@@ -109,7 +110,7 @@ interface GameEditorViewProps {
   onPreGameStoreChanged?: (store: PreGameEditorStore) => void;
 }
 
-type EditorSubTab = 'players' | 'create' | 'logos' | 'finances' | 'coaches' | 'history';
+type EditorSubTab = 'players' | 'create' | 'logos' | 'finances' | 'coaches' | 'rules' | 'history';
 type ScopeFilter = 'ALL' | '1군' | '2군' | '육성' | '상무' | 'FA' | '해외';
 
 interface PendingConfirmState {
@@ -988,6 +989,40 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
     });
   };
 
+  const gmDismissalDisabled = Boolean(
+    mode === 'INGAME' ? activeCareer.gmDismissalDisabled : preGameStore.gmDismissalDisabled
+  );
+  const handleToggleGmDismissal = () => {
+    const enabled = !gmDismissalDisabled;
+    if (mode === 'INGAME') {
+      const nextCareer: CareerSave = structuredClone(activeCareer);
+      nextCareer.gmDismissalDisabled = enabled;
+      nextCareer.updatedAt = new Date().toISOString();
+      const revoked = revokeGmDismissalIfProtectedInPlace(nextCareer);
+      onUpdateCareer?.(nextCareer, activeCareer);
+      notify(
+        enabled
+          ? `해고 금지 모드를 켰습니다.${revoked ? ' 받은 해임 통보도 취소되었습니다.' : ''}`
+          : '해고 금지 모드를 껐습니다.',
+        'success'
+      );
+      return;
+    }
+    const nextStore: PreGameEditorStore = {
+      ...preGameStore,
+      gmDismissalDisabled: enabled,
+      updatedAt: new Date().toISOString(),
+    };
+    persistPreGameUpdate(
+      { ...activeCareer, gmDismissalDisabled: enabled || undefined },
+      nextStore
+    );
+    notify(
+      enabled ? '새 게임에 해고 금지 모드를 적용합니다.' : '새 게임의 해고 금지 모드를 해제했습니다.',
+      'success'
+    );
+  };
+
   const historyList = mode === 'INGAME' ? activeCareer.editorHistory ?? [] : preGameStore.history;
   const totalChangesCount =
     mode === 'PREGAME'
@@ -1105,6 +1140,7 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
           },
           { id: 'finances' as const, label: '구단 재정 · 예산', icon: Coins },
           { id: 'coaches' as const, label: '코치 능력치', icon: Users },
+          { id: 'rules' as const, label: gmDismissalDisabled ? '게임 설정 (해고 금지 ON)' : '게임 설정', icon: Sliders },
           { id: 'history' as const, label: `수정 내역 · 복구 (${historyList.length})`, icon: History },
         ].map((t) => {
           const Icon = t.icon;
@@ -3915,6 +3951,38 @@ export const GameEditorView: React.FC<GameEditorViewProps> = ({
                 </label>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'rules' && (
+        <div className="gm-card p-5 text-xs" data-testid="editor-game-rules">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="text-sm font-black">해고 금지 모드</h3>
+              <p className="text-slate-600 dark:text-slate-300">
+                시즌 평가가 아무리 낮아도 단장이 해임되지 않습니다. 경고와 예산 삭감은 그대로 적용됩니다.
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {mode === 'INGAME'
+                  ? '이미 해임 통보를 받은 상태에서 켜면 통보가 취소되고 현재 구단에 남습니다.'
+                  : '앞으로 시작하는 새 게임에 적용됩니다. 창단 모드도 포함됩니다.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={gmDismissalDisabled}
+              aria-label="해고 금지 모드"
+              onClick={handleToggleGmDismissal}
+              className={`shrink-0 px-4 py-2 rounded-lg font-bold border ${
+                gmDismissalDisabled
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              {gmDismissalDisabled ? '켜짐' : '꺼짐'}
+            </button>
           </div>
         </div>
       )}

@@ -2358,6 +2358,40 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           )}
 
+          {(career.injuryReturnNotices?.length ?? 0) > 0 && (
+            <div
+              className="px-3.5 py-2.5 rounded border border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/30 text-xs flex flex-wrap items-start justify-between gap-2"
+              data-testid="injury-return-notices"
+              role="status"
+            >
+              <div className="min-w-0 flex-1 text-emerald-900 dark:text-emerald-200 space-y-0.5">
+                <strong>부상 복귀 알림 {career.injuryReturnNotices!.length}건</strong>
+                {career.injuryReturnNotices!.map((n) => (
+                  <div key={n.playerId}>
+                    <span className="font-mono-stats opacity-70">{n.date.slice(5)}</span>{' '}
+                    <strong>{n.playerName}</strong> {n.detail}
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('roster')}
+                  className="px-3 py-1 rounded border border-emerald-600/50 text-emerald-800 dark:text-emerald-200 font-bold whitespace-nowrap"
+                >
+                  선수단 보기
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyCareerUpdate({ ...career, injuryReturnNotices: [] })}
+                  className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold whitespace-nowrap"
+                >
+                  확인
+                </button>
+              </div>
+            </div>
+          )}
+
           {toast && (
             <div
               className={`px-3.5 py-2.5 rounded border text-xs font-medium flex items-center justify-between gap-3 ${

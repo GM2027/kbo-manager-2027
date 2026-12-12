@@ -757,6 +757,12 @@ export interface Player {
   lastDemotedRound?: number;
   /** 부상 중 2군 말소 → 완치 후 1군 자동 복귀 대기 (사용자 구단 · 재등록 제한 경과 시 복귀) */
   recallAfterInjuryPending?: boolean;
+  /** 가장 최근 부상 완치 시점의 팀 경기 수 (복귀 직후 출전 불만·미등판 불만 유예) */
+  lastInjuryRecoveredRound?: number;
+  /** 해당 시즌 부상·재등록 대기로 뛸 수 없었던 경기 수 (출전율 계산에서 제외) */
+  injuryMissedGames?: { season: number; games: number };
+  /** 단장이 직접 '출장 제외'로 설정한 선수 (불펜 출장 명단 자동 교대에서 제외) */
+  gameDayExcludedByUser?: boolean;
   futuresStats?: FuturesPlayerStats;
   careerSeasons?: number;
   careerHits?: number;
@@ -3522,6 +3528,15 @@ export interface VirtualForeignPoolItem {
   portraitUrl?: string;
 }
 
+export interface InjuryReturnNotice {
+  playerId: string;
+  playerName: string;
+  date: string;
+  /** 완치(1군) · 완치(2군, 자동 복귀 대기) · 완치(2군) · 1군 자동 복귀 */
+  kind: 'HEALED_FIRST' | 'HEALED_WAITING' | 'HEALED_FUTURES' | 'RECALLED';
+  detail: string;
+}
+
 export interface CareerSave {
   careerId: string;
   label: string;
@@ -3784,6 +3799,10 @@ export interface CareerSave {
   editorEnabled?: boolean;
   /** 인게임 에디터 수정 내역 기록 */
   editorHistory?: EditorChangeLogEntry[];
+  /** 사용자 구단 부상 완치·1군 복귀 알림 (단장이 확인하면 비움) */
+  injuryReturnNotices?: InjuryReturnNotice[];
+  /** 에디터 해고 금지 모드: 시즌 평가가 낮아도 단장이 해임되지 않음 (경고·예산 삭감은 그대로) */
+  gmDismissalDisabled?: boolean;
   /** 인게임 에디터 원본 복구용 스냅샷 (최초 수정 전 원본 보관 · 신규 생성 선수는 null) */
   editorOriginals?: {
     players?: Record<string, Player | null>;
@@ -4238,6 +4257,8 @@ export interface PreGameEditorStore {
   clubNameOverrides?: Partial<Record<TeamId, { name: string; shortName: string }>>;
   /** 코치 이름·능력치 수정 (코치 ID 기준) */
   coachPatches?: Record<string, CoachEditorPatch>;
+  /** 새 게임에 해고 금지 모드 적용 */
+  gmDismissalDisabled?: boolean;
   history: EditorChangeLogEntry[];
 }
 
