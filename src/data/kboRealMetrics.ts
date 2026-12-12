@@ -83,7 +83,7 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // 한화 이글스
   문동주: {
     throws: '우투',
-    avgVelocityKmh: 154.2,
+    avgVelocityKmh: 150.3,
     maxVelocityKmh: 160.1,
     command: 74,
     breakingSharpness: 84,
@@ -96,7 +96,7 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   김서현: {
     throws: '우투',
-    avgVelocityKmh: 153.8,
+    avgVelocityKmh: 150.0,
     maxVelocityKmh: 159.8,
     command: 70,
     breakingSharpness: 83,
@@ -108,8 +108,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   류현진: {
     throws: '좌투',
-    avgVelocityKmh: 142.8,
-    maxVelocityKmh: 149.2,
+    avgVelocityKmh: 142.6,
+    maxVelocityKmh: 149.0,
     command: 95,
     breakingSharpness: 89,
     pitches: [
@@ -211,8 +211,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // KIA 타이거즈
   네일: {
     throws: '우투',
-    avgVelocityKmh: 148.9,
-    maxVelocityKmh: 154.0,
+    avgVelocityKmh: 144.7,
+    maxVelocityKmh: 149.8,
     command: 88,
     breakingSharpness: 94,
     pitches: [
@@ -224,8 +224,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   양현종: {
     throws: '좌투',
-    avgVelocityKmh: 142.4,
-    maxVelocityKmh: 148.5,
+    avgVelocityKmh: 140.0,
+    maxVelocityKmh: 146.1,
     command: 88,
     breakingSharpness: 84,
     pitches: [
@@ -249,8 +249,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   이의리: {
     throws: '좌투',
-    avgVelocityKmh: 147.5,
-    maxVelocityKmh: 153.8,
+    avgVelocityKmh: 150.3,
+    maxVelocityKmh: 156.6,
     command: 69,
     breakingSharpness: 84,
     pitches: [
@@ -263,8 +263,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // 삼성 라이온즈
   원태인: {
     throws: '우투',
-    avgVelocityKmh: 146.7,
-    maxVelocityKmh: 151.9,
+    avgVelocityKmh: 145.3,
+    maxVelocityKmh: 150.5,
     command: 89,
     breakingSharpness: 88,
     pitches: [
@@ -276,8 +276,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   후라도: {
     throws: '우투',
-    avgVelocityKmh: 147.0,
-    maxVelocityKmh: 152.5,
+    avgVelocityKmh: 144.8,
+    maxVelocityKmh: 150.3,
     command: 90,
     breakingSharpness: 87,
     pitches: [
@@ -303,8 +303,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // LG 트윈스
   임찬규: {
     throws: '우투',
-    avgVelocityKmh: 140.6,
-    maxVelocityKmh: 146.1,
+    avgVelocityKmh: 140.5,
+    maxVelocityKmh: 146.0,
     command: 88,
     breakingSharpness: 87,
     pitches: [
@@ -316,8 +316,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   손주영: {
     throws: '좌투',
-    avgVelocityKmh: 146.8,
-    maxVelocityKmh: 152.4,
+    avgVelocityKmh: 146.0,
+    maxVelocityKmh: 151.6,
     command: 84,
     breakingSharpness: 86,
     pitches: [
@@ -355,7 +355,7 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // 두산 베어스
   곽빈: {
     throws: '우투',
-    avgVelocityKmh: 153.6,
+    avgVelocityKmh: 152.0,
     maxVelocityKmh: 160.3,
     command: 83,
     breakingSharpness: 90,
@@ -381,8 +381,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // KT 위즈
   고영표: {
     throws: '우언',
-    avgVelocityKmh: 135.5,
-    maxVelocityKmh: 140.8,
+    avgVelocityKmh: 135.7,
+    maxVelocityKmh: 141.0,
     command: 94,
     breakingSharpness: 92,
     pitches: [
@@ -394,8 +394,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   박영현: {
     throws: '우투',
-    avgVelocityKmh: 148.5,
-    maxVelocityKmh: 153.8,
+    avgVelocityKmh: 148.7,
+    maxVelocityKmh: 154.0,
     command: 85,
     breakingSharpness: 86,
     pitches: [
@@ -406,8 +406,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   소형준: {
     throws: '우투',
-    avgVelocityKmh: 144.8,
-    maxVelocityKmh: 150.2,
+    avgVelocityKmh: 143.9,
+    maxVelocityKmh: 149.3,
     command: 86,
     breakingSharpness: 85,
     pitches: [
@@ -472,8 +472,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // 롯데 자이언츠
   박세웅: {
     throws: '우투',
-    avgVelocityKmh: 146.5,
-    maxVelocityKmh: 152.4,
+    avgVelocityKmh: 146.7,
+    maxVelocityKmh: 152.6,
     command: 82,
     breakingSharpness: 86,
     pitches: [
@@ -497,7 +497,7 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   윤성빈: {
     throws: '우투',
-    avgVelocityKmh: 153.5,
+    avgVelocityKmh: 150.9,
     maxVelocityKmh: 160.0,
     command: 46,
     breakingSharpness: 79,
@@ -536,8 +536,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   구창모: {
     throws: '좌투',
-    avgVelocityKmh: 141.0,
-    maxVelocityKmh: 146.7,
+    avgVelocityKmh: 142.8,
+    maxVelocityKmh: 148.5,
     command: 86,
     breakingSharpness: 88,
     pitches: [
@@ -550,7 +550,7 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // 키움 히어로즈
   안우진: {
     throws: '우투',
-    avgVelocityKmh: 154.0,
+    avgVelocityKmh: 153.5,
     maxVelocityKmh: 160.0,
     command: 86,
     breakingSharpness: 93,
@@ -590,8 +590,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // LG 트윈스
   고우석: {
     throws: '우투',
-    avgVelocityKmh: 153.2,
-    maxVelocityKmh: 158.0,
+    avgVelocityKmh: 150.1,
+    maxVelocityKmh: 154.9,
     command: 79,
     breakingSharpness: 87,
     pitches: [
@@ -603,8 +603,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   톨허스트: {
     throws: '우투',
-    avgVelocityKmh: 149.4,
-    maxVelocityKmh: 154.6,
+    avgVelocityKmh: 145.6,
+    maxVelocityKmh: 150.8,
     command: 82,
     breakingSharpness: 84,
     pitches: [
@@ -629,8 +629,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   김영우: {
     throws: '우투',
-    avgVelocityKmh: 152.0,
-    maxVelocityKmh: 157.5,
+    avgVelocityKmh: 150.8,
+    maxVelocityKmh: 156.3,
     command: 74,
     breakingSharpness: 83,
     pitches: [
@@ -728,8 +728,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // 키움 히어로즈
   알칸타라: {
     throws: '우투',
-    avgVelocityKmh: 151.6,
-    maxVelocityKmh: 156.8,
+    avgVelocityKmh: 150.9,
+    maxVelocityKmh: 156.1,
     command: 85,
     breakingSharpness: 84,
     pitches: [
@@ -778,8 +778,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   박준현: {
     throws: '우투',
-    avgVelocityKmh: 151.5,
-    maxVelocityKmh: 157.8,
+    avgVelocityKmh: 152.3,
+    maxVelocityKmh: 158.6,
     command: 62,
     breakingSharpness: 81,
     pitches: [
@@ -855,8 +855,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   신영우: {
     throws: '우투',
-    avgVelocityKmh: 152.6,
-    maxVelocityKmh: 158.2,
+    avgVelocityKmh: 150.0,
+    maxVelocityKmh: 155.6,
     command: 59,
     breakingSharpness: 84,
     pitches: [
@@ -918,8 +918,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   // KIA 타이거즈
   올러: {
     throws: '우투',
-    avgVelocityKmh: 151.8,
-    maxVelocityKmh: 157.0,
+    avgVelocityKmh: 149.1,
+    maxVelocityKmh: 154.3,
     command: 85,
     breakingSharpness: 88,
     pitches: [
@@ -943,8 +943,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   조상우: {
     throws: '우투',
-    avgVelocityKmh: 145.5,
-    maxVelocityKmh: 150.8,
+    avgVelocityKmh: 144.0,
+    maxVelocityKmh: 149.3,
     command: 80,
     breakingSharpness: 84,
     pitches: [
@@ -955,8 +955,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   성영탁: {
     throws: '우투',
-    avgVelocityKmh: 144.9,
-    maxVelocityKmh: 149.7,
+    avgVelocityKmh: 139.7,
+    maxVelocityKmh: 144.5,
     command: 81,
     breakingSharpness: 83,
     pitches: [
@@ -1146,8 +1146,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   이영하: {
     throws: '우투',
-    avgVelocityKmh: 150.4,
-    maxVelocityKmh: 155.8,
+    avgVelocityKmh: 150.8,
+    maxVelocityKmh: 156.2,
     command: 76,
     breakingSharpness: 84,
     pitches: [
@@ -1182,8 +1182,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   최승용: {
     throws: '좌투',
-    avgVelocityKmh: 144.8,
-    maxVelocityKmh: 149.8,
+    avgVelocityKmh: 142.5,
+    maxVelocityKmh: 147.5,
     command: 74,
     breakingSharpness: 79,
     pitches: [
@@ -1337,8 +1337,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   김민준: {
     throws: '우투',
-    avgVelocityKmh: 148.8,
-    maxVelocityKmh: 154.0,
+    avgVelocityKmh: 144.5,
+    maxVelocityKmh: 149.7,
     command: 79,
     breakingSharpness: 83,
     pitches: [
@@ -1363,8 +1363,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   노경은: {
     throws: '우투',
-    avgVelocityKmh: 145.0,
-    maxVelocityKmh: 150.0,
+    avgVelocityKmh: 146.9,
+    maxVelocityKmh: 151.9,
     command: 81,
     breakingSharpness: 84,
     pitches: [
@@ -1376,8 +1376,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   이로운: {
     throws: '우투',
-    avgVelocityKmh: 150.6,
-    maxVelocityKmh: 156.0,
+    avgVelocityKmh: 147.3,
+    maxVelocityKmh: 152.7,
     command: 71,
     breakingSharpness: 84,
     pitches: [
@@ -1425,8 +1425,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   최지광: {
     throws: '우투',
-    avgVelocityKmh: 148.2,
-    maxVelocityKmh: 153.5,
+    avgVelocityKmh: 143.7,
+    maxVelocityKmh: 149.0,
     command: 78,
     breakingSharpness: 84,
     pitches: [
@@ -1437,8 +1437,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   최원태: {
     throws: '우투',
-    avgVelocityKmh: 146.9,
-    maxVelocityKmh: 152.1,
+    avgVelocityKmh: 144.5,
+    maxVelocityKmh: 149.7,
     command: 77,
     breakingSharpness: 82,
     pitches: [
@@ -1463,8 +1463,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   장찬희: {
     throws: '우투',
-    avgVelocityKmh: 147.8,
-    maxVelocityKmh: 153.2,
+    avgVelocityKmh: 143.1,
+    maxVelocityKmh: 148.5,
     command: 76,
     breakingSharpness: 81,
     pitches: [
@@ -1501,8 +1501,8 @@ export const REAL_KBO_PITCHER_PROFILES: Record<string, RealPitcherTrackManProfil
   },
   육선엽: {
     throws: '우투',
-    avgVelocityKmh: 148.8,
-    maxVelocityKmh: 154.5,
+    avgVelocityKmh: 142.0,
+    maxVelocityKmh: 147.7,
     command: 66,
     breakingSharpness: 80,
     pitches: [

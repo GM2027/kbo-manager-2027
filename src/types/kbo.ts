@@ -765,6 +765,8 @@ export interface Player {
   gameDayExcludedByUser?: boolean;
   /** 실제 평균 구속 보정 1회 반영 여부 (이후 성장·노쇠화·에디터 수정 보존) */
   verifiedVelocityApplied?: boolean;
+  /** 실제 평균 구속 보정 완료 차수 (없으면 verifiedVelocityApplied 기준 0 또는 1) */
+  verifiedVelocityVersion?: number;
   futuresStats?: FuturesPlayerStats;
   careerSeasons?: number;
   careerHits?: number;

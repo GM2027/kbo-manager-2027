@@ -3140,7 +3140,7 @@ function runAllTests() {
     const ryu = Object.values(mlbExportCareer.players).find((p) => p.name === '류현진');
     const kimDo = Object.values(mlbExportCareer.players).find((p) => p.name === '김도영');
     const roh = Object.values(mlbExportCareer.players).find((p) => p.name === '노시환');
-    assert.ok(moon?.pitchRepertoire && moon.pitchRepertoire.avgVelocityKmh >= 152 && moon.pitchRepertoire.maxVelocityKmh >= 159, '문동주 must have realistic 153+/160+ km/h TrackMan velocity');
+    assert.ok(moon?.pitchRepertoire && moon.pitchRepertoire.avgVelocityKmh >= 150 && moon.pitchRepertoire.maxVelocityKmh >= 159, '문동주 must have realistic 150+/160+ km/h TrackMan velocity');
     assert.ok(ryu?.pitchRepertoire && ryu.pitchRepertoire.command >= 88, '류현진 must have elite command rating');
     assert.ok(kimDo?.battingProfile?.avgExitVelocityKmh && kimDo.battingProfile.avgExitVelocityKmh >= 145 && (kimDo.battingProfile.barrelPct ?? 0) >= 10, '김도영 must have real Statcast exit velocity & barrel%');
     assert.ok(roh?.battingProfile?.avgExitVelocityKmh && roh.battingProfile.avgExitVelocityKmh >= 146, '노시환 must have real Statcast exit velocity');
@@ -14500,7 +14500,7 @@ function runExpansionStadiumCompanyAndDraftFixesTests() {
   assert.equal(ysb!.ability, 63);
   assert.equal(ysb!.potential, 79);
   assert.equal(ysb!.ootpRatings?.pitching?.maxVelocityKmh, 160.0);
-  assert.equal(ysb!.ootpRatings?.pitching?.avgVelocityKmh, 153.5);
+  assert.equal(ysb!.ootpRatings?.pitching?.avgVelocityKmh, 150.9);
   assert.equal(ysb!.pitchRepertoire?.maxVelocityKmh, 160.0);
   const ysbPitchNames = (ysb!.ootpRatings?.pitching?.pitches ?? []).map((pt) => pt.name);
   assert.ok(ysbPitchNames.includes('포심') && ysbPitchNames.includes('포크볼') && ysbPitchNames.includes('슬라이더'));

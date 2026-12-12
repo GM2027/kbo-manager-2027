@@ -32,7 +32,7 @@ import {
   setClubInvestmentLevel,
 } from '../clubInvestmentEngine';
 import { SeededRng } from '../rng';
-import { VERIFIED_PITCHER_VELOCITY } from '../../data/kboVerifiedVelocity';
+import { USER_PROVIDED_PITCHER_VELOCITY, VERIFIED_PITCHER_VELOCITY } from '../../data/kboVerifiedVelocity';
 import { settleAndAllocateSeasonBudgetsInPlace, SEASON_BUDGET_MAX_BILLION, getAiDiscretionaryBudgetBillion } from '../seasonBudgetEngine';
 import { ensureClubFinancesInPlace } from '../clubFinancesEngine';
 import { ensureDeepFranchiseState } from '../deepFranchise';
@@ -1837,8 +1837,8 @@ function testBullpenRotationAndRoleRank() {
 
 function testVerifiedPitcherVelocity() {
   const career = createNewCareer({ teamId: 'KIA', gmName: '구속', seed: 22 });
-  for (const [id, v] of Object.entries(VERIFIED_PITCHER_VELOCITY)) {
-    const p = Object.values(career.players).find((x) => (x.permanentId ?? x.id) === id);
+  for (const [id, v] of Object.entries({ ...VERIFIED_PITCHER_VELOCITY, ...USER_PROVIDED_PITCHER_VELOCITY })) {
+    const p = Object.values(career.players).find((x) => x.permanentId === id || x.id === id);
     assert.ok(p, `${v.name} must exist`);
     assert.equal(p.name, v.name);
     assert.equal(p.ootpRatings?.pitching?.avgVelocityKmh, v.avg, `${v.name} must use the verified average velocity`);
@@ -1848,6 +1848,7 @@ function testVerifiedPitcherVelocity() {
   const setVelo = (name: string, avg: number, max: number) => {
     const p = find(name);
     p.verifiedVelocityApplied = undefined;
+    p.verifiedVelocityVersion = undefined;
     Object.assign(p.ootpRatings!.pitching!, { avgVelocityKmh: avg, maxVelocityKmh: max });
     Object.assign(p.pitchRepertoire!, { avgVelocityKmh: avg, maxVelocityKmh: max });
     return p;
@@ -1857,12 +1858,29 @@ function testVerifiedPitcherVelocity() {
   // 에디터로 구속을 직접 바꾼 선수는 그대로 유지
   const cho = setVelo('조상우', 155.0, 160.0);
   cho.ootpRatings!.userEdited = true;
+  // 1차만 반영된 세이브(-9 패치)는 2차 차이만, 1차도 안 된 세이브는 1·2차를 이어서 반영
+  const sung = setVelo('성영탁', 145.4, 150.2);
+  sung.verifiedVelocityApplied = true;
+  const neil = setVelo('네일', 148.9, 154.0);
+  const moon = Object.values(career.players).find((x) => x.name === '문동주')!;
+  moon.verifiedVelocityApplied = undefined;
+  moon.verifiedVelocityVersion = undefined;
+  Object.assign(moon.ootpRatings!.pitching!, { avgVelocityKmh: 154.2, maxVelocityKmh: 160.1 });
+  const won = Object.values(career.players).find((x) => x.name === '구창모')!;
+  won.verifiedVelocityApplied = undefined;
+  won.verifiedVelocityVersion = undefined;
+  Object.assign(won.ootpRatings!.pitching!, { avgVelocityKmh: 145.8, maxVelocityKmh: 151.5 });
   ensureFranchiseState(career);
   ensureFranchiseState(career);
   assert.equal(jeon.ootpRatings!.pitching!.avgVelocityKmh, 143.4);
   assert.equal(jeon.pitchRepertoire!.avgVelocityKmh, 143.4);
   assert.equal(jeon.ootpRatings!.pitching!.maxVelocityKmh, 148.1);
   assert.equal(cho.ootpRatings!.pitching!.avgVelocityKmh, 155.0);
+  assert.equal(sung.ootpRatings!.pitching!.avgVelocityKmh, 140.2, '-9 save keeps +0.5 growth and gets only the second batch');
+  assert.equal(neil.ootpRatings!.pitching!.avgVelocityKmh, 144.7);
+  assert.equal(moon.ootpRatings!.pitching!.avgVelocityKmh, 150.3);
+  assert.equal(moon.ootpRatings!.pitching!.maxVelocityKmh, 160.1, 'known top speed is kept');
+  assert.equal(won.ootpRatings!.pitching!.avgVelocityKmh, 142.8, 'pre -9 save applies both batches in order');
 }
 
 function runSystemPatchTests() {  testRotationLineupBullpenReordering();
