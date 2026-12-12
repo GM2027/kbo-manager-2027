@@ -1396,7 +1396,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                 />
               )}
 
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
+              <div className="@container divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
                 {lineupPlayers.map((p, idx) => {
                   const pos = teamState.lineupPositions[p.id] ?? p.position;
                   const samePosCount = lineupPlayers.filter(
@@ -1473,7 +1473,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         setDragItem(null);
                         setDragOverSlot(null);
                       }}
-                      className={`px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
+                      data-testid="lineup-row"
+                      className={`px-3 py-2 flex items-start gap-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
                         isDraggingLineup ? 'opacity-50' : ''
                       } ${
                         isDragOverLineup
@@ -1485,24 +1486,24 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               : ''
                       }`}
                     >
-                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
                         <span
-                          className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-grab active:cursor-grabbing shrink-0"
+                          className="mt-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-grab active:cursor-grabbing shrink-0"
                           title="드래그하여 타순 이동"
                         >
                           <GripVertical className="w-3.5 h-3.5" />
                         </span>
+                      <div className="min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={() => setSelectedPlayer(p)}
-                          className="text-left font-bold flex items-center gap-1.5 min-w-0 whitespace-nowrap"
+                          className="max-w-full overflow-hidden text-left font-bold flex items-center gap-1 @min-[480px]:gap-1.5 min-w-0 whitespace-nowrap"
                         >
                         <span className="font-mono-stats team-accent-text w-4 shrink-0">
                           {idx + 1}.
                         </span>
                         <PlayerPortrait player={p} season={career.season} size="xs" showTeamBadge={false} showSourceTag={false} />
                         <span
-                          className={`px-1 py-px rounded text-[9px] font-bold shrink-0 ${
+                          className={`px-1 py-px rounded text-[9px] font-bold shrink-0 hidden @min-[480px]:inline ${
                             idx < 2
                               ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
                               : idx < 5
@@ -1519,7 +1520,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             #{p.uniformNumber}
                           </span>
                         )}
-                        <span className="truncate">{p.name}</span>
+                        <span className="shrink-0">{p.name}</span>
                         <PlayerHandednessBadge player={p} />
                         <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                         <PlayerForeignFlag player={p} />
@@ -1533,7 +1534,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                           }`}
                         >
-                          적합 {slotFit.score}
+                          <span className="hidden @min-[480px]:inline">적합 </span>{slotFit.score}
                         </span>
                         <span
                           title={
@@ -1559,17 +1560,17 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                         </span>
                         <PlayerCompactTag career={career} player={p} />
                         </button>
+                        <div className="mt-1 flex flex-col gap-1 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between">
                         <div
-                          className="basis-full pl-5 text-[11px] text-slate-500 dark:text-slate-400 font-mono-stats"
+                          className="min-w-0 truncate text-[10px] text-slate-500 dark:text-slate-400 font-mono-stats"
                           data-testid="lineup-season-stats"
                         >
                           {(lineupStats.AB ?? 0) > 0
                             ? `타율 ${formatRate3(calcAVG(lineupStats.H, lineupStats.AB))} · ${lineupStats.HR ?? 0}홈런 · ${lineupStats.RBI ?? 0}타점 · OPS ${formatRate3(calcOPS(lineupStats))}`
                             : '시즌 기록 없음'}
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-0.5 shrink-0">
                         <span
                           className={`font-mono-stats mr-0.5 ${
                             p.form >= 2
@@ -1645,7 +1646,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                                 ? 'DH 자리는 모든 포지션 벤치 야수로 교체 가능'
                                 : `${pos} 주·보조 포지션 및 벤치 야수 교체 (숙련도 60 미만은 수비 페널티)`
                             }
-                            className="px-1 py-0.5 rounded border team-accent-border bg-white dark:bg-slate-950 text-[11px] max-w-[110px]"
+                            className="px-1 py-0.5 rounded border team-accent-border bg-white dark:bg-slate-950 text-[11px] w-[58px]"
                           >
                             <option value="">교체▾</option>
                             {sortedBenchForSlot.map((bh) => {
@@ -1691,6 +1692,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           <ArrowDown className="w-3 h-3" />
                         </button>
                       </div>
+                        </div>
+                      </div>
                     </div>
                   );
                 })}
@@ -1707,7 +1710,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                       클릭 시 상세 · 우측 [선발 투입▾] 또는 상단 [교체▾]로 즉시 교체
                     </span>
                   </div>
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
+                  <div className="@container divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
                     {benchHitters.map((bh) => {
                       const bs = getPlayerSeasonBatterStats(bh) ?? emptyBatterStats(false);
                       const onNt = isPlayerOnNationalTeamDuty(bh, career.gamesPlayed);
@@ -1716,14 +1719,15 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                       return (
                         <div
                           key={bh.id}
-                          className={`px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
+                          data-testid="bench-row"
+                          className={`px-3 py-2 flex flex-col gap-1 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between @min-[480px]:gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
                             onNt ? 'bg-blue-500/5' : ''
                           }`}
                         >
                           <button
                             type="button"
                             onClick={() => setSelectedPlayer(bh)}
-                            className="min-w-0 flex-1 flex items-center gap-2 text-left"
+                            className="min-w-0 @min-[480px]:flex-1 flex items-center gap-2 text-left"
                           >
                             <PlayerPortrait
                               player={bh}
@@ -1733,7 +1737,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               showSourceTag={false}
                             />
                             <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
+                              <div className="flex overflow-hidden whitespace-nowrap items-center gap-1.5">
                                 <span className="px-1.5 py-px rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 shrink-0">
                                   {bh.position}
                                 </span>
@@ -1742,13 +1746,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                                     #{bh.uniformNumber}
                                   </span>
                                 )}
-                                <span className="font-semibold truncate">{bh.name}</span>
+                                <span className="font-semibold shrink-0">{bh.name}</span>
                                 <PlayerHandednessBadge player={bh} />
                                 <FranchiseStarIcon active={isFranchiseStarPlayer(career, bh)} />
                                 <PlayerForeignFlag player={bh} />
                                 <PlayerCompactTag career={career} player={bh} />
                               </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 font-mono-stats">
+                              <div className="mt-0.5 flex overflow-hidden whitespace-nowrap items-center gap-x-2 text-[11px] text-slate-500 font-mono-stats">
                                 {hasSecondaryPos && (
                                   <span className="font-sans text-slate-500 dark:text-slate-400">
                                     {posLabel}
@@ -1772,7 +1776,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             </div>
                           </button>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0 self-end @min-[480px]:self-auto">
                             <span
                               className={`font-mono-stats text-xs ${
                                 bh.form >= 2
@@ -1844,7 +1848,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   <h3 className="text-sm font-bold">선발 로테이션 ({rotationPitchers.length}인 · 기본 4일 휴식)</h3>
                   <span className="text-[11px] text-slate-500">드래그 · 순번 선택 · 불펜 1:1 교체 · 다음 등판 차례 유지</span>
                 </div>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
+                <div className="@container divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
                   {rotationPitchers.map((p, i) => {
                     const isNext = i === teamState.nextStarterIdx % Math.max(1, rotationPitchers.length);
                     const onNt = isPlayerOnNationalTeamDuty(p, career.gamesPlayed);
@@ -1898,7 +1902,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           setDragItem(null);
                           setDragOverSlot(null);
                         }}
-                        className={`w-full px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
+                        data-testid="pitcher-row"
+                        className={`w-full px-3 py-2 flex flex-col gap-1 @min-[760px]:flex-row @min-[760px]:items-center @min-[760px]:justify-between @min-[760px]:gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
                           isDraggingRot ? 'opacity-50' : ''
                         } ${
                           isDragOverRot
@@ -1908,7 +1913,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               : ''
                         }`}
                       >
-                        <div className="min-w-0 flex-1 flex items-start gap-1.5">
+                        <div className="min-w-0 @min-[760px]:flex-1 flex items-start gap-1.5">
                           <span
                             className="mt-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-grab active:cursor-grabbing shrink-0"
                             title="드래그하여 선발 로테이션 순번 이동"
@@ -1919,7 +1924,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setSelectedPlayer(p)}
-                            className="font-semibold flex items-center gap-1.5 min-w-0 text-left whitespace-nowrap"
+                            className="max-w-full overflow-hidden font-semibold flex items-center gap-1 @min-[480px]:gap-1.5 min-w-0 text-left whitespace-nowrap"
                           >
                             <span className="font-mono-stats team-accent-text shrink-0">
                               {i + 1}선발
@@ -1930,7 +1935,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                                 #{p.uniformNumber}
                               </span>
                             )}
-                            <span className="truncate">{p.name}</span>
+                            <span className="shrink-0">{p.name}</span>
                             <PlayerHandednessBadge player={p} />
                             <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                             <PlayerForeignFlag player={p} />
@@ -1941,12 +1946,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               </span>
                             )}
                           </button>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono-stats text-slate-500 dark:text-slate-400">
-                            {(ps.outs ?? 0) > 0 && (
-                              <span className="font-semibold text-slate-700 dark:text-slate-200" data-testid="pitcher-season-stats">
-                                ERA {formatRate2(calcERA(ps.ER, ps.outs))} · {ps.W ?? 0}승 {ps.L ?? 0}패 · {ps.SO ?? 0}K
-                              </span>
-                            )}
+                          <div className="mt-0.5 flex flex-col @min-[480px]:flex-row @min-[480px]:items-center overflow-hidden whitespace-nowrap gap-x-2 gap-y-0.5 text-[10px] font-mono-stats text-slate-500 dark:text-slate-400">
+                            <span className="shrink-0 font-semibold text-slate-700 dark:text-slate-200" data-testid="pitcher-season-stats">
+                              {(ps.outs ?? 0) > 0
+                                ? `ERA ${formatRate2(calcERA(ps.ER, ps.outs))} · ${ps.W ?? 0}승 ${ps.L ?? 0}패 · ${ps.SO ?? 0}K`
+                                : '시즌 기록 없음'}
+                            </span>
+                            <div className="flex items-center gap-x-2 min-w-0">
                             <span>등판 {ps.G ?? 0}G</span>
                             <span>이닝 {formatIP(ps.outs)}</span>
                             {(ps.QS ?? 0) > 0 && (
@@ -1970,11 +1976,12 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                                 연투 {consecDays}일
                               </span>
                             )}
-                            <span>최근등판 {lastDateLabel}</span>
+                            <span className="truncate" title={`최근 등판 ${lastDateLabel}`}>최근 {lastDateLabel}</span>
+                            </div>
                           </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1 shrink-0 self-end @min-[760px]:self-auto">
                           <span className="font-mono-stats text-slate-500 mr-0.5">
                             {p.ability}({p.form >= 0 ? `+${p.form}` : p.form})
                           </span>
@@ -2063,7 +2070,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                   <h3 className="text-sm font-bold">1군 불펜 투수진 ({bullpenPitchers.length}명 · 6보직 운용)</h3>
                   <span className="text-[11px] text-slate-500">보직별 순위대로 등판 · 지치면 다음 순위 투수가 등판</span>
                 </div>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded" data-testid="bullpen-list">
+                <div className="@container divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded" data-testid="bullpen-list">
                   {bullpenRoleGroups.flatMap((group) => [
                     <div
                       key={`role-${group.role}`}
@@ -2124,13 +2131,14 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           setDragItem(null);
                           setDragOverSlot(null);
                         }}
-                        className={`w-full px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
+                        data-testid="pitcher-row"
+                        className={`w-full px-3 py-2 flex flex-col gap-1 @min-[760px]:flex-row @min-[760px]:items-center @min-[760px]:justify-between @min-[760px]:gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
                           isDraggingBp ? 'opacity-50' : ''
                         } ${
                           isDragOverBp ? 'ring-2 ring-inset ring-orange-500/80 bg-orange-500/10' : ''
                         }`}
                       >
-                        <div className="min-w-0 flex-1 flex items-start gap-1.5">
+                        <div className="min-w-0 @min-[760px]:flex-1 flex items-start gap-1.5">
                           <span
                             className="mt-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-grab active:cursor-grabbing shrink-0"
                             title="드래그하여 불펜 등판 순번 이동"
@@ -2141,7 +2149,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setSelectedPlayer(p)}
-                              className="font-medium flex items-center gap-1.5 min-w-0 text-left whitespace-nowrap"
+                              className="max-w-full overflow-hidden font-medium flex items-center gap-1 @min-[480px]:gap-1.5 min-w-0 text-left whitespace-nowrap"
                             >
                               <span className="font-mono-stats text-[11px] team-accent-text shrink-0">
                                 {roleIdx + 1}.
@@ -2152,7 +2160,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                                 #{p.uniformNumber}
                               </span>
                             )}
-                            <span className="truncate font-semibold">{p.name}</span>
+                            <span className="shrink-0 font-semibold">{p.name}</span>
                             <PlayerHandednessBadge player={p} />
                             <FranchiseStarIcon active={isFranchiseStarPlayer(career, p)} />
                             <PlayerForeignFlag player={p} />
@@ -2161,12 +2169,13 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                               <span className="text-[10px] text-slate-400 shrink-0">· 제외</span>
                             )}
                           </button>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono-stats text-slate-500 dark:text-slate-400">
-                            {(ps.outs ?? 0) > 0 && (
-                              <span className="font-semibold text-slate-700 dark:text-slate-200" data-testid="pitcher-season-stats">
-                                ERA {formatRate2(calcERA(ps.ER, ps.outs))} · {ps.W ?? 0}승 {ps.L ?? 0}패 · {ps.SO ?? 0}K
-                              </span>
-                            )}
+                          <div className="mt-0.5 flex flex-col @min-[480px]:flex-row @min-[480px]:items-center overflow-hidden whitespace-nowrap gap-x-2 gap-y-0.5 text-[10px] font-mono-stats text-slate-500 dark:text-slate-400">
+                            <span className="shrink-0 font-semibold text-slate-700 dark:text-slate-200" data-testid="pitcher-season-stats">
+                              {(ps.outs ?? 0) > 0
+                                ? `ERA ${formatRate2(calcERA(ps.ER, ps.outs))} · ${ps.W ?? 0}승 ${ps.L ?? 0}패 · ${ps.SO ?? 0}K`
+                                : '시즌 기록 없음'}
+                            </span>
+                            <div className="flex items-center gap-x-2 min-w-0">
                             <span>등판 {ps.G ?? 0}G</span>
                             <span>이닝 {formatIP(ps.outs)}</span>
                             {((ps.SV ?? 0) > 0 || (ps.HLD ?? 0) > 0 || (ps.BS ?? 0) > 0) && (
@@ -2198,11 +2207,12 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             >
                               피로 {p.fatigue}%
                             </span>
-                            <span>최근등판 {lastDateLabel}</span>
+                            <span className="truncate" title={`최근 등판 ${lastDateLabel}`}>최근 {lastDateLabel}</span>
+                            </div>
                           </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1 shrink-0 self-end @min-[760px]:self-auto">
                           <span className="font-mono-stats text-slate-500 mr-0.5">
                             {p.ability}({p.form >= 0 ? `+${p.form}` : p.form})
                           </span>
@@ -3045,8 +3055,8 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           <PlayerCompactTag career={career} player={p} />
                         </button>
                       </td>
-                      <td className="py-1.5 px-2 text-slate-500">
-                        <div className="flex items-center gap-1 flex-wrap">
+                      <td className="py-1.5 px-2 text-slate-500 whitespace-nowrap">
+                        <div className="flex items-center gap-1">
                           <NationalityBadge
                             nationality={getNationalityDisplay(p.nationality ?? '한국').label}
                             size="xs"
@@ -3054,13 +3064,18 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                           {p.category !== '국내' && p.kboAdaptation !== undefined
                             ? `(${p.kboAdaptation}%)`
                             : `· ${formatMilitaryStatusLabel(resolveDisplayMilitaryStatus(p), p.category)}`}
+                          {p.previousLeagueClub && p.acquisitionInfo && (
+                            <span className="text-[10px] text-slate-400 truncate max-w-[110px]" title={p.acquisitionInfo.label}>
+                              · {p.acquisitionInfo.label}
+                            </span>
+                          )}
                         </div>
                         {p.previousLeagueClub && (
                           <div className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 truncate max-w-[165px]" title={p.previousLeagueClub}>
                             직전: {p.previousLeagueClub}
                           </div>
                         )}
-                        {p.acquisitionInfo && (
+                        {p.acquisitionInfo && !p.previousLeagueClub && (
                           <div className="text-[10px] text-slate-400 truncate max-w-[150px]" title={p.acquisitionInfo.label}>
                             {p.acquisitionInfo.type === '육성선수' || p.rosterTier === '육성'
                               ? `육성선수 · ${p.acquisitionInfo.label}`
@@ -3073,7 +3088,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             p.previousAnnualSalary
                           );
                           return (
-                            <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-mono-stats text-slate-500 mt-0.5">
+                            <div className="flex items-center gap-1.5 text-[10px] font-mono-stats text-slate-500 mt-0.5 min-h-[19px]">
                               <span>
                                 연봉 {p.contract.annualSalary.toFixed(1)}억{' '}
                                 <span
@@ -3092,7 +3107,7 @@ export const RosterLineupView: React.FC<RosterLineupViewProps> = ({
                             </div>
                           );
                         })() : (
-                          <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-mono-stats text-slate-500 mt-0.5">
+                          <div className="flex items-center gap-1.5 text-[10px] font-mono-stats text-slate-500 mt-0.5 min-h-[19px]">
                             <span>
                               연봉 ${Math.round(p.contract.annualSalary).toLocaleString()}
                               {p.contract.totalValue > p.contract.annualSalary
