@@ -1,4 +1,5 @@
 import { getCurrentManagerRecord } from './managerTenureEngine';
+import { syncVirtualForeignTeamPortraitsInPlace } from '../data/virtualForeignTeamPortraits';
 import { getCareerCurrentIsoDate } from './ageEngine';
 import {
   inferNewsEventType,
@@ -435,6 +436,7 @@ export function ensureFranchiseState(career: CareerSave): void {
   ensureAmateurAndOverseasStateInPlace(career);
   ensureLeagueLifeStateInPlace(career);
   ensureVirtualForeignPortraitsInPlace(career);
+  syncVirtualForeignTeamPortraitsInPlace(career);
   ensureVirtualDraftedRookiePortraitsInPlace(career);
   if (!career.newsFeed) {
     career.newsFeed = [

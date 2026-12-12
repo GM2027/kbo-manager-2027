@@ -1,4 +1,5 @@
 import { setActiveCustomTeamNames } from '../utils/customTeamNameRegistry';
+import { syncVirtualForeignTeamPortraitsInPlace } from '../data/virtualForeignTeamPortraits';
 import { createPreservedHanwhaCareer } from '../data/masterImport';
 import {
   deduplicateAllTeamsUniformNumbersInPlace,
@@ -1523,6 +1524,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
     }
     reconcileNationalTeamMilitaryExemptionsInPlace(migrated);
     ensureVirtualForeignPortraitsInPlace(migrated);
+    syncVirtualForeignTeamPortraitsInPlace(migrated);
     ensureVirtualDraftedRookiePortraitsInPlace(migrated);
     sanitizeDepartedPlayersInPlace(migrated);
     ensureClubFinancesInPlace(migrated);
@@ -1562,6 +1564,7 @@ export function loadCareerById(careerId: string): CareerSave | null {
   }
   reconcileNationalTeamMilitaryExemptionsInPlace(migrated);
   ensureVirtualForeignPortraitsInPlace(migrated);
+  syncVirtualForeignTeamPortraitsInPlace(migrated);
   ensureVirtualDraftedRookiePortraitsInPlace(migrated);
   sanitizeDepartedPlayersInPlace(migrated);
   ensureClubFinancesInPlace(migrated);
@@ -1976,6 +1979,7 @@ function finalizeRestoredBackupCareer(careerId: string, chosen: CareerSave): Car
   sanitizeCareerOvrPotInPlace(restored);
   reconcileNationalTeamMilitaryExemptionsInPlace(restored);
   ensureVirtualForeignPortraitsInPlace(restored);
+  syncVirtualForeignTeamPortraitsInPlace(restored);
   ensureVirtualDraftedRookiePortraitsInPlace(restored);
   sanitizeDepartedPlayersInPlace(restored);
   ensureClubFinancesInPlace(restored);
@@ -2393,6 +2397,7 @@ export function importCareerJson(rawJson: string): CareerSave {
   }
   reconcileNationalTeamMilitaryExemptionsInPlace(imported);
   ensureVirtualForeignPortraitsInPlace(imported);
+  syncVirtualForeignTeamPortraitsInPlace(imported);
   ensureVirtualDraftedRookiePortraitsInPlace(imported);
   sanitizeDepartedPlayersInPlace(imported);
   ensureClubFinancesInPlace(imported);

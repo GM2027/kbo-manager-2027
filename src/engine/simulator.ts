@@ -1,4 +1,5 @@
 import { syncManagerTenuresInPlace } from './managerTenureEngine';
+import { syncVirtualForeignTeamPortraitsInPlace } from '../data/virtualForeignTeamPortraits';
 import { syncAllAgesToDateInPlace } from './ageEngine';
 import { adjustAiClubFinancesInPlace, updateClubFinancesForSeriesInPlace } from './clubFinancesEngine';
 import { autoSettleUnpaidObligationsInPlace } from './salaryCapEngine';
@@ -3420,6 +3421,8 @@ function simulateRegularGames(
     advanceDailyRecoveryAndInjuries(next, dhGame2Teams.size > 0 ? dhGame2Teams : undefined);
     // 사용자 구단 부상 말소 선수 완치 후 1군 자동 복귀 (재등록 제한 10일·등록 정원 유지)
     autoRecallHealedInjuryDemotedPlayersInPlace(next);
+  // 구단 합류·이적 가상 외국인 구단 유니폼 프로필 배정 동기화
+  syncVirtualForeignTeamPortraitsInPlace(next);
 
     // Other clubs automatically call up healthy 2군 depth when 1군 players suffer medium/long injuries
     for (const tid of getActiveTeamIds(next)) {

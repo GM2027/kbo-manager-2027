@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildPlayerTradeHistory } from '../playerTradeHistoryEngine';
 import { isVirtualForeignPortraitUrl } from '../playerPortraitEngine';
+import { syncVirtualForeignTeamPortraitsInPlace } from '../../data/virtualForeignTeamPortraits';
 import { markInjuryDemotedPlayerForRecallInPlace } from '../injuryRecallEngine';
 import { decideMedicalReturn } from '../deepFranchise';
 import { buildDraftPickCinematicData, collectNewDraftCinematicPicks, parseDraftAmateurStats } from '../draftCinematicEngine';
@@ -956,7 +957,8 @@ function testAuditBugfixRegressions() {
   assert.ok(vKeller, 'Virtual foreign Keller must exist');
   assert.equal(vKeller.militaryStatus, '해당 없음', 'Foreign militaryStatus must be 해당 없음');
   const kellerPortrait = resolvePlayerPortraitSync(vKeller);
-  assert.equal(kellerPortrait.sourceType, 'silhouette', `Virtual foreign portrait must be hidden, got ${kellerPortrait.badgeLabel}`);
+  // 기존 국가별 가상 사진은 숨기고, 사진 준비 구단(삼성) 합류 선수는 구단 유니폼 사진 표시
+  assert.ok(kellerPortrait.src.includes('/portraits/virtual-team/samsung/'), `Samsung virtual foreigner must show club photo, got ${kellerPortrait.src.slice(0, 60)}`);
   assert.ok(vKeller.licensedPhotoUrl?.includes('/portraits/virtual/'), 'virtual portrait assignment data must be preserved');
   // 가상 신인 프로필 경로는 숨김 대상 아님 (외국인·아시아쿼터만)
   assert.equal(isVirtualForeignPortraitUrl('/portraits/virtual/rookies/lg/lg_1.png'), false);
@@ -972,6 +974,30 @@ function testAuditBugfixRegressions() {
   };
   assert.equal(resolvePlayerPortraitSync(draftedUlsan).sourceType, 'silhouette', 'Ulsan draftee must not show a photo');
   assert.equal(resolvePlayerPortraitSync(photoHolder!).sourceType, 'licensed_real', 'ordinary real player photo kept');
+  // 구단 합류 가상 외국인: 사진 준비 구단(삼성 등)은 구단 유니폼 사진, 같은 구단·국적 중복 없음, 이적 시 새 구단 사진, FA는 실루엣
+  const vt = createNewCareer({ teamId: 'LG', gmName: '구단사진테스트', seed: 7 });
+  const vtVirtual = Object.values(vt.players).filter(
+    (x) => (x.category === '외국인' || x.category === '아시아쿼터') && x.licensedPhotoUrl?.includes('/portraits/virtual/')
+  );
+  assert.ok(vtVirtual.length >= 2, 'need virtual foreign players');
+  const [va, vb] = vtVirtual;
+  va.teamId = '삼성'; va.nationality = '미국'; va.rosterTier = '1군';
+  vb.teamId = '삼성'; vb.nationality = '미국'; vb.rosterTier = '2군';
+  syncVirtualForeignTeamPortraitsInPlace(vt);
+  const srcA = resolvePlayerPortraitSync(va).src;
+  const srcB = resolvePlayerPortraitSync(vb).src;
+  assert.ok(srcA.includes('/portraits/virtual-team/samsung/us_'), `samsung photo expected, got ${srcA.slice(0, 60)}`);
+  assert.ok(srcB.includes('/portraits/virtual-team/samsung/us_'));
+  assert.notEqual(srcA, srcB, 'same-team virtual foreigners must not share a photo');
+  vb.teamId = '한화';
+  assert.ok(resolvePlayerPortraitSync(vb).src.includes('/portraits/virtual-team/hanwha/us_'), 'traded player shows new club photo immediately');
+  vb.teamId = 'SSG';
+  syncVirtualForeignTeamPortraitsInPlace(vt);
+  assert.equal(resolvePlayerPortraitSync(vb).sourceType, 'silhouette', 'club without photos keeps silhouette');
+  va.rosterTier = 'FA';
+  syncVirtualForeignTeamPortraitsInPlace(vt);
+  assert.equal(resolvePlayerPortraitSync(va).sourceType, 'silhouette', 'FA virtual foreigner keeps silhouette');
+  assert.equal(va.virtualTeamPortrait, undefined, 'assignment released when leaving club');
 
   // 3) 구버전(v49 -> v50) 세이브 마이그레이션 후 1군 28명·정식 68명·영구결번·재수화 검증
   const mockStorage = new MockLocalStorage(50 * 1024 * 1024);

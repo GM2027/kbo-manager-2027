@@ -4,6 +4,8 @@ import {
   resolveLicensedRealPlayerPhoto,
 } from '../data/playerPortraitRegistry';
 import { getOrCreateCachedPortrait } from '../storage/portraitCacheStorage';
+import { resolveVirtualTeamPortraitUrl } from '../data/virtualForeignTeamPortraits';
+import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import { Player } from '../types/kbo';
 import { isMilitaryServing } from './militaryEngine';
 
@@ -150,6 +152,25 @@ export function resolvePlayerPortraitSync(player: Player): ResolvedPlayerPortrai
   const fallbackSilhouetteSrc = renderPlayerSilhouetteDataUrl(uniformKey, player.uniformNumber);
 
   const licensedRaw = resolveLicensedRealPlayerPhoto(player);
+
+  // 구단에 합류한 가상 외국인·아시아쿼터 선수: 소속 구단 유니폼 프로필 사진 (국적별 · 구단 내 중복 없음)
+  if (!licensedRaw || isVirtualForeignPortraitUrl(licensedRaw.url)) {
+    const teamUrl = resolveVirtualTeamPortraitUrl(player);
+    if (teamUrl) {
+      return {
+        src: resolvePublicAssetUrl(teamUrl),
+        fallbackSilhouetteSrc,
+        sourceType: 'licensed_real',
+        uniformKey,
+        cacheKey: `${identityKey}::vteam::${teamUrl}`,
+        fromCache: true,
+        badgeLabel: '가상 프로필',
+        credit: '가상 외국인/아시아쿼터 구단 프로필',
+        license: 'virtual-team',
+        isTransparent: true,
+      };
+    }
+  }
   // 가상 외국인·아시아쿼터 프로필 사진은 표시하지 않고 구단 유니폼 기본 실루엣으로 대체
   // (이미지 파일·세이브의 licensedPhotoUrl 배정 데이터는 그대로 보존 · 가상 신인 프로필은 유지)
   // 울산 웨일즈 소속·출신 선수(드래프트 지명 포함)는 프로필 사진 없이 기본 실루엣 표시

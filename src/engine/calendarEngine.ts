@@ -1,4 +1,5 @@
 import { CareerSave } from '../types/kbo';
+import { syncVirtualForeignTeamPortraitsInPlace } from '../data/virtualForeignTeamPortraits';
 import { markInjuryDemotedPlayerForRecallInPlace } from './injuryRecallEngine';
 import { syncAllAgesToDateInPlace } from './ageEngine';
 import { restoreHealedPlayerGameDayActiveInPlace } from './expansionRules';
@@ -346,6 +347,9 @@ export function advanceGameDateByDays(
       }
     }
   }
+
+  // 구단 합류·이적 가상 외국인 구단 유니폼 프로필 배정 동기화 (오프시즌 영입 포함)
+  syncVirtualForeignTeamPortraitsInPlace(next);
 
   // 2) 주요 KBO 일정/규정 날짜 통과 알림
   const milestones = getAnnualKboCalendarEvents(next);

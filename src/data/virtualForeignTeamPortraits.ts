@@ -1,0 +1,145 @@
+import { CareerSave, Player, TeamId } from '../types/kbo';
+import {
+  VirtualPortraitNationalityKey,
+  isVirtualForeignOrAsianPlayer,
+  normalizeVirtualPortraitNationality,
+} from './virtualForeignPortraits';
+
+/**
+ * 구단 합류 가상 외국인·아시아쿼터 선수 전용 구단 유니폼 프로필 사진 (투명 배경 360px PNG)
+ * - public/portraits/virtual-team/{구단 코드}/{국가 코드}_{번호}.png
+ * - 사진이 준비된 구단(KIA·롯데·삼성·키움·한화)에 합류한 가상 외국인만 표시, 그 외 구단·FA·마켓 후보는 기본 실루엣
+ * - 국적별 사진 풀에서 같은 구단 안 중복 없이 배정하며, 배정 결과는 선수 데이터(virtualTeamPortrait)에 보존됩니다.
+ */
+const TEAM_FOLDER: Partial<Record<TeamId, string>> = {
+  KIA: 'kia',
+  롯데: 'lotte',
+  삼성: 'samsung',
+  키움: 'kiwoom',
+  한화: 'hanwha',
+};
+
+const NAT_CODE: Record<VirtualPortraitNationalityKey, string> = {
+  일본: 'jp',
+  대만: 'tw',
+  호주: 'au',
+  미국: 'us',
+  도미니카: 'do',
+  베네수엘라: 've',
+  쿠바: 'cu',
+};
+
+/** 구단별 국적 사진 수 (KIA 28 · 롯데 22 · 삼성 37 · 키움 36 · 한화 34 = 157장) */
+const TEAM_NAT_COUNTS: Partial<Record<TeamId, Record<VirtualPortraitNationalityKey, number>>> = {
+  KIA: { 일본: 4, 대만: 5, 호주: 1, 미국: 4, 도미니카: 5, 베네수엘라: 5, 쿠바: 4 },
+  롯데: { 일본: 3, 대만: 3, 호주: 2, 미국: 4, 도미니카: 3, 베네수엘라: 4, 쿠바: 3 },
+  삼성: { 일본: 5, 대만: 5, 호주: 6, 미국: 6, 도미니카: 5, 베네수엘라: 5, 쿠바: 5 },
+  키움: { 일본: 5, 대만: 5, 호주: 6, 미국: 5, 도미니카: 5, 베네수엘라: 5, 쿠바: 5 },
+  한화: { 일본: 5, 대만: 5, 호주: 4, 미국: 5, 도미니카: 5, 베네수엘라: 5, 쿠바: 5 },
+};
+
+/** 구단·국적별 사진 경로 목록 (사진 없는 구단은 빈 배열) */
+export function getVirtualTeamPortraitPool(
+  teamId: TeamId | string | undefined,
+  nat: VirtualPortraitNationalityKey
+): string[] {
+  const folder = teamId ? TEAM_FOLDER[teamId as TeamId] : undefined;
+  const count = teamId ? TEAM_NAT_COUNTS[teamId as TeamId]?.[nat] ?? 0 : 0;
+  if (!folder || count <= 0) return [];
+  return Array.from({ length: count }, (_, i) => `/portraits/virtual-team/${folder}/${NAT_CODE[nat]}_${i + 1}.png`);
+}
+
+const ACTIVE_TIERS = new Set<Player['rosterTier']>(['1군', '2군', '육성', '대기']);
+
+/** 구단 프로필 사진 표시 대상: 가상 외국인·아시아쿼터 + KBO 구단 선수단(1군·2군·육성·대기) 소속 */
+export function isVirtualTeamPortraitEligible(player: Player): boolean {
+  return ACTIVE_TIERS.has(player.rosterTier) && isVirtualForeignOrAsianPlayer(player);
+}
+
+function hashStr(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function playerNatKey(player: Player): VirtualPortraitNationalityKey {
+  return normalizeVirtualPortraitNationality(
+    player.nationality,
+    player.category === '아시아쿼터' ? '아시아쿼터' : '외국인'
+  );
+}
+
+/** 선수 고유 키 기반 기본(선호) 사진 — 동기화 전 즉시 표시 및 동기화 시 1순위 */
+function preferredPortrait(player: Player, pool: string[]): string | null {
+  if (pool.length === 0) return null;
+  const key = player.permanentId || player.id;
+  return pool[hashStr(`${key}::${player.teamId}`) % pool.length];
+}
+
+/**
+ * 표시용 구단 프로필 사진 조회 (없으면 null → 기본 실루엣)
+ * - 동기화로 현재 구단 배정이 저장되어 있으면 그 사진(빈 문자열이면 사진 없음)
+ * - 이적·영입 직후 아직 동기화 전이면 선수별 선호 사진 즉시 표시
+ */
+export function resolveVirtualTeamPortraitUrl(player: Player): string | null {
+  if (!isVirtualTeamPortraitEligible(player)) return null;
+  const stored = player.virtualTeamPortrait;
+  if (stored && stored.teamId === player.teamId) return stored.url || null;
+  return preferredPortrait(player, getVirtualTeamPortraitPool(player.teamId, playerNatKey(player)));
+}
+
+/**
+ * 구단별 가상 외국인 프로필 사진 배정 동기화 (같은 구단 내 중복 방지 · 기존 배정 유지)
+ * - 구단을 떠난(FA·방출·은퇴·이적) 선수의 이전 구단 배정은 해제
+ * @returns 변경 여부
+ */
+export function syncVirtualForeignTeamPortraitsInPlace(career: CareerSave): boolean {
+  let changed = false;
+  const byTeam = new Map<string, Player[]>();
+  for (const p of Object.values(career.players)) {
+    if (!isVirtualTeamPortraitEligible(p)) {
+      if (p.virtualTeamPortrait) {
+        p.virtualTeamPortrait = undefined;
+        changed = true;
+      }
+      continue;
+    }
+    const list = byTeam.get(p.teamId) ?? [];
+    list.push(p);
+    byTeam.set(p.teamId, list);
+  }
+
+  for (const [teamId, players] of byTeam) {
+    const used = new Set<string>();
+    const pending: Player[] = [];
+    // 1) 현재 구단 기존 배정 유지 (중복이면 재배정 대상)
+    for (const p of [...players].sort((a, b) => a.id.localeCompare(b.id))) {
+      const st = p.virtualTeamPortrait;
+      const pool = getVirtualTeamPortraitPool(teamId, playerNatKey(p));
+      if (st && st.teamId === teamId && st.url && pool.includes(st.url) && !used.has(st.url)) {
+        used.add(st.url);
+      } else {
+        pending.push(p);
+      }
+    }
+    // 2) 신규 합류·재배정: 선호 사진 → 같은 국적 미사용 사진 → 없으면 사진 없음
+    for (const p of pending) {
+      const pool = getVirtualTeamPortraitPool(teamId, playerNatKey(p));
+      const pref = preferredPortrait(p, pool);
+      const url =
+        pref && !used.has(pref)
+          ? pref
+          : pool.find((u) => !used.has(u)) ?? '';
+      if (url) used.add(url);
+      const prev = p.virtualTeamPortrait;
+      if (!prev || prev.teamId !== teamId || prev.url !== url) {
+        p.virtualTeamPortrait = { teamId: teamId as TeamId, url };
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
