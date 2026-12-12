@@ -85,7 +85,7 @@ import {
 } from '../engine/faCompensationEngine';
 import { formatCompactPlayerPosition } from '../engine/positionEngine';
 import { isLifetimeOneClubFaRetentionPlayer } from '../engine/franchiseStarEngine';
-import { renderPlayerSilhouetteDataUrl } from '../engine/playerPortraitEngine';
+import { isVirtualForeignPortraitUrl, renderPlayerSilhouetteDataUrl } from '../engine/playerPortraitEngine';
 import { resolveLicensedPortraitByPermanentId } from '../data/playerPortraitRegistry';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import { getMlbClubMeta, MlbTeamLogo } from './MlbTeamLogo';
@@ -3450,7 +3450,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         <div className="w-12 h-[60px] shrink-0 rounded-lg border border-slate-200/80 dark:border-slate-700/70 bg-transparent overflow-hidden select-none">
                           <img
                             src={
-                              c.portraitUrl
+                              c.portraitUrl && !isVirtualForeignPortraitUrl(c.portraitUrl)
                                 ? resolvePublicAssetUrl(c.portraitUrl)
                                 : renderPlayerSilhouetteDataUrl('FA')
                             }

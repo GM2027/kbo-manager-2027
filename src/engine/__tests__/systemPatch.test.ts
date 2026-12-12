@@ -10,7 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildPlayerTradeHistory } from '../playerTradeHistoryEngine';
 import { isVirtualForeignPortraitUrl } from '../playerPortraitEngine';
-import { syncVirtualForeignTeamPortraitsInPlace } from '../../data/virtualForeignTeamPortraits';
+import { existsSync, readdirSync } from 'node:fs';
+import { getVirtualTeamPortraitPool, syncVirtualForeignTeamPortraitsInPlace } from '../../data/virtualForeignTeamPortraits';
 import { markInjuryDemotedPlayerForRecallInPlace } from '../injuryRecallEngine';
 import { buildRealisticPitchingPlan, normalizeBullpenRole } from '../pitchingUsageEngine';
 import { diagnosePlayerDissatisfaction, getPlayerDissatisfaction } from '../dissatisfactionEngine';
@@ -1006,7 +1007,24 @@ function testAuditBugfixRegressions() {
   assert.ok(resolvePlayerPortraitSync(vb).src.includes('/portraits/virtual-team/hanwha/us_'), 'traded player shows new club photo immediately');
   vb.teamId = 'SSG';
   syncVirtualForeignTeamPortraitsInPlace(vt);
-  assert.equal(resolvePlayerPortraitSync(vb).sourceType, 'silhouette', 'club without photos keeps silhouette');
+  assert.ok(resolvePlayerPortraitSync(vb).src.includes('/portraits/virtual-team/ssg/us_'), 'SSG virtual foreigner must show club photo');
+  // 예전에 사진이 없어 빈 값으로 저장된 세이브도 새 사진으로 재배정
+  vb.virtualTeamPortrait = { teamId: 'SSG', url: '' };
+  syncVirtualForeignTeamPortraitsInPlace(vt);
+  assert.ok(vb.virtualTeamPortrait?.url.includes('/portraits/virtual-team/ssg/us_'), 'empty legacy assignment must be refilled');
+  vb.teamId = 'LG'; vb.nationality = '도미니카공화국';
+  syncVirtualForeignTeamPortraitsInPlace(vt);
+  assert.equal(resolvePlayerPortraitSync(vb).sourceType, 'silhouette', 'nationality without club photos keeps silhouette');
+  // 구단·국적별 등록 사진 수와 실제 파일이 정확히 일치하고, 국가대표 유니폼 사진은 남아 있지 않아야 함
+  const registered = TEAM_IDS.flatMap((tid) =>
+    (['일본', '대만', '호주', '미국', '도미니카', '베네수엘라', '쿠바'] as const).flatMap((n) => getVirtualTeamPortraitPool(tid, n))
+  );
+  for (const u of registered) assert.ok(existsSync(`public${u}`), `missing portrait file ${u}`);
+  const fileCount = readdirSync('public/portraits/virtual-team').reduce(
+    (sum, d) => sum + readdirSync(`public/portraits/virtual-team/${d}`).length, 0
+  );
+  assert.equal(registered.length, fileCount, 'every club portrait file must be registered');
+  assert.deepEqual(readdirSync('public/portraits/virtual'), ['rookies'], 'national-team uniform photos must be removed');
   va.rosterTier = 'FA';
   syncVirtualForeignTeamPortraitsInPlace(vt);
   assert.equal(resolvePlayerPortraitSync(va).sourceType, 'silhouette', 'FA virtual foreigner keeps silhouette');

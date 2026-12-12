@@ -172,7 +172,7 @@ export function resolvePlayerPortraitSync(player: Player): ResolvedPlayerPortrai
     }
   }
   // 가상 외국인·아시아쿼터 프로필 사진은 표시하지 않고 구단 유니폼 기본 실루엣으로 대체
-  // (이미지 파일·세이브의 licensedPhotoUrl 배정 데이터는 그대로 보존 · 가상 신인 프로필은 유지)
+  // (국가대표 유니폼 이미지 파일은 삭제됨 · 세이브의 licensedPhotoUrl 배정 데이터는 호환용으로 보존 · 가상 신인 프로필은 유지)
   // 울산 웨일즈 소속·출신 선수(드래프트 지명 포함)는 프로필 사진 없이 기본 실루엣 표시
   const licensed =
     licensedRaw && (isVirtualForeignPortraitUrl(licensedRaw.url) || isUlsanWhalesOriginPlayer(player))
