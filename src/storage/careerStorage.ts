@@ -2325,11 +2325,14 @@ export function formatStorageBytes(bytes: number): string {
 }
 
 export function exportCareerJson(career: CareerSave): string {
-  return JSON.stringify(sanitizeCareerForStorage(career), null, 2);
+  // 들여쓰기 없이 저장해 파일 크기를 줄임 (불러오기는 기존 들여쓰기 파일도 그대로 지원)
+  return JSON.stringify(sanitizeCareerForStorage(career));
 }
 
 export function importCareerJson(rawJson: string): CareerSave {
-  const trimmedInput = rawJson.trim();
+  // 압축 세이브는 끝 글자가 공백류 문자일 수 있어 뒤쪽을 자르지 않음 (잘리면 압축 해제 실패)
+  const leadTrimmed = rawJson.trimStart();
+  const trimmedInput = leadTrimmed.startsWith('LZ16') ? leadTrimmed : leadTrimmed.trimEnd();
   const decodedText = decompressSavePayload(trimmedInput) ?? trimmedInput;
   const parsed = JSON.parse(decodedText) as Partial<CareerSave>;
   if (

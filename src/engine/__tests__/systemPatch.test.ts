@@ -730,6 +730,9 @@ function testLegacySaveCompatibilityAndExportImport() {
     const importedCompressed = importCareerJson(compressedExport);
     assert.equal(importedCompressed.playerTeamId, '한화');
     assert.equal(importedCompressed.gamesPlayed, 9);
+    // 예전 방식(들여쓰기)으로 내보낸 파일도 그대로 불러올 수 있어야 함
+    const importedIndented = importCareerJson(`\n${JSON.stringify(JSON.parse(exportedJson), null, 2)}\n`);
+    assert.equal(Object.keys(importedIndented.players).length, Object.keys(master.players).length);
 
     // 3) Legacy v1 uncompressed localStorage key auto-migration without data loss
     __resetStorageMemoryCacheForTests();

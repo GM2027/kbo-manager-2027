@@ -93,6 +93,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 }) => {
   const [activeModal, setActiveModal] = useState<'slots' | 'import' | 'export' | 'settings' | null>(null);
   const [importText, setImportText] = useState('');
+  // 세이브 전문은 수십만 자라 입력칸에 그리면 브라우저가 멈추므로 화면에는 이름·크기만 표시
+  const [importFile, setImportFile] = useState<{ name: string; size: number; content: string } | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [exportBusyId, setExportBusyId] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -116,18 +119,26 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const preGameChangeCount = countPreGameEditorChanges(loadPreGameEditorStore());
 
   const handleImportSubmit = () => {
+    const content = importFile?.content ?? importText;
     setImportError(null);
-    if (!importText.trim()) {
+    if (!content.trim()) {
       setImportError('세이브 JSON 내용을 입력하거나 파일을 선택해주세요.');
       return;
     }
-    try {
-      onImportJson(importText);
-      setImportText('');
-      setActiveModal(null);
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : '세이브 불러오기에 실패했습니다.');
-    }
+    setImportBusy(true);
+    // '불러오는 중' 표시를 먼저 그린 뒤 처리
+    window.setTimeout(() => {
+      try {
+        onImportJson(content);
+        setImportText('');
+        setImportFile(null);
+        setActiveModal(null);
+      } catch (err) {
+        setImportError(err instanceof Error ? err.message : '세이브 불러오기에 실패했습니다.');
+      } finally {
+        setImportBusy(false);
+      }
+    }, 30);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -137,7 +148,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       const content = String(reader.result ?? '');
-      setImportText(content);
+      setImportFile({ name: file.name, size: file.size, content });
+      setImportText('');
       setImportError(null);
     };
     reader.onerror = () => {
@@ -939,13 +951,45 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   className="hidden"
                 />
               </div>
-              <textarea
-                rows={7}
-                value={importText}
-                onChange={(e) => setImportText(e.target.value)}
-                placeholder='{"careerId": "...", "season": 2027, ...}'
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-xs font-mono text-slate-900 dark:text-slate-100"
-              />
+              {importFile ? (
+                <div
+                  data-testid="import-file-info"
+                  className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-xs flex items-center justify-between gap-3 text-slate-900 dark:text-slate-100"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate">{importFile.name}</div>
+                    <div className="text-slate-500">{(importFile.size / 1024 / 1024).toFixed(1)}MB</div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={importBusy}
+                    onClick={() => {
+                      setImportFile(null);
+                      setImportError(null);
+                    }}
+                    className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold shrink-0"
+                  >
+                    선택 해제
+                  </button>
+                </div>
+              ) : (
+                <textarea
+                  rows={7}
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  onPaste={(e) => {
+                    // 긴 세이브 전문은 입력칸에 넣지 않고 바로 보관
+                    const pasted = e.clipboardData.getData('text');
+                    if (pasted.length < 100_000) return;
+                    e.preventDefault();
+                    setImportFile({ name: '붙여넣은 세이브', size: pasted.length, content: pasted });
+                    setImportText('');
+                    setImportError(null);
+                  }}
+                  placeholder='{"careerId": "...", "season": 2027, ...}'
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-xs font-mono text-slate-900 dark:text-slate-100"
+                />
+              )}
               {importError && (
                 <div className="text-xs font-semibold text-rose-600 dark:text-rose-400">
                   {importError}
@@ -965,9 +1009,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <button
                   type="button"
                   onClick={handleImportSubmit}
-                  className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold"
+                  disabled={importBusy}
+                  className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-60 text-white text-xs font-bold"
                 >
-                  가져오기 및 실행
+                  {importBusy ? '불러오는 중…' : '가져오기 및 실행'}
                 </button>
               </div>
             </div>
